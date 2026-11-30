@@ -9,6 +9,7 @@ import { forgetPushAccount, rememberPushAccount } from '../../lib/pushAccount.ts
 import { EnterSplash } from './brand.tsx';
 import { Landing } from './Landing.tsx';
 import { AUTH_PATHS, safeNext } from './safeNext.ts';
+import { parseRoute, rememberRoute } from '../../routes.ts';
 
 /**
  * Muestra la app solo con la sesión iniciada. Sin sesión, la portada y las páginas de acceso son rutas propias:
@@ -21,6 +22,9 @@ export function Gate({ children }: { children: ReactNode }) {
   const session = useQuery({ queryKey: ['session'], queryFn: api.session, staleTime: Infinity, refetchOnWindowFocus: 'always', retry: 2 });
   // Quien ya entró en este navegador ve al instante su última pantalla mientras llegan la sesión y los datos.
   const [snapshotAccount] = useState(() => {
+    // La pantalla de la URL pasa a ser «la última vista» antes de pintar nada: así la copia guardada y la primera
+    // petición traen sus datos (un enlace a /cartera no arranca con la lista que se vio la última vez).
+    rememberRoute(parseRoute(pathname));
     const known = localStorage.getItem(AUTH_CHANGED);
     return sessionStorage.getItem(ENTERING) === null && seedFromSnapshot(qc, known) ? known : null;
   });
@@ -115,7 +119,11 @@ export function Gate({ children }: { children: ReactNode }) {
         <Route path="/registro" element={registrationEnabled
           ? <AuthPage mode="register" googleClientId={googleClientId} registrationEnabled />
           : <Navigate to={{ pathname: '/login', search: params.toString() && `?${params}` }} replace />} />
-        <Route path="*" element={<Landing canRegister={registrationEnabled} />} />
+        <Route path="/" element={<Landing canRegister={registrationEnabled} />} />
+        {/* Un enlace a una pantalla de la app pide entrar y, después, vuelve a ella. */}
+        <Route path="*" element={parseRoute(pathname)
+          ? <Navigate to={{ pathname: '/login', search: `?next=${encodeURIComponent(pathname)}` }} replace />
+          : <Landing canRegister={registrationEnabled} />} />
       </Routes>
     );
   }
