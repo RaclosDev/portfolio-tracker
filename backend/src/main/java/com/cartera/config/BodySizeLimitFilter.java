@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 import java.io.IOException;
 
@@ -27,6 +28,8 @@ public class BodySizeLimitFilter extends OncePerRequestFilter {
 
     /** Igual que {@code spring.servlet.multipart.max-request-size}: una copia completa ocupa mucho menos. */
     static final long MAX_BYTES = 12L * 1024 * 1024;
+    /** Un informe de error del navegador (anónimo) trae como mucho unos 3 kB. */
+    static final long MAX_CLIENT_ERROR_BYTES = 16L * 1024;
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -37,7 +40,9 @@ public class BodySizeLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (request.getContentLengthLong() > MAX_BYTES) {
+        long max = "/api/client-errors".equals(UrlPathHelper.defaultInstance.getPathWithinApplication(request))
+                ? MAX_CLIENT_ERROR_BYTES : MAX_BYTES;
+        if (request.getContentLengthLong() > max) {
             response.setStatus(HttpStatus.CONTENT_TOO_LARGE.value());
             response.setCharacterEncoding("UTF-8");
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -49,7 +54,7 @@ public class BodySizeLimitFilter extends OncePerRequestFilter {
 
             @Override
             public ServletInputStream getInputStream() throws IOException {
-                if (limited == null) limited = new Limited(super.getInputStream());
+                if (limited == null) limited = new Limited(super.getInputStream(), max);
                 return limited;
             }
         }, response);
@@ -58,14 +63,16 @@ public class BodySizeLimitFilter extends OncePerRequestFilter {
     /** Corta la lectura al pasar del tope. */
     private static final class Limited extends ServletInputStream {
         private final ServletInputStream in;
+        private final long max;
         private long read;
 
-        Limited(ServletInputStream in) {
+        Limited(ServletInputStream in, long max) {
             this.in = in;
+            this.max = max;
         }
 
         private int count(int n) throws IOException {
-            if (n > 0 && (read += n) > MAX_BYTES) throw new IOException("La petición es demasiado grande.");
+            if (n > 0 && (read += n) > max) throw new IOException("La petición es demasiado grande.");
             return n;
         }
 
