@@ -4,6 +4,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { App } from './App.tsx';
+import { DEMO } from './api/client.ts';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { FeedbackHost } from './components/feedback.tsx';
 import { Gate } from './features/auth/Gate.tsx';
@@ -36,7 +37,8 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
-        <BrowserRouter>
+        {/* La demo vive bajo /demo: sus pantallas son /demo/cartera, /demo/lista/4… */}
+        <BrowserRouter basename={DEMO ? '/demo' : undefined}>
           <Gate>
             <App />
           </Gate>

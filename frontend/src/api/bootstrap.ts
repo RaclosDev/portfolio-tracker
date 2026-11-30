@@ -2,10 +2,9 @@ import type { QueryClient } from '@tanstack/react-query';
 import { touchedKey } from '../components/TouchedOrders.tsx';
 import { api, LS_SNAPSHOT, type Bootstrap } from './client.ts';
 import { keys } from './hooks.ts';
+import { LS_LIST, LS_PAGE } from '../routes.ts';
 
-/** Lista abierta y pantalla visible que recuerda el navegador. */
-export const LS_LIST = 'watchlist.listId';
-export const LS_PAGE = 'watchlist.pagina';
+export { LS_LIST, LS_PAGE };
 
 /** Pasado este tiempo la copia guardada se descarta: mejor esqueletos que datos de hace días. */
 const SNAPSHOT_MAX_AGE_MS = 3 * 24 * 3600_000;
