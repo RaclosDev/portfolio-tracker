@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useBackClose } from './backClose.ts';
 import { confirmAction } from './feedback.tsx';
 
@@ -16,6 +16,7 @@ interface Props {
 /** Modal accesible basado en <dialog> nativo (foco, Escape y fondo gestionados por el navegador). */
 export function Dialog({ title, onClose, children, footer, wide, className, dirty }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId(); // único: puede haber dos abiertos a la vez (la confirmación sobre un formulario)
 
   const requestClose = async () => {
     if (
@@ -52,10 +53,10 @@ export function Dialog({ title, onClose, children, footer, wide, className, dirt
       onMouseDown={(e) => {
         if (e.target === ref.current && !dirty) onClose();
       }}
-      aria-labelledby="dialog-title"
+      aria-labelledby={titleId}
     >
       <header className="dialog__header">
-        <h2 id="dialog-title">{title}</h2>
+        <h2 id={titleId}>{title}</h2>
         <button type="button" className="icon-btn" onClick={() => void requestClose()} aria-label="Cerrar">
           ✕
         </button>

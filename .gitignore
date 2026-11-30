@@ -15,3 +15,7 @@ design-icono*/
 .impeccable/
 propuestas-icono-*.html
 .claude/
+
+# Pruebas de extremo a extremo (Playwright)
+playwright-report/
+test-results/
