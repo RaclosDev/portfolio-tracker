@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { useBackClose } from './backClose.ts';
 import { confirmAction } from './feedback.tsx';
 
 interface Props {
@@ -29,6 +30,8 @@ export function Dialog({ title, onClose, children, footer, wide, className, dirt
       return;
     onClose();
   };
+  // «Atrás» (gesto del móvil incluido) cierra el diálogo como el botón ✕.
+  useBackClose(() => void requestClose());
 
   useEffect(() => {
     const el = ref.current!;

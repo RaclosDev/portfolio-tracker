@@ -22,19 +22,12 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import type { ExtraFilters } from './extraFilters.ts';
 import { InfoTip } from '../../components/HoverInfo.tsx';
-import { carteraPath, LS_CARTERA_TAB, parseRoute, type CarteraTab } from '../../routes.ts';
+import { CARTERA_TAB_LABELS, CARTERA_TABS, carteraPath, LS_CARTERA_TAB, parseRoute, type CarteraTab } from '../../routes.ts';
 
 const CarteraImportDialog = lazy(() => import('./CarteraImportDialog.tsx').then((m) => ({ default: m.CarteraImportDialog })));
 
 type Tab = CarteraTab;
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'resumen', label: 'Resumen' },
-  { id: 'abiertas', label: 'En cartera' },
-  { id: 'exposicion', label: 'Exposición' },
-  { id: 'cerradas', label: 'Cerradas' },
-  { id: 'registro', label: 'Registro' },
-  { id: 'renta', label: 'Renta' },
-];
+const TABS: { id: Tab; label: string }[] = CARTERA_TABS.map((id) => ({ id, label: CARTERA_TAB_LABELS[id] }));
 
 function Figure({ label, value, sub, delta, title }: { label: string; value: string; sub?: string; delta?: number | null; title?: string }) {
   return (

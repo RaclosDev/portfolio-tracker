@@ -6,7 +6,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, DEMO } from './api/client.ts';
 import { EMBED } from './demo/embed.ts';
 import { LS_LIST, LS_PAGE } from './api/bootstrap.ts';
-import { lastCarteraPath, lastPath, listPath, parseRoute, type AppRoute } from './routes.ts';
+import { lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
 import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSaveItem, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
 import { useCarteraModel } from './features/cartera/model.ts';
@@ -158,6 +158,11 @@ function AppScreen({ route }: { route: AppRoute }) {
   const { create: createList, rename: renameList } = useListMutations();
   const selectedList = isVisited ? visitedList : lists.find((list) => list.id === listId);
   const [listError, setListError] = useState<string | null>(null);
+  // El título nombra la pantalla: se distingue en las pestañas, en el historial y lo anuncia el lector de pantalla.
+  const title = routeTitle(route, selectedList?.name);
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
   const now = useNow(10_000);
 
   const [filter, setFilter] = useState<Filter>('all');
