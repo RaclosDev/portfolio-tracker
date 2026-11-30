@@ -28,20 +28,26 @@ public class AlertScheduler {
     @Value("${app.alerts.interval-seconds:10}")
     private long intervalSeconds;
 
-    @Scheduled(initialDelay = 5_000, fixedDelayString = "${app.alerts.interval-seconds:10}", timeUnit = java.util.concurrent.TimeUnit.SECONDS)
+    // Con timeUnit en segundos: la primera vuelta, 5 s después de arrancar (antes ponía 5_000, que eran 83 minutos
+    // sin vigilar tras cada despliegue).
+    @Scheduled(initialDelay = 5, fixedDelayString = "${app.alerts.interval-seconds:10}", timeUnit = java.util.concurrent.TimeUnit.SECONDS)
     public void run() {
         // Los precios pueden tener como mucho lo que dura una vuelta: así cada vuelta trae precios nuevos.
         long maxAgeMs = Math.max(1, intervalSeconds) * 1000 - 500;
         long start = System.nanoTime();
-        for (UUID id : workset.users()) {
-            try {
-                alerts.tick(id, Instant.now(), false, maxAgeMs);
-            } catch (RuntimeException e) {
-                status.userError(Instant.now());
-                log.warn("No se pudo comprobar los avisos de un usuario", e);
+        status.roundStarted(Instant.now());
+        try {
+            for (UUID id : workset.users()) {
+                try {
+                    alerts.tick(id, Instant.now(), false, maxAgeMs);
+                } catch (RuntimeException e) {
+                    status.userError(Instant.now());
+                    log.warn("No se pudo comprobar los avisos de un usuario", e);
+                }
             }
+        } finally {
+            status.round(Instant.now(), (System.nanoTime() - start) / 1_000_000);
         }
-        status.round(Instant.now(), (System.nanoTime() - start) / 1_000_000);
     }
 
     /** Recarga de seguridad: por si algún cambio no pasó por la API (p. ej. a mano en la base de datos). */

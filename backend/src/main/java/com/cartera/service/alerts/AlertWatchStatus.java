@@ -15,6 +15,8 @@ import java.util.concurrent.atomic.AtomicLong;
 @Component
 public class AlertWatchStatus {
 
+    private volatile Instant roundStartedAt;
+    private volatile Thread roundThread;
     private volatile Instant lastRoundAt;
     private volatile long lastRoundMs = -1;
     private final AtomicLong rounds = new AtomicLong();
@@ -27,8 +29,15 @@ public class AlertWatchStatus {
     private volatile Instant lastPushFailedAt;
     private volatile String lastPushFailure;
 
+    /** Empieza una vuelta en este hilo: si se atasca, el health enseña dónde. */
+    public void roundStarted(Instant at) {
+        roundStartedAt = at;
+        roundThread = Thread.currentThread();
+    }
+
     /** Una vuelta completa del vigilante (todos los usuarios). */
     public void round(Instant finishedAt, long durationMs) {
+        roundThread = null;
         rounds.incrementAndGet();
         lastRoundAt = finishedAt;
         lastRoundMs = durationMs;
@@ -58,6 +67,13 @@ public class AlertWatchStatus {
         out.put("rounds", rounds.get());
         out.put("lastRoundAt", iso(lastRoundAt));
         out.put("lastRoundMs", lastRoundMs < 0 ? null : lastRoundMs);
+        Thread t = roundThread;
+        Instant since = roundStartedAt;
+        out.put("currentRoundSince", t == null ? null : iso(since));
+        // Una vuelta dura segundos: si pasa del minuto está atascada, y la pila dice en qué (solo código, sin datos).
+        if (t != null && since != null && Instant.now().isAfter(since.plusSeconds(60))) {
+            out.put("currentRoundStack", java.util.Arrays.stream(t.getStackTrace()).limit(40).map(String::valueOf).toList());
+        }
         out.put("userErrors", userErrors.get());
         out.put("lastUserErrorAt", iso(lastUserErrorAt));
         Map<String, Object> p = new LinkedHashMap<>();
