@@ -32,6 +32,13 @@ describe('reportClientError', () => {
     expect(body!.path).toBe('/cartera/registro');
   });
 
+  it('ignora los avisos de ResizeObserver, que no son fallos', () => {
+    reportClientError('error', 'ResizeObserver loop completed with undelivered notifications.');
+    reportClientError('error', 'ResizeObserver loop limit exceeded');
+
+    expect(beacon).not.toHaveBeenCalled();
+  });
+
   it('no repite el mismo error y envía como mucho cinco por página', () => {
     reportClientError('error', 'mismo');
     reportClientError('error', 'mismo');

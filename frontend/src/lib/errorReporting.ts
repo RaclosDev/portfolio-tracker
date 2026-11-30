@@ -6,6 +6,12 @@
 const ENDPOINT = '/api/client-errors';
 const MAX_REPORTS_PER_PAGE = 5;
 
+/**
+ * Avisos del navegador que no son fallos de la app. «ResizeObserver loop…» salta cuando un observador cambia el
+ * tamaño de lo que observa y el navegador deja el resto de avisos para el siguiente fotograma: no se pierde nada.
+ */
+const IGNORED = [/^ResizeObserver loop/];
+
 type ErrorKind = 'error' | 'unhandledrejection' | 'render';
 
 const sent = new Set<string>();
@@ -26,6 +32,7 @@ function describe(reason: unknown): { message: string; stack?: string } {
 export function reportClientError(kind: ErrorKind, reason: unknown, extraStack?: string): void {
   if (!enabled) return;
   const { message, stack } = describe(reason);
+  if (IGNORED.some((re) => re.test(message))) return;
   const key = `${kind}:${message}`;
   if (sent.has(key) || sent.size >= MAX_REPORTS_PER_PAGE) return;
   sent.add(key);
