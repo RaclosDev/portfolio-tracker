@@ -1,0 +1,254 @@
+import { displayTicker, type HoldingRow, type Settings, type WatchlistRow, type WatchlistView } from '@/shared';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { api, DEMO } from '../../api/client.ts';
+import { useSaveItem } from '../../api/hooks.ts';
+import { Dialog } from '../../components/Dialog.tsx';
+import { toastError } from '../../components/feedback.tsx';
+import { HighlightsSkeleton, TableSkeleton } from '../../components/Skeleton.tsx';
+import { touchedKey, useTouchedOrders } from '../../components/TouchedOrders.tsx';
+import { Highlights, goToRow } from './Highlights.tsx';
+import { StatusFilter, filterRow, type Filter } from './StatusFilter.tsx';
+import { TagFilters, filterMarket, rowType, type MarketFilter, type TypeFilter } from './TagFilters.tsx';
+import { WatchlistTable, type Tag } from './WatchlistTable.tsx';
+import { activeFilterCount } from './filterState.ts';
+
+interface Props {
+  view: WatchlistView | undefined;
+  listId: number | null;
+  /** «Visitados»: no se edita ni se añade, cada fila abre su ficha. */
+  isVisited: boolean;
+  settings: Settings;
+  baseCurrency: string;
+  /** Cargando la primera vez (aún sin filas que enseñar). */
+  loading: boolean;
+  error: Error | null;
+  onRetry: () => void;
+  /** Hora de los precios, fuentes y cambios de divisa, para la tarjeta de destacados. */
+  quoteInfo: ReactNode;
+  holdings: HoldingRow[] | undefined;
+  /** Con el tour abierto se quitan filtros y búsqueda, para que se vea todo lo que explica. */
+  touring: boolean;
+  onEdit: (row: WatchlistRow | 'new') => void;
+  onPeek: (row: WatchlistRow) => void;
+  onBought: (row: WatchlistRow) => void;
+}
+
+/** Una lista de vigilancia: destacados, filtros (recordados por lista), búsqueda y la tabla. */
+export function WatchlistPage({ view, listId, isVisited, settings, baseCurrency: base, loading, error, onRetry, quoteInfo, holdings, touring, onEdit, onPeek, onBought }: Props) {
+  const qc = useQueryClient();
+  const [filter, setFilter] = useState<Filter>('all');
+  const [search, setSearch] = useState('');
+  const [showFilters, setShowFilters] = useState(false);
+  const [locateId, setLocateId] = useState<number | null>(null);
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
+  const [currencyFilter, setCurrencyFilter] = useState<string>('all');
+  const [marketFilter, setMarketFilter] = useState<MarketFilter>('all');
+
+  const clearFilters = () => {
+    setFilter('all');
+    setTypeFilter('all');
+    setCurrencyFilter('all');
+    setMarketFilter('all');
+  };
+
+  // Los filtros se recuerdan por lista (se restauran al volver a ella o al reabrir la app).
+  const filtersKey = listId ? `watchlist.filtros.${listId}` : null;
+  useEffect(() => {
+    if (!filtersKey) return;
+    try {
+      const f = JSON.parse(localStorage.getItem(filtersKey) ?? '{}') as { status?: Filter; type?: TypeFilter; currency?: string; market?: MarketFilter };
+      setFilter(f.status ?? 'all');
+      setTypeFilter(f.type ?? 'all');
+      setCurrencyFilter(f.currency ?? 'all');
+      setMarketFilter(f.market ?? 'all');
+    } catch {
+      /* filtros guardados no válidos: se ignoran */
+    }
+  }, [filtersKey]);
+  useEffect(() => {
+    if (filtersKey) localStorage.setItem(filtersKey, JSON.stringify({ status: filter, type: typeFilter, currency: currencyFilter, market: marketFilter }));
+  }, [filtersKey, filter, typeFilter, currencyFilter, marketFilter]);
+
+  useEffect(() => {
+    if (!touring) return;
+    clearFilters();
+    setSearch('');
+  }, [touring]);
+
+  const saveItem = useSaveItem();
+  const onSaveLevel = (row: WatchlistRow, index: number, value: number | null) => {
+    const next = [...row.item.buyPrices];
+    if (value == null) next.splice(index, 1);
+    else next[index] = value;
+    saveItem.mutate({ id: row.item.id, data: { buyPrices: next } }, { onError: toastError('No se pudo guardar el precio de compra.') });
+  };
+
+  // Si en pantalla se ve que el precio ha llegado a una orden activa, se avisa al servidor sin esperar a su vuelta.
+  const touched = useTouchedOrders(!DEMO);
+  const touchKey = (view?.rows ?? [])
+    .filter(({ item, quote }) => item.orderActive && item.orderPrice != null && quote && !quote.stale && quote.price != null && quote.price <= item.orderPrice)
+    .filter(({ item }) => !touched.data?.some((o) => o.itemId === item.id))
+    .map(({ item }) => `${item.id}@${item.orderPrice}`)
+    .join(',');
+  useEffect(() => {
+    if (!touchKey || DEMO || !touched.isSuccess) return;
+    api.checkTouchedOrders().then((list) => qc.setQueryData(touchedKey, list), () => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [touchKey]);
+
+  const symbols = useMemo(() => (view?.rows ?? []).map((r) => r.item.symbol).sort(), [view]);
+  const sparks = useQuery({
+    queryKey: ['sparks', symbols.join(',')],
+    queryFn: () => api.sparklines(symbols),
+    enabled: symbols.length > 0,
+    staleTime: 30 * 60_000,
+    refetchInterval: 30 * 60_000,
+  });
+
+  // Filtros por etiqueta: se aplican antes de las tarjetas, que cuentan sobre lo filtrado.
+  const tagged = useMemo(
+    () =>
+      (view?.rows ?? []).filter(
+        (r) =>
+          (typeFilter === 'all' || rowType(r) === typeFilter) &&
+          (currencyFilter === 'all' || (r.quote?.currency ?? '') === currencyFilter) &&
+          filterMarket(marketFilter)(r),
+      ),
+    [view, typeFilter, currencyFilter, marketFilter],
+  );
+  const rows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return tagged
+      .filter(filterRow(filter))
+      .filter((r) => !q || `${r.item.symbol} ${displayTicker(r.item)} ${r.item.isin ?? r.quote?.isin ?? ''} ${r.item.name ?? ''} ${r.item.notes ?? ''}`.toLowerCase().includes(q));
+  }, [tagged, filter, search]);
+  const currencies = useMemo(
+    () => [...new Set((view?.rows ?? []).map((r) => r.quote?.currency).filter((c): c is string => !!c))].sort(),
+    [view],
+  );
+  const onTag = (tag: Tag) =>
+    tag.kind === 'currency'
+      ? setCurrencyFilter((c) => (c === tag.value ? 'all' : tag.value))
+      : setTypeFilter((t) => (t === tag.value ? 'all' : tag.value));
+
+  const activeFilters = activeFilterCount({ status: filter, type: typeFilter, currency: currencyFilter, market: marketFilter });
+  const locateRow = (id: number) => {
+    if (rows.some((row) => row.item.id === id)) {
+      goToRow(id);
+    } else {
+      clearFilters();
+      setSearch('');
+      setLocateId(id);
+    }
+  };
+  useEffect(() => {
+    if (locateId === null || !rows.some((row) => row.item.id === locateId)) return;
+    goToRow(locateId);
+    setLocateId(null);
+  }, [locateId, rows]);
+
+  const filterControls = (
+    <>
+      {view && <StatusFilter rows={tagged} bands={settings.bands} names={settings.statusNames} value={filter} onChange={setFilter} />}
+      <TagFilters type={typeFilter} onType={setTypeFilter} currency={currencyFilter} currencies={currencies} onCurrency={setCurrencyFilter} market={marketFilter} onMarket={setMarketFilter} names={settings.tagNames} />
+    </>
+  );
+
+  return (
+    <>
+      {view ? <Highlights rows={view.rows} base={base} onLocate={locateRow} quoteInfo={quoteInfo} />
+        : loading ? <HighlightsSkeleton /> : null}
+
+      <div className="toolbar watchlist-toolbar">
+        <div className="watchlist-desktop-filters">{filterControls}</div>
+        <span className="spacer" />
+        <input
+          type="search"
+          className="search"
+          placeholder="Buscar valor"
+          aria-label="Buscar en la lista"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <button type="button" className="btn watchlist-filter-trigger" onClick={() => setShowFilters(true)}>
+          Filtros{activeFilters > 0 ? ` (${activeFilters})` : ''}
+        </button>
+        {!isVisited && <button
+          type="button"
+          className="btn btn--primary"
+          data-tour="add"
+          aria-label="Añadir valor"
+          onClick={() => onEdit('new')}
+          disabled={!listId}
+        >
+          Añadir<span className="watchlist-desktop-hint"> valor</span>
+        </button>}
+      </div>
+      {showFilters && (
+        <Dialog title="Filtros" className="watchlist-filter-dialog" onClose={() => setShowFilters(false)} footer={(
+          <>
+            <button type="button" className="btn" onClick={clearFilters} disabled={!activeFilters}>Limpiar</button>
+            <button type="button" className="btn btn--primary" onClick={() => setShowFilters(false)}>Listo</button>
+          </>
+        )}>
+          {filterControls}
+        </Dialog>
+      )}
+
+      {error && (
+        <div className="error-box" role="alert">
+          No se pudo cargar la lista: {error.message}{' '}
+          <button type="button" className="btn" onClick={onRetry}>Reintentar</button>
+        </div>
+      )}
+      {loading && <TableSkeleton rows={8} cols={6} label="Cargando cotizaciones…" />}
+      {view && view.rows.length === 0 && isVisited && (
+        <div className="empty">
+          <p>Aquí irán los valores que abras desde «Buscar cualquier valor…».</p>
+        </div>
+      )}
+      {view && view.rows.length === 0 && !isVisited && (
+        <div className="empty">
+          <p>Esta lista está vacía.</p>
+          <button type="button" className="btn btn--primary" onClick={() => onEdit('new')}>
+            Añadir el primer valor
+          </button>
+        </div>
+      )}
+      {view && view.rows.length > 0 && (
+        <>
+          <WatchlistTable
+            rows={rows}
+            listId={listId!}
+            baseCurrency={base}
+            blink={settings.blinkReached}
+            hiddenColumns={settings.hiddenColumns}
+            extraColumns={settings.extraColumns ?? []}
+            sparks={sparks.data}
+            onEdit={isVisited ? onPeek : onEdit}
+            onBought={isVisited ? undefined : onBought}
+            onTag={onTag}
+            onSaveLevel={isVisited ? onPeek : onSaveLevel}
+            holdings={isVisited ? undefined : holdings}
+          />
+          {rows.length === 0 && (
+            <div className="empty">
+              <p>Ningún valor coincide con los filtros.</p>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  clearFilters();
+                  setSearch('');
+                }}
+              >
+                Quitar filtros
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}
