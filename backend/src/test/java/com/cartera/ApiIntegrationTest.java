@@ -60,7 +60,10 @@ class ApiIntegrationTest {
 
     @Test
     void healthAndConfigArePublic() throws Exception {
-        mvc.perform(get("/api/health")).andExpect(status().isOk()).andExpect(jsonPath("$.ok").value(true));
+        mvc.perform(get("/api/health")).andExpect(status().isOk()).andExpect(jsonPath("$.ok").value(true))
+                .andExpect(jsonPath("$.startedAt").isString())
+                .andExpect(jsonPath("$.alerts.schedulerEnabled").isBoolean())
+                .andExpect(jsonPath("$.alerts.push.enabled").isBoolean());
         mvc.perform(get("/api/auth/config")).andExpect(status().isOk()).andExpect(jsonPath("$.registrationEnabled").value(true));
         mvc.perform(get("/actuator/health/liveness")).andExpect(status().isOk());
     }

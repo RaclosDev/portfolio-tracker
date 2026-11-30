@@ -1,5 +1,7 @@
 package com.cartera.controller;
 
+import com.cartera.service.alerts.AlertWatchStatus;
+import com.cartera.service.alerts.WebPushService;
 import com.cartera.service.market.MarketService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -7,6 +9,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryPoolMXBean;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -16,9 +19,16 @@ public class HealthController {
 
     private final MarketService market;
     private final String version;
+    private final AlertWatchStatus alerts;
+    private final WebPushService push;
+    private final boolean schedulerEnabled;
 
-    public HealthController(MarketService market, @Value("${app.version}") String version) {
+    public HealthController(MarketService market, @Value("${app.version}") String version, AlertWatchStatus alerts,
+                            WebPushService push, @Value("${app.alerts.scheduler-enabled:false}") boolean schedulerEnabled) {
         this.market = market;
+        this.alerts = alerts;
+        this.push = push;
+        this.schedulerEnabled = schedulerEnabled;
         this.version = version.matches("[0-9a-f]{8,40}") ? version.substring(0, 7) : version;
     }
 
@@ -28,6 +38,9 @@ public class HealthController {
         out.put("ok", true);
         out.put("provider", market.providerId());
         out.put("version", version);
+        // Los contadores de «alerts» empiezan en cada arranque: esta hora dice desde cuándo cuentan.
+        out.put("startedAt", Instant.ofEpochMilli(ManagementFactory.getRuntimeMXBean().getStartTime()).toString());
+        out.put("alerts", alerts.snapshot(schedulerEnabled, push.enabled()));
         out.put("market", market.diagnostics());
         out.put("memory", memory());
         return out;
