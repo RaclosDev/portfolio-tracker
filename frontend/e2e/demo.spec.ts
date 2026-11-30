@@ -1,5 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 
+// Sin servidor: la demo tira de sus datos ficticios cuando no hay logos ni cotizaciones reales.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/**', (route) => route.abort());
+});
+
 /** Abre la demo y espera a que la lista tenga filas. */
 async function openDemo(page: Page, path = '/demo') {
   await page.goto(path);
