@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { VISITED_LIST_ID } from '@/shared';
-import { CARTERA_TABS, carteraPath, listPath, parseRoute } from './routes.ts';
+import { CARTERA_TABS, carteraPath, listPath, parseRoute, routeTitle } from './routes.ts';
 
 describe('parseRoute', () => {
   it('reconoce las listas, «Visitados» y /lista sin número', () => {
@@ -24,5 +24,13 @@ describe('parseRoute', () => {
   it('las rutas que genera la app se leen igual', () => {
     for (const id of [1, 42, VISITED_LIST_ID]) expect(parseRoute(listPath(id))).toEqual({ page: 'lista', listId: id });
     for (const tab of CARTERA_TABS) expect(parseRoute(carteraPath(tab))).toEqual({ page: 'cartera', tab });
+  });
+});
+
+describe('routeTitle', () => {
+  it('nombra la pantalla antes que la app', () => {
+    expect(routeTitle({ page: 'lista', listId: 3 }, 'Mi vigilancia')).toBe('Mi vigilancia — Portfolio Tracker');
+    expect(routeTitle({ page: 'lista', listId: null })).toBe('Portfolio Tracker');
+    expect(routeTitle({ page: 'cartera', tab: 'abiertas' })).toBe('En cartera · Cartera — Portfolio Tracker');
   });
 });

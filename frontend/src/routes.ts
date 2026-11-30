@@ -14,6 +14,23 @@ export const LS_PAGE = 'watchlist.pagina';
 export const CARTERA_TABS = ['resumen', 'abiertas', 'exposicion', 'cerradas', 'registro', 'renta'] as const;
 export type CarteraTab = (typeof CARTERA_TABS)[number];
 export const LS_CARTERA_TAB = 'watchlist.cartera.pestana';
+/** Nombre de cada pestaña de la cartera, tal como se ve en la pantalla (y en el título de la pestaña del navegador). */
+export const CARTERA_TAB_LABELS: Record<CarteraTab, string> = {
+  resumen: 'Resumen',
+  abiertas: 'En cartera',
+  exposicion: 'Exposición',
+  cerradas: 'Cerradas',
+  registro: 'Registro',
+  renta: 'Renta',
+};
+
+export const APP_NAME = 'Portfolio Tracker';
+
+/** Título del documento: la pantalla primero, para que se lea en pestañas estrechas y en el historial. */
+export function routeTitle(route: AppRoute, listName?: string | null): string {
+  if (route.page === 'cartera') return `${CARTERA_TAB_LABELS[route.tab]} · Cartera — ${APP_NAME}`;
+  return listName ? `${listName} — ${APP_NAME}` : APP_NAME;
+}
 
 const VISITED_SLUG = 'visitados';
 
