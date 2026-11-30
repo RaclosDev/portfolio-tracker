@@ -1,6 +1,7 @@
-import { z } from 'zod';
+import { z } from '../zod.ts';
 import type { Cell } from './excel.ts';
-import { instrumentInputSchema, operationInputSchema, OPERATION_TYPES, type Instrument, type OperationData, type OperationType } from './schemas.ts';
+import { OPERATION_TYPES, type OperationType } from './operations.ts';
+import { instrumentInputSchema, operationInputSchema, type Instrument, type OperationData } from './schemas.ts';
 
 export const IMPORT_FIELDS = {
   date: 'Fecha', ticker: 'Ticker / símbolo', isin: 'ISIN', name: 'Nombre del valor', type: 'Tipo de operación',

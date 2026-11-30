@@ -9,7 +9,8 @@
  *  - «Div, G e I» mezcla las comisiones (compras y ventas) con el importe bruto de los cobros.
  *  - «T/C»: unidades de la divisa del valor por 1 €. «Importe total» ya está en euros.
  */
-import type { InstrumentInput, OperationInput, OperationType } from './schemas.ts';
+import type { OperationType } from './operations.ts';
+import type { InstrumentInput, OperationInput } from './schemas.ts';
 
 export type Cell = string | number | boolean | Date | null | undefined;
 

@@ -22,7 +22,8 @@
  * registro: cada operación y cada lote conservan su ticker (el del extracto del bróker), que solo sirve para
  * pedir la cotización.
  */
-import { isIncome, type Instrument, type Operation, type OperationType } from './schemas.ts';
+import { isIncome, type OperationType } from './operations.ts';
+import type { Instrument, Operation } from './schemas.ts';
 import { cents, splitCents } from './money.ts';
 import { instrumentKind, type InstrumentKind } from './kind.ts';
 

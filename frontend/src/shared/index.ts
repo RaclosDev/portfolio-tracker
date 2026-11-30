@@ -1,3 +1,4 @@
+export * from './defaults.ts';
 export * from './schemas.ts';
 export * from './types.ts';
 export * from './calc.ts';

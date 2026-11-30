@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeMetrics, daysBetween, levelStatus, roundUpShares } from './calc.ts';
-import { DEFAULT_SETTINGS } from './schemas.ts';
+import { DEFAULT_SETTINGS } from './defaults.ts';
 import type { Item, Quote } from './types.ts';
 
 const item = (over: Partial<Item> = {}): Item => ({

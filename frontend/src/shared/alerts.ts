@@ -1,6 +1,7 @@
 import { STATUS_RANK } from './calc.ts';
 import type { LevelStatus, WatchlistRow } from './types.ts';
-import { DEFAULT_STATUS_NAMES, type StatusNames } from './schemas.ts';
+import { DEFAULT_STATUS_NAMES } from './defaults.ts';
+import type { StatusNames } from './schemas.ts';
 
 export type AlertKind = 'reached' | 'near' | 'orderTouched' | 'orderExpiring';
 
