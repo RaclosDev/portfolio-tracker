@@ -49,13 +49,15 @@ public class WebPushService {
     private final JsonMapper json;
     private final String publicKey;
     private final PushService sender;
+    private final AlertWatchStatus status;
 
-    public WebPushService(PushSubscriptionRepository subscriptions, JsonMapper json,
+    public WebPushService(PushSubscriptionRepository subscriptions, JsonMapper json, AlertWatchStatus status,
                           @Value("${app.push.vapid-public-key:}") String publicKey,
                           @Value("${app.push.vapid-private-key:}") String privateKey,
                           @Value("${app.push.vapid-subject}") String subject) throws GeneralSecurityException {
         this.subscriptions = subscriptions;
         this.json = json;
+        this.status = status;
         boolean enabled = !publicKey.isBlank() && !privateKey.isBlank();
         this.publicKey = enabled ? publicKey : null;
         if (enabled && Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) {
@@ -128,6 +130,7 @@ public class WebPushService {
         for (PushSubscription s : subscriptions.findByUserIdOrderByCreatedAtAsc(userId)) {
             if (!allowedEndpoint(s.getEndpoint())) {
                 failed++;
+                status.pushFailed(Instant.now(), "servicio de push no admitido");
                 continue;
             }
             try {
@@ -136,10 +139,12 @@ public class WebPushService {
                 int code = sender.send(n).getStatusLine().getStatusCode();
                 if (code >= 200 && code < 300) {
                     sent++;
+                    status.pushOk(Instant.now());
                     subscriptions.markOk(s.getId(), Instant.now());
                     continue;
                 }
                 failed++;
+                status.pushFailed(Instant.now(), host(s.getEndpoint()) + ": HTTP " + code);
                 if (code == 404 || code == 410) subscriptions.deleteById(s.getId());
                 else log.warn("No se pudo enviar una notificación a {}: HTTP {}", host(s.getEndpoint()), code);
             } catch (InterruptedException e) {
@@ -148,6 +153,7 @@ public class WebPushService {
                 break;
             } catch (Exception e) {
                 failed++;
+                status.pushFailed(Instant.now(), host(s.getEndpoint()) + ": " + e.getClass().getSimpleName());
                 log.warn("No se pudo enviar una notificación a {}: {}", host(s.getEndpoint()), e.toString());
             }
         }
