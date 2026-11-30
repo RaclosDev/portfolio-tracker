@@ -1,5 +1,5 @@
 # Comprueba cada cambio y, si todo está bien en main, despliega en Render.
-#  - frontend: lint, tipos, tests y compilación de la web (frontend/).
+#  - frontend: lint, tipos, tests, compilación y pruebas de extremo a extremo sobre la demo (frontend/).
 #  - backend: tests de la API con PostgreSQL real (Testcontainers) y mínimo de cobertura (backend/).
 #  - docker-build: la misma imagen que construye Render, para que un Dockerfile roto no llegue a main.
 #  - comprobar: puerta única que pide la regla de main (pasa si pasan los tres anteriores).
@@ -45,6 +45,17 @@ jobs:
         run: npm test
       - name: Tipos y compilación
         run: npm run build
+      - name: Navegador para las pruebas de extremo a extremo
+        run: npx playwright install --with-deps chromium
+      - name: Pruebas de extremo a extremo (demo, escritorio y móvil)
+        run: npm run e2e
+      - name: Informe de las pruebas de extremo a extremo
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: frontend/playwright-report/
+          retention-days: 7
 
   backend:
     runs-on: ubuntu-latest
