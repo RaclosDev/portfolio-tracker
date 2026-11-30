@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyMemory, evaluateAlerts, DEFAULT_ALERT_PREFS, type AlertMemory } from './alerts.ts';
 import { computeMetrics } from './calc.ts';
-import { DEFAULT_SETTINGS } from './schemas.ts';
+import { DEFAULT_SETTINGS } from './defaults.ts';
 import type { Item, WatchlistRow } from './types.ts';
 
 const baseItem: Item = {
