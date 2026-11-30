@@ -50,6 +50,23 @@ class RateLimitingFilterTest {
     }
 
     @Test
+    void clientErrorReportsAreLimitedPerIp() throws Exception {
+        for (int i = 0; i < RateLimitingFilter.MAX_CLIENT_ERRORS_PER_MINUTE; i++) {
+            assertThat(clientError("198.51.100.3").getStatus()).isEqualTo(200);
+        }
+        assertThat(clientError("198.51.100.3").getStatus()).isEqualTo(429);
+        assertThat(clientError("198.51.100.4").getStatus()).isEqualTo(200);
+    }
+
+    private MockHttpServletResponse clientError(String ip) throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/client-errors");
+        req.setRemoteAddr(ip);
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        filter.doFilter(req, res, new MockFilterChain());
+        return res;
+    }
+
+    @Test
     void withoutProxyUsesTheSocketAddress() {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.setRemoteAddr("198.51.100.9");

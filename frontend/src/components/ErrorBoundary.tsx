@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { reportClientError } from '../lib/errorReporting.ts';
 
 interface State {
   error: Error | null;
@@ -17,6 +18,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('Fallo de la interfaz:', error, info.componentStack);
+    reportClientError('render', error, info.componentStack ?? undefined);
   }
 
   render() {
