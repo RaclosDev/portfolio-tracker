@@ -25,10 +25,12 @@ import { usePrompt } from '../../components/usePrompt.tsx';
 import { exportExcel, readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
 import { parseDecimal } from '../../lib/format.ts';
 import { disablePush } from '../../lib/push.ts';
+import { forgetNativeDevice } from '../../lib/nativePush.ts';
 import { ImportDialog } from '../import/ImportDialog.tsx';
 import { BandsEditor } from './BandsEditor.tsx';
 import { deleteListMessage } from './deleteListMessage.ts';
 import { NotificationsPanel } from './NotificationsPanel.tsx';
+import { DeleteAccount } from './DeleteAccount.tsx';
 import { applyAppearance, applyColors } from '../../lib/theme.ts';
 import { COLUMN_OPTIONS } from '../watchlist/WatchlistTable.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
@@ -137,6 +139,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
   const logout = useMutation({
     mutationFn: async () => {
       await disablePush().catch(() => {});
+      await forgetNativeDevice();
       await api.logout();
       try {
         const registration = await navigator.serviceWorker?.getRegistration('/');
@@ -312,6 +315,9 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
         <Row label="Guía de la app" hint="Recorrido por la pantalla que tienes abierta: la lista o la cartera.">
           <button type="button" className="btn" onClick={onStartTour}>Ver la guía</button>
         </Row>
+        {session?.user && !DEMO && <Row label="Borrar la cuenta" hint="Borra la cuenta y todos sus datos de forma definitiva.">
+          <DeleteAccount session={session} />
+        </Row>}
       </>
     ),
     estados: (

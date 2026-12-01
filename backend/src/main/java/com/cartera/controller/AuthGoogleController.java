@@ -34,6 +34,6 @@ public class AuthGoogleController {
     @PostMapping("/link")
     public UserResponse link(@AuthenticationPrincipal CurrentUser current, @Valid @RequestBody GoogleLoginRequest request) {
         User user = googleAuth.link(current.id(), request.credential());
-        return new UserResponse(user.getId(), user.getEmail(), true);
+        return UserResponse.of(user);
     }
 }

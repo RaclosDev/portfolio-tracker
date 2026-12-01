@@ -43,3 +43,7 @@ services:
         sync: false
       - key: VAPID_SUBJECT
         value: mailto:avisos@raclos.es
+      # Avisos de la app de Android (Firebase Cloud Messaging): JSON de la cuenta de servicio de Firebase, tal cual
+      # o en base64. Sin ella, la app recibe los avisos por Chrome. Ver android/README.md.
+      - key: FCM_SERVICE_ACCOUNT
+        sync: false

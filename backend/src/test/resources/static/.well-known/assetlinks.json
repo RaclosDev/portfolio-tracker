@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "es.raclos.cartera.twa",
+      "sha256_cert_fingerprints": [
+        "BD:E5:2E:6F:EA:32:30:BB:18:18:63:95:02:8F:AE:42:1D:9D:35:9C:D6:4E:96:59:31:C2:27:F3:0C:F9:90:9B"
+      ]
+    }
+  }
+]

@@ -38,6 +38,8 @@ import java.util.UUID;
 public class WebPushService {
 
     private static final int TTL_SECONDS = 6 * 3600;
+    static final String NATIVE_KEY = "fcm";
+    static final String NATIVE_LABEL = "Android · app";
     /**
      * Servicios push de los navegadores (Chrome/Edge/Android, Firefox, Windows, Safari/iOS). Solo a ellos se
      * envía: con un endpoint cualquiera, el servidor haría peticiones a la dirección que eligiera el usuario (SSRF).
@@ -50,14 +52,18 @@ public class WebPushService {
     private final String publicKey;
     private final PushService sender;
     private final AlertWatchStatus status;
+    /** Móviles con la app de Android (endpoint {@code fcm-token:…}). */
+    private final FcmSender fcm;
 
     public WebPushService(PushSubscriptionRepository subscriptions, JsonMapper json, AlertWatchStatus status,
+                          FcmSender fcm,
                           @Value("${app.push.vapid-public-key:}") String publicKey,
                           @Value("${app.push.vapid-private-key:}") String privateKey,
                           @Value("${app.push.vapid-subject}") String subject) throws GeneralSecurityException {
         this.subscriptions = subscriptions;
         this.json = json;
         this.status = status;
+        this.fcm = fcm;
         boolean enabled = !publicKey.isBlank() && !privateKey.isBlank();
         this.publicKey = enabled ? publicKey : null;
         if (enabled && Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null) {
@@ -70,8 +76,13 @@ public class WebPushService {
         return sender != null;
     }
 
+    /** Si se pueden enviar avisos a la app de Android por FCM. */
+    public boolean nativeEnabled() {
+        return fcm.isEnabled();
+    }
+
     public PushKey key() {
-        return new PushKey(publicKey, enabled());
+        return new PushKey(publicKey, enabled(), nativeEnabled());
     }
 
     /** Alta o actualización del dispositivo (el mismo endpoint pasa al usuario que se suscribe ahora). */
@@ -96,6 +107,35 @@ public class WebPushService {
         subscriptions.save(s);
     }
 
+    /**
+     * Alta del móvil con la app de Android (su token de FCM). El token solo lo conoce la app de ese móvil, que lo
+     * pasa a la web en la URL: si estaba con otra cuenta (cambio de sesión en el mismo móvil), pasa a esta.
+     */
+    @Transactional
+    public void subscribeNative(UUID userId, String token) {
+        if (!FcmSender.isValidToken(token)) throw ApiException.badRequest("token: no es un dispositivo válido");
+        if (!nativeEnabled()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Los avisos de la app no están configurados en el servidor.");
+        }
+        String endpoint = FcmSender.endpointFor(token);
+        PushSubscription s = subscriptions.findByEndpoint(endpoint).orElseGet(PushSubscription::new);
+        if (!userId.equals(s.getUserId())) {
+            Quotas.check(subscriptions.countByUserId(userId) + 1, Quotas.MAX_PUSH_DEVICES, "dispositivos con avisos");
+        }
+        s.setUserId(userId);
+        s.setEndpoint(endpoint);
+        // La tabla no admite claves vacías y los móviles con la app no usan las de Web Push.
+        s.setP256dh(NATIVE_KEY);
+        s.setAuth(NATIVE_KEY);
+        s.setLabel(NATIVE_LABEL);
+        subscriptions.save(s);
+    }
+
+    @Transactional
+    public void unsubscribeNative(UUID userId, String token) {
+        if (FcmSender.isValidToken(token)) subscriptions.deleteByEndpoint(userId, FcmSender.endpointFor(token));
+    }
+
     @Transactional
     public void unsubscribe(UUID userId, String endpoint) {
         subscriptions.deleteByEndpoint(userId, endpoint);
@@ -116,7 +156,7 @@ public class WebPushService {
 
     /** Envía a todos los dispositivos del usuario. Los que ya no existen (desinstalados, permiso retirado) se borran. */
     public SendResult sendAll(UUID userId, PushPayload payload) {
-        if (!enabled()) return new SendResult(0, 0);
+        if (!enabled() && !nativeEnabled()) return new SendResult(0, 0);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("title", payload.title());
         body.put("body", payload.body());
@@ -128,6 +168,20 @@ public class WebPushService {
         int sent = 0;
         int failed = 0;
         for (PushSubscription s : subscriptions.findByUserIdOrderByCreatedAtAsc(userId)) {
+            if (FcmSender.isNativeEndpoint(s.getEndpoint())) {
+                FcmSender.Result result = fcm.send(s.getEndpoint(), text, TTL_SECONDS);
+                if (result == FcmSender.Result.SENT) {
+                    sent++;
+                    status.pushOk(Instant.now());
+                    subscriptions.markOk(s.getId(), Instant.now());
+                } else {
+                    failed++;
+                    status.pushFailed(Instant.now(), "app de Android: " + result);
+                    if (result == FcmSender.Result.GONE) subscriptions.deleteById(s.getId());
+                }
+                continue;
+            }
+            if (!enabled()) continue;
             if (!allowedEndpoint(s.getEndpoint())) {
                 failed++;
                 status.pushFailed(Instant.now(), "servicio de push no admitido");
@@ -175,6 +229,7 @@ public class WebPushService {
     }
 
     private static String host(String endpoint) {
+        if (FcmSender.isNativeEndpoint(endpoint)) return NATIVE_LABEL;
         try {
             String h = URI.create(endpoint).getHost();
             return h == null ? "" : h;

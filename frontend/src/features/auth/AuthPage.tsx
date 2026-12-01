@@ -1,9 +1,16 @@
-import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { ApiError, api, reloadSession } from '../../api/client.ts';
 import { Brand, EnterSplash } from './brand.tsx';
 import { ENTERING, reducedMotion } from './entering.ts';
 import { GoogleSignInButton } from './GoogleSignInButton.tsx';
+import { isAndroidApp } from '../../lib/androidApp.ts';
+import {
+  nativeGoogleSignInAvailable,
+  onNativeGoogleResult,
+  startNativeGoogleSignIn,
+  takeNativeGoogleResult,
+} from '../../lib/androidGoogleSignIn.ts';
 import { safeNext } from './safeNext.ts';
 import './landing.css';
 
@@ -38,6 +45,8 @@ export function AuthPage({ mode, googleClientId, registrationEnabled }: {
   const [params] = useSearchParams();
   const [email, setEmail] = useState('');
   const [leaving, setLeaving] = useState(false);
+  // En la app de Android no hay portada a la que volver.
+  const [inApp] = useState(isAndroidApp);
 
   useEffect(() => {
     const previous = document.title;
@@ -59,12 +68,12 @@ export function AuthPage({ mode, googleClientId, registrationEnabled }: {
     <div className={`lp lp--auth${leaving ? ' lp--leaving' : ''}`}>
       <header className="lp-top">
         <Brand />
-        <nav className="lp-top__nav" aria-label="Acceso">
+        {!inApp && <nav className="lp-top__nav" aria-label="Acceso">
           <Link className="btn btn--ghost" to="/">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
             Volver
           </Link>
-        </nav>
+        </nav>}
       </header>
       <main className="lp-auth" inert={leaving}>
         <div className="lp-auth__copy">
@@ -103,6 +112,9 @@ function AuthForm({ mode, email, onEmail, onDone, googleClientId, registrationEn
   const [confirmation, setConfirmation] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // App de Android: selector de cuentas nativo; si falla, el botón de Google de la web.
+  const [nativeGoogle] = useState(nativeGoogleSignInAvailable);
+  const [nativeFailed, setNativeFailed] = useState(false);
 
   const enterWithGoogle = async (credential: string) => {
     setBusy(true);
@@ -115,6 +127,24 @@ function AuthForm({ mode, email, onEmail, onDone, googleClientId, registrationEn
       setBusy(false);
     }
   };
+
+  const takeNativeResult = useEffectEvent(() => {
+    const result = takeNativeGoogleResult();
+    if (!result) return;
+    if ('credential' in result) {
+      void enterWithGoogle(result.credential);
+      return;
+    }
+    setNativeFailed(true);
+    setError(result.error === 'unavailable'
+      ? 'El selector de cuentas de Google no está disponible en este móvil. Prueba con este botón de Google.'
+      : 'No se pudo entrar con Google. Vuelve a intentarlo.');
+  });
+  useEffect(() => {
+    if (!nativeGoogle) return;
+    takeNativeResult();
+    return onNativeGoogleResult(takeNativeResult);
+  }, [nativeGoogle]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -178,7 +208,13 @@ function AuthForm({ mode, email, onEmail, onDone, googleClientId, registrationEn
       <button type="submit" className="btn btn--primary" disabled={busy || !email || !password}>
         {busy ? (registering ? 'Creando cuenta…' : 'Entrando…') : (registering ? 'Crear cuenta' : 'Entrar')}
       </button>
-      {googleClientId && (
+      {googleClientId && nativeGoogle && !nativeFailed ? (
+        <button type="button" className="btn login__google-native" disabled={busy}
+          onClick={() => startNativeGoogleSignIn(googleClientId)}>
+          <GoogleMark />
+          Continuar con Google
+        </button>
+      ) : googleClientId && (
         <GoogleSignInButton
           clientId={googleClientId}
           text={registering ? 'signup_with' : 'continue_with'}
@@ -194,5 +230,17 @@ function AuthForm({ mode, email, onEmail, onDone, googleClientId, registrationEn
         </Link>
       </p>}
     </form>
+  );
+}
+
+/** La «G» de Google para el botón del selector de cuentas nativo (como el botón de la web). */
+function GoogleMark() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
   );
 }

@@ -249,6 +249,35 @@ class ApiIntegrationTest {
         mvc.perform(auth(get("/api/drawings/SAN.MC"), token)).andExpect(jsonPath("$.length()").value(2));
     }
 
+    @Test
+    void androidAppVersionAndNativePush() throws Exception {
+        String email = "android-" + UUID.randomUUID() + "@test.invalid";
+        String token = register(email);
+        UUID id = users.findByEmail(email).orElseThrow().getId();
+        mvc.perform(put("/api/users/me/android-app").contentType(MediaType.APPLICATION_JSON).content("{\"version\":3}"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(auth(put("/api/users/me/android-app"), token).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":0}")).andExpect(status().isBadRequest());
+        mvc.perform(auth(put("/api/users/me/android-app"), token).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":3}")).andExpect(status().isNoContent());
+        assertThat(users.findById(id).orElseThrow().getAndroidAppVersion()).isEqualTo(3);
+        assertThat(users.findById(id).orElseThrow().getAndroidAppSeenAt()).isNotNull();
+
+        // Sin cuenta de servicio de Firebase no se registran móviles con la app, y la web sabe que no hay FCM.
+        String device = "{\"token\":\"dXk3:APA91bFakeTokenForTests_0123456789\"}";
+        mvc.perform(auth(get("/api/push/key"), token)).andExpect(jsonPath("$.nativeEnabled").value(false));
+        mvc.perform(auth(post("/api/push/native-devices"), token).contentType(MediaType.APPLICATION_JSON).content(device))
+                .andExpect(status().isServiceUnavailable());
+        mvc.perform(post("/api/push/native-devices").contentType(MediaType.APPLICATION_JSON).content(device))
+                .andExpect(status().isUnauthorized());
+        // La app contesta a las consultas sin sesión: una consulta que no existe no hace nada.
+        mvc.perform(post("/api/push/native-state").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"probe\":\"" + UUID.randomUUID() + "\",\"enabled\":true}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(auth(get("/api/push/native-devices/probes/" + UUID.randomUUID()), token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.enabled").doesNotExist());
+    }
+
     private static final String PASSWORD = "una-contraseña-de-prueba-larga";
 
     private String register(String email) throws Exception {

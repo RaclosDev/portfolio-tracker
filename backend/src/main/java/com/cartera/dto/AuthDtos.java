@@ -40,9 +40,10 @@ public final class AuthDtos {
     public record AccessTokenResponse(String accessToken, UserResponse user) {
     }
 
-    public record UserResponse(UUID id, String email, boolean googleLinked) {
+    /** {@code hasPassword}: para borrar la cuenta se confirma con la contraseña o, si no tiene, con Google. */
+    public record UserResponse(UUID id, String email, boolean googleLinked, boolean hasPassword) {
         public static UserResponse of(com.cartera.model.User u) {
-            return new UserResponse(u.getId(), u.getEmail(), u.getGoogleSubject() != null);
+            return new UserResponse(u.getId(), u.getEmail(), u.getGoogleSubject() != null, u.getPasswordHash() != null);
         }
     }
 
