@@ -515,7 +515,7 @@ function handle(method: string, url: URL, body: unknown): unknown {
   switch (route) {
     case 'GET /api/health': return { ok: true, version: 'demo' };
     case 'GET /api/auth/config': return { googleClientId: null, registrationEnabled: false };
-    case 'GET /api/users/me': return { id: 'demo', email: 'demo@portfolio-tracker.example', googleLinked: false };
+    case 'GET /api/users/me': return { id: 'demo', email: 'demo@portfolio-tracker.example', googleLinked: false, hasPassword: true };
     case 'POST /api/auth/session/refresh': return { accessToken: 'demo' };
     case 'POST /api/auth/session/logout': return undefined;
     case 'GET /api/settings': return settings;

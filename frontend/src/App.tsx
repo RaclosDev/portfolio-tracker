@@ -23,6 +23,7 @@ import { PortfolioSkeleton } from './components/Skeleton.tsx';
 import { SyncStatus } from './components/SyncStatus.tsx';
 import { LevelsAfterBuy, TouchedOrdersButton, touchedDraft, touchedKey } from './components/TouchedOrders.tsx';
 import { UpdateBanner } from './components/UpdateBanner.tsx';
+import { AndroidAppBanner } from './components/AndroidAppBanner.tsx';
 import { SymbolPicker } from './features/items/SymbolPicker.tsx';
 import { boughtDraft } from './features/items/boughtDraft.ts';
 import type { PreviewPick } from './features/search/SymbolPreview.tsx';
@@ -387,6 +388,7 @@ function AppScreen({ route }: { route: AppRoute }) {
 
       <main className="content" id="contenido" tabIndex={-1}>
         <UpdateBanner />
+        {!EMBED && !DEMO && <AndroidAppBanner />}
         {!EMBED && <PushBanner />}
         {listError && <p className="error-box" role="alert">{listError}</p>}
         {throttleMin != null && (

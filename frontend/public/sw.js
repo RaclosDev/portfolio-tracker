@@ -43,7 +43,8 @@ self.addEventListener('push', (event) => {
       await self.registration.showNotification(title, {
         body: data.body || '',
         icon: '/icon-192.png',
-        badge: '/icon-192.png',
+        // Android pinta el icono pequeño como silueta: el de la app sería un cuadrado blanco.
+        badge: '/notification-badge.png',
         tag: data.tag,
         renotify: !!data.tag,
         data: { url: data.url || '/' },

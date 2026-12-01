@@ -9,6 +9,7 @@ import { forgetPushAccount, rememberPushAccount } from '../../lib/pushAccount.ts
 import { EnterSplash } from './brand.tsx';
 import { AUTH_PATHS, safeNext } from './safeNext.ts';
 import { parseRoute, rememberRoute } from '../../routes.ts';
+import { isAndroidApp } from '../../lib/androidApp.ts';
 
 // La portada y las páginas de acceso (con el botón de Google) van aparte: quien ya tiene sesión no las descarga.
 const loadLanding = () => import('./Landing.tsx');
@@ -16,9 +17,13 @@ const loadAuthPage = () => import('./AuthPage.tsx');
 const Landing = lazy(() => loadLanding().then((m) => ({ default: m.Landing })));
 const AuthPage = lazy(() => loadAuthPage().then((m) => ({ default: m.AuthPage })));
 // Sin una cuenta conocida en este navegador, lo más probable es que toque la portada: se pide ya, a la vez que la sesión.
+// En la app de Android no hay portada: se entra directamente a la pantalla de acceso.
 if ((localStorage.getItem(AUTH_CHANGED) ?? 'anonymous') === 'anonymous' && !DEMO) {
   const { pathname } = window.location;
-  void (pathname.endsWith('/login') || pathname.endsWith('/registro') ? loadAuthPage() : loadLanding()).catch(() => undefined);
+  // Este módulo se evalúa antes de que main.tsx anote la app: en su primer arranque solo está `?app=android`.
+  const inApp = isAndroidApp() || new URLSearchParams(window.location.search).get('app') === 'android';
+  const toAuth = pathname.endsWith('/login') || pathname.endsWith('/registro') || inApp;
+  void (toAuth ? loadAuthPage() : loadLanding()).catch(() => undefined);
 }
 
 /**
@@ -121,6 +126,10 @@ export function Gate({ children }: { children: ReactNode }) {
   }
   if (!session.data.authenticated) {
     const { googleClientId, registrationEnabled } = session.data;
+    // La app de Android se comporta como una app: sin portada de la web, abre en la pantalla de acceso.
+    const home = isAndroidApp()
+      ? <AuthPage mode="login" googleClientId={googleClientId} registrationEnabled={registrationEnabled} />
+      : <Landing canRegister={registrationEnabled} />;
     return (
       <Suspense fallback={null}>
         <Routes>
@@ -130,11 +139,11 @@ export function Gate({ children }: { children: ReactNode }) {
           <Route path="/registro" element={registrationEnabled
             ? <AuthPage mode="register" googleClientId={googleClientId} registrationEnabled />
             : <Navigate to={{ pathname: '/login', search: params.toString() && `?${params}` }} replace />} />
-          <Route path="/" element={<Landing canRegister={registrationEnabled} />} />
+          <Route path="/" element={home} />
           {/* Un enlace a una pantalla de la app pide entrar y, después, vuelve a ella. */}
           <Route path="*" element={parseRoute(pathname)
             ? <Navigate to={{ pathname: '/login', search: `?next=${encodeURIComponent(pathname)}` }} replace />
-            : <Landing canRegister={registrationEnabled} />} />
+            : home} />
         </Routes>
       </Suspense>
     );

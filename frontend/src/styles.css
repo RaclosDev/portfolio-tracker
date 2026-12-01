@@ -1154,6 +1154,12 @@ fieldset.form__section { min-inline-size: 0; }
 }
 .login__card label { font-weight: 600; font-size: var(--fs-sm); }
 .login__google-gis { display: flex; justify-content: center; min-height: 44px; color-scheme: light; }
+/* App de Android: el selector de cuentas nativo, con el aspecto del botón de Google de la web. */
+.login__google-native {
+  justify-content: center; gap: 10px; min-height: 44px; border-radius: 999px;
+  background: #fff; color: #1f1f1f; border: 1px solid #747775; font-weight: 500;
+}
+.login__google-native:hover:not(:disabled) { background: #f8faff; }
 .login-loading { margin-top: 30vh; }
 .login__demo { justify-content: center; text-decoration: none; }
 .demo-banner {

@@ -172,7 +172,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 }
 
 export interface AuthConfig { googleClientId: string | null; registrationEnabled: boolean }
-export interface SessionUser { id: string; email: string; googleLinked: boolean }
+export interface SessionUser { id: string; email: string; googleLinked: boolean; hasPassword?: boolean }
 export interface Session extends AuthConfig { authenticated: boolean; user: SessionUser | null }
 
 export interface Bootstrap {
@@ -224,11 +224,22 @@ export const api = {
   register: (email: string, password: string) => startSession('/api/auth/password/register', { email, password }),
   loginWithGoogle: (credential: string) => startSession('/api/auth/google/login', { credential }),
   linkGoogle: (credential: string) => request<SessionUser>('POST', '/api/auth/google/link', { credential }),
+  /** Borra la cuenta y todos sus datos: se confirma con la contraseña o, sin contraseña, con Google. */
+  deleteAccount: (confirmation: { password?: string; credential?: string }) =>
+    request<void>('POST', '/api/users/me/delete', confirmation),
   logout: async () => {
     try { await request<void>('POST', '/api/auth/session/logout'); } finally { setAccessToken(null); }
   },
 
-  pushKey: () => request<{ publicKey: string | null; enabled: boolean }>('GET', '/api/push/key'),
+  /** `nativeEnabled`: el servidor puede enviar avisos a la app de Android por FCM (ver lib/nativePush.ts). */
+  pushKey: () => request<{ publicKey: string | null; enabled: boolean; nativeEnabled?: boolean }>('GET', '/api/push/key'),
+  nativeSubscribe: (token: string) => request<{ ok: true }>('POST', '/api/push/native-devices', { token }),
+  nativeUnsubscribe: (token: string) => request<{ ok: true }>('DELETE', '/api/push/native-devices', { token }),
+  nativeProbe: (token: string) => request<{ probe: string }>('POST', '/api/push/native-devices/probes', { token }),
+  nativeProbeResult: (probe: string) =>
+    request<{ enabled: boolean | null }>('GET', `/api/push/native-devices/probes/${encodeURIComponent(probe)}`),
+  /** Versión de la app de Android con la que se usa la cuenta (ver lib/androidApp.ts). */
+  androidAppVersion: (version: number) => request<void>('PUT', '/api/users/me/android-app', { version }),
   pushSubscribe: (subscription: { endpoint: string; keys: { p256dh: string; auth: string } }, label: string) =>
     request<{ ok: true }>('POST', '/api/push/subscribe', { subscription, label }),
   pushUnsubscribe: (endpoint: string) => request<{ ok: true }>('POST', '/api/push/unsubscribe', { endpoint }),

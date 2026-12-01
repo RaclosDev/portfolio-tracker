@@ -1,0 +1,17 @@
+# Bubblewrap genera aquí el proyecto Gradle a partir de twa-manifest.json: se rehace con
+# `bubblewrap update`, así que solo se guardan la configuración, el código nativo, la ficha de Play
+# y las instrucciones. La clave de subida (*.keystore), sus contraseñas (.claves-firma) y
+# google-services.json se quedan fuera del repositorio.
+*
+!.gitignore
+!twa-manifest.json
+!README.md
+!build-aab.ps1
+!native-login/
+!native-login/**
+!store/
+!store/**
+*.keystore
+*.jks
+.claves-firma
+google-services.json
