@@ -104,35 +104,26 @@ Huellas SHA-1 de la firma de apps de Google (para los clientes OAuth de Android)
 - Actual, poscuántica: `1B:B7:0B:08:6A:3D:42:64:17:E2:03:C1:FD:CA:D8:25:D3:FB:23:01`
 - Anterior: `7D:8E:A2:A3:28:62:F9:92:86:86:DA:96:80:76:3A:DB:02:9B:92:41`
 
-## Pasos manuales pendientes
+## Estado en Google Play y Google Cloud
 
-Necesitan tu cuenta de Google; en este orden:
+- **Play Console**: app «Portfolio Tracker · Cartera» creada, con ficha (textos e imágenes de `store/`),
+  categoría Finanzas, contacto y todas las declaraciones de _Contenido de la aplicación_ (sin anuncios,
+  PEGI 3, mayores de 18, seguridad de los datos, sin funciones financieras ni de salud). Prueba cerrada
+  «Alpha» con el Google Group de testers de porrApp.
+- **Clientes OAuth de Android** (proyecto `watchlist-cartera`, el mismo que el cliente web): uno por
+  cada SHA-1 (firma de Play actual clásica, poscuántica y anterior, y clave de subida).
+- **Firebase** en el mismo proyecto (sin Analytics), app Android `es.raclos.cartera.twa`.
+  `google-services.json` está en `android/` (no se sube; copia en `watchlist-backups\android-firma\`).
+  La clave de la cuenta de servicio está en `watchlist-backups\android-firma\fcm-service-account.json`
+  y va, en base64, en la variable `FCM_SERVICE_ACCOUNT` del servicio `cartera` de Render. Para copiarla
+  al portapapeles:
 
-1. **Alta en Play Console** (cuenta personal): _Crear aplicación_ → nombre «Portfolio Tracker ·
-   Cartera», idioma español (España), aplicación, gratuita. Rellena la ficha y el contenido con
-   `store/ficha.md` y sus imágenes.
-2. **Prueba cerrada**: crea la pista, añade el Google Group de testers de porrApp y sube
-   `app-release-bundle.aab`. Acepta la firma de apps de Google cuando lo pida.
-3. ~~Huella de Play en `assetlinks.json`~~ (hecho).
-4. **Cliente OAuth de Android** para el selector de cuentas nativo. En
-   [Google Cloud Console](https://console.cloud.google.com/apis/credentials), en el **mismo proyecto que
-   el cliente web** de `GOOGLE_CLIENT_ID` (`854924564927-…`): _Crear credenciales_ → _ID de cliente de
-   OAuth_ → **Android**, paquete `es.raclos.cartera.twa`, SHA-1 de la firma de apps de Google (Play
-   Console → Firma de apps). Crea otro igual con la SHA-1 de la clave de subida (arriba) para probar los
-   `.apk` instalados a mano. No hay que copiar su id en ningún sitio: la app pide el token para el
-   cliente web y el backend lo valida como siempre. Hasta entonces, la app usa el botón de Google de la
-   web.
-5. **Firebase para los avisos nativos** (opcional, pero recomendado; sin él van por Chrome):
-   1. En la [consola de Firebase](https://console.firebase.google.com/), añade Firebase al mismo proyecto
-      de Google Cloud (o crea uno) y una app Android con el paquete `es.raclos.cartera.twa`.
-   2. Descarga `google-services.json` a `android/google-services.json` (no se sube al repositorio).
-   3. _Configuración del proyecto → Cuentas de servicio → Generar nueva clave privada_ y pon el JSON (tal
-      cual o en base64) en la variable `FCM_SERVICE_ACCOUNT` del servicio `cartera` de Render.
-   4. Sube la versión (ver «Versión nueva») y vuelve a generar el `.aab`: la nueva pide el permiso de
-      avisos y los recibe por FCM.
-6. **Cuenta de prueba para la revisión** de Google: créala en la web y pon sus datos en _Acceso a la
-   aplicación_ (texto preparado en `store/ficha.md`).
-7. Tras **14 días con 12 testers**, pide el acceso a producción con el cuestionario de `store/ficha.md`.
+  ```powershell
+  [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\code\watchlist-backups\android-firma\fcm-service-account.json")) | Set-Clipboard
+  ```
+
+- **Cuenta de revisión** de Google: `raclosdev+playreview@gmail.com` (la contraseña la tiene el dueño).
+- Tras **14 días con 12 testers**, pide el acceso a producción con el cuestionario de `store/ficha.md`.
 
 ## Materiales de la ficha (`store/`)
 

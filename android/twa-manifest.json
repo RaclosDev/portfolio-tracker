@@ -12,7 +12,7 @@
   "navigationDividerColorDark": "#0B0E12",
   "backgroundColor": "#F6F7F9",
   "enableNotifications": true,
-  "startUrl": "/?app=android&login=nativo&version=1",
+  "startUrl": "/?app=android&login=nativo&version=2",
   "iconUrl": "https://cartera.raclos.es/icon-512.png",
   "maskableIconUrl": "https://cartera.raclos.es/icon-512.png",
   "splashScreenFadeOutDuration": 300,
@@ -20,8 +20,8 @@
     "path": "./cartera-upload.keystore",
     "alias": "cartera-upload"
   },
-  "appVersionName": "1.0.0",
-  "appVersionCode": 1,
+  "appVersionName": "1.1.0",
+  "appVersionCode": 2,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://cartera.raclos.es/manifest.webmanifest",
@@ -40,5 +40,5 @@
   "additionalTrustedOrigins": [],
   "retainedBundles": [],
   "displayOverride": [],
-  "appVersion": "1.0.0"
+  "appVersion": "1.1.0"
 }
