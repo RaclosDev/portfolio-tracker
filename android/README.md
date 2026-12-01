@@ -93,12 +93,16 @@ Huellas de la clave de subida:
 ## Verificar el dominio (`assetlinks.json`)
 
 Sin esto la app enseña la barra de direcciones de Chrome. `frontend/public/.well-known/assetlinks.json`
-lleva ya la huella SHA-256 de la clave de subida (para los `.apk` instalados a mano).
+lleva las SHA-256 de la firma de apps de Google Play (_Prueba y publica → Configuración de la app →
+Integridad de la app → Firma de apps_: la clave actual clásica, la poscuántica y la anterior) y la de la
+clave de subida (para los `.apk` instalados a mano). Si Play cambia de clave, añade la nueva sin quitar
+las demás.
 
-**Pendiente:** cuando la app exista en Play Console, copia la SHA-256 del certificado de firma de apps
-de Google (_Prueba y publica → Configuración de la app → Integridad de la app → Firma de apps_) y
-añádela a `sha256_cert_fingerprints` (deja también la de subida). Tras desplegar, comprueba que
-`https://cartera.raclos.es/.well-known/assetlinks.json` responde.
+Huellas SHA-1 de la firma de apps de Google (para los clientes OAuth de Android):
+
+- Actual, clásica: `34:C0:94:32:31:EC:B9:03:4D:DA:9D:5A:51:D0:FA:D1:D3:F6:4E:D8`
+- Actual, poscuántica: `1B:B7:0B:08:6A:3D:42:64:17:E2:03:C1:FD:CA:D8:25:D3:FB:23:01`
+- Anterior: `7D:8E:A2:A3:28:62:F9:92:86:86:DA:96:80:76:3A:DB:02:9B:92:41`
 
 ## Pasos manuales pendientes
 
@@ -109,7 +113,7 @@ Necesitan tu cuenta de Google; en este orden:
    `store/ficha.md` y sus imágenes.
 2. **Prueba cerrada**: crea la pista, añade el Google Group de testers de porrApp y sube
    `app-release-bundle.aab`. Acepta la firma de apps de Google cuando lo pida.
-3. **Huella de Play en `assetlinks.json`**: la SHA-256 de _Firma de apps_ (ver arriba) → PR y despliegue.
+3. ~~Huella de Play en `assetlinks.json`~~ (hecho).
 4. **Cliente OAuth de Android** para el selector de cuentas nativo. En
    [Google Cloud Console](https://console.cloud.google.com/apis/credentials), en el **mismo proyecto que
    el cliente web** de `GOOGLE_CLIENT_ID` (`854924564927-…`): _Crear credenciales_ → _ID de cliente de
