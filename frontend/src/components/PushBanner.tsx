@@ -2,15 +2,19 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api } from '../api/client.ts';
 import { currentSubscription, enablePush, needsHomeScreen, pushSupported } from '../lib/push.ts';
+import { ANDROID_NOTIFICATION_STEPS, isAndroidApp, openAndroidNotificationSettings } from '../lib/androidApp.ts';
+import { startNativePush } from '../lib/nativePush.ts';
+import { useNativePush } from './AndroidAppBanner.tsx';
 
 const DISMISS_KEY = 'watchlist.avisoNotificaciones';
 const DISMISS_DAYS = 14;
 
-type State = 'checking' | 'off' | 'blocked' | 'homeScreen' | 'hidden';
+type State = 'checking' | 'off' | 'blocked' | 'homeScreen' | 'hidden' | 'nativeOff' | 'nativeBlocked';
 
 /**
  * Si este dispositivo no recibe los avisos, lo dice y ofrece activarlos con un toque.
- * «Ahora no» lo oculta dos semanas en este dispositivo.
+ * «Ahora no» lo oculta dos semanas en este dispositivo. En la app de Android con avisos nativos, el
+ * permiso es el de la app (ver lib/nativePush.ts) y se activa con el diálogo o los ajustes de Android.
  */
 export function PushBanner() {
   const qc = useQueryClient();
@@ -18,16 +22,20 @@ export function PushBanner() {
   const [state, setState] = useState<State>('checking');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const native = useNativePush();
+  const [inApp] = useState(isAndroidApp);
 
   useEffect(() => {
     if (!key.data) return;
     const dismissed = Number(localStorage.getItem(DISMISS_KEY) ?? 0);
-    if (!key.data.enabled || Date.now() < dismissed) return setState('hidden');
+    if (Date.now() < dismissed) return setState('hidden');
+    if (native) return setState(native === 'granted' ? 'hidden' : native === 'denied' ? 'nativeBlocked' : 'nativeOff');
+    if (!key.data.enabled) return setState('hidden');
     if (needsHomeScreen()) return setState('homeScreen');
     if (!pushSupported()) return setState('hidden');
     if (Notification.permission === 'denied') return setState('blocked');
     void currentSubscription().then((s) => setState(s ? 'hidden' : 'off'));
-  }, [key.data]);
+  }, [key.data, native]);
 
   if (state === 'checking' || state === 'hidden') return null;
 
@@ -64,10 +72,26 @@ export function PushBanner() {
             precio, aunque no tengas la web abierta.
           </>
         )}
-        {state === 'blocked' && (
+        {state === 'blocked' && (inApp ? (
+          <>
+            <strong>Las notificaciones de la app están desactivadas.</strong> {ANDROID_NOTIFICATION_STEPS}
+          </>
+        ) : (
           <>
             <strong>Las notificaciones están bloqueadas en este navegador.</strong> Pulsa el candado junto a la dirección →
             Notificaciones → Permitir, y recarga la página.
+          </>
+        ))}
+        {state === 'nativeOff' && (
+          <>
+            <strong>Activa los avisos de la app</strong> para enterarte cuando un valor llegue a tu precio, aunque no la
+            tengas abierta.
+          </>
+        )}
+        {state === 'nativeBlocked' && (
+          <>
+            <strong>Las notificaciones de la app están desactivadas.</strong> Actívalas en los ajustes del móvil para
+            recibir los avisos de precio.
           </>
         )}
         {state === 'homeScreen' && (
@@ -82,6 +106,16 @@ export function PushBanner() {
         {state === 'off' && (
           <button type="button" className="btn btn--primary btn--small" onClick={enable} disabled={busy}>
             {busy ? 'Activando…' : 'Activar avisos'}
+          </button>
+        )}
+        {state === 'blocked' && inApp && (
+          <button type="button" className="btn btn--primary btn--small" onClick={openAndroidNotificationSettings}>
+            Abrir ajustes
+          </button>
+        )}
+        {(state === 'nativeOff' || state === 'nativeBlocked') && (
+          <button type="button" className="btn btn--primary btn--small" onClick={startNativePush}>
+            {state === 'nativeOff' ? 'Activar avisos' : 'Abrir ajustes'}
           </button>
         )}
         <button type="button" className="btn btn--small" onClick={dismiss}>

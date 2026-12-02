@@ -2,6 +2,7 @@ import { computeMetrics, itemInputSchema, localToday, type Item, type Settings, 
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
 import { ApiError, api } from '../../api/client.ts';
+import { useBackClose } from '../../components/backClose.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { useMenuPopover } from '../../components/useMenuPopover.ts';
 import { useRecentSymbols } from '../../lib/recentSymbols.ts';
@@ -42,6 +43,7 @@ export function SymbolPreview({ pick, existing, settings, lists, listId, onAdd, 
     if (!el.open) el.showModal();
     return () => el.close();
   }, []);
+  useBackClose(onClose);
 
   const symbol = pick.symbol.toUpperCase();
   const quoteQ = useQuery({

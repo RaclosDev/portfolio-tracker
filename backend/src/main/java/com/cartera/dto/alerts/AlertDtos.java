@@ -31,7 +31,7 @@ public final class AlertDtos {
             double orderPrice, double price, Double shares, String broker, String at) {
     }
 
-    public record PushKey(String publicKey, boolean enabled) {
+    public record PushKey(String publicKey, boolean enabled, boolean nativeEnabled) {
     }
 
     public record PushDevice(long id, String label, String createdAt, String lastOkAt, String endpointHost) {
@@ -55,6 +55,21 @@ public final class AlertDtos {
     }
 
     public record UnsubscribeRequest(@NotNull @Size(max = 1000) String endpoint) {
+    }
+
+    /** Móvil con la app de Android: su token de Firebase Cloud Messaging. */
+    public record NativeDeviceRequest(@NotBlank @Size(max = 4096) String token) {
+    }
+
+    public record NativeProbeResponse(java.util.UUID probe) {
+    }
+
+    /** null mientras la app no ha contestado. */
+    public record NativeStateResponse(Boolean enabled) {
+    }
+
+    /** Lo que contesta la app a una consulta de {@code NativePushProbeService}. */
+    public record NativeStateAnswer(@NotNull java.util.UUID probe, boolean enabled) {
     }
 
     public record OkResponse(boolean ok) {

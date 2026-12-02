@@ -1,5 +1,6 @@
 import { DEFAULT_TAG_NAMES, instrumentKind, type CarteraRowBase, type Operation } from '@/shared';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { flushSync } from 'react-dom';
 import { money, pct } from '../../lib/format.ts';
 import { anyQuoteToday } from '../../components/QuoteAge.tsx';
@@ -21,19 +22,12 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import type { ExtraFilters } from './extraFilters.ts';
 import { InfoTip } from '../../components/HoverInfo.tsx';
+import { CARTERA_TAB_LABELS, CARTERA_TABS, carteraPath, LS_CARTERA_TAB, parseRoute, type CarteraTab } from '../../routes.ts';
 
 const CarteraImportDialog = lazy(() => import('./CarteraImportDialog.tsx').then((m) => ({ default: m.CarteraImportDialog })));
 
-type Tab = 'resumen' | 'abiertas' | 'exposicion' | 'cerradas' | 'registro' | 'renta';
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'resumen', label: 'Resumen' },
-  { id: 'abiertas', label: 'En cartera' },
-  { id: 'exposicion', label: 'Exposición' },
-  { id: 'cerradas', label: 'Cerradas' },
-  { id: 'registro', label: 'Registro' },
-  { id: 'renta', label: 'Renta' },
-];
-const TAB_KEY = 'watchlist.cartera.pestana';
+type Tab = CarteraTab;
+const TABS: { id: Tab; label: string }[] = CARTERA_TABS.map((id) => ({ id, label: CARTERA_TAB_LABELS[id] }));
 
 function Figure({ label, value, sub, delta, title }: { label: string; value: string; sub?: string; delta?: number | null; title?: string }) {
   return (
@@ -261,8 +255,13 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
   }, [full]);
   const currencies = useMemo(() => [...new Set(tagged.map((t) => t.currency))].sort(), [tagged]);
   const filtered = filters.type !== 'all' || filters.currency !== 'all';
-  const [tab, setTab] = useState<Tab>(() => TABS.find((item) => item.id === localStorage.getItem(TAB_KEY))?.id ?? 'resumen');
-  useEffect(() => localStorage.setItem(TAB_KEY, tab), [tab]);
+  // La pestaña va en la URL (/cartera, /cartera/registro…): se puede enlazar y «Atrás» vuelve a la anterior.
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const parsed = parseRoute(pathname);
+  const tab: Tab = parsed?.page === 'cartera' ? parsed.tab : 'resumen';
+  const setTab = useCallback((next: Tab) => { if (next !== tab) navigate(carteraPath(next)); }, [navigate, tab]);
+  useEffect(() => localStorage.setItem(LS_CARTERA_TAB, tab), [tab]);
   /** Buscador común a todas las pestañas, siempre en el mismo sitio. En «En cartera» y «Cerradas» filtra los valores; Exposición y Registro lo aplican a sus filas. */
   const [search, setSearch] = useState('');
   /** Hueco al final de la barra de filtros donde cada pestaña pone los suyos. */
@@ -400,7 +399,8 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
             >
               {t.label}
               {t.id === 'abiertas' && <span className="count">{model.valuation.open.length}</span>}
-              {t.id === 'cerradas' && <span className="count">{model.valuation.closed.length}</span>}
+              {/* Sin posiciones cerradas no hay número: un «0» junto a la pestaña parece un dato que falta. */}
+              {t.id === 'cerradas' && model.valuation.closed.length > 0 && <span className="count">{model.valuation.closed.length}</span>}
               {t.id === 'registro' && reviewCount > 0 && (
                 <span className="count count--warn" title={`${reviewCount} operaciones marcadas para revisar`}>
                   {reviewCount} por revisar

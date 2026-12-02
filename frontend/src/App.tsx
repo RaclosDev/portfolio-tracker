@@ -1,31 +1,29 @@
-import { DEFAULT_SETTINGS, displayTicker, VISITED_LIST_ID, VISITED_LIST_NAME, type Item, type TouchedOrder, type WatchlistRow } from '@/shared';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, type Item, type TouchedOrder, type WatchlistRow } from '@/shared';
+import { useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, DEMO } from './api/client.ts';
 import { EMBED } from './demo/embed.ts';
 import { LS_LIST, LS_PAGE } from './api/bootstrap.ts';
-import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSaveItem, useSettings, useWatchlist } from './api/hooks.ts';
+import { lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
+import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
 import { useCarteraModel } from './features/cartera/model.ts';
-import { Highlights, goToRow } from './features/watchlist/Highlights.tsx';
-import { Dialog } from './components/Dialog.tsx';
 import { toastError } from './components/feedback.tsx';
-import { StatusFilter, filterRow, type Filter } from './features/watchlist/StatusFilter.tsx';
-import { WatchlistTable, type Tag } from './features/watchlist/WatchlistTable.tsx';
-import { activeFilterCount } from './features/watchlist/filterState.ts';
-import { TagFilters, filterMarket, rowType, type MarketFilter, type TypeFilter } from './features/watchlist/TagFilters.tsx';
 import { num, timeAgo } from './lib/format.ts';
 import { applyAppearance, applyColors } from './lib/theme.ts';
 import { usePrompt } from './components/usePrompt.tsx';
+import { WatchlistPage } from './features/watchlist/WatchlistPage.tsx';
 import { Icon } from './components/Icon.tsx';
 import { ListMenu } from './components/ListMenu.tsx';
 import { PushBanner } from './components/PushBanner.tsx';
 import { QuoteSources } from './components/QuoteSources.tsx';
-import { HighlightsSkeleton, PortfolioSkeleton, TableSkeleton } from './components/Skeleton.tsx';
+import { PortfolioSkeleton } from './components/Skeleton.tsx';
 import { SyncStatus } from './components/SyncStatus.tsx';
-import { LevelsAfterBuy, TouchedOrdersButton, touchedDraft, touchedKey, useTouchedOrders } from './components/TouchedOrders.tsx';
+import { LevelsAfterBuy, TouchedOrdersButton, touchedDraft, touchedKey } from './components/TouchedOrders.tsx';
 import { UpdateBanner } from './components/UpdateBanner.tsx';
+import { AndroidAppBanner } from './components/AndroidAppBanner.tsx';
 import { SymbolPicker } from './features/items/SymbolPicker.tsx';
 import { boughtDraft } from './features/items/boughtDraft.ts';
 import type { PreviewPick } from './features/search/SymbolPreview.tsx';
@@ -42,7 +40,6 @@ const AppTour = lazy(() => import('./features/tour/AppTour.tsx'));
 
 const LS_TOUR = 'watchlist.tourSeen';
 const LS_CARTERA_TOUR = 'watchlist.cartera.tourSeen';
-type Page = 'lista' | 'cartera';
 
 function useNow(ms: number) {
   const [now, setNow] = useState(Date.now());
@@ -53,13 +50,28 @@ function useNow(ms: number) {
   return now;
 }
 
+/** La pantalla la decide la URL; una ruta desconocida (o /) lleva a la última que se vio. */
 export function App() {
+  const { pathname } = useLocation();
+  const route = parseRoute(pathname);
+  if (!route) return <Navigate to={lastPath()} replace />;
+  return <AppScreen route={route} />;
+}
+
+function AppScreen({ route }: { route: AppRoute }) {
+  const navigate = useNavigate();
   const settingsQ = useSettings();
   const listsQ = useLists();
   const settings = settingsQ.data ?? DEFAULT_SETTINGS;
   const lists = useMemo(() => listsQ.data ?? [], [listsQ.data]);
 
-  const [listId, setListId] = useState<number | null>(() => Number(localStorage.getItem(LS_LIST)) || null);
+  // Lista abierta: la de la URL; en la cartera, la última que se vio (para volver a ella y para añadir valores).
+  const [lastListId, setLastListId] = useState<number | null>(() => Number(localStorage.getItem(LS_LIST)) || null);
+  const routeListId = route.page === 'lista' ? route.listId : null;
+  const listId = route.page === 'lista' ? (routeListId ?? lastListId) : lastListId;
+  useEffect(() => {
+    if (routeListId != null) setLastListId(routeListId);
+  }, [routeListId]);
   const isVisited = listId === VISITED_LIST_ID;
   const recent = useRecentSymbols();
   const rememberSymbol = useRememberSymbol();
@@ -67,8 +79,15 @@ export function App() {
   /** Las listas del selector: las propias y, aparte, «Visitados». */
   const menuLists = useMemo(() => [...lists, visitedList], [lists, visitedList]);
   useEffect(() => {
-    if (lists.length && listId !== VISITED_LIST_ID && !lists.some((l) => l.id === listId)) setListId(lists[0]!.id);
-  }, [lists, listId]);
+    if (!lists.length || listId === VISITED_LIST_ID || lists.some((l) => l.id === listId)) return;
+    // Lista que ya no existe (o ninguna elegida): se abre la primera, sin dejar la ruta mala en el historial.
+    if (route.page === 'lista') navigate(listPath(lists[0]!.id), { replace: true });
+    else setLastListId(lists[0]!.id);
+  }, [lists, listId, route.page, navigate]);
+  // /lista sin número, con una lista ya recordada: la URL pasa a nombrarla.
+  useEffect(() => {
+    if (route.page === 'lista' && routeListId == null && listId != null && (listId === VISITED_LIST_ID || lists.some((l) => l.id === listId))) navigate(listPath(listId), { replace: true });
+  }, [route.page, routeListId, listId, lists, navigate]);
   useEffect(() => {
     if (listId) localStorage.setItem(LS_LIST, String(listId));
   }, [listId]);
@@ -77,9 +96,13 @@ export function App() {
   useEffect(() => applyAppearance(settings), [settings.skin, settings.theme, settings.appIcon, settings.density, settings.fontSize]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Página visible: una lista de vigilancia o la cartera real.
-  const [page, setPage] = useState<Page>(() => (localStorage.getItem(LS_PAGE) === 'cartera' ? 'cartera' : 'lista'));
+  const page = route.page;
   useEffect(() => localStorage.setItem(LS_PAGE, page), [page]);
   const onPortfolio = page === 'cartera';
+  /** Ir a la cartera: se queda en la pestaña abierta si ya se está en ella; si no, en la última que se usó. */
+  const goCartera = useCallback(() => {
+    if (route.page !== 'cartera') navigate(lastCarteraPath());
+  }, [route.page, navigate]);
   // La cartera es el destino más probable: su trozo se descarga solo, poco después de arrancar.
   useEffect(() => {
     const id = window.setTimeout(() => void loadCartera(), 2000);
@@ -126,17 +149,18 @@ export function App() {
         })();
       },
     });
-    setPage('cartera');
+    goCartera();
   };
   const { create: createList, rename: renameList } = useListMutations();
   const selectedList = isVisited ? visitedList : lists.find((list) => list.id === listId);
   const [listError, setListError] = useState<string | null>(null);
+  // El título nombra la pantalla: se distingue en las pestañas, en el historial y lo anuncia el lector de pantalla.
+  const title = routeTitle(route, selectedList?.name);
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
   const now = useNow(10_000);
 
-  const [filter, setFilter] = useState<Filter>('all');
-  const [search, setSearch] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
-  const [locateId, setLocateId] = useState<number | null>(null);
   const [editing, setEditing] = useState<WatchlistRow | 'new' | null>(null);
   /** Buscador de la cabecera: texto escrito y valor abierto en la ficha (esté o no en la lista). */
   const [peekQ, setPeekQ] = useState('');
@@ -150,112 +174,8 @@ export function App() {
   const [tourOpen, setTourOpen] = useState(false);
   const [ask, promptEl] = usePrompt();
 
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
-  const [currencyFilter, setCurrencyFilter] = useState<string>('all');
-  const [marketFilter, setMarketFilter] = useState<MarketFilter>('all');
-
-  // Los filtros se recuerdan por lista (se restauran al volver a ella o al reabrir la app).
-  const filtersKey = listId ? `watchlist.filtros.${listId}` : null;
-  useEffect(() => {
-    if (!filtersKey) return;
-    try {
-      const f = JSON.parse(localStorage.getItem(filtersKey) ?? '{}') as { status?: Filter; type?: TypeFilter; currency?: string; market?: MarketFilter };
-      setFilter(f.status ?? 'all');
-      setTypeFilter(f.type ?? 'all');
-      setCurrencyFilter(f.currency ?? 'all');
-      setMarketFilter(f.market ?? 'all');
-    } catch {
-      /* filtros guardados no válidos: se ignoran */
-    }
-  }, [filtersKey]);
-  useEffect(() => {
-    if (filtersKey) localStorage.setItem(filtersKey, JSON.stringify({ status: filter, type: typeFilter, currency: currencyFilter, market: marketFilter }));
-  }, [filtersKey, filter, typeFilter, currencyFilter, marketFilter]);
-
-  const saveItem = useSaveItem();
-  const onSaveLevel = (row: WatchlistRow, index: number, value: number | null) => {
-    const next = [...row.item.buyPrices];
-    if (value == null) next.splice(index, 1);
-    else next[index] = value;
-    saveItem.mutate({ id: row.item.id, data: { buyPrices: next } }, { onError: toastError('No se pudo guardar el precio de compra.') });
-  };
-
   const view = wl.data;
-  // Si en pantalla se ve que el precio ha llegado a una orden activa, se avisa al servidor sin esperar a su vuelta.
-  const touched = useTouchedOrders(!DEMO);
-  const touchKey = (view?.rows ?? [])
-    .filter(({ item, quote }) => item.orderActive && item.orderPrice != null && quote && !quote.stale && quote.price != null && quote.price <= item.orderPrice)
-    .filter(({ item }) => !touched.data?.some((o) => o.itemId === item.id))
-    .map(({ item }) => `${item.id}@${item.orderPrice}`)
-    .join(',');
-  useEffect(() => {
-    if (!touchKey || DEMO || !touched.isSuccess) return;
-    api.checkTouchedOrders().then((list) => qc.setQueryData(touchedKey, list), () => undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [touchKey]);
-  const symbols = useMemo(() => (view?.rows ?? []).map((r) => r.item.symbol).sort(), [view]);
-  const sparks = useQuery({
-    queryKey: ['sparks', symbols.join(',')],
-    queryFn: () => api.sparklines(symbols),
-    enabled: symbols.length > 0,
-    staleTime: 30 * 60_000,
-    refetchInterval: 30 * 60_000,
-  });
   const base = view?.settings.baseCurrency ?? settings.baseCurrency;
-  // Filtros por etiqueta: se aplican antes de las tarjetas, que cuentan sobre lo filtrado.
-  const tagged = useMemo(
-    () =>
-      (view?.rows ?? []).filter(
-        (r) =>
-          (typeFilter === 'all' || rowType(r) === typeFilter) &&
-          (currencyFilter === 'all' || (r.quote?.currency ?? '') === currencyFilter) &&
-          filterMarket(marketFilter)(r),
-      ),
-    [view, typeFilter, currencyFilter, marketFilter],
-  );
-  const rows = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return tagged
-      .filter(filterRow(filter))
-      .filter((r) => !q || `${r.item.symbol} ${displayTicker(r.item)} ${r.item.isin ?? r.quote?.isin ?? ''} ${r.item.name ?? ''} ${r.item.notes ?? ''}`.toLowerCase().includes(q));
-  }, [tagged, filter, search]);
-  const currencies = useMemo(
-    () => [...new Set((view?.rows ?? []).map((r) => r.quote?.currency).filter((c): c is string => !!c))].sort(),
-    [view],
-  );
-  const onTag = (tag: Tag) =>
-    tag.kind === 'currency'
-      ? setCurrencyFilter((c) => (c === tag.value ? 'all' : tag.value))
-      : setTypeFilter((t) => (t === tag.value ? 'all' : tag.value));
-
-  const activeFilters = activeFilterCount({ status: filter, type: typeFilter, currency: currencyFilter, market: marketFilter });
-  const clearFilters = () => {
-    setFilter('all');
-    setTypeFilter('all');
-    setCurrencyFilter('all');
-    setMarketFilter('all');
-  };
-  const locateRow = (id: number) => {
-    if (rows.some((row) => row.item.id === id)) {
-      goToRow(id);
-    } else {
-      clearFilters();
-      setSearch('');
-      setLocateId(id);
-    }
-  };
-  useEffect(() => {
-    if (locateId === null || !rows.some((row) => row.item.id === locateId)) return;
-    goToRow(locateId);
-    setLocateId(null);
-  }, [locateId, rows]);
-
-  const filterControls = (
-    <>
-      {view && <StatusFilter rows={tagged} bands={settings.bands} names={settings.statusNames} value={filter} onChange={setFilter} />}
-      <TagFilters type={typeFilter} onType={setTypeFilter} currency={currencyFilter} currencies={currencies} onCurrency={setCurrencyFilter} market={marketFilter} onMarket={setMarketFilter} names={settings.tagNames} />
-    </>
-  );
 
   // Móvil: el buscador de la cabecera se despliega sobre ella al pulsar la lupa.
   const [searching, setSearching] = useState(false);
@@ -277,16 +197,6 @@ export function App() {
   const closeTour = () => {
     localStorage.setItem(tourKey, '1');
     setTourOpen(false);
-  };
-  const startTour = () => {
-    if (!onPortfolio) {
-      setFilter('all');
-      setSearch('');
-      setTypeFilter('all');
-      setCurrencyFilter('all');
-      setMarketFilter('all');
-    }
-    setTourOpen(true);
   };
 
   // Solo divisas principales: GBp (peniques) comparte tipo con GBP y no se repite.
@@ -337,8 +247,7 @@ export function App() {
       setListError(null);
       try {
         const { id } = await createList.mutateAsync(name);
-        setListId(id);
-        setPage('lista');
+        navigate(listPath(id));
         return id;
       } catch {
         setListError('No se ha podido crear la lista. Vuelve a intentarlo.');
@@ -358,10 +267,7 @@ export function App() {
     setEditing('new');
   };
 
-  const openList = (id: number) => {
-    setListId(id);
-    setPage('lista');
-  };
+  const openList = (id: number) => navigate(listPath(id));
 
   const renameCurrentList = async () => {
     if (!selectedList || isVisited) return;
@@ -409,10 +315,7 @@ export function App() {
               className={`tab tab--list${!onPortfolio && l.id === listId ? ' tab--active' : ''}`}
               title={`${l.name} · doble clic para renombrar`}
               aria-current={!onPortfolio && l.id === listId ? 'page' : undefined}
-              onClick={() => {
-                setListId(l.id);
-                setPage('lista');
-              }}
+              onClick={() => openList(l.id)}
               onDoubleClick={() => l.id === listId && void renameCurrentList()}
             >
               <span className="tab__name">{l.name}</span>
@@ -425,7 +328,7 @@ export function App() {
             className={`tab${onPortfolio ? ' tab--active' : ''}`}
             aria-current={onPortfolio ? 'page' : undefined}
             data-tour="portfolio"
-            onClick={() => setPage('cartera')}
+            onClick={goCartera}
             title="Lo que ya tienes comprado"
           >
             Cartera
@@ -485,6 +388,7 @@ export function App() {
 
       <main className="content" id="contenido" tabIndex={-1}>
         <UpdateBanner />
+        {!EMBED && !DEMO && <AndroidAppBanner />}
         {!EMBED && <PushBanner />}
         {listError && <p className="error-box" role="alert">{listError}</p>}
         {throttleMin != null && (
@@ -505,105 +409,25 @@ export function App() {
             />
           </Suspense>
         ) : (
-          <>
-            {view ? <Highlights rows={view.rows} base={base} onLocate={locateRow} quoteInfo={<>{updateLabel} {sources} {fxBadges}</>} />
-              : wl.isPending && listId ? <HighlightsSkeleton /> : null}
-
-            <div className="toolbar watchlist-toolbar">
-              <div className="watchlist-desktop-filters">{filterControls}</div>
-              <span className="spacer" />
-              <input
-                type="search"
-                className="search"
-                placeholder="Buscar valor"
-                aria-label="Buscar en la lista"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              <button type="button" className="btn watchlist-filter-trigger" onClick={() => setShowFilters(true)}>
-                Filtros{activeFilters > 0 ? ` (${activeFilters})` : ''}
-              </button>
-              {!isVisited && <button
-                type="button"
-                className="btn btn--primary"
-                data-tour="add"
-                aria-label="Añadir valor"
-                onClick={() => setEditing('new')}
-                disabled={!listId}
-              >
-                Añadir<span className="watchlist-desktop-hint"> valor</span>
-              </button>}
-            </div>
-            {showFilters && (
-              <Dialog title="Filtros" className="watchlist-filter-dialog" onClose={() => setShowFilters(false)} footer={(
-                <>
-                  <button type="button" className="btn" onClick={clearFilters} disabled={!activeFilters}>Limpiar</button>
-                  <button type="button" className="btn btn--primary" onClick={() => setShowFilters(false)}>Listo</button>
-                </>
-              )}>
-                {filterControls}
-              </Dialog>
-            )}
-
-            {wl.isError && (
-              <div className="error-box" role="alert">
-                No se pudo cargar la lista: {(wl.error as Error).message}{' '}
-                <button type="button" className="btn" onClick={() => void wl.refetch()}>Reintentar</button>
-              </div>
-            )}
-            {wl.isPending && listId && <TableSkeleton rows={8} cols={6} label="Cargando cotizaciones…" />}
-            {view && view.rows.length === 0 && isVisited && (
-              <div className="empty">
-                <p>Aquí irán los valores que abras desde «Buscar cualquier valor…».</p>
-              </div>
-            )}
-            {view && view.rows.length === 0 && !isVisited && (
-              <div className="empty">
-                <p>Esta lista está vacía.</p>
-                <button type="button" className="btn btn--primary" onClick={() => setEditing('new')}>
-                  Añadir el primer valor
-                </button>
-              </div>
-            )}
-            {view && view.rows.length > 0 && (
-              <>
-                <WatchlistTable
-                  rows={rows}
-                  listId={listId!}
-                  baseCurrency={base}
-                  blink={settings.blinkReached}
-                  hiddenColumns={settings.hiddenColumns}
-                  extraColumns={settings.extraColumns ?? []}
-                  sparks={sparks.data}
-                  onEdit={isVisited ? peekRow : setEditing}
-                  onBought={isVisited ? undefined : (row) => {
-                    setBuyDraft(boughtDraft(row));
-                    setPage('cartera');
-                  }}
-                  onTag={onTag}
-                  onSaveLevel={isVisited ? peekRow : onSaveLevel}
-                  holdings={isVisited ? undefined : carteraModel?.valuation.open}
-                />
-                {rows.length === 0 && (
-                  <div className="empty">
-                    <p>Ningún valor coincide con los filtros.</p>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => {
-                        setFilter('all');
-                        setTypeFilter('all');
-                        setCurrencyFilter('all');
-                        setSearch('');
-                      }}
-                    >
-                      Quitar filtros
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-          </>
+          <WatchlistPage
+            view={view}
+            listId={listId}
+            isVisited={isVisited}
+            settings={settings}
+            baseCurrency={base}
+            loading={wl.isPending && listId != null}
+            error={wl.isError ? (wl.error as Error) : null}
+            onRetry={() => void wl.refetch()}
+            quoteInfo={<>{updateLabel} {sources} {fxBadges}</>}
+            holdings={carteraModel?.valuation.open}
+            touring={tourOpen}
+            onEdit={setEditing}
+            onPeek={peekRow}
+            onBought={(row) => {
+              setBuyDraft(boughtDraft(row));
+              goCartera();
+            }}
+          />
         )}
       </main>
 
@@ -626,7 +450,7 @@ export function App() {
               setPrefill(undefined);
               setAddTo(null);
               setBuyDraft(draft);
-              setPage('cartera');
+              goCartera();
             }}
           />
         )}
@@ -656,7 +480,7 @@ export function App() {
             onClose={() => setShowSettings(false)}
             onStartTour={() => {
               setShowSettings(false);
-              startTour();
+              setTourOpen(true);
             }}
           />
         )}

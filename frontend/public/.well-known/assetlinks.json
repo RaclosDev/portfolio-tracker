@@ -1,0 +1,15 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "es.raclos.cartera.twa",
+      "sha256_cert_fingerprints": [
+        "6D:09:40:32:C5:37:A0:92:85:3D:3D:46:5B:05:58:AF:28:7A:F5:BF:1C:B6:ED:D5:1D:79:E5:89:E6:8E:3F:12",
+        "92:92:87:BC:4D:6D:F4:7B:AA:35:F9:1D:6E:CA:E0:FD:29:A9:1F:00:36:6C:80:DD:76:80:97:61:54:87:B7:C4",
+        "12:00:56:8A:99:09:0E:AE:E4:23:AE:9A:F2:7F:7E:0E:68:40:21:3D:5B:E2:C5:E7:2A:AA:BD:23:5F:27:98:B4",
+        "BD:E5:2E:6F:EA:32:30:BB:18:18:63:95:02:8F:AE:42:1D:9D:35:9C:D6:4E:96:59:31:C2:27:F3:0C:F9:90:9B"
+      ]
+    }
+  }
+]

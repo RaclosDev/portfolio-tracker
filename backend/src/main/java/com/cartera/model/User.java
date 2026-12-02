@@ -39,4 +39,9 @@ public class User {
     @Column(nullable = false, updatable = false)
     @Builder.Default
     private Instant createdAt = Instant.now();
+
+    /** Versión (versionCode) de la app de Android con la que se usó por última vez; null si nunca desde la app. */
+    private Integer androidAppVersion;
+
+    private Instant androidAppSeenAt;
 }

@@ -2,7 +2,10 @@ import type { NotificationSettings } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../../api/client.ts';
+import { useNativePush } from '../../components/AndroidAppBanner.tsx';
+import { openAndroidNotificationSettings } from '../../lib/androidApp.ts';
 import { currentSubscription, disablePush, enablePush, needsHomeScreen, pushSupported } from '../../lib/push.ts';
+import { startNativePush } from '../../lib/nativePush.ts';
 
 interface Props {
   value: NotificationSettings;
@@ -23,6 +26,8 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
   const [here, setHere] = useState<string | null | undefined>(undefined); // endpoint de este dispositivo
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  // En la app de Android con avisos nativos, el permiso es el de la app (se cambia en los ajustes del móvil).
+  const native = useNativePush();
 
   useEffect(() => {
     void currentSubscription().then((s) => setHere(s?.endpoint ?? null));
@@ -60,7 +65,39 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
       </p>
 
       <h4 className="settings-sub">Dispositivos</h4>
-      {key.data && !key.data.enabled ? (
+      {native ? (
+        <>
+          <p className="muted small">
+            {native === 'granted'
+              ? 'Este móvil recibe los avisos en la app. Para dejar de recibirlos, desactiva las notificaciones de la app en los ajustes del móvil.'
+              : native === 'denied'
+                ? 'Las notificaciones de la app están desactivadas en este móvil.'
+                : 'Este móvil todavía no recibe los avisos de la app.'}
+          </p>
+          <div className="row-actions" style={{ justifyContent: 'flex-start' }}>
+            {native === 'granted' ? (
+              <button type="button" className="btn" onClick={openAndroidNotificationSettings}>
+                Ajustes de notificaciones
+              </button>
+            ) : (
+              <button type="button" className="btn btn--primary" onClick={startNativePush}>
+                {native === 'denied' ? 'Activar en los ajustes' : 'Activar en este móvil'}
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn"
+              disabled={!devices.data?.length}
+              onClick={async () => {
+                const r = await api.pushTest();
+                setMsg(r.sent ? `Enviada a ${r.sent} dispositivo(s).` : 'No se pudo enviar a ningún dispositivo.');
+              }}
+            >
+              Enviar prueba
+            </button>
+          </div>
+        </>
+      ) : key.data && !key.data.enabled ? (
         <p className="notice">El servidor todavía no tiene las claves de notificaciones (VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY).</p>
       ) : !pushSupported() ? (
         <p className="muted small">Este navegador no admite notificaciones. Prueba con Chrome, Edge o Safari actualizados.</p>

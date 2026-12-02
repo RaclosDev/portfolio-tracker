@@ -1,15 +1,9 @@
-import { z } from 'zod';
 import type { PricePoint } from '../types.ts';
 import { computeLedger, identityByTicker, sortOperations } from './ledger.ts';
 import { cents } from './money.ts';
 import type { Instrument, Operation } from './schemas.ts';
 
 const DAY = 86_400_000;
-export const portfolioHistoryQuerySchema = z.object({
-  from: z.iso.date().refine((s) => s >= '1900-01-01', 'La fecha debe ser posterior a 1900'),
-  to: z.iso.date(),
-}).refine(({ from, to }) => from <= to, 'La fecha inicial debe ser anterior a la final')
-  .refine(({ from, to }) => Date.parse(to) - Date.parse(from) <= 100 * 366 * DAY, 'El periodo máximo es de 100 años');
 
 /**
  * Cierres ajustados a la escala de hoy (los splits ya están aplicados a los cierres anteriores). Por eso el

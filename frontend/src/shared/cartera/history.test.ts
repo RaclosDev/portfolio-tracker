@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { computePortfolioHistory, portfolioHistoryQuerySchema } from './history.ts';
+import { computePortfolioHistory } from './history.ts';
 import { computeLedger } from './ledger.ts';
 import { valueCartera } from './view.ts';
-import { instrumentInputSchema, operationInputSchema, type Operation, type OperationInput } from './schemas.ts';
+import { instrumentInputSchema, portfolioHistoryQuerySchema, operationInputSchema, type Operation, type OperationInput } from './schemas.ts';
 
 const op = (input: OperationInput, id = 1): Operation => ({ id, ...operationInputSchema.parse(input) });
 const instrument = (ticker: string, currency = 'EUR') => instrumentInputSchema.parse({ ticker, symbol: ticker, currency });

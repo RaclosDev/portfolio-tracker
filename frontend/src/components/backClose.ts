@@ -1,0 +1,80 @@
+import { useEffect, useRef } from 'react';
+import { EMBED } from '../demo/embed.ts';
+
+/**
+ * «Atrás» cierra el diálogo de arriba (el gesto de volver del móvil, el botón del navegador, Alt+←).
+ *
+ * Cada diálogo abierto tiene una entrada en el historial con la misma URL y `dlg` = su profundidad. Al pulsar
+ * Atrás el navegador sale de esa entrada y se cierran los diálogos que quedan por encima de la profundidad nueva.
+ * Al cerrar un diálogo con su botón, se quita su entrada (history.go hacia atrás) para que Atrás no se gaste en
+ * una entrada vacía. El estado del router (idx, key…) se copia tal cual: para react-router es la misma pantalla.
+ *
+ * El ajuste se hace en una microtarea: si en el mismo render se cierra un diálogo y se abre otro (de la ficha
+ * al formulario), el nuevo hereda la entrada sin ir atrás y adelante.
+ */
+interface Entry { id: number; onBack: () => void }
+
+const stack: Entry[] = [];
+let nextId = 1;
+/** Pasos atrás que ha pedido la propia app: sus popstate no son el usuario pulsando Atrás. */
+let ownPops = 0;
+let scheduled = false;
+let listening = false;
+
+const depth = (): number => {
+  const d = (window.history.state as { dlg?: unknown } | null)?.dlg;
+  return typeof d === 'number' ? d : 0;
+};
+
+function sync() {
+  scheduled = false;
+  const want = stack.length;
+  const have = depth();
+  if (want > have) {
+    for (let d = have + 1; d <= want; d++) window.history.pushState({ ...(window.history.state as object | null), dlg: d }, '');
+  } else if (want < have) {
+    ownPops++;
+    window.history.go(want - have);
+  }
+}
+
+function schedule() {
+  if (scheduled) return;
+  scheduled = true;
+  queueMicrotask(sync);
+}
+
+function onPopState() {
+  if (ownPops > 0) {
+    ownPops--;
+    return;
+  }
+  const d = depth();
+  // De arriba abajo: cada diálogo por encima de la entrada a la que se ha vuelto se cierra.
+  for (const e of stack.slice(d).reverse()) e.onBack();
+  // Si alguno no se ha cerrado (p. ej. pide confirmar antes de descartar cambios), se repone su entrada.
+  schedule();
+}
+
+/** Registra un diálogo abierto mientras el componente está montado; `onBack` se llama al pulsar Atrás. */
+export function useBackClose(onBack: () => void): void {
+  const ref = useRef(onBack);
+  useEffect(() => {
+    ref.current = onBack;
+  });
+  useEffect(() => {
+    if (EMBED) return; // dentro del marco de la portada, el historial es el de la página que lo contiene
+    if (!listening) {
+      window.addEventListener('popstate', onPopState);
+      listening = true;
+    }
+    const entry: Entry = { id: nextId++, onBack: () => ref.current() };
+    stack.push(entry);
+    schedule();
+    return () => {
+      const i = stack.findIndex((e) => e.id === entry.id);
+      if (i >= 0) stack.splice(i, 1);
+      schedule();
+    };
+  }, []);
+}

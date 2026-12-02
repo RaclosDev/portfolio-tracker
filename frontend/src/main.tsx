@@ -4,11 +4,16 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { App } from './App.tsx';
+import { DEMO } from './api/client.ts';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { FeedbackHost } from './components/feedback.tsx';
 import { Gate } from './features/auth/Gate.tsx';
 import { installTooltips } from './components/tooltips.ts';
+import { installErrorReporting } from './lib/errorReporting.ts';
 import { registerServiceWorker } from './lib/push.ts';
+import { rememberAndroidApp } from './lib/androidApp.ts';
+import { initAndroidGoogleSignIn } from './lib/androidGoogleSignIn.ts';
+import { captureNativePushLaunch } from './lib/nativePush.ts';
 import '@fontsource-variable/inter';
 import '@fontsource/permanent-marker'; // solo se descargan si se elige la skin «Papel»
 import '@fontsource/anton';
@@ -20,8 +25,16 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1, staleTime: 5_000 } },
 });
 
+// Dentro de la app de Google Play (android/): antes de pintar se recoge lo que la app manda en la URL
+// (versión, resultado del acceso con Google, estado de los avisos) y se limpia la URL.
+if (!EMBED && !DEMO) {
+  initAndroidGoogleSignIn();
+  captureNativePushLaunch();
+  rememberAndroidApp();
+}
 if (!EMBED) registerServiceWorker();
 installTooltips();
+installErrorReporting();
 
 // Tras una publicación los trozos de la versión anterior dejan de existir: si uno no carga, se
 // recarga para coger la nueva (una vez por minuto como mucho, para no entrar en bucle).
@@ -36,7 +49,8 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
-        <BrowserRouter>
+        {/* La demo vive bajo /demo: sus pantallas son /demo/cartera, /demo/lista/4… */}
+        <BrowserRouter basename={DEMO ? '/demo' : undefined}>
           <Gate>
             <App />
           </Gate>

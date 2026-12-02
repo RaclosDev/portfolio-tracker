@@ -44,6 +44,14 @@ class SpaWebTest {
     }
 
     @Test
+    void assetLinksAreServedAsJsonForTheAndroidApp() throws Exception {
+        // Sin este fichero, la app de Google Play (TWA) enseña la barra de direcciones de Chrome.
+        mvc.perform(get("/.well-known/assetlinks.json")).andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, containsString("application/json")))
+                .andExpect(content().string(containsString("es.raclos.cartera.twa")));
+    }
+
+    @Test
     void onlyTheDemoCanBeFramedByThePortfolio() throws Exception {
         for (String path : new String[] {"/demo", "/demo/cartera/SAN.MC"}) {
             mvc.perform(get(path)).andExpect(status().isOk())

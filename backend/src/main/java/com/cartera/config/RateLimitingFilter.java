@@ -24,7 +24,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Límite de intentos en las rutas de entrada ({@code /api/auth/password/**} y {@code /api/auth/google/**}), por
- * IP y en total: frena que se prueben contraseñas a ciegas. Ventana fija en memoria (una sola instancia).
+ * IP y en total: frena que se prueben contraseñas a ciegas. También en los logos públicos y en los informes de
+ * errores del navegador, que son anónimos. Ventana fija en memoria (una sola instancia).
  * <p>
  * La IP sale de X-Forwarded-For contando saltos desde la derecha ({@code app.rate-limiting.trusted-proxy-hops}):
  * el primer valor lo escribe el cliente y se puede inventar, el último lo añade el proxy de Render. Se lee de la
@@ -38,12 +39,16 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     private static final String LOGO_PREFIX = "/api/public/logo/";
     /** Logos por IP y minuto: una lista larga pide decenas a la vez, pero no cientos. */
     static final int MAX_LOGOS_PER_MINUTE = 240;
+    private static final String CLIENT_ERRORS = "/api/client-errors";
+    /** Informes de errores del navegador por IP y minuto: cada página manda como mucho 5. */
+    static final int MAX_CLIENT_ERRORS_PER_MINUTE = 20;
 
     private final boolean enabled;
     private final Cache<String, AtomicInteger> logins = window(Duration.ofMinutes(15));
     private final Cache<String, AtomicInteger> registrations = window(Duration.ofHours(1));
     private final Cache<String, AtomicInteger> burst = window(Duration.ofMinutes(1));
     private final Cache<String, AtomicInteger> logoRequests = window(Duration.ofMinutes(1));
+    private final Cache<String, AtomicInteger> clientErrors = window(Duration.ofMinutes(1));
 
     private final int trustedProxyHops;
 
@@ -62,8 +67,9 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
         if (!enabled) return true;
         if ("GET".equalsIgnoreCase(request.getMethod())) return !path.startsWith(LOGO_PREFIX);
-        return !"POST".equalsIgnoreCase(request.getMethod()) || !path.startsWith(AUTH_PREFIX)
-                || path.startsWith("/api/auth/session/");
+        if (!"POST".equalsIgnoreCase(request.getMethod())) return true;
+        if (path.equals(CLIENT_ERRORS)) return false;
+        return !path.startsWith(AUTH_PREFIX) || path.startsWith("/api/auth/session/");
     }
 
     @Override
@@ -76,6 +82,9 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         if (path.startsWith(LOGO_PREFIX)) {
             // Logos públicos (cada ISIN desconocido cuesta una búsqueda a una API externa): tope por IP.
             allowed = take(logoRequests, ip, MAX_LOGOS_PER_MINUTE);
+        } else if (path.equals(CLIENT_ERRORS)) {
+            // Anónimo: sin tope, cualquiera llenaría el log y la cuota de Sentry.
+            allowed = take(clientErrors, ip, MAX_CLIENT_ERRORS_PER_MINUTE) && take(clientErrors, GLOBAL, 300);
         } else {
             allowed = take(burst, ip, 30) && take(burst, GLOBAL, 600);
             if (allowed && path.equals("/api/auth/password/login")) allowed = take(logins, ip, 10);
