@@ -25,7 +25,6 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type
 import { api } from '../../api/client.ts';
 import { drawingsQuery, drawingsSave } from './drawingsQuery.ts';
 import type { ChartLine, ChartMark } from './chartLines.ts';
-import { decimals } from '../../lib/format.ts';
 import {
   aggregate,
   DEFAULT_DRAWING_COLOR,
@@ -53,6 +52,7 @@ import { ChartIcon, type IconName } from './chartIcons.tsx';
 import { DEFAULT_TEXT, DrawingsPrimitive } from './DrawingsPrimitive.ts';
 import { BandFillPrimitive } from './BandFillPrimitive.ts';
 import { adjustForDividends, type Dividend } from './dividendAdjust.ts';
+import { pricePrecision } from './pricePrecision.ts';
 import {
   defaultParams,
   IND_COLORS,
@@ -193,14 +193,6 @@ function mainSeriesOptions(kind: ChartType, c: Colors) {
 }
 
 const sameBar = (a: Candle, b: Candle) => a.t === b.t && a.o === b.o && a.h === b.h && a.l === b.l && a.c === b.c;
-const precisionFor = (price: number) => (price < 1 ? 4 : price < 10 ? 3 : 2);
-/** Decimales del eje y la leyenda: todos los que traiga el precio (hasta 6), nunca menos que los de su magnitud. */
-function pricePrecision(bars: Candle[], ...prices: (number | null | undefined)[]) {
-  let d = precisionFor(bars.at(-1)?.c ?? prices.find((p) => p != null) ?? 1);
-  for (const b of bars.slice(-50)) d = Math.max(d, decimals(b.o), decimals(b.h), decimals(b.l), decimals(b.c));
-  for (const p of prices) if (p != null) d = Math.max(d, decimals(p));
-  return Math.min(6, d);
-}
 const fmtPct = (r: number) => `${r >= 0 ? '+' : ''}${(r * 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`;
 
 /** Color de una línea fija, ya resuelto para el gráfico. */
@@ -351,8 +343,10 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   /** Intervalo de lo que se pinta (un fondo en intradía se ve en diario). */
   const shown: Step = intraday || !isIntraday(step) ? step : 'D';
   const bars = useMemo(() => (intraday ? intradayBars : aggregate(adjCandles, shown)), [adjCandles, intradayBars, intraday, shown]);
-  // Todos los decimales que trae el precio: si cotiza a 14,6083, el gráfico no lo redondea a 14,61.
-  const precision = useMemo(() => pricePrecision(bars, quoted, liveQuote?.price), [bars, quoted, liveQuote?.price]);
+  // Todos los decimales que trae el precio: si cotiza a 14,6083, el gráfico no lo redondea a 14,61. Se miran
+  // las velas sin ajustar: las ajustadas por dividendos tienen decimales de sobra.
+  const rawBars = intraday ? rawIntraday : candles;
+  const precision = useMemo(() => pricePrecision(rawBars, quoted, liveQuote?.price), [rawBars, quoted, liveQuote?.price]);
   // Sin volumen (fondos, datos sin él) su panel no sale vacío.
   const withVolume = useMemo(() => hasVolume(bars), [bars]);
   const visibleInd = useMemo(
