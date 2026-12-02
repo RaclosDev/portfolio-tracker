@@ -856,11 +856,15 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [indData, indKey, hasData, kind, symbol]);
 
+  // La escala elegida (log, %) es solo del precio. Los paneles de osciladores van siempre en escala normal:
+  // los paneles nuevos heredan las opciones de la escala derecha, y en logarítmica el volumen sale saturado
+  // y el MACD (con negativos) se queda en escalones. Va después del efecto que recrea los paneles.
   useEffect(() => {
-    chartRef.current?.priceScale('right').applyOptions({
-      mode: scale === 'log' ? PriceScaleMode.Logarithmic : scale === 'percent' ? PriceScaleMode.Percentage : PriceScaleMode.Normal,
-    });
-  }, [scale, hasData, kind]);
+    const chart = chartRef.current;
+    if (!chart) return;
+    const mode = scale === 'log' ? PriceScaleMode.Logarithmic : scale === 'percent' ? PriceScaleMode.Percentage : PriceScaleMode.Normal;
+    chart.panes().forEach((p, i) => p.priceScale('right').applyOptions({ mode: i === 0 ? mode : PriceScaleMode.Normal }));
+  }, [scale, hasData, kind, indKey, symbol]);
 
   // Compras de la lista y orden: líneas discontinuas fijas.
   useEffect(() => {
