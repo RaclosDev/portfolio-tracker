@@ -199,9 +199,11 @@ export function RegistroView({
                 <td className="al-right num">{o.price ? price(o.price, currencies.get(o.ticker) ?? 'EUR') : ''}</td>
                 <td className="al-right num col-amount">{o.amountEur ? money(o.amountEur, 'EUR', 2) : o.fees ? `−${money(o.fees, 'EUR', 2)}` : ''}</td>
                 <td className="al-right num small">
-                  {[o.withholdingEs, o.withholdingForeign].some((v) => v != null)
+                  {o.withholdingForeign
                     ? `${money(o.withholdingEs, 'EUR', 2)} / ${money(o.withholdingForeign, 'EUR', 2)}`
-                    : ''}
+                    : o.withholdingEs != null
+                      ? money(o.withholdingEs, 'EUR', 2)
+                      : ''}
                 </td>
                 <td>
                   {o.broker ?? <span className="muted">–</span>}
