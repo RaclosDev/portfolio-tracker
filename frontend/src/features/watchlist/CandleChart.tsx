@@ -24,6 +24,7 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MutableRefObject } from 'react';
 import { api } from '../../api/client.ts';
 import { drawingsQuery, drawingsSave } from './drawingsQuery.ts';
+import { candlesQuery, intradayQuery, isIntradayInterval, STEP_KEY } from './candlesQueries.ts';
 import type { ChartLine, ChartMark } from './chartLines.ts';
 import {
   aggregate,
@@ -195,6 +196,18 @@ function mainSeriesOptions(kind: ChartType, c: Colors) {
 const sameBar = (a: Candle, b: Candle) => a.t === b.t && a.o === b.o && a.h === b.h && a.l === b.l && a.c === b.c;
 const fmtPct = (r: number) => `${r >= 0 ? '+' : ''}${(r * 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`;
 
+/** Aviso de que las velas no han llegado (red o servidor), con su botón para volver a pedirlas. */
+function ChartError({ text, retrying, onRetry }: { text: string; retrying: boolean; onRetry: () => void }) {
+  return (
+    <p className="small xp-candles__msg" role="alert">
+      {text}{' '}
+      <button type="button" className="btn btn--small" disabled={retrying} onClick={onRetry}>
+        {retrying ? 'Reintentando…' : 'Reintentar'}
+      </button>
+    </p>
+  );
+}
+
 /** Color de una línea fija, ya resuelto para el gráfico. */
 function lineColor(l: ChartLine, c: Colors) {
   if (l.status === 'broker' || l.status === 'consensus') return resolveColor(`var(--pm-${l.status})`);
@@ -224,12 +237,7 @@ interface Props {
 export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, marks }: Props) {
   const linesKey = JSON.stringify(lines);
   const qc = useQueryClient();
-  const candlesQ = useQuery({
-    queryKey: ['candles', symbol],
-    queryFn: () => api.candles(symbol),
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-  });
+  const candlesQ = useQuery({ ...candlesQuery(symbol), refetchInterval: 60_000 });
   const drawingsQ = useQuery(drawingsQuery(symbol));
   /**
    * Hasta que los dibujos del valor se han cargado bien no se puede dibujar: guardar sobre una lista que no se
@@ -259,16 +267,18 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   }, [older, recent]);
   const flat = candles.length > 0 && candles.every((c) => c.o === c.c && c.h === c.c && c.l === c.c);
 
-  const [step, setStep] = usePersisted<Step>('watchlist.velas.intervalo', 'D', (v) => STEPS.some(([s]) => s === v));
+  const [step, setStep] = usePersisted<Step>(STEP_KEY, 'D', (v) => STEPS.some(([s]) => s === v));
   // Los fondos solo tienen valor liquidativo diario: sin intradía.
   const intraday = isIntraday(step) && !flat;
   const intradayQ = useQuery({
-    queryKey: ['candles', symbol, step],
-    queryFn: () => api.candles(symbol, step as Exclude<Step, 'D' | 'W' | 'M'>),
+    ...intradayQuery(symbol, isIntradayInterval(step) ? step : '1h'),
     enabled: intraday,
-    staleTime: 30_000,
     refetchInterval: 60_000,
   });
+  /** Al pasar por un intervalo intradía se piden ya sus velas: al pulsarlo salen sin esperar. */
+  const warm = (s: Step) => {
+    if (isIntradayInterval(s) && !flat) void qc.prefetchQuery(intradayQuery(symbol, s));
+  };
   // Precio casi en directo solo del gráfico abierto (se pausa con la pestaña en segundo plano).
   const liveQ = useQuery({
     queryKey: ['live', symbol],
@@ -852,6 +862,15 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [indData, indKey, hasData, kind, symbol]);
 
+  // Los indicadores en euros (medias, bandas, ATR…) llevan los decimales del precio, que pueden afinarse después
+  // de crearlos (llega el precio en directo con más cifras, o se pasa a intradía): se ponen al día aquí.
+  useEffect(() => {
+    for (const { def, lines } of indSeriesRef.current) {
+      if (def.precision != null || def.format === 'volume') continue;
+      for (const se of lines.values()) se.applyOptions({ priceFormat: { type: 'price', precision, minMove: 10 ** -precision } });
+    }
+  }, [precision, indKey, hasData, kind, symbol]);
+
   // La escala elegida (log, %) es solo del precio. Los paneles de osciladores van siempre en escala normal:
   // los paneles nuevos heredan las opciones de la escala derecha, y en logarítmica el volumen sale saturado
   // y el MACD (con negativos) se queda en escalones. Va después del efecto que recrea los paneles.
@@ -1116,6 +1135,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               title={flat && isIntraday(s) ? `${title}: los fondos solo tienen un valor al día` : title}
               disabled={flat && isIntraday(s)}
               onClick={() => setStep(s)}
+              onPointerEnter={() => warm(s)}
+              onFocus={() => warm(s)}
             >
               {label}
             </button>
@@ -1225,10 +1246,17 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
             aria-label={`Gráfico de velas de ${name}`}
             role="img"
           >
-            {candlesQ.isLoading && <p className="muted small xp-candles__msg">Cargando velas…</p>}
-            {!candlesQ.isLoading && !hasData && <p className="muted small xp-candles__msg">No hay velas de este valor en las fuentes de datos.</p>}
-            {hasData && intraday && intradayQ.isLoading && <p className="muted small xp-candles__msg">Cargando velas de {STEP_LABEL[step]}…</p>}
-            {hasData && intraday && !intradayQ.isLoading && !intradayBars.length && (
+            {candlesQ.isLoading && <p className="muted small xp-candles__msg" role="status">Cargando velas…</p>}
+            {/* Un fallo al pedirlas no es lo mismo que no tener velas: se dice y se deja reintentar. */}
+            {!hasData && candlesQ.isError && (
+              <ChartError text="No se han podido cargar las velas." retrying={candlesQ.isFetching} onRetry={() => void candlesQ.refetch()} />
+            )}
+            {!candlesQ.isLoading && !candlesQ.isError && !hasData && <p className="muted small xp-candles__msg">No hay velas de este valor en las fuentes de datos.</p>}
+            {hasData && intraday && intradayQ.isLoading && <p className="muted small xp-candles__msg" role="status">Cargando velas de {STEP_LABEL[step]}…</p>}
+            {hasData && intraday && !intradayBars.length && intradayQ.isError && (
+              <ChartError text={`No se han podido cargar las velas de ${STEP_LABEL[step]}.`} retrying={intradayQ.isFetching} onRetry={() => void intradayQ.refetch()} />
+            )}
+            {hasData && intraday && !intradayQ.isLoading && !intradayQ.isError && !intradayBars.length && (
               <p className="muted small xp-candles__msg">No hay velas de {STEP_LABEL[step]} de este valor en las fuentes de datos.</p>
             )}
           </div>

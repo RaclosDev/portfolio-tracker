@@ -28,6 +28,7 @@ import { SymbolPicker } from './features/items/SymbolPicker.tsx';
 import { boughtDraft } from './features/items/boughtDraft.ts';
 import type { PreviewPick } from './features/search/SymbolPreview.tsx';
 import { useRecentSymbols, useRememberSymbol } from './lib/recentSymbols.ts';
+import { preloadCandleChart } from './features/watchlist/LazyCandleChart.tsx';
 
 // Lo que no hace falta para pintar la lista va en trozos aparte, que se descargan al usarlos.
 const loadCartera = () => import('./features/cartera/CarteraPage.tsx').then((m) => ({ default: m.CarteraPage }));
@@ -91,6 +92,14 @@ function AppScreen({ route }: { route: AppRoute }) {
   useEffect(() => {
     if (listId) localStorage.setItem(LS_LIST, String(listId));
   }, [listId]);
+
+  // El código del gráfico de velas se baja en un rato libre tras arrancar: el primer gráfico que se abra no espera.
+  useEffect(() => {
+    const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 2000));
+    const cancel = window.cancelIdleCallback ?? window.clearTimeout;
+    const id = idle(preloadCandleChart, { timeout: 5000 });
+    return () => cancel(id);
+  }, []);
 
   useEffect(() => applyColors(settings.colors), [settings.colors]);
   useEffect(() => applyAppearance(settings), [settings.skin, settings.theme, settings.appIcon, settings.density, settings.fontSize]); // eslint-disable-line react-hooks/exhaustive-deps
