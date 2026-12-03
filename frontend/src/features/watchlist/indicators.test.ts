@@ -40,18 +40,49 @@ describe('bandas', () => {
     expect(d.lower[2]).toBe(9);
     expect(d.mid[2]).toBe(11);
   });
-  it('Ichimoku desplaza la nube y la chikou', () => {
+  it('Ichimoku desplaza la nube y la chikou 25 velas con Kijun 26, como TradingView', () => {
     const k = ichimoku(up, 9, 26, 52);
     expect(k.tenkan[8]).toBe(14);
-    expect(k.chikou[0]).toBe(up[26]!.c);
-    expect(k.chikou.at(-1)).toBeNull();
-    expect(k.spanA.slice(0, 26).every((v) => v == null)).toBe(true);
+    expect(k.chikou[0]).toBe(up[25]!.c);
+    expect(k.chikou.slice(-25).every((v) => v == null)).toBe(true);
+    expect(k.chikou[4]).toBe(up[29]!.c);
+    const long = Array.from({ length: 80 }, (_, i) => bar(10 + i, i));
+    const l = ichimoku(long, 9, 26, 52);
+    // La primera Span A sale 25 velas después de la primera Kijun (vela 25).
+    expect(l.spanA.findIndex((v) => v != null)).toBe(50);
+    expect(l.spanA[50]).toBe((l.tenkan[25]! + l.kijun[25]!) / 2);
+  });
+  it('máximos y mínimos móviles iguales a recorrer la ventana', () => {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 10;
+    const bars = Array.from({ length: 400 }, (_, i) => {
+      const c = 50 + rnd();
+      return { t: String(i), o: c, h: c + rnd(), l: c - rnd(), c };
+    });
+    for (const n of [1, 2, 7, 52, 399]) {
+      const d = donchian(bars, n);
+      for (let i = n - 1; i < bars.length; i++) {
+        const w = bars.slice(i - n + 1, i + 1);
+        expect(d.upper[i]).toBe(Math.max(...w.map((x) => x.h)));
+        expect(d.lower[i]).toBe(Math.min(...w.map((x) => x.l)));
+      }
+      expect(d.upper[n - 2] ?? null).toBeNull();
+    }
   });
   it('SAR por debajo en subida y se da la vuelta al caer', () => {
     const s = psar(up, 0.02, 0.2);
     expect(s.slice(1).every((v, i) => v! < up[i + 1]!.l)).toBe(true);
     const down = [...up, ...Array.from({ length: 5 }, (_, i) => bar(30 - i * 5, 30 + i))];
     expect(psar(down, 0.02, 0.2).at(-1)!).toBeGreaterThan(down.at(-1)!.h);
+  });
+  it('SAR igual que ta.sar de TradingView (y TA-Lib): arranque, aceleración y giro', () => {
+    const h = [10.5, 11.2, 11.8, 11.4, 12.6, 12.1, 11.0, 10.4];
+    const l = [9.8, 10.4, 11.0, 10.9, 11.7, 11.3, 10.2, 9.6];
+    const c = [10.2, 11.0, 11.5, 11.1, 12.4, 11.5, 10.4, 9.9];
+    const b = c.map((x, i) => ({ t: String(i), o: x, h: h[i]!, l: l[i]!, c: x }));
+    const s = psar(b, 0.02, 0.2);
+    const want = [null, 9.8, 9.8, 9.88, 9.9568, 10.115392, 12.6, 12.552];
+    s.forEach((v, i) => (want[i] == null ? expect(v).toBeNull() : expect(v).toBeCloseTo(want[i]!, 9)));
   });
 });
 

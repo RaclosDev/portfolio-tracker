@@ -146,13 +146,25 @@ export function demaS(v: Series, n: number): Series {
   return zip(e, emaS(e, n), (a, b) => 2 * a - b);
 }
 
-function rolling(v: number[], n: number, f: (win: number[]) => number): Series {
+/**
+ * Máximo (o mínimo) de las últimas `n` cifras en tiempo lineal: una cola con los candidatos que aún pueden
+ * ganar, de mejor a peor. Con periodos largos (hasta 500) no se recorre la ventana entera en cada vela.
+ */
+function rollingExtreme(v: number[], n: number, better: (a: number, b: number) => boolean): Series {
   const out = nulls(v.length);
-  for (let i = n - 1; i < v.length; i++) out[i] = f(v.slice(i - n + 1, i + 1));
+  const q = new Int32Array(v.length);
+  let head = 0;
+  let tail = 0;
+  for (let i = 0; i < v.length; i++) {
+    while (tail > head && !better(v[q[tail - 1]!]!, v[i]!)) tail--;
+    q[tail++] = i;
+    if (q[head]! <= i - n) head++;
+    if (i >= n - 1) out[i] = v[q[head]!]!;
+  }
   return out;
 }
-const highest = (v: number[], n: number) => rolling(v, n, (w) => Math.max(...w));
-const lowest = (v: number[], n: number) => rolling(v, n, (w) => Math.min(...w));
+const highest = (v: number[], n: number) => rollingExtreme(v, n, (a, b) => a > b);
+const lowest = (v: number[], n: number) => rollingExtreme(v, n, (a, b) => a < b);
 const shift = (v: Series, by: number): Series => v.map((_, i) => v[i - by] ?? null);
 
 // --- Indicadores -----------------------------------------------------------------------------------
@@ -177,58 +189,68 @@ export function donchian(b: Candle[], n: number) {
   return { upper, lower, mid: zip(upper, lower, (u, l) => (u + l) / 2) };
 }
 
-/** Ichimoku con las líneas desplazadas dentro de las velas que hay (no se proyecta al futuro). */
+/**
+ * Ichimoku con las líneas desplazadas dentro de las velas que hay (no se proyecta al futuro). El desplazamiento
+ * cuenta la vela actual, como TradingView: con Kijun 26 la nube va 25 velas adelante y la Chikou 25 atrás.
+ */
 export function ichimoku(b: Candle[], t: number, k: number, s: number) {
   const h = b.map((x) => x.h);
   const l = b.map((x) => x.l);
   const mid = (n: number) => zip(highest(h, n), lowest(l, n), (a, z) => (a + z) / 2);
   const tenkan = mid(t);
   const kijun = mid(k);
+  const by = Math.max(0, k - 1);
   return {
     tenkan,
     kijun,
-    spanA: shift(zip(tenkan, kijun, (a, z) => (a + z) / 2), k),
-    spanB: shift(mid(s), k),
-    chikou: shift(closes(b), -k),
+    spanA: shift(zip(tenkan, kijun, (a, z) => (a + z) / 2), by),
+    spanB: shift(mid(s), by),
+    chikou: shift(closes(b), -by),
   };
 }
 
-/** Parabólico SAR de Wilder. */
+/**
+ * Parabólico SAR de Wilder, paso a paso como `ta.sar` de TradingView: en la segunda vela arranca desde el
+ * mínimo (o máximo) de la primera hacia el extremo de la segunda; en cada vela avanza hacia el extremo, se gira
+ * si el precio lo cruza (y entonces sale del extremo anterior, nunca dentro de la vela) y, al final, no puede
+ * quedar dentro del rango de las dos velas anteriores.
+ */
 export function psar(b: Candle[], step: number, max: number): Series {
   const out = nulls(b.length);
   if (b.length < 2) return out;
-  let up = b[1]!.c >= b[0]!.c;
-  let sar = up ? b[0]!.l : b[0]!.h;
-  let ep = up ? b[0]!.h : b[0]!.l;
+  let below = b[1]!.c > b[0]!.c;
+  let ep = below ? b[1]!.h : b[1]!.l;
+  let sar = below ? b[0]!.l : b[0]!.h;
   let af = step;
   for (let i = 1; i < b.length; i++) {
     const bar = b[i]!;
-    const prev = b[i - 1]!;
-    const prev2 = b[i - 2] ?? prev;
-    sar = sar + af * (ep - sar);
-    if (up) {
-      sar = Math.min(sar, prev.l, prev2.l);
-      if (bar.l < sar) {
-        up = false;
-        sar = ep;
-        ep = bar.l;
-        af = step;
-      } else if (bar.h > ep) {
+    let first = i === 1;
+    sar += af * (ep - sar);
+    if (below && sar > bar.l) {
+      first = true;
+      below = false;
+      sar = Math.max(bar.h, ep);
+      ep = bar.l;
+      af = step;
+    } else if (!below && sar < bar.h) {
+      first = true;
+      below = true;
+      sar = Math.min(bar.l, ep);
+      ep = bar.h;
+      af = step;
+    }
+    if (!first) {
+      if (below && bar.h > ep) {
         ep = bar.h;
         af = Math.min(af + step, max);
-      }
-    } else {
-      sar = Math.max(sar, prev.h, prev2.h);
-      if (bar.h > sar) {
-        up = true;
-        sar = ep;
-        ep = bar.h;
-        af = step;
-      } else if (bar.l < ep) {
+      } else if (!below && bar.l < ep) {
         ep = bar.l;
         af = Math.min(af + step, max);
       }
     }
+    const p1 = b[i - 1]!;
+    const p2 = i > 1 ? b[i - 2]! : p1;
+    sar = below ? Math.min(sar, p1.l, p2.l) : Math.max(sar, p1.h, p2.h);
     out[i] = sar;
   }
   return out;
