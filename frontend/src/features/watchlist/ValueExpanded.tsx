@@ -8,6 +8,8 @@ import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { pct, price } from '../../lib/format.ts';
 import { tabListKeys } from '../../lib/tabs.ts';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
+import { FichaSwitch, useFichaView } from '../../components/FichaSwitch.tsx';
+import { BackClose } from '../../components/backClose.ts';
 import { watchlistLines } from './chartLines.ts';
 import { CandleChart } from './LazyCandleChart.tsx';
 import { PriceMapLarge } from './PriceMapLarge.tsx';
@@ -82,6 +84,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
   const tvSymbol = tradingViewSymbol(item.symbol, quote?.quoteType);
   // En el móvil no hay mapa de precios: la ficha con los datos y, debajo, la gráfica.
   const phone = useMedia(MOBILE);
+  const [fichaView, setFichaView] = useFichaView();
   const view = phone ? 'velas' : VIEWS.some(([v]) => v === chosen) ? chosen : 'velas';
   const choose = (v: View) => {
     setView(v);
@@ -89,7 +92,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
   };
 
   return (
-    <div ref={box} className={`xp${rail ? ' xp--rail' : ''}${active ? ' xp--active' : ''}`} style={width ? { width } : undefined} role="region" aria-labelledby={`${id}-title`}>
+    <div ref={box} className={`xp${rail ? ' xp--rail' : ''}${active ? ' xp--active' : ''}${phone ? ` xp--show-${fichaView}` : ''}`} style={width ? { width } : undefined} role="region" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="sr-only">Detalle de {item.name ?? item.symbol}</h2>
       {rail}
       <div className="xp__main">
@@ -127,6 +130,8 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
         </div>
       </header>
 
+      {phone && <BackClose onBack={onClose} />}
+      {phone && <FichaSwitch view={fichaView} onChange={setFichaView} />}
       <div className="xp__body">
         <section className="xp__panel xp__visual">
           {!phone && (
