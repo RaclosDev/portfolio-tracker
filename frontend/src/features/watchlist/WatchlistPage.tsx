@@ -179,6 +179,7 @@ export function WatchlistPage({ view, listId, isVisited, settings, baseCurrency:
           className="btn btn--primary"
           data-tour="add"
           aria-label="Añadir valor"
+          data-add-primary
           onClick={() => onEdit('new')}
           disabled={!listId}
         >

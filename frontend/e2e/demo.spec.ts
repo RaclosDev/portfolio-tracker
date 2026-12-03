@@ -11,7 +11,12 @@ async function openDemo(page: Page, path = '/demo') {
   await expect(page.getByText('Modo demo.')).toBeVisible();
 }
 
-const goCartera = (page: Page) => page.getByRole('navigation', { name: 'Listas' }).getByRole('button', { name: /^Cartera/ }).click();
+// En el móvil la Cartera está en la barra de abajo; en escritorio, en las pestañas de arriba.
+const goCartera = async (page: Page) => {
+  const bottom = page.getByRole('navigation', { name: 'Navegación' }).getByRole('button', { name: 'Cartera' });
+  if (await bottom.isVisible()) await bottom.click();
+  else await page.getByRole('navigation', { name: 'Listas' }).getByRole('button', { name: /^Cartera/ }).click();
+};
 
 test('la demo abre una lista con su URL y su título', async ({ page }) => {
   await openDemo(page);

@@ -10,12 +10,13 @@ import { lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRo
 import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
 import { useCarteraModel } from './features/cartera/model.ts';
-import { toastError } from './components/feedback.tsx';
+import { toast, toastError } from './components/feedback.tsx';
 import { num, timeAgo } from './lib/format.ts';
 import { applyAppearance, applyColors } from './lib/theme.ts';
 import { usePrompt } from './components/usePrompt.tsx';
 import { WatchlistPage } from './features/watchlist/WatchlistPage.tsx';
 import { Icon } from './components/Icon.tsx';
+import { MOBILE } from './lib/useMedia.ts';
 import { ListMenu } from './components/ListMenu.tsx';
 import { PushBanner } from './components/PushBanner.tsx';
 import { QuoteSources } from './components/QuoteSources.tsx';
@@ -290,6 +291,36 @@ function AppScreen({ route }: { route: AppRoute }) {
     }
   };
 
+  // En el móvil la cabecera se esconde al bajar y vuelve al subir (deja más pantalla para la lista y el gráfico).
+  useEffect(() => {
+    const mq = matchMedia(MOBILE);
+    let last = window.scrollY;
+    let hidden = false;
+    const set = (h: boolean) => {
+      if (h === hidden) return;
+      hidden = h;
+      document.documentElement.classList.toggle('topbar-hidden', h);
+    };
+    const onScroll = () => {
+      const y = window.scrollY;
+      if (!mq.matches || y < 60) set(false);
+      else if (Math.abs(y - last) > 8) set(y > last);
+      last = y;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      document.documentElement.classList.remove('topbar-hidden');
+    };
+  }, []);
+
+  // «Añadir» de la barra de abajo: el botón principal de la pantalla (valor en la lista, operación en la cartera).
+  const addFromBar = () => {
+    const btn = document.querySelector<HTMLButtonElement>('[data-add-primary]');
+    if (btn && !btn.disabled) btn.click();
+    else toast('Aquí no hay nada que añadir: ve a la lista o a la cartera.');
+  };
+
   return (
     <div className="app">
       {DEMO && !EMBED && (
@@ -394,6 +425,25 @@ function AppScreen({ route }: { route: AppRoute }) {
           </button>
         </div>
       </header>
+
+      {/* En el móvil, lo de cada día abajo, al alcance del pulgar. La cabecera de arriba se queda con la lista. */}
+      <nav className="bottombar" aria-label="Navegación">
+        <button type="button" className={!onPortfolio ? 'on' : undefined} aria-current={!onPortfolio ? 'page' : undefined} onClick={() => { const id = listId ?? lists[0]?.id; if (id != null) openList(id); }}>
+          <Icon name="list" size={22} /><span>Lista</span>
+        </button>
+        <button type="button" className={onPortfolio ? 'on' : undefined} aria-current={onPortfolio ? 'page' : undefined} onClick={goCartera}>
+          <Icon name="briefcase" size={22} /><span>Cartera</span>
+        </button>
+        <button type="button" className="bottombar__add" onClick={addFromBar}>
+          <Icon name="plus" size={24} /><span>Añadir</span>
+        </button>
+        <button type="button" onClick={openSearch}>
+          <Icon name="search" size={22} /><span>Buscar</span>
+        </button>
+        <button type="button" onClick={() => setShowAlerts(true)}>
+          <Icon name="bell" size={22} /><span>Avisos</span>
+        </button>
+      </nav>
 
       <main className="content" id="contenido" tabIndex={-1}>
         <UpdateBanner />

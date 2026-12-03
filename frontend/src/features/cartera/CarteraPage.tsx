@@ -60,7 +60,7 @@ function Totals({ model }: { model: CarteraModel }) {
       ) : (
         <Figure label="TIR anual · desde el inicio" value={pct(s.xirr, 2)} delta={s.xirr} title="Rentabilidad anualizada del dinero invertido según las fechas de compras, ventas y cobros, y el valor actual de las acciones" />
       )}
-      <Figure label={anyQuoteToday(model.valuation.open.map((r) => r.quote)) ? 'Cotización de hoy' : 'Última sesión'} value={money(complete ? s.dayChangeEur : null, 'EUR', 2)} sub={pct(complete ? s.dayChangePct : null, 2)} delta={s.dayChangeEur}
+      <Figure label={anyQuoteToday(model.valuation.open.map((r) => r.quote)) ? 'Variación de hoy' : 'Última sesión'} value={money(complete ? s.dayChangeEur : null, 'EUR', 2)} sub={pct(complete ? s.dayChangePct : null, 2)} delta={s.dayChangeEur}
         title="Variación de precio de las acciones que tienes ahora, al cambio actual. No es el resultado diario de la cuenta ni incluye ventas o cobros de hoy" />
       {s.missing.length > 0 && (
         <div className="hl-cell hl-cell--full">
@@ -281,7 +281,11 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
         .filter((t) => !q || t.text.includes(q))
         .map((t) => t.ticker),
     );
-    return buildModel({ ...full.view, operations: full.view.operations.filter((o) => keep.has(o.ticker)) });
+    const m = buildModel({ ...full.view, operations: full.view.operations.filter((o) => keep.has(o.ticker)) });
+    // Con un filtro, el % de cada valor sigue siendo sobre la cartera entera: si no, al ver solo USD Microsoft
+    // pasaba del 9,3 % al 20,5 %, un peso que no tiene.
+    const weights = new Map(full.valuation.open.map((r) => [r.ticker, r.weight]));
+    return { ...m, valuation: { ...m.valuation, open: m.valuation.open.map((r) => ({ ...r, weight: weights.get(r.ticker) ?? r.weight })) } };
   }, [full, filtered, filters, tagged, q]);
   const [ticker, setTicker] = useState<string | null>(null);
   /** Valor desplegado bajo su fila en «En cartera» y «Cerradas», como en Vigilar. */
@@ -423,7 +427,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
           </button>
         )}
         {!empty && tab !== 'renta' && (
-          <button type="button" className="btn btn--primary" data-tour="operation" aria-label="Añadir operación" onClick={() => setEditing({ op: null })}>
+          <button type="button" className="btn btn--primary" data-tour="operation" data-add-primary aria-label="Añadir operación" onClick={() => setEditing({ op: null })}>
             {mobile ? 'Añadir' : 'Añadir operación'}
           </button>
         )}
@@ -512,7 +516,10 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
           // Un valor sin operaciones (se borraron) no manda: su símbolo guardado puede ser de otra cosa.
           instruments={full.view.instruments.filter((i) => full.view.operations.some((o) => o.ticker === i.ticker))}
           brokers={full.brokers}
-          holdings={full.valuation.open.map((r) => ({ ticker: r.ticker, members: r.ledger.members, name: r.name, shares: r.ledger.shares, price: r.price, currency: r.currency }))}
+          holdings={full.valuation.open.map((r) => ({
+            ticker: r.ticker, members: r.ledger.members, name: r.name, shares: r.ledger.shares, price: r.price, currency: r.currency,
+            broker: [...full.view.operations].reverse().find((o) => r.ledger.members.includes(o.ticker) && o.broker)?.broker ?? null,
+          }))}
           onClose={() => setEditing(null)}
         />
       )}

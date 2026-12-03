@@ -60,6 +60,8 @@ export interface Holding {
   shares: number;
   price: number | null;
   currency: string;
+  /** El bróker de su última operación: se propone al vender o apuntar un cobro. */
+  broker?: string | null;
 }
 
 const MAIN_TYPES: OperationType[] = ['buy', 'sell', 'dividend'];
@@ -99,7 +101,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const [whEs, setWhEs] = useState(str(op?.withholdingEs));
   const [whForeign, setWhForeign] = useState(str(op?.withholdingForeign));
   const [ratio, setRatio] = useState(str(op?.splitRatio));
-  const [broker, setBroker] = useState(op?.broker ?? draft?.broker ?? '');
+  // Con un solo bróker, siempre ese; si no, el que traiga el borrador (el de la posición).
+  const [broker, setBroker] = useState(op?.broker ?? draft?.broker ?? (brokers.length === 1 ? brokers[0]! : ''));
   const [notes, setNotes] = useState(op?.notes ?? '');
   const [dayOrder, setDayOrder] = useState(op?.dayOrder != null ? String(op.dayOrder) : '');
   const [transferRef, setTransferRef] = useState(op?.transferRef ?? '');
@@ -175,6 +178,11 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   }, [changing, summaryQuote.isSuccess, summaryHit, acceptQuote]);
 
   const held = holdings.find((h) => h.ticker === t || h.members.includes(t));
+  // Al elegir un valor que ya tienes, su bróker sale puesto (si no se ha escrito otro).
+  useEffect(() => {
+    if (!op && !broker && held?.broker) setBroker(held.broker);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [held?.ticker]);
 
   // Elegir un valor que ya tienes (atajo o campo de ticker): trae su cotización, nombre y divisa.
   const chooseTicker = (value: string) => {
