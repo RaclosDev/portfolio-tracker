@@ -1,3 +1,4 @@
+import { TWO_COL, useMedia } from '../../lib/useMedia.ts';
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 type SortDir = 'asc' | 'desc';
@@ -110,8 +111,11 @@ export function SortTable<T>({
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, [openId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const twoCol = useMedia(TWO_COL);
+  const sideRow = twoCol && expanded ? sorted.find((r) => expanded(r, sorted) != null) : undefined;
 
   return (
+    <div className={`two-col-host${sideRow ? ' is-on' : ''}`}>
     <div className="table-wrap">
       <table ref={table} className={`wl-table cartera-table ${className}`}>
         <thead>
@@ -153,7 +157,7 @@ export function SortTable<T>({
                     </td>
                   ))}
                 </tr>
-                {open && (
+                {open && !twoCol && (
                   <tr className="row-expand">
                     <td colSpan={span}>{open}</td>
                   </tr>
@@ -174,6 +178,12 @@ export function SortTable<T>({
           </tfoot>
         )}
       </table>
+    </div>
+    {sideRow && expanded && (
+      <aside className="two-col__detail" aria-label="Detalle de la posición">
+        {expanded(sideRow, sorted)}
+      </aside>
+    )}
     </div>
   );
 }

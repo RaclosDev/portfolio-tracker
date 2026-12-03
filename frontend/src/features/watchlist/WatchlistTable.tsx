@@ -1,3 +1,4 @@
+import { TWO_COL, useMedia } from '../../lib/useMedia.ts';
 import { DEFAULT_STATUS_NAMES, DEFAULT_TAG_NAMES, displayTicker, isMuted, localToday, MAX_BUY_LEVELS, type HoldingRow, type LevelView, type WatchlistRow } from '@/shared';
 import { useSettings } from '../../api/hooks.ts';
 import { Fragment, useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
@@ -661,7 +662,34 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
   const holdingOf = (r: WatchlistRow) => findHolding(r.item.symbol, r.item.isin ?? r.quote?.isin);
   const ctx: CellCtx = { base: baseCurrency, onTag, sparks, onToggle, isOpen, onSaveLevel, holdingOf };
 
+  // En tableta o plegable abierto la ficha va en una columna a la derecha, no debajo de la fila.
+  const twoCol = useMedia(TWO_COL);
+  const sideRow = twoCol ? sorted.find((r) => r.item.id === activeId && isOpen(r)) ?? sorted.find(isOpen) : undefined;
+  const detailOf = (r: WatchlistRow) => (
+    <ValueExpanded
+      row={r}
+      base={baseCurrency}
+      width={wrapWidth || undefined}
+      onEdit={() => onEdit(r)}
+      onBought={onBought && (() => onBought(r))}
+      onClose={() => onToggle(r)}
+      onRecenter={() => scrollToRow(r.item.id)}
+      active={r.item.id === activeId}
+      rail={r.item.id === activeId && sorted.length > 1 ? (
+        <TickerRail
+          items={railItems}
+          currentId={r.item.id}
+          onPick={(id) => {
+            const to = sorted.find((x) => x.item.id === id);
+            if (to) switchTo(r, to);
+          }}
+        />
+      ) : undefined}
+    />
+  );
+
   return (
+    <div className={`two-col-host${sideRow ? ' is-on' : ''}`}>
     <div className="table-wrap table-wrap--watchlist" ref={wrapRef}>
       <table className={`wl-table wl-table--watchlist${blink ? ' wl-table--blink' : ''}`}>
         <thead>
@@ -773,29 +801,10 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
                 </button>
               </td>
             </tr>
-            {isOpen(r) && (
+            {isOpen(r) && !twoCol && (
               <tr className="row-expand" id={`detalle-${r.item.id}`}>
                 <td colSpan={visible.length + 5}>
-                  <ValueExpanded
-                    row={r}
-                    base={baseCurrency}
-                    width={wrapWidth || undefined}
-                    onEdit={() => onEdit(r)}
-                    onBought={onBought && (() => onBought(r))}
-                    onClose={() => onToggle(r)}
-                    onRecenter={() => scrollToRow(r.item.id)}
-                    active={r.item.id === activeId}
-                    rail={r.item.id === activeId && sorted.length > 1 ? (
-                      <TickerRail
-                        items={railItems}
-                        currentId={r.item.id}
-                        onPick={(id) => {
-                          const to = sorted.find((x) => x.item.id === id);
-                          if (to) switchTo(r, to);
-                        }}
-                      />
-                    ) : undefined}
-                  />
+                  {detailOf(r)}
                 </td>
               </tr>
             )}
@@ -803,6 +812,12 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
           ))}
         </tbody>
       </table>
+    </div>
+    {sideRow && (
+      <aside className="two-col__detail" id={`detalle-${sideRow.item.id}`} aria-label="Detalle del valor">
+        {detailOf(sideRow)}
+      </aside>
+    )}
     </div>
   );
 }

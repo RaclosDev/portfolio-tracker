@@ -2623,3 +2623,17 @@ details.xp-ind__section:not([open]) .xp-ind__title strong::before { content: 'â–
   :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact.registro-table { table-layout: auto; }
   :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact:not(.registro-table) > :is(tbody, tfoot) > tr > td.al-right { font-size: 0.9em; }
 }
+
+/* ---------- Dos columnas en tabletas y plegables (D5): lista | ficha ---------- */
+.two-col-host { display: contents; }
+@media (min-width: 720px) and (min-height: 501px) and (pointer: coarse) {
+  .two-col-host.is-on { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+  .two-col__detail {
+    position: sticky; top: calc(var(--topbar-h, 56px) + 8px); max-height: calc(100dvh - var(--topbar-h, 56px) - 24px); overflow-y: auto;
+    overscroll-behavior: contain; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
+  }
+  /* En su columna la ficha va en una sola: datos arriba y grÃ¡fico debajo. */
+  .two-col__detail .xp__body { grid-template-columns: minmax(0, 1fr); }
+  .two-col__detail .xp__body > .xp__data { order: -1; }
+  .two-col-host.is-on .row--open { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); box-shadow: inset 3px 0 var(--accent); }
+}
