@@ -368,6 +368,14 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     () => new Map(visibleInd.map((ind) => [ind.id, INDICATOR_DEFS[ind.kind].compute(bars, ind.params)])),
     [bars, visibleInd],
   );
+  /** Barras que algún indicador visible pinta más allá de la última vela (la nube de Ichimoku, 25). */
+  const ahead = useMemo(() => {
+    let most = 0;
+    for (const values of indData.values()) for (const line of Object.values(values)) most = Math.max(most, line.length - bars.length);
+    return most;
+  }, [indData, bars.length]);
+  const aheadRef = useRef(ahead);
+  aheadRef.current = ahead;
   // Las series y los paneles se rehacen solo si cambia qué se ve o su color; los parámetros solo cambian datos.
   const indKey = visibleInd.map((i) => `${i.id}:${i.kind}:${i.color}`).join('|');
   const returns = useMemo(() => new Map(PERIODS.map(([id]) => [id, periodReturn(adjCandles, id)])), [adjCandles]);
@@ -681,8 +689,9 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     // En intradía el periodo empieza en la primera vela de la sesión siguiente a la de referencia.
     const start = base == null ? undefined : intraday ? candles[base + 1]?.t : candles[base]!.t;
     const from = start == null ? 0 : Math.max(0, toLogical(datesRef.current, start, shown));
-    // Siempre se ven unas cuantas barras, aunque el periodo sea de uno o cinco días.
-    chart.timeScale().setVisibleLogicalRange({ from: Math.min(from, n - 15), to: n - 1 + RIGHT_OFFSET });
+    // Siempre se ven unas cuantas barras, aunque el periodo sea de uno o cinco días. A la derecha cabe además
+    // lo que algún indicador proyecta al futuro (la nube de Ichimoku), como en TradingView.
+    chart.timeScale().setVisibleLogicalRange({ from: Math.min(from, n - 15), to: n - 1 + Math.max(RIGHT_OFFSET, aheadRef.current + 3) });
   };
   fitRef.current = () => showPeriod(period);
 
@@ -845,15 +854,25 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   }, [indKey, hasData, kind, symbol]);
 
   useEffect(() => {
+    const dates = bars.map((b) => b.t);
+    // Las cifras de después de la última vela (la nube de Ichimoku proyectada) van en las fechas de las próximas
+    // barras, las mismas en las que se coloca un dibujo hecho a la derecha de la última vela.
+    const future: string[] = [];
+    const timeAt = (i: number) => {
+      if (i < bars.length) return bars[i]!.t;
+      const k = i - bars.length;
+      while (future.length <= k) future.push(fromLogical(dates, bars.length + future.length, shown));
+      return future[k]!;
+    };
     for (const { ind, def, lines, fill, band } of indSeriesRef.current) {
       const values = indData.get(ind.id);
       if (!values) continue;
       for (const [key, se] of lines) {
         const line = def.lines.find((l) => l.key === key);
         const hist = line?.style === 'histogram';
-        const up = (v: number, i: number) => (line?.tone === 'candle' ? bars[i]!.c >= bars[i]!.o : v >= 0);
+        const up = (v: number, i: number) => (line?.tone === 'candle' && bars[i] ? bars[i].c >= bars[i].o : v >= 0);
         se.setData((values[key] ?? []).flatMap((v, i) =>
-          v == null ? [] : [hist ? { time: chartTime(bars[i]!.t), value: v, color: up(v, i) ? HIST_UP : HIST_DOWN } : { time: chartTime(bars[i]!.t), value: v }],
+          v == null ? [] : [hist ? { time: chartTime(timeAt(i)), value: v, color: up(v, i) ? HIST_UP : HIST_DOWN } : { time: chartTime(timeAt(i)), value: v }],
         ));
       }
       if (band && def.levels) band.set(bars.map(() => def.levels![1]!), bars.map(() => def.levels![0]!), alpha(ind.color, 0.08));

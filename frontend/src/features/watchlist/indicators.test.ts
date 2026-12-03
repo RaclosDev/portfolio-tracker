@@ -52,6 +52,18 @@ describe('bandas', () => {
     expect(l.spanA.findIndex((v) => v != null)).toBe(50);
     expect(l.spanA[50]).toBe((l.tenkan[25]! + l.kijun[25]!) / 2);
   });
+  it('Ichimoku proyecta la nube 25 velas por delante de la última', () => {
+    const long = Array.from({ length: 80 }, (_, i) => bar(10 + i, i));
+    const l = ichimoku(long, 9, 26, 52);
+    expect(l.spanA).toHaveLength(105);
+    expect(l.spanB).toHaveLength(105);
+    // La última cifra proyectada es la de la última vela, 25 posiciones más allá.
+    expect(l.spanA[104]).toBe((l.tenkan[79]! + l.kijun[79]!) / 2);
+    expect(l.spanB[104]).toBe((Math.max(...long.slice(28).map((b) => b.h)) + Math.min(...long.slice(28).map((b) => b.l))) / 2);
+    // Las demás líneas no pasan de la última vela.
+    expect(l.tenkan).toHaveLength(80);
+    expect(l.chikou).toHaveLength(80);
+  });
   it('máximos y mínimos móviles iguales a recorrer la ventana', () => {
     let seed = 7;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 10;
@@ -127,11 +139,14 @@ describe('volumen', () => {
 });
 
 describe('catálogo', () => {
-  it('cada indicador devuelve todas sus líneas con una cifra por vela', () => {
+  it('cada indicador devuelve todas sus líneas con una cifra por vela (y solo la nube se proyecta)', () => {
     for (const def of Object.values(INDICATOR_DEFS)) {
       const p = Object.fromEntries(def.params.map((x) => [x.key, x.def]));
       const out = def.compute(up, p);
-      for (const l of def.lines) expect(out[l.key], `${def.kind}.${l.key}`).toHaveLength(up.length);
+      for (const l of def.lines) {
+        const projected = def.kind === 'ichimoku' && (l.key === 'spanA' || l.key === 'spanB');
+        expect(out[l.key], `${def.kind}.${l.key}`).toHaveLength(up.length + (projected ? 25 : 0));
+      }
     }
   });
   it('lee el formato antiguo y recorta parámetros', () => {

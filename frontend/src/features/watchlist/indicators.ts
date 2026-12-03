@@ -58,6 +58,10 @@ export interface IndicatorDef {
   precision?: number;
   /** Cifras grandes abreviadas (18,6 M), como el volumen. */
   format?: 'volume';
+  /**
+   * Una cifra por vela, alineada con ellas. Una línea puede traer más cifras que velas: las de después de la
+   * última son su proyección hacia las próximas sesiones (la nube de Ichimoku).
+   */
   compute: (bars: Candle[], p: Record<string, number>) => Record<string, Series>;
 }
 
@@ -166,6 +170,8 @@ function rollingExtreme(v: number[], n: number, better: (a: number, b: number) =
 const highest = (v: number[], n: number) => rollingExtreme(v, n, (a, b) => a > b);
 const lowest = (v: number[], n: number) => rollingExtreme(v, n, (a, b) => a < b);
 const shift = (v: Series, by: number): Series => v.map((_, i) => v[i - by] ?? null);
+/** Desplaza `by` velas hacia delante sin perder la cola: la lista crece `by` posiciones, más allá de la última vela. */
+const ahead = (v: Series, by: number): Series => Array.from({ length: v.length + by }, (_, i) => v[i - by] ?? null);
 
 // --- Indicadores -----------------------------------------------------------------------------------
 
@@ -190,8 +196,9 @@ export function donchian(b: Candle[], n: number) {
 }
 
 /**
- * Ichimoku con las líneas desplazadas dentro de las velas que hay (no se proyecta al futuro). El desplazamiento
- * cuenta la vela actual, como TradingView: con Kijun 26 la nube va 25 velas adelante y la Chikou 25 atrás.
+ * Ichimoku como TradingView: el desplazamiento cuenta la vela actual, así que con Kijun 26 la nube va 25 velas
+ * adelante y la Chikou 25 atrás. La nube se proyecta al futuro: Span A y Span B llevan 25 cifras más que velas,
+ * las de las próximas 25 sesiones (es lo que más se mira: hacia dónde va la nube).
  */
 export function ichimoku(b: Candle[], t: number, k: number, s: number) {
   const h = b.map((x) => x.h);
@@ -203,8 +210,8 @@ export function ichimoku(b: Candle[], t: number, k: number, s: number) {
   return {
     tenkan,
     kijun,
-    spanA: shift(zip(tenkan, kijun, (a, z) => (a + z) / 2), by),
-    spanB: shift(mid(s), by),
+    spanA: ahead(zip(tenkan, kijun, (a, z) => (a + z) / 2), by),
+    spanB: ahead(mid(s), by),
     chikou: shift(closes(b), -by),
   };
 }
