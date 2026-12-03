@@ -847,7 +847,9 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
         size: 2,
       }));
     const plugin = createSeriesMarkers(series, out);
-    return () => plugin.detach();
+    // Si el gráfico ya se ha destruido (se cierra la ficha), quitar las marcas pediría un repintado sobre él:
+    // «Object is disposed».
+    return () => { if (seriesRef.current === series) plugin.detach(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bars, seriesGen, marksKey]);
 

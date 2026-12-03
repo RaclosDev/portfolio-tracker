@@ -39,8 +39,8 @@ const subscribe = (l: () => void) => {
 
 export function toast(message: string, opts: { kind?: 'ok' | 'error'; action?: ToastAction; duration?: number } = {}) {
   const kind = opts.kind ?? 'ok';
-  // Con acción (Deshacer) o error se deja más tiempo para leerlo y reaccionar.
-  const duration = opts.duration ?? (opts.action ? 8000 : kind === 'error' ? 7000 : 3500);
+  // Con acción (Deshacer) o error se deja más tiempo para leerlo y reaccionar: en el móvil, 8 s no daban.
+  const duration = opts.duration ?? (opts.action ? 15000 : kind === 'error' ? 7000 : 3500);
   const t: Toast = { id: nextId++, message, kind, action: opts.action, duration };
   toasts = [...toasts.slice(-2), t]; // como mucho 3 a la vez
   emit();
