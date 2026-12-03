@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Candle } from '@/shared';
 import {
   atr, bollinger, cci, demaS, donchian, emaS, fmtVolume, hasVolume, hmaS, ichimoku, INDICATOR_DEFS, macd, normalizeIndicator, psar, roc, rsi, smaS,
-  stochastic, williamsR, wmaS,
+  stochastic, williamsR, wmaS, awesome, stochRsi, dmi, aroon, trix, momentum, ultimate, keltner, supertrend, vwap, obv, mfi, cmf,
 } from './indicators.ts';
 
 const bar = (c: number, i: number, spread = 1): Candle => ({ t: `2024-01-${String(i + 1).padStart(2, '0')}`, o: c, h: c + spread, l: c - spread, c });
@@ -138,6 +138,69 @@ describe('volumen', () => {
   });
 });
 
+// Serie de prueba con subidas, bajadas y volumen; los valores esperados salen de TA-Lib (y de los scripts de
+// TradingView donde difieren: TRIX con logaritmos, Keltner con el ATR de Wilder, StochRSI con medias simples).
+const wave: Candle[] = Array.from({ length: 80 }, (_, i) => {
+  const c = 50 + 10 * Math.sin(i / 5) + i * 0.2;
+  const t = new Date(Date.UTC(2024, 0, 1 + i)).toISOString().slice(0, 10);
+  return { t, o: c, h: c + 1 + 0.5 * Math.abs(Math.cos(i)), l: c - 1 - 0.3 * Math.abs(Math.sin(i * 1.3)), c, v: 1000 + 100 * (i % 7) };
+});
+const wc = wave.map((b) => b.c);
+// Última vela y la vigésima por el final.
+const ends = (s: (number | null)[], last: number, back: number) => {
+  expect(s.at(-1)!).toBeCloseTo(last, 7);
+  expect(s.at(-20)!).toBeCloseTo(back, 7);
+};
+
+describe('indicadores añadidos, contra TA-Lib', () => {
+  it('Awesome Oscillator: SMA 5 − SMA 34 del precio medio', () => ends(awesome(wave, 5, 34), 5.779741222245882, -4.476581179172953));
+  it('Stoch RSI', () => {
+    const { k, d } = stochRsi(wc, 14, 14, 3, 3);
+    ends(k, 0, 66.378231444722);
+    ends(d, 3.537277308615444, 40.711129261830244);
+  });
+  // ADX y DMI como ta.dmi de TradingView (medias de Wilder que arrancan con una simple). TA-Lib las arranca de otra
+  // forma y solo coincide con series largas, así que aquí la referencia es el script de TradingView.
+  it('ADX y DMI', () => {
+    const { adx, plus, minus } = dmi(wave, 14, 14);
+    ends(adx, 35.789269115934644, 28.05900686308331);
+    ends(plus, 21.551042244797085, 23.3498397699188);
+    ends(minus, 24.82267950513465, 20.158031080448406);
+  });
+  it('Aroon', () => {
+    const { up: u, down: d } = aroon(wave, 14);
+    ends(u, 50, 0);
+    ends(d, 100, 57.142857142857146);
+  });
+  it('TRIX, Momentum y Ultimate', () => {
+    ends(trix(wc, 18), 67.70734193586314, 0.5395420389131544);
+    ends(momentum(wc, 10), -8.356025196717866, 2.074481928889348);
+    ends(ultimate(wave, 7, 14, 28), 46.29647526806874, 49.140969294204865);
+  });
+  it('Keltner: EMA 20 ± 2 ATR 10', () => {
+    const { upper, lower } = keltner(wave, 20, 2, 10);
+    ends(upper, 73.04644473844661, 61.07207945002806);
+    ends(lower, 61.88059083778967, 50.254394488032624);
+  });
+  it('OBV, MFI y CMF', () => {
+    ends(obv(wave), 6600, 2600);
+    ends(mfi(wave, 14), 50.86909552981482, 32.90937270581925);
+    ends(cmf(wave, 20), -0.05078815898785367, -0.056098030715894795);
+  });
+  it('VWAP vuelve a empezar cada día: con una vela por día es su precio típico', () => {
+    vwap(wave).forEach((v, i) => expect(v!).toBeCloseTo((wave[i]!.h + wave[i]!.l + wave[i]!.c) / 3, 9));
+  });
+  it('SuperTrend por debajo del precio mientras sube y por encima cuando cae', () => {
+    const rise = supertrend(up, 3, 10);
+    expect(rise.up.at(-1)!).toBeLessThan(up.at(-1)!.c);
+    expect(rise.down.at(-1)).toBeNull();
+    const fall = [...up, ...Array.from({ length: 10 }, (_, i) => bar(35 - i * 3, 30 + i))];
+    const st = supertrend(fall, 3, 10);
+    expect(st.down.at(-1)!).toBeGreaterThan(fall.at(-1)!.c);
+    expect(st.up.at(-1)).toBeNull();
+  });
+});
+
 describe('catálogo', () => {
   it('cada indicador devuelve todas sus líneas con una cifra por vela (y solo la nube se proyecta)', () => {
     for (const def of Object.values(INDICATOR_DEFS)) {
@@ -152,6 +215,6 @@ describe('catálogo', () => {
   it('lee el formato antiguo y recorta parámetros', () => {
     expect(normalizeIndicator({ id: 'a', kind: 'ema', period: 50, color: '#fff' })).toEqual({ id: 'a', kind: 'ema', params: { n: 50 }, color: '#fff' });
     expect(normalizeIndicator({ id: 'b', kind: 'bb', params: { n: 9999 }, color: '#fff', hidden: true })).toEqual({ id: 'b', kind: 'bb', params: { n: 500, k: 2 }, color: '#fff', hidden: true });
-    expect(normalizeIndicator({ id: 'c', kind: 'vwap', color: '#fff' })).toBeNull();
+    expect(normalizeIndicator({ id: 'c', kind: 'nada', color: '#fff' })).toBeNull();
   });
 });

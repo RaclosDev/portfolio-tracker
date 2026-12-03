@@ -1391,8 +1391,9 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-candles__tools .xp-candles__more:hover { background: var(--surface-2); color: var(--text); }
 @media (pointer: coarse) { .xp-candles__tools .xp-candles__more { opacity: 0.7; } }
 .xp-candles__more svg { width: 12px; height: 12px; rotate: -90deg; }
-/* En pantallas táctiles el triángulo se ve igual de pequeño, pero se puede tocar: 24 × 24 px. */
-@media (pointer: coarse) { .xp-candles__tools .xp-candles__more::before { content: ''; position: absolute; inset: -8px 0 -4px -12px; } }
+/* En pantallas táctiles el triángulo se ve igual de pequeño, pero se puede tocar: la zona crece hacia fuera de la
+   barra (derecha, arriba y abajo), nunca encima del icono, para que tocar la herramienta no abra el submenú. */
+@media (pointer: coarse) { .xp-candles__tools .xp-candles__more::before { content: ''; position: absolute; inset: -8px -8px -8px 0; } }
 /* Paneles flotantes (más herramientas, menú del clic derecho, indicadores): esquinas concéntricas (10 px fuera =
    6 px de cada opción + 4 px de margen), sombra en capas y una entrada corta que no estorba. */
 .xp-candles__flyout, .xp-candles__panel {
@@ -1459,6 +1460,23 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-candles__legend { position: absolute; top: 6px; left: 8px; right: 64px; z-index: 3; pointer-events: none; font-size: var(--fs-xs); color: var(--text-2); line-height: 1.5; font-variant-numeric: tabular-nums; }
 .xp-candles__legend strong { color: var(--text); }
 .xp-candles__legend b { font-weight: 500; }
+/* Cada indicador de la leyenda: nombre, valores y, al pasar el ratón o tocar el nombre, sus acciones (ocultar,
+   ajustes, quitar), como en TradingView. Solo la fila recibe el puntero: el resto de la leyenda deja pasar el
+   cursor al gráfico. */
+.xp-candles__legend-ind { display: flex; align-items: center; gap: 6px; width: max-content; max-width: 100%; pointer-events: auto; border-radius: 4px; padding-right: 2px; }
+.xp-candles__legend-ind:is(:hover, :focus-within, .is-open) { background: color-mix(in srgb, var(--surface) 85%, transparent); box-shadow: 0 0 0 1px var(--border); }
+.xp-candles__legend-name { all: unset; cursor: pointer; padding: 0 2px; border-radius: 3px; white-space: nowrap; }
+.xp-candles__legend-name:focus-visible { outline: 2px solid var(--accent); }
+.xp-candles__legend-ind.is-hidden { opacity: 0.55; }
+.xp-candles__legend-ind.is-hidden .xp-candles__legend-name { text-decoration: line-through; }
+.xp-candles__legend-actions { display: inline-flex; gap: 2px; opacity: 0; visibility: hidden; transition: opacity 120ms ease-out, visibility 120ms; }
+.xp-candles__legend-ind:is(:hover, :focus-within, .is-open) .xp-candles__legend-actions { opacity: 1; visibility: visible; }
+.xp-candles__legend-actions button { all: unset; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 4px; color: var(--text-2); cursor: pointer; }
+.xp-candles__legend-actions button:hover { background: var(--surface-2, var(--border)); color: var(--text); }
+.xp-candles__legend-actions button:focus-visible { outline: 2px solid var(--accent); }
+.xp-candles__legend-actions svg { width: 14px; height: 14px; }
+@media (pointer: coarse) { .xp-candles__legend-actions button { width: 28px; height: 28px; } .xp-candles__legend-actions svg { width: 16px; height: 16px; } }
+@media (prefers-reduced-motion: reduce) { .xp-candles__legend-actions { transition: none; } }
 /* En el móvil el nombre y el intervalo ya están encima del gráfico: la leyenda cabe sin taparlo. */
 @media (max-width: 600px) { .xp-candles:not(.is-full, :fullscreen) .xp-candles__id, .xp-candles__abs { display: none; } }
 .xp-candles__legend .up, .xp-candles__periods .up { color: var(--up); }
