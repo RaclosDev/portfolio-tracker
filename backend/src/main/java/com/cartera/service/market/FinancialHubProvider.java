@@ -627,6 +627,17 @@ public class FinancialHubProvider implements MarketDataProvider {
         return ohlc(ref, "range=" + INTRADAY_RANGE.get(interval), interval.id());
     }
 
+    /**
+     * Toda la historia intradía que guarda Financial Hub, por páginas de 5.000 velas. Depende del valor y del
+     * intervalo: Apple tiene velas de 1 h desde 2023 y de 4 h desde 2016; Prosegur Cash, desde 2024 y 2020.
+     */
+    @Override
+    public List<Candle> getAllIntradayCandles(String symbol, IntradayInterval interval) {
+        FhRef ref = resolve(symbol);
+        if (ref == null || ref.fund()) return List.of();
+        return ohlc(ref, "range=max", interval.id());
+    }
+
     @Override
     public AnalystTargets getTargets(String symbol) {
         return null;

@@ -312,9 +312,12 @@ export const api = {
       'GET',
       `/api/market/candles/${encodeURIComponent(symbol)}${interval === '1d' ? '' : `?interval=${interval}`}`,
     ),
-  /** Velas diarias de toda la historia del valor (se piden al alejar el gráfico). */
-  allCandles: (symbol: string) =>
-    request<{ candles: Candle[]; stale: boolean }>('GET', `/api/market/candles/${encodeURIComponent(symbol)}?range=max`),
+  /** Velas de toda la historia del valor, diarias o intradía (se piden al alejar el gráfico o con «Máx»). */
+  allCandles: (symbol: string, interval: '1d' | IntradayInterval = '1d') =>
+    request<{ candles: Candle[]; stale: boolean }>(
+      'GET',
+      `/api/market/candles/${encodeURIComponent(symbol)}?range=max${interval === '1d' ? '' : `&interval=${interval}`}`,
+    ),
   /** Dividendos del valor (fecha ex e importe), para el gráfico ajustado por dividendos. */
   dividends: (symbol: string) =>
     request<{ dividends: { date: string; amount: number }[]; stale: boolean }>('GET', `/api/market/dividends/${encodeURIComponent(symbol)}`),

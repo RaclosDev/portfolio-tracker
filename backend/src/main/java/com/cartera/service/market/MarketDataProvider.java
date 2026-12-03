@@ -47,6 +47,14 @@ public interface MarketDataProvider {
         return null;
     }
 
+    /**
+     * Todas las velas intradía que guarda la fuente para ese intervalo (puede ser bastante más que las recientes de
+     * {@link #getIntradayCandles}); sin una historia propia, las mismas que esas.
+     */
+    default List<Candle> getAllIntradayCandles(String symbol, IntradayInterval interval) {
+        return getIntradayCandles(symbol, interval);
+    }
+
     /** Dividendos de toda la historia (fecha ex e importe tras splits); null si la fuente no los tiene. */
     default List<Dividend> getDividends(String symbol) {
         return null;
