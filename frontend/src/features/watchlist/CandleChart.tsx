@@ -64,6 +64,7 @@ import {
   TEMPLATES,
   fmtVolume,
   hasVolume,
+  NEEDS_VOLUME,
   type Indicator,
   type IndicatorDef,
   type IndKind,
@@ -388,7 +389,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   // Sin volumen (fondos, datos sin él) su panel no sale vacío.
   const withVolume = useMemo(() => hasVolume(bars), [bars]);
   const visibleInd = useMemo(
-    () => indicators.filter((i) => !i.hidden && (i.kind !== 'volume' || withVolume)),
+    () => indicators.filter((i) => !i.hidden && (withVolume || !NEEDS_VOLUME.has(i.kind))),
     [indicators, withVolume],
   );
   /** Cifras de cada indicador visible, por línea y alineadas con las velas. */
@@ -861,7 +862,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               }, pane),
         );
       }
-      const first = lines.get(def.lines.find((l) => l.style !== 'histogram')!.key)!;
+      // Los niveles y la escala van en la primera línea; si solo hay histograma (AO), en el histograma.
+      const first = lines.get((def.lines.find((l) => l.style !== 'histogram') ?? def.lines[0]!).key)!;
       for (const v of def.levels ?? []) first.createPriceLine({ price: v, color: LEVEL_COLOR, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: '' });
       const range = def.range;
       if (range) first.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: range[0], maxValue: range[1] } }) });
@@ -899,8 +901,13 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       for (const [key, se] of lines) {
         const line = def.lines.find((l) => l.key === key);
         const hist = line?.style === 'histogram';
-        const up = (v: number, i: number) => (line?.tone === 'candle' && bars[i] ? bars[i].c >= bars[i].o : v >= 0);
-        se.setData((values[key] ?? []).flatMap((v, i) =>
+        const series = values[key] ?? [];
+        const up = (v: number, i: number) => {
+          if (line?.tone === 'candle' && bars[i]) return bars[i].c >= bars[i].o;
+          if (line?.tone === 'rise') return v >= (series[i - 1] ?? v);
+          return v >= 0;
+        };
+        se.setData(series.flatMap((v, i) =>
           v == null ? [] : [hist ? { time: chartTime(timeAt(i)), value: v, color: up(v, i) ? HIST_UP : HIST_DOWN } : { time: chartTime(timeAt(i)), value: v }],
         ));
       }
@@ -1125,7 +1132,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   };
   const q = fold(indQuery.trim());
   const catalog = IND_GROUPS.map(([g, label]) => ({
-    g, label, items: IND_LIST.filter((d) => d.group === g && (!q || fold(`${d.name} ${d.short} ${label}`).includes(q))),
+    g, label, items: IND_LIST.filter((d) => d.group === g && (withVolume || !NEEDS_VOLUME.has(d.kind))
+      && (!q || fold(`${d.name} ${d.short} ${label}`).includes(q))),
   })).filter((c) => c.items.length);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -1319,7 +1327,19 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
             </p>
           )}
           {hasData && (
-            <Legend name={name} step={shown} bars={bars} flat={flat} indicators={visibleInd} indData={indData} precision={precision} setter={legendRef} />
+            <Legend
+              name={name}
+              step={shown}
+              bars={bars}
+              flat={flat}
+              indicators={indicators.filter((i) => withVolume || !NEEDS_VOLUME.has(i.kind))}
+              indData={indData}
+              precision={precision}
+              setter={legendRef}
+              onToggle={(ind) => updateIndicator(ind.id, { hidden: !ind.hidden })}
+              onSettings={() => setIndOpen(true)}
+              onRemove={(ind) => setIndicators(indicators.filter((i) => i.id !== ind.id))}
+            />
           )}
           {selectedDrawing && (
             <EditBar
@@ -1505,11 +1525,21 @@ interface LegendProps {
   indData: Map<string, Record<string, Series>>;
   precision: number;
   setter: MutableRefObject<((i: number | null) => void) | null>;
+  onToggle: (ind: Indicator) => void;
+  onSettings: (ind: Indicator) => void;
+  onRemove: (ind: Indicator) => void;
 }
 
-/** Leyenda de arriba a la izquierda: la vela bajo el cursor (o la última) y el valor de las medias. */
-function Legend({ name, step, bars, flat, indicators, indData, precision, setter }: LegendProps) {
+/**
+ * Leyenda de arriba a la izquierda: la vela bajo el cursor (o la última) y el valor de cada indicador. Al pasar por
+ * un indicador (o tocarlo, en el móvil) aparecen sus acciones, como en TradingView: ocultar o mostrar, ajustes y
+ * quitar. Los ocultos siguen en la leyenda, atenuados, para poder volver a mostrarlos.
+ */
+function Legend({ name, step, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove }: LegendProps) {
   const [hover, setHover] = useState<number | null>(null);
+  // Indicador con las acciones abiertas por un toque: Safari no enfoca los botones al tocarlos, así que el foco
+  // no basta en el móvil.
+  const [open, setOpen] = useState<string | null>(null);
   useEffect(() => {
     setter.current = setHover;
     return () => { setter.current = null; };
@@ -1522,8 +1552,8 @@ function Legend({ name, step, bars, flat, indicators, indData, precision, setter
   const f = (v: number) => v.toLocaleString('es-ES', { minimumFractionDigits: precision, maximumFractionDigits: precision });
   const tone = change == null ? '' : change >= 0 ? 'up' : 'down';
   return (
-    <div className="xp-candles__legend" aria-hidden="true">
-      <div>
+    <div className="xp-candles__legend">
+      <div aria-hidden="true">
         <span className="xp-candles__id"><strong>{name}</strong> · {STEP_LABEL[step]} · </span>
         {!flat && <>A <b className={tone}>{f(bar.o)}</b> M <b className={tone}>{f(bar.h)}</b> m <b className={tone}>{f(bar.l)}</b></>}
         {' '}C <b className={tone}>{f(bar.c)}</b>
@@ -1533,17 +1563,38 @@ function Legend({ name, step, bars, flat, indicators, indData, precision, setter
         const def = INDICATOR_DEFS[ind.kind];
         const values = indData.get(ind.id);
         const d = def.precision ?? precision;
+        const label = indicatorLabel(ind);
         return (
-          <div key={ind.id} style={{ color: ind.color }}>
-            {indicatorLabel(ind)}
-            {def.lines.map((l) => {
+          <div key={ind.id} className={`xp-candles__legend-ind${ind.hidden ? ' is-hidden' : ''}${open === ind.id ? ' is-open' : ''}`} style={{ color: ind.color }}>
+            {/* El nombre es un botón para que, en el móvil, tocarlo enseñe las acciones. */}
+            <button
+              type="button"
+              className="xp-candles__legend-name"
+              aria-label={`${label}: acciones`}
+              aria-expanded={open === ind.id}
+              onClick={() => setOpen(open === ind.id ? null : ind.id)}
+            >
+              {label}
+            </button>
+            {!ind.hidden && def.lines.map((l) => {
               const v = values?.[l.key]?.[i];
               return (
                 <b key={l.key} style={{ color: l.color ?? ind.color }}>
-                  {' '}{v == null ? '—' : def.format === 'volume' ? fmtVolume(v) : v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d })}
+                  {v == null ? '—' : def.format === 'volume' ? fmtVolume(v) : v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d })}
                 </b>
               );
             })}
+            <span className="xp-candles__legend-actions">
+              <button type="button" title={ind.hidden ? 'Mostrar' : 'Ocultar'} aria-label={`${ind.hidden ? 'Mostrar' : 'Ocultar'} ${label}`} aria-pressed={!ind.hidden} onClick={() => onToggle(ind)}>
+                <ChartIcon name={ind.hidden ? 'eyeOff' : 'eye'} />
+              </button>
+              <button type="button" title="Ajustes" aria-label={`Ajustes de ${label}`} onClick={() => onSettings(ind)}>
+                <ChartIcon name="settings" />
+              </button>
+              <button type="button" title="Quitar" aria-label={`Quitar ${label}`} onClick={() => onRemove(ind)}>
+                <ChartIcon name="close" />
+              </button>
+            </span>
           </div>
         );
       })}

@@ -31,6 +31,9 @@ const PATHS = {
   caret: 'M6 7l3 3 3-3',
   reset: 'M3.5 6.5A6 6 0 1 1 3 10M3 2.5v4h4',
   copy: 'M6 6h9v10H6zM3 12V2h9',
+  settings: 'M2 5h7M13 5h3M2 13h3M9 13h7',
+  close: 'M4.5 4.5l9 9M13.5 4.5l-9 9',
+  eyeOff: 'M1 9s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6zM3 15L15 3',
 } as const;
 export type IconName = keyof typeof PATHS;
 
@@ -51,7 +54,8 @@ export function ChartIcon({ name }: { name: IconName }) {
       {name === 'long' && <><rect x="3" y="3" width="12" height="6" fill="var(--up)" opacity=".35" stroke="none" /><rect x="3" y="9" width="12" height="6" fill="var(--down)" opacity=".35" stroke="none" /></>}
       {name === 'short' && <><rect x="3" y="3" width="12" height="6" fill="var(--down)" opacity=".35" stroke="none" /><rect x="3" y="9" width="12" height="6" fill="var(--up)" opacity=".35" stroke="none" /></>}
       {zoom && <circle cx="8" cy="8" r="5" />}
-      {name === 'eye' && <circle cx="9" cy="9" r="2.5" />}
+      {(name === 'eye' || name === 'eyeOff') && <circle cx="9" cy="9" r="2.5" />}
+      {name === 'settings' && <><circle cx="11" cy="5" r="2" /><circle cx="7" cy="13" r="2" /></>}
       {name === 'camera' && <circle cx="9" cy="11" r="2.5" />}
       <path d={PATHS[name]} />
       {DOTS[name]?.map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.8" fill="currentColor" />)}
