@@ -2592,3 +2592,6 @@ html.is-private .topbar { box-shadow: inset 0 -3px 0 var(--accent); }
 .xp-ind__title::-webkit-details-marker { display: none; }
 .xp-ind__title strong::before { content: '▾ '; color: var(--text-2); }
 details.xp-ind__section:not([open]) .xp-ind__title strong::before { content: '▸ '; }
+
+/* ---------- Leyenda de cada oscilador dentro de su panel ---------- */
+.xp-candles__legend-ind.is-sub { position: absolute; left: 0; }
