@@ -87,6 +87,9 @@ const USA = [
 const FUNDS = [
   security('VWCE.DE', 'Vanguard FTSE All-World', 128.4, 0.004, 'ETF global', 'IE00BK5BQT80', 'ETF'),
   security('SXR8.DE', 'iShares Core S&P 500', 562.7, 0.005, 'ETF EE. UU.', 'IE00B5BMR087', 'ETF'),
+  // Los índices de «Comparar» del gráfico (MSCI World e IBEX 35 con dividendos).
+  security('EUNL.DE', 'iShares Core MSCI World', 108.2, 0.004, 'ETF global', 'IE00B4L5Y983', 'ETF'),
+  security('LYXIB.MC', 'Amundi IBEX 35', 14.6, 0.005, 'ETF España', 'FR0010251744', 'ETF'),
 ];
 const CATALOG = new Map([...SPAIN, ...USA, ...FUNDS].map((s) => [s.symbol, s]));
 /** Par del cambio euro-dólar en la copia del servidor: el mismo con el que se valoran las carteras reales. */
