@@ -1350,26 +1350,64 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-candles { flex: 1; display: flex; flex-direction: column; gap: 8px; outline: none; min-width: 0; }
 .xp-candles__top, .xp-candles__bottom { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .xp-candles__bottom { justify-content: space-between; }
-.xp-candles__top .btn { display: inline-flex; align-items: center; gap: 6px; }
+.xp-candles__top .btn {
+  display: inline-flex; align-items: center; gap: 6px; border-color: transparent; background: transparent; color: var(--text-2);
+  transition-property: background-color, color, scale; transition-duration: 120ms; transition-timing-function: ease-out;
+}
+.xp-candles__top .btn:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
+.xp-candles__top .btn[aria-expanded='true'] { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .xp-candles__icons { display: inline-flex; gap: 2px; }
 .xp-candles__push { margin-left: auto; }
-.xp-candles__icons :is(button, a), .xp-candles__tools button { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); cursor: pointer; }
+/* Botones de icono: los de la barra de arriba y los de la columna de herramientas. Cambian de color con una
+   transición corta (interrumpible) y ceden un poco al pulsarlos; el estado activo es un tinte del color de
+   acento, igual en las dos barras. */
+.xp-candles__icons :is(button, a), .xp-candles__tools button {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: var(--text-2); cursor: pointer;
+  transition-property: background-color, color, scale, opacity; transition-duration: 120ms; transition-timing-function: ease-out;
+}
+.xp-candles__tools button { width: 32px; height: 32px; }
 .xp-candles__icons :is(button:hover:not(:disabled), a:hover), .xp-candles__tools button:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
-.xp-candles__icons button:disabled, .xp-candles__tools button:disabled { opacity: 0.4; cursor: default; }
-.xp-candles__tools button.on, .xp-candles__icons button[aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
-.xp-candles__stage { position: relative; flex: 1; display: flex; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); min-height: 480px; }
-.xp-candles__tools { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; border-right: 1px solid var(--border); overflow-y: auto; flex: none; }
-.xp-candles__tools hr { width: 22px; border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+.xp-candles :is(.xp-candles__icons, .xp-candles__tools) :is(button, a):active:not(:disabled),
+.xp-candles__top .btn:active:not(:disabled) { scale: 0.96; }
+.xp-candles__icons button:disabled, .xp-candles__tools button:disabled { opacity: 0.35; cursor: default; }
+.xp-candles__tools button.on, .xp-candles__icons button[aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
+.xp-candles__tools button.on:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+.xp-candles__stage { position: relative; flex: 1; display: flex; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); min-height: 480px; }
+.xp-candles__tools {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 4px; overflow-y: auto; flex: none; scrollbar-width: none;
+  border-right: 1px solid var(--border); border-radius: calc(var(--radius) - 1px) 0 0 calc(var(--radius) - 1px);
+  background: color-mix(in srgb, var(--surface-2) 45%, var(--surface));
+}
+.xp-candles__tools hr { width: 18px; border: 0; border-top: 1px solid var(--border); margin: 5px 0; }
 .xp-candles__group { position: relative; }
-.xp-candles__tools .xp-candles__more { position: absolute; right: -4px; bottom: -2px; width: 12px; height: 12px; border-radius: 3px; }
-.xp-candles__more svg { width: 12px; height: 12px; }
+/* Flecha de «más herramientas»: apunta hacia donde se abre la lista (a la derecha) y solo aparece al pasar por
+   el grupo, como en TradingView; con el dedo se ve siempre. */
+.xp-candles__tools .xp-candles__more {
+  position: absolute; right: -5px; top: 50%; translate: 0 -50%; width: 12px; height: 20px; border-radius: 4px;
+  opacity: 0; color: var(--text-2);
+}
+.xp-candles__group:is(:hover, :focus-within) .xp-candles__more, .xp-candles__tools .xp-candles__more[aria-expanded='true'] { opacity: 1; }
+.xp-candles__tools .xp-candles__more:hover { background: var(--surface-2); color: var(--text); }
+@media (pointer: coarse) { .xp-candles__tools .xp-candles__more { opacity: 0.7; } }
+.xp-candles__more svg { width: 12px; height: 12px; rotate: -90deg; }
 /* En pantallas táctiles el triángulo se ve igual de pequeño, pero se puede tocar: 24 × 24 px. */
 @media (pointer: coarse) { .xp-candles__tools .xp-candles__more::before { content: ''; position: absolute; inset: -8px 0 -4px -12px; } }
-.xp-candles__flyout, .xp-candles__panel { position: absolute; z-index: 5; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
-.xp-candles__flyout { left: 44px; display: flex; flex-direction: column; padding: 4px; min-width: 220px; }
-.xp-candles__flyout button { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; text-align: left; font-size: var(--fs-xs); }
+/* Paneles flotantes (más herramientas, menú del clic derecho, indicadores): esquinas concéntricas (10 px fuera =
+   6 px de cada opción + 4 px de margen), sombra en capas y una entrada corta que no estorba. */
+.xp-candles__flyout, .xp-candles__panel {
+  position: absolute; z-index: 5; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 4px 10px rgb(0 0 0 / 0.08), 0 16px 32px rgb(0 0 0 / 0.14);
+  animation: xp-pop 140ms ease-out both; transform-origin: top left;
+}
+@keyframes xp-pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+.xp-candles__flyout { left: 46px; display: flex; flex-direction: column; padding: 4px; min-width: 220px; }
+.xp-candles__flyout button {
+  display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--text); cursor: pointer; text-align: left; font-size: var(--fs-xs); transition: background-color 100ms ease-out;
+}
 .xp-candles__flyout button:hover { background: var(--surface-2); }
-.xp-candles__flyout button.on { color: var(--accent); }
+.xp-candles__flyout button.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .xp-candles__flyout kbd { margin-left: auto; color: var(--text-2); font: inherit; font-size: 0.85em; }
 /* Menú del clic derecho: como el de TradingView, con atajos a la derecha y grupos separados. */
 .xp-candles__menu { left: 0; z-index: 6; min-width: 260px; max-width: calc(100% - 8px); }
@@ -1378,7 +1416,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-candles__menu button > svg { flex: none; color: var(--text-2); }
 .xp-candles__menu kbd { padding-left: 16px; }
 .xp-candles__menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--border); }
-.xp-candles__panel { top: 4px; left: 44px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 260px; }
+.xp-candles__panel { top: 4px; left: 46px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 260px; }
 .xp-candles__ind { display: flex; align-items: center; gap: 6px; }
 .xp-candles__ind input { width: 64px; }
 .xp-candles__ind-add { display: flex; gap: 6px; }
@@ -1387,7 +1425,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 /* En el móvil el gráfico mide menos que el panel: se ajusta a su ancho en vez de salirse y arrastrar la página. */
 @media (max-width: 700px) { .xp-candles__panel.xp-ind { left: 4px; right: 4px; width: auto; min-width: 0; } }
 .xp-ind > * { padding-inline: 10px; }
-.xp-ind__search { margin: 10px 10px 6px; padding: 6px 8px; width: calc(100% - 20px); }
+.xp-ind__search { flex: none; margin: 10px 10px 8px; height: 34px; padding: 0 10px; width: calc(100% - 20px); border-radius: 8px; }
 .xp-ind__templates { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 .xp-ind__section { display: flex; flex-direction: column; gap: 2px; padding-block: 8px; }
 .xp-ind > .xp-ind__section { border-bottom: 1px solid var(--border); max-height: 40%; overflow-y: auto; flex: none; }
@@ -1401,9 +1439,18 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-ind__params { display: flex; gap: 4px; flex: 1; min-width: 0; }
 .xp-ind__params input { width: 54px; min-width: 0; padding: 3px 5px; }
 .xp-ind__catalog { overflow-y: auto; flex: 1; min-height: 0; padding-bottom: 6px; }
-.xp-ind__add { display: grid; grid-template-columns: 1fr auto 18px; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer; }
-.xp-ind__add:hover, .xp-ind__add:focus-visible { background: var(--hover, rgb(127 127 127 / 0.12)); }
-.xp-ind__add b { color: var(--accent, #2962ff); font-size: 16px; line-height: 1; text-align: center; }
+.xp-ind__add {
+  display: grid; grid-template-columns: 1fr auto 20px; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 5px 8px;
+  border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer;
+  transition: background-color 100ms ease-out;
+}
+.xp-ind__add:hover, .xp-ind__add:focus-visible { background: var(--surface-2); }
+.xp-ind__add b {
+  display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 14px; line-height: 1; font-weight: 600;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); opacity: 0.55;
+  transition-property: opacity, background-color, color; transition-duration: 100ms; transition-timing-function: ease-out;
+}
+.xp-ind__add:is(:hover, :focus-visible) b { opacity: 1; background: var(--accent); color: var(--accent-text); }
 .xp-candles__pane { position: relative; flex: 1; min-width: 0; }
 .xp-candles__chart { position: absolute; inset: 0; overflow: hidden; border-radius: 0 8px 8px 0; }
 .xp-candles__chart.is-drawing, .xp-candles__chart.is-drawing * { cursor: crosshair !important; }
@@ -1426,7 +1473,10 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-candles__periods small { font-size: 0.8em; font-variant-numeric: tabular-nums; }
 .xp-candles__periods button.on small { color: inherit; }
 .xp-candles__periods button:disabled { opacity: 0.45; cursor: default; }
-.xp-candles__msg { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; }
+.xp-candles__msg { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; margin: 0; }
+/* «Cargando…» espera un momento antes de salir: si las velas llegan enseguida (lo normal), no parpadea. */
+.xp-candles__msg[role='status'] { animation: xp-fade 200ms ease-out 250ms both; }
+@keyframes xp-fade { from { opacity: 0; } }
 .xp-candles__note { margin: 0; }
 .xp-candles__drawnote { position: absolute; left: 8px; bottom: 8px; z-index: 4; margin: 0; padding: 4px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: calc(100% - 16px); }
 .xp-candles:fullscreen { background: var(--bg); padding: 12px; }
@@ -1499,6 +1549,21 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .segmented--small button { padding: 4px 10px; font-size: var(--fs-xs); }
 /* Intervalos de las velas: en pantallas estrechas se deslizan de lado en vez de salirse. */
 .xp-candles .segmented { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+/* Dentro del gráfico, los grupos de botones son una pastilla sin rayas entre opciones: la elegida se marca con un
+   tinte del acento (como las herramientas), no con un bloque de color entero. Esquinas concéntricas: 8 = 6 + 2. */
+.xp-candles .segmented { border: 0; padding: 2px; gap: 2px; border-radius: 8px; background: var(--surface-2); }
+.xp-candles .segmented button {
+  justify-content: center; height: 24px; padding: 0 9px; border-radius: 6px; color: var(--text-2); font-variant-numeric: tabular-nums;
+  transition-property: background-color, color; transition-duration: 120ms; transition-timing-function: ease-out;
+}
+.xp-candles .segmented button + button { border-left: 0; }
+.xp-candles .segmented button:hover:not(:disabled) { color: var(--text); background: color-mix(in srgb, var(--text) 7%, transparent); }
+.xp-candles .segmented button.on, .xp-candles .segmented button.on:hover {
+  color: var(--accent); font-weight: 600; background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.1);
+}
+.xp-candles .segmented button.on:focus-visible { outline-color: var(--accent); }
+.xp-candles .xp-candles__periods button { height: auto; min-height: 34px; padding-block: 3px; }
 /* En el móvil caben enteros: los intervalos en una fila (antes el «M» quedaba oculto a la derecha)
    y los periodos en dos filas de cinco, sin tener que deslizar para descubrir los que faltan. */
 @media (max-width: 700px) {
@@ -1506,8 +1571,6 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .xp-candles__steps button { flex: 1 1 0; min-width: 0; justify-content: center; padding-inline: 0; }
   .xp-candles .xp-candles__periods { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; overflow: visible; }
   .xp-candles__periods button { justify-content: center; padding-inline: 2px; }
-  .xp-candles__periods button:nth-child(5n + 1) { border-left: 0; }
-  .xp-candles__periods button:nth-child(n + 6) { border-top: 1px solid var(--border); }
 }
 
 /* Mapa de precios del detalle: etiquetas sobre un eje con cifras y, debajo, la escalera de distancias. */
@@ -2304,3 +2367,8 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   background: var(--surface-2); color: var(--text); font: inherit; font-weight: 550; cursor: pointer;
 }
 .field input[type='file']:hover:not(:disabled)::file-selector-button { border-color: var(--text-2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .xp-candles__flyout, .xp-candles__panel, .xp-candles__msg { animation: none; }
+  .xp-candles :is(button, a):active { scale: none; }
+}

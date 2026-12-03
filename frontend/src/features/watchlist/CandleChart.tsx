@@ -180,6 +180,7 @@ function resolveColor(css: string): string {
 function themeColors() {
   return {
     text: resolveColor('var(--text-2)'),
+    strong: resolveColor('var(--text)'),
     grid: resolveColor('var(--border)'),
     up: resolveColor('var(--up)'),
     down: resolveColor('var(--down)'),
@@ -187,6 +188,33 @@ function themeColors() {
   };
 }
 type Colors = ReturnType<typeof themeColors>;
+
+/**
+ * Letra de la app para los ejes y etiquetas del gráfico. El lienzo no hereda nada: con «inherit» la librería
+ * acababa en la letra por defecto del navegador (10 px sans-serif), más pequeña y distinta del resto de la app.
+ */
+const chartFont = () => getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
+
+/**
+ * Precios de los ejes con coma decimal, como el resto de la app (16,42 y no 16.42): la librería formatea los
+ * precios sin mirar el idioma. Un formateador por número de decimales, reutilizado.
+ */
+const ES_FORMATS = new Map<number, Intl.NumberFormat>();
+function esPrice(digits: number) {
+  let f = ES_FORMATS.get(digits);
+  if (!f) ES_FORMATS.set(digits, (f = new Intl.NumberFormat('es-ES', { minimumFractionDigits: digits, maximumFractionDigits: digits })));
+  const fmt = f;
+  return { type: 'custom' as const, minMove: 10 ** -digits, formatter: (p: number) => fmt.format(p) };
+}
+
+/**
+ * Cruz del cursor: líneas discontinuas suaves y etiquetas de precio y fecha con fondo neutro que contrasta en los
+ * dos temas (la librería elige sola el color del texto encima).
+ */
+function crosshairOptions(c: Colors) {
+  const line = { color: c.text, width: 1 as const, style: LineStyle.LargeDashed, labelBackgroundColor: c.strong };
+  return { vertLine: line, horzLine: line };
+}
 
 function mainSeriesOptions(kind: ChartType, c: Colors) {
   if (kind === 'line') return { color: c.accent };
@@ -469,11 +497,11 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     const chart = createChart(box, {
       autoSize: true,
       // El logo de TradingView dentro del gráfico es la atribución que pide su licencia.
-      layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: colors.text, fontFamily: 'inherit', attributionLogo: true },
+      layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: colors.text, fontFamily: chartFont(), fontSize: 11, attributionLogo: true },
       grid: { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
       rightPriceScale: { borderColor: colors.grid },
       timeScale: { borderColor: colors.grid, rightOffset: RIGHT_OFFSET, minBarSpacing: 0.05 },
-      crosshair: { mode: CrosshairMode.Normal },
+      crosshair: { mode: CrosshairMode.Normal, ...crosshairOptions(colors) },
       localization: { locale: 'es-ES' },
     });
     const series: ISeriesApi<SeriesType> = kind === 'line'
@@ -512,6 +540,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
         grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
         rightPriceScale: { borderColor: c.grid },
         timeScale: { borderColor: c.grid },
+        crosshair: crosshairOptions(c),
       });
       series.applyOptions(mainSeriesOptions(kind, c));
       prim.colors = { text: c.text, up: c.up, down: c.down };
@@ -728,7 +757,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     prim.dates = datesRef.current;
     prim.step = shown;
     prim.precision = precision;
-    series.applyOptions({ priceFormat: { type: 'price', precision, minMove: 10 ** -precision } });
+    series.applyOptions({ priceFormat: esPrice(precision) });
     const point = (c: Candle) => (kind === 'candles'
       ? { time: chartTime(c.t), open: c.o, high: c.h, low: c.l, close: c.c }
       : { time: chartTime(c.t), value: c.c });
@@ -816,7 +845,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
         priceLineVisible: false, lastValueVisible: def.pane === 'sub', crosshairMarkerVisible: false,
         priceFormat: def.format === 'volume'
           ? { type: 'volume' as const }
-          : { type: 'price' as const, precision: digits, minMove: 10 ** -digits },
+          : esPrice(digits),
       };
       const lines = new Map<string, ISeriesApi<'Line' | 'Histogram'>>();
       for (const l of def.lines) {
@@ -886,7 +915,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   useEffect(() => {
     for (const { def, lines } of indSeriesRef.current) {
       if (def.precision != null || def.format === 'volume') continue;
-      for (const se of lines.values()) se.applyOptions({ priceFormat: { type: 'price', precision, minMove: 10 ** -precision } });
+      for (const se of lines.values()) se.applyOptions({ priceFormat: esPrice(precision) });
     }
   }, [precision, indKey, hasData, kind, symbol]);
 
@@ -1376,6 +1405,17 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               value={indQuery}
               autoFocus
               onChange={(e) => setIndQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Escape') return;
+                // Primero se borra lo escrito; con el buscador vacío, Escape cierra el panel y deja el foco en el gráfico.
+                e.preventDefault();
+                e.stopPropagation();
+                if (indQuery) setIndQuery('');
+                else {
+                  setIndOpen(false);
+                  rootRef.current?.focus();
+                }
+              }}
             />
             <div className="xp-ind__templates" role="group" aria-label="Plantillas">
               <span className="muted small">Plantillas</span>
