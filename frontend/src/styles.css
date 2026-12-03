@@ -1409,7 +1409,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-candles__more svg { width: 12px; height: 12px; rotate: -90deg; }
 /* En pantallas táctiles el triángulo se ve igual de pequeño, pero se puede tocar: la zona crece hacia fuera de la
    barra (derecha, arriba y abajo), nunca encima del icono, para que tocar la herramienta no abra el submenú. */
-@media (pointer: coarse) { .xp-candles__tools .xp-candles__more::before { content: ''; position: absolute; inset: -8px -8px -8px 0; } }
+@media (pointer: coarse) { .xp-candles__tools .xp-candles__more::before { content: ''; position: absolute; inset: -12px -16px -12px 0; } }
 /* Paneles flotantes (más herramientas, menú del clic derecho, indicadores): esquinas concéntricas (10 px fuera =
    6 px de cada opción + 4 px de margen), sombra en capas y una entrada corta que no estorba. */
 .xp-candles__flyout, .xp-candles__panel {
@@ -2483,15 +2483,20 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
 }
 .xp-candles.is-row .xp-candles__top {
-  flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 6px; flex: none;
-  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  flex-wrap: wrap; row-gap: 4px; gap: 6px; flex: none;
 }
 .xp-candles.is-row .xp-candles__top::-webkit-scrollbar { display: none; }
 .xp-candles.is-row .xp-candles__top > * { flex: none; }
 .xp-candles.is-row .xp-candles__periods small { display: none; }
 .xp-candles.is-full.is-row .xp-candles__stage { min-height: 0; flex: 1; }
 .xp-candles.is-row .xp-candles__top .segmented { width: auto; }
-.xp-candles.is-row .xp-candles__top .segmented button { flex: none; padding-inline: 10px; min-height: 40px; }
+.xp-candles.is-row .xp-candles__top .segmented button { flex: none; padding-inline: 8px; min-height: 36px; min-width: 0; }
+/* Todo a la vista en dos filas (antes la mitad quedaba fuera sin pista): cada grupo, entero en su fila. */
+.xp-candles.is-row .xp-candles__top > * { flex-wrap: nowrap; }
+.xp-candles.is-row .xp-candles__top .xp-candles__periods { display: flex; width: auto; }
+.xp-candles.is-row .xp-candles__lbl { display: none; }
+.xp-candles.is-row .xp-candles__top > .btn { min-width: 40px; justify-content: center; }
+.xp-candles.is-row .xp-candles__top :is(button, a) { min-height: 36px; }
 .xp-candles.is-row .xp-candles__note { display: none; }
 
 /* ---------- Ficha en el móvil: Datos · Gráfico ---------- */
@@ -2537,8 +2542,8 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   /* Registro: la barra de la selección queda fija encima de la de navegación. */
   .bulkbar { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 5; background: var(--surface); box-shadow: 0 -2px 12px rgb(0 0 0 / 0.1); border-radius: 12px; flex-wrap: wrap; }
 }
-/* La cabecera se esconde al bajar y vuelve al subir (en vertical y girado). */
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+/* La cabecera se esconde al bajar y vuelve al subir (móvil, tableta y plegable). */
+@media (max-width: 700px), (pointer: coarse) {
   .topbar { transition: transform 200ms ease-out; }
   html.topbar-hidden .topbar { transform: translateY(-100%); }
   html.topbar-hidden .xp__switch { top: 4px; }
@@ -2552,7 +2557,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .xp-candles__icons :is(button, a)::after { content: ''; position: absolute; inset: -8px; }
   .xp-candles__tools > button::after, .xp-candles__group > button:first-child::after { content: ''; position: absolute; inset: -6px -6px; }
   .xp-candles__periods button, .xp-candles__bottom .segmented button, .cartera-open__pick button { min-height: 44px; }
-  .segmented--small button { min-height: 40px; }
+  .segmented--small button { min-height: 44px; min-width: 44px; }
   /* Etiquetas de las filas (divisa, tipo, sector): en el móvil no filtran; se filtra desde «Filtros». */
   .wl-table tr.row .badge--btn { pointer-events: none; }
 }
@@ -2564,7 +2569,7 @@ html.is-private .topbar { box-shadow: inset 0 -3px 0 var(--accent); }
 
 /* ---------- Compartir la gráfica de Evolución ---------- */
 .portfolio-history { position: relative; }
-.portfolio-history__share { position: absolute; top: 0; right: 0; min-height: 36px; }
+.portfolio-history__share { display: flex; margin: 0 0 6px auto; min-height: 36px; }
 @media (pointer: coarse) { .portfolio-history__share { min-height: 44px; } }
 
 /* ---------- Comparar con un índice ---------- */
@@ -2601,9 +2606,11 @@ details.xp-ind__section:not([open]) .xp-ind__title strong::before { content: '�
 /* ---------- Leyenda de cada oscilador dentro de su panel ---------- */
 .xp-candles__legend-ind.is-sub { position: absolute; left: 0; }
 /* ---------- Títulos de las columnas fijos bajo la cabecera (también cuando se esconde) ---------- */
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
-  .wl-table thead th { top: var(--topbar-h, 0px); z-index: 2; transition: top 0.2s ease-out; }
-  html.topbar-hidden .wl-table thead th { top: 0; }
+@media (max-width: 700px), (pointer: coarse) {
+  /* Solo en las tablas cuyo contenedor no hace scroll (las compactas, con «clip»): ahí «top» se mide desde la
+     ventana. En las que sí lo hacen se medía desde su caja y el título bajaba 53 px tapando la primera fila. */
+  .table-wrap:has(> .cartera-compact) > .wl-table > thead th { top: var(--topbar-h, 0px); z-index: 2; transition: top 0.2s ease-out; }
+  html.topbar-hidden .table-wrap:has(> .cartera-compact) > .wl-table > thead th { top: 0; }
   /* La tabla compacta cabe a lo ancho: «clip» recorta las esquinas sin ser un contenedor de scroll, que impedía
      que los títulos se quedaran fijos al bajar por la página. */
   .table-wrap:has(> .cartera-compact) { overflow: clip; }
@@ -2619,7 +2626,6 @@ details.xp-ind__section:not([open]) .xp-ind__title strong::before { content: '�
   /* Con letra grande el ancho fijo del nombre (44 %) dejaba las cifras enteras sin sitio: el nombre cede. */
   :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact :is(.col-name, .col-instrument, .col-type, .col-amount, .col-total, .col-weight) { width: auto; }
   :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact > :is(thead, tbody, tfoot) > tr > :is(td, th) { padding-inline: 3px; }
-  :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact > tbody > tr > td.col-type { hyphens: auto; }
   :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact.registro-table { table-layout: auto; }
   :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact:not(.registro-table) > :is(tbody, tfoot) > tr > td.al-right { font-size: 0.9em; }
 }
@@ -2699,3 +2705,38 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
   .wl-table thead th { position: static; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* ---------- Tercera ronda de auditoría ---------- */
+/* Las cifras de las tablas compactas, alineadas a la derecha como su título (las tarjetas del móvil las
+   ponían a la izquierda con una regla más fuerte). */
+@media (max-width: 1023px) {
+  .wl-table.cartera-compact > :is(thead, tbody, tfoot) > tr > :is(th, td).al-right { text-align: right !important; }
+  .wl-table.cartera-compact td .stack--right { align-items: flex-end; }
+}
+/* Letra grande en el móvil: el nombre conserva su sitio (antes «Santande/r» en 129 px) y las cifras bajan un poco. */
+@media (max-width: 700px) {
+  :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact:not(.registro-table) .col-name { width: 40%; }
+  :root[data-font='xlarge'] .wl-table.cartera-compact:not(.registro-table) > :is(tbody, tfoot) > tr > td.al-right { font-size: 0.85em; }
+  :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact > tbody > tr > td.col-type { font-size: 0.85em; hyphens: manual; }
+}
+/* PDF: siempre en claro, aunque la app esté en oscuro (texto claro sobre papel blanco no se leía). */
+@media print {
+  :root, :root[data-theme='dark'], :root:not([data-theme='light']) {
+    color-scheme: light;
+    --bg: #fff; --surface: #fff; --surface-2: #f3f4f6; --border: #d4d8de; --text: #111418; --text-2: #4b5563;
+    --chrome: #fff; --shadow: none;
+  }
+  .table-wrap { break-inside: auto; }
+}
+/* Dos columnas: la ficha lleva el selector Datos · Gráfico, y el gráfico ocupa su columna a la vista. */
+@media (min-width: 720px) and (min-height: 501px) and (pointer: coarse) {
+  .two-col__detail .xp__switch {
+    display: flex; position: sticky; top: 0; z-index: 3; margin: 0 12px 8px; background: var(--surface); box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
+  }
+  .two-col__detail .xp__switch button { flex: 1 1 0; justify-content: center; min-height: 44px; font-size: var(--fs-sm); font-weight: 600; }
+  .two-col__detail .xp--show-datos .xp__body > .xp__visual, .two-col__detail .xp--show-grafico .xp__body > .xp__data { display: none; }
+  .two-col__detail .xp__visual { padding-inline: 10px; }
+  .two-col__detail .xp__visual .xp-candles:not(.is-full, :fullscreen) .xp-candles__stage { min-height: max(320px, calc((100dvh - var(--topbar-h, 56px)) * 0.55)); }
+}
+/* La variación de la vela no se parte entre líneas: «(+0,43 %)» quedaba sola debajo. */
+.xp-candles__chg { white-space: nowrap; }

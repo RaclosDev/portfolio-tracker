@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LANDSCAPE_PHONE } from '../lib/useMedia.ts';
 
 /** Qué enseña la ficha en el móvil: los datos o el gráfico (se recuerda entre fichas y visitas). */
 export type FichaView = 'datos' | 'grafico';
@@ -35,6 +36,11 @@ export function FichaSwitch({ view, onChange }: { view: FichaView; onChange: (v:
           aria-pressed={view === v}
           onClick={(e) => {
             onChange(v);
+            // Con el móvil ya en horizontal, «Gráfico» lo abre a pantalla completa (girarlo después ya lo hacía).
+            if (v === 'grafico' && matchMedia(LANDSCAPE_PHONE).matches) {
+              requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('ficha:chart-full')));
+              return;
+            }
             // Lo elegido empieza justo debajo del selector, sin tener que subir o bajar.
             const bar = e.currentTarget.parentElement;
             requestAnimationFrame(() => bar?.scrollIntoView({ block: 'start', behavior: 'smooth' }));

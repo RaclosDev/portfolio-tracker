@@ -8,7 +8,7 @@ import { Icon } from '../../components/Icon.tsx';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { pct, price } from '../../lib/format.ts';
 import { tabListKeys } from '../../lib/tabs.ts';
-import { MOBILE, useMedia } from '../../lib/useMedia.ts';
+import { MOBILE, TWO_COL, useMedia } from '../../lib/useMedia.ts';
 import { FichaSwitch, useFichaView } from '../../components/FichaSwitch.tsx';
 import { BackClose } from '../../components/backClose.ts';
 import { watchlistLines } from './chartLines.ts';
@@ -85,6 +85,8 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
   const tvSymbol = tradingViewSymbol(item.symbol, quote?.quoteType);
   // En el móvil no hay mapa de precios: la ficha con los datos y, debajo, la gráfica.
   const phone = useMedia(MOBILE);
+  // En dos columnas (tableta, plegable) la ficha va en su columna: el mismo selector deja el gráfico a la vista.
+  const split = useMedia(TWO_COL);
   const [fichaView, setFichaView] = useFichaView();
   const view = phone ? 'velas' : VIEWS.some(([v]) => v === chosen) ? chosen : 'velas';
   const choose = (v: View) => {
@@ -93,7 +95,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
   };
 
   return (
-    <div ref={box} className={`xp${rail ? ' xp--rail' : ''}${active ? ' xp--active' : ''}${phone ? ` xp--show-${fichaView}` : ''}`} style={width ? { width } : undefined} role="region" aria-labelledby={`${id}-title`}>
+    <div ref={box} className={`xp${rail ? ' xp--rail' : ''}${active ? ' xp--active' : ''}${phone || split ? ` xp--show-${fichaView}` : ''}`} style={width ? { width } : undefined} role="region" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="sr-only">Detalle de {item.name ?? item.symbol}</h2>
       {rail}
       <div className="xp__main">
@@ -133,7 +135,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
       </header>
 
       {phone && <BackClose onBack={onClose} />}
-      {phone && <FichaSwitch view={fichaView} onChange={setFichaView} />}
+      {(phone || split) && <FichaSwitch view={fichaView} onChange={setFichaView} />}
       <div className="xp__body">
         <section className="xp__panel xp__visual">
           {!phone && (
