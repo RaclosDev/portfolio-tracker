@@ -60,6 +60,8 @@ function extend(a: XY, b: XY, w: number, h: number): XY {
   return [a[0] + dx * k, a[1] + dy * k];
 }
 
+/** Cifras con coma decimal, como el resto de la app («16,5851», no «16.5851»). */
+const es = (v: number, d: number) => v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
 const fmtDate = (t: string) =>
   t.length > 10
     ? new Date(t).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -131,7 +133,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       .filter((d) => d.type === 'hline' || d.type === 'hray')
       .map((d) => {
         const p = d.points[0]!.p;
-        return axisView(() => this.y(p), p.toFixed(this.precision), d.color ?? DEFAULT_DRAWING_COLOR);
+        return axisView(() => this.y(p), es(p, this.precision), d.color ?? DEFAULT_DRAWING_COLOR);
       });
     this.timeViews = shown
       .filter((d) => d.type === 'vline')
@@ -281,7 +283,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
           ctx.fillStyle = FIB_COLORS[i]!;
           stroke([seg]);
           const level = FIB_LEVELS[i]!;
-          ctx.fillText(`${level} (${(p1.p + (p0.p - p1.p) * level).toFixed(this.precision)})`, seg[0] + 4, seg[1] - 3);
+          ctx.fillText(`${level.toLocaleString('es-ES')} (${es(p1.p + (p0.p - p1.p) * level, this.precision)})`, seg[0] + 4, seg[1] - 3);
         });
         ctx.strokeStyle = color;
         ctx.save();
@@ -358,16 +360,16 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     ctx.moveTo(left, ye);
     ctx.lineTo(left + w, ye);
     ctx.stroke();
-    const pct = (p: number) => `${p >= e.p ? '+' : ''}${((p / e.p - 1) * 100).toFixed(2)} %`;
+    const pct = (p: number) => `${p >= e.p ? '+' : ''}${es((p / e.p - 1) * 100, 2)} %`;
     const risk = Math.abs(s.p - e.p);
     ctx.font = LABEL_FONT;
     ctx.textAlign = 'center';
     ctx.fillStyle = this.colors.text;
     const cx = left + w / 2;
     // Cada etiqueta va dentro de su zona, junto al borde de fuera.
-    ctx.fillText(`Objetivo ${t.p.toFixed(this.precision)} (${pct(t.p)})`, cx, b[1] < ye ? b[1] + 13 : b[1] - 5);
-    ctx.fillText(`Stop ${s.p.toFixed(this.precision)} (${pct(s.p)})`, cx, c[1] > ye ? c[1] - 5 : c[1] + 13);
-    ctx.fillText(`Entrada ${e.p.toFixed(this.precision)} · R/B ${risk ? (Math.abs(t.p - e.p) / risk).toFixed(2) : '—'}`, cx, ye - 4);
+    ctx.fillText(`Objetivo ${es(t.p, this.precision)} (${pct(t.p)})`, cx, b[1] < ye ? b[1] + 13 : b[1] - 5);
+    ctx.fillText(`Stop ${es(s.p, this.precision)} (${pct(s.p)})`, cx, c[1] > ye ? c[1] - 5 : c[1] + 13);
+    ctx.fillText(`Entrada ${es(e.p, this.precision)} · R/B ${risk ? es(Math.abs(t.p - e.p) / risk, 2) : '—'}`, cx, ye - 4);
   }
 
   private paintMeasure(ctx: CanvasRenderingContext2D, m: Measure) {
@@ -393,7 +395,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     const diff = m.b.p - m.a.p;
     const bars = Math.round(toLogical(this.dates, m.b.t, this.step) - toLogical(this.dates, m.a.t, this.step));
     const unit = this.step === 'W' ? 'semanas' : this.step === 'M' ? 'meses' : this.step === 'D' ? 'sesiones' : 'velas';
-    const label = `${diff >= 0 ? '+' : ''}${diff.toFixed(this.precision)} (${((diff / m.a.p) * 100).toFixed(2)} %) · ${bars} ${unit}`;
+    const label = `${diff >= 0 ? '+' : ''}${es(diff, this.precision)} (${es((diff / m.a.p) * 100, 2)} %) · ${bars} ${unit}`;
     ctx.font = LABEL_FONT;
     const w = ctx.measureText(label).width + 12;
     const y = Math.max(a[1], b[1]) + 6;

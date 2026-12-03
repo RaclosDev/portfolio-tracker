@@ -23,6 +23,7 @@ import {
 } from 'lightweight-charts';
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MutableRefObject } from 'react';
 import { api } from '../../api/client.ts';
+import { confirmAction } from '../../components/feedback.tsx';
 import { drawingsQuery, drawingsSave } from './drawingsQuery.ts';
 import { candlesQuery, intradayQuery, isIntradayInterval, STEP_KEY } from './candlesQueries.ts';
 import type { ChartLine, ChartMark } from './chartLines.ts';
@@ -80,6 +81,9 @@ const NO_CANDLES: Candle[] = [];
 const NO_DIVIDENDS: Dividend[] = [];
 const HIT_PX = 6;
 const HANDLE_PX = 8;
+/** Con el dedo se apunta peor que con el ratón: las zonas para tocar un dibujo o su asa crecen esto. */
+const TOUCH_SLOP = 10;
+const esFixed = (v: number, d: number) => v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
 const RIGHT_OFFSET = 8;
 
 const STEPS: [Step, string, string][] = [
@@ -520,7 +524,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       rightPriceScale: { borderColor: colors.grid },
       timeScale: { borderColor: colors.grid, rightOffset: RIGHT_OFFSET, minBarSpacing: 0.05 },
       crosshair: { mode: CrosshairMode.Normal, ...crosshairOptions(colors) },
-      localization: { locale: 'es-ES' },
+      localization: { locale: 'es-ES', percentageFormatter: (p: number) => `${esFixed(p, 2)} %` },
     });
     const series: ISeriesApi<SeriesType> = kind === 'line'
       ? chart.addSeries(LineSeries, { ...mainSeriesOptions(kind, colors), lineWidth: 2 })
@@ -578,19 +582,20 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       return { t: fromLogical(datesRef.current, l, live.current.step), p: round7(bar ? snapPrice(bar, p) : p) };
     };
     /** Dibujo bajo el puntero: primero las asas del seleccionado y luego los dibujos, del de encima al de abajo. */
+    let slop = 0; // TOUCH_SLOP mientras se usa el dedo
     const hitTest = (x: number, y: number): { id: string; handle: number | null } | null => {
       const L = live.current;
       if (L.hidden) return null;
       const all = prim.drawings;
       const sel = all.find((d) => d.id === L.selected);
       if (sel && sel.type !== 'text') {
-        const i = prim.geo(sel).handles.findIndex((h) => !!h && Math.hypot(h[0] - x, h[1] - y) <= HANDLE_PX);
+        const i = prim.geo(sel).handles.findIndex((h) => !!h && Math.hypot(h[0] - x, h[1] - y) <= HANDLE_PX + slop);
         if (i >= 0) return { id: sel.id, handle: i };
       }
       for (let k = all.length - 1; k >= 0; k--) {
         const d = all[k]!;
         const g = prim.geo(d);
-        const near = HIT_PX + (d.width ?? 2) / 2;
+        const near = HIT_PX + slop + (d.width ?? 2) / 2;
         if (g.lines.some((s) => distToSegment(x, y, ...s) <= near) || g.areas.some((a) => insidePolygon(x, y, a))) {
           return { id: d.id, handle: null };
         }
@@ -646,11 +651,23 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     // apaga el desplazamiento del gráfico antes de que lo vea (escucha el ratón, que llega después del puntero).
     let down: { x: number; y: number } | null = null;
     let drag: { d: ChartDrawing; handle: number | null; l0: number; p0: number; next: ChartDrawing | null } | null = null;
+    // Con el dedo, una herramienta de dos puntos se dibuja arrastrando (del primer punto al segundo), como en
+    // TradingView para móvil; tocar dos veces sigue valiendo.
+    let sketch: ChartPoint | null = null;
     const onDown = (e: PointerEvent) => {
       rootRef.current?.focus({ preventScroll: true });
       down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
+      slop = e.pointerType === 'touch' ? TOUCH_SLOP : 0;
       const L = live.current;
-      if (!down || L.tool !== 'cursor') return;
+      if (!down) return;
+      if (L.tool !== 'cursor') {
+        const [x, y] = local(e);
+        if (e.pointerType === 'touch' && L.tool !== 'measure' && !L.pending.length && TOOL_CLICKS[L.tool] === 2 && inPane(x, y)) {
+          sketch = pointAt(x, y, true);
+          if (sketch) chart.applyOptions({ handleScroll: false, handleScale: false });
+        }
+        return;
+      }
       const [x, y] = local(e);
       if (!inPane(x, y)) return;
       const hit = hitTest(x, y);
@@ -666,6 +683,12 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     const onMove = (e: PointerEvent) => {
       const [x, y] = local(e);
       const L = live.current;
+      if (sketch && L.tool !== 'cursor' && L.tool !== 'measure') {
+        const cur = pointAt(x, y, true);
+        prim.preview = cur ? { type: L.tool, points: [sketch, cur] } : null;
+        prim.update();
+        return;
+      }
       if (drag) {
         const l = chart.timeScale().coordinateToLogical(x);
         const p = series.coordinateToPrice(y);
@@ -688,6 +711,23 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       }
     };
     const onUp = (e: PointerEvent) => {
+      if (sketch) {
+        const start = sketch;
+        sketch = null;
+        chart.applyOptions({ handleScroll: true, handleScale: true });
+        const L = live.current;
+        const moved = !!down && Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 8;
+        down = null;
+        prim.preview = null;
+        prim.update();
+        if (e.type === 'pointercancel' || L.tool === 'cursor' || L.tool === 'measure') return;
+        const [x, y] = local(e);
+        const end = moved ? pointAt(x, y, true) : null;
+        // Un toque sin arrastrar es el primer punto, como con el ratón.
+        if (end) act.current.create(L.tool, [start, end]);
+        else setPending([start]);
+        return;
+      }
       if (drag) {
         const { next } = drag;
         drag = null;
@@ -1063,11 +1103,21 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     commit(drawings.filter((d) => d.id !== selectedDrawing.id));
     setSelected(null);
   };
-  const removeAll = () => {
-    if (drawings.length && confirm(`¿Borrar los ${drawings.length} dibujos de este valor?`)) {
-      commit([]);
-      setSelected(null);
-    }
+  // Confirmación de la app (la nativa sacaba de la pantalla completa en el móvil). Quita también la medición.
+  const removeAll = async () => {
+    if (!drawings.length) return;
+    const many = drawings.length > 1;
+    const ok = await confirmAction({
+      title: many ? 'Borrar los dibujos' : 'Borrar el dibujo',
+      message: many ? `Se borrarán los ${drawings.length} dibujos de este valor.` : 'Se borrará el dibujo de este valor.',
+      confirmLabel: 'Borrar',
+      danger: true,
+    });
+    if (!ok) return;
+    commit([]);
+    setSelected(null);
+    primRef.current.measure = null;
+    primRef.current.update();
   };
   const zoom = (factor: number) => {
     const ts = chartRef.current?.timeScale();
@@ -1076,8 +1126,32 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     ts.setVisibleLogicalRange({ from: r.to - (r.to - r.from) * factor, to: r.to });
   };
   const screenshot = () => {
-    const canvas = chartRef.current?.takeScreenshot(true);
-    if (!canvas) return;
+    const shot = chartRef.current?.takeScreenshot(true);
+    if (!shot) return;
+    // Encima, el nombre, el ticker, el intervalo y la fecha: la imagen sola no decía de qué valor era.
+    // Dos líneas (nombre; ticker, intervalo y fecha) que caben también en el gráfico estrecho del móvil.
+    const px = Math.max(12, Math.min(18, Math.round(shot.width / 26)));
+    const head = Math.round(px * 3.4);
+    const canvas = document.createElement('canvas');
+    canvas.width = shot.width;
+    canvas.height = shot.height + head;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const css = getComputedStyle(rootRef.current ?? document.documentElement);
+    ctx.fillStyle = css.getPropertyValue('--surface').trim() || '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(shot, 0, head);
+    const date = new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+    const fit = (text: string, y: number, weight: number, color: string) => {
+      let size = px;
+      do ctx.font = `${weight} ${size--}px ${css.fontFamily}`;
+      while (size > 9 && ctx.measureText(text).width > canvas.width - 20);
+      ctx.fillStyle = color;
+      ctx.fillText(text, 10, y);
+    };
+    ctx.textBaseline = 'middle';
+    fit(name, head * 0.32, 650, css.getPropertyValue('--text').trim() || '#000');
+    fit(`${symbol} · ${STEP_LABEL[shown]} · ${date}`, head * 0.72, 500, css.getPropertyValue('--text-2').trim() || '#666');
     const a = document.createElement('a');
     a.href = canvas.toDataURL('image/png');
     a.download = `${symbol}-${candles.at(-1)?.t ?? 'grafico'}.png`;
@@ -1099,7 +1173,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     for (const pane of chart.panes()) pane.priceScale('right').applyOptions({ autoScale: true });
     showPeriod(period);
   };
-  const priceText = (p: number) => p.toFixed(precision).replace('.', ',');
+  const priceText = (p: number) => esFixed(p, precision);
   const openMenu = (e: React.MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
     const stage = stageRef.current?.getBoundingClientRect();
@@ -1311,14 +1385,14 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
           {toggle('stay', 'Seguir dibujando', stay, () => setStay(!stay))}
           {toggle('lock', 'Bloquear dibujos', lockAll, () => setLockAll(!lockAll))}
           {toggle('eye', 'Ocultar dibujos', hidden, () => { setHidden(!hidden); setSelected(null); })}
-          <button type="button" title="Eliminar dibujos" aria-label="Eliminar dibujos" disabled={!drawings.length} onClick={removeAll}>
+          <button type="button" title="Eliminar dibujos" aria-label="Eliminar dibujos" disabled={!drawings.length} onClick={() => void removeAll()}>
             <ChartIcon name="trash" />
           </button>
         </div>
 
         <div className="xp-candles__pane">
           <div
-            className={`xp-candles__chart${tool !== 'cursor' ? ' is-drawing' : ''}`}
+            className={`xp-candles__chart${tool !== 'cursor' ? ' is-drawing' : ''}${selected ? ' has-selection' : ''}`}
             ref={boxRef}
             onContextMenu={hasData ? openMenu : undefined}
             aria-label={`Gráfico de velas de ${name}`}
@@ -1445,7 +1519,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               placeholder="Buscar: RSI, Bollinger, media…"
               aria-label="Buscar indicador"
               value={indQuery}
-              autoFocus
+              // En el móvil no: sacaría el teclado y taparía el panel antes de ver la lista.
+              autoFocus={!matchMedia('(pointer: coarse)').matches}
               onChange={(e) => setIndQuery(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key !== 'Escape') return;
