@@ -26,7 +26,8 @@ import { api } from '../../api/client.ts';
 import { LANDSCAPE_PHONE, TOUCH, useMedia } from '../../lib/useMedia.ts';
 import { rotateFullEnabled } from '../../lib/chartPrefs.ts';
 import { BackClose } from '../../components/backClose.ts';
-import { confirmAction } from '../../components/feedback.tsx';
+import { confirmAction, toast } from '../../components/feedback.tsx';
+import { canShareFiles, composeImage, downloadImage, shareImage } from '../../lib/shareImage.ts';
 import { drawingsQuery, drawingsSave } from './drawingsQuery.ts';
 import { candlesQuery, intradayQuery, isIntradayInterval, STEP_KEY } from './candlesQueries.ts';
 import type { ChartLine, ChartMark } from './chartLines.ts';
@@ -458,6 +459,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   const returns = useMemo(() => new Map(PERIODS.map(([id]) => [id, periodReturn(adjCandles, id)])), [adjCandles]);
 
   const rootRef = useRef<HTMLDivElement>(null);
+  /** Si el dispositivo comparte archivos (móvil): el botón de la barra comparte en vez de descargar. */
+  const [shareable] = useState(canShareFiles);
   const stageRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -1234,37 +1237,70 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     if (!ts || !r) return;
     ts.setVisibleLogicalRange({ from: r.to - (r.to - r.from) * factor, to: r.to });
   };
-  const screenshot = () => {
-    const shot = chartRef.current?.takeScreenshot(true);
-    if (!shot) return;
-    // Encima, el nombre, el ticker, el intervalo y la fecha: la imagen sola no decía de qué valor era.
-    // Dos líneas (nombre; ticker, intervalo y fecha) que caben también en el gráfico estrecho del móvil.
-    const px = Math.max(12, Math.min(18, Math.round(shot.width / 26)));
-    const head = Math.round(px * 3.4);
-    const canvas = document.createElement('canvas');
-    canvas.width = shot.width;
-    canvas.height = shot.height + head;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
+  /**
+   * La imagen que se comparte o descarga, a la densidad real de la pantalla: título (nombre; ticker, intervalo y
+   * fecha), la leyenda (última vela e indicadores visibles con sus cifras), el gráfico con los dibujos y sin la cruz
+   * ni los botones, y un pie con la fuente y el retraso. No lleva importes tuyos: solo precios de mercado.
+   */
+  const buildImage = () => {
+    const chart = chartRef.current;
+    const shot = chart?.takeScreenshot(true, false);
+    if (!chart || !shot) return null;
     const css = getComputedStyle(rootRef.current ?? document.documentElement);
-    ctx.fillStyle = css.getPropertyValue('--surface').trim() || '#fff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(shot, 0, head);
+    const color = (v: string, fb: string) => css.getPropertyValue(v).trim() || fb;
+    const text = color('--text', '#000');
+    const text2 = color('--text-2', '#666');
+    const scale = shot.width / Math.max(1, boxRef.current?.clientWidth ?? shot.width);
     const date = new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
-    const fit = (text: string, y: number, weight: number, color: string) => {
-      let size = px;
-      do ctx.font = `${weight} ${size--}px ${css.fontFamily}`;
-      while (size > 9 && ctx.measureText(text).width > canvas.width - 20);
-      ctx.fillStyle = color;
-      ctx.fillText(text, 10, y);
-    };
-    ctx.textBaseline = 'middle';
-    fit(name, head * 0.32, 650, css.getPropertyValue('--text').trim() || '#000');
-    fit(`${symbol} · ${STEP_LABEL[shown]} · ${date}`, head * 0.72, 500, css.getPropertyValue('--text-2').trim() || '#666');
-    const a = document.createElement('a');
-    a.href = canvas.toDataURL('image/png');
-    a.download = `${symbol}-${candles.at(-1)?.t ?? 'grafico'}.png`;
-    a.click();
+    const i = bars.length - 1;
+    const bar = bars[i];
+    const prev = bars[i - 1];
+    const rows: { text: string; color: string }[][] = [];
+    if (bar) {
+      const up = !prev || bar.c >= prev.c;
+      const tone = up ? color('--up', '#089981') : color('--down', '#f23645');
+      const row = [{ text: `C ${priceText(bar.c)}`, color: tone }];
+      if (prev) row.push({ text: `${bar.c >= prev.c ? '+' : ''}${priceText(bar.c - prev.c)} (${fmtPct((bar.c - prev.c) / prev.c)})`, color: tone });
+      rows.push(row);
+    }
+    for (const ind of indicators) {
+      if (ind.hidden) continue;
+      const def = INDICATOR_DEFS[ind.kind];
+      const d = def.precision ?? precision;
+      const values = indData.get(ind.id);
+      const row = [{ text: indicatorLabel(ind), color: ind.color }];
+      for (const l of def.lines) {
+        const v = values?.[l.key]?.[i];
+        if (v == null) continue;
+        row.push({ text: def.format === 'volume' ? fmtVolume(v) : esFixed(v, d), color: l.color ?? ind.color });
+      }
+      // Sin cifra en la última vela (p. ej. volumen en un valor que no lo publica) no aporta nada a la imagen.
+      if (row.length > 1) rows.push(row);
+    }
+    const source = liveQuote?.source;
+    return composeImage({
+      body: shot,
+      scale,
+      background: color('--surface', '#fff'),
+      font: css.fontFamily,
+      title: [
+        { text: name, color: text, weight: 650 },
+        { text: `${symbol} · ${STEP_LABEL[shown]} · ${date}`, color: text2 },
+      ],
+      rows,
+      footer: { text: `${source ? `Datos de ${source}` : 'Datos de mercado'} · pueden ir retrasados`, color: text2 },
+    });
+  };
+  const imageName = () => `${symbol}-${candles.at(-1)?.t.slice(0, 10) ?? 'grafico'}.png`;
+  const screenshot = () => {
+    const canvas = buildImage();
+    canvas?.toBlob((b) => b && downloadImage(b, imageName()), 'image/png');
+  };
+  const share = async () => {
+    const canvas = buildImage();
+    if (!canvas) return;
+    const how = await shareImage(canvas, imageName(), `${name} (${symbol})`);
+    if (how === 'downloaded') toast('Imagen descargada');
   };
   // Safari del iPhone no pone en pantalla completa nada que no sea un vídeo, y dentro de un marco sin permiso
   // se rechaza: entonces el gráfico ocupa toda la ventana con CSS.
@@ -1494,7 +1530,11 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               </svg>
             </a>
           )}
-          <button type="button" title="Descargar imagen" aria-label="Descargar imagen" disabled={!hasData} onClick={screenshot}><ChartIcon name="camera" /></button>
+          {shareable ? (
+            <button type="button" title="Compartir imagen" aria-label="Compartir imagen" disabled={!hasData} onClick={() => void share()}><ChartIcon name="share" /></button>
+          ) : (
+            <button type="button" title="Descargar imagen" aria-label="Descargar imagen" disabled={!hasData} onClick={screenshot}><ChartIcon name="camera" /></button>
+          )}
           <button type="button" title={full ? 'Salir de pantalla completa' : 'Pantalla completa'} aria-label="Pantalla completa" aria-pressed={full} onClick={toggleFull}>
             <ChartIcon name="fullscreen" />
           </button>
@@ -1665,6 +1705,11 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               </button>
             )}
             <hr />
+            {shareable && (
+              <button type="button" role="menuitem" onClick={pick(() => void share())}>
+                <ChartIcon name="share" /><span>Compartir imagen</span>
+              </button>
+            )}
             <button type="button" role="menuitem" onClick={pick(screenshot)}>
               <ChartIcon name="camera" /><span>Descargar imagen</span>
             </button>

@@ -1,6 +1,8 @@
 import { shiftDate, type PortfolioHistoryPoint } from '@/shared';
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { isPrivate } from '../../lib/privacy.ts';
+import { canShareFiles, composeImage, shareImage, svgToCanvas } from '../../lib/shareImage.ts';
+import { toast } from '../../components/feedback.tsx';
 import { DateField } from '../../components/DateField.tsx';
 import { money } from '../../lib/format.ts';
 import { signed } from './model.ts';
@@ -18,6 +20,8 @@ export function PortfolioHistoryChart({ points, mode }: { points: PortfolioHisto
   const compare = mode === 'fx';
   const field = mode === 'result' ? 'resultEur' : 'valueEur';
   const container = useRef<HTMLDivElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [shareable] = useState(canShareFiles);
   const [width, setWidth] = useState(720);
   useEffect(() => {
     const element = container.current;
@@ -74,6 +78,32 @@ export function PortfolioHistoryChart({ points, mode }: { points: PortfolioHisto
     return points[Math.max(0, Math.min(points.length - 1, next))]!.date;
   };
   const hover = (event: PointerEvent<SVGSVGElement>) => setHoverDate(dateAt(event));
+  const title = mode === 'result' ? 'Ganancia / pérdida' : compare ? 'Valor con y sin efecto divisa' : 'Valor de la cartera';
+  /** Imagen de la gráfica con su título y el periodo. Con el modo privado puesto, sin cifras (las da `money()`). */
+  const share = async () => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const scale = Math.max(2, window.devicePixelRatio || 1);
+    const body = await svgToCanvas(svg, scale);
+    if (!body) return void toast('No se ha podido hacer la imagen', { kind: 'error' });
+    const css = getComputedStyle(container.current ?? document.documentElement);
+    const color = (v: string, fb: string) => css.getPropertyValue(v).trim() || fb;
+    const last = points[points.length - 1]!;
+    const canvas = composeImage({
+      body,
+      scale,
+      background: color('--surface', '#fff'),
+      font: css.fontFamily,
+      title: [
+        { text: `${title}: ${money(last[field], 'EUR', 2)}`, color: color('--text', '#000'), weight: 650 },
+        { text: `Del ${dateLabel(first.date)} al ${dateLabel(last.date)}`, color: color('--text-2', '#666') },
+      ],
+      footer: { text: 'Cálculo propio con precios de cierre', color: color('--text-2', '#666') },
+    });
+    if (!canvas) return;
+    const how = await shareImage(canvas, `cartera-${last.date}.png`, title);
+    if (how === 'downloaded') toast('Imagen descargada');
+  };
   const pin = (event: PointerEvent<SVGSVGElement>) => {
     const date = dateAt(event);
     if (date) setPinnedDate(date);
@@ -90,7 +120,10 @@ export function PortfolioHistoryChart({ points, mode }: { points: PortfolioHisto
       </> : <div className="portfolio-history__asof"><span className="muted small">Hasta el {dateLabel(selected.date)}</span>
         <span className="small muted">{mode === 'result' ? 'Incluye ventas y cobros' : 'Sin efectivo'}</span></div>}
     </div>
-    {geo.hasValues ? <svg className="portfolio-history__svg" viewBox={`0 0 ${width} ${H}`} role="img"
+    {geo.hasValues && <button type="button" className="btn btn--ghost btn--small portfolio-history__share" onClick={() => void share()}>
+      {shareable ? 'Compartir' : 'Descargar imagen'}
+    </button>}
+    {geo.hasValues ? <svg ref={svgRef} className="portfolio-history__svg" viewBox={`0 0 ${width} ${H}`} role="img"
       aria-label={`${mode === 'result' ? 'Resultado económico' : 'Valor de cartera'} del ${dateLabel(first.date)} al ${dateLabel(points[points.length - 1]!.date)}${compare ? ', con y sin efecto divisa' : ''}. Consulta cada fecha en el campo inferior.`}
       onPointerMove={hover} onPointerDown={pin} onPointerLeave={() => setHoverDate(null)} onPointerCancel={() => setHoverDate(null)}>
       {geo.ticks.map((v) => <g key={v}>

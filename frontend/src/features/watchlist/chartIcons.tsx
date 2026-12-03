@@ -26,6 +26,7 @@ const PATHS = {
   undo: 'M6 4L2 8l4 4M2 8h9a4 4 0 0 1 0 8H8',
   redo: 'M12 4l4 4-4 4M16 8H7a4 4 0 0 0 0 8h3',
   camera: 'M2 6h14v10H2zM6 6l1.5-2h3L12 6',
+  share: 'M9 11V2M5.5 5.5L9 2l3.5 3.5M4 8H3v8h12V8h-1',
   fullscreen: 'M2 6V2h4M12 2h4v4M16 12v4h-4M6 16H2v-4',
   indicators: 'M2 14l4-5 3 3 6-8',
   caret: 'M6 7l3 3 3-3',
