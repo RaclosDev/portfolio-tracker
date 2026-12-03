@@ -90,7 +90,8 @@ export function RegistroView({
     const before = ops.filter((o) => selected.has(o.id));
     if (before.length > 1 && !(await confirmAction({
       title: 'Cambiar el bróker',
-      message: `Se pondrá «${to}» como bróker de ${before.length} operaciones.`,
+      message: `Se pondrá «${to}» como bróker de ${before.length} operaciones: ${before.slice(0, 5)
+        .map((o) => `${o.ticker} del ${shortDate(o.date)}`).join(', ')}${before.length > 5 ? ` y ${before.length - 5} más` : ''}.`,
       confirmLabel: `Cambiar ${before.length}`,
     }))) return;
     try {
@@ -223,7 +224,7 @@ export function RegistroView({
                       onEdit(o);
                     }} aria-label={`Editar ${o.ticker} del ${shortDate(o.date)}`}>{o.ticker}</button>
                     <span className="sub registro-desktop">{model.names.get(o.ticker) !== o.ticker ? model.names.get(o.ticker) : ''}</span>
-                    <span className="sub registro-mobile">{shortDate(o.date)}</span>
+                    <span className="sub registro-mobile">{shortDate(o.date)}{o.broker ? ` · ${o.broker}` : ''}</span>
                     {o.needsReview && <span className="sub registro-mobile">Por revisar</span>}
                   </div>
                 </td>

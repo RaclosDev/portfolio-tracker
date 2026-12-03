@@ -2509,3 +2509,45 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .xp-candles:not(.is-full, :fullscreen) .xp-candles__chart:not(.is-drawing, .has-selection) { touch-action: pan-y; }
 }
 .xp-candles__range { font-size: var(--fs-xs); color: var(--text-2); white-space: nowrap; }
+
+/* ---------- Móvil en vertical: barra de navegación abajo (girado se oculta: ahí falta altura) ---------- */
+.bottombar { display: none; }
+@media (max-width: 700px) and (min-height: 501px) {
+  .bottombar {
+    display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    padding: 4px max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+    background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -2px 12px rgb(0 0 0 / 0.06);
+  }
+  .bottombar button {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px;
+    border: 0; background: none; color: var(--text-2); font: inherit; font-size: var(--fs-2xs); cursor: pointer; border-radius: 10px;
+  }
+  .bottombar button.on { color: var(--accent); font-weight: 650; }
+  .bottombar button:active { background: var(--surface-2); }
+  .bottombar__add > svg { padding: 6px; border-radius: 50%; background: var(--accent); color: var(--accent-text); width: 36px; height: 36px; }
+  /* Lo que ya está abajo sale de la cabecera, y el contenido deja sitio a la barra. */
+  .topbar .tabs .tab:not(.tab--list), .topbar .tabs__sep, .topbar__search-toggle, .topbar [data-tour='alerts'] { display: none; }
+  .content { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .toasts { bottom: calc(72px + env(safe-area-inset-bottom)) !important; }
+  /* Registro: la barra de la selección queda fija encima de la de navegación. */
+  .bulkbar { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 5; background: var(--surface); box-shadow: 0 -2px 12px rgb(0 0 0 / 0.1); border-radius: 12px; flex-wrap: wrap; }
+}
+/* La cabecera se esconde al bajar y vuelve al subir (en vertical y girado). */
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  .topbar { transition: transform 200ms ease-out; }
+  html.topbar-hidden .topbar { transform: translateY(-100%); }
+  html.topbar-hidden .xp__switch { top: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .topbar { transition: none; } }
+
+/* ---------- Zonas táctiles de 44 px ---------- */
+@media (pointer: coarse) {
+  /* Iconos del gráfico: la zona crece con un relleno invisible, no el icono (la columna tiene que caber). */
+  .xp-candles__icons :is(button, a), .xp-candles__tools button { position: relative; }
+  .xp-candles__icons :is(button, a)::after { content: ''; position: absolute; inset: -8px; }
+  .xp-candles__tools > button::after, .xp-candles__group > button:first-child::after { content: ''; position: absolute; inset: -6px -6px; }
+  .xp-candles__periods button, .xp-candles__bottom .segmented button, .cartera-open__pick button { min-height: 44px; }
+  .segmented--small button { min-height: 40px; }
+  /* Etiquetas de las filas (divisa, tipo, sector): en el móvil no filtran; se filtra desde «Filtros». */
+  .wl-table tr.row .badge--btn { pointer-events: none; }
+}
