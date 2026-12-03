@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { Dialog } from './Dialog.tsx';
 
 /*
@@ -78,6 +79,17 @@ export function FeedbackHost() {
   const list = useSyncExternalStore(subscribe, () => toasts);
   const req = useSyncExternalStore(subscribe, () => confirmReq);
   const region = useRef<HTMLDivElement>(null);
+  // Con un diálogo modal abierto, todo lo que está fuera es inerte: el aviso se veía encima pero «Deshacer» no
+  // se podía tocar. Mientras haya avisos, la zona va dentro del diálogo abierto de más arriba.
+  const [host, setHost] = useState<Element | null>(null);
+  useEffect(() => {
+    if (!list.length) return setHost(null);
+    const update = () => setHost([...document.querySelectorAll('dialog[open]')].pop() ?? null);
+    update();
+    const mo = new MutationObserver(update);
+    mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
+    return () => mo.disconnect();
+  }, [list.length]);
   // Los diálogos abiertos con showModal() van en la "capa superior", por encima de cualquier z-index.
   // La zona de avisos es un popover manual que se vuelve a mostrar con cada aviso para quedar encima de ellos.
   useLayoutEffect(() => {
@@ -85,14 +97,17 @@ export function FeedbackHost() {
     if (!el?.showPopover) return;
     if (el.matches(':popover-open')) el.hidePopover();
     if (list.length) el.showPopover();
-  }, [list, req]);
+  }, [list, req, host]);
   return (
     <>
-      <div ref={region} className="toasts" popover="manual" aria-live="polite">
-        {list.map((t) => (
-          <ToastView key={t.id} t={t} />
-        ))}
-      </div>
+      {createPortal(
+        <div ref={region} className="toasts" popover="manual" aria-live="polite">
+          {list.map((t) => (
+            <ToastView key={t.id} t={t} />
+          ))}
+        </div>,
+        host ?? document.body,
+      )}
       {req && (
         <Dialog
           title={req.title}

@@ -2740,3 +2740,21 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 }
 /* La variación de la vela no se parte entre líneas: «(+0,43 %)» quedaba sola debajo. */
 .xp-candles__chg { white-space: nowrap; }
+/* Letra grande o muy grande en un móvil estrecho: cuatro columnas no caben y las cifras se pisaban. Se queda la
+   primera compra (la segunda está en la ficha) y el nombre recupera el sitio del logo. */
+@media (max-width: 430px) {
+  :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist thead tr:not(.group-row) > th.col-mobile-buy ~ th.col-mobile-buy:not(#x):not(#y),
+  :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist tr.row > td.col-mobile-buy ~ td.col-mobile-buy:not(#x):not(#y) { display: none; }
+  :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist .col-name .logo { display: none; }
+  :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-name { width: 40%; }
+  :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-price { width: 30%; }
+  :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-buy { width: 30%; }
+}
+/* Zonas táctiles de 44 px en lo que faltaba: campos de los formularios, buscadores, menús desplegables y las
+   pestañas de la ficha. */
+@media (pointer: coarse) {
+  .field input:not([type='checkbox'], [type='radio'], [type='file']), .field select, .search, .select-menu { min-height: 44px; }
+  .xp__tabs button { min-height: 44px; }
+}
+/* Con el dedo no hay teclado: los atajos de los menús del gráfico sobran. */
+@media (pointer: coarse) { .xp-candles kbd { display: none; } }
