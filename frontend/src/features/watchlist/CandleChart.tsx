@@ -78,6 +78,24 @@ import {
 
 type ChartType = 'candles' | 'line';
 type ScaleMode = 'normal' | 'log' | 'percent';
+
+/** Con qué se compara el valor: un índice (por su fondo en euros, con dividendos) u otro valor. */
+interface CompareWith {
+  symbol: string;
+  name: string;
+}
+/**
+ * Índices de referencia en euros y con dividendos, como pidieron los testers: los fondos de acumulación de iShares
+ * en Xetra (MSCI World y S&P 500) y, para el IBEX 35, su ETF de Amundi con los dividendos reinvertidos (el índice
+ * con dividendos no se publica en las fuentes de precios).
+ */
+const BENCHMARKS: (CompareWith & { hint: string })[] = [
+  { symbol: 'EUNL.DE', name: 'MSCI World', hint: 'iShares Core MSCI World (Xetra)' },
+  { symbol: 'SXR8.DE', name: 'S&P 500', hint: 'iShares Core S&P 500 (Xetra)' },
+  { symbol: 'LYXIB.MC', name: 'IBEX 35', hint: 'Amundi IBEX 35, con los dividendos reinvertidos' },
+];
+const validCompare = (v: unknown) =>
+  v === null || (typeof v === 'object' && typeof (v as CompareWith).symbol === 'string' && typeof (v as CompareWith).name === 'string');
 type DrawTool = Exclude<Tool, 'cursor'>;
 
 const NO_DRAWINGS: ChartDrawing[] = [];
@@ -410,6 +428,29 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     retry: false,
   });
   const dividends = adjustDiv && !flat ? dividendsQ.data?.dividends ?? NO_DIVIDENDS : NO_DIVIDENDS;
+  /**
+   * Comparar con un índice u otro valor: se recuerda para todos los valores. Se dibuja en % desde el primer día
+   * visible (la escala en % de la librería vuelve a tomar esa base al mover o acercar el gráfico) y siempre con
+   * dividendos, que es lo justo frente a un fondo de acumulación.
+   */
+  const [compareWith, setCompareWith] = usePersisted<CompareWith | null>('watchlist.velas.comparar', null, validCompare);
+  const [cmpOpen, setCmpOpen] = useState(false);
+  const [cmpQuery, setCmpQuery] = useState('');
+  const cmpSymbol = compareWith && compareWith.symbol !== symbol ? compareWith.symbol : null;
+  const cmpCandlesQ = useQuery({ ...candlesQuery(cmpSymbol ?? ''), enabled: !!cmpSymbol, refetchInterval: false });
+  const cmpDivQ = useQuery({
+    queryKey: ['dividends', cmpSymbol],
+    queryFn: () => api.dividends(cmpSymbol!),
+    enabled: !!cmpSymbol,
+    staleTime: 6 * 3_600_000,
+    retry: false,
+  });
+  const cmpSearchQ = useQuery({
+    queryKey: ['market-search', cmpQuery.trim()],
+    queryFn: () => api.search(cmpQuery.trim()),
+    enabled: cmpOpen && cmpQuery.trim().length >= 2,
+    staleTime: 60_000,
+  });
   const adjCandles = useMemo(() => adjustForDividends(candles, dividends), [candles, dividends]);
   const kind: ChartType = flat && chartType === 'candles' ? 'line' : chartType;
   /**
@@ -431,6 +472,13 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   /** Intervalo de lo que se pinta (un fondo en intradía se ve en diario). */
   const shown: Step = intraday || !isIntraday(step) ? step : 'D';
   const bars = useMemo(() => (intraday ? intradayBars : aggregate(adjCandles, shown)), [adjCandles, intradayBars, intraday, shown]);
+  /** La comparación va en diario, semanal y mensual (las fuentes no dan intradía de los índices con dividendos). */
+  const comparing = !!cmpSymbol && !intraday;
+  const cmpBars = useMemo(() => {
+    const raw = cmpCandlesQ.data?.candles;
+    if (!comparing || !raw?.length) return NO_CANDLES;
+    return aggregate(adjustForDividends(raw, cmpDivQ.data?.dividends ?? NO_DIVIDENDS), shown);
+  }, [comparing, cmpCandlesQ.data, cmpDivQ.data, shown]);
   // Todos los decimales que trae el precio: si cotiza a 14,6083, el gráfico no lo redondea a 14,61. Se miran
   // las velas sin ajustar: las ajustadas por dividendos tienen decimales de sobra.
   const rawBars = intraday ? rawIntraday : candles;
@@ -1049,9 +1097,25 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
-    const mode = scale === 'log' ? PriceScaleMode.Logarithmic : scale === 'percent' ? PriceScaleMode.Percentage : PriceScaleMode.Normal;
+    const mode = comparing || scale === 'percent' ? PriceScaleMode.Percentage : scale === 'log' ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal;
     chart.panes().forEach((p, i) => p.priceScale('right').applyOptions({ mode: i === 0 ? mode : PriceScaleMode.Normal }));
-  }, [scale, hasData, kind, indKey, symbol]);
+  }, [scale, comparing, hasData, kind, indKey, symbol]);
+
+  // La línea del índice con el que se compara, en la misma escala (en %) que el precio.
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || !comparing || !cmpBars.length || !bars.length) return;
+    const from = bars[0]!.t;
+    const line = chart.addSeries(LineSeries, {
+      color: resolveColor('var(--chart-3)'),
+      lineWidth: 2,
+      priceLineVisible: false,
+      crosshairMarkerVisible: false,
+      priceFormat: esPrice(2),
+    });
+    line.setData(cmpBars.filter((c) => c.t >= from).map((c) => ({ time: chartTime(c.t), value: c.c })));
+    return () => { if (chartRef.current === chart) chart.removeSeries(line); };
+  }, [comparing, cmpBars, bars, seriesGen, hasData, kind, symbol]);
 
   // Compras de la lista y orden: líneas discontinuas fijas.
   useEffect(() => {
@@ -1162,11 +1226,12 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
 
   // Los menús desplegables se cierran al pulsar fuera.
   useEffect(() => {
-    if (!flyout && !indOpen && !menu) return;
+    if (!flyout && !indOpen && !menu && !cmpOpen) return;
     const onDown = (e: PointerEvent) => {
       if (!(e.target as Element).closest?.('.xp-candles__flyout, .xp-candles__panel, [data-popover]')) {
         setFlyout(null);
         setIndOpen(false);
+        setCmpOpen(false);
         setMenu(null);
       }
     };
@@ -1179,7 +1244,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       window.removeEventListener('blur', onLeave);
       window.removeEventListener('resize', onLeave);
     };
-  }, [flyout, indOpen, menu]);
+  }, [flyout, indOpen, menu, cmpOpen]);
 
   // El menú del clic derecho no se sale del gráfico: si no cabe, se abre hacia la izquierda o hacia arriba.
   useLayoutEffect(() => {
@@ -1277,6 +1342,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       // Sin cifra en la última vela (p. ej. volumen en un valor que no lo publica) no aporta nada a la imagen.
       if (row.length > 1) rows.push(row);
     }
+    if (comparing && compareWith && cmpBars.length) rows.push([{ text: `vs ${compareWith.name} (en %, con dividendos)`, color: resolveColor('var(--chart-3)') }]);
     const source = liveQuote?.source;
     return composeImage({
       body: shot,
@@ -1493,8 +1559,17 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
             </button>
           ))}
         </div>
-        <button type="button" className="btn btn--small" data-popover aria-expanded={indOpen} onClick={() => setIndOpen(!indOpen)}>
+        <button type="button" className="btn btn--small" data-popover aria-expanded={indOpen} onClick={() => { setCmpOpen(false); setIndOpen(!indOpen); }}>
           <ChartIcon name="indicators" /> Indicadores
+        </button>
+        <button
+          type="button"
+          className={`btn btn--small${compareWith ? ' is-on' : ''}`}
+          data-popover
+          aria-expanded={cmpOpen}
+          onClick={() => { setIndOpen(false); setCmpOpen(!cmpOpen); }}
+        >
+          <ChartIcon name="compare" /> Comparar
         </button>
         <div className="segmented segmented--small" role="group" aria-label="Dividendos">
           <button
@@ -1638,6 +1713,11 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               onToggle={(ind) => updateIndicator(ind.id, { hidden: !ind.hidden })}
               onSettings={() => setIndOpen(true)}
               onRemove={(ind) => setIndicators(indicators.filter((i) => i.id !== ind.id))}
+              compare={compareWith && compareWith.symbol !== symbol ? {
+                label: `${compareWith.name}${BENCHMARKS.some((b) => b.symbol === compareWith.symbol) ? '' : ` (${compareWith.symbol})`}`,
+                note: !comparing ? 'solo en D, S y M' : cmpCandlesQ.isError ? 'sin datos' : `con dividendos${adjustDiv ? '' : ` · ${symbol} sin (Div.)`}`,
+                onRemove: () => setCompareWith(null),
+              } : null}
             />
           )}
           {selectedDrawing && (
@@ -1719,6 +1799,50 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
           </div>
         )}
 
+        {cmpOpen && (
+          <div className="xp-candles__panel xp-cmp" role="dialog" aria-label="Comparar">
+            <div className="xp-cmp__head">
+              <strong>Comparar con</strong>
+              <button type="button" className="xp-cmp__close" aria-label="Cerrar" onClick={() => setCmpOpen(false)}><ChartIcon name="close" /></button>
+            </div>
+            {BENCHMARKS.map((b) => (
+              <button
+                key={b.symbol}
+                type="button"
+                className={`xp-cmp__opt${compareWith?.symbol === b.symbol ? ' is-on' : ''}`}
+                onClick={() => { setCompareWith({ symbol: b.symbol, name: b.name }); setCmpOpen(false); }}
+              >
+                <span>{b.name}</span>
+                <small>{b.hint}</small>
+              </button>
+            ))}
+            <input
+              type="search"
+              className="xp-ind__search"
+              placeholder="Otro valor…"
+              aria-label="Buscar otro valor para comparar"
+              value={cmpQuery}
+              onChange={(e) => setCmpQuery(e.target.value)}
+            />
+            {cmpQuery.trim().length >= 2 && (cmpSearchQ.data ?? []).slice(0, 6).map((r) => (
+              <button
+                key={r.symbol}
+                type="button"
+                className="xp-cmp__opt"
+                onClick={() => { setCompareWith({ symbol: r.symbol, name: r.name }); setCmpOpen(false); setCmpQuery(''); }}
+              >
+                <span>{r.name}</span>
+                <small>{r.symbol}{r.exchange ? ` · ${r.exchange}` : ''}</small>
+              </button>
+            ))}
+            <p className="xp-cmp__note">En % desde el primer día que se ve, con dividendos. Se queda puesto para todos los valores.</p>
+            {compareWith && (
+              <button type="button" className="btn btn--small" onClick={() => { setCompareWith(null); setCmpOpen(false); }}>
+                Quitar la comparación
+              </button>
+            )}
+          </div>
+        )}
         {indOpen && (
           <div className="xp-candles__panel xp-ind" role="dialog" aria-label="Indicadores">
             <input
@@ -1810,6 +1934,8 @@ interface LegendProps {
   onToggle: (ind: Indicator) => void;
   onSettings: (ind: Indicator) => void;
   onRemove: (ind: Indicator) => void;
+  /** La comparación puesta (o nada): su fila en la leyenda, con la ✕ para quitarla. */
+  compare: { label: string; note: string; onRemove: () => void } | null;
 }
 
 /**
@@ -1817,7 +1943,7 @@ interface LegendProps {
  * un indicador (o tocarlo, en el móvil) aparecen sus acciones, como en TradingView: ocultar o mostrar, ajustes y
  * quitar. Los ocultos siguen en la leyenda, atenuados, para poder volver a mostrarlos.
  */
-function Legend({ name, step, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove }: LegendProps) {
+function Legend({ name, step, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove, compare }: LegendProps) {
   const [hover, setHover] = useState<number | null>(null);
   // Indicador con las acciones abiertas por un toque: Safari no enfoca los botones al tocarlos, así que el foco
   // no basta en el móvil.
@@ -1841,6 +1967,17 @@ function Legend({ name, step, bars, flat, indicators, indData, precision, setter
         {' '}C <b className={tone}>{f(bar.c)}</b>
         {change != null && prev && <b className={tone}><span className="xp-candles__abs"> {change >= 0 ? '+' : ''}{f(change)}</span> ({fmtPct(change / prev.c)})</b>}
       </div>
+      {compare && (
+        <div className="xp-candles__legend-ind xp-candles__legend-cmp">
+          <span className="xp-candles__legend-head">
+            <span className="xp-candles__legend-name">vs {compare.label}</span>
+            <button type="button" className="xp-candles__legend-x" title="Quitar la comparación" aria-label={`Quitar la comparación con ${compare.label}`} onClick={compare.onRemove}>
+              <ChartIcon name="close" />
+            </button>
+          </span>
+          <small>{compare.note}</small>
+        </div>
+      )}
       {indicators.map((ind) => {
         const def = INDICATOR_DEFS[ind.kind];
         const values = indData.get(ind.id);
