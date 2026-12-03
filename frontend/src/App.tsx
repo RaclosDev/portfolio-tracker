@@ -309,8 +309,14 @@ function AppScreen({ route }: { route: AppRoute }) {
       last = y;
     };
     window.addEventListener('scroll', onScroll, { passive: true });
+    // Alto real de la cabecera (cambia con la letra y al partirse en dos líneas): los títulos de las columnas y el
+    // selector Datos · Gráfico se quedan fijos justo debajo.
+    const bar = document.querySelector<HTMLElement>('.topbar');
+    const ro = bar ? new ResizeObserver(() => document.documentElement.style.setProperty('--topbar-h', `${bar.offsetHeight}px`)) : null;
+    if (bar) ro!.observe(bar);
     return () => {
       window.removeEventListener('scroll', onScroll);
+      ro?.disconnect();
       document.documentElement.classList.remove('topbar-hidden');
     };
   }, []);

@@ -137,7 +137,7 @@ export const settingsSchema = z.object({
   /** Icono de la pestaña y de «Añadir a pantalla de inicio» (el de la app instalada es siempre el de serie). */
   appIcon: z.enum(['ink', 'paper', 'night']).default('ink'),
   density: z.enum(['compact', 'normal', 'comfortable']).default('normal'),
-  fontSize: z.enum(['small', 'normal', 'large']).default('normal'),
+  fontSize: z.enum(['small', 'normal', 'large', 'xlarge']).default('normal'),
   /** Columnas ocultas de la tabla (ids). */
   hiddenColumns: z.array(z.string().max(30)).max(30).default([]),
   /** Columnas opcionales activadas (datos fundamentales y fechas clave). */

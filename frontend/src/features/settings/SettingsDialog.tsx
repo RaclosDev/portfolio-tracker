@@ -466,6 +466,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
             <option value="small">Pequeña</option>
             <option value="normal">Normal</option>
             <option value="large">Grande</option>
+            <option value="xlarge">Muy grande</option>
           </select>
         </Row>
         <Row label="Modo privado" hint="Oculta tus importes y cuántas acciones tienes; deja los % y los precios. Solo en este dispositivo; también con el ojo de arriba.">

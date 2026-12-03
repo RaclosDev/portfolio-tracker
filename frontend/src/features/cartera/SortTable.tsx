@@ -82,6 +82,35 @@ export function SortTable<T>({
     return () => window.removeEventListener('resize', count);
   }, [anyOpen, columns.length]);
 
+  // La ficha abierta sigue a su fila: si al guardar algo la tabla se reordena, la página se desplaza lo mismo que
+  // se ha movido la fila, y la ficha se queda donde estaba en la pantalla.
+  const openRow = expanded ? sorted.find((r) => expanded(r, sorted) != null) : undefined;
+  const openId = openRow ? String(rowKey(openRow)) : null;
+  const order = sorted.map(rowKey).join('|');
+  const anchor = useRef<{ id: string; top: number } | null>(null);
+  const openTop = (id: string) =>
+    table.current?.querySelector<HTMLElement>(`:scope > tbody > tr[data-row-key="${CSS.escape(id)}"]`)?.getBoundingClientRect().top;
+  useLayoutEffect(() => {
+    if (!openId) {
+      anchor.current = null;
+      return;
+    }
+    const top = openTop(openId);
+    if (top == null) return;
+    const prev = anchor.current;
+    if (prev?.id === openId && Math.abs(top - prev.top) > 2) window.scrollBy({ top: top - prev.top, behavior: 'instant' as ScrollBehavior });
+    anchor.current = { id: openId, top: openTop(openId) ?? top };
+  }, [order, openId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    if (!openId) return;
+    const onScroll = () => {
+      const top = openTop(openId);
+      if (top != null) anchor.current = { id: openId, top };
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [openId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <div className="table-wrap">
       <table ref={table} className={`wl-table cartera-table ${className}`}>
@@ -113,6 +142,7 @@ export function SortTable<T>({
             return (
               <Fragment key={rowKey(r)}>
                 <tr
+                  data-row-key={rowKey(r)}
                   className={`row${onRowClick ? ' row--click' : ''}${open ? ' row--open' : ''} ${rowClass?.(r) ?? ''}`}
                   onClick={onRowClick ? () => onRowClick(r) : undefined}
                   aria-expanded={expanded ? !!open : undefined}
