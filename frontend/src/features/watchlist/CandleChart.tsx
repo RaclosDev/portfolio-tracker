@@ -23,6 +23,8 @@ import {
 } from 'lightweight-charts';
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MutableRefObject } from 'react';
 import { api } from '../../api/client.ts';
+import { LANDSCAPE_PHONE, TOUCH, useMedia } from '../../lib/useMedia.ts';
+import { rotateFullEnabled } from '../../lib/chartPrefs.ts';
 import { confirmAction } from '../../components/feedback.tsx';
 import { drawingsQuery, drawingsSave } from './drawingsQuery.ts';
 import { candlesQuery, intradayQuery, isIntradayInterval, STEP_KEY } from './candlesQueries.ts';
@@ -370,6 +372,19 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   const menuRef = useRef<HTMLDivElement>(null);
   const [indOpen, setIndOpen] = useState(false);
   const [full, setFull] = useState(false);
+  const touch = useMedia(TOUCH);
+  const landscapePhone = useMedia(LANDSCAPE_PHONE);
+  /** Pantalla completa en un móvil girado: las barras en una fila y las velas con todo el alto. */
+  const row = full && landscapePhone;
+  /** En el móvil a pantalla completa la barra de dibujo va plegada tras el lápiz hasta que se pide. */
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const toolsFolded = full && touch && !toolsOpen;
+  /** Desplazamiento de la página al entrar en pantalla completa, para volver al mismo sitio al salir. */
+  const enterTopRef = useRef<number | null>(null);
+  /** La pantalla completa la abrió el giro del móvil (y el giro de vuelta la cierra). */
+  const autoFullRef = useRef(false);
+  /** Qué parte del gráfico se veía en vertical: solo se abre solo si se veía al menos la mitad. */
+  const visibleRef = useRef(0);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
 
   /** Precios ajustados por dividendos (hacia atrás, como Yahoo o TradingView): lo de hoy no cambia. */
@@ -1049,6 +1064,58 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
 
+  // Qué parte del gráfico se ve (en vertical): decide si girar el móvil lo pone a pantalla completa.
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver(([e]) => {
+      if (!matchMedia(LANDSCAPE_PHONE).matches && e) visibleRef.current = e.intersectionRatio;
+    }, { threshold: [0, 0.25, 0.5, 0.75, 1] });
+    io.observe(root);
+    return () => io.disconnect();
+  }, []);
+
+  // Girar el móvil con el gráfico a la vista lo pone a pantalla completa (como en TradingView), salvo que se esté
+  // escribiendo, dibujando o con un panel abierto; al volver a vertical se cierra y la página vuelve a donde estaba.
+  // Es la de CSS: el navegador solo deja la de verdad tras un toque, y Safari del iPhone ni eso.
+  const busyRef = useRef(false);
+  busyRef.current = pickedTool !== 'cursor' || indOpen || !!flyout || !!menu;
+  useEffect(() => {
+    if (landscapePhone) {
+      if (full || !rotateFullEnabled() || busyRef.current || visibleRef.current < 0.5) return;
+      const a = document.activeElement;
+      if (a instanceof HTMLElement && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+      if (document.querySelector('dialog[open]')) return;
+      enterTopRef.current = window.scrollY;
+      autoFullRef.current = true;
+      setFull(true);
+    } else if (autoFullRef.current) {
+      autoFullRef.current = false;
+      setFull(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [landscapePhone]);
+
+  // Al salir de pantalla completa, el gráfico vuelve a quedar donde estaba (antes caía fuera de la vista tras girar).
+  const wasFull = useRef(false);
+  useEffect(() => {
+    if (full) {
+      wasFull.current = true;
+      return;
+    }
+    if (!wasFull.current) return;
+    wasFull.current = false;
+    setToolsOpen(false);
+    const y = enterTopRef.current;
+    enterTopRef.current = null;
+    if (y == null) return;
+    // Tras girar, la página tarda unos fotogramas en recolocarse: se vuelve a poner en su sitio hasta que se asienta.
+    const back = () => window.scrollTo({ top: y, behavior: 'instant' as ScrollBehavior });
+    requestAnimationFrame(back);
+    const timers = [120, 300].map((ms) => window.setTimeout(back, ms));
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [full]);
+
   // Los menús desplegables se cierran al pulsar fuera.
   useEffect(() => {
     if (!flyout && !indOpen && !menu) return;
@@ -1160,9 +1227,11 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   // Safari del iPhone no pone en pantalla completa nada que no sea un vídeo, y dentro de un marco sin permiso
   // se rechaza: entonces el gráfico ocupa toda la ventana con CSS.
   const toggleFull = () => {
+    autoFullRef.current = false;
     if (document.fullscreenElement) return void document.exitFullscreen();
     if (full) return setFull(false);
     const root = rootRef.current;
+    enterTopRef.current = window.scrollY;
     if (typeof root?.requestFullscreen === 'function') root.requestFullscreen().catch(() => setFull(true));
     else setFull(true);
   };
@@ -1273,10 +1342,45 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     </button>
   );
   const flyoutGroup = flyout && GROUPS.find((g) => g.id === flyout.group);
+  const periodScale = (
+    <>
+        <div className="segmented segmented--small xp-candles__periods" role="group" aria-label="Periodo">
+          {PERIODS.map(([id, label]) => {
+            const r = returns.get(id) ?? null;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={period === id ? 'on' : ''}
+                aria-pressed={period === id}
+                disabled={r == null && id !== 'max'}
+                title={r == null ? 'Sin datos de tan atrás' : `${label}: ${fmtPct(r)}`}
+                onClick={() => { setPeriod(id); showPeriod(id); }}
+              >
+                <span>{label}</span>
+                {r != null && <small className={r >= 0 ? 'up' : 'down'}>{fmtPct(r)}</small>}
+              </button>
+            );
+          })}
+        </div>
+        <div className="segmented segmented--small" role="group" aria-label="Escala">
+          {SCALES.map(([s, label, title]) => (
+            <button key={s} type="button" className={scale === s ? 'on' : ''} aria-pressed={scale === s} title={title} onClick={() => setScale(s)}>
+              {label}
+            </button>
+          ))}
+        </div>
+    </>
+  );
 
   return (
-    <div className={`xp-candles${full ? ' is-full' : ''}`} ref={rootRef} tabIndex={-1} onKeyDown={onKeyDown}>
+    <div className={`xp-candles${full ? ' is-full' : ''}${row ? ' is-row' : ''}`} ref={rootRef} tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="xp-candles__top" role="toolbar" aria-label="Opciones del gráfico">
+        {full && touch && (
+          <button type="button" className="xp-candles__exit" onClick={toggleFull}>
+            <ChartIcon name="close" /> Salir
+          </button>
+        )}
         <div className="segmented segmented--small xp-candles__steps" role="group" aria-label="Intervalo">
           {STEPS.map(([s, label, title]) => (
             <button
@@ -1351,10 +1455,24 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
             <ChartIcon name="fullscreen" />
           </button>
         </div>
+        {row && periodScale}
       </div>
 
       <div className="xp-candles__stage" ref={stageRef}>
+        {toolsFolded ? (
+          <div className="xp-candles__tools is-folded" role="toolbar" aria-orientation="vertical" aria-label="Herramientas de dibujo">
+            <button type="button" title="Herramientas de dibujo" aria-label="Mostrar las herramientas de dibujo" aria-expanded={false} onClick={() => setToolsOpen(true)}>
+              <ChartIcon name="pencil" />
+            </button>
+            {tool !== 'cursor' && toggle(tool, toolTitle(tool), true, () => chooseTool('cursor'))}
+          </div>
+        ) : (
         <div className="xp-candles__tools" role="toolbar" aria-orientation="vertical" aria-label="Herramientas de dibujo">
+          {full && touch && (
+            <button type="button" title="Plegar" aria-label="Plegar las herramientas de dibujo" aria-expanded onClick={() => setToolsOpen(false)}>
+              <ChartIcon name="close" />
+            </button>
+          )}
           {toggle('cursor', 'Cursor', tool === 'cursor', () => chooseTool('cursor'))}
           {GROUPS.map((g) => {
             const cur = groupTool[g.id] ?? g.tools[0]!;
@@ -1389,6 +1507,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
             <ChartIcon name="trash" />
           </button>
         </div>
+        )}
 
         <div className="xp-candles__pane">
           <div
@@ -1578,34 +1697,11 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
         )}
       </div>
 
-      <div className="xp-candles__bottom">
-        <div className="segmented segmented--small xp-candles__periods" role="group" aria-label="Periodo">
-          {PERIODS.map(([id, label]) => {
-            const r = returns.get(id) ?? null;
-            return (
-              <button
-                key={id}
-                type="button"
-                className={period === id ? 'on' : ''}
-                aria-pressed={period === id}
-                disabled={r == null && id !== 'max'}
-                title={r == null ? 'Sin datos de tan atrás' : `${label}: ${fmtPct(r)}`}
-                onClick={() => { setPeriod(id); showPeriod(id); }}
-              >
-                <span>{label}</span>
-                {r != null && <small className={r >= 0 ? 'up' : 'down'}>{fmtPct(r)}</small>}
-              </button>
-            );
-          })}
+      {!row && (
+        <div className="xp-candles__bottom">
+          {periodScale}
         </div>
-        <div className="segmented segmented--small" role="group" aria-label="Escala">
-          {SCALES.map(([s, label, title]) => (
-            <button key={s} type="button" className={scale === s ? 'on' : ''} aria-pressed={scale === s} title={title} onClick={() => setScale(s)}>
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
+      )}
 
       {/* Solo cuando hay algo que decir: la herramienta en curso, el dibujo elegido o un problema. */}
       {notes.length > 0 && <p className="muted small xp-candles__note">{notes.join(' · ')}</p>}

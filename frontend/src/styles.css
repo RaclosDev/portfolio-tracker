@@ -289,7 +289,7 @@ p, li { text-wrap: pretty; }
 .date-pop__foot { display: flex; justify-content: space-between; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
 .date-pop__link { padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--accent); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
 .date-pop__link:hover { background: var(--surface-2); }
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   .date-pop { width: min(320px, calc(100vw - 16px)); }
   .date-pop__day { height: 40px; }
   .date-pop__nav { width: 40px; height: 40px; }
@@ -390,7 +390,7 @@ p, li { text-wrap: pretty; }
 .hl-figure { font-size: var(--fs-xl); font-weight: 600; }
 .hl-figure.delta { font-size: var(--fs-xl); }
 .hl-figure small { font-size: var(--fs-sm); font-weight: 500; }
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   /* Cartera en el móvil: las cuatro cifras en dos columnas. */
   .highlights .hl-cell:not(.hl-cell--main):not(.hl-cell--full):has(.hl-figure) { flex-basis: calc(50% - 1px); }
 }
@@ -927,7 +927,7 @@ fieldset.form__section { min-inline-size: 0; }
   .bands__row { grid-template-columns: 34px 1fr; }
   .bands__row .bands__range { grid-column: 2; }
 }
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   .dialog--settings .dialog__footer { padding-inline: 10px; }
   .settings { grid-template-columns: 1fr; }
   .settings__nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); scrollbar-width: none; }
@@ -972,7 +972,7 @@ fieldset.form__section { min-inline-size: 0; }
 .order-done:hover { background: color-mix(in oklab, var(--c-reached) 22%, transparent); }
 .order-done:focus-visible { outline: 2px solid var(--c-reached); outline-offset: 2px; }
 .order-done__count { display: none; }
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   .order-done { padding: 0 10px; }
   .order-done__label { display: none; }
   .order-done__count { display: inline; }
@@ -993,7 +993,7 @@ fieldset.form__section { min-inline-size: 0; }
 .alert-list__when { white-space: nowrap; }
 .alert-list__text .link-btn { text-align: left; }
 /* Móvil: etiqueta y hora arriba, el aviso a todo el ancho debajo. */
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   .alert-list li { grid-template-columns: 1fr auto; gap: 6px 12px; }
   .alert-list__text { grid-column: 1 / -1; grid-row: 2; }
 }
@@ -1139,7 +1139,7 @@ fieldset.form__section { min-inline-size: 0; }
 .portfolio-import .wl-table td { vertical-align: top; }
 .portfolio-import .import-row-result { min-width: 220px; max-width: 400px; white-space: normal; overflow-wrap: anywhere; }
 .import-pagination { justify-content: space-between; flex-wrap: wrap; margin: 12px 0; }
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   .portfolio-import .grid-3 { grid-template-columns: 1fr; }
   .portfolio-import .dialog__footer { flex-wrap: wrap; }
   .portfolio-import .dialog__footer .spacer { display: none; }
@@ -1181,7 +1181,7 @@ fieldset.form__section { min-inline-size: 0; }
 .snapshot-list li { flex-wrap: wrap; gap: 6px 12px; }
 
 /* ---------- Móvil: cabecera compacta y barra de herramientas en menos líneas ---------- */
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   /* Cabecera en una sola fila: lista (con su menú) y Cartera a la izquierda; lupa, actualizar, avisos y ajustes a la derecha. */
   /* Fija y opaca arriba: iOS 26/27 solo deja de difuminar el borde superior de la app instalada si encuentra ahí
      un elemento fijo de color sólido, y entonces pinta la barra de estado de ese color. */
@@ -1435,10 +1435,10 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-candles__dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .xp-ind { width: 340px; max-height: calc(100% - 8px); overflow: hidden; padding: 0; gap: 0; }
 /* En el móvil el gráfico mide menos que el panel: se ajusta a su ancho en vez de salirse y arrastrar la página. */
-@media (max-width: 700px) { .xp-candles__panel.xp-ind { left: 4px; right: 4px; width: auto; min-width: 0; } }
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { .xp-candles__panel.xp-ind { left: 4px; right: 4px; width: auto; min-width: 0; } }
 /* En el móvil el panel sale desde abajo y deja ver la parte de arriba del gráfico (la leyenda y las últimas velas):
    lo que se añade se ve sin cerrarlo. */
-@media (max-width: 700px) and (pointer: coarse) { .xp-candles__panel.xp-ind { top: auto; bottom: 4px; max-height: 62%; transform-origin: bottom center; } }
+@media (max-width: 700px) and (pointer: coarse), (max-height: 500px) and (pointer: coarse) { .xp-candles__panel.xp-ind { top: auto; bottom: 4px; max-height: 62%; transform-origin: bottom center; } }
 /* Con una herramienta elegida o un dibujo seleccionado, el dedo dibuja o mueve el dibujo: ni la página ni el
    navegador se quedan el gesto. */
 .xp-candles__chart.is-drawing, .xp-candles__chart.has-selection { touch-action: none; }
@@ -1506,7 +1506,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-candles__swatch:disabled { cursor: default; opacity: 0.5; }
 /* En el móvil la barra de edición del dibujo va abajo (arriba tapaba la leyenda y el extremo de la línea) y las
    muestras y desplegables se pueden tocar sin fallar. */
-@media (max-width: 700px) and (pointer: coarse) {
+@media (max-width: 700px) and (pointer: coarse), (max-height: 500px) and (pointer: coarse) {
   .xp-candles__edit { top: auto; bottom: 34px; left: 4px; right: 66px; max-width: none; }
   .xp-candles__swatch { width: 28px; height: 28px; }
   .xp-candles__edit select { min-height: 32px; }
@@ -1608,7 +1608,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-candles .xp-candles__periods button { height: auto; min-height: 34px; padding-block: 3px; }
 /* En el móvil caben enteros: los intervalos en una fila (antes el «M» quedaba oculto a la derecha)
    y los periodos en dos filas de cinco, sin tener que deslizar para descubrir los que faltan. */
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   .xp-candles .xp-candles__steps { display: flex; width: 100%; }
   .xp-candles__steps button { flex: 1 1 0; min-width: 0; justify-content: center; padding-inline: 0; }
   .xp-candles .xp-candles__periods { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; overflow: visible; }
@@ -1725,7 +1725,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .sheet-range__key--mean { width: 2px; height: 11px; border-radius: 1px; background: var(--pm-consensus); }
 .sheet-range__key--band { width: 14px; height: 4px; border-radius: 2px; background: color-mix(in oklab, var(--pm-consensus) 45%, transparent); }
 /* Móvil: primero los datos del valor y debajo la gráfica; la horquilla del consenso lleva su leyenda. */
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   .xp__body > .xp__data { order: -1; }
   .xp__body > .xp__visual { padding-top: 12px; }
   .sheet__row dd .sheet-range__legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: var(--fs-xs); font-weight: 400; color: var(--text-2); }
@@ -1828,7 +1828,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 }
 
 /* Móvil: la fila es nombre + ticker, precio y los dos primeros precios de compra. Con logo, sin mercado. */
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-signal { display: none; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist thead tr:not(.group-row) > th.col-mobile-buy:not(#x):not(#y),
   table.wl-table.wl-table--watchlist.wl-table--watchlist tr.row > td.col-mobile-buy:not(#x):not(#y) { display: table-cell; }
@@ -2000,7 +2000,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .portfolio-history__readout strong { font-size: var(--fs-xl); }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   .cartera-toolbar .cartera-tabs, .registro-desktop { display: none; }
   .cartera-tab-select, .registro-mobile { display: inline-block; }
   .select-menu.cartera-tab-select { display: inline-flex; height: 44px; }
@@ -2184,7 +2184,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .renta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
 .renta-block .table-wrap { overflow-x: auto; }
 .renta > .footnote { margin: 4px 0 0; }
-@media (max-width: 700px) { .renta-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { .renta-grid { grid-template-columns: minmax(0, 1fr); } }
 .renta-summary { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .renta-summary caption { text-align: left; font-size: var(--fs-sm); font-weight: 650; padding: 0 0 6px; }
 .renta-summary th, .renta-summary td { padding: 6px 12px; border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
@@ -2198,7 +2198,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .import-preview td:first-child { padding: 0; }
 .import-preview td input[type='checkbox'] { width: 18px; height: 18px; margin: 13px; }
 .import-scroll-hint { display: none; }
-@media (max-width: 700px) { .import-scroll-hint { display: block; } }
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { .import-scroll-hint { display: block; } }
 .ticker-hl { margin-top: 10px; }
 .ticker-ops { max-height: 300px; overflow-y: auto; }
 
@@ -2243,7 +2243,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .sync__foot { margin-top: 10px !important; padding-top: 8px; border-top: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-2); }
 @media (hover: none) { .sync__panel { display: none; } }
 .quote-source { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); background: color-mix(in oklab, var(--text-2), transparent 88%); }
-@media (max-width: 700px) { .topbar .quote-sources { display: none; } }
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { .topbar .quote-sources { display: none; } }
 .exposure-filters { margin-bottom: 8px; }
 .exposure-filters__check { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); cursor: pointer; }
 .exposure-filters__count { font-size: var(--fs-sm); }
@@ -2372,7 +2372,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .combo--topbar .combo__list { width: min(560px, calc(100vw - 24px)); right: auto; max-height: min(440px, 70vh); }
 @media (max-width: 900px) { .topbar__search { order: 4; flex: 1 1 100%; } }
 .topbar__search-toggle, .topbar__search-close { display: none; }
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   /* El buscador se despliega sobre la cabecera al pulsar la lupa, en vez de ocupar una fila fija. */
   .topbar .topbar__search-toggle { display: inline-flex; }
   .topbar__search { display: none; }
@@ -2452,3 +2452,39 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .xp-candles__flyout, .xp-candles__panel, .xp-candles__msg { animation: none; }
   .xp-candles :is(button, a):active { scale: none; }
 }
+
+/* ---------- Móvil girado (poca altura y táctil) ---------- */
+@media (max-height: 500px) and (pointer: coarse) {
+  /* Cada píxel de alto cuenta: fuera la franja de la demo, y márgenes para la muesca o la cámara a los lados. */
+  .demo-banner { display: none; }
+  .topbar, .content { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
+}
+
+/* ---------- Gráfico a pantalla completa en el móvil ---------- */
+.xp-candles__exit { display: none; }
+@media (pointer: coarse) {
+  .xp-candles:is(.is-full, :fullscreen) .xp-candles__exit {
+    display: inline-flex; align-items: center; gap: 4px; min-height: 44px; min-width: 44px; padding: 0 12px;
+    position: sticky; left: 0; z-index: 2; border: 1px solid var(--border); border-radius: 10px;
+    background: var(--surface); color: var(--text); font: inherit; font-weight: 600; flex: none;
+  }
+  .xp-candles:is(.is-full, :fullscreen) .xp-candles__exit svg { width: 16px; height: 16px; }
+  /* La barra de dibujo plegada: solo el lápiz y la herramienta en uso. */
+  .xp-candles__tools.is-folded { overflow: visible; }
+}
+/* Girado: intervalo, periodo y escala en una fila que se desliza, y las velas con todo el alto que queda. */
+.xp-candles.is-row { height: 100dvh; overflow: hidden; gap: 4px; }
+.xp-candles.is-full.is-row:not(:fullscreen), .xp-candles.is-row:fullscreen {
+  padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+.xp-candles.is-row .xp-candles__top {
+  flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 6px; flex: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+}
+.xp-candles.is-row .xp-candles__top::-webkit-scrollbar { display: none; }
+.xp-candles.is-row .xp-candles__top > * { flex: none; }
+.xp-candles.is-row .xp-candles__periods small { display: none; }
+.xp-candles.is-full.is-row .xp-candles__stage { min-height: 0; flex: 1; }
+.xp-candles.is-row .xp-candles__top .segmented { width: auto; }
+.xp-candles.is-row .xp-candles__top .segmented button { flex: none; padding-inline: 10px; min-height: 40px; }
+.xp-candles.is-row .xp-candles__note { display: none; }
