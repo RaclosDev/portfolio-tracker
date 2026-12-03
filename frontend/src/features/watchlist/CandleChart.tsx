@@ -993,9 +993,20 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     // última fecha ex, también la primera vela, aunque las del final (posteriores a esa fecha) sigan igual.
     const grown = bars.length - prev.length;
     const tick = dataSeriesRef.current === series && stepRef.current === shown && prev.length > 1 && (grown === 0 || grown === 1)
-      && sameBar(bars[0]!, prev[0]!) && sameBar(bars[prev.length - 2]!, prev[prev.length - 2]!);
-    if (tick) for (const c of bars.slice(prev.length - 1)) (series as ISeriesApi<'Candlestick' | 'Line'>).update(point(c) as never);
-    else (series as ISeriesApi<'Candlestick' | 'Line'>).setData(bars.map(point) as never);
+      && sameBar(bars[0]!, prev[0]!) && sameBar(bars[prev.length - 2]!, prev[prev.length - 2]!)
+      // update() solo admite la última vela o una posterior: si la última cambió de fecha hacia atrás, se recarga todo.
+      && bars[prev.length - 1]!.t === prev[prev.length - 1]!.t;
+    const line = series as ISeriesApi<'Candlestick' | 'Line'>;
+    let done = false;
+    if (tick) {
+      try {
+        for (const c of bars.slice(prev.length - 1)) line.update(point(c) as never);
+        done = true;
+      } catch {
+        // Si el gráfico rechaza la vela (p. ej. cae antes que la última que tiene), se carga la serie entera.
+      }
+    }
+    if (!done) line.setData(bars.map(point) as never);
     dataSeriesRef.current = series;
     // Al llegar la historia antigua, las barras se anteponen: se corre el zoom para que no salte.
     const added = prevFirst && stepRef.current === shown && bars[0]!.t < prevFirst ? bars.findIndex((b) => b.t >= prevFirst) : 0;
