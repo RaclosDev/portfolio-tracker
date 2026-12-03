@@ -2488,3 +2488,24 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-candles.is-row .xp-candles__top .segmented { width: auto; }
 .xp-candles.is-row .xp-candles__top .segmented button { flex: none; padding-inline: 10px; min-height: 40px; }
 .xp-candles.is-row .xp-candles__note { display: none; }
+
+/* ---------- Ficha en el móvil: Datos · Gráfico ---------- */
+.xp__switch { display: none; }
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  .xp__switch {
+    display: flex; position: sticky; top: 56px; z-index: 3; margin: 0 12px 8px; background: var(--surface);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
+  }
+  .xp__switch button { flex: 1 1 0; justify-content: center; min-height: 44px; font-size: var(--fs-sm); font-weight: 600; }
+  .xp--show-datos .xp__body > .xp__visual, .xp--show-grafico .xp__body > .xp__data { display: none; }
+  /* Con una ficha abierta, la tabla no lleva desplazamiento propio: si no, el selector no se queda fijo al bajar. */
+  .table-wrap:has(.xp__switch) { overflow: visible; }
+  .xp__switch { scroll-margin-top: 60px; }
+  /* El gráfico con un 60 % de lo que se ve bajo la cabecera (no 544 px fijos), y nunca menos de 290 px. */
+  .xp__visual .xp-candles:not(.is-full, :fullscreen) .xp-candles__stage { min-height: max(290px, calc((100dvh - 56px) * 0.6)); }
+}
+/* Fuera de pantalla completa, con el dedo y sin dibujar, el gesto vertical baja la página. */
+@media (pointer: coarse) {
+  .xp-candles:not(.is-full, :fullscreen) .xp-candles__chart:not(.is-drawing, .has-selection) { touch-action: pan-y; }
+}
+.xp-candles__range { font-size: var(--fs-xs); color: var(--text-2); white-space: nowrap; }

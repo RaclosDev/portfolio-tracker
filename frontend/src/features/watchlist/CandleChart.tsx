@@ -25,6 +25,7 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type
 import { api } from '../../api/client.ts';
 import { LANDSCAPE_PHONE, TOUCH, useMedia } from '../../lib/useMedia.ts';
 import { rotateFullEnabled } from '../../lib/chartPrefs.ts';
+import { BackClose } from '../../components/backClose.ts';
 import { confirmAction } from '../../components/feedback.tsx';
 import { drawingsQuery, drawingsSave } from './drawingsQuery.ts';
 import { candlesQuery, intradayQuery, isIntradayInterval, STEP_KEY } from './candlesQueries.ts';
@@ -85,6 +86,8 @@ const HIT_PX = 6;
 const HANDLE_PX = 8;
 /** Con el dedo se apunta peor que con el ratón: las zonas para tocar un dibujo o su asa crecen esto. */
 const TOUCH_SLOP = 10;
+/** «6 jul 23»: fechas cortas para las que se ven en el gráfico. */
+const shortDay = (t: string) => new Date(t.length > 10 ? t : `${t}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: '2-digit' });
 const esFixed = (v: number, d: number) => v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
 const RIGHT_OFFSET = 8;
 
@@ -379,6 +382,15 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   /** En el móvil a pantalla completa la barra de dibujo va plegada tras el lápiz hasta que se pide. */
   const [toolsOpen, setToolsOpen] = useState(false);
   const toolsFolded = full && touch && !toolsOpen;
+  // Con el dedo y fuera de pantalla completa, el gesto vertical es de la página (antes el gráfico se lo quedaba y
+  // no se podía bajar); el horizontal desplaza el gráfico y pellizcar amplía. A pantalla completa, todo es del gráfico.
+  const scrollOpts = { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: !touch || full };
+  const scrollRef = useRef(scrollOpts);
+  scrollRef.current = scrollOpts;
+  /** El encuadre lo ha movido la persona (arrastrar, rueda, pellizcar, acercar): el periodo deja de valer. */
+  const [custom, setCustom] = useState(false);
+  const userMoveRef = useRef(0);
+  const [rangeText, setRangeText] = useState('');
   /** Desplazamiento de la página al entrar en pantalla completa, para volver al mismo sitio al salir. */
   const enterTopRef = useRef<number | null>(null);
   /** La pantalla completa la abrió el giro del móvil (y el giro de vuelta la cierra). */
@@ -537,7 +549,9 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: colors.text, fontFamily: chartFont(), fontSize: 11, attributionLogo: true },
       grid: { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
       rightPriceScale: { borderColor: colors.grid },
-      timeScale: { borderColor: colors.grid, rightOffset: RIGHT_OFFSET, minBarSpacing: 0.05 },
+      // Al girar o cambiar el tamaño se conservan las mismas fechas a la vista: «1A» sigue siendo un año.
+      timeScale: { borderColor: colors.grid, rightOffset: RIGHT_OFFSET, minBarSpacing: 0.05, lockVisibleTimeRangeOnResize: true },
+      handleScroll: scrollRef.current,
       crosshair: { mode: CrosshairMode.Normal, ...crosshairOptions(colors) },
       localization: { locale: 'es-ES', percentageFormatter: (p: number) => `${esFixed(p, 2)} %` },
     });
@@ -729,7 +743,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       if (sketch) {
         const start = sketch;
         sketch = null;
-        chart.applyOptions({ handleScroll: true, handleScale: true });
+        chart.applyOptions({ handleScroll: scrollRef.current, handleScale: true });
         const L = live.current;
         const moved = !!down && Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 8;
         down = null;
@@ -747,7 +761,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
         const { next } = drag;
         drag = null;
         down = null;
-        chart.applyOptions({ handleScroll: true, handleScale: true });
+        chart.applyOptions({ handleScroll: scrollRef.current, handleScale: true });
         if (next) act.current.commit(live.current.drawings.map((d) => (d.id === next.id ? next : d)));
         return;
       }
@@ -759,6 +773,10 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       const [x, y] = local(e);
       if (inPane(x, y)) onClick(x, y);
     };
+    // Un movimiento de la persona marca el encuadre como suyo (el periodo elegido deja de valer).
+    const mark = () => { userMoveRef.current = performance.now() + 700; };
+    box.addEventListener('pointerdown', mark, true);
+    box.addEventListener('wheel', mark, { passive: true, capture: true });
     box.addEventListener('pointerdown', onDown, true);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
@@ -768,6 +786,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     return () => {
       observer.disconnect();
       media.removeEventListener('change', retheme);
+      box.removeEventListener('pointerdown', mark, true);
+      box.removeEventListener('wheel', mark, true);
       box.removeEventListener('pointerdown', onDown, true);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
@@ -784,6 +804,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   }, [hasData, kind, symbol]);
 
   const showPeriod = (id: PeriodId) => {
+    setCustom(false);
+    userMoveRef.current = 0;
     const chart = chartRef.current;
     const n = datesRef.current.length;
     if (!chart || !n) return;
@@ -802,14 +824,29 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     const chart = chartRef.current;
     if (!chart) return;
     const ts = chart.timeScale();
+    let frame = 0;
     const onRange = (r: LogicalRange | null) => {
+      if (r && performance.now() < userMoveRef.current) {
+        setCustom(true);
+        // Las fechas a la vista, en vez del periodo: una vez por fotograma.
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(() => {
+          const d = datesRef.current;
+          const a = d[Math.max(0, Math.ceil(r.from))];
+          const b = d[Math.min(d.length - 1, Math.floor(r.to))];
+          setRangeText(a && b ? `${shortDay(a)} – ${shortDay(b)}` : '');
+        });
+      }
       if (!r || r.from >= 30) return;
       const s = stepRef.current;
       if (isIntraday(s)) setWantIntraAllOf(`${symbol}:${s}`);
       else setWantAllOf(symbol);
     };
     ts.subscribeVisibleLogicalRangeChange(onRange);
-    return () => ts.unsubscribeVisibleLogicalRangeChange(onRange);
+    return () => {
+      cancelAnimationFrame(frame);
+      ts.unsubscribeVisibleLogicalRangeChange(onRange);
+    };
   }, [hasData, kind, symbol]);
 
   // Datos: se actualizan sin perder el zoom; la primera vez (o al cambiar de intervalo) se encuadra el periodo.
@@ -1064,6 +1101,10 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
 
+  useEffect(() => {
+    chartRef.current?.applyOptions({ handleScroll: scrollRef.current });
+  }, [touch, full, hasData, kind]);
+
   // Qué parte del gráfico se ve (en vertical): decide si girar el móvil lo pone a pantalla completa.
   useEffect(() => {
     const root = rootRef.current;
@@ -1187,6 +1228,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     primRef.current.update();
   };
   const zoom = (factor: number) => {
+    userMoveRef.current = performance.now() + 700;
     const ts = chartRef.current?.timeScale();
     const r = ts?.getVisibleLogicalRange();
     if (!ts || !r) return;
@@ -1351,8 +1393,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               <button
                 key={id}
                 type="button"
-                className={period === id ? 'on' : ''}
-                aria-pressed={period === id}
+                className={period === id && !custom ? 'on' : ''}
+                aria-pressed={period === id && !custom}
                 disabled={r == null && id !== 'max'}
                 title={r == null ? 'Sin datos de tan atrás' : `${label}: ${fmtPct(r)}`}
                 onClick={() => { setPeriod(id); showPeriod(id); }}
@@ -1363,6 +1405,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
             );
           })}
         </div>
+        {custom && rangeText && <span className="xp-candles__range num" title="Fechas a la vista">{rangeText}</span>}
         <div className="segmented segmented--small" role="group" aria-label="Escala">
           {SCALES.map(([s, label, title]) => (
             <button key={s} type="button" className={scale === s ? 'on' : ''} aria-pressed={scale === s} title={title} onClick={() => setScale(s)}>
@@ -1376,6 +1419,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   return (
     <div className={`xp-candles${full ? ' is-full' : ''}${row ? ' is-row' : ''}`} ref={rootRef} tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="xp-candles__top" role="toolbar" aria-label="Opciones del gráfico">
+        {full && <BackClose onBack={toggleFull} />}
         {full && touch && (
           <button type="button" className="xp-candles__exit" onClick={toggleFull}>
             <ChartIcon name="close" /> Salir

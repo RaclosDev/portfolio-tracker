@@ -56,6 +56,12 @@ function onPopState() {
   schedule();
 }
 
+/** Lo mismo como componente, para montarlo solo cuando hace falta (la ficha en el móvil, la pantalla completa). */
+export function BackClose({ onBack }: { onBack: () => void }): null {
+  useBackClose(onBack);
+  return null;
+}
+
 /** Registra un diálogo abierto mientras el componente está montado; `onBack` se llama al pulsar Atrás. */
 export function useBackClose(onBack: () => void): void {
   const ref = useRef(onBack);
