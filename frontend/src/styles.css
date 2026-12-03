@@ -626,6 +626,7 @@ th.col-name { z-index: 2; background: var(--surface-2); }
   padding: 6px 8px; border-radius: 6px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
 }
 .toast__close { border: 0; background: transparent; color: inherit; opacity: .7; cursor: pointer; padding: 6px 8px; border-radius: 6px; font: inherit; }
+@media (pointer: coarse) { .toast__action, .toast__close { min-height: 44px; min-width: 44px; padding-inline: 12px; } }
 .toast__action:hover, .toast__close:hover { background: rgb(127 127 127 / 22%); opacity: 1; }
 .toast__action:focus-visible, .toast__close:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
@@ -634,6 +635,14 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 .dialog__header h2 { margin: 0; }
 .dialog__body { padding: 6px 18px 16px; overflow-y: auto; }
 .dialog__footer { display: flex; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); background: var(--surface-2); }
+/* En el móvil el pie baja de línea: arriba las acciones secundarias o peligrosas (Quitar, Borrar…), abajo y a todo
+   el ancho Cancelar y Guardar, siempre a la vista y lejos de las peligrosas. */
+@media (max-width: 600px) {
+  .dialog__footer { flex-wrap: wrap; padding-inline: 12px; }
+  .dialog__footer > .btn { flex: 1 1 auto; min-height: 44px; }
+  .dialog__footer > .spacer { flex: 0 0 100%; height: 0; }
+  .dialog__footer > .spacer:first-child { display: none; }
+}
 
 .form { display: grid; gap: 4px; }
 .form__section { border: 0; padding: 12px 0 4px; margin: 0; border-bottom: 1px solid var(--border); }
@@ -1056,7 +1065,9 @@ fieldset.form__section { min-inline-size: 0; }
   .wl-table tr.row td::before { content: attr(data-label); font-size: var(--fs-2xs); color: var(--text-2); }
   .wl-table td.col-name, .wl-table td.col-map, .wl-table td.col-notes { grid-column: 1 / -1; position: static; }
   .wl-table td .stack--right { align-items: flex-start; }
-  .wl-table td:empty, .wl-table td.col-order:not(:has(*)) { display: none; }
+  /* Solo en las tarjetas de la lista: en las tablas de verdad (Renta, Lotes…) quitar una celda vacía corre las
+     demás a la columna de al lado. */
+  .wl-table tr.row td:empty, .wl-table tr.row td.col-order:not(:has(*)) { display: none; }
   .table-wrap { overflow-x: visible; }
 }
 .row .cell-add { opacity: 0; }

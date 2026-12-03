@@ -6,6 +6,7 @@ import { useOperationMutations } from '../../api/hooks.ts';
 import { money, num, qty, price, shortDate } from '../../lib/format.ts';
 import type { CarteraModel } from './model.ts';
 import { SelectMenu } from '../../components/SelectMenu.tsx';
+import { confirmAction, toast, toastError } from '../../components/feedback.tsx';
 
 const PAGE = 200;
 
@@ -81,9 +82,44 @@ export function RegistroView({
       return n;
     });
 
+  // Cambio de bróker en bloque: nunca con el campo vacío (vaciaba el bróker de todas), con confirmación si son
+  // varias y con «Deshacer», que devuelve a cada operación el bróker y la marca de revisión que tenía.
   const applyBroker = async () => {
-    await bulk.mutateAsync({ ids: [...selected], broker: newBroker.trim() || null, needsReview: false });
+    const to = newBroker.trim();
+    if (!to) return;
+    const before = ops.filter((o) => selected.has(o.id));
+    if (before.length > 1 && !(await confirmAction({
+      title: 'Cambiar el bróker',
+      message: `Se pondrá «${to}» como bróker de ${before.length} operaciones.`,
+      confirmLabel: `Cambiar ${before.length}`,
+    }))) return;
+    try {
+      await bulk.mutateAsync({ ids: before.map((o) => o.id), broker: to, needsReview: false });
+    } catch (e) {
+      return toastError('No se pudo cambiar el bróker.')(e);
+    }
     setSelected(new Set());
+    setNewBroker('');
+    toast(`Bróker cambiado en ${before.length === 1 ? '1 operación' : `${before.length} operaciones`}.`, {
+      action: {
+        label: 'Deshacer',
+        onClick: async () => {
+          const groups = new Map<string, { broker: string | null; needsReview: boolean; ids: number[] }>();
+          for (const o of before) {
+            const key = `${o.broker ?? ''}|${o.needsReview}`;
+            const g = groups.get(key) ?? { broker: o.broker ?? null, needsReview: o.needsReview, ids: [] };
+            g.ids.push(o.id);
+            groups.set(key, g);
+          }
+          try {
+            for (const g of groups.values()) await bulk.mutateAsync(g);
+            toast('Bróker restaurado.');
+          } catch (e) {
+            toastError('No se pudo deshacer el cambio.')(e);
+          }
+        },
+      },
+    });
   };
 
   return (
@@ -125,7 +161,7 @@ export function RegistroView({
               <option key={b} value={b} />
             ))}
           </datalist>
-          <button type="button" className="btn btn--primary" onClick={() => void applyBroker()} disabled={bulk.isPending}>
+          <button type="button" className="btn btn--primary" onClick={() => void applyBroker()} disabled={bulk.isPending || !newBroker.trim()}>
             Aplicar
           </button>
           <button type="button" className="btn" onClick={() => setSelected(new Set())}>

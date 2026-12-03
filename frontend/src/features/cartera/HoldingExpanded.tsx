@@ -334,7 +334,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                         <Kpi label={dayLabel} tone={signed(holding.dayChangeEur)} sub={pct(dayPct, 2)}>
                           {money(holding.dayChangeEur, 'EUR', 0)}
                         </Kpi>
-                        <Kpi label="Precio medio" tone={signed(vsAvg)} sub={vsAvg != null ? `${pct(vsAvg)} hoy` : undefined} title="Precio medio de compra y cuánto está por encima o por debajo el precio actual">
+                        <Kpi label="Precio medio" tone={signed(vsAvg)} sub={vsAvg != null ? `ahora ${pct(vsAvg)}` : undefined} title="Precio medio de compra y cuánto está por encima o por debajo el precio actual">
                           {avgNative ? avgPrice(avgNative, cur) : '–'}
                         </Kpi>
                         {tirKpi}
