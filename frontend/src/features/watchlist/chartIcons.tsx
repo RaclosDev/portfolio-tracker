@@ -33,6 +33,7 @@ const PATHS = {
   copy: 'M6 6h9v10H6zM3 12V2h9',
   settings: 'M2 5h7M13 5h3M2 13h3M9 13h7',
   close: 'M4.5 4.5l9 9M13.5 4.5l-9 9',
+  pencil: 'M11.5 3.5l3 3L6 15H3v-3zM9.5 5.5l3 3',
   eyeOff: 'M1 9s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6zM3 15L15 3',
 } as const;
 export type IconName = keyof typeof PATHS;

@@ -34,6 +34,7 @@ import { DeleteAccount } from './DeleteAccount.tsx';
 import { applyAppearance, applyColors } from '../../lib/theme.ts';
 import { COLUMN_OPTIONS } from '../watchlist/WatchlistTable.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
+import { rotateFullEnabled, setRotateFullEnabled } from '../../lib/chartPrefs.ts';
 
 type Section = 'general' | 'estados' | 'etiquetas' | 'tema' | 'columnas' | 'colores' | 'notificaciones' | 'listas' | 'copias';
 
@@ -168,6 +169,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
   const [appIcon, setAppIcon] = useState(settings.appIcon ?? 'ink');
   const [density, setDensity] = useState(settings.density);
   const [fontSize, setFontSize] = useState(settings.fontSize);
+  const [rotateFull, setRotateFull] = useState(rotateFullEnabled);
   const [hidden, setHidden] = useState<string[]>(settings.hiddenColumns);
   const [extra, setExtra] = useState<string[]>(settings.extraColumns ?? []);
   const [colors, setColors] = useState<Colors>({ ...DEFAULT_COLORS, ...settings.colors });
@@ -438,6 +440,16 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
             <option value="normal">Normal</option>
             <option value="large">Grande</option>
           </select>
+        </Row>
+        <Row label="Gráfico al girar el móvil" hint="Solo en este dispositivo y se guarda al momento.">
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={rotateFull}
+              onChange={(e) => { setRotateFull(e.target.checked); setRotateFullEnabled(e.target.checked); }}
+            />{' '}
+            Pantalla completa al girar con el gráfico a la vista
+          </label>
         </Row>
       </>
     ),
