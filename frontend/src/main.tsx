@@ -8,6 +8,19 @@ import { DEMO } from './api/client.ts';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { FeedbackHost } from './components/feedback.tsx';
 import { Gate } from './features/auth/Gate.tsx';
+
+// En el móvil, al tocar un campo de cifra que ya tiene un valor se selecciona entero: el cursor iba al final y lo
+// tecleado se pegaba detrás («320100» acciones, «16,4217,10» de precio). Con ratón se deja como siempre, para
+// poder corregir una cifra a mitad.
+if (typeof window !== 'undefined') {
+  const touch = window.matchMedia?.('(pointer: coarse)');
+  document.addEventListener('focusin', (e) => {
+    const el = e.target;
+    if (!touch?.matches || !(el instanceof HTMLInputElement) || !el.value || !/^(decimal|numeric)$/.test(el.inputMode)) return;
+    // Después del toque: si no, el navegador recoloca el cursor y deshace la selección.
+    setTimeout(() => { if (document.activeElement === el) el.select(); }, 0);
+  });
+}
 import { installTooltips } from './components/tooltips.ts';
 import { installErrorReporting } from './lib/errorReporting.ts';
 import { registerServiceWorker } from './lib/push.ts';

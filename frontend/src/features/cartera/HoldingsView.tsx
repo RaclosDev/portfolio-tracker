@@ -1,6 +1,6 @@
 import { averageNativePrice, DEFAULT_TAG_NAMES, instrumentKind, type CarteraRowBase, type ClosedRow, type HoldingRow } from '@/shared';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useSettings, useSparklines1y } from '../../api/hooks.ts';
 import type { TypeFilter } from '../watchlist/TagFilters.tsx';
 import { Icon } from '../../components/Icon.tsx';
@@ -80,7 +80,24 @@ function NameCell({ r, onOpen, onTag }: { r: HoldingRow | ClosedRow; onOpen: (ti
 }
 
 /** «En cartera»: lo que tienes hoy, cuánto vale y cuánto llevas ganado con cada valor. */
+type MobileCol = 'unrealized' | 'day' | 'historic';
+const MOBILE_COLS: [MobileCol, string][] = [['unrealized', 'Latente'], ['day', 'Hoy'], ['historic', 'Total']];
+const MOBILE_COL_KEY = 'watchlist.cartera.columnaMovil';
+const storedMobileCol = (): MobileCol => {
+  try {
+    const v = localStorage.getItem(MOBILE_COL_KEY);
+    return MOBILE_COLS.some(([id]) => id === v) ? (v as MobileCol) : 'unrealized';
+  } catch {
+    return 'unrealized';
+  }
+};
+
 export function HoldingsView({ model, onOpen, onTag, expanded }: { model: CarteraModel; onOpen: (ticker: string) => void; onTag?: OnTag; expanded?: (ticker: string, rows: CarteraRowBase[]) => ReactNode | null }) {
+  const [mobileCol, setMobileCol] = useState<MobileCol>(storedMobileCol);
+  const pickMobileCol = (c: MobileCol) => {
+    setMobileCol(c);
+    try { localStorage.setItem(MOBILE_COL_KEY, c); } catch { /* sin almacenamiento: solo esta vez */ }
+  };
   const { open, summary: s } = model.valuation;
   const symbols = open.map((r) => r.instrument?.symbol).filter((x): x is string => !!x);
   const sparks = useSparklines1y(symbols);
@@ -228,16 +245,26 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
 
   if (!open.length) return <p className="empty">No tienes ningún valor en cartera ahora mismo.</p>;
   return (
-    <SortTable
-      rows={open}
-      columns={columns}
-      rowKey={(r) => r.ticker}
-      storageKey="watchlist.cartera.orden.abiertas"
-      defaultSort={{ id: 'value', dir: 'desc' }}
-      className="cartera-compact cartera-open"
-      onRowClick={(r) => onOpen(r.ticker)}
-      expanded={expanded && ((r, rows) => expanded(r.ticker, rows))}
-    />
+    <>
+      {/* En el móvil caben tres columnas: la tercera la elige uno (Latente, Hoy o Total). En escritorio no se ve. */}
+      <div className="segmented segmented--small cartera-open__pick" role="group" aria-label="Qué cifra ver en el móvil">
+        {MOBILE_COLS.map(([id, label]) => (
+          <button key={id} type="button" className={mobileCol === id ? 'on' : undefined} aria-pressed={mobileCol === id} onClick={() => pickMobileCol(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <SortTable
+        rows={open}
+        columns={columns}
+        rowKey={(r) => r.ticker}
+        storageKey="watchlist.cartera.orden.abiertas"
+        defaultSort={{ id: 'value', dir: 'desc' }}
+        className={`cartera-compact cartera-open show-${mobileCol}`}
+        onRowClick={(r) => onOpen(r.ticker)}
+        expanded={expanded && ((r, rows) => expanded(r.ticker, rows))}
+      />
+    </>
   );
 }
 

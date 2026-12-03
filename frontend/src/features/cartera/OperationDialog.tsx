@@ -210,6 +210,11 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     e.preventDefault();
     setError(null);
     if (!t) return setError('Busca el valor por nombre, ISIN o ticker, o escribe su ticker.');
+    // Cada cifra con su propio aviso: un «16,4217,10» tecleado detrás del precio que ya había acababa en un error
+    // del importe que no decía qué campo estaba mal.
+    const bad = (raw: string, label: string) => (raw.trim() && n(raw) == null ? `${label}: «${raw.trim()}» no es un número válido.` : null);
+    const badField = ((trade || type === 'scrip') && bad(shares, 'Acciones')) || (trade && bad(priceRaw, 'Precio')) || bad(fees, 'Comisiones');
+    if (badField) return setError(badField);
     if ((trade || type === 'scrip') && !/^[A-Za-z]{3}$/.test(currency)) return setError('Indica la divisa del precio (EUR, USD, GBP…).');
     if (!quoteVerified && !withoutQuote) return setError('Comprueba la cotización o marca que quieres guardar sin precio actualizado.');
     if (trade && foreign && (fxN == null || fxN <= 0)) return setError(`Indica el cambio de la operación: cuántos ${currency} equivalían a 1 €.`);

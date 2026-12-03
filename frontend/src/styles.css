@@ -1726,6 +1726,12 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .sheet-kpi dd { margin: 2px 0 0; font-size: 1rem; font-weight: 600; white-space: nowrap; }
 .sheet-kpi__sub { display: block; margin-top: 1px; font-size: var(--fs-2xs); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
 .sheet-kpi__sub:not(.delta) { color: var(--text-2); }
+/* En el móvil los rótulos y las cifras de debajo bajan de línea en vez de cortarse («Precio me…», «desde l…»). */
+@media (max-width: 600px) {
+  .sheet-kpi dt, .sheet-kpi dd .sheet-kpi__sub { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: normal; }
+  .sheet__nav { width: 100%; }
+  .sheet__nav button { flex: 1 1 0; justify-content: center; padding-inline: 4px; min-height: 36px; }
+}
 
 .sheet__notes p {
   margin: 8px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--surface-2);
@@ -1850,6 +1856,9 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .optype--dividend, .optype--attendance_premium, .optype--issue_premium, .optype--rights_sale { color: var(--up); }
 .registro-table .notes { max-width: 260px; }
 .cartera-tab-select, .registro-mobile { display: none; }
+/* Selector de la tercera columna de En cartera: solo en el móvil, donde no caben todas. */
+.cartera-open__pick { display: none; }
+@media (max-width: 1023px) { .cartera-open__pick { display: inline-flex; margin-bottom: 8px; } .cartera-open__pick button { min-height: 36px; padding-inline: 14px; } }
 .portfolio-overview { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start; margin-bottom: 24px; }
 .portfolio-ledger, .portfolio-analytics { min-width: 0; display: grid; gap: 20px; }
 .pcard { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
@@ -2031,7 +2040,10 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .cartera-compact .databar__fill { display: none; }
   .cartera-open .value-cost { display: none; }
   .cartera-compact > :is(thead, tbody, tfoot) > :is(tr, tr.row) > .col-name,
-  .cartera-open > :is(thead, tbody, tfoot) > :is(tr, tr.row) > :is(.col-value, .col-unrealized),
+  .cartera-open > :is(thead, tbody, tfoot) > :is(tr, tr.row) > .col-value,
+  .cartera-open.show-unrealized > :is(thead, tbody, tfoot) > :is(tr, tr.row) > .col-unrealized,
+  .cartera-open.show-day > :is(thead, tbody, tfoot) > :is(tr, tr.row) > .col-day,
+  .cartera-open.show-historic > :is(thead, tbody, tfoot) > :is(tr, tr.row) > .col-historic,
   .cartera-closed > :is(thead, tbody, tfoot) > :is(tr, tr.row) > :is(.col-bought, .col-total),
   .cartera-exposure > :is(thead, tbody, tfoot) > :is(tr, tr.row) > :is(.col-total, .col-weight),
   .registro-table :is(thead, tbody) > :is(tr, tr.row) > :is(.col-check, .col-instrument, .col-type, .col-amount) {
@@ -2068,6 +2080,23 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .cartera-compact tbody > tr.row-expand > td { display: table-cell; padding: 0 !important; border-bottom: 1px solid var(--border); }
   .cartera-compact tr.row--open { outline: none; }
   .cartera-compact tr.row--open > td { background: var(--surface-2); }
+  /* Una cifra nunca se parte: ni «59.449,05 / €» ni a mitad de los dígitos. */
+  .cartera-compact .num { overflow-wrap: normal; white-space: nowrap; }
+}
+/* Tablas que no caben en el móvil (Renta, Lotes, Operaciones, Ventas y cobros por año): la primera columna se queda
+   fija al deslizar y una sombra a la derecha avisa de que hay más columnas. */
+@media (max-width: 600px) {
+  .table-wrap:has(> :is(.renta-table, .ticker-lots, .ticker-ops)), .portfolio-annual .table-wrap {
+    overflow-x: auto;
+    background:
+      linear-gradient(to left, var(--surface) 30%, transparent) right / 24px 100% no-repeat local,
+      radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.28), transparent) right / 12px 100% no-repeat scroll;
+  }
+  :is(.renta-table, .ticker-lots, .ticker-ops, .portfolio-annual .cartera-table) > :is(thead, tbody, tfoot) > tr > :is(th, td):first-child {
+    position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: inset -1px 0 var(--border);
+  }
+  .renta-table .name { white-space: normal; }
+  .renta-table > tbody > tr > td:first-child { max-width: 120px; }
 }
 
 .exposure-parts { display: flex; flex-wrap: wrap; gap: 4px 6px; }
@@ -2305,6 +2334,15 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .sheet-input--kpi { background: var(--surface); }
 .sheet-input.sheet-input--notes, .sheet-input.sheet-input--kpi { width: 100%; }
 .sheet-input.sheet-input--text { width: 7.5em; margin: -4px 0; }
+/* En pantallas táctiles: campos de 36 px y letra de 16 px (iOS amplía la página con letra menor), anchos que dejan
+   ver la cifra entera («203,25» salía como «03,25») y casillas de 20 px. */
+@media (pointer: coarse) {
+  .sheet-input:not(.sheet-input--notes, .sheet-input--kpi) { height: 36px; margin: -6px 0; font-size: 16px; }
+  .sheet-input--kpi { height: 32px; font-size: 16px; }
+  .sheet-level .sheet-input { width: 6.2em; }
+  .sheet-check input[type='checkbox'] { width: 20px; height: 20px; }
+  .list-menu__toggle { min-width: 44px; min-height: 40px; justify-content: center; }
+}
 .sheet--editing .sheet__row--edit { flex-wrap: nowrap; }
 .sheet--editing .sheet__row--edit dd { white-space: nowrap; }
 .sheet-input[type='date'] { width: auto; }
