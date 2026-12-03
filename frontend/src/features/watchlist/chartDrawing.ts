@@ -104,7 +104,13 @@ export function mergeLive(candles: Candle[], price: number, at: string | undefin
   const last = candles.at(-1);
   const ms = at ? Date.parse(at) : last ? Date.parse(last.t.length === 10 ? `${last.t}T12:00:00Z` : last.t) : NaN;
   if (!last || !(price > 0) || Number.isNaN(ms)) return candles;
-  const t = step === 'D' ? new Date(ms).toISOString().slice(0, 10) : iso16(Math.floor(ms / barMs(step)) * barMs(step));
+  // Las barras intradía siguen el horario de la bolsa, no la hora en punto UTC: en Nueva York las de 1h y 4h
+  // empiezan a y media (14:30, 15:30…). Se cuentan barras enteras desde la última, así que la nueva cae donde la
+  // pondría la fuente, también en la sesión siguiente (de 20:30 a 14:30 hay 18 horas justas).
+  const lastMs = Date.parse(last.t);
+  const t = step === 'D'
+    ? new Date(ms).toISOString().slice(0, 10)
+    : ms < lastMs ? '' : iso16(lastMs + Math.floor((ms - lastMs) / barMs(step)) * barMs(step));
   if (t < last.t) return candles;
   if (t > last.t) return [...candles, { t, o: price, h: price, l: price, c: price }];
   if (last.c === price && price <= last.h && price >= last.l) return candles;

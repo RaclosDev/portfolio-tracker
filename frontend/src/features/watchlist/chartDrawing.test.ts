@@ -151,4 +151,16 @@ describe('precio en directo', () => {
     expect(mergeLive(bars, 10.3, '2026-11-19T09:05:00Z', '5m').map((b) => b.t)).toEqual(['2026-11-19T09:00Z', '2026-11-19T09:05Z']);
     expect(mergeLive(bars, 10.3, '2026-11-19T09:05:00Z', '1h')).toHaveLength(1);
   });
+
+  it('sigue el horario de las barras de la fuente, aunque no empiecen en punto (Nueva York)', () => {
+    const ny: Candle[] = [{ t: '2026-12-02T15:30Z', o: 10, h: 10.2, l: 9.9, c: 10.1 }];
+    // 15:45 es de la barra de 15:30: antes se descartaba por caer «antes» de ella.
+    expect(mergeLive(ny, 10.4, '2026-12-02T15:45:00Z', '1h')).toEqual([{ t: '2026-12-02T15:30Z', o: 10, h: 10.4, l: 9.9, c: 10.4 }]);
+    // 16:10 sigue en la de 15:30, sin abrir una barra falsa a las 16:00.
+    expect(mergeLive(ny, 10.4, '2026-12-02T16:10:00Z', '1h').map((b) => b.t)).toEqual(['2026-12-02T15:30Z']);
+    expect(mergeLive(ny, 10.4, '2026-12-02T16:31:00Z', '1h').map((b) => b.t)).toEqual(['2026-12-02T15:30Z', '2026-12-02T16:30Z']);
+    // 4h: de las 18:30 a la apertura del día siguiente (14:30) hay cinco barras justas.
+    const ny4: Candle[] = [{ t: '2026-12-01T18:30Z', o: 10, h: 10, l: 10, c: 10 }];
+    expect(mergeLive(ny4, 11, '2026-12-02T14:31:00Z', '4h').at(-1)!.t).toBe('2026-12-02T14:30Z');
+  });
 });
