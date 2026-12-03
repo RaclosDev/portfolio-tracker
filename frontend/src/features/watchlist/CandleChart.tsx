@@ -27,6 +27,7 @@ import { LANDSCAPE_PHONE, TOUCH, useMedia } from '../../lib/useMedia.ts';
 import { rotateFullEnabled } from '../../lib/chartPrefs.ts';
 import { BackClose } from '../../components/backClose.ts';
 import { confirmAction, toast } from '../../components/feedback.tsx';
+import { PriceAlertDialog, usePriceAlerts, type PriceAlert } from '../alerts/PriceAlerts.tsx';
 import { canShareFiles, composeImage, downloadImage, shareImage } from '../../lib/shareImage.ts';
 import { drawingsQuery, drawingsSave } from './drawingsQuery.ts';
 import { candlesQuery, intradayQuery, isIntradayInterval, STEP_KEY } from './candlesQueries.ts';
@@ -589,10 +590,27 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   };
 
   // Lo último de cada estado para los manejadores del gráfico, que se suscriben una sola vez.
-  const live = useRef({ tool, pending, drawings, selected, magnet, lockAll, hidden, step: shown });
-  live.current = { tool, pending, drawings, selected, magnet, lockAll, hidden, step: shown };
-  const act = useRef({ commit, create });
-  act.current = { commit, create };
+  /** Avisos de precio de este valor: líneas en el gráfico que se arrastran para cambiar el precio. */
+  const priceAlerts = usePriceAlerts();
+  const myAlerts = useMemo(() => priceAlerts.alerts.filter((a) => a.symbol === symbol), [priceAlerts.alerts, symbol]);
+  /** Precio con el que abrir el diálogo de aviso (undefined: cerrado). */
+  const [alertAt, setAlertAt] = useState<number | null | undefined>(undefined);
+  const alertLinesRef = useRef(new Map<string, IPriceLine>());
+  /** Aviso elegido con el dedo: el primer toque lo elige (el gráfico deja de pasar el gesto a la página) y luego se arrastra. */
+  const [alertSel, setAlertSel] = useState<string | null>(null);
+  /** Abre el menú del gráfico en un punto (lo usa la pulsación larga, que en el iPhone no da «contextmenu»). */
+  const menuAtRef = useRef<(x: number, y: number) => void>(() => {});
+  const moveAlert = (id: string, to: number) => {
+    const cur = liveQuote?.price ?? quoted ?? bars.at(-1)?.c ?? null;
+    const next = priceAlerts.alerts.map((a): PriceAlert => (a.id !== id ? a : {
+      ...a, price: Math.round(to * 10 ** precision) / 10 ** precision, op: cur != null && to > cur ? 'above' : 'below',
+    }));
+    void priceAlerts.save(next).then(() => toast(`Aviso movido a ${esFixed(to, precision)}`));
+  };
+  const live = useRef({ tool, pending, drawings, selected, magnet, lockAll, hidden, step: shown, alerts: myAlerts, alertSel });
+  live.current = { tool, pending, drawings, selected, magnet, lockAll, hidden, step: shown, alerts: myAlerts, alertSel };
+  const act = useRef({ commit, create, moveAlert, setAlertSel });
+  act.current = { commit, create, moveAlert, setAlertSel };
 
   const hasData = candles.length > 0;
   // Gráfico y serie: se crean de nuevo si cambia el tipo (velas o línea), conservando el encuadre.
@@ -737,6 +755,10 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     // apaga el desplazamiento del gráfico antes de que lo vea (escucha el ratón, que llega después del puntero).
     let down: { x: number; y: number } | null = null;
     let drag: { d: ChartDrawing; handle: number | null; l0: number; p0: number; next: ChartDrawing | null } | null = null;
+    let alertDrag: { id: string; to: number | null } | null = null;
+    // Mantener pulsado el gráfico con el dedo abre su menú (aviso de precio en ese punto, dibujar…).
+    let press: number | undefined;
+    const cancelPress = () => { window.clearTimeout(press); press = undefined; };
     // Con el dedo, una herramienta de dos puntos se dibuja arrastrando (del primer punto al segundo), como en
     // TradingView para móvil; tocar dos veces sigue valiendo.
     let sketch: ChartPoint | null = null;
@@ -756,8 +778,37 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       }
       const [x, y] = local(e);
       if (!inPane(x, y)) return;
+      // Una línea de aviso de precio se coge y se arrastra a otro precio.
+      const grab = live.current.alerts.find((a) => {
+        const ay = series.priceToCoordinate(a.price);
+        return ay != null && Math.abs(ay - y) <= Math.max(6, slop);
+      });
+      // Con el dedo, en el gráfico de la ficha (que deja pasar el gesto vertical a la página), el primer toque
+      // elige la línea; ya elegida, se arrastra.
+      const pageScrolls = e.pointerType === 'touch' && getComputedStyle(box.closest('.xp-candles__chart') ?? box).touchAction !== 'none';
+      if (grab && pageScrolls && live.current.alertSel !== grab.id) {
+        act.current.setAlertSel(grab.id);
+        down = null;
+        return;
+      }
+      if (!grab && live.current.alertSel) act.current.setAlertSel(null);
+      if (grab) {
+        alertDrag = { id: grab.id, to: null };
+        chart.applyOptions({ handleScroll: false, handleScale: false });
+        return;
+      }
       const hit = hitTest(x, y);
-      if (!hit) return;
+      if (!hit) {
+        if (e.pointerType === 'touch') {
+          const { clientX, clientY } = e;
+          press = window.setTimeout(() => {
+            press = undefined;
+            down = null;
+            menuAtRef.current(clientX, clientY);
+          }, 550);
+        }
+        return;
+      }
       setSelected(hit.id);
       const d = L.drawings.find((dd) => dd.id === hit.id);
       const l0 = chart.timeScale().coordinateToLogical(x);
@@ -767,12 +818,20 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       chart.applyOptions({ handleScroll: false, handleScale: false });
     };
     const onMove = (e: PointerEvent) => {
+      if (press !== undefined && down && Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > TOUCH_SLOP) cancelPress();
       const [x, y] = local(e);
       const L = live.current;
       if (sketch && L.tool !== 'cursor' && L.tool !== 'measure') {
         const cur = pointAt(x, y, true);
         prim.preview = cur ? { type: L.tool, points: [sketch, cur] } : null;
         prim.update();
+        return;
+      }
+      if (alertDrag) {
+        const p = series.coordinateToPrice(y);
+        if (p == null || p <= 0) return;
+        alertDrag.to = p;
+        alertLinesRef.current.get(alertDrag.id)?.applyOptions({ price: p });
         return;
       }
       if (drag) {
@@ -797,6 +856,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       }
     };
     const onUp = (e: PointerEvent) => {
+      cancelPress();
       if (sketch) {
         const start = sketch;
         sketch = null;
@@ -812,6 +872,15 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
         // Un toque sin arrastrar es el primer punto, como con el ratón.
         if (end) act.current.create(L.tool, [start, end]);
         else setPending([start]);
+        return;
+      }
+      if (alertDrag) {
+        const { id, to } = alertDrag;
+        alertDrag = null;
+        down = null;
+        chart.applyOptions({ handleScroll: scrollRef.current, handleScale: true });
+        if (to != null && e.type !== 'pointercancel') act.current.moveAlert(id, to);
+        act.current.setAlertSel(null);
         return;
       }
       if (drag) {
@@ -1146,6 +1215,25 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     return () => { if (chartRef.current === chart) chart.removeSeries(line); };
   }, [comparing, cmpBars, bars, seriesGen, hasData, kind, symbol]);
 
+  // Avisos de precio: línea de puntos con «Aviso ▲/▼»; se arrastra para cambiar el precio.
+  useEffect(() => {
+    const series = seriesRef.current;
+    if (!series) return;
+    const color = resolveColor('var(--chart-3)');
+    const lines = new Map<string, IPriceLine>();
+    for (const a of myAlerts) {
+      lines.set(a.id, series.createPriceLine({
+        price: a.price, color, lineWidth: a.id === alertSel ? 3 : 1, lineStyle: a.id === alertSel ? LineStyle.Solid : LineStyle.Dotted, axisLabelVisible: true,
+        title: `Aviso ${a.op === 'above' ? '▲' : '▼'}`,
+      }));
+    }
+    alertLinesRef.current = lines;
+    return () => {
+      if (seriesRef.current !== series) return;
+      for (const l of lines.values()) series.removePriceLine(l);
+    };
+  }, [myAlerts, alertSel, seriesGen, hasData, kind, symbol]);
+
   // Compras de la lista y orden: líneas discontinuas fijas.
   useEffect(() => {
     const series = seriesRef.current;
@@ -1416,15 +1504,19 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     showPeriod(period);
   };
   const priceText = (p: number) => esFixed(p, precision);
-  const openMenu = (e: React.MouseEvent<HTMLDivElement>) => {
-    e.preventDefault();
+  const openMenuAt = (clientX: number, clientY: number) => {
     const stage = stageRef.current?.getBoundingClientRect();
     const box = boxRef.current?.getBoundingClientRect();
     if (!stage || !box) return;
-    const p = seriesRef.current?.coordinateToPrice(e.clientY - box.top);
+    const p = seriesRef.current?.coordinateToPrice(clientY - box.top);
     setFlyout(null);
     setIndOpen(false);
-    setMenu({ x: e.clientX - stage.left, y: e.clientY - stage.top, price: p == null || !Number.isFinite(p) ? null : p });
+    setMenu({ x: clientX - stage.left, y: clientY - stage.top, price: p == null || !Number.isFinite(p) ? null : p });
+  };
+  menuAtRef.current = openMenuAt;
+  const openMenu = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    openMenuAt(e.clientX, e.clientY);
   };
   /** Ejecuta la opción del menú y lo cierra, devolviendo el foco al gráfico para seguir con el teclado. */
   const pick = (fn: () => void) => () => {
@@ -1699,7 +1791,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
 
         <div className="xp-candles__pane">
           <div
-            className={`xp-candles__chart${tool !== 'cursor' ? ' is-drawing' : ''}${selected ? ' has-selection' : ''}`}
+            className={`xp-candles__chart${tool !== 'cursor' ? ' is-drawing' : ''}${selected || alertSel ? ' has-selection' : ''}`}
             ref={boxRef}
             onContextMenu={hasData ? openMenu : undefined}
             aria-label={`Gráfico de velas de ${name}`}
@@ -1815,6 +1907,9 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
                 <ChartIcon name="indicators" /><span>Eliminar {indicators.length === 1 ? 'el indicador' : `${indicators.length} indicadores`}</span>
               </button>
             )}
+            <button type="button" role="menuitem" onClick={pick(() => setAlertAt(menu.price))}>
+              <ChartIcon name="bell" /><span>{menu.price != null ? `Aviso de precio en ${priceText(menu.price)}` : 'Aviso de precio…'}</span>
+            </button>
             <hr />
             {shareable && (
               <button type="button" role="menuitem" onClick={pick(() => void share())}>
@@ -1953,6 +2048,16 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
         </div>
       )}
 
+      {alertAt !== undefined && (
+        <PriceAlertDialog
+          symbol={symbol}
+          name={name}
+          current={liveQuote?.price ?? quoted ?? bars.at(-1)?.c ?? null}
+          currency={liveQuote?.currency}
+          initial={alertAt}
+          onClose={() => setAlertAt(undefined)}
+        />
+      )}
       {/* Solo cuando hay algo que decir: la herramienta en curso, el dibujo elegido o un problema. */}
       {notes.length > 0 && <p className="muted small xp-candles__note">{notes.join(' · ')}</p>}
     </div>

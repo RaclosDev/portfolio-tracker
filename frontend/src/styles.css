@@ -2668,3 +2668,13 @@ html.is-pulling body::before, html.is-refreshing body::before {
 html.is-refreshing body::before { opacity: 1; transform: translateY(40px); animation: ptr-spin 0.8s linear infinite; }
 @keyframes ptr-spin { to { transform: translateY(40px) rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { html.is-refreshing body::before { animation: none; } }
+/* ---------- Avisos de precio ---------- */
+.price-alert { display: flex; flex-direction: column; gap: 12px; }
+.price-alert__quick { display: flex; gap: 6px; flex-wrap: wrap; }
+.price-alert__quick .btn { min-height: 36px; font-variant-numeric: tabular-nums; }
+.price-alert__h { margin: 8px 0 4px; font-size: var(--fs-sm); }
+.price-alert__section { margin-bottom: 12px; }
+.price-alert__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.price-alert__list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.price-alert__list .alert-list__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+@media (pointer: coarse) { .price-alert__quick .btn, .price-alert__list .icon-btn { min-height: 44px; min-width: 44px; } }

@@ -1,5 +1,6 @@
 package com.cartera.service.alerts;
 
+import com.cartera.dto.market.Quote;
 import com.cartera.dto.ItemResponse;
 import com.cartera.dto.Settings;
 import com.cartera.dto.WatchlistView;
@@ -186,7 +187,12 @@ public class AlertService {
         }
 
         List<Row> rows = rows(data, maxAgeMs);
-        if (!force && (!n.enabled() || allClosed(rows))) slowUntil.put(userId, now.plus(SLOW_INTERVAL));
+        List<Settings.PriceAlert> priceAlerts = s.priceAlerts() == null ? List.of() : s.priceAlerts();
+        Map<String, Quote> priceQuotes = priceAlerts.isEmpty() ? Map.of()
+                : watchlist.quotes(priceAlerts.stream().map(Settings.PriceAlert::symbol).distinct().toList(), maxAgeMs);
+        boolean priceOpen = priceQuotes.values().stream()
+                .anyMatch(q -> q != null && !"CLOSED".equalsIgnoreCase(q.marketState()));
+        if (!force && (!n.enabled() || (allClosed(rows) && !priceOpen))) slowUntil.put(userId, now.plus(SLOW_INTERVAL));
         else slowUntil.remove(userId);
         // Las órdenes tocadas se apuntan siempre, también con los avisos apagados: quedan para revisarlas en la app.
         recordTouched(userId, rows, now);
@@ -201,8 +207,10 @@ public class AlertService {
         boolean rebase = !bands.equals(before.bands());
         AlertRules.Evaluation result = AlertRules.evaluate(watched,
                 before, new AlertRules.Prefs(n.reached(), n.near(), n.orders()), now);
-        List<Alert> alerts = result.alerts().stream().filter(a -> !(rebase && a.kind() == AlertKind.near)).toList();
-        AlertRules.Memory memory = result.memory().withBands(bands);
+        List<Alert> alerts = new ArrayList<>(result.alerts().stream().filter(a -> !(rebase && a.kind() == AlertKind.near)).toList());
+        AlertRules.Evaluation priced = AlertRules.evaluatePrice(priceAlerts, priceQuotes, result.memory(), now);
+        alerts.addAll(priced.alerts());
+        AlertRules.Memory memory = priced.memory().withBands(bands);
         if (!memory.equals(before)) state.setMemory(json.writeValueAsString(memory));
 
         if (!alerts.isEmpty()) {
@@ -213,7 +221,8 @@ public class AlertService {
                 log.warn("No se pudo guardar el historial de avisos: {}", e.toString());
             }
             for (Alert a : alerts) {
-                push.sendAll(userId, new PushPayload(a.title(), a.body(), a.kind() + "-" + a.itemId(), "/"));
+                String tag = a.kind() == AlertKind.price ? "precio-" + a.symbol() : a.kind() + "-" + a.itemId();
+                push.sendAll(userId, new PushPayload(a.title(), a.body(), tag, "/"));
             }
             log.info("{} aviso(s): {}", alerts.size(), alerts.stream().map(Alert::title).collect(Collectors.joining(" | ")));
         }

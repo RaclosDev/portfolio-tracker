@@ -39,10 +39,27 @@ public record Settings(
         @NotNull @Pattern(regexp = "small|normal|large|xlarge") String fontSize,
         @NotNull @Size(max = 30) List<@NotNull @Size(max = 30) String> hiddenColumns,
         @NotNull @Size(max = 30) List<@NotNull @Size(max = 30) String> extraColumns,
-        @NotNull @Valid Notifications notifications) {
+        @NotNull @Valid Notifications notifications,
+        /** Avisos de precio libres: «avísame si X sube de / baja de». Los vigila el servidor y llegan por push. */
+        @NotNull @Size(max = 100) List<@NotNull @Valid PriceAlert> priceAlerts) {
 
     private static final String HEX = "#[0-9a-fA-F]{6}";
     private static final String HHMM = "[0-9]{2}:[0-9]{2}";
+
+    /**
+     * Un aviso de precio: cuando {@code symbol} cotiza por encima ({@code above}) o por debajo ({@code below}) de
+     * {@code price}. Las bajadas de un X % y los objetivos de venta se guardan ya convertidos en precio.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record PriceAlert(
+            @NotBlank @Size(max = 40) String id,
+            @NotBlank @Size(max = 32) String symbol,
+            @Size(max = 120) String name,
+            @NotNull @Pattern(regexp = "above|below") String op,
+            @Positive double price,
+            @Size(max = 40) String createdAt,
+            @Size(max = 80) String note) {
+    }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Bands(
@@ -80,7 +97,8 @@ public record Settings(
                     "up", "#00ff1e", "down", "#ff0000", "broker", "#7c3aed", "consensus", "#2563eb"),
             "classic", "system", "ink", "normal", "normal",
             List.of(), List.of(),
-            new Notifications(true, true, true, true, true, true, "22:00", "08:00", true, "09:15"));
+            new Notifications(true, true, true, true, true, true, "22:00", "08:00", true, "09:15"),
+            List.of());
 
     private static Map<String, String> ordered(String... keyValues) {
         Map<String, String> map = new LinkedHashMap<>();

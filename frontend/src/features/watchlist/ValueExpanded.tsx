@@ -1,3 +1,4 @@
+import { PriceAlertButton } from '../alerts/PriceAlerts.tsx';
 import { DEFAULT_STATUS_NAMES, displayTicker, tradingViewSymbol, type WatchlistRow } from '@/shared';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -124,6 +125,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
             </button>
           )}
           {actions}
+          <PriceAlertButton symbol={item.symbol} name={item.name || item.symbol} current={row.quote?.price ?? null} currency={row.quote?.currency} />
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar el detalle" title="Cerrar">
             ×
           </button>
