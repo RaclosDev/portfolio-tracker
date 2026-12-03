@@ -2521,10 +2521,9 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-candles__range { font-size: var(--fs-xs); color: var(--text-2); white-space: nowrap; }
 
 /* ---------- Móvil en vertical: barra de navegación abajo (girado se oculta: ahí falta altura) ---------- */
-/* A 24 px del borde, como las demás apps. La zona segura solo se suma en el iPhone (barrita de inicio):
-   en la app de Android el sistema ya deja la web por encima de su barra y sumarla la subía de más. */
+/* A 24 px del borde, como Loopdeck, Ascension y porrApp. Igual que ellas, la página no se dibuja bajo las
+   barras del sistema (sin viewport-fit=cover en index.html): es el sistema quien deja ese hueco. */
 :root { --nav-bottom: 24px; }
-@supports (-webkit-touch-callout: none) { :root { --nav-bottom: max(24px, calc(env(safe-area-inset-bottom) + 8px)); } }
 .bottombar { display: none; }
 @media (max-width: 700px) and (min-height: 501px) {
   /* Cápsula flotante como en Loopdeck, Ascension y porrApp: solo iconos, con el resalte que se desliza. */
