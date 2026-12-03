@@ -46,6 +46,8 @@ class DemoError extends Error {
 const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(new Date());
 const daysAgo = (days: number) => shiftDate(today(), -days);
 const round = (value: number, decimals = 2) => +value.toFixed(decimals);
+/** Precio al tick de su mercado, como llega de verdad: 2 decimales desde 10, 3 desde 1 y 4 por debajo. */
+const tick = (value: number) => round(value, value < 1 ? 4 : value < 10 ? 3 : 2);
 
 type Kind = 'EQUITY' | 'ETF';
 interface Security {
@@ -426,7 +428,7 @@ function candles(symbol: string) {
     const c = priceAt(symbol, d);
     const o = priceAt(symbol, d + 1);
     const wick = Math.abs(c - o) * 0.6 + c * 0.004;
-    out.push({ t, o: round(o, 4), h: round(Math.max(o, c) + wick * 0.7, 4), l: round(Math.min(o, c) - wick * 0.6, 4), c: round(c, 4) });
+    out.push({ t, o: tick(o), h: tick(Math.max(o, c) + wick * 0.7), l: tick(Math.min(o, c) - wick * 0.6), c: tick(c) });
   }
   return { candles: out, stale: false };
 }
@@ -459,7 +461,7 @@ function intradayCandles(symbol: string, interval: string) {
     const o = price(ms);
     const c = price(ms + res);
     const wick = Math.abs(c - o) * 0.5 + c * 0.0006;
-    out.push({ t: `${d.toISOString().slice(0, 16)}Z`, o: round(o, 4), h: round(Math.max(o, c) + wick, 4), l: round(Math.min(o, c) - wick, 4), c: round(c, 4) });
+    out.push({ t: `${d.toISOString().slice(0, 16)}Z`, o: tick(o), h: tick(Math.max(o, c) + wick), l: tick(Math.min(o, c) - wick), c: tick(c) });
   }
   return { candles: out.reverse(), stale: false };
 }

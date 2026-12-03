@@ -520,6 +520,10 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   const [seriesGen, bumpSeries] = useReducer((n: number) => n + 1, 0);
   const levelLinesRef = useRef<IPriceLine[]>([]);
   const indSeriesRef = useRef<IndSeries[]>([]);
+  /** El panel de cada oscilador visible (id → su elemento): su leyenda va dentro de él, no arriba del todo. */
+  const [subPanes, setSubPanes] = useState<Map<string, HTMLElement>>(() => new Map());
+  /** Cambia cuando un panel cambia de alto (al girar, al arrastrar el separador): recoloca las leyendas. */
+  const [paneGen, bumpPanes] = useReducer((n: number) => n + 1, 0);
   const datesRef = useRef<string[]>([]);
   const barsRef = useRef<Candle[]>([]);
   const fittedRef = useRef(false);
@@ -1033,7 +1037,11 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       const first = lines.get((def.lines.find((l) => l.style !== 'histogram') ?? def.lines[0]!).key)!;
       for (const v of def.levels ?? []) first.createPriceLine({ price: v, color: LEVEL_COLOR, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: '' });
       const range = def.range;
-      if (range) first.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: range[0], maxValue: range[1] } }) });
+      if (range) {
+        first.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: range[0], maxValue: range[1] } }) });
+        // Escala fija de verdad (0 a 100 en el RSI): sin el margen de la librería, que la estiraba hasta 120.
+        first.priceScale().applyOptions({ scaleMargins: { top: 0.04, bottom: 0.04 } });
+      }
       let fill: BandFillPrimitive | null = null;
       if (def.fill) {
         fill = new BandFillPrimitive();
@@ -1048,8 +1056,27 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       return { ind, def, lines, fill, band };
     });
     chart.panes().forEach((p, i) => p.setStretchFactor(i === 0 ? 1 : SUB_STRETCH));
+    // Los paneles nuevos no tienen elemento hasta que la librería los pinta: se buscan en el siguiente fotograma.
+    const frame = requestAnimationFrame(() => {
+      if (chartRef.current !== chart) return;
+      const panes = new Map<string, HTMLElement>();
+      let k = 0;
+      for (const r of indSeriesRef.current) {
+        if (r.def.pane !== 'sub') continue;
+        const el = chart.panes()[++k]?.getHTMLElement();
+        if (el) panes.set(r.ind.id, el);
+      }
+      setSubPanes(panes);
+    });
+    return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [indKey, hasData, kind, symbol]);
+  useEffect(() => {
+    if (!subPanes.size) return;
+    const ro = new ResizeObserver(() => bumpPanes());
+    for (const el of subPanes.values()) ro.observe(el);
+    return () => ro.disconnect();
+  }, [subPanes]);
 
   useEffect(() => {
     const dates = bars.map((b) => b.t);
@@ -1715,6 +1742,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               onToggle={(ind) => updateIndicator(ind.id, { hidden: !ind.hidden })}
               onSettings={() => setIndOpen(true)}
               onRemove={(ind) => setIndicators(indicators.filter((i) => i.id !== ind.id))}
+              subPanes={subPanes}
+              paneGen={paneGen}
               compare={compareWith && compareWith.symbol !== symbol ? {
                 label: `${compareWith.name}${BENCHMARKS.some((b) => b.symbol === compareWith.symbol) ? '' : ` (${compareWith.symbol})`}`,
                 note: !comparing ? 'solo en D, S y M' : cmpCandlesQ.isError ? 'sin datos' : `con dividendos${adjustDiv ? '' : ` · ${symbol} sin (Div.)`}`,
@@ -1942,6 +1971,9 @@ interface LegendProps {
   onToggle: (ind: Indicator) => void;
   onSettings: (ind: Indicator) => void;
   onRemove: (ind: Indicator) => void;
+  /** Panel propio de cada oscilador visible: su fila de la leyenda va arriba a la izquierda de ese panel. */
+  subPanes: Map<string, HTMLElement>;
+  paneGen: number;
   /** La comparación puesta (o nada): su fila en la leyenda, con la ✕ para quitarla. */
   compare: { label: string; note: string; onRemove: () => void } | null;
 }
@@ -1951,11 +1983,21 @@ interface LegendProps {
  * un indicador (o tocarlo, en el móvil) aparecen sus acciones, como en TradingView: ocultar o mostrar, ajustes y
  * quitar. Los ocultos siguen en la leyenda, atenuados, para poder volver a mostrarlos.
  */
-function Legend({ name, step, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove, compare }: LegendProps) {
+function Legend({ name, step, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove, compare, subPanes, paneGen }: LegendProps) {
   const [hover, setHover] = useState<number | null>(null);
   // Indicador con las acciones abiertas por un toque: Safari no enfoca los botones al tocarlos, así que el foco
   // no basta en el móvil.
   const [open, setOpen] = useState<string | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [tops, setTops] = useState<Map<string, number>>(() => new Map());
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const base = root.getBoundingClientRect().top;
+    const next = new Map<string, number>();
+    for (const [id, el] of subPanes) if (el.isConnected) next.set(id, Math.round(el.getBoundingClientRect().top - base) + 2);
+    setTops((prev) => (prev.size === next.size && [...next].every(([id, t]) => prev.get(id) === t) ? prev : next));
+  }, [subPanes, paneGen]);
   useEffect(() => {
     setter.current = setHover;
     return () => { setter.current = null; };
@@ -1968,7 +2010,7 @@ function Legend({ name, step, bars, flat, indicators, indData, precision, setter
   const f = (v: number) => v.toLocaleString('es-ES', { minimumFractionDigits: precision, maximumFractionDigits: precision });
   const tone = change == null ? '' : change >= 0 ? 'up' : 'down';
   return (
-    <div className="xp-candles__legend">
+    <div className="xp-candles__legend" ref={rootRef}>
       <div aria-hidden="true">
         <span className="xp-candles__id"><strong>{name}</strong> · {STEP_LABEL[step]} · </span>
         {!flat && <>A <b className={tone}>{f(bar.o)}</b> M <b className={tone}>{f(bar.h)}</b> m <b className={tone}>{f(bar.l)}</b></>}
@@ -1992,7 +2034,12 @@ function Legend({ name, step, bars, flat, indicators, indData, precision, setter
         const d = def.precision ?? precision;
         const label = indicatorLabel(ind);
         return (
-          <div key={ind.id} className={`xp-candles__legend-ind${ind.hidden ? ' is-hidden' : ''}${open === ind.id ? ' is-open' : ''}`} style={{ color: ind.color }}>
+          <div
+            key={ind.id}
+            className={`xp-candles__legend-ind${ind.hidden ? ' is-hidden' : ''}${open === ind.id ? ' is-open' : ''}${tops.has(ind.id) ? ' is-sub' : ''}`}
+            // Los osciladores, dentro de su panel (como en TradingView): arriba no se sabía qué cifra era de qué panel.
+            style={{ color: ind.color, top: tops.get(ind.id) }}
+          >
             {/* Solo el nombre y sus acciones reciben el puntero (y van juntos, como en TradingView): las cifras dejan
                 pasar el toque al gráfico, que si no se perdía al dibujar o mover la cruz por arriba. */}
             <span className="xp-candles__legend-head">
