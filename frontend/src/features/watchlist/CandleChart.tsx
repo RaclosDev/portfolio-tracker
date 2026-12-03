@@ -221,6 +221,14 @@ function mainSeriesOptions(kind: ChartType, c: Colors) {
   return { upColor: c.up, downColor: c.down, borderUpColor: c.up, borderDownColor: c.down, wickUpColor: c.up, wickDownColor: c.down };
 }
 
+/** Antepone a las velas recientes (las que se actualizan en directo) las más antiguas que traiga la historia. */
+function prependOlder(older: Candle[] | undefined, recent: Candle[]): Candle[] {
+  const first = recent[0]?.t;
+  if (!older?.length || !first) return recent;
+  const before = older.filter((c) => c.t < first);
+  return before.length ? [...before, ...recent] : recent;
+}
+
 const sameBar = (a: Candle, b: Candle) => a.t === b.t && a.o === b.o && a.h === b.h && a.l === b.l && a.c === b.c;
 const fmtPct = (r: number) => `${r >= 0 ? '+' : ''}${(r * 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`;
 
@@ -287,12 +295,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   });
   const older = allQ.data?.candles;
   // Lo antiguo se antepone a las velas recientes, que son las que se actualizan en directo.
-  const candles = useMemo(() => {
-    const first = recent[0]?.t;
-    if (!older?.length || !first) return recent;
-    const before = older.filter((c) => c.t < first);
-    return before.length ? [...before, ...recent] : recent;
-  }, [older, recent]);
+  const candles = useMemo(() => prependOlder(older, recent), [older, recent]);
   const flat = candles.length > 0 && candles.every((c) => c.o === c.c && c.h === c.c && c.l === c.c);
 
   const [step, setStep] = usePersisted<Step>(STEP_KEY, 'D', (v) => STEPS.some(([s]) => s === v));
@@ -376,7 +379,21 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   const dividends = adjustDiv && !flat ? dividendsQ.data?.dividends ?? NO_DIVIDENDS : NO_DIVIDENDS;
   const adjCandles = useMemo(() => adjustForDividends(candles, dividends), [candles, dividends]);
   const kind: ChartType = flat && chartType === 'candles' ? 'line' : chartType;
-  const rawIntraday = intradayQ.data?.candles ?? NO_CANDLES;
+  /**
+   * Toda la historia intradía que tiene la fuente (con 1 h, años; con 1 m, unas semanas): se pide la primera vez
+   * que el gráfico se acerca al principio de las velas recientes, o con «Máx» o un periodo largo, como en diario.
+   */
+  const [wantIntraAllOf, setWantIntraAllOf] = useState<string | null>(null);
+  const intraAllQ = useQuery({
+    queryKey: ['candles', symbol, step, 'max'],
+    queryFn: () => api.allCandles(symbol, isIntradayInterval(step) ? step : '1h'),
+    enabled: intraday && wantIntraAllOf === `${symbol}:${step}`,
+    staleTime: 30 * 60_000,
+    retry: false,
+  });
+  const recentIntraday = intradayQ.data?.candles ?? NO_CANDLES;
+  const olderIntraday = intraday ? intraAllQ.data?.candles : undefined;
+  const rawIntraday = useMemo(() => prependOlder(olderIntraday, recentIntraday), [olderIntraday, recentIntraday]);
   const intradayBars = useMemo(() => adjustForDividends(rawIntraday, dividends), [rawIntraday, dividends]);
   /** Intervalo de lo que se pinta (un fondo en intradía se ve en diario). */
   const shown: Step = intraday || !isIntraday(step) ? step : 'D';
@@ -727,14 +744,17 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   // Al acercarse al principio de lo cargado (o pedir «Máx»), se trae toda la historia del valor.
   useEffect(() => {
     const chart = chartRef.current;
-    if (!chart || wantAll) return;
+    if (!chart) return;
     const ts = chart.timeScale();
     const onRange = (r: LogicalRange | null) => {
-      if (r && r.from < 30 && !isIntraday(stepRef.current)) setWantAllOf(symbol);
+      if (!r || r.from >= 30) return;
+      const s = stepRef.current;
+      if (isIntraday(s)) setWantIntraAllOf(`${symbol}:${s}`);
+      else setWantAllOf(symbol);
     };
     ts.subscribeVisibleLogicalRangeChange(onRange);
     return () => ts.unsubscribeVisibleLogicalRangeChange(onRange);
-  }, [hasData, kind, symbol, wantAll]);
+  }, [hasData, kind, symbol]);
 
   // Datos: se actualizan sin perder el zoom; la primera vez (o al cambiar de intervalo) se encuadra el periodo.
   useEffect(() => {

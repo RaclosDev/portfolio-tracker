@@ -120,8 +120,8 @@ public class MarketController {
                                  @RequestParam(defaultValue = "5y") @Pattern(regexp = "5y|max") String range) {
         String sym = symbol.toUpperCase(Locale.ROOT);
         boolean daily = interval.equals("1d");
-        // Toda la historia (solo diaria) se pide aparte, cuando el gráfico se aleja más allá de los cinco años.
-        if (daily && range.equals("max")) return market.getAllCandles(sym);
+        // Toda la historia se pide aparte, cuando el gráfico se aleja hasta el principio de lo cargado (o «Máx»).
+        if (range.equals("max")) return daily ? market.getAllCandles(sym) : market.getAllIntradayCandles(sym, IntradayInterval.of(interval));
         return market.getCandles(sym, daily ? null : IntradayInterval.of(interval));
     }
 
