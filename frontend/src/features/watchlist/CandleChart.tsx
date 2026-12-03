@@ -1663,16 +1663,31 @@ function Legend({ name, step, bars, flat, indicators, indData, precision, setter
         const label = indicatorLabel(ind);
         return (
           <div key={ind.id} className={`xp-candles__legend-ind${ind.hidden ? ' is-hidden' : ''}${open === ind.id ? ' is-open' : ''}`} style={{ color: ind.color }}>
-            {/* El nombre es un botón para que, en el móvil, tocarlo enseñe las acciones. */}
-            <button
-              type="button"
-              className="xp-candles__legend-name"
-              aria-label={`${label}: acciones`}
-              aria-expanded={open === ind.id}
-              onClick={() => setOpen(open === ind.id ? null : ind.id)}
-            >
-              {label}
-            </button>
+            {/* Solo el nombre y sus acciones reciben el puntero (y van juntos, como en TradingView): las cifras dejan
+                pasar el toque al gráfico, que si no se perdía al dibujar o mover la cruz por arriba. */}
+            <span className="xp-candles__legend-head">
+              {/* El nombre es un botón para que, en el móvil, tocarlo enseñe las acciones. */}
+              <button
+                type="button"
+                className="xp-candles__legend-name"
+                aria-label={`${label}: acciones`}
+                aria-expanded={open === ind.id}
+                onClick={() => setOpen(open === ind.id ? null : ind.id)}
+              >
+                {label}
+              </button>
+              <span className="xp-candles__legend-actions">
+                <button type="button" title={ind.hidden ? 'Mostrar' : 'Ocultar'} aria-label={`${ind.hidden ? 'Mostrar' : 'Ocultar'} ${label}`} aria-pressed={!ind.hidden} onClick={() => onToggle(ind)}>
+                  <ChartIcon name={ind.hidden ? 'eyeOff' : 'eye'} />
+                </button>
+                <button type="button" title="Ajustes" aria-label={`Ajustes de ${label}`} onClick={() => onSettings(ind)}>
+                  <ChartIcon name="settings" />
+                </button>
+                <button type="button" title="Quitar" aria-label={`Quitar ${label}`} onClick={() => onRemove(ind)}>
+                  <ChartIcon name="close" />
+                </button>
+              </span>
+            </span>
             {!ind.hidden && def.lines.map((l) => {
               const v = values?.[l.key]?.[i];
               return (
@@ -1681,17 +1696,6 @@ function Legend({ name, step, bars, flat, indicators, indData, precision, setter
                 </b>
               );
             })}
-            <span className="xp-candles__legend-actions">
-              <button type="button" title={ind.hidden ? 'Mostrar' : 'Ocultar'} aria-label={`${ind.hidden ? 'Mostrar' : 'Ocultar'} ${label}`} aria-pressed={!ind.hidden} onClick={() => onToggle(ind)}>
-                <ChartIcon name={ind.hidden ? 'eyeOff' : 'eye'} />
-              </button>
-              <button type="button" title="Ajustes" aria-label={`Ajustes de ${label}`} onClick={() => onSettings(ind)}>
-                <ChartIcon name="settings" />
-              </button>
-              <button type="button" title="Quitar" aria-label={`Quitar ${label}`} onClick={() => onRemove(ind)}>
-                <ChartIcon name="close" />
-              </button>
-            </span>
           </div>
         );
       })}
