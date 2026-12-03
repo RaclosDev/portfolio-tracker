@@ -2551,3 +2551,8 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   /* Etiquetas de las filas (divisa, tipo, sector): en el móvil no filtran; se filtra desde «Filtros». */
   .wl-table tr.row .badge--btn { pointer-events: none; }
 }
+
+/* ---------- Modo privado: que se note que está puesto ---------- */
+.topbar__private { min-width: 44px; min-height: 44px; }
+.topbar__private.is-on { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+html.is-private .topbar { box-shadow: inset 0 -3px 0 var(--accent); }

@@ -1,3 +1,5 @@
+import { HIDDEN, isPrivate } from './privacy.ts';
+
 const LOCALE = 'es-ES';
 
 const cache = new Map<string, Intl.NumberFormat>();
@@ -51,6 +53,7 @@ export function price(v: number | null | undefined, currency?: string | null) {
 /** Importe redondeado. `narrow` usa el símbolo corto ($ en vez de US$), como en los precios. */
 export function money(v: number | null | undefined, currency = 'EUR', digits = 0, narrow = false) {
   if (v == null) return DASH;
+  if (isPrivate()) return HIDDEN; // modo privado: tus importes no se ven
   const cur = currency === 'GBp' ? 'GBP' : currency;
   try {
     return nf(`m${cur}${digits}${narrow ? 'n' : ''}`, {
@@ -158,5 +161,6 @@ export function daysUntil(iso: string | null | undefined, today = new Date()) {
 
 /** Acciones o participaciones con todos sus decimales (hasta 6): 100 · 12,3456. */
 export function qty(v: number | null | undefined) {
+  if (v != null && isPrivate()) return HIDDEN; // modo privado: cuántas acciones tienes tampoco
   return v == null ? DASH : num(v, decimals(v));
 }

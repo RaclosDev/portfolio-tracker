@@ -17,6 +17,7 @@ import { usePrompt } from './components/usePrompt.tsx';
 import { WatchlistPage } from './features/watchlist/WatchlistPage.tsx';
 import { Icon } from './components/Icon.tsx';
 import { MOBILE } from './lib/useMedia.ts';
+import { setPrivate, usePrivate } from './lib/privacy.ts';
 import { ListMenu } from './components/ListMenu.tsx';
 import { PushBanner } from './components/PushBanner.tsx';
 import { QuoteSources } from './components/QuoteSources.tsx';
@@ -314,6 +315,9 @@ function AppScreen({ route }: { route: AppRoute }) {
     };
   }, []);
 
+  // Al cambiar el modo privado se vuelve a pintar todo: los importes se formatean con él.
+  const privateMode = usePrivate();
+
   // «Añadir» de la barra de abajo: el botón principal de la pantalla (valor en la lista, operación en la cartera).
   const addFromBar = () => {
     const btn = document.querySelector<HTMLButtonElement>('[data-add-primary]');
@@ -412,6 +416,18 @@ function AppScreen({ route }: { route: AppRoute }) {
             onRefresh={() => (onPortfolio ? void refreshPortfolio() : listId && refresh.mutate(listId, { onError: toastError('No se pudieron actualizar las cotizaciones.') }))}
           />
           {!DEMO && <TouchedOrdersButton onReview={reviewTouched} />}
+          <button
+            type="button"
+            className={`btn btn--ghost btn--icon topbar__private${privateMode ? ' is-on' : ''}`}
+            aria-pressed={privateMode}
+            aria-label="Modo privado: ocultar mis importes"
+            title={privateMode ? 'Modo privado puesto: pulsa para ver los importes' : 'Modo privado: ocultar mis importes'}
+            onClick={() => setPrivate(!privateMode)}
+          >
+            <span className="btn__icon">
+              <Icon name={privateMode ? 'eyeOff' : 'eye'} size={20} />
+            </span>
+          </button>
           <button type="button" className="btn btn--ghost btn--icon" data-tour="alerts" aria-label="Avisos" title="Avisos" onClick={() => setShowAlerts(true)}>
             <span className="btn__icon">
               <Icon name="bell" size={20} />

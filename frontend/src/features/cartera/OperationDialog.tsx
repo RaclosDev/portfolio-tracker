@@ -1,3 +1,4 @@
+import { HIDDEN, isPrivate } from '../../lib/privacy.ts';
 import {
   isinInSymbol,
   isIncome,
@@ -65,7 +66,8 @@ export interface Holding {
 }
 
 const MAIN_TYPES: OperationType[] = ['buy', 'sell', 'dividend'];
-const fmtShares = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 6 });
+// En modo privado tampoco se ve cuántas acciones tienes.
+const fmtShares = (v: number) => (isPrivate() ? HIDDEN : v.toLocaleString('es-ES', { maximumFractionDigits: 6 }));
 
 const str = (v: number | null | undefined) => (v == null ? '' : String(v).replace('.', ','));
 const round2 = (n: number) => Math.round(n * 100) / 100;

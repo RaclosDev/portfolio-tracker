@@ -1,6 +1,8 @@
 import { OPERATION_LABELS, type TaxYear } from '@/shared';
 import { useState, type ReactNode } from 'react';
 import { exportRenta } from '../../lib/excel.ts';
+import { isPrivate } from '../../lib/privacy.ts';
+import { confirmAction } from '../../components/feedback.tsx';
 import { money, qty, shortDate } from '../../lib/format.ts';
 import { signed, type CarteraModel } from './model.ts';
 import { SelectMenu } from '../../components/SelectMenu.tsx';
@@ -66,6 +68,11 @@ export function RentaView({ model }: { model: CarteraModel }) {
           onClick={async () => {
             setBusy(true);
             try {
+              if (isPrivate() && !(await confirmAction({
+                title: 'Exportar con el modo privado',
+                message: 'El Excel de la Renta lleva todos los importes, aunque el modo privado esté puesto.',
+                confirmLabel: 'Exportar',
+              }))) return;
               await exportRenta(y, model.names);
             } finally {
               setBusy(false);

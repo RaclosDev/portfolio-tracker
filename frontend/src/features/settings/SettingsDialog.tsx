@@ -35,6 +35,7 @@ import { applyAppearance, applyColors } from '../../lib/theme.ts';
 import { COLUMN_OPTIONS } from '../watchlist/WatchlistTable.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { rotateFullEnabled, setRotateFullEnabled } from '../../lib/chartPrefs.ts';
+import { isPrivate, setPrivate, usePrivate } from '../../lib/privacy.ts';
 
 type Section = 'general' | 'estados' | 'etiquetas' | 'tema' | 'columnas' | 'colores' | 'notificaciones' | 'listas' | 'copias';
 
@@ -170,6 +171,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
   const [density, setDensity] = useState(settings.density);
   const [fontSize, setFontSize] = useState(settings.fontSize);
   const [rotateFull, setRotateFull] = useState(rotateFullEnabled);
+  const privateMode = usePrivate();
   const [hidden, setHidden] = useState<string[]>(settings.hiddenColumns);
   const [extra, setExtra] = useState<string[]>(settings.extraColumns ?? []);
   const [colors, setColors] = useState<Colors>({ ...DEFAULT_COLORS, ...settings.colors });
@@ -248,6 +250,11 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
     setMsg(null);
     try {
       const [views, cartera] = await Promise.all([Promise.all(lists.map((l) => api.watchlist(l.id))), api.portfolio()]);
+      if (isPrivate() && !(await confirmAction({
+        title: 'Exportar con el modo privado',
+        message: 'El Excel es una copia de tus datos y lleva todos los importes, aunque el modo privado esté puesto.',
+        confirmLabel: 'Exportar',
+      }))) return;
       await exportExcel(views, { valuation: buildModel(cartera).valuation, operations: cartera.operations });
     } catch {
       setMsg('No se pudo crear el Excel.');
@@ -440,6 +447,12 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
             <option value="normal">Normal</option>
             <option value="large">Grande</option>
           </select>
+        </Row>
+        <Row label="Modo privado" hint="Oculta tus importes y cuántas acciones tienes; deja los % y los precios. Solo en este dispositivo; también con el ojo de arriba.">
+          <label className="check">
+            <input type="checkbox" checked={privateMode} onChange={(e) => setPrivate(e.target.checked)} />{' '}
+            Ocultar mis importes
+          </label>
         </Row>
         <Row label="Gráfico al girar el móvil" hint="Solo en este dispositivo y se guarda al momento.">
           <label className="check">
