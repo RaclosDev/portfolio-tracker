@@ -2637,3 +2637,34 @@ details.xp-ind__section:not([open]) .xp-ind__title strong::before { content: '�
   .two-col__detail .xp__body > .xp__data { order: -1; }
   .two-col-host.is-on .row--open { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); box-shadow: inset 3px 0 var(--accent); }
 }
+/* ---------- Teclado y Guardar en el móvil ---------- */
+.sheet__bottom-actions { display: none; }
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  .sheet__bottom-actions {
+    display: flex; gap: 8px; justify-content: flex-end; position: sticky; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 2;
+    margin-top: 12px; padding: 8px; background: var(--surface); border-radius: 12px; box-shadow: 0 -2px 12px rgb(0 0 0 / 0.1);
+  }
+  .sheet__bottom-actions .btn { min-height: 44px; flex: 1 1 0; justify-content: center; }
+  /* Con el teclado abierto la barra de abajo sube con él y tapaba el campo: se esconde mientras se escribe. */
+  html:has(:is(input:not([type=checkbox], [type=radio], [type=button], [type=submit]), textarea):focus) .bottombar { display: none; }
+  html:has(:is(input:not([type=checkbox], [type=radio], [type=button], [type=submit]), textarea):focus) .sheet__bottom-actions { bottom: 8px; }
+}
+
+/* ---------- En cartera: ocultar etiquetas y sector en las filas del móvil ---------- */
+.cartera-open__tags { display: none; }
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  .cartera-open__tags { display: inline-flex; min-height: 36px; margin-left: 6px; }
+  .cartera-open__tags.is-off { color: var(--text-2); text-decoration: line-through; }
+  .cartera-open.hide-tags .col-name .sub :is(.badge, .muted) { display: none; }
+}
+
+/* ---------- Tirar para actualizar (app instalada) ---------- */
+html.is-pulling body::before, html.is-refreshing body::before {
+  content: '↻'; position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 50%; z-index: 50;
+  width: 36px; height: 36px; margin-left: -18px; display: grid; place-items: center; border-radius: 50%;
+  background: var(--surface); color: var(--accent); box-shadow: 0 2px 10px rgb(0 0 0 / 0.18); font-size: 20px;
+  opacity: var(--pull, 1); transform: translateY(calc(var(--pull, 1) * 40px)) rotate(calc(var(--pull, 0) * 270deg));
+}
+html.is-refreshing body::before { opacity: 1; transform: translateY(40px); animation: ptr-spin 0.8s linear infinite; }
+@keyframes ptr-spin { to { transform: translateY(40px) rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { html.is-refreshing body::before { animation: none; } }

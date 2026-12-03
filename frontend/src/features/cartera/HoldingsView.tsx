@@ -92,8 +92,17 @@ const storedMobileCol = (): MobileCol => {
   }
 };
 
+const TAGS_KEY = 'watchlist.cartera.etiquetas';
+
 export function HoldingsView({ model, onOpen, onTag, expanded }: { model: CarteraModel; onOpen: (ticker: string) => void; onTag?: OnTag; expanded?: (ticker: string, rows: CarteraRowBase[]) => ReactNode | null }) {
   const [mobileCol, setMobileCol] = useState<MobileCol>(storedMobileCol);
+  // En el móvil, las etiquetas (divisa, tipo) y el sector de cada fila se pueden ocultar: filas más bajas, más
+  // valores en pantalla. Se recuerda en el dispositivo.
+  const [tags, setTags] = useState(() => localStorage.getItem(TAGS_KEY) !== '0');
+  const toggleTags = () => {
+    localStorage.setItem(TAGS_KEY, tags ? '0' : '1');
+    setTags(!tags);
+  };
   const pickMobileCol = (c: MobileCol) => {
     setMobileCol(c);
     try { localStorage.setItem(MOBILE_COL_KEY, c); } catch { /* sin almacenamiento: solo esta vez */ }
@@ -254,13 +263,16 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
           </button>
         ))}
       </div>
+      <button type="button" className={`btn btn--small cartera-open__tags${tags ? '' : ' is-off'}`} aria-pressed={tags} onClick={toggleTags}>
+        Etiquetas
+      </button>
       <SortTable
         rows={open}
         columns={columns}
         rowKey={(r) => r.ticker}
         storageKey="watchlist.cartera.orden.abiertas"
         defaultSort={{ id: 'value', dir: 'desc' }}
-        className={`cartera-compact cartera-open show-${mobileCol}`}
+        className={`cartera-compact cartera-open show-${mobileCol}${tags ? '' : ' hide-tags'}`}
         onRowClick={(r) => onOpen(r.ticker)}
         expanded={expanded && ((r, rows) => expanded(r.ticker, rows))}
       />
