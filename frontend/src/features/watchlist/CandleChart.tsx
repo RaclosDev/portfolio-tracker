@@ -911,6 +911,9 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       savedRangeRef.current = chart.timeScale().getVisibleLogicalRange();
       levelLinesRef.current = [];
       indSeriesRef.current = [];
+      // chart.remove() no avisa a las primitivas: la de los dibujos sobrevive al gráfico y, si no se suelta,
+      // su siguiente update() repinta el gráfico ya destruido («Object is disposed»).
+      series.detachPrimitive(prim);
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
