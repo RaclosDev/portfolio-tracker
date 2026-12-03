@@ -62,11 +62,13 @@ export function CompanyLogo({ isin, symbol, name, size = 28, className = '' }: P
   if (sym && given && ISIN.test(given)) rememberIsin(sym, given);
   const code = given || (sym ? knownIsins()[sym] : undefined);
   const [attempt, setAttempt] = useState(0);
+  // Entre un fallo y el reintento, iniciales: antes se veía el icono de imagen rota durante más de un minuto.
+  const [waiting, setWaiting] = useState(false);
   const [, rerender] = useState(0);
   const style = { '--logo-size': `${size}px` } as React.CSSProperties;
   const until = code ? missing.get(code) : undefined;
   if (until !== undefined && until <= Date.now()) missing.delete(code!);
-  if (!code || !ISIN.test(code) || (until !== undefined && until > Date.now())) {
+  if (!code || !ISIN.test(code) || waiting || (until !== undefined && until > Date.now())) {
     return (
       <span className={`logo logo--initials ${className}`} style={style} aria-hidden>
         {initials(name)}
@@ -87,7 +89,11 @@ export function CompanyLogo({ isin, symbol, name, size = 28, className = '' }: P
       onError={() => {
         const wait = RETRIES_MS[attempt];
         if (wait !== undefined) {
-          window.setTimeout(() => setAttempt((n) => n + 1), wait);
+          setWaiting(true);
+          window.setTimeout(() => {
+            setAttempt((n) => n + 1);
+            setWaiting(false);
+          }, wait);
           return;
         }
         missing.set(code, Date.now() + MISSING_MS);

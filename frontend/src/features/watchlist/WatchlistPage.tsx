@@ -12,6 +12,7 @@ import { StatusFilter, filterRow, type Filter } from './StatusFilter.tsx';
 import { TagFilters, filterMarket, rowType, type MarketFilter, type TypeFilter } from './TagFilters.tsx';
 import { WatchlistTable, type Tag } from './WatchlistTable.tsx';
 import { activeFilterCount } from './filterState.ts';
+import { fold } from '../../lib/fold.ts';
 
 interface Props {
   view: WatchlistView | undefined;
@@ -118,10 +119,10 @@ export function WatchlistPage({ view, listId, isVisited, settings, baseCurrency:
     [view, typeFilter, currencyFilter, marketFilter],
   );
   const rows = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const q = fold(search.trim());
     return tagged
       .filter(filterRow(filter))
-      .filter((r) => !q || `${r.item.symbol} ${displayTicker(r.item)} ${r.item.isin ?? r.quote?.isin ?? ''} ${r.item.name ?? ''} ${r.item.notes ?? ''}`.toLowerCase().includes(q));
+      .filter((r) => !q || fold(`${r.item.symbol} ${displayTicker(r.item)} ${r.item.isin ?? r.quote?.isin ?? ''} ${r.item.name ?? ''} ${r.item.notes ?? ''}`).includes(q));
   }, [tagged, filter, search]);
   const currencies = useMemo(
     () => [...new Set((view?.rows ?? []).map((r) => r.quote?.currency).filter((c): c is string => !!c))].sort(),

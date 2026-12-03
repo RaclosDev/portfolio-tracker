@@ -417,6 +417,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   /** Qué parte del gráfico se veía en vertical: solo se abre solo si se veía al menos la mitad. */
   const visibleRef = useRef(0);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
+  /** Pantalla baja (móvil en horizontal): el panel de indicadores pliega lo que ya está en el gráfico. */
+  const lowScreen = useMedia('(max-height: 560px)');
 
   /** Precios ajustados por dividendos (hacia atrás, como Yahoo o TradingView): lo de hoy no cambia. */
   const [adjustDiv, setAdjustDiv] = usePersisted<boolean>('watchlist.velas.dividendos', false, (v) => typeof v === 'boolean');
@@ -1845,6 +1847,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
         )}
         {indOpen && (
           <div className="xp-candles__panel xp-ind" role="dialog" aria-label="Indicadores">
+            <div className="xp-ind__top">
             <input
               type="search"
               className="xp-ind__search"
@@ -1866,6 +1869,10 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
                 }
               }}
             />
+            <button type="button" className="xp-ind__close" aria-label="Cerrar indicadores" title="Cerrar" onClick={() => setIndOpen(false)}>
+              <ChartIcon name="close" />
+            </button>
+            </div>
             <div className="xp-ind__templates" role="group" aria-label="Plantillas">
               <span className="muted small">Plantillas</span>
               {TEMPLATES.map((t) => (
@@ -1875,11 +1882,12 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               ))}
             </div>
             {indicators.length > 0 && (
-              <section className="xp-ind__section">
-                <div className="xp-ind__title">
-                  <strong className="small">En el gráfico</strong>
-                  <button type="button" className="btn btn--small btn--ghost" onClick={() => setIndicators([])}>Quitar todos</button>
-                </div>
+              // En pantallas bajas (móvil en horizontal) se pliega para dejar sitio al catálogo.
+              <details key={String(lowScreen)} className="xp-ind__section" open={!lowScreen}>
+                <summary className="xp-ind__title">
+                  <strong className="small">En el gráfico ({indicators.length})</strong>
+                  <button type="button" className="btn btn--small btn--ghost" onClick={(e) => { e.preventDefault(); setIndicators([]); }}>Quitar todos</button>
+                </summary>
                 {indicators.map((ind) => (
                   <IndicatorRow
                     key={ind.id}
@@ -1889,7 +1897,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
                     onRemove={() => setIndicators(indicators.filter((i) => i.id !== ind.id))}
                   />
                 ))}
-              </section>
+              </details>
             )}
             <div className="xp-ind__catalog">
               {catalog.map(({ g, label, items }) => (

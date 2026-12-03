@@ -35,6 +35,7 @@ import {
   type Quote,
   type Settings,
 } from '@/shared';
+import { fold } from '../lib/fold.ts';
 
 class DemoError extends Error {
   constructor(public status: number, message: string) {
@@ -470,8 +471,8 @@ function sparklines(symbols: string[], range: string) {
     Array.from({ length: 40 }, (_, i) => round(priceAt(symbol, Math.round(days * (1 - i / 39))), 4))]));
 }
 const matches = (q: string) => {
-  const text = q.trim().toLowerCase();
-  return [...CATALOG.values()].filter((s) => s.symbol.toLowerCase().includes(text) || s.name.toLowerCase().includes(text) || s.isin.toLowerCase() === text);
+  const text = fold(q.trim());
+  return [...CATALOG.values()].filter((s) => fold(s.symbol).includes(text) || fold(s.name).includes(text) || s.isin.toLowerCase() === text);
 };
 const asResult = (s: Security) => ({ symbol: s.symbol, name: s.name, exchange: s.exchange, type: s.kind });
 
