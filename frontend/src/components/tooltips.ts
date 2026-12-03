@@ -70,7 +70,12 @@ export function installTooltips(): void {
   document.addEventListener('pointerout', (e) => {
     if (target && !(e.relatedTarget instanceof Node && target.contains(e.relatedTarget))) hide();
   });
-  document.addEventListener('pointerdown', hide, true);
+  document.addEventListener('pointerdown', (e) => {
+    hide();
+    // Al tocar (no con ratón), el «title» se pasa a «data-tip» antes de que el navegador saque su ayuda nativa,
+    // que en Android se quedaba pegada tras una pulsación larga sobre las etiquetas.
+    if (e.pointerType !== 'mouse') owner(e.target);
+  }, true);
   document.addEventListener('keydown', hide, true);
   window.addEventListener('scroll', hide, true);
   window.addEventListener('blur', hide);

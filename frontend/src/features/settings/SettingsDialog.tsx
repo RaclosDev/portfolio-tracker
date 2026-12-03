@@ -37,7 +37,7 @@ import { InfoTip } from '../../components/HoverInfo.tsx';
 import { rotateFullEnabled, setRotateFullEnabled } from '../../lib/chartPrefs.ts';
 import { isPrivate, setPrivate, usePrivate } from '../../lib/privacy.ts';
 
-type Section = 'general' | 'estados' | 'etiquetas' | 'tema' | 'columnas' | 'colores' | 'notificaciones' | 'listas' | 'copias';
+type Section = 'general' | 'estados' | 'etiquetas' | 'tema' | 'columnas' | 'colores' | 'notificaciones' | 'listas' | 'copias' | 'cuenta';
 
 const SECTIONS: { id: Section; label: string }[] = [
   { id: 'general', label: 'General' },
@@ -49,6 +49,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: 'notificaciones', label: 'Notificaciones' },
   { id: 'listas', label: 'Listas' },
   { id: 'copias', label: 'Copias y Excel' },
+  { id: 'cuenta', label: 'Cuenta' },
 ];
 
 /** Los colores de estados y etiquetas se eligen en su propio apartado; aquí quedan los demás. */
@@ -296,17 +297,6 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
     general: (
       <>
         <h3>General</h3>
-        {session?.user && <Row label="Tu cuenta" hint={session.user.email}>
-          {session.user.googleLinked ? <span className="muted small">Google vinculado</span>
-            : session.googleClientId && <GoogleSignInButton clientId={session.googleClientId} text="signin_with"
-              onCredential={(credential) => {
-                setError(null);
-                api.linkGoogle(credential)
-                  .then(() => qc.invalidateQueries({ queryKey: ['session'] }))
-                  .catch((err: unknown) => setError(err instanceof ApiError ? err.message : 'No se pudo vincular Google.'));
-              }}
-              onError={() => setError('No se pudo vincular Google.')} />}
-        </Row>}
         <p className="intro">Cálculos y actualización de precios. Se guardan con tus datos y valen para todos los PCs.</p>
         <Row label="Importe a invertir por defecto" hint="Se usa en los valores que no tienen un importe propio.">
           <NumberInput label="Importe por defecto" value={invest} onChange={setInvest} suffix={baseCurrency} />
@@ -324,6 +314,36 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
         <Row label="Guía de la app" hint="Recorrido por la pantalla que tienes abierta: la lista o la cartera.">
           <button type="button" className="btn" onClick={onStartTour}>Ver la guía</button>
         </Row>
+      </>
+    ),
+    cuenta: (
+      <>
+        <h3>Cuenta</h3>
+        {!session?.user && <p className="intro">No has iniciado sesión.</p>}
+        {session?.user && <Row label="Tu cuenta" hint={session.user.email}>
+          {session.user.googleLinked ? <span className="muted small">Google vinculado</span>
+            : session.googleClientId && <GoogleSignInButton clientId={session.googleClientId} text="signin_with"
+              onCredential={(credential) => {
+                setError(null);
+                api.linkGoogle(credential)
+                  .then(() => qc.invalidateQueries({ queryKey: ['session'] }))
+                  .catch((err: unknown) => setError(err instanceof ApiError ? err.message : 'No se pudo vincular Google.'));
+              }}
+              onError={() => setError('No se pudo vincular Google.')} />}
+        </Row>}
+        {session?.authenticated && <Row label="Cerrar sesión" hint="Sales en este dispositivo. Tus datos se quedan guardados.">
+          <button
+            type="button"
+            className="btn"
+            disabled={logout.isPending || update.isPending}
+            onClick={async () => {
+              setError(null);
+              if (await confirmAction({ title: 'Cerrar sesión', message: 'Tendrás que volver a entrar para ver tu lista y tu cartera en este dispositivo.', confirmLabel: 'Cerrar sesión' })) logout.mutate();
+            }}
+          >
+            {logout.isPending ? 'Cerrando sesión…' : 'Cerrar sesión'}
+          </button>
+        </Row>}
         {session?.user && !DEMO && <Row label="Borrar la cuenta" hint="Borra la cuenta y todos sus datos de forma definitiva.">
           <DeleteAccount session={session} />
         </Row>}
@@ -743,19 +763,6 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
             <span className="settings__footer-error error-text small" role="alert">
               {logout.isError ? 'No se pudo cerrar la sesión. Vuelve a intentarlo.' : error}
             </span>
-          )}
-          {session?.authenticated && (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                setError(null);
-                logout.mutate();
-              }}
-              disabled={logout.isPending || update.isPending}
-            >
-              {logout.isPending ? 'Cerrando sesión…' : 'Cerrar sesión'}
-            </button>
           )}
           <div className="settings__footer-actions">
             <button type="button" className="btn" onClick={onClose}>

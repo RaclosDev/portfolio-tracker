@@ -7,6 +7,7 @@ import { money, num, qty, price, shortDate } from '../../lib/format.ts';
 import type { CarteraModel } from './model.ts';
 import { SelectMenu } from '../../components/SelectMenu.tsx';
 import { confirmAction, toast, toastError } from '../../components/feedback.tsx';
+import { fold } from '../../lib/fold.ts';
 
 const PAGE = 200;
 
@@ -50,16 +51,14 @@ export function RegistroView({
   /** «Notas» solo si alguna operación tiene nota o aviso: vacía para todas, la columna sobra. Con todas, no con las filtradas, para que no aparezca y desaparezca al filtrar. */
   const showNotes = useMemo(() => ops.some((o) => o.notes || issues.has(o.id)), [ops, issues]);
   const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = fold(q.trim());
     // Más recientes arriba, en el orden inverso exacto en que se procesan (fecha y «orden en el día»).
     return sortOperations(ops)
       .reverse()
       .filter(
         (o) =>
           (!needle ||
-            o.ticker.toLowerCase().includes(needle) ||
-            (model.names.get(o.ticker) ?? '').toLowerCase().includes(needle) ||
-            (o.notes ?? '').toLowerCase().includes(needle)) &&
+            fold(`${o.ticker} ${model.names.get(o.ticker) ?? ''} ${o.broker ?? ''} ${o.notes ?? ''}`).includes(needle)) &&
           (!type || o.type === type) &&
           (!broker || (broker === '-' ? !o.broker : o.broker === broker)) &&
           (!year || o.date.startsWith(year)) &&
