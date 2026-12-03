@@ -1,0 +1,42 @@
+import { useSyncExternalStore } from 'react';
+
+/**
+ * Modo privado: oculta tus importes (euros, número de acciones, totales) y deja a la vista los %, los precios por
+ * acción y los gráficos de precio. Para abrir la app en público o enseñar la pantalla en una reunión. Es de cada
+ * dispositivo. Lo aplican `money()` y `qty()` al formatear, así que llega a todas las pantallas a la vez.
+ */
+const KEY = 'watchlist.privado';
+export const HIDDEN = '•••';
+
+let on = (() => {
+  try {
+    return localStorage.getItem(KEY) === '1';
+  } catch {
+    return false;
+  }
+})();
+const listeners = new Set<() => void>();
+
+export const isPrivate = () => on;
+
+export function setPrivate(next: boolean) {
+  if (next === on) return;
+  on = next;
+  try {
+    localStorage.setItem(KEY, next ? '1' : '0');
+  } catch {
+    /* sin almacenamiento: solo esta sesión */
+  }
+  document.documentElement.classList.toggle('is-private', next);
+  listeners.forEach((l) => l());
+}
+
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+
+/** El estado del modo privado, al día (vuelve a pintar quien lo use al cambiarlo). */
+export const usePrivate = () => useSyncExternalStore(subscribe, isPrivate, () => false);
+
+if (typeof document !== 'undefined') document.documentElement.classList.toggle('is-private', on);

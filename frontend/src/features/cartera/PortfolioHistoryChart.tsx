@@ -1,5 +1,6 @@
 import { shiftDate, type PortfolioHistoryPoint } from '@/shared';
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { isPrivate } from '../../lib/privacy.ts';
 import { DateField } from '../../components/DateField.tsx';
 import { money } from '../../lib/format.ts';
 import { signed } from './model.ts';
@@ -8,7 +9,8 @@ const H = 180;
 const M = { left: 62, right: 12, top: 12, bottom: 26 };
 const dateLabel = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('es-ES');
 const shortMoney = new Intl.NumberFormat('es-ES', { notation: 'compact', maximumFractionDigits: 1 });
-const tickLabel = (v: number) => `${shortMoney.format(v)} €`;
+// En modo privado el eje no lleva cifras: con ellas se deduciría el total.
+const tickLabel = (v: number) => (isPrivate() ? '' : `${shortMoney.format(v)} €`);
 
 export type HistoryMode = 'result' | 'value' | 'fx';
 
