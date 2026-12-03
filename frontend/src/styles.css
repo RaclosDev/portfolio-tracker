@@ -2678,3 +2678,9 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 .price-alert__list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .price-alert__list .alert-list__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 @media (pointer: coarse) { .price-alert__quick .btn, .price-alert__list .icon-btn { min-height: 44px; min-width: 44px; } }
+/* ---------- Evolución frente a un índice (TWR) ---------- */
+.twr__pick { margin-bottom: 8px; }
+.twr__pick button { min-height: 36px; }
+@media (pointer: coarse) { .twr__pick button { min-height: 44px; } }
+.twr__line--bench { stroke: var(--chart-3); stroke-dasharray: 6 4; }
+.twr__bench { color: var(--chart-3); }

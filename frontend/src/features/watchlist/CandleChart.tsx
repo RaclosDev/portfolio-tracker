@@ -28,6 +28,7 @@ import { rotateFullEnabled } from '../../lib/chartPrefs.ts';
 import { BackClose } from '../../components/backClose.ts';
 import { confirmAction, toast } from '../../components/feedback.tsx';
 import { PriceAlertDialog, usePriceAlerts, type PriceAlert } from '../alerts/PriceAlerts.tsx';
+import { BENCHMARKS, type CompareWith } from './benchmarks.ts';
 import { canShareFiles, composeImage, downloadImage, shareImage } from '../../lib/shareImage.ts';
 import { drawingsQuery, drawingsSave } from './drawingsQuery.ts';
 import { candlesQuery, intradayQuery, isIntradayInterval, STEP_KEY } from './candlesQueries.ts';
@@ -80,21 +81,6 @@ import {
 type ChartType = 'candles' | 'line';
 type ScaleMode = 'normal' | 'log' | 'percent';
 
-/** Con qué se compara el valor: un índice (por su fondo en euros, con dividendos) u otro valor. */
-interface CompareWith {
-  symbol: string;
-  name: string;
-}
-/**
- * Índices de referencia en euros y con dividendos, como pidieron los testers: los fondos de acumulación de iShares
- * en Xetra (MSCI World y S&P 500) y, para el IBEX 35, su ETF de Amundi con los dividendos reinvertidos (el índice
- * con dividendos no se publica en las fuentes de precios).
- */
-const BENCHMARKS: (CompareWith & { hint: string })[] = [
-  { symbol: 'EUNL.DE', name: 'MSCI World', hint: 'iShares Core MSCI World (Xetra)' },
-  { symbol: 'SXR8.DE', name: 'S&P 500', hint: 'iShares Core S&P 500 (Xetra)' },
-  { symbol: 'LYXIB.MC', name: 'IBEX 35', hint: 'Amundi IBEX 35, con los dividendos reinvertidos' },
-];
 const validCompare = (v: unknown) =>
   v === null || (typeof v === 'object' && typeof (v as CompareWith).symbol === 'string' && typeof (v as CompareWith).name === 'string');
 type DrawTool = Exclude<Tool, 'cursor'>;
