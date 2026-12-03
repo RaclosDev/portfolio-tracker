@@ -7,7 +7,12 @@
 
 const DELAY = 350;
 
+/** Popover nativo (Chrome 114+, Safari 17+): sin él, `:popover-open` no es un selector válido y `matches` lanza. */
+export const HAS_POPOVER = typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype;
+
 export function installTooltips(): void {
+  // Sin popover se queda el `title` nativo del navegador.
+  if (!HAS_POPOVER) return;
   const tip = document.createElement('div');
   tip.className = 'app-tip';
   tip.setAttribute('role', 'tooltip');

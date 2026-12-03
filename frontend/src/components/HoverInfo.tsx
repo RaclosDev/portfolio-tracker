@@ -1,5 +1,6 @@
 import { useId, useRef, type ReactNode, type SyntheticEvent } from 'react';
 import { Icon, type IconName } from './Icon.tsx';
+import { HAS_POPOVER } from './tooltips.ts';
 
 /**
  * Icono con un popover que sale al pasar el ratón o al pulsarlo (y se fija con el clic). `inline` es
@@ -36,7 +37,7 @@ export function HoverInfo({ icon, trigger, label, inline, className, popClassNam
   const show = () => {
     window.clearTimeout(hideTimer.current);
     const p = pop.current;
-    if (p && !p.matches(':popover-open')) p.showPopover();
+    if (p && HAS_POPOVER && !p.matches(':popover-open')) p.showPopover();
   };
   const hideSoon = () => {
     if (pinned.current) return;
@@ -63,7 +64,7 @@ export function HoverInfo({ icon, trigger, label, inline, className, popClassNam
         onClick={(e) => {
           stop(e);
           // El popover lo abre o cierra el navegador; si ya estaba abierto por el ratón, el clic lo fija.
-          if (pop.current?.matches(':popover-open') && !pinned.current) {
+          if (HAS_POPOVER && pop.current?.matches(':popover-open') && !pinned.current) {
             e.preventDefault();
             pinned.current = true;
           }
