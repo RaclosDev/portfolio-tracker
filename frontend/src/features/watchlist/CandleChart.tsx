@@ -714,9 +714,11 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       ? { time: chartTime(c.t), open: c.o, high: c.h, low: c.l, close: c.c }
       : { time: chartTime(c.t), value: c.c });
     // Precio en directo: solo cambia (o se añade) la última vela, que se actualiza sin volver a cargar toda la serie.
+    // La primera vela se compara entera: al activar o quitar el ajuste por dividendos cambia todo lo anterior a la
+    // última fecha ex, también la primera vela, aunque las del final (posteriores a esa fecha) sigan igual.
     const grown = bars.length - prev.length;
     const tick = dataSeriesRef.current === series && stepRef.current === shown && prev.length > 1 && (grown === 0 || grown === 1)
-      && bars[0]!.t === prev[0]!.t && sameBar(bars[prev.length - 2]!, prev[prev.length - 2]!);
+      && sameBar(bars[0]!, prev[0]!) && sameBar(bars[prev.length - 2]!, prev[prev.length - 2]!);
     if (tick) for (const c of bars.slice(prev.length - 1)) (series as ISeriesApi<'Candlestick' | 'Line'>).update(point(c) as never);
     else (series as ISeriesApi<'Candlestick' | 'Line'>).setData(bars.map(point) as never);
     dataSeriesRef.current = series;
