@@ -12,7 +12,7 @@ public final class AlertDtos {
     private AlertDtos() {
     }
 
-    public enum AlertKind { reached, near, orderTouched, orderExpiring }
+    public enum AlertKind { reached, near, orderTouched, orderExpiring, price }
 
     /** Un aviso calculado en una comprobación. */
     public record Alert(AlertKind kind, long itemId, String symbol, String title, String body) {

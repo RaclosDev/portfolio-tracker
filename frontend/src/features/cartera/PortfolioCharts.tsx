@@ -10,11 +10,13 @@ import type { CarteraModel } from './model.ts';
 import { ChartSkeleton } from '../../components/Skeleton.tsx';
 import { PortfolioHistoryChart, type HistoryMode } from './PortfolioHistoryChart.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
+import { TwrChart } from './TwrChart.tsx';
 
-const VIEWS: { label: string; title: string; mode: HistoryMode }[] = [
+const VIEWS: { label: string; title: string; mode: HistoryMode | 'twr' }[] = [
   { label: 'Resultado', title: 'Resultado del periodo', mode: 'result' },
   { label: 'Valor', title: 'Capital en acciones', mode: 'value' },
   { label: 'Divisas', title: 'Valor y efecto divisa', mode: 'fx' },
+  { label: 'vs índice', title: 'Rentabilidad frente a un índice', mode: 'twr' },
 ];
 const MIXES = [
   { id: 'valor', title: 'Por valor' },
@@ -41,7 +43,7 @@ function withLiveToday(points: PortfolioHistoryPoint[], today: string, live: num
 }
 
 function History({ first, mode, selection, onSelection, liveValue }: {
-  first: string; mode: HistoryMode; selection: HistorySelection; onSelection: (selection: HistorySelection) => void; liveValue: number | null;
+  first: string; mode: HistoryMode | 'twr'; selection: HistorySelection; onSelection: (selection: HistorySelection) => void; liveValue: number | null;
 }) {
   const today = localToday();
   const { period, custom } = selection;
@@ -69,7 +71,9 @@ function History({ first, mode, selection, onSelection, liveValue }: {
           {' '}Sin histórico disponible de {history.data.available.excluded.map(i => i.name).join(', ')}.
           {' '}El gráfico y su resultado excluyen esos valores y todas sus compras, ventas y cobros.
         </p>}
-        <PortfolioHistoryChart key={`${from}:${to}`} points={history.data.available ? history.data.available.points : withLiveToday(history.data.points, today, liveValue)} mode={mode} />
+        {mode === 'twr'
+          ? <TwrChart key={`${from}:${to}`} points={history.data.available ? history.data.available.points : withLiveToday(history.data.points, today, liveValue)} />
+          : <PortfolioHistoryChart key={`${from}:${to}`} points={history.data.available ? history.data.available.points : withLiveToday(history.data.points, today, liveValue)} mode={mode} />}
         {history.data.stale && <p className="small muted">No se han podido actualizar todos los históricos. Se muestran los datos disponibles en caché. <button className="link-btn" onClick={() => void history.refetch()}>Reintentar</button></p>}
         {!history.data.available && history.data.missing.length > 0 && <p className="small muted">Hay huecos por falta de datos de {history.data.missing.join(', ')}. No se suman valores parciales.</p>}
       </>}
@@ -77,7 +81,8 @@ function History({ first, mode, selection, onSelection, liveValue }: {
 }
 
 /** Explicación de cada gráfica, detrás del icono (i) del título. */
-function chartNote(mode: HistoryMode): string {
+function chartNote(mode: HistoryMode | 'twr'): string {
+  if (mode === 'twr') return 'Tu cartera con rentabilidad ponderada por tiempo (TWR): cada día cuenta cómo lo han hecho los valores, sin que tus compras y ventas la muevan; los cobros suman. Es la que se compara con un índice, que va con dividendos (fondos de acumulación en euros; el IBEX 35, con su ETF y los dividendos reinvertidos). Ambas en % desde el día anterior al periodo.';
   return mode === 'result'
     ? 'Resultado = valor final − valor inicial − compras + ventas + cobros. Base: cierre anterior al periodo. Cobros después de comisiones y retención en origen, antes del IRPF español.'
     : mode === 'fx'

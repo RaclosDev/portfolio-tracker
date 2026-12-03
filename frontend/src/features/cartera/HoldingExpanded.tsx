@@ -1,3 +1,4 @@
+import { PriceAlertButton } from '../alerts/PriceAlerts.tsx';
 import { OPERATION_LABELS, instrumentKind, tradingViewSymbol, xirr, type Operation, type TickerLedger } from '@/shared';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -275,6 +276,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
             )}
           </p>
           <div className="xp__tools">
+            <PriceAlertButton symbol={quote?.symbol ?? ticker} name={name} current={last} currency={quote?.currency} />
             <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar el detalle" title="Cerrar (Esc)">
               ×
             </button>

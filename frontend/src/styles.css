@@ -2637,3 +2637,65 @@ details.xp-ind__section:not([open]) .xp-ind__title strong::before { content: '�
   .two-col__detail .xp__body > .xp__data { order: -1; }
   .two-col-host.is-on .row--open { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); box-shadow: inset 3px 0 var(--accent); }
 }
+/* ---------- Teclado y Guardar en el móvil ---------- */
+.sheet__bottom-actions { display: none; }
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  .sheet__bottom-actions {
+    display: flex; gap: 8px; justify-content: flex-end; position: sticky; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 2;
+    margin-top: 12px; padding: 8px; background: var(--surface); border-radius: 12px; box-shadow: 0 -2px 12px rgb(0 0 0 / 0.1);
+  }
+  .sheet__bottom-actions .btn { min-height: 44px; flex: 1 1 0; justify-content: center; }
+  /* Con el teclado abierto la barra de abajo sube con él y tapaba el campo: se esconde mientras se escribe. */
+  html:has(:is(input:not([type=checkbox], [type=radio], [type=button], [type=submit]), textarea):focus) .bottombar { display: none; }
+  html:has(:is(input:not([type=checkbox], [type=radio], [type=button], [type=submit]), textarea):focus) .sheet__bottom-actions { bottom: 8px; }
+}
+
+/* ---------- En cartera: ocultar etiquetas y sector en las filas del móvil ---------- */
+.cartera-open__tags { display: none; }
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  .cartera-open__tags { display: inline-flex; min-height: 36px; margin-left: 6px; }
+  .cartera-open__tags.is-off { color: var(--text-2); text-decoration: line-through; }
+  .cartera-open.hide-tags .col-name .sub :is(.badge, .muted) { display: none; }
+}
+
+/* ---------- Tirar para actualizar (app instalada) ---------- */
+html.is-pulling body::before, html.is-refreshing body::before {
+  content: '↻'; position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 50%; z-index: 50;
+  width: 36px; height: 36px; margin-left: -18px; display: grid; place-items: center; border-radius: 50%;
+  background: var(--surface); color: var(--accent); box-shadow: 0 2px 10px rgb(0 0 0 / 0.18); font-size: 20px;
+  opacity: var(--pull, 1); transform: translateY(calc(var(--pull, 1) * 40px)) rotate(calc(var(--pull, 0) * 270deg));
+}
+html.is-refreshing body::before { opacity: 1; transform: translateY(40px); animation: ptr-spin 0.8s linear infinite; }
+@keyframes ptr-spin { to { transform: translateY(40px) rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { html.is-refreshing body::before { animation: none; } }
+/* ---------- Avisos de precio ---------- */
+.price-alert { display: flex; flex-direction: column; gap: 12px; }
+.price-alert__quick { display: flex; gap: 6px; flex-wrap: wrap; }
+.price-alert__quick .btn { min-height: 36px; font-variant-numeric: tabular-nums; }
+.price-alert__h { margin: 8px 0 4px; font-size: var(--fs-sm); }
+.price-alert__section { margin-bottom: 12px; }
+.price-alert__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.price-alert__list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.price-alert__list .alert-list__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+@media (pointer: coarse) { .price-alert__quick .btn, .price-alert__list .icon-btn { min-height: 44px; min-width: 44px; } }
+/* ---------- Evolución frente a un índice (TWR) ---------- */
+.twr__pick { margin-bottom: 8px; }
+.twr__pick button { min-height: 36px; }
+@media (pointer: coarse) { .twr__pick button { min-height: 44px; } }
+.twr__line--bench { stroke: var(--chart-3); stroke-dasharray: 6 4; }
+.twr__bench { color: var(--chart-3); }
+/* ---------- PDF del Resumen y de En cartera ---------- */
+.print-only { display: none; }
+@media print {
+  @page { margin: 14mm 12mm; }
+  .print-only { display: block; }
+  .print-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #999; font-size: 12px; }
+  .print-head strong { font-size: 15px; }
+  .print-legal { margin-top: 16px; padding-top: 8px; border-top: 1px solid #999; font-size: 9px; color: #444; }
+  .bottombar, .cartera-tabs, .cartera-filters, .cartera-open__pick, .cartera-open__tags, .row-expand, .two-col__detail,
+  .portfolio-history__cursor, .portfolio-history__share, .twr__pick, .xp-candles, .demo-banner, [role='tablist'] { display: none !important; }
+  .row--open { box-shadow: none !important; background: none !important; }
+  .pcard, .table-wrap { break-inside: avoid; box-shadow: none; }
+  .wl-table thead th { position: static; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

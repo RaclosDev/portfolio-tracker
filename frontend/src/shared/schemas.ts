@@ -143,6 +143,21 @@ export const settingsSchema = z.object({
   /** Columnas opcionales activadas (datos fundamentales y fechas clave). */
   extraColumns: z.array(z.string().max(30)).max(30).default([]),
   notifications: notificationSettingsSchema.default(DEFAULT_NOTIFICATIONS),
+  /** Avisos de precio libres (los vigila el servidor). */
+  priceAlerts: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(40),
+        symbol: z.string().min(1).max(32),
+        name: z.string().max(120).nullable().optional(),
+        op: z.enum(['above', 'below']),
+        price: z.number().positive(),
+        createdAt: z.string().max(40).nullable().optional(),
+        note: z.string().max(80).nullable().optional(),
+      }),
+    )
+    .max(100)
+    .default([]),
 });
 export type Settings = z.output<typeof settingsSchema>;
 

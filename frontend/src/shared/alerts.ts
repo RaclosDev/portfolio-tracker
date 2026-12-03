@@ -3,7 +3,7 @@ import type { LevelStatus, WatchlistRow } from './types.ts';
 import { DEFAULT_STATUS_NAMES } from './defaults.ts';
 import type { StatusNames } from './schemas.ts';
 
-export type AlertKind = 'reached' | 'near' | 'orderTouched' | 'orderExpiring';
+export type AlertKind = 'reached' | 'near' | 'orderTouched' | 'orderExpiring' | 'price';
 
 export interface Alert {
   kind: AlertKind;

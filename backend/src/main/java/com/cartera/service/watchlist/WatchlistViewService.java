@@ -83,6 +83,12 @@ public class WatchlistViewService {
      * Monta la vista con datos que ya se tienen (el vigilante de avisos los guarda en memoria): no lee nada de la
      * base de datos, solo pide precios, consenso y cambios a la caché de mercado.
      */
+    /** Cotizaciones de unos símbolos sueltos (los de los avisos de precio), de la misma caché que la lista. */
+    public Map<String, Quote> quotes(List<String> symbols, Long maxAgeMs) {
+        if (symbols.isEmpty()) return Map.of();
+        return market.getQuotes(symbols, false, maxAgeMs != null ? maxAgeMs : market.quoteTtlMs());
+    }
+
     public WatchlistView build(ListResponse list, List<ItemResponse> rows, Settings s, boolean force, Long maxAgeMs) {
         List<String> symbols = rows.stream().map(ItemResponse::symbol).toList();
 

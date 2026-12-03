@@ -20,6 +20,17 @@ if (typeof window !== 'undefined') {
     // Después del toque: si no, el navegador recoloca el cursor y deshace la selección.
     setTimeout(() => { if (document.activeElement === el) el.select(); }, 0);
   });
+  // Con el teclado abierto, el campo enfocado no puede quedar tapado por él ni por las barras fijas de abajo:
+  // cuando el teclado termina de subir, si el campo está en el tercio de abajo se centra.
+  document.addEventListener('focusin', (e) => {
+    const el = e.target;
+    if (!touch?.matches || !(el instanceof HTMLElement) || !el.matches('input:not([type=checkbox], [type=radio], [type=button], [type=submit]), textarea, select')) return;
+    setTimeout(() => {
+      if (document.activeElement !== el) return;
+      const h = window.visualViewport?.height ?? window.innerHeight;
+      if (el.getBoundingClientRect().bottom > h - 140) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 350);
+  });
 }
 import { installTooltips } from './components/tooltips.ts';
 import { installErrorReporting } from './lib/errorReporting.ts';

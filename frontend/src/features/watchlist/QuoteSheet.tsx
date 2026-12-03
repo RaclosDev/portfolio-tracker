@@ -455,6 +455,13 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
           </button>
         )}
       </section>
+      {/* En el móvil, Guardar también abajo: tras rellenar las cifras el pulgar está ahí, no en la ✓ de arriba. */}
+      {editing && (
+        <div className="sheet__bottom-actions">
+          <button type="button" className="btn" onClick={onDone}>Cancelar</button>
+          <button type="submit" className="btn btn--primary" disabled={ed.pending}>Guardar</button>
+        </div>
+      )}
     </form>
   );
 }

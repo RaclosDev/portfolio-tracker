@@ -186,7 +186,8 @@ public final class AlertRules {
             if (item.orderPrice() != null && item.orderPrice() != 0) current.add("order:" + item.id() + ":" + num(item.orderPrice()));
             orderUntil.put(String.valueOf(item.id()), item.orderUntil() == null ? null : item.orderUntil().toString());
         }
-        levels.keySet().removeIf(k -> !current.contains(k));
+        // Los estados de los avisos de precio («p:») los lleva evaluatePrice.
+        levels.keySet().removeIf(k -> !k.startsWith("p:") && !current.contains(k));
         // Los avisos ya enviados solo sirven mientras dura la espera entre avisos; los de caducidad, mientras la
         // orden siga con la misma fecha.
         notified.entrySet().removeIf(e -> {
@@ -237,6 +238,40 @@ public final class AlertRules {
         }
         if (!earnings.isEmpty()) parts.add("Resultados: " + String.join(", ", earnings) + ".");
         return new Summary("Watchlist: resumen de hoy", String.join(" ", parts));
+    }
+
+    /**
+     * Avisos de precio libres. Avisa al cruzar el precio (por encima o por debajo), una vez; si vuelve atrás y lo
+     * cruza otra vez, avisa de nuevo pasada la espera entre avisos. Sin precio fresco no se avisa.
+     */
+    public static Evaluation evaluatePrice(List<com.cartera.dto.Settings.PriceAlert> priceAlerts,
+                                           Map<String, com.cartera.dto.market.Quote> quotes, Memory memory, Instant now) {
+        Map<String, String> levels = new LinkedHashMap<>(memory.levels());
+        Map<String, String> notified = new LinkedHashMap<>(memory.notified());
+        List<Alert> alerts = new ArrayList<>();
+        Set<String> current = new HashSet<>();
+        for (com.cartera.dto.Settings.PriceAlert pa : priceAlerts) {
+            String key = "p:" + pa.id() + ":" + pa.op() + ":" + num(pa.price());
+            current.add(key);
+            com.cartera.dto.market.Quote q = quotes.get(pa.symbol());
+            if (q == null || q.price() == null || q.stale()) continue;
+            double price = q.price();
+            boolean on = "above".equals(pa.op()) ? price >= pa.price() : price <= pa.price();
+            String prev = levels.put(key, on ? "on" : "off");
+            if (!on || "on".equals(prev)) continue;
+            String at = notified.get(key);
+            if (at != null && Duration.between(Instant.parse(at), now).compareTo(COOLDOWN) < 0) continue;
+            notified.put(key, iso(now));
+            String name = pa.name() != null && !pa.name().isBlank() ? pa.name() : pa.symbol();
+            String cur = q.currency();
+            boolean up = "above".equals(pa.op());
+            alerts.add(new Alert(AlertKind.price, 0, pa.symbol(),
+                    name + (up ? ": ha subido de " : ": ha bajado de ") + money(pa.price(), cur),
+                    "Cotiza a %s.%s".formatted(money(price, cur),
+                            pa.note() != null && !pa.note().isBlank() ? " " + pa.note() : "")));
+        }
+        levels.keySet().removeIf(k -> k.startsWith("p:") && !current.contains(k));
+        return new Evaluation(alerts, new Memory(levels, notified, memory.bands()));
     }
 
     static String displayName(Row r) {

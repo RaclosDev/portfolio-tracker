@@ -117,4 +117,5 @@ export const DEFAULT_SETTINGS: Settings = {
   hiddenColumns: [],
   extraColumns: [],
   notifications: DEFAULT_NOTIFICATIONS,
+  priceAlerts: [],
 };

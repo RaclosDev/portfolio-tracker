@@ -27,6 +27,7 @@ const PATHS = {
   redo: 'M12 4l4 4-4 4M16 8H7a4 4 0 0 0 0 8h3',
   camera: 'M2 6h14v10H2zM6 6l1.5-2h3L12 6',
   compare: 'M2 14l4-5 3 2 6-7M2 11l4-1 3 3 6-2',
+  bell: 'M4.5 12.5V8.2a4.5 4.5 0 0 1 9 0v4.3l1.5 1.5H3l1.5-1.5ZM7.3 15.6a1.8 1.8 0 0 0 3.4 0',
   share: 'M9 11V2M5.5 5.5L9 2l3.5 3.5M4 8H3v8h12V8h-1',
   fullscreen: 'M2 6V2h4M12 2h4v4M16 12v4h-4M6 16H2v-4',
   indicators: 'M2 14l4-5 3 3 6-8',

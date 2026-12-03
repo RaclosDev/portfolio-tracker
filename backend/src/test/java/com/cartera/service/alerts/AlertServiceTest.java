@@ -73,7 +73,7 @@ class AlertServiceTest {
                 summary, "00:00");
         return new Settings(d.baseCurrency(), d.defaultInvest(), d.bands(), d.statusNames(), d.tagNames(),
                 d.blinkReached(), d.refreshSeconds(), d.colors(), d.skin(), d.theme(), d.appIcon(), d.density(),
-                d.fontSize(), d.hiddenColumns(), d.extraColumns(), n);
+                d.fontSize(), d.hiddenColumns(), d.extraColumns(), n, d.priceAlerts());
     }
 
     private void use(Settings settings) {
