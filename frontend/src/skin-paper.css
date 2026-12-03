@@ -96,6 +96,9 @@
 
 /* ---------- Barra superior y pestañas ---------- */
 :root[data-skin='paper'] .topbar { border-bottom: 2px solid var(--edge); }
+/* Barra de abajo del móvil: cápsula con borde de tinta y sombra dura, como en las demás apps. */
+:root[data-skin='paper'] .bottombar { border: 2px solid var(--edge); box-shadow: 4px 5px 0 rgb(17 24 39 / 22%); }
+:root[data-skin='paper'] .bottombar__pill { background: var(--surface-2); }
 :root[data-skin='paper'] :is(.tab, .list-menu__btn--tab, .list-menu__split) {
   font-family: var(--font-display); font-weight: 400; text-transform: uppercase; letter-spacing: 0.05em;
   border-radius: 3px;

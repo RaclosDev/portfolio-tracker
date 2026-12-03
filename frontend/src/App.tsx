@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, type Item, type TouchedOrder, type WatchlistRow } from '@/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, DEMO } from './api/client.ts';
@@ -55,6 +55,12 @@ function useNow(ms: number) {
 }
 
 /** La pantalla la decide la URL; una ruta desconocida (o /) lleva a la última que se vio. */
+/** Pulsar la pestaña de la página abierta sube al principio, como en las demás apps. */
+function scrollToTop() {
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+}
+
 export function App() {
   const { pathname } = useLocation();
   const route = parseRoute(pathname);
@@ -452,22 +458,27 @@ function AppScreen({ route }: { route: AppRoute }) {
         </div>
       </header>
 
-      {/* En el móvil, lo de cada día abajo, al alcance del pulgar. La cabecera de arriba se queda con la lista. */}
-      <nav className="bottombar" aria-label="Navegación">
-        <button type="button" className={!onPortfolio ? 'on' : undefined} aria-current={!onPortfolio ? 'page' : undefined} onClick={() => { const id = listId ?? lists[0]?.id; if (id != null) openList(id); }}>
-          <Icon name="list" size={22} /><span>Lista</span>
+      {/* En el móvil, lo de cada día abajo, al alcance del pulgar. La cabecera de arriba se queda con la lista.
+          Igual que en Loopdeck, Ascension y porrApp: cápsula flotante solo con iconos y un resalte que se
+          desliza a la página abierta (Lista o Cartera; los otros botones abren su panel). */}
+      <nav className="bottombar" aria-label="Navegación" style={{ '--nav-count': 5, '--nav-active': onPortfolio ? 1 : 0 } as CSSProperties}>
+        <span className="bottombar__pill" aria-hidden />
+        <button type="button" className={!onPortfolio ? 'on' : undefined} aria-current={!onPortfolio ? 'page' : undefined} title="Lista"
+          onClick={() => { if (!onPortfolio) scrollToTop(); else { const id = listId ?? lists[0]?.id; if (id != null) openList(id); } }}>
+          <Icon name="list" size={24} /><span className="sr-only">Lista</span>
         </button>
-        <button type="button" className={onPortfolio ? 'on' : undefined} aria-current={onPortfolio ? 'page' : undefined} onClick={goCartera}>
-          <Icon name="briefcase" size={22} /><span>Cartera</span>
+        <button type="button" className={onPortfolio ? 'on' : undefined} aria-current={onPortfolio ? 'page' : undefined} title="Cartera"
+          onClick={() => (onPortfolio ? scrollToTop() : goCartera())}>
+          <Icon name="briefcase" size={24} /><span className="sr-only">Cartera</span>
         </button>
-        <button type="button" className="bottombar__add" onClick={addFromBar}>
-          <Icon name="plus" size={24} /><span>Añadir</span>
+        <button type="button" title="Añadir" onClick={addFromBar}>
+          <Icon name="plus" size={24} /><span className="sr-only">Añadir</span>
         </button>
-        <button type="button" onClick={openSearch}>
-          <Icon name="search" size={22} /><span>Buscar</span>
+        <button type="button" title="Buscar" onClick={openSearch}>
+          <Icon name="search" size={24} /><span className="sr-only">Buscar</span>
         </button>
-        <button type="button" onClick={() => setShowAlerts(true)}>
-          <Icon name="bell" size={22} /><span>Avisos</span>
+        <button type="button" title="Avisos" onClick={() => setShowAlerts(true)}>
+          <Icon name="bell" size={24} /><span className="sr-only">Avisos</span>
         </button>
       </nav>
 
