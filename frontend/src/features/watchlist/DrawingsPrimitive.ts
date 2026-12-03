@@ -31,8 +31,10 @@ export interface Measure {
 const EMPTY: Geo = { lines: [], areas: [], handles: [] };
 const FIB_COLORS = ['#787b86', '#f23645', '#ff9800', '#4caf50', '#089981', '#00bcd4', '#787b86'];
 const DASH: Record<NonNullable<ChartDrawing['style']>, number[]> = { solid: [], dashed: [6, 4], dotted: [1.5, 3] };
-const LABEL_FONT = '11px system-ui, sans-serif';
-export const TEXT_FONT = '600 14px system-ui, sans-serif';
+/** La misma letra que la app (Inter), como los ejes del gráfico. */
+const FONT = "'Inter Variable', Inter, 'Segoe UI', system-ui, sans-serif";
+const LABEL_FONT = `11px ${FONT}`;
+export const TEXT_FONT = `600 14px ${FONT}`;
 export const DEFAULT_TEXT = 'Texto';
 
 const box = (x0: number, y0: number, x1: number, y1: number): XY[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
