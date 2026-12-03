@@ -1376,7 +1376,11 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     const stage = stageRef.current;
     if (!menu || !el || !stage) return;
     const x = menu.x + el.offsetWidth > stage.clientWidth - 4 ? Math.max(4, menu.x - el.offsetWidth) : menu.x;
-    const y = menu.y + el.offsetHeight > stage.clientHeight - 4 ? Math.max(4, stage.clientHeight - el.offsetHeight - 4) : menu.y;
+    // Tampoco debajo de la barra de abajo del móvil ni fuera de la pantalla (el gráfico puede seguir más abajo).
+    const bar = document.querySelector<HTMLElement>('.bottombar');
+    const barTop = bar && bar.offsetHeight > 0 ? bar.getBoundingClientRect().top : window.innerHeight;
+    const limit = Math.min(stage.clientHeight, barTop - stage.getBoundingClientRect().top) - 4;
+    const y = menu.y + el.offsetHeight > limit ? Math.max(4, limit - el.offsetHeight) : menu.y;
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
     el.querySelector<HTMLElement>('[role=menuitem]')?.focus({ preventScroll: true });

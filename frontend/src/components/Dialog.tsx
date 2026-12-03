@@ -62,7 +62,21 @@ export function Dialog({ title, onClose, children, footer, wide, className, dirt
         </button>
       </header>
       <div className="dialog__body">{children}</div>
-      {footer && <footer className="dialog__footer">{footer}</footer>}
+      {footer && (
+        <footer
+          className="dialog__footer"
+          // «Cancelar» (marcado con data-cancel) con cambios sin guardar también pregunta: en el móvil un toque cerca
+          // del botón cae en él y se perdía lo escrito sin aviso.
+          onClickCapture={(e) => {
+            if (!dirty || !(e.target instanceof Element) || !e.target.closest('[data-cancel]')) return;
+            e.stopPropagation();
+            e.preventDefault();
+            void requestClose();
+          }}
+        >
+          {footer}
+        </footer>
+      )}
     </dialog>
   );
 }

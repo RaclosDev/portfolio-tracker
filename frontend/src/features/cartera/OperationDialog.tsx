@@ -298,7 +298,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
             </button>
           )}
           <span className="spacer" />
-          <button type="button" className="btn" onClick={onClose}>
+          <button type="button" className="btn" data-cancel onClick={onClose}>
             Cancelar
           </button>
           <button type="submit" form="op-form" className="btn btn--primary" disabled={save.isPending}>

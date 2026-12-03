@@ -190,7 +190,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onBought, prefi
             </button>
           )}
           <span className="spacer" />
-          <button type="button" className="btn" onClick={onClose}>
+          <button type="button" className="btn" data-cancel onClick={onClose}>
             Cancelar
           </button>
           <button type="submit" form="item-form" className="btn btn--primary" disabled={save.isPending}>
