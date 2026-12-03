@@ -1425,6 +1425,12 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-ind { width: 340px; max-height: calc(100% - 8px); overflow: hidden; padding: 0; gap: 0; }
 /* En el móvil el gráfico mide menos que el panel: se ajusta a su ancho en vez de salirse y arrastrar la página. */
 @media (max-width: 700px) { .xp-candles__panel.xp-ind { left: 4px; right: 4px; width: auto; min-width: 0; } }
+/* En el móvil el panel sale desde abajo y deja ver la parte de arriba del gráfico (la leyenda y las últimas velas):
+   lo que se añade se ve sin cerrarlo. */
+@media (max-width: 700px) and (pointer: coarse) { .xp-candles__panel.xp-ind { top: auto; bottom: 4px; max-height: 62%; transform-origin: bottom center; } }
+/* Con una herramienta elegida o un dibujo seleccionado, el dedo dibuja o mueve el dibujo: ni la página ni el
+   navegador se quedan el gesto. */
+.xp-candles__chart.is-drawing, .xp-candles__chart.has-selection { touch-action: none; }
 .xp-ind > * { padding-inline: 10px; }
 .xp-ind__search { flex: none; margin: 10px 10px 8px; height: 34px; padding: 0 10px; width: calc(100% - 20px); border-radius: 8px; }
 .xp-ind__templates { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
@@ -1487,6 +1493,13 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-candles__swatch { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border); cursor: pointer; padding: 0; }
 .xp-candles__swatch.on { box-shadow: 0 0 0 2px var(--text); }
 .xp-candles__swatch:disabled { cursor: default; opacity: 0.5; }
+/* En el móvil la barra de edición del dibujo va abajo (arriba tapaba la leyenda y el extremo de la línea) y las
+   muestras y desplegables se pueden tocar sin fallar. */
+@media (max-width: 700px) and (pointer: coarse) {
+  .xp-candles__edit { top: auto; bottom: 34px; left: 4px; right: 66px; max-width: none; }
+  .xp-candles__swatch { width: 28px; height: 28px; }
+  .xp-candles__edit select { min-height: 32px; }
+}
 .xp-candles__periods button { flex-direction: column; gap: 0; line-height: 1.2; }
 .xp-candles__periods small { font-size: 0.8em; font-variant-numeric: tabular-nums; }
 .xp-candles__periods button.on small { color: inherit; }
