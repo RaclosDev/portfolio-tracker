@@ -2684,3 +2684,18 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 @media (pointer: coarse) { .twr__pick button { min-height: 44px; } }
 .twr__line--bench { stroke: var(--chart-3); stroke-dasharray: 6 4; }
 .twr__bench { color: var(--chart-3); }
+/* ---------- PDF del Resumen y de En cartera ---------- */
+.print-only { display: none; }
+@media print {
+  @page { margin: 14mm 12mm; }
+  .print-only { display: block; }
+  .print-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #999; font-size: 12px; }
+  .print-head strong { font-size: 15px; }
+  .print-legal { margin-top: 16px; padding-top: 8px; border-top: 1px solid #999; font-size: 9px; color: #444; }
+  .bottombar, .cartera-tabs, .cartera-filters, .cartera-open__pick, .cartera-open__tags, .row-expand, .two-col__detail,
+  .portfolio-history__cursor, .portfolio-history__share, .twr__pick, .xp-candles, .demo-banner, [role='tablist'] { display: none !important; }
+  .row--open { box-shadow: none !important; background: none !important; }
+  .pcard, .table-wrap { break-inside: avoid; box-shadow: none; }
+  .wl-table thead th { position: static; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

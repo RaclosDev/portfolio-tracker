@@ -269,6 +269,12 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
   // Móvil: los filtros van en un diálogo, como en las listas, para que los datos empiecen arriba.
   const mobile = useMedia(MOBILE);
   const [showFilters, setShowFilters] = useState(false);
+  // PDF del Resumen o de En cartera: la impresión del navegador («Guardar como PDF»), con la fecha del momento.
+  const [printedAt, setPrintedAt] = useState(() => new Date());
+  const printReport = () => {
+    flushSync(() => setPrintedAt(new Date()));
+    window.print();
+  };
   /** Filtros propios de la pestaña (Exposición, Registro): cuántos hay puestos y cómo quitarlos. */
   const [extra, setExtra] = useState<ExtraFilters | null>(null);
   const searchable = tab === 'abiertas' || tab === 'cerradas';
@@ -431,6 +437,11 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
             {mobile ? 'Añadir' : 'Añadir operación'}
           </button>
         )}
+        {!empty && (tab === 'resumen' || tab === 'abiertas') && (
+          <button type="button" className="btn no-print" onClick={printReport} title="Guardar como PDF o imprimir, con la fecha y el aviso legal">
+            PDF
+          </button>
+        )}
       </div>
 
       {!empty && tab !== 'renta' && (mobile ? (
@@ -473,6 +484,11 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
         Hay {money(full.ledger.inTransitEur, 'EUR', 2)} en traspasos pendientes de entrada. Este importe está incluido en el valor de la cartera.
       </p>}
 
+      {/* Solo en el PDF: qué es, de cuándo y el aviso legal. */}
+      <div className="print-only print-head">
+        <strong>Portfolio Tracker · {tab === 'abiertas' ? 'Posiciones en cartera' : 'Resumen de la cartera'}</strong>
+        <span>{printedAt.toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' })}</span>
+      </div>
       <div role="tabpanel" id="cartera-panel" aria-labelledby={`cartera-tab-${tab}`}>
       {empty ? (
         <div className="empty">
@@ -498,6 +514,11 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
           {tab === 'renta' && <RentaView model={full} />}
         </>
       )}
+      <p className="print-only print-legal">
+        Informe generado por Portfolio Tracker con fines informativos. Los precios pueden ir retrasados (unos 15 min en
+        las bolsas europeas) y los importes en euros usan el cambio del momento. No es asesoramiento financiero ni un
+        documento fiscal.
+      </p>
       </div>
 
       {ticker && !editing && (
