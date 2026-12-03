@@ -836,7 +836,12 @@ fieldset.form__section { min-inline-size: 0; }
 :root[data-density='compact'] .wl-table th { padding-top: 6px; padding-bottom: 6px; }
 :root[data-density='comfortable'] .wl-table td { padding-top: 13px; padding-bottom: 13px; }
 :root[data-font='small'] { font-size: 13px; }
-:root[data-font='large'] { font-size: 15.5px; }
+:root[data-font='large'] { font-size: 18px; }
+:root[data-font='xlarge'] { font-size: 20px; }
+/* Con letra grande el gráfico conserva su tamaño: el eje ya va a 11 px fijos y la leyenda se queda igual, que si no
+   tapaba media gráfica en el móvil. Las cifras nunca se parten en dos líneas. */
+:root:is([data-font='large'], [data-font='xlarge']) .xp-candles__legend { font-size: 12px; }
+:root:is([data-font='large'], [data-font='xlarge']) .num { white-space: nowrap; }
 
 /* ---------- Ajustes por categorías ---------- */
 .dialog--settings { width: min(900px, calc(100vw - 32px)); height: min(680px, calc(100vh - 48px)); }
@@ -2493,7 +2498,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp__switch { display: none; }
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   .xp__switch {
-    display: flex; position: sticky; top: 56px; z-index: 3; margin: 0 12px 8px; background: var(--surface);
+    display: flex; position: sticky; top: var(--topbar-h, 56px); z-index: 3; margin: 0 12px 8px; background: var(--surface);
     box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
   }
   .xp__switch button { flex: 1 1 0; justify-content: center; min-height: 44px; font-size: var(--fs-sm); font-weight: 600; }
@@ -2595,3 +2600,26 @@ details.xp-ind__section:not([open]) .xp-ind__title strong::before { content: '�
 
 /* ---------- Leyenda de cada oscilador dentro de su panel ---------- */
 .xp-candles__legend-ind.is-sub { position: absolute; left: 0; }
+/* ---------- Títulos de las columnas fijos bajo la cabecera (también cuando se esconde) ---------- */
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  .wl-table thead th { top: var(--topbar-h, 0px); z-index: 2; transition: top 0.2s ease-out; }
+  html.topbar-hidden .wl-table thead th { top: 0; }
+  /* La tabla compacta cabe a lo ancho: «clip» recorta las esquinas sin ser un contenedor de scroll, que impedía
+     que los títulos se quedaran fijos al bajar por la página. */
+  .table-wrap:has(> .cartera-compact) { overflow: clip; }
+}
+
+.wl-table:has(.xp__switch) thead th { position: static; }
+
+/* Las cifras y el tipo de operación nunca se parten (con letra «Muy grande» salía «42,04 / €» y «Dividend / o»):
+   lo que encoge es la columna del nombre. */
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  .wl-table.cartera-compact > :is(tbody, tfoot) > tr > td:is(.num, .col-type) { overflow-wrap: normal; }
+  .wl-table.cartera-compact > :is(tbody, tfoot) > tr > td.num { white-space: nowrap; }
+  /* Con letra grande el ancho fijo del nombre (44 %) dejaba las cifras enteras sin sitio: el nombre cede. */
+  :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact :is(.col-name, .col-instrument, .col-type, .col-amount, .col-total, .col-weight) { width: auto; }
+  :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact > :is(thead, tbody, tfoot) > tr > :is(td, th) { padding-inline: 3px; }
+  :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact > tbody > tr > td.col-type { hyphens: auto; }
+  :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact.registro-table { table-layout: auto; }
+  :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact:not(.registro-table) > :is(tbody, tfoot) > tr > td.al-right { font-size: 0.9em; }
+}

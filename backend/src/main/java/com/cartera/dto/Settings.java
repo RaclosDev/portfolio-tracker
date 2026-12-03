@@ -36,7 +36,7 @@ public record Settings(
         /** Icono de la pestaña y de «Añadir a pantalla de inicio». */
         @NotNull @Pattern(regexp = "ink|paper|night") String appIcon,
         @NotNull @Pattern(regexp = "compact|normal|comfortable") String density,
-        @NotNull @Pattern(regexp = "small|normal|large") String fontSize,
+        @NotNull @Pattern(regexp = "small|normal|large|xlarge") String fontSize,
         @NotNull @Size(max = 30) List<@NotNull @Size(max = 30) String> hiddenColumns,
         @NotNull @Size(max = 30) List<@NotNull @Size(max = 30) String> extraColumns,
         @NotNull @Valid Notifications notifications) {
