@@ -297,7 +297,8 @@ function AppScreen({ route }: { route: AppRoute }) {
 
   // En el móvil la cabecera se esconde al bajar y vuelve al subir (deja más pantalla para la lista y el gráfico).
   useEffect(() => {
-    const mq = matchMedia(MOBILE);
+    // También en tabletas y plegables (cualquier pantalla táctil): la cabecera de dos líneas quitaba mucho sitio.
+    const mq = matchMedia(`${MOBILE}, (pointer: coarse)`);
     let last = window.scrollY;
     let hidden = false;
     const set = (h: boolean) => {

@@ -152,6 +152,8 @@ const HIST_UP = 'rgba(38, 166, 154, 0.6)';
 const HIST_DOWN = 'rgba(239, 83, 80, 0.6)';
 /** Alto de cada panel de osciladores frente al del precio. */
 const SUB_STRETCH = 0.32;
+/** Con poco alto (móvil girado) cada oscilador se quedaba en 41 px y las leyendas se pisaban: se les da más sitio. */
+const subStretch = (h: number) => (h > 0 && h < 420 ? 0.55 : SUB_STRETCH);
 const fold = (t: string) => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const alpha = (hex: string, a: number) => {
   const n = parseInt(hex.slice(1, 7), 16);
@@ -1110,7 +1112,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       }
       return { ind, def, lines, fill, band };
     });
-    chart.panes().forEach((p, i) => p.setStretchFactor(i === 0 ? 1 : SUB_STRETCH));
+    chart.panes().forEach((p, i) => p.setStretchFactor(i === 0 ? 1 : subStretch(boxRef.current?.clientHeight ?? 0)));
     // Los paneles nuevos no tienen elemento hasta que la librería los pinta: se buscan en el siguiente fotograma.
     const frame = requestAnimationFrame(() => {
       if (chartRef.current !== chart) return;
@@ -1306,6 +1308,25 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [landscapePhone]);
+
+  // «Gráfico» del selector de la ficha con el móvil ya en horizontal: a pantalla completa (la de CSS, como al girar).
+  useEffect(() => {
+    const onFull = () => {
+      if (full) return;
+      enterTopRef.current = window.scrollY;
+      autoFullRef.current = true;
+      setFull(true);
+    };
+    window.addEventListener('ficha:chart-full', onFull);
+    return () => window.removeEventListener('ficha:chart-full', onFull);
+  }, [full]);
+
+  // Al girar o al entrar en pantalla completa cambia el alto: los osciladores se reparten el sitio de nuevo.
+  useEffect(() => {
+    const chart = chartRef.current;
+    const h = boxRef.current?.clientHeight ?? 0;
+    chart?.panes().forEach((p, i) => { if (i > 0) p.setStretchFactor(subStretch(h)); });
+  }, [full, landscapePhone]);
 
   // Al salir de pantalla completa, el gráfico vuelve a quedar donde estaba (antes caía fuera de la vista tras girar).
   const wasFull = useRef(false);
@@ -1666,17 +1687,19 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
             </button>
           ))}
         </div>
-        <button type="button" className="btn btn--small" data-popover aria-expanded={indOpen} onClick={() => { setCmpOpen(false); setIndOpen(!indOpen); }}>
-          <ChartIcon name="indicators" /> Indicadores
+        <button type="button" className="btn btn--small" data-popover title="Indicadores" aria-label="Indicadores" aria-expanded={indOpen} onClick={() => { setCmpOpen(false); setIndOpen(!indOpen); }}>
+          <ChartIcon name="indicators" /><span className="xp-candles__lbl"> Indicadores</span>
         </button>
         <button
           type="button"
           className={`btn btn--small${compareWith ? ' is-on' : ''}`}
           data-popover
+          title="Comparar"
+          aria-label="Comparar"
           aria-expanded={cmpOpen}
           onClick={() => { setIndOpen(false); setCmpOpen(!cmpOpen); }}
         >
-          <ChartIcon name="compare" /> Comparar
+          <ChartIcon name="compare" /><span className="xp-candles__lbl"> Comparar</span>
         </button>
         <div className="segmented segmented--small" role="group" aria-label="Dividendos">
           <button
@@ -1824,7 +1847,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               paneGen={paneGen}
               compare={compareWith && compareWith.symbol !== symbol ? {
                 label: `${compareWith.name}${BENCHMARKS.some((b) => b.symbol === compareWith.symbol) ? '' : ` (${compareWith.symbol})`}`,
-                note: !comparing ? 'solo en D, S y M' : cmpCandlesQ.isError ? 'sin datos' : `con dividendos${adjustDiv ? '' : ` · ${symbol} sin (Div.)`}`,
+                note: !comparing ? 'solo en D, S y M' : cmpCandlesQ.isError ? 'sin datos' : `con dividendos${adjustDiv ? '' : ` · ${symbol} sin ellos: activa «Div.»`}`,
                 onRemove: () => setCompareWith(null),
               } : null}
             />
@@ -2106,7 +2129,7 @@ function Legend({ name, step, bars, flat, indicators, indData, precision, setter
         <span className="xp-candles__id"><strong>{name}</strong> · {STEP_LABEL[step]} · </span>
         {!flat && <>A <b className={tone}>{f(bar.o)}</b> M <b className={tone}>{f(bar.h)}</b> m <b className={tone}>{f(bar.l)}</b></>}
         {' '}C <b className={tone}>{f(bar.c)}</b>
-        {change != null && prev && <b className={tone}><span className="xp-candles__abs"> {change >= 0 ? '+' : ''}{f(change)}</span> ({fmtPct(change / prev.c)})</b>}
+        {change != null && prev && <b className={`${tone} xp-candles__chg`}><span className="xp-candles__abs"> {change >= 0 ? '+' : ''}{f(change)}</span> ({fmtPct(change / prev.c)})</b>}
       </div>
       {compare && (
         <div className="xp-candles__legend-ind xp-candles__legend-cmp">

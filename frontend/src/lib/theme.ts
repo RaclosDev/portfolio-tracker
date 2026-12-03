@@ -134,3 +134,6 @@ export function applyAppearance(s: Pick<Settings, 'skin' | 'theme' | 'density' |
 
 // Si el tema es "como Windows" y Windows cambia entre claro y oscuro, se recalcula.
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', derive);
+// El PDF sale siempre en claro (styles.css): al imprimir se recalculan los colores legibles para el papel blanco.
+window.matchMedia('print').addEventListener('change', derive);
+window.addEventListener('afterprint', derive);

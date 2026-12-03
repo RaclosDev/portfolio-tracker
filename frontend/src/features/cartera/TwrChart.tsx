@@ -2,6 +2,8 @@ import type { PortfolioHistoryPoint } from '@/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { api } from '../../api/client.ts';
+import { toast } from '../../components/feedback.tsx';
+import { canShareFiles, composeImage, shareImage, svgToCanvas } from '../../lib/shareImage.ts';
 import { BENCHMARKS } from '../watchlist/benchmarks.ts';
 import { candlesQuery } from '../watchlist/candlesQueries.ts';
 import { adjustForDividends } from '../watchlist/dividendAdjust.ts';
@@ -62,6 +64,8 @@ export function TwrChart({ points }: { points: PortfolioHistoryPoint[] }) {
     return () => ro.disconnect();
   }, []);
   const [hover, setHover] = useState<number | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [shareable] = useState(canShareFiles);
 
   const values = [...mine, ...index].filter((v): v is number => v != null);
   const min = Math.min(0, ...values);
@@ -88,6 +92,35 @@ export function TwrChart({ points }: { points: PortfolioHistoryPoint[] }) {
     const px = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()).x;
     return Math.max(0, Math.min(points.length - 1, Math.round(((px - M.left) / (width - M.left - M.right)) * (points.length - 1))));
   };
+  /** Diferencia con el índice, en puntos porcentuales: lo que se gana o se pierde frente a él. */
+  const gap = (k: number) => (mine[k] != null && index[k] != null ? mine[k]! - index[k]! : null);
+  const pp = (v: number | null) =>
+    v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} p.p.`;
+  /** Imagen de la comparación con su título y el periodo (sin importes: solo porcentajes). */
+  const share = async () => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const scale = Math.max(2, window.devicePixelRatio || 1);
+    const body = await svgToCanvas(svg, scale);
+    if (!body) return void toast('No se ha podido hacer la imagen', { kind: 'error' });
+    const css = getComputedStyle(box.current ?? document.documentElement);
+    const color = (v: string, fb: string) => css.getPropertyValue(v).trim() || fb;
+    const last = points.length - 1;
+    const canvas = composeImage({
+      body,
+      scale,
+      background: color('--surface', '#fff'),
+      font: css.fontFamily,
+      title: [
+        { text: `Tu cartera ${pct(mine[last])} · ${bench.name} ${pct(index[last])} (${pp(gap(last))})`, color: color('--text', '#000'), weight: 650 },
+        { text: `Del ${dateLabel(points[0]!.date)} al ${dateLabel(points[last]!.date)}`, color: color('--text-2', '#666') },
+      ],
+      footer: { text: `Cartera ponderada por tiempo; ${bench.name} con dividendos`, color: color('--text-2', '#666') },
+    });
+    if (!canvas) return;
+    const how = await shareImage(canvas, `cartera-vs-indice-${points[last]!.date}.png`, 'Mi cartera frente al índice');
+    if (how === 'downloaded') toast('Imagen descargada');
+  };
   if (!points.length) return <p className="chart-empty muted">No hay fechas en este periodo.</p>;
 
   return (
@@ -102,9 +135,13 @@ export function TwrChart({ points }: { points: PortfolioHistoryPoint[] }) {
       <div className="portfolio-history__readout">
         <div><span className="muted small">Tu cartera</span><strong className={`num delta ${(mine[i] ?? 0) >= 0 ? 'up' : 'down'}`}>{pct(mine[i])}</strong></div>
         <div><span className="muted small">{bench.name}</span><strong className="num twr__bench">{candles.isPending ? '…' : pct(index[i])}</strong></div>
+        <div><span className="muted small">Diferencia</span><strong className={`num delta ${(gap(i) ?? 0) >= 0 ? 'up' : 'down'}`}>{candles.isPending ? '…' : pp(gap(i))}</strong></div>
         <div className="portfolio-history__asof"><span className="muted small">Hasta el {dateLabel(points[i]!.date)}</span></div>
       </div>
-      <svg className="portfolio-history__svg" viewBox={`0 0 ${width} ${H}`} role="img"
+      <button type="button" className="btn btn--ghost btn--small portfolio-history__share" onClick={() => void share()}>
+        {shareable ? 'Compartir' : 'Descargar imagen'}
+      </button>
+      <svg ref={svgRef} className="portfolio-history__svg" viewBox={`0 0 ${width} ${H}`} role="img"
         aria-label={`Tu cartera ${pct(mine.at(-1))} frente a ${bench.name} ${pct(index.at(-1))} del ${dateLabel(points[0]!.date)} al ${dateLabel(points.at(-1)!.date)}`}
         onPointerMove={(e) => setHover(at(e))} onPointerDown={(e) => setHover(at(e))} onPointerLeave={() => setHover(null)}>
         {ticks.map((v) => (
