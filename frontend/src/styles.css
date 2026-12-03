@@ -2523,24 +2523,37 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 /* ---------- M贸vil en vertical: barra de navegaci贸n abajo (girado se oculta: ah铆 falta altura) ---------- */
 .bottombar { display: none; }
 @media (max-width: 700px) and (min-height: 501px) {
+  /* C谩psula flotante como en Loopdeck, Ascension y porrApp: solo iconos, con el resalte que se desliza. */
   .bottombar {
-    display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
-    padding: 4px max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
-    background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -2px 12px rgb(0 0 0 / 0.06);
+    display: flex; position: fixed; z-index: 40;
+    left: max(20px, env(safe-area-inset-left)); right: max(20px, env(safe-area-inset-right));
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    max-width: 440px; height: 56px; margin-inline: auto; padding: 4px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.14);
   }
   .bottombar button {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px;
-    border: 0; background: none; color: var(--text-2); font: inherit; font-size: var(--fs-2xs); cursor: pointer; border-radius: 10px;
+    position: relative; z-index: 1; flex: 1; min-width: 0; height: 100%;
+    display: flex; align-items: center; justify-content: center; padding: 0;
+    border: 0; border-radius: 999px; background: none; color: var(--text-2); cursor: pointer;
+    transition: color 150ms ease; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
   }
-  .bottombar button.on { color: var(--accent); font-weight: 650; }
-  .bottombar button:active { background: var(--surface-2); }
-  .bottombar__add > svg { padding: 6px; border-radius: 50%; background: var(--accent); color: var(--accent-text); width: 36px; height: 36px; }
+  .bottombar button.on { color: var(--text); }
+  .bottombar button:focus-visible { outline-offset: -2px; }
+  .bottombar button:active .icon { transform: scale(0.92); }
+  .bottombar .icon { transition: transform 100ms ease-out; }
+  .bottombar__pill {
+    position: absolute; inset: 4px auto 4px 4px; width: calc((100% - 8px) / var(--nav-count, 5));
+    border-radius: 999px; background: var(--surface-2); pointer-events: none;
+    transform: translateX(calc(var(--nav-active, 0) * 100%));
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
   /* Lo que ya est谩 abajo sale de la cabecera, y el contenido deja sitio a la barra. */
-  .topbar .tabs .tab:not(.tab--list), .topbar .tabs__sep, .topbar__search-toggle, .topbar [data-tour='alerts'] { display: none; }
-  .content { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
-  .toasts { bottom: calc(72px + env(safe-area-inset-bottom)) !important; }
+  .topbar .tabs .tab:not(.tab--list), .topbar .tabs__sep, .topbar .topbar__search-toggle, .topbar [data-tour='alerts'] { display: none; }
+  .content { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+  .toasts { bottom: calc(84px + env(safe-area-inset-bottom)) !important; }
   /* Registro: la barra de la selecci贸n queda fija encima de la de navegaci贸n. */
-  .bulkbar { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 5; background: var(--surface); box-shadow: 0 -2px 12px rgb(0 0 0 / 0.1); border-radius: 12px; flex-wrap: wrap; }
+  .bulkbar { position: sticky; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 5; background: var(--surface); box-shadow: 0 -2px 12px rgb(0 0 0 / 0.1); border-radius: 12px; flex-wrap: wrap; }
 }
 /* La cabecera se esconde al bajar y vuelve al subir (m贸vil, tableta y plegable). */
 @media (max-width: 700px), (pointer: coarse) {
@@ -2548,7 +2561,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   html.topbar-hidden .topbar { transform: translateY(-100%); }
   html.topbar-hidden .xp__switch { top: 4px; }
 }
-@media (prefers-reduced-motion: reduce) { .topbar { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .topbar, .bottombar__pill, .bottombar .icon { transition: none; } }
 
 /* ---------- Zonas t谩ctiles de 44 px ---------- */
 @media (pointer: coarse) {
@@ -2647,7 +2660,7 @@ details.xp-ind__section:not([open]) .xp-ind__title strong::before { content: '鈻
 .sheet__bottom-actions { display: none; }
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   .sheet__bottom-actions {
-    display: flex; gap: 8px; justify-content: flex-end; position: sticky; bottom: calc(68px + env(safe-area-inset-bottom)); z-index: 2;
+    display: flex; gap: 8px; justify-content: flex-end; position: sticky; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 2;
     margin-top: 12px; padding: 8px; background: var(--surface); border-radius: 12px; box-shadow: 0 -2px 12px rgb(0 0 0 / 0.1);
   }
   .sheet__bottom-actions .btn { min-height: 44px; flex: 1 1 0; justify-content: center; }
