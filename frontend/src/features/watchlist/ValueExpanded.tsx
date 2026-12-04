@@ -1,5 +1,5 @@
 import { PriceAlertButton } from '../alerts/PriceAlerts.tsx';
-import { DEFAULT_STATUS_NAMES, displayTicker, tradingViewSymbol, type WatchlistRow } from '@/shared';
+import { DEFAULT_STATUS_NAMES, displayTicker, isFundType, tradingViewSymbol, type FundComposition, type WatchlistRow } from '@/shared';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/client.ts';
@@ -15,10 +15,33 @@ import { watchlistLines } from './chartLines.ts';
 import { CandleChart } from './LazyCandleChart.tsx';
 import { PriceMapLarge } from './PriceMapLarge.tsx';
 import { QuoteSheet } from './QuoteSheet.tsx';
+import { FundHoldings, compositionSource } from '../cartera/TickerParts.tsx';
 
-type View = 'mapa' | 'velas';
+type View = 'mapa' | 'velas' | 'composicion';
 const VIEW_KEY = 'watchlist.detalle.vista';
 const VIEWS: [View, string][] = [['mapa', 'Mapa de precios'], ['velas', 'Gráfica']];
+/** Los fondos y ETF tienen además la pestaña con lo que llevan dentro. */
+const FUND_VIEWS: [View, string][] = [...VIEWS, ['composicion', 'Qué lleva dentro']];
+
+/** Empresas que lleva dentro un fondo o ETF, como en la exposición de la cartera pero de ese fondo solo. */
+function FundInside({ loading, composition }: { loading: boolean; composition: FundComposition | undefined }) {
+  if (loading) {
+    return (
+      <p className="preview__loading xp-composition__state" role="status">
+        <span className="combo__spinner" aria-hidden /> Buscando qué lleva dentro…
+      </p>
+    );
+  }
+  if (!composition) return <p className="muted xp-composition__state">Ninguna fuente publica qué lleva dentro este fondo.</p>;
+  return (
+    <div className="xp-composition">
+      <p className="sub xp-composition__meta">
+        {composition.holdings.length} posiciones · {compositionSource(composition)}
+      </p>
+      <FundHoldings composition={composition} />
+    </div>
+  );
+}
 
 interface Props {
   row: WatchlistRow;
@@ -83,12 +106,22 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
   const shownPrice = live?.price || quote?.price;
   // Los fondos sin cotización en bolsa no están en TradingView: sin enlace para abrirlo allí.
   const tvSymbol = tradingViewSymbol(item.symbol, quote?.quoteType);
+  const fund = isFundType(quote?.quoteType);
+  const compositionQ = useQuery({
+    queryKey: ['composition', item.symbol],
+    queryFn: () => api.composition(item.symbol),
+    enabled: fund,
+    retry: false,
+    // Las gestoras la publican una vez al mes.
+    staleTime: 12 * 60 * 60_000,
+  });
+  const views = fund ? FUND_VIEWS : VIEWS;
   // En el móvil no hay mapa de precios: la ficha con los datos y, debajo, la gráfica.
   const phone = useMedia(MOBILE);
   // En dos columnas (tableta, plegable) la ficha va en su columna: el mismo selector deja el gráfico a la vista.
   const split = useMedia(TWO_COL);
   const [fichaView, setFichaView] = useFichaView();
-  const view = phone ? 'velas' : VIEWS.some(([v]) => v === chosen) ? chosen : 'velas';
+  const view = phone ? 'velas' : views.some(([v]) => v === chosen) ? chosen : 'velas';
   const choose = (v: View) => {
     setView(v);
     localStorage.setItem(VIEW_KEY, v);
@@ -141,7 +174,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
           {!phone && (
           <div className="xp__tabbar">
           <div className="xp__tabs" role="tablist" aria-label="Vista" onKeyDown={tabListKeys}>
-            {VIEWS.map(([v, label]) => (
+            {views.map(([v, label]) => (
               <button
                 key={v}
                 type="button"
@@ -177,6 +210,8 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
                 {row.targets?.mean != null && <li><i className="lg lg-consensus" /> Consenso</li>}
               </ul>
             </>
+          ) : view === 'composicion' ? (
+            <FundInside loading={compositionQ.isLoading} composition={compositionQ.data} />
           ) : (
             <CandleChart key={item.symbol} symbol={item.symbol} name={item.name ?? item.symbol} price={quote?.price} lines={watchlistLines(row)} tvSymbol={tvSymbol} />
           )}
@@ -198,6 +233,13 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
               onEdit();
             })}
           />
+          {/* En el móvil no hay pestañas: lo que lleva dentro va bajo la ficha. */}
+          {phone && fund && (
+            <div className="xp-composition--phone">
+              <h3 className="xp-composition__title">Qué lleva dentro</h3>
+              <FundInside loading={compositionQ.isLoading} composition={compositionQ.data} />
+            </div>
+          )}
         </section>
       </div>
       </div>

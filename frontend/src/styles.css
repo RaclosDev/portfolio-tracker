@@ -1363,6 +1363,13 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp__visual { padding: 0 18px 14px; display: flex; flex-direction: column; }
 .xp__view { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .xp__view > .xp-history { flex: 1; }
+/* Qué lleva dentro un fondo (pestaña del detalle): la tabla se desplaza dentro del panel. */
+.xp-composition { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.xp-composition .table-wrap { flex: 1; min-height: 0; overflow: auto; }
+.xp-composition__meta { margin: 0; }
+.xp-composition__state { margin: 24px 0; text-align: center; }
+.xp-composition--phone { margin-top: 16px; }
+.xp-composition__title { margin: 0 0 8px; font-size: 1rem; }
 .xp-candles { flex: 1; display: flex; flex-direction: column; gap: 8px; outline: none; min-width: 0; }
 .xp-candles__top, .xp-candles__bottom { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .xp-candles__bottom { justify-content: space-between; }
