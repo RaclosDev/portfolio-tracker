@@ -2133,6 +2133,9 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .fund-holdings__rest td { border-top: 1px solid var(--border); }
 .renta__h .sub { font-weight: 400; margin-left: 6px; }
 .fund-holdings .sub { margin-left: 6px; }
+/* Los nombres largos parten línea en vez de empujar «Peso» y «Tu parte» fuera del panel. */
+.fund-holdings td:first-child { white-space: normal; overflow-wrap: anywhere; }
+.fund-holdings td:not(:first-child), .fund-holdings th { white-space: nowrap; }
 
 .databar { position: relative; display: inline-flex; justify-content: flex-end; min-width: 110px; padding: 2px 0 6px; }
 /* Peso de la fila: una raya fina bajo la cifra, como el rango del mapa de precios de Vigilar. */
