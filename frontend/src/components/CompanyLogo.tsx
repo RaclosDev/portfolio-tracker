@@ -5,6 +5,7 @@ const missing = new Map<string, number>();
 
 const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/;
 /** Esperas entre reintentos: un fallo suele ser pasajero (límite de la API al arrancar el servidor). */
+/* ?v=2: los navegadores guardaron un día los 404 de la primera versión, que descartaba los logos de TradingView. */
 const RETRIES_MS = [4_000, 15_000, 60_000];
 /** Tras agotar los reintentos, iniciales durante este rato; luego se vuelve a probar. */
 const MISSING_MS = 10 * 60_000;
@@ -79,7 +80,7 @@ export function CompanyLogo({ isin, symbol, name, size = 28, className = '' }: P
     <img
       className={`logo ${className}`}
       style={style}
-      src={`/api/public/logo/${code}${attempt ? `?r=${attempt}` : ''}`}
+      src={`/api/public/logo/${code}?v=2${attempt ? `&r=${attempt}` : ''}`}
       alt=""
       aria-hidden
       width={size}
