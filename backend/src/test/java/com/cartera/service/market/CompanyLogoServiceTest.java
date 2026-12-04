@@ -106,6 +106,17 @@ class CompanyLogoServiceTest {
     }
 
     @Test
+    void unoDescartadoSeVuelveADescargarAunqueSuUrlNoCambie() {
+        when(store.find(ISIN)).thenReturn(new Row(null, URL, daysAgo(2)));
+        when(hub.logoUrl(ISIN)).thenReturn(URL);
+        when(http.getText(eq(URL), anyMap())).thenReturn(SVG);
+
+        service.svg(ISIN);
+        later.getFirst().run();
+        assertThat(service.svg(ISIN)).isEqualTo(SVG);
+    }
+
+    @Test
     void sinLogoSeRecuerdaYNoSeVuelveABuscar() {
         when(hub.logoUrl(ISIN)).thenReturn(null);
 
@@ -126,6 +137,10 @@ class CompanyLogoServiceTest {
     void soloAceptaSvgSinNadaEjecutable() {
         assertThat(CompanyLogoService.safeSvg(SVG)).isEqualTo(SVG);
         assertThat(CompanyLogoService.safeSvg("<?xml version=\"1.0\"?>\n" + SVG)).isNotNull();
+        String tradingView = "<!-- by TradingView --><svg width=\"18\" height=\"18\"><path d=\"M0 0h18v18H0z\"/></svg>";
+        assertThat(CompanyLogoService.safeSvg(tradingView)).isEqualTo(tradingView);
+        assertThat(CompanyLogoService.safeSvg("<?xml version=\"1.0\"?>\n<!-- a -->\n<!-- b -->" + SVG)).isNotNull();
+        assertThat(CompanyLogoService.safeSvg("<!-- a --><html><svg/></html>")).isNull();
         assertThat(CompanyLogoService.safeSvg("<svg><script>alert(1)</script></svg>")).isNull();
         assertThat(CompanyLogoService.safeSvg("<svg onload=\"alert(1)\"></svg>")).isNull();
         assertThat(CompanyLogoService.safeSvg("<svg><a href=\"javascript:x\"/></svg>")).isNull();

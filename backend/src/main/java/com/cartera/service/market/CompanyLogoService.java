@@ -38,6 +38,9 @@ public class CompanyLogoService {
     private static final Pattern UNSAFE = Pattern.compile(
             "<\\s*script|<\\s*foreignObject|javascript:|<!ENTITY|\\son[a-z]+\\s*=", Pattern.CASE_INSENSITIVE);
 
+    /** Declaración XML y comentarios al principio del fichero. */
+    private static final Pattern PROLOG = Pattern.compile("^(\\s*(<\\?xml[^>]*\\?>|<!--.*?-->))*\\s*", Pattern.DOTALL);
+
     private static final Map<String, String> HEADERS =
             Map.of("Accept", "image/svg+xml", "User-Agent", "watchlist (uso personal)");
 
@@ -110,7 +113,7 @@ public class CompanyLogoService {
         if (url == null) {
             // Un logo que ya teníamos no se pierde porque una búsqueda no lo devuelva.
             row = hadLogo ? new Row(known.svg(), known.sourceUrl(), now) : new Row(null, null, now);
-        } else if (known != null && url.equals(known.sourceUrl())) {
+        } else if (hadLogo && url.equals(known.sourceUrl())) {
             row = new Row(known.svg(), url, now);
         } else {
             String svg = safeSvg(http.getText(url, HEADERS));
@@ -127,8 +130,9 @@ public class CompanyLogoService {
         if (body == null) return null;
         String s = body.strip();
         if (s.isEmpty() || s.length() > MAX_SVG_CHARS) return null;
-        String lower = s.toLowerCase(Locale.ROOT);
-        if (!(lower.startsWith("<svg") || lower.startsWith("<?xml")) || !lower.contains("<svg")) return null;
+        // Delante del <svg> solo puede ir la declaración XML y comentarios (los de TradingView llevan uno).
+        String start = PROLOG.matcher(s).replaceFirst("");
+        if (!start.regionMatches(true, 0, "<svg", 0, 4)) return null;
         return UNSAFE.matcher(s).find() ? null : s;
     }
 }
