@@ -68,7 +68,7 @@ export function ExposureView({ model, onOpen, search, filterSlot, mobile = false
       sort: (r) => r.name.toLowerCase(),
       cell: (r) => (
         <span className="with-logo">
-          <CompanyLogo isin={r.isin} name={r.name} />
+          <CompanyLogo isin={r.isin} symbol={r.symbol} name={r.name} />
           <span className="stack">
             <span className="name">{r.name}</span>
             {(r.ticker || r.isin) && (

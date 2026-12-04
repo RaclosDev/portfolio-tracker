@@ -63,4 +63,14 @@ describe('exposición real', () => {
     expect(result.rows[0]!.parts).toHaveLength(1);
     expect(result.rows[0]!.parts[0]).toMatchObject({ ticker: 'SP500', eur: 50, weight: 0.05 });
   });
+
+  it('guarda el símbolo de la cotización de lo directo, para el logo cuando no hay ISIN', () => {
+    const mcd = { ...holding('MCD', "McDonald's Corporation", 3000), quote: { quoteType: 'EQUITY', symbol: 'MCD' } } as unknown as HoldingRow;
+    const result = computeExposure([mcd, holding('SP500', 'ETF S&P 500', 1000, 'ETF')], {
+      SP500: composition(["McDonald's Corp", 'US5801351017', 0.01]),
+    });
+    const row = result.rows.find((r) => r.ticker === 'MCD')!;
+    expect(row.symbol).toBe('MCD');
+    expect(row.isin).toBe('US5801351017');
+  });
 });

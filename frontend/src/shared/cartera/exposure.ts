@@ -35,6 +35,8 @@ export interface ExposureRow {
   isin: string | null;
   /** Ticker con el que se la conoce: el de la cartera si se tiene en directo; si no, el que dé la fuente del fondo. */
   ticker: string | null;
+  /** Símbolo de la cotización si se tiene en directo: con él se encuentra el logo cuando la fuente no da el ISIN. */
+  symbol?: string;
   directEur: number;
   fundsEur: number;
   totalEur: number;
@@ -124,6 +126,7 @@ export function computeExposure(open: HoldingRow[], compositions: Record<string,
       continue;
     }
     const row = rowFor(r.name, r.instrument?.isin ?? r.quote?.isin ?? null, r.ticker);
+    if (r.quote?.symbol) row.symbol ??= r.quote.symbol;
     row.directEur += r.valueEur!;
     row.parts.push({ ticker: r.ticker, name: r.name, eur: r.valueEur!, weight: null });
   }
