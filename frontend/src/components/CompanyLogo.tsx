@@ -53,8 +53,8 @@ interface Props {
 
 /**
  * Logo de la empresa (o de la gestora del fondo) para reconocer el valor de un vistazo. Sale de Financial Hub,
- * la misma fuente que los precios, en SVG; el servidor busca el ISIN y redirige al logo. Sin ISIN o sin logo,
- * iniciales. Decorativo: el nombre va siempre al lado.
+ * la misma fuente que los precios, en SVG; el servidor lo descarga la primera vez y luego lo sirve desde su base
+ * de datos. Sin ISIN o sin logo, iniciales. Decorativo: el nombre va siempre al lado.
  */
 export function CompanyLogo({ isin, symbol, name, size = 28, className = '' }: Props) {
   const given = isin?.trim().toUpperCase();
