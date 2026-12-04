@@ -1,14 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 /** ISIN sin logo (o con el logo roto) y hasta cuándo no se vuelven a pedir al montar otra vez la fila o el detalle. */
 const missing = new Map<string, number>();
 
 const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/;
-/** Esperas entre reintentos: un fallo suele ser pasajero (límite de la API al arrancar el servidor). */
-/* ?v=2: los navegadores guardaron un día los 404 de la primera versión, que descartaba los logos de TradingView. */
-const RETRIES_MS = [4_000, 15_000, 60_000];
-/** Tras agotar los reintentos, iniciales durante este rato; luego se vuelve a probar. */
+/*
+ * Reintentos de un logo que aún no está en el servidor: la primera vez se descarga de la fuente, que atiende 60 por
+ * minuto, así que una lista con cientos de empresas nuevas tarda unos minutos en completarse. Los primeros, seguidos;
+ * luego uno por minuto mientras siga en pantalla, para que cada logo aparezca solo en cuanto llegue.
+ */
+const RETRIES_MS = [4_000, 15_000, 30_000];
+const RETRY_EVERY_MS = 60_000;
+const MAX_RETRIES = 15;
+/** Sin logo (404) o tras agotar los reintentos, iniciales durante este rato; luego se vuelve a probar solo. */
 const MISSING_MS = 10 * 60_000;
+/* ?v=2 en la URL: los navegadores guardaron un día los 404 de la primera versión, que descartaba los de TradingView. */
 
 /** ISIN ya visto por símbolo: si la cotización llega de una fuente sin ISIN (Yahoo), el logo no se pierde. */
 const KNOWN_KEY = 'logo-isin';
@@ -68,6 +74,12 @@ export function CompanyLogo({ isin, symbol, name, size = 28, className = '' }: P
   const [, rerender] = useState(0);
   const style = { '--logo-size': `${size}px` } as React.CSSProperties;
   const until = code ? missing.get(code) : undefined;
+  // Pasada la pausa se vuelve a pedir sin esperar a que se repinte la fila.
+  useEffect(() => {
+    if (until === undefined) return;
+    const timer = window.setTimeout(() => rerender((n) => n + 1), Math.max(0, until - Date.now()) + 50);
+    return () => window.clearTimeout(timer);
+  }, [until]);
   if (until !== undefined && until <= Date.now()) missing.delete(code!);
   if (!code || !ISIN.test(code) || waiting || (until !== undefined && until > Date.now())) {
     return (
@@ -76,11 +88,24 @@ export function CompanyLogo({ isin, symbol, name, size = 28, className = '' }: P
       </span>
     );
   }
+  const src = `/api/public/logo/${code}?v=2${attempt ? `&r=${attempt}` : ''}`;
+  const giveUp = () => {
+    missing.set(code, Date.now() + MISSING_MS);
+    rerender((n) => n + 1);
+  };
+  const retry = () => {
+    if (attempt >= MAX_RETRIES) return giveUp();
+    setWaiting(true);
+    window.setTimeout(() => {
+      setAttempt((n) => n + 1);
+      setWaiting(false);
+    }, RETRIES_MS[attempt] ?? RETRY_EVERY_MS);
+  };
   return (
     <img
       className={`logo ${className}`}
       style={style}
-      src={`/api/public/logo/${code}?v=2${attempt ? `&r=${attempt}` : ''}`}
+      src={src}
       alt=""
       aria-hidden
       width={size}
@@ -88,17 +113,8 @@ export function CompanyLogo({ isin, symbol, name, size = 28, className = '' }: P
       loading="lazy"
       decoding="async"
       onError={() => {
-        const wait = RETRIES_MS[attempt];
-        if (wait !== undefined) {
-          setWaiting(true);
-          window.setTimeout(() => {
-            setAttempt((n) => n + 1);
-            setWaiting(false);
-          }, wait);
-          return;
-        }
-        missing.set(code, Date.now() + MISSING_MS);
-        rerender((n) => n + 1);
+        // Un 404 es «la fuente no tiene logo»: no se insiste cada minuto. Lo demás (límite de la API, red) es pasajero.
+        fetch(src, { method: 'HEAD' }).then((res) => (res.status === 404 ? giveUp() : retry()), retry);
       }}
     />
   );
