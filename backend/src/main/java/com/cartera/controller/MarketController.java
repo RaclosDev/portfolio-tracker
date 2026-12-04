@@ -4,6 +4,7 @@ import com.cartera.config.CurrentUser;
 import com.cartera.dto.market.AnalystTargets;
 import com.cartera.dto.market.CandlesResult;
 import com.cartera.dto.market.DividendsResult;
+import com.cartera.dto.market.FundComposition;
 import com.cartera.dto.market.HistoryRange;
 import com.cartera.dto.market.HistoryResult;
 import com.cartera.dto.market.InstrumentHit;
@@ -14,9 +15,13 @@ import com.cartera.dto.market.SymbolSearchResult;
 import com.cartera.exception.ApiException;
 import com.cartera.service.SettingsService;
 import com.cartera.service.market.MarketService;
+import com.cartera.service.market.composition.CompositionService;
+import com.cartera.service.market.composition.CompositionSource;
+import com.cartera.util.MarketSymbols;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -46,6 +51,7 @@ public class MarketController {
 
     private final MarketService market;
     private final SettingsService settings;
+    private final CompositionService compositions;
 
     @GetMapping("/search")
     public List<SymbolSearchResult> search(@RequestParam @Size(min = 1, max = 60) String q) {
@@ -74,6 +80,22 @@ public class MarketController {
     @GetMapping("/quote/{symbol}")
     public Quote quote(@PathVariable @Size(min = 1, max = 32) String symbol) {
         return quoteOf(symbol.toUpperCase(Locale.ROOT), Long.MAX_VALUE);
+    }
+
+    /**
+     * Qué lleva dentro un fondo o ETF cualquiera (ficha del buscador y de Vigilar), de la primera fuente que lo
+     * publique. 204 si no es un fondo o ninguna fuente tiene su composición.
+     */
+    @GetMapping("/composition/{symbol}")
+    public ResponseEntity<FundComposition> composition(@PathVariable @Size(min = 1, max = 32) String symbol) {
+        String sym = symbol.toUpperCase(Locale.ROOT);
+        Quote quote = quoteOf(sym, Long.MAX_VALUE);
+        String isin = quote.isin() != null ? quote.isin() : MarketSymbols.isinInSymbol(sym);
+        boolean fund = quote.quoteType() != null ? MarketSymbols.isFundType(quote.quoteType()) : isin != null;
+        if (!fund) return ResponseEntity.noContent().build();
+        FundComposition c = compositions.getComposition(
+                new CompositionSource.Ref(isin != null ? isin.toUpperCase(Locale.ROOT) : null, sym));
+        return c != null && !c.holdings().isEmpty() ? ResponseEntity.ok(c) : ResponseEntity.noContent().build();
     }
 
     /** Consenso de analistas de un valor que aún no está en ninguna lista (buscador de la cabecera). */

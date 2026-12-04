@@ -4,6 +4,7 @@ import { useOperationMutations, usePortfolioComposition } from '../../api/hooks.
 import { avgPrice, money, pct, qty, price, share, shortDate } from '../../lib/format.ts';
 import { signed, type CarteraModel } from './model.ts';
 import { DataBar } from './SortTable.tsx';
+import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { QuoteSymbolField } from './QuoteSymbolField.tsx';
 import type { OperationDraft } from './OperationDialog.tsx';
 
@@ -36,9 +37,15 @@ export function useTicker(model: CarteraModel, ticker: string) {
 export type TickerData = ReturnType<typeof useTicker>;
 type Composition = NonNullable<TickerData['composition']>;
 
-export function FundHoldings({ composition, valueEur }: { composition: Composition; valueEur: number | null }) {
+/**
+ * Empresas que lleva dentro un fondo, de mayor a menor peso. Con `valueEur` (el fondo está en cartera) añade lo
+ * que te toca de cada una; sin él (ficha del buscador) solo el peso.
+ */
+export function FundHoldings({ composition, valueEur }: { composition: Composition; valueEur?: number | null }) {
   const [all, setAll] = useState(false);
   const known = composition.holdings.reduce((s, h) => s + h.weight, 0);
+  const mine = valueEur !== undefined;
+  const yours = (w: number) => <td className="al-right num">{valueEur != null ? money(valueEur * w, 'EUR', 2) : '–'}</td>;
   return (
     <div className="table-wrap">
       <table className="wl-table cartera-table fund-holdings">
@@ -46,29 +53,36 @@ export function FundHoldings({ composition, valueEur }: { composition: Compositi
           <tr>
             <th>Empresa</th>
             <th className="al-right">Peso</th>
-            <th className="al-right" title="Lo que te toca de esa empresa por tener este fondo">
-              Tu parte
-            </th>
+            {mine && (
+              <th className="al-right" title="Lo que te toca de esa empresa por tener este fondo">
+                Tu parte
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
           {(all ? composition.holdings : composition.holdings.slice(0, HOLDINGS_SHOWN)).map((h) => (
             <tr key={h.isin ?? h.name}>
               <td>
-                {h.name}
-                {(h.ticker ?? h.isin) && <span className="sub"> {h.ticker ?? h.isin}</span>}
+                <span className="with-logo">
+                  <CompanyLogo isin={h.isin} name={h.name} size={20} />
+                  <span>
+                    {h.name}
+                    {(h.ticker ?? h.isin) && <span className="sub"> {h.ticker ?? h.isin}</span>}
+                  </span>
+                </span>
               </td>
               <td className="al-right">
                 <DataBar value={h.weight} max={composition.holdings[0]!.weight}>
                   <span className="num">{share(h.weight, 2)}</span>
                 </DataBar>
               </td>
-              <td className="al-right num">{valueEur != null ? money(valueEur * h.weight, 'EUR', 2) : '–'}</td>
+              {mine && yours(h.weight)}
             </tr>
           ))}
           {!all && composition.holdings.length > HOLDINGS_SHOWN && (
             <tr>
-              <td colSpan={3}>
+              <td colSpan={mine ? 3 : 2}>
                 <button type="button" className="link-btn" onClick={() => setAll(true)}>
                   Ver las {composition.holdings.length} posiciones
                 </button>
@@ -78,7 +92,7 @@ export function FundHoldings({ composition, valueEur }: { composition: Compositi
           <tr className="fund-holdings__rest">
             <td className="muted">Resto sin desglosar</td>
             <td className="al-right num">{share(Math.max(0, 1 - known), 2)}</td>
-            <td className="al-right num">{valueEur != null ? money(valueEur * Math.max(0, 1 - known), 'EUR', 2) : '–'}</td>
+            {mine && yours(Math.max(0, 1 - known))}
           </tr>
         </tbody>
       </table>

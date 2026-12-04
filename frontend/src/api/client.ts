@@ -302,6 +302,8 @@ export const api = {
   importRows: (listId: number, items: ImportRow[]) =>
     request<{ created: number; updated: number }>('POST', `/api/lists/${listId}/import`, { items }),
   quote: (symbol: string) => request<Quote>('GET', `/api/market/quote/${encodeURIComponent(symbol)}`),
+  /** Qué lleva dentro un fondo o ETF; undefined (204) si no es un fondo o no se publica. */
+  composition: (symbol: string) => request<FundComposition | undefined>('GET', `/api/market/composition/${encodeURIComponent(symbol)}`),
   targets: (symbol: string) => request<{ targets: AnalystTargets | null }>('GET', `/api/market/targets/${encodeURIComponent(symbol)}`),
   /** Cotización casi en directo (caché de 1,5 s en el servidor) para el gráfico abierto. */
   live: (symbol: string) => request<Quote>('GET', `/api/market/live/${encodeURIComponent(symbol)}`),
