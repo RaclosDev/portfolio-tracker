@@ -9,6 +9,7 @@ import { DIRECT, exposureSources, filterExposure, NO_FILTER, type ExposureFilter
 import { DataBar, SortTable, type Column } from './SortTable.tsx';
 import { SelectMenu } from '../../components/SelectMenu.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
+import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 
 const eur = (v: number) => <span className="num">{v ? money(v, 'EUR', 2) : '–'}</span>;
 
@@ -66,14 +67,17 @@ export function ExposureView({ model, onOpen, search, filterSlot, mobile = false
       label: 'Empresa',
       sort: (r) => r.name.toLowerCase(),
       cell: (r) => (
-        <span className="stack">
-          <span className="name">{r.name}</span>
-          {(r.ticker || r.isin) && (
-            <span className="sub">
-              {r.ticker && <span className="ticker">{r.ticker}</span>}
-              {r.isin && <span className="muted">{r.isin}</span>}
-            </span>
-          )}
+        <span className="with-logo">
+          <CompanyLogo isin={r.isin} name={r.name} />
+          <span className="stack">
+            <span className="name">{r.name}</span>
+            {(r.ticker || r.isin) && (
+              <span className="sub">
+                {r.ticker && <span className="ticker">{r.ticker}</span>}
+                {r.isin && <span className="muted">{r.isin}</span>}
+              </span>
+            )}
+          </span>
         </span>
       ),
     },
