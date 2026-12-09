@@ -59,11 +59,12 @@ ENV MALLOC_ARENA_MAX=2
 
 USER appuser:appgroup
 
-# Plan gratuito de Render: 512 MB y 0,1 CPU. Pila de hilo pequeña y heap al 60 % (~307 MB): al 75 % el heap,
-# más metaspace, code cache e hilos, pasaba de 512 MB y Render mataba la instancia (503). Lo de fuera del heap
-# también lleva tope (metaspace, code cache, buffers directos y arenas de malloc), y el GC devuelve al sistema
-# el heap que sobra en vez de quedárselo. El uso real se ve en /api/health (memory).
+# Plan gratuito de Render: 512 MB y 0,1 CPU. Render cuenta la memoria de todo el proceso, no solo el heap, así que
+# las partes tienen que sumar menos de 512: heap al 45 % (~230 MB) + metaspace, clases y code cache (~160-175 MB
+# medidos) + buffers directos (32) + pilas de hilos, GC y memoria nativa (~40-50). Al 60 % (~300 MB) el heap se
+# llenaba con los días y Render reiniciaba la instancia (al 75 % la mataba antes, con 503). Lo de fuera del heap también
+# lleva tope, y el GC devuelve al sistema el heap que sobra. El uso real se ve en /api/health (memory.rssMb).
 # Con 0,1 CPU, el JIT completo (C2) y un GC con muchos hilos se comen el procesador al arrancar: Spring tardaba
 # 180-200 s en levantar (despliegues de 4-5 min) frente a 105-115 s con estos flags (#108). Solo C1, un hilo de
 # compilación, GC en serie y 1 procesador.
-ENTRYPOINT ["java", "-Dfile.encoding=UTF-8", "-Dsun.jnu.encoding=UTF-8", "-Xss256k", "-XX:MaxRAMPercentage=60.0", "-XX:TieredStopAtLevel=1", "-XX:CICompilerCount=1", "-XX:+UseSerialGC", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=30", "-XX:MaxMetaspaceSize=192m", "-XX:ReservedCodeCacheSize=48m", "-XX:MaxDirectMemorySize=32m", "-XX:ActiveProcessorCount=1", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-Dfile.encoding=UTF-8", "-Dsun.jnu.encoding=UTF-8", "-Xss256k", "-XX:MaxRAMPercentage=45.0", "-XX:TieredStopAtLevel=1", "-XX:CICompilerCount=1", "-XX:+UseSerialGC", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=30", "-XX:MaxMetaspaceSize=192m", "-XX:ReservedCodeCacheSize=48m", "-XX:MaxDirectMemorySize=32m", "-XX:ActiveProcessorCount=1", "-jar", "app.jar"]

@@ -123,7 +123,28 @@ public class MarketService {
     private final long quoteTtlMs;
     private final long targetsTtlMs;
 
-    private final Cache<String, Entry<?>> mem = Caffeine.newBuilder().maximumSize(50_000).build();
+    /**
+     * Tope de la caché en memoria, en puntos guardados (una vela o un cierre cuenta 1; una cotización, 1). Una vela
+     * ocupa unos 150 bytes, así que son unos 60 MB como mucho. Contando entradas en vez de tamaño, las listas de
+     * miles de velas llenaban el heap con los días y Render reiniciaba la instancia al pasar de 512 MB.
+     */
+    static final long MEM_MAX_POINTS = 400_000;
+
+    private final Cache<String, Entry<?>> mem = Caffeine.newBuilder()
+            .maximumWeight(MEM_MAX_POINTS).weigher((String key, Entry<?> entry) -> weight(entry.value())).build();
+
+    /** Lo que pesa un valor en {@link #mem}: sus puntos si es una lista o un histórico, y 1 por la entrada. */
+    static int weight(Object value) {
+        if (value instanceof List<?> list) return 1 + list.size();
+        if (value instanceof DailyHistory history && history.points() != null) return 1 + history.points().size();
+        return 1;
+    }
+
+    /** Puntos que hay ahora en {@link #mem}, ya aplicado el tope. */
+    long memPoints() {
+        mem.cleanUp();
+        return mem.policy().eviction().orElseThrow().weightedSize().orElse(0);
+    }
     /** Cotizaciones nuevas aún sin guardar: se guardan juntas de vez en cuando ({@link #flushQuotes()}). */
     private final Set<String> quotesUnsaved = ConcurrentHashMap.newKeySet();
     /** Símbolos ya buscados en la base de datos como reserva: no se vuelven a leer. */

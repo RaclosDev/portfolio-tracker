@@ -7,8 +7,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.lang.management.MemoryPoolMXBean;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -58,7 +61,24 @@ public class HealthController {
             if (pool.getName().equals("Metaspace")) out.put("metaspaceMb", mb(pool.getUsage().getCommitted()));
         }
         out.put("threads", ManagementFactory.getThreadMXBean().getThreadCount());
+        long rss = rssMb();
+        if (rss >= 0) out.put("rssMb", rss);
         return out;
+    }
+
+    /**
+     * Memoria real del proceso (lo que Render compara con los 512 MB): heap, metaspace, pilas de hilos y memoria
+     * nativa juntos. Solo en Linux; -1 si no se puede leer.
+     */
+    static long rssMb() {
+        try {
+            for (String line : Files.readAllLines(Path.of("/proc/self/status"))) {
+                if (line.startsWith("VmRSS:")) return Long.parseLong(line.replaceAll("\\D", "")) / 1024;
+            }
+        } catch (IOException | RuntimeException e) {
+            // Sin /proc (Windows, macOS): no se informa.
+        }
+        return -1;
     }
 
     private static long mb(long bytes) {
