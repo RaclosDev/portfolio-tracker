@@ -31,6 +31,8 @@ const PATHS = {
   share: 'M9 11V2M5.5 5.5L9 2l3.5 3.5M4 8H3v8h12V8h-1',
   fullscreen: 'M2 6V2h4M12 2h4v4M16 12v4h-4M6 16H2v-4',
   indicators: 'M2 14l4-5 3 3 6-8',
+  candles: 'M5.5 2v2.5M5.5 12.5V16M3.5 4.5h4v8h-4zM12.5 3v3M12.5 12v3.5M10.5 6h4v6h-4z',
+  line: 'M2 12.5l4.5-5 4 3L16 4.5',
   caret: 'M6 7l3 3 3-3',
   reset: 'M3.5 6.5A6 6 0 1 1 3 10M3 2.5v4h4',
   copy: 'M6 6h9v10H6zM3 12V2h9',
@@ -49,6 +51,7 @@ const DOTS: Partial<Record<IconName, [number, number][]>> = {
   hline: [[9, 9]],
   hray: [[5, 9]],
   vline: [[9, 9]],
+  line: [[6.5, 7.5], [10.5, 10.5]],
 };
 
 export function ChartIcon({ name }: { name: IconName }) {
