@@ -2741,25 +2741,55 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
   }
   .table-wrap { break-inside: auto; }
 }
-/* ---------- Gráfico con el dedo (móvil y tableta): las opciones en una sola fila ---------- */
+/* ---------- Gráfico con el dedo (móvil y tableta): las opciones en una sola barra ---------- */
 .xp-candles__step-select { display: none; }
 @media (pointer: coarse) {
-  /* Antes eran cuatro filas de botones (casi 200 px) encima de las velas. Ahora una, que se desliza de lado; los
-     tres iconos de la derecha (TradingView, compartir y pantalla completa) se quedan siempre a la vista. */
-  .xp-candles.is-compact .xp-candles__top { flex-wrap: nowrap; gap: 4px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
-  .xp-candles.is-compact .xp-candles__top::-webkit-scrollbar { display: none; }
-  .xp-candles.is-compact .xp-candles__top > * { flex: none; }
-  .xp-candles.is-compact .xp-candles__top .segmented { width: auto; max-width: none; overflow: visible; }
-  .xp-candles.is-compact .xp-candles__top .segmented button { flex: none; min-width: 40px; min-height: 40px; height: 40px; padding-inline: 8px; }
-  .xp-candles.is-compact .xp-candles__lbl { display: none; }
-  .xp-candles.is-compact .xp-candles__top > .btn { min-width: 40px; min-height: 44px; justify-content: center; padding-inline: 8px; }
-  .xp-candles.is-compact .xp-candles__top .xp-candles__icons :is(button, a) { width: 40px; height: 44px; }
-  .xp-candles.is-compact .xp-candles__top .xp-candles__icons :is(button, a)::after { inset: 0; }
-  .xp-candles.is-compact .xp-candles__push { position: sticky; right: 0; z-index: 1; padding-left: 4px; background: var(--surface); box-shadow: -8px 0 8px -6px rgb(0 0 0 / 0.18); }
-  .xp-candles.is-compact .xp-candles__step-select {
-    display: block; height: 44px; min-width: 60px; padding: 0 8px; border: 0; border-radius: 8px; background: var(--surface-2);
-    color: var(--accent); font: inherit; font-size: var(--fs-sm); font-weight: 600;
+  /* Antes eran cuatro filas de botones (casi 200 px) encima de las velas, unos con fondo y otros sin él. Ahora una
+     barra: todos los botones con el mismo alto y aspecto, repartidos a lo ancho, y el elegido con el tinte del
+     acento. Si no cupieran (letra muy grande), la barra se desliza de lado. */
+  .xp-candles.is-compact .xp-candles__top {
+    flex-wrap: nowrap; gap: 2px; padding: 2px; border-radius: 10px; background: var(--surface-2);
+    overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
   }
+  .xp-candles.is-compact .xp-candles__top::-webkit-scrollbar { display: none; }
+  /* Los grupos se deshacen: sus botones son piezas de la barra, como los demás. */
+  .xp-candles.is-compact .xp-candles__top :is(.segmented, .xp-candles__icons) { display: contents; }
+  .xp-candles.is-compact .xp-candles__top :is(button, a, select),
+  .xp-candles.is-compact .xp-candles__top .segmented button {
+    position: static; box-sizing: border-box; flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center;
+    width: auto; min-width: 34px; height: 40px; min-height: 40px; margin: 0; padding: 0 2px; border: 0; border-radius: 8px;
+    background: transparent; box-shadow: none; color: var(--text-2); font: inherit; font-size: var(--fs-sm); font-weight: 600;
+    text-decoration: none; cursor: pointer;
+  }
+  .xp-candles.is-compact .xp-candles__top :is(button, a)::after { content: none; }
+  .xp-candles.is-compact .xp-candles__top svg { width: 20px; height: 20px; flex: none; }
+  .xp-candles.is-compact .xp-candles__lbl { display: none; }
+  /* Indicadores: «ƒx», para no confundirlo con Comparar (los dos eran una línea de gráfico). */
+  .xp-candles__fx { font-size: 1.05rem; font-style: italic; font-weight: 600; letter-spacing: -0.02em; }
+  .xp-candles.is-compact .xp-candles__top :is(button, a):active:not(:disabled) { background: color-mix(in srgb, var(--text) 10%, transparent); scale: 1; }
+  .xp-candles.is-compact .xp-candles__top :is(button:disabled, select:disabled) { opacity: 0.35; cursor: default; }
+  .xp-candles.is-compact .xp-candles__top :is(button.on, button.is-on, button[aria-pressed='true'], button[aria-expanded='true']),
+  .xp-candles.is-compact .xp-candles__top .segmented button.on {
+    color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); box-shadow: 0 1px 2px rgb(0 0 0 / 0.1);
+  }
+  /* En tableta los intervalos van como botones: un respiro los separa del resto de la barra. */
+  .xp-candles.is-compact .xp-candles__top .xp-candles__steps button:last-child { margin-right: 10px; }
+  /* El intervalo: un desplegable con el mismo aspecto, un poco más ancho por la flecha. */
+  .xp-candles.is-compact .xp-candles__top .xp-candles__step-select {
+    flex: 1.5 1 0; min-width: 48px; padding: 0 16px 0 6px; appearance: none; -webkit-appearance: none; color: var(--text); text-align: center; text-align-last: center;
+    background: no-repeat right 5px center / 9px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%239ba4b1' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
+  }
+  /* A pantalla completa, «Salir» conserva su texto y no se estira. */
+  .xp-candles.is-compact:is(.is-full, :fullscreen) .xp-candles__top .xp-candles__exit {
+    position: static; flex: none; gap: 4px; padding: 0 10px; color: var(--text); background: var(--surface); border-radius: 8px;
+  }
+  /* En el móvil «Salir» es solo la ×, como un botón más, para que la barra siga cabiendo entera. */
+  @media (max-width: 700px) {
+    .xp-candles.is-compact:is(.is-full, :fullscreen) .xp-candles__top .xp-candles__exit { flex: 1 1 0; padding: 0 2px; background: transparent; color: var(--text-2); font-size: 0; }
+  }
+  /* La columna de dibujo no estira el gráfico (sus veinte botones pedían 630 px): toma el alto del gráfico y se
+     desliza por dentro. */
+  .xp-candles.is-compact .xp-candles__tools { box-sizing: border-box; height: 0; min-height: 100%; padding-top: 6px; }
 }
 /* Tableta en horizontal: sin el carril de valores a la izquierda (172 px), que dejaba el gráfico más estrecho que
    en vertical y, en En cartera, cortaba los datos por la derecha. Se cambia de valor tocando otra fila. */
