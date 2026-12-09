@@ -23,7 +23,7 @@ import {
 } from 'lightweight-charts';
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MutableRefObject } from 'react';
 import { api } from '../../api/client.ts';
-import { LANDSCAPE_PHONE, TOUCH, useMedia } from '../../lib/useMedia.ts';
+import { LANDSCAPE_PHONE, MOBILE, TOUCH, useMedia } from '../../lib/useMedia.ts';
 import { rotateFullEnabled } from '../../lib/chartPrefs.ts';
 import { BackClose } from '../../components/backClose.ts';
 import { confirmAction, toast } from '../../components/feedback.tsx';
@@ -387,9 +387,16 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   const landscapePhone = useMedia(LANDSCAPE_PHONE);
   /** Pantalla completa en un móvil girado: las barras en una fila y las velas con todo el alto. */
   const row = full && landscapePhone;
-  /** En el móvil a pantalla completa la barra de dibujo va plegada tras el lápiz hasta que se pide. */
+  const phone = useMedia(MOBILE);
+  /**
+   * Con el dedo, las opciones van en una sola fila que se desliza (antes eran cuatro filas de botones, casi 200 px,
+   * antes de ver una vela); en el móvil el intervalo es un desplegable en vez de nueve botones.
+   */
+  const compact = touch && !row;
+  const stepSelect = phone && !row;
+  /** Con el dedo la barra de dibujo va plegada tras el lápiz hasta que se pide: quita ancho y forzaba el alto. */
   const [toolsOpen, setToolsOpen] = useState(false);
-  const toolsFolded = full && touch && !toolsOpen;
+  const toolsFolded = touch && !toolsOpen;
   // Con el dedo y fuera de pantalla completa, el gesto vertical es de la página (antes el gráfico se lo quedaba y
   // no se podía bajar); el horizontal desplaza el gráfico y pellizcar amplía. A pantalla completa, todo es del gráfico.
   const scrollOpts = { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: !touch || full };
@@ -1665,7 +1672,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   );
 
   return (
-    <div className={`xp-candles${full ? ' is-full' : ''}${row ? ' is-row' : ''}`} ref={rootRef} tabIndex={-1} onKeyDown={onKeyDown}>
+    <div className={`xp-candles${full ? ' is-full' : ''}${row ? ' is-row' : ''}${compact ? ' is-compact' : ''}`} ref={rootRef} tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="xp-candles__top" role="toolbar" aria-label="Opciones del gráfico">
         {full && <BackClose onBack={toggleFull} />}
         {full && touch && (
@@ -1673,6 +1680,21 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
             <ChartIcon name="close" /> Salir
           </button>
         )}
+        {stepSelect ? (
+          <select
+            className="xp-candles__step-select"
+            aria-label="Intervalo"
+            value={step}
+            onChange={(e) => {
+              const next = STEPS.find(([s]) => s === e.target.value)?.[0];
+              if (next) setStep(next);
+            }}
+          >
+            {STEPS.map(([s, label]) => (
+              <option key={s} value={s} disabled={flat && isIntraday(s)}>{label}</option>
+            ))}
+          </select>
+        ) : (
         <div className="segmented segmented--small xp-candles__steps" role="group" aria-label="Intervalo">
           {STEPS.map(([s, label, title]) => (
             <button
@@ -1690,6 +1712,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
             </button>
           ))}
         </div>
+        )}
         <div className="segmented segmented--small" role="group" aria-label="Tipo de gráfico">
           {CHART_TYPES.map(([t, label]) => (
             <button
@@ -1734,10 +1757,12 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
             Div.
           </button>
         </div>
+        {(!compact || undoRef.current.length > 0 || redoRef.current.length > 0) && (
         <div className="xp-candles__icons">
           <button type="button" title="Deshacer (Ctrl+Z)" aria-label="Deshacer" disabled={!undoRef.current.length} onClick={undo}><ChartIcon name="undo" /></button>
           <button type="button" title="Rehacer (Ctrl+Y)" aria-label="Rehacer" disabled={!redoRef.current.length} onClick={redo}><ChartIcon name="redo" /></button>
         </div>
+        )}
         <div className="xp-candles__icons xp-candles__push">
           {tvSymbol && (
             <a
@@ -1775,7 +1800,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
           </div>
         ) : (
         <div className="xp-candles__tools" role="toolbar" aria-orientation="vertical" aria-label="Herramientas de dibujo">
-          {full && touch && (
+          {touch && (
             <button type="button" title="Plegar" aria-label="Plegar las herramientas de dibujo" aria-expanded onClick={() => setToolsOpen(false)}>
               <ChartIcon name="close" />
             </button>
