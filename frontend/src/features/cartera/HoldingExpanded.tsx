@@ -6,7 +6,7 @@ import { avgPrice, money, num, pct, price, qty, share, shortDate } from '../../l
 import { tabListKeys } from '../../lib/tabs.ts';
 import { useSize } from '../../lib/useSize.ts';
 import { CandleChart } from '../watchlist/LazyCandleChart.tsx';
-import { MOBILE, TWO_COL, useMedia } from '../../lib/useMedia.ts';
+import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { FichaSwitch, useFichaView } from '../../components/FichaSwitch.tsx';
 import { BackClose } from '../../components/backClose.ts';
 import { signed, type CarteraModel } from './model.ts';
@@ -158,8 +158,6 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   useFillScreen(box);
   useScrollIntoPlace(box, ticker);
   const phone = useMedia(MOBILE);
-  // En dos columnas (tableta, plegable) la ficha va en su columna: el mismo selector deja el gráfico a la vista.
-  const split = useMedia(TWO_COL);
   const [fichaView, setFichaView] = useFichaView();
   const [chosen, setTab] = useState<Tab>(() => (localStorage.getItem(TAB_KEY) as Tab) || 'resumen');
   const [opFilter, setOpFilter] = useState<OpFilter>('all');
@@ -249,7 +247,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   };
 
   return (
-    <div ref={box} className={`xp xp--cartera xp--active${rail ? ' xp--rail' : ''}${phone || split ? ` xp--show-${fichaView}` : ''}`} role="region" aria-labelledby={`${id}-title`}>
+    <div ref={box} className={`xp xp--cartera xp--active${rail ? ' xp--rail' : ''}${phone ? ` xp--show-${fichaView}` : ''}`} role="region" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="sr-only">Detalle de {name}</h2>
       {rail}
       <div className="xp__main">
@@ -286,7 +284,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
         </header>
 
         {phone && <BackClose onBack={onClose} />}
-        {(phone || split) && <FichaSwitch view={fichaView} onChange={setFichaView} />}
+        {phone && <FichaSwitch view={fichaView} onChange={setFichaView} />}
         <div className="xp__body">
           <section className="xp__panel xp__visual" aria-label="Gráfico">
             {symbol ? (

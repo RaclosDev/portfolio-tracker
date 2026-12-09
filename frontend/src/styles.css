@@ -2656,19 +2656,6 @@ details.xp-ind__section:not([open]) .xp-ind__title strong::before { content: '�
   :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact:not(.registro-table) > :is(tbody, tfoot) > tr > td.al-right { font-size: 0.9em; }
 }
 
-/* ---------- Dos columnas en tabletas y plegables (D5): lista | ficha ---------- */
-.two-col-host { display: contents; }
-@media (min-width: 720px) and (min-height: 501px) and (pointer: coarse) {
-  .two-col-host.is-on { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
-  .two-col__detail {
-    position: sticky; top: calc(var(--topbar-h, 56px) + 8px); max-height: calc(100dvh - var(--topbar-h, 56px) - 24px); overflow-y: auto;
-    overscroll-behavior: contain; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
-  }
-  /* En su columna la ficha va en una sola: datos arriba y gráfico debajo. */
-  .two-col__detail .xp__body { grid-template-columns: minmax(0, 1fr); }
-  .two-col__detail .xp__body > .xp__data { order: -1; }
-  .two-col-host.is-on .row--open { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); box-shadow: inset 3px 0 var(--accent); }
-}
 /* ---------- Teclado y Guardar en el móvil ---------- */
 .sheet__bottom-actions { display: none; }
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
@@ -2724,7 +2711,7 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
   .print-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #999; font-size: 12px; }
   .print-head strong { font-size: 15px; }
   .print-legal { margin-top: 16px; padding-top: 8px; border-top: 1px solid #999; font-size: 9px; color: #444; }
-  .bottombar, .cartera-tabs, .cartera-filters, .cartera-open__pick, .cartera-open__tags, .row-expand, .two-col__detail,
+  .bottombar, .cartera-tabs, .cartera-filters, .cartera-open__pick, .cartera-open__tags, .row-expand,
   .portfolio-history__cursor, .portfolio-history__share, .twr__pick, .xp-candles, .demo-banner, [role='tablist'] { display: none !important; }
   .row--open { box-shadow: none !important; background: none !important; }
   .pcard, .table-wrap { break-inside: avoid; box-shadow: none; }
@@ -2754,15 +2741,41 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
   }
   .table-wrap { break-inside: auto; }
 }
-/* Dos columnas: la ficha lleva el selector Datos · Gráfico, y el gráfico ocupa su columna a la vista. */
-@media (min-width: 720px) and (min-height: 501px) and (pointer: coarse) {
-  .two-col__detail .xp__switch {
-    display: flex; position: sticky; top: 0; z-index: 3; margin: 0 12px 8px; background: var(--surface); box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
+/* ---------- Gráfico con el dedo (móvil y tableta): las opciones en una sola fila ---------- */
+.xp-candles__step-select { display: none; }
+@media (pointer: coarse) {
+  /* Antes eran cuatro filas de botones (casi 200 px) encima de las velas. Ahora una, que se desliza de lado; los
+     tres iconos de la derecha (TradingView, compartir y pantalla completa) se quedan siempre a la vista. */
+  .xp-candles.is-compact .xp-candles__top { flex-wrap: nowrap; gap: 4px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .xp-candles.is-compact .xp-candles__top::-webkit-scrollbar { display: none; }
+  .xp-candles.is-compact .xp-candles__top > * { flex: none; }
+  .xp-candles.is-compact .xp-candles__top .segmented { width: auto; max-width: none; overflow: visible; }
+  .xp-candles.is-compact .xp-candles__top .segmented button { flex: none; min-width: 40px; min-height: 40px; height: 40px; padding-inline: 8px; }
+  .xp-candles.is-compact .xp-candles__lbl { display: none; }
+  .xp-candles.is-compact .xp-candles__top > .btn { min-width: 40px; min-height: 44px; justify-content: center; padding-inline: 8px; }
+  .xp-candles.is-compact .xp-candles__top .xp-candles__icons :is(button, a) { width: 40px; height: 44px; }
+  .xp-candles.is-compact .xp-candles__top .xp-candles__icons :is(button, a)::after { inset: 0; }
+  .xp-candles.is-compact .xp-candles__push { position: sticky; right: 0; z-index: 1; padding-left: 4px; background: var(--surface); box-shadow: -8px 0 8px -6px rgb(0 0 0 / 0.18); }
+  .xp-candles.is-compact .xp-candles__step-select {
+    display: block; height: 44px; min-width: 60px; padding: 0 8px; border: 0; border-radius: 8px; background: var(--surface-2);
+    color: var(--accent); font: inherit; font-size: var(--fs-sm); font-weight: 600;
   }
-  .two-col__detail .xp__switch button { flex: 1 1 0; justify-content: center; min-height: 44px; font-size: var(--fs-sm); font-weight: 600; }
-  .two-col__detail .xp--show-datos .xp__body > .xp__visual, .two-col__detail .xp--show-grafico .xp__body > .xp__data { display: none; }
-  .two-col__detail .xp__visual { padding-inline: 10px; }
-  .two-col__detail .xp__visual .xp-candles:not(.is-full, :fullscreen) .xp-candles__stage { min-height: max(320px, calc((100dvh - var(--topbar-h, 56px)) * 0.55)); }
+}
+/* Tableta en horizontal: sin el carril de valores a la izquierda (172 px), que dejaba el gráfico más estrecho que
+   en vertical y, en En cartera, cortaba los datos por la derecha. Se cambia de valor tocando otra fila. */
+@media (pointer: coarse) and (min-width: 1024px) and (max-width: 1279px) {
+  .xp--rail { display: flex; padding-left: 20px; }
+  .xp--rail > .xp-rail { display: none; }
+  .xp--cartera .xp__body { grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr); }
+  /* La tabla de En cartera es más ancha que la pantalla a 1024 px: la ficha se queda en lo que se ve. */
+  .xp--cartera { max-width: calc(100vw - 44px); }
+}
+/* Móvil: el gráfico aprovecha el ancho (sin el marco del panel alrededor) y, con las opciones en una fila, cabe
+   entero con sus periodos entre el selector Datos · Gráfico y la barra de abajo. */
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  .xp--show-grafico { padding-inline: 4px; }
+  .xp--show-grafico .xp__body > .xp__visual { padding: 4px 0 8px; border: 0; box-shadow: none; background: none; }
+  .xp--show-grafico .xp__visual .xp-candles:not(.is-full, :fullscreen) .xp-candles__stage { min-height: max(290px, calc(100dvh - 370px)); }
 }
 /* La variación de la vela no se parte entre líneas: «(+0,43 %)» quedaba sola debajo. */
 .xp-candles__chg { white-space: nowrap; }

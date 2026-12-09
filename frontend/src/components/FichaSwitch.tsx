@@ -43,7 +43,14 @@ export function FichaSwitch({ view, onChange }: { view: FichaView; onChange: (v:
             }
             // Lo elegido empieza justo debajo del selector, sin tener que subir o bajar.
             const bar = e.currentTarget.parentElement;
-            requestAnimationFrame(() => bar?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+            requestAnimationFrame(() => {
+              if (!bar) return;
+              // Al bajar hasta el selector la cabecera se esconde: se lleva arriba del todo, sin dejar el hueco de
+              // la cabecera (lo ocupaba la fila de botones de la ficha y le quitaba 56 px al gráfico).
+              const top = bar.getBoundingClientRect().top;
+              if (top > 64) window.scrollBy({ top: top - 4, behavior: 'smooth' });
+              else bar.scrollIntoView({ block: 'start', behavior: 'smooth' });
+            });
           }}
         >
           {v === 'datos' ? 'Datos' : 'Gráfico'}
