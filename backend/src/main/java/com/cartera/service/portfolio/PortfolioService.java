@@ -1,5 +1,6 @@
 package com.cartera.service.portfolio;
 
+import com.cartera.util.AppThreads;
 import com.cartera.dto.market.CompanyProfile;
 import com.cartera.dto.market.DailyHistoryResult;
 import com.cartera.dto.market.FundComposition;
@@ -45,7 +46,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.stream.Stream;
 
@@ -152,7 +152,7 @@ public class PortfolioService {
         LocalDate start = from.minusDays(1);
         // Como mucho HISTORY_CONCURRENCY a la vez, y en cuanto acaba una empieza la siguiente (sin esperar al lote).
         Semaphore slots = new Semaphore(HISTORY_CONCURRENCY);
-        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var pool = AppThreads.perTask("cartera")) {
             symbols.stream().map(s -> pool.submit(() -> {
                 slots.acquireUninterruptibly();
                 try {
@@ -245,7 +245,7 @@ public class PortfolioService {
         Map<String, FundComposition> out = new ConcurrentHashMap<>();
         Map<String, Boolean> none = new ConcurrentHashMap<>();
         // De tres en tres: la primera vez cada fondo puede recorrer varias fuentes.
-        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var pool = AppThreads.perTask("cartera")) {
             for (int i = 0; i < funds.size(); i += 3) {
                 funds.subList(i, Math.min(i + 3, funds.size())).stream().map(f -> pool.submit(() -> {
                     FundComposition c = compositions.getComposition(f.ref());
@@ -292,7 +292,7 @@ public class PortfolioService {
                 .limit(PROFILES_PER_VIEW)
                 .toList();
         if (pending.isEmpty() || !profilesRunning.add(userId)) return;
-        Thread.ofVirtual().name("fichas-" + userId).start(() -> {
+        AppThreads.start("fichas-" + userId, () -> {
             try {
                 for (Instrument i : pending) {
                     profileTried.put(userId + ":" + i.getTicker(), Boolean.TRUE);

@@ -1,5 +1,6 @@
 package com.cartera.controller;
 
+import com.cartera.util.AppThreads;
 import com.cartera.config.CurrentUser;
 import com.cartera.dto.ListResponse;
 import com.cartera.dto.Settings;
@@ -64,7 +65,7 @@ public class BootstrapController {
         // La cartera en paralelo: si hay que pedir cotizaciones, las dos esperas a la fuente se solapan.
         CompletableFuture<CarteraView> pf = CompletableFuture.supplyAsync(
                 () -> portfolio.view(id, false, maxAge),
-                Thread::startVirtualThread);
+                r -> AppThreads.start("bootstrap-cartera", r));
 
         List<ListResponse> all = lists.all(id);
         Long listId = list != null && list == VISITED_LIST_ID ? Long.valueOf(VISITED_LIST_ID)

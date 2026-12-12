@@ -1,5 +1,6 @@
 package com.cartera.service.market;
 
+import com.cartera.util.AppThreads;
 import com.cartera.dto.market.AnalystTargets;
 import com.cartera.dto.market.Candle;
 import com.cartera.dto.market.DailyHistory;
@@ -29,7 +30,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -140,7 +140,7 @@ public class FinancialHubProvider implements MarketDataProvider {
     /** Búsquedas de logo que van a la API (no salen de la caché) en el minuto en curso: tope para todos los visitantes. */
     private final AtomicInteger logoLookups = new AtomicInteger();
     private volatile long logoWindowStart;
-    private final ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor();
+    private final ExecutorService pool = AppThreads.perTask("financial-hub");
 
     private final MarketCacheRepository store;
 

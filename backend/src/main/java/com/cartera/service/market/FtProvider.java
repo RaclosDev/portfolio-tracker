@@ -1,5 +1,6 @@
 package com.cartera.service.market;
 
+import com.cartera.util.AppThreads;
 import com.cartera.dto.market.AnalystTargets;
 import com.cartera.dto.market.Candle;
 import com.cartera.dto.market.DailyHistory;
@@ -21,7 +22,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -199,7 +199,7 @@ public class FtProvider implements MarketDataProvider {
         if (own.isEmpty()) return List.of();
         List<Quote> results = new ArrayList<>();
         RuntimeException failure = null;
-        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+        try (ExecutorService pool = AppThreads.perTask("ft")) {
             List<Future<Quote>> futures = own.stream().map(s -> pool.submit(() -> quote(s, parseFtSymbol(s)))).toList();
             for (Future<Quote> f : futures) {
                 try {
