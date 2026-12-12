@@ -61,7 +61,7 @@ Todo en planes gratuitos: **Neon** (base de datos), **Render** (servidor), **Upt
 1. **Neon** → crea un proyecto en la región *AWS Europe Central 1 (Frankfurt)* y copia la cadena de conexión (*Connection string*, con `?sslmode=require`).
 2. **Claves de las notificaciones**: `npx web-push generate-vapid-keys` y guarda las dos claves.
 3. **Render** → *New → Blueprint* con este repositorio (`render.yaml`). Rellena:
-   - `DATABASE_URL`: la cadena de conexión de Neon tal cual (`postgresql://usuario:clave@<host>.neon.tech/<base>?sslmode=require`). Si prefieres una URL `jdbc:postgresql://…` sin credenciales, añade `PGUSER` y `PGPASSWORD`.
+   - `DATABASE_URL`: la cadena de conexión de Neon tal cual (`postgresql://usuario:clave@<host>.neon.tech/<base>?sslmode=require`). Si prefieres una URL `jdbc:postgresql://…` sin credenciales, añade `PGUSER` y `PGPASSWORD`. Usa la del **pooler** (host acabado en `-pooler`): la aplicación se conecta por él y las migraciones van solas por la conexión directa, que es el mismo host sin `-pooler`.
    - `APP_PASSWORD`: la contraseña inicial de la cuenta propietaria (conserva la contraseña anterior al habilitar el registro).
    - `APP_OWNER_EMAIL`: el correo de la cuenta propietaria. Los datos existentes se conservan en la misma base de datos.
    - `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`: las del paso 2.
