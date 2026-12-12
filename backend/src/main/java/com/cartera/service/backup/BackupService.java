@@ -1,5 +1,6 @@
 package com.cartera.service.backup;
 
+import com.cartera.util.AppThreads;
 import com.cartera.dto.ItemRequest;
 import com.cartera.dto.ItemResponse;
 import com.cartera.dto.ListResponse;
@@ -174,7 +175,7 @@ public class BackupService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                Thread.ofVirtual().name("isin-restaurar").start(() -> {
+                AppThreads.start("isin-restaurar", () -> {
                     for (ItemResponse item : missing) {
                         try {
                             itemService.fillIsin(item);

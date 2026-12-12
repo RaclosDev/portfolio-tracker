@@ -1,5 +1,6 @@
 package com.cartera.service.market;
 
+import com.cartera.util.AppThreads;
 import com.cartera.dto.market.AnalystTargets;
 import com.cartera.dto.market.Candle;
 import com.cartera.dto.market.CandlesResult;
@@ -49,7 +50,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -170,7 +170,7 @@ public class MarketService {
     private final Map<String, CompletableFuture<DividendsResult>> dividendsPending = new ConcurrentHashMap<>();
     private final Map<String, HistoryRange> refreshQueue = new ConcurrentHashMap<>();
     private final AtomicBoolean refreshing = new AtomicBoolean();
-    private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
+    private final ExecutorService workers = AppThreads.perTask("mercado");
 
     /** Si la fuente limita las consultas, no se le vuelve a preguntar hasta esta hora (espera creciente). */
     private volatile long throttledUntil;
@@ -734,7 +734,7 @@ public class MarketService {
     private void queueRefresh(String symbol, HistoryRange range) {
         refreshQueue.put(range.id() + ":" + symbol, range);
         if (!refreshing.compareAndSet(false, true)) return;
-        Thread.ofVirtual().name("market-refresh").start(() -> {
+        AppThreads.start("market-refresh", () -> {
             try {
                 while (!refreshQueue.isEmpty() && !throttled()) {
                     var next = refreshQueue.entrySet().iterator().next();
@@ -963,7 +963,7 @@ public class MarketService {
         }
     }
 
-    /** Recorre {@code items} con, como mucho, {@code limit} a la vez (hilos virtuales). */
+    /** Recorre {@code items} con, como mucho, {@code limit} a la vez. */
     private void forEach(List<String> items, int limit, Consumer<String> fn) {
         if (items.isEmpty()) return;
         if (items.size() == 1) {
