@@ -197,6 +197,13 @@ html:has(.pt-page) body {
   flex-direction: column;
   min-width: 0;
 }
+.pt-card header {
+  align-items: center;
+}
+/* El nombre ocupa lo que queda entre el logo y el precio. */
+.pt-card__name {
+  flex: 1;
+}
 .pt-card strong {
   overflow: hidden;
   font-size: 0.95rem;
