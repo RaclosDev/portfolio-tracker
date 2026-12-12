@@ -1,16 +1,20 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from 'react';
 import { Link, useNavigate, type To } from 'react-router';
 import { reloadSession } from '../../api/client.ts';
 import { useAuthLinkState } from './authOverlay.ts';
 import { Brand } from './brand.tsx';
 import { ENTERING } from './entering.ts';
+import { ScrollArrow } from './ScrollArrow.tsx';
+import { TickerWall } from './TickerWall.tsx';
 import { PASSKEY_TRIED_STATE, quickPasskeyWanted } from './passkeyDevice.ts';
+import './family.css';
 import './landing.css';
+import './landing-fam.css';
 
 /*
- * Portada pública: lo que ve quien llega sin sesión. Explica el producto con la propia interfaz
- * (el mapa de precios, con la última sesión real, y capturas de la demo). «Iniciar sesión» y «Crear cuenta» abren
- * el acceso encima de la portada, sin dejarla (ver authOverlay.ts).
+ * Portada pública: lo que ve quien llega sin sesión. Hermana de las de Ascension, LoopDeck y PorrApp: un muro de
+ * valores de ejemplo detrás del titular y, debajo, el mapa de precios (con la última sesión real), la demo y lo
+ * que lleva dentro. «Entrar» y «Crear cuenta» abren el acceso encima de la portada, sin dejarla (ver authOverlay.ts).
  */
 
 const eur = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -309,12 +313,15 @@ function Screens() {
     return () => ro.disconnect();
   }, [active]);
   return (
-    <section className="lp-screens" aria-labelledby="lp-screens-title">
+    <section id="pruebalo" className="pt-sec lp-screens" aria-labelledby="lp-screens-title">
       <div className="lp-screens__head" data-reveal>
-        <h2 id="lp-screens-title">De la lista de vigilancia al registro de operaciones</h2>
+        <div>
+          <p className="pt-eyebrow">Pruébalo</p>
+          <h2 id="lp-screens-title" className="fam-h2">De la vigilancia<br />al registro.</h2>
+        </div>
         <div className="lp-screens__demo">
           {live && <span className="lp-live-chip"><i aria-hidden="true" />Demo en directo</span>}
-          <a className="btn" href="/demo">
+          <a className="fam-btn" href="/demo">
             {live ? 'Abrir la demo' : 'Probar la demo'}
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg>
           </a>
@@ -410,10 +417,16 @@ function useReveal(root: RefObject<HTMLElement | null>) {
   }, [root, reduced]);
 }
 
-const HEADLINE = 'Ponle precio a tus próximas compras.';
+// Las secciones en el orden de la página y después la demo entera, como en las otras tres apps.
+const SECTIONS = [
+  { href: '#como-funciona', label: 'Cómo funciona' },
+  { href: '#pruebalo', label: 'Pruébalo' },
+  { href: '#funciones', label: 'Funciones' },
+  { href: '/demo', label: 'Demo' },
+];
 
 /**
- * «Iniciar sesión» en un dispositivo que ya entró con llave: la pide en ese mismo toque, con el reto ya pedido
+ * «Entrar» en un dispositivo que ya entró con llave: la pide en ese mismo toque, con el reto ya pedido
  * (Safari no abre Face ID si antes hay que esperar al servidor). El código se carga aparte y solo en esos
  * dispositivos. Si la cierran, se abre el acceso de siempre sin volver a pedirla.
  */
@@ -467,49 +480,59 @@ export function Landing({ canRegister }: { canRegister: boolean }) {
   };
 
   return (
-    <div className="lp" ref={root}>
-      <header className="lp-top lp-intro">
+    <div className="lp pt-page fam" ref={root}>
+      {/* La misma cabecera que Ascension, LoopDeck y PorrApp: marca; secciones, demo y «Entrar». */}
+      <header className="fam-container fam-header">
         <Brand onClick={toTop} />
-        <nav className="lp-top__nav" aria-label="Portada">
-          <div className="lp-top__links">
-            <a className="btn btn--ghost" href="#lp-screens-title">Pantallas</a>
-            <a className="btn btn--ghost" href="#lp-details-title">Funciones</a>
-          </div>
-          <a className="btn btn--ghost" href="/demo">Demo</a>
-          <Link id="lp-login" className="btn" to="/login" state={authState} onClick={passkeyOnTap}>Iniciar sesión</Link>
-        </nav>
+        <div className="fam-header__end">
+          <nav className="fam-nav" aria-label="Secciones">
+            {SECTIONS.map((section) => (
+              <a key={section.href} className="fam-navlink" href={section.href}>{section.label}</a>
+            ))}
+          </nav>
+          <Link id="lp-login" className="fam-btn fam-btn--ink" to="/login" state={authState} onClick={passkeyOnTap}>Entrar</Link>
+        </div>
       </header>
 
-      <main>
-        <section className="lp-hero">
-          <div className="lp-hero__copy">
-            <h1 className="lp-split" aria-label={HEADLINE}>
-              {HEADLINE.split(' ').map((word, i) => (
-                <Fragment key={i}>
-                  {i > 0 && ' '}
-                  <span className="lp-split__w" aria-hidden="true">
-                    <span style={{ '--i': i } as CSSProperties}>{word}</span>
-                  </span>
-                </Fragment>
-              ))}
-            </h1>
-            <p className="lp-hero__lede lp-intro" style={{ '--d': '380ms' } as CSSProperties}>
-              Portfolio Tracker vigila acciones, ETF y fondos por ti. Marcas hasta tres precios de compra por valor
-              y ves de un vistazo cuánto le falta a cada uno. Cuando compras, la misma aplicación lleva tu cartera.
+      <section className="pt-hero" aria-labelledby="lp-title">
+        <TickerWall />
+        <div className="pt-hero__copy">
+          <h1 id="lp-title" className="fam-h1 pt-hero__title">
+            Ponle precio <em>a tus próximas compras.</em>
+          </h1>
+          <p className="fam-lede">
+            Vigila acciones, ETF y fondos con hasta tres precios de compra por valor y mira de un vistazo cuánto le
+            falta a cada uno. Cuando compras, la misma aplicación lleva tu cartera.
+          </p>
+          <div className="fam-cta-row">
+            <Link className="fam-btn fam-btn--ink fam-btn--lg" to={signUp} state={authState}>
+              {canRegister ? 'Crear mi cuenta gratis' : 'Entrar'}
+            </Link>
+            <a className="fam-btn fam-btn--lg" href="/demo">Probar la demo</a>
+          </div>
+        </div>
+        <p className="pt-hero__note">Valores y precios de ejemplo</p>
+      </section>
+      <ScrollArrow sections=".pt-page main > section" />
+
+      <main className="fam-container">
+        <section id="como-funciona" className="pt-sec pt-how" aria-labelledby="lp-how-title">
+          <div>
+            <p className="pt-eyebrow" data-reveal>Cómo funciona</p>
+            <h2 id="lp-how-title" className="fam-h2" data-reveal>Marca tu precio.<br />Mira cuánto falta.</h2>
+            <p className="pt-lead" data-reveal>
+              Hasta tres precios de compra por valor. La barra enseña dónde está la cotización respecto a ellos y, cuando
+              uno llega, te avisa en el móvil sin tener la aplicación abierta.
             </p>
-            <div className="lp-hero__actions lp-intro" style={{ '--d': '480ms' } as CSSProperties}>
-              <a className="btn btn--primary lp-btn" href="/demo">Ver la demo</a>
-              <Link className="btn lp-btn" to={signUp} state={authState}>{canRegister ? 'Crear cuenta' : 'Iniciar sesión'}</Link>
-            </div>
-            <p className="lp-hero__note lp-intro" style={{ '--d': '560ms' } as CSSProperties}>La demo abre sin registro y con datos ficticios.</p>
           </div>
           <PriceMap />
         </section>
 
         <Screens />
 
-        <section className="lp-details" aria-labelledby="lp-details-title">
-          <h2 id="lp-details-title" data-reveal>Lo que lleva dentro</h2>
+        <section id="funciones" className="pt-sec lp-details" aria-labelledby="lp-details-title">
+          <p className="pt-eyebrow" data-reveal>Funciones</p>
+          <h2 id="lp-details-title" className="fam-h2" data-reveal>Lo que lleva dentro</h2>
           <dl>
             <div data-reveal style={{ '--i': 0 } as CSSProperties}><dt>Avisos en el móvil</dt><dd>Una notificación cuando un valor llega al precio que marcaste, sin tener la aplicación abierta.</dd></div>
             <div data-reveal style={{ '--i': 1 } as CSSProperties}><dt>Tu histórico, importado</dt><dd>Trae las operaciones que ya tienes desde Excel o CSV en lugar de teclearlas una a una.</dd></div>
@@ -521,25 +544,29 @@ export function Landing({ canRegister }: { canRegister: boolean }) {
           </p>
         </section>
 
-        <section className="lp-cta" data-reveal aria-labelledby="lp-cta-title">
+        <section className="pt-close" data-reveal aria-labelledby="lp-cta-title">
           <div>
-            <h2 id="lp-cta-title">Tu cartera, en una cuenta privada</h2>
-            <p>Empiezas con una cuenta vacía: añade los valores que sigues, ponles precio y deja que la lista te diga cuándo mirar.</p>
+            <h2 id="lp-cta-title" className="fam-h2">Tu cartera,<br /><em>en una cuenta privada.</em></h2>
+            <p className="pt-lead">Empiezas con una cuenta vacía: añade los valores que sigues, ponles precio y deja que la lista te diga cuándo mirar.</p>
           </div>
-          <div className="lp-hero__actions">
-            <Link className="btn btn--primary lp-btn" to={signUp} state={authState}>{canRegister ? 'Crear cuenta' : 'Iniciar sesión'}</Link>
-            <a className="btn lp-btn" href="/demo">Ver la demo</a>
+          <div className="fam-cta-row">
+            <Link className="fam-btn fam-btn--ink fam-btn--lg" to={signUp} state={authState}>
+              {canRegister ? 'Crear cuenta gratis' : 'Entrar'}
+            </Link>
+            <a className="fam-btn fam-btn--lg" href="/demo">Probar la demo</a>
           </div>
         </section>
       </main>
 
-      <footer className="lp-foot">
-        <span>Portfolio Tracker</span>
-        <nav aria-label="Información de la aplicación">
-          <a href="/privacidad.html">Privacidad</a>
-          <a href="/condiciones.html">Condiciones de uso</a>
-          <a href="https://github.com/RaclosDev/portfolio-tracker" rel="noopener">Código en GitHub</a>
-        </nav>
+      <footer className="fam-container fam-footer">
+        <span className="fam-brand"><span>Portfolio Tracker</span></span>
+        <p className="fam-footer__links">
+          <span>Tus precios, a la vista.</span>
+          <a className="fam-link" href="/demo">Demo</a>
+          <Link className="fam-link" to="/login" state={authState}>Entrar</Link>
+          <a className="fam-link" href="/privacidad.html">Privacidad</a>
+          <a className="fam-link" href="/condiciones.html">Condiciones de uso</a>
+        </p>
       </footer>
     </div>
   );

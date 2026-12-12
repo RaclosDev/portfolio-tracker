@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams, type Location } from 'react-router';
 import { ApiError, api, reloadSession } from '../../api/client.ts';
 import { Brand, EnterSplash } from './brand.tsx';
@@ -15,29 +15,10 @@ import { continueWithEmail, MIN_PASSWORD } from './continueWithEmail.ts';
 import { deviceHasPasskey, PASSKEY_TRIED_STATE } from './passkeyDevice.ts';
 import { usePasskeyAutoSignIn, useConditionalPasskey, usePasskeyButton } from './usePasskeys.ts';
 import { passkeyButtonLabel, passkeysSupported } from './webauthn.ts';
+import { TickerWall } from './TickerWall.tsx';
+import './family.css';
 import './landing.css';
-
-const icon = (d: ReactNode) => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{d}</svg>
-);
-
-const PERKS = [
-  {
-    title: 'Precios de compra por niveles. ',
-    text: 'Ves de un vistazo qué valores se acercan a tu zona.',
-    icon: icon(<><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></>),
-  },
-  {
-    title: 'Avisos en el móvil. ',
-    text: 'Te llega uno cuando un valor entra en zona de compra.',
-    icon: icon(<><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></>),
-  },
-  {
-    title: 'Cartera y operaciones. ',
-    text: 'Posiciones, rentabilidad y el registro de cada compra y venta.',
-    icon: icon(<><path d="M3 3v18h18" /><path d="m7 14 4-4 3 3 5-6" /></>),
-  },
-];
+import './landing-fam.css';
 
 interface AccessProps { googleClientId: string | null; registrationEnabled: boolean }
 
@@ -56,7 +37,7 @@ function useFinish() {
 
 /**
  * Página de acceso sola: quien abre /login o /registro directamente (un enlace, la app instalada). Las dos son la
- * misma puerta: con un correo que ya tiene cuenta se entra y, si no, se crea. Titular junto a la tarjeta en escritorio.
+ * misma puerta: con un correo que ya tiene cuenta se entra y, si no, se crea. Con la cabecera y el muro de la portada.
  */
 export function AuthPage({ googleClientId, registrationEnabled }: AccessProps) {
   const { leaving, finish } = useFinish();
@@ -69,37 +50,23 @@ export function AuthPage({ googleClientId, registrationEnabled }: AccessProps) {
   }, []);
 
   return (
-    <div className={`lp lp--auth${leaving ? ' lp--leaving' : ''}`}>
-      <header className="lp-top">
+    <div className={`lp pt-page pt-acceso-page fam${leaving ? ' lp--leaving' : ''}`}>
+      {/* La cabecera de la portada, con solo «← Volver»; detrás de la tarjeta, el mismo muro de valores. */}
+      <header className="fam-container fam-header">
         <Brand />
-        <nav className="lp-top__nav" aria-label="Acceso">
-          <Link className="btn btn--ghost" to="/">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
-            Volver
-          </Link>
-        </nav>
-      </header>
-      <main className="lp-auth" inert={leaving}>
-        <div className="lp-auth__copy">
-          <h1 className="lp-intro">Tu cartera, en una cuenta privada</h1>
-          <p className="lp-intro" style={{ '--d': '80ms' } as CSSProperties}>
-            Empiezas con una cuenta vacía: añade los valores que sigues y ponles precio.
-          </p>
-          <ul className="lp-auth__perks">
-            {PERKS.map((perk, i) => (
-              <li key={perk.title} className="lp-intro" style={{ '--d': `${180 + i * 90}ms` } as CSSProperties}>
-                <span className="lp-auth__icon" aria-hidden="true">{perk.icon}</span>
-                <span><strong>{perk.title}</strong>{perk.text}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="lp-auth__demo lp-intro" style={{ '--d': '480ms' } as CSSProperties}>
-            ¿Prefieres verla antes con datos? <a href="/demo">Abre la demo</a>
-          </p>
+        <div className="fam-header__end">
+          <Link className="fam-navlink" to="/">← Volver</Link>
         </div>
-        <div className="login__card">
-          <AccessForm active={!leaving} onDone={finish} googleClientId={googleClientId}
-            registrationEnabled={registrationEnabled} />
+      </header>
+      <main className="pt-acceso" inert={leaving}>
+        <h1 className="sr-only">Tu cartera, en una cuenta privada</h1>
+        <TickerWall />
+        <div className="pt-acceso__card">
+          <div className="login__card pt-access">
+            <AccessForm active={!leaving} onDone={finish} googleClientId={googleClientId}
+              registrationEnabled={registrationEnabled} />
+          </div>
+          <p className="pt-acceso__demo">¿Prefieres verla antes con datos? <a href="/demo">Abre la demo</a></p>
         </div>
       </main>
       {leaving && <EnterSplash />}
@@ -132,7 +99,7 @@ export function AuthDialog({ background, googleClientId, registrationEnabled }: 
   return (
     <dialog
       ref={ref}
-      className="dialog auth-dialog"
+      className="dialog auth-dialog pt-access"
       aria-labelledby="auth-title"
       onCancel={(e) => { e.preventDefault(); close(); }}
       onMouseDown={(e) => { if (e.target === ref.current) close(); }}
@@ -167,7 +134,7 @@ export function AccessForm({ active, onDone, googleClientId, registrationEnabled
   const [nativeGoogle] = useState(nativeGoogleSignInAvailable);
   const [nativeFailed, setNativeFailed] = useState(false);
 
-  // Llaves de acceso. Si ya se pidió al tocar «Iniciar sesión» en la portada, no se vuelve a abrir sola.
+  // Llaves de acceso. Si ya se pidió al tocar «Entrar» en la portada, no se vuelve a abrir sola.
   const [withPasskeys] = useState(passkeysSupported);
   const [passkeyFirst] = useState(deviceHasPasskey);
   const tried = (location.state as Record<string, unknown> | null)?.[PASSKEY_TRIED_STATE] === true;

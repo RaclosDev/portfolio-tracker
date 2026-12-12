@@ -6,7 +6,7 @@ export const DEVICE_KEY = 'cartera.llaveEnDispositivo';
 /** Cancelaciones seguidas de la llave abierta sola tras las que se deja de abrir sola. */
 const MAX_AUTO_CANCELS = 2;
 
-/** En `state` del acceso: ya se pidió la llave al tocar «Iniciar sesión», no se vuelve a pedir. */
+/** En `state` del acceso: ya se pidió la llave al tocar «Entrar», no se vuelve a pedir. */
 export const PASSKEY_TRIED_STATE = 'passkeyTried';
 
 function stored(): number {

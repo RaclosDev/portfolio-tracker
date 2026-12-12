@@ -22,11 +22,11 @@ async function mockApi(page: Page, calls: { url: string; body: unknown }[] = [])
 
 const headline = (page: Page) => page.getByRole('heading', { level: 1, name: 'Ponle precio a tus próximas compras.' });
 
-test('«Iniciar sesión» abre el acceso encima de la portada, y «Atrás» lo cierra', async ({ page }) => {
+test('«Entrar» abre el acceso encima de la portada, y «Atrás» lo cierra', async ({ page }) => {
   await mockApi(page);
   await page.goto('/');
   await expect(headline(page)).toBeVisible();
-  await page.getByRole('link', { name: 'Iniciar sesión' }).click();
+  await page.getByRole('link', { name: 'Entrar', exact: true }).first().click();
 
   await expect(page).toHaveURL(/\/login$/);
   const dialog = page.getByRole('dialog', { name: 'Entra en Portfolio Tracker' });
@@ -42,10 +42,10 @@ test('«Iniciar sesión» abre el acceso encima de la portada, y «Atrás» lo c
   await expect(headline(page)).toBeVisible();
 });
 
-test('«Crear cuenta» abre la misma puerta y se cierra con ✕', async ({ page }) => {
+test('«Crear mi cuenta gratis» abre la misma puerta y se cierra con ✕', async ({ page }) => {
   await mockApi(page);
   await page.goto('/');
-  await page.getByRole('link', { name: 'Crear cuenta' }).first().click();
+  await page.getByRole('link', { name: 'Crear mi cuenta gratis' }).click();
   await expect(page).toHaveURL(/\/registro$/);
   const dialog = page.getByRole('dialog', { name: 'Entra en Portfolio Tracker' });
   await expect(dialog.getByText('Si es tu primera vez, se crea tu cuenta.')).toBeVisible();

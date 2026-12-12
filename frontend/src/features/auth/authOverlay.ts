@@ -2,7 +2,7 @@ import { useLocation, type Location } from 'react-router';
 import { AUTH_PATHS } from './safeNext.ts';
 
 /**
- * Acceso por encima de la portada: «Iniciar sesión» y «Crear cuenta» llevan a /login o /registro con la página de
+ * Acceso por encima de la portada: «Entrar» y «Crear cuenta» llevan a /login o /registro con la página de
  * la que salen en `state.background`. Así la dirección cambia (se puede compartir y «Atrás» lo cierra) pero la
  * portada sigue montada debajo, sin recargarse. Quien entra directamente en /login ve la página de acceso sola.
  */
