@@ -12,13 +12,12 @@
 .lp ::selection { background: color-mix(in oklab, var(--accent), transparent 72%); }
 .lp :is(a, button, .btn):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lp main { flex: 1; }
-.lp :is(.lp-top, .lp-hero, .lp-screens, .lp-details, .lp-cta, .lp-auth, .lp-foot) {
+.lp :is(.lp-top, .lp-auth) {
   width: 100%; max-width: calc(var(--lp-w) + 2 * var(--lp-pad)); margin-inline: auto; padding-inline: var(--lp-pad);
 }
-.lp h1, .lp h2 { margin: 0; letter-spacing: -0.025em; line-height: 1.08; font-weight: 750; }
-.lp h2 { font-size: clamp(1.75rem, 3.2vw, 2.5rem); max-width: 22ch; }
+.lp--auth h1 { margin: 0; letter-spacing: -0.025em; line-height: 1.08; font-weight: 750; }
 :where(.lp) p { margin: 0; }
-.lp a:not(.btn, .login__google) { color: var(--accent); text-underline-offset: 3px; }
+.lp a:not(.btn, .login__google, [class^='fam-']) { color: var(--accent); text-underline-offset: 3px; }
 
 /* Cabecera */
 .lp-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 16px; }
@@ -29,21 +28,8 @@
 .lp-top__links { display: flex; align-items: center; gap: 2px; margin-right: 8px; }
 .lp-top__links a.btn { color: var(--text-2); }
 .lp-top__links a.btn:hover { color: var(--text); }
-:is(#lp-screens-title, #lp-details-title, #lp-cta-title) { scroll-margin-top: 24px; }
 @media (max-width: 760px) { .lp-top__links { display: none; } }
 @media (prefers-reduced-motion: no-preference) { html:has(.lp) { scroll-behavior: smooth; } }
-
-/* Hero */
-.lp-hero {
-  display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: clamp(28px, 5vw, 64px);
-  align-items: center; padding-block: clamp(32px, 7vw, 88px) clamp(40px, 7vw, 88px);
-}
-.lp-hero h1 { font-size: clamp(2.4rem, 5.6vw, 4.4rem); max-width: 12ch; }
-.lp-hero__lede { margin-top: 26px; max-width: 52ch; font-size: var(--fs-xl); color: var(--text-2); }
-.lp-hero__actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
-.lp .lp-btn { height: 46px; padding-inline: 22px; font-size: var(--fs-lg); text-decoration: none; }
-.lp .lp-btn.btn--primary { box-shadow: 0 1px 2px rgb(0 0 0 / 10%), 0 8px 20px -10px var(--accent); }
-.lp-hero__note { margin-top: 14px; font-size: var(--fs-md); color: var(--text-2); }
 
 /* Mapa de precios en vivo */
 .lp-map { margin: 0; min-width: 0; }
@@ -144,7 +130,6 @@
 .lp-map figcaption { margin-top: 10px; font-size: var(--fs-sm); color: var(--text-2); }
 
 /* Pantallas */
-.lp-screens { padding-block: clamp(40px, 7vw, 88px); border-top: 1px solid var(--border); }
 .lp-tabs {
   position: relative; display: inline-flex; max-width: 100%; margin-top: 24px; padding: 4px; gap: 2px; overflow-x: auto;
   border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
@@ -198,7 +183,6 @@
 @keyframes lp-in { from { opacity: 0; transform: scale(0.992); } }
 
 /* Detalles */
-.lp-details { padding-block: clamp(40px, 7vw, 88px); }
 .lp-details dl {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(28px, 5vw, 64px); margin: 28px 0 0;
 }
@@ -206,14 +190,6 @@
 .lp-details dt { font-weight: 700; }
 .lp-details dd { margin: 4px 0 0; max-width: 46ch; color: var(--text-2); }
 .lp-details__limit { margin-top: 28px !important; max-width: 60ch; font-weight: 600; }
-
-/* Llamada final */
-.lp-cta {
-  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px clamp(28px, 6vw, 80px);
-  padding-block: clamp(40px, 7vw, 88px); border-top: 1px solid var(--border);
-}
-.lp-cta p { margin-top: 14px; max-width: 48ch; color: var(--text-2); }
-.lp-cta .lp-hero__actions { margin-top: 0; }
 
 /* Vista de entrada (/login) */
 .lp-brand { color: inherit; text-decoration: none; }
@@ -230,15 +206,7 @@
 }
 .lp-auth .login__title { font-size: var(--fs-2xl); letter-spacing: -0.01em; }
 
-/* Pie */
-.lp-foot {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px;
-  padding-block: 22px; border-top: 1px solid var(--border); font-size: var(--fs-md); color: var(--text-2);
-}
-.lp-foot nav { display: flex; flex-wrap: wrap; gap: 6px 22px; }
-
 @media (max-width: 860px) {
-  .lp-hero { grid-template-columns: minmax(0, 1fr); }
   .lp-auth { grid-template-columns: minmax(0, 1fr); align-items: start; }
   .lp-auth .login__card { width: 100%; max-width: 480px; order: -1; justify-self: center; }
   .lp-auth__copy { justify-self: center; max-width: 480px; }
@@ -247,7 +215,6 @@
 }
 @media (max-width: 480px) {
   .lp-top__name { font-size: var(--fs-lg); }
-  .lp .lp-btn { flex: 1 1 100%; justify-content: center; }
   .lp-screen__frame { overflow-x: auto; }
   .lp-screen__frame img { width: 780px; max-width: none; }
   .lp-tabs { display: flex; }
@@ -263,23 +230,9 @@
 }
 
 /* Movimiento de portada: entrada al cargar, aparición al hacer scroll y la captura que se endereza. */
-.lp .lp-btn { transition: transform 220ms var(--lp-ease), box-shadow 220ms var(--lp-ease), background-color 150ms ease; }
-.lp-hero { position: relative; isolation: isolate; }
-.lp-hero::before {
-  content: ''; position: absolute; z-index: -1; inset: 0 0 0 46%; pointer-events: none;
-  background: radial-gradient(closest-side, color-mix(in oklab, var(--accent), transparent 84%), transparent);
-}
-.lp-split__w { display: inline-block; }
 @media (prefers-reduced-motion: no-preference) {
-  .lp .lp-btn:hover { transform: translateY(-1px); }
-  .lp .lp-btn:active { transform: scale(0.98); transition-duration: 80ms; }
-  .lp .lp-btn.btn--primary:hover { box-shadow: 0 1px 2px rgb(0 0 0 / 10%), 0 14px 30px -12px var(--accent); }
-  .lp-hero::before { animation: lp-glow 16s ease-in-out infinite alternate; }
 
   .lp-intro { animation: lp-enter 900ms var(--lp-ease) var(--d, 0ms) both; }
-  /* El titular sube palabra a palabra desde detrás de su propia línea. */
-  .lp-split__w { overflow: clip; padding-bottom: 0.14em; margin-bottom: -0.14em; vertical-align: top; }
-  .lp-split__w > span { display: inline-block; animation: lp-word 1000ms var(--lp-ease) calc(60ms + var(--i) * 55ms) both; }
 
   .lp--reveal [data-reveal] {
     opacity: 0; translate: 0 24px;
@@ -306,8 +259,6 @@
   }
 }
 @keyframes lp-enter { from { opacity: 0; translate: 0 16px; filter: blur(6px); } }
-@keyframes lp-word { from { transform: translateY(110%); } }
-@keyframes lp-glow { to { transform: translate(-8%, 6%) scale(1.12); } }
 @keyframes lp-tilt { from { transform: perspective(1800px) rotateX(14deg) scale(0.93); opacity: 0.5; } }
 
 /* Skin «Papel»: la portada hereda sus hojas y su rotulador. */

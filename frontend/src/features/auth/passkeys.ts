@@ -4,7 +4,7 @@ import { markDeviceHasPasskey, notePasskeyAutoCancel } from './passkeyDevice.ts'
 import { createPasskey, deviceName, getPasskey, isPasskeyCancel } from './webauthn.ts';
 
 export interface PasskeySignInArgs {
-  /** La abre la app sola (al abrir el acceso o al tocar «Iniciar sesión»): entonces no se muestran errores. */
+  /** La abre la app sola (al abrir el acceso o al tocar «Entrar»): entonces no se muestran errores. */
   automatic?: boolean;
   /** Se ofrece en el autocompletado del campo de correo. */
   conditional?: boolean;

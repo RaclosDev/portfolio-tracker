@@ -193,7 +193,7 @@ describe('signInWithPasskey', () => {
   });
 });
 
-describe('«Iniciar sesión» con llave en el mismo toque', () => {
+describe('«Entrar» con llave en el mismo toque', () => {
   it('tiene un reto listo, lo gasta una vez y deja de valer pasados 4 minutos', async () => {
     vi.useFakeTimers();
     api.passkeyLoginOptions.mockResolvedValueOnce(ceremony).mockResolvedValue({ ...ceremony, requestId: 'r2' });

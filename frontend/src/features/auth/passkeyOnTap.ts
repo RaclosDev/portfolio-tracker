@@ -1,5 +1,5 @@
 /**
- * «Iniciar sesión» en un dispositivo que ya entró con llave: pide la llave en ese mismo toque. Se carga aparte
+ * «Entrar» en un dispositivo que ya entró con llave: pide la llave en ese mismo toque. Se carga aparte
  * (import dinámico) solo en esos dispositivos, para no pesar en la portada.
  */
 import { api, type PasskeyCeremony } from '../../api/client.ts';
