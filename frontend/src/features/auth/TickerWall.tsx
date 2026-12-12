@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 
 /*
  * Muro de valores detrás del titular: filas de la lista de vigilancia, con su cotización, su estado
@@ -13,59 +14,59 @@ const statusOf = (gap: number): Status => (gap <= 0 ? 'reached' : gap <= 5 ? 've
 const num = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pct = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-/** Nombre, símbolo, moneda, cotización y compra 1. */
-type Quote = [string, string, string, number, number];
+/** Nombre, símbolo, moneda, cotización, compra 1 e ISIN (para el logo, como en la lista). */
+type Quote = [string, string, string, number, number, string];
 
 const ROWS: { quotes: Quote[]; seconds: number; reverse?: boolean }[] = [
   {
     seconds: 120,
     quotes: [
-      ['Microsoft', 'MSFT', '$', 438.2, 410],
-      ['Iberdrola', 'IBE.MC', '€', 13.48, 13.5],
-      ['Vanguard FTSE All-World', 'VWCE.DE', '€', 126.3, 116],
-      ['Inditex', 'ITX.MC', '€', 47.1, 44],
-      ['ASML', 'ASML.AS', '€', 712.4, 640],
-      ['Santander', 'SAN.MC', '€', 6.12, 6.2],
+      ['Microsoft', 'MSFT', '$', 438.2, 410, 'US5949181045'],
+      ['Iberdrola', 'IBE.MC', '€', 13.48, 13.5, 'ES0144580Y14'],
+      ['Vanguard FTSE All-World', 'VWCE.DE', '€', 126.3, 116, 'IE00BK5BQT80'],
+      ['Inditex', 'ITX.MC', '€', 47.1, 44, 'ES0148396007'],
+      ['ASML', 'ASML.AS', '€', 712.4, 640, 'NL0010273215'],
+      ['Santander', 'SAN.MC', '€', 6.12, 6.2, 'ES0113900J37'],
     ],
   },
   {
     seconds: 140,
     reverse: true,
     quotes: [
-      ['Apple', 'AAPL', '$', 228.5, 205],
-      ['iShares Core MSCI World', 'IWDA.AS', '€', 98.7, 94],
-      ['Telefónica', 'TEF.MC', '€', 4.31, 4.1],
-      ['Nestlé', 'NESN.SW', 'CHF', 76.4, 78],
-      ['LVMH', 'MC.PA', '€', 612, 560],
-      ['Repsol', 'REP.MC', '€', 12.95, 12.2],
+      ['Apple', 'AAPL', '$', 228.5, 205, 'US0378331005'],
+      ['iShares Core MSCI World', 'IWDA.AS', '€', 98.7, 94, 'IE00B4L5Y983'],
+      ['Telefónica', 'TEF.MC', '€', 4.31, 4.1, 'ES0178430E18'],
+      ['Nestlé', 'NESN.SW', 'CHF', 76.4, 78, 'CH0038863350'],
+      ['LVMH', 'MC.PA', '€', 612, 560, 'FR0000121014'],
+      ['Repsol', 'REP.MC', '€', 12.95, 12.2, 'ES0173516115'],
     ],
   },
   {
     seconds: 130,
     quotes: [
-      ['Alphabet', 'GOOGL', '$', 176.3, 150],
-      ['BBVA', 'BBVA.MC', '€', 10.42, 9.6],
-      ['Vanguard S&P 500', 'VUSA.AS', '€', 104.8, 101],
-      ['Ferrovial', 'FER.MC', '€', 38.6, 39.5],
-      ['Unilever', 'ULVR.L', '£', 47.2, 41],
-      ['Amazon', 'AMZN', '$', 201.4, 185],
+      ['Alphabet', 'GOOGL', '$', 176.3, 150, 'US02079K3059'],
+      ['BBVA', 'BBVA.MC', '€', 10.42, 9.6, 'ES0113211835'],
+      ['Vanguard S&P 500', 'VUSA.AS', '€', 104.8, 101, 'IE00B3XXRP09'],
+      ['Ferrovial', 'FER.MC', '€', 38.6, 39.5, 'NL0015001FS8'],
+      ['Mapfre', 'MAP.MC', '€', 3.42, 3.1, 'ES0124244E34'],
+      ['Amazon', 'AMZN', '$', 201.4, 185, 'US0231351067'],
     ],
   },
   {
     seconds: 150,
     reverse: true,
     quotes: [
-      ['Aena', 'AENA.MC', '€', 21.4, 19.5],
-      ['Siemens', 'SIE.DE', '€', 198.6, 175],
-      ['Coca-Cola', 'KO', '$', 69.1, 66],
-      ['Novo Nordisk', 'NOVO-B.CO', 'kr', 455, 470],
-      ['Amundi MSCI EM', 'AEEM.PA', '€', 5.42, 4.6],
-      ['Visa', 'V', '$', 312.5, 280],
+      ['Aena', 'AENA.MC', '€', 21.4, 19.5, 'ES0105046017'],
+      ['Siemens', 'SIE.DE', '€', 198.6, 175, 'DE0007236101'],
+      ['Coca-Cola', 'KO', '$', 69.1, 66, 'US1912161007'],
+      ['Novo Nordisk', 'NOVO-B.CO', 'kr', 455, 470, 'DK0062498333'],
+      ['Amundi MSCI EM', 'AEEM.PA', '€', 5.42, 4.6, 'LU1681045370'],
+      ['Visa', 'V', '$', 312.5, 280, 'US92826C8394'],
     ],
   },
 ];
 
-function Card({ quote: [name, ticker, unit, price, level] }: { quote: Quote }) {
+function Card({ quote: [name, ticker, unit, price, level, isin] }: { quote: Quote }) {
   const gap = ((price - level) / level) * 100;
   const status = statusOf(gap);
   // La barra va del 85 % de la compra 1 al 125 %: la zona de compra queda a la izquierda.
@@ -73,7 +74,8 @@ function Card({ quote: [name, ticker, unit, price, level] }: { quote: Quote }) {
   return (
     <article className={`pt-card pt-card--${status}`}>
       <header>
-        <span>
+        <CompanyLogo isin={isin} name={name} size={32} />
+        <span className="pt-card__name">
           <strong>{name}</strong>
           <span className="pt-card__ticker">{ticker}</span>
         </span>
