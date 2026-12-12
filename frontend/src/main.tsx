@@ -1,52 +1,74 @@
-import { EMBED } from './demo/embed.ts'; // antes que nada: cambia el almacenamiento si va dentro de la portada
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router';
-import { App } from './App.tsx';
-import { DEMO } from './api/client.ts';
-import { ErrorBoundary } from './components/ErrorBoundary.tsx';
-import { FeedbackHost } from './components/feedback.tsx';
-import { Gate } from './features/auth/Gate.tsx';
+import { EMBED } from "./demo/embed.ts"; // antes que nada: cambia el almacenamiento si va dentro de la portada
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter } from "react-router";
+import { App } from "./App.tsx";
+import { DEMO } from "./api/client.ts";
+import { ErrorBoundary } from "./components/ErrorBoundary.tsx";
+import { FeedbackHost } from "./components/feedback.tsx";
+import { Gate } from "./features/auth/Gate.tsx";
 
 // En el móvil, al tocar un campo de cifra que ya tiene un valor se selecciona entero: el cursor iba al final y lo
 // tecleado se pegaba detrás («320100» acciones, «16,4217,10» de precio). Con ratón se deja como siempre, para
 // poder corregir una cifra a mitad.
-if (typeof window !== 'undefined') {
-  const touch = window.matchMedia?.('(pointer: coarse)');
-  document.addEventListener('focusin', (e) => {
+if (typeof window !== "undefined") {
+  const touch = window.matchMedia?.("(pointer: coarse)");
+  document.addEventListener("focusin", (e) => {
     const el = e.target;
-    if (!touch?.matches || !(el instanceof HTMLInputElement) || !el.value || !/^(decimal|numeric)$/.test(el.inputMode)) return;
+    if (
+      !touch?.matches ||
+      !(el instanceof HTMLInputElement) ||
+      !el.value ||
+      !/^(decimal|numeric)$/.test(el.inputMode)
+    )
+      return;
     // Después del toque: si no, el navegador recoloca el cursor y deshace la selección.
-    setTimeout(() => { if (document.activeElement === el) el.select(); }, 0);
+    setTimeout(() => {
+      if (document.activeElement === el) el.select();
+    }, 0);
   });
   // Con el teclado abierto, el campo enfocado no puede quedar tapado por él ni por las barras fijas de abajo:
   // cuando el teclado termina de subir, si el campo está en el tercio de abajo se centra.
-  document.addEventListener('focusin', (e) => {
+  document.addEventListener("focusin", (e) => {
     const el = e.target;
-    if (!touch?.matches || !(el instanceof HTMLElement) || !el.matches('input:not([type=checkbox], [type=radio], [type=button], [type=submit]), textarea, select')) return;
+    if (
+      !touch?.matches ||
+      !(el instanceof HTMLElement) ||
+      !el.matches(
+        "input:not([type=checkbox], [type=radio], [type=button], [type=submit]), textarea, select",
+      )
+    )
+      return;
     setTimeout(() => {
       if (document.activeElement !== el) return;
       const h = window.visualViewport?.height ?? window.innerHeight;
-      if (el.getBoundingClientRect().bottom > h - 140) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      if (el.getBoundingClientRect().bottom > h - 140)
+        el.scrollIntoView({ block: "center", behavior: "smooth" });
     }, 350);
   });
 }
-import { installTooltips } from './components/tooltips.ts';
-import { installErrorReporting } from './lib/errorReporting.ts';
-import { registerServiceWorker } from './lib/push.ts';
-import { rememberAndroidApp } from './lib/androidApp.ts';
-import { initAndroidGoogleSignIn } from './lib/androidGoogleSignIn.ts';
-import { captureNativePushLaunch } from './lib/nativePush.ts';
-import '@fontsource-variable/inter';
-import '@fontsource/permanent-marker'; // solo se descargan si se elige la skin «Papel»
-import '@fontsource/anton';
-import './styles.css';
-import './skin-paper.css';
+import { installTooltips } from "./components/tooltips.ts";
+import { installErrorReporting } from "./lib/errorReporting.ts";
+import { registerServiceWorker } from "./lib/push.ts";
+import { rememberAndroidApp } from "./lib/androidApp.ts";
+import { initAndroidGoogleSignIn } from "./lib/androidGoogleSignIn.ts";
+import { captureNativePushLaunch } from "./lib/nativePush.ts";
+import "@fontsource-variable/inter";
+import "@fontsource/permanent-marker"; // solo se descargan si se elige la skin «Papel»
+import "@fontsource/anton";
+import "./styles.css";
+import "./skin-paper.css";
+import { preventIOSFocusZoom } from "./lib/iosNoFocusZoom.ts";
+
+// Al tocar un campo en el iPhone sale el teclado y ya está: sin el zoom de Safari.
+preventIOSFocusZoom();
 
 const queryClient = new QueryClient({
   // staleTime corto: lo que trae el arranque conjunto no se vuelve a pedir al montar (los intervalos siguen igual).
-  defaultOptions: { queries: { refetchOnWindowFocus: true, retry: 1, staleTime: 5_000 } },
+  defaultOptions: {
+    queries: { refetchOnWindowFocus: true, retry: 1, staleTime: 5_000 },
+  },
 });
 
 // Dentro de la app de Google Play (android/): antes de pintar se recoge lo que la app manda en la URL
@@ -62,19 +84,19 @@ installErrorReporting();
 
 // Tras una publicación los trozos de la versión anterior dejan de existir: si uno no carga, se
 // recarga para coger la nueva (una vez por minuto como mucho, para no entrar en bucle).
-window.addEventListener('vite:preloadError', () => {
-  const last = Number(sessionStorage.getItem('watchlist.chunkReload') ?? 0);
+window.addEventListener("vite:preloadError", () => {
+  const last = Number(sessionStorage.getItem("watchlist.chunkReload") ?? 0);
   if (Date.now() - last < 60_000) return;
-  sessionStorage.setItem('watchlist.chunkReload', String(Date.now()));
+  sessionStorage.setItem("watchlist.chunkReload", String(Date.now()));
   location.reload();
 });
 
-createRoot(document.getElementById('root')!).render(
+createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         {/* La demo vive bajo /demo: sus pantallas son /demo/cartera, /demo/lista/4… */}
-        <BrowserRouter basename={DEMO ? '/demo' : undefined}>
+        <BrowserRouter basename={DEMO ? "/demo" : undefined}>
           <Gate>
             <App />
           </Gate>
