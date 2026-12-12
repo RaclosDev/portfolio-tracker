@@ -30,6 +30,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -118,6 +119,12 @@ public class MarketService {
     private final MarketDataProvider provider;
     private final MarketCacheRepository cache;
     private final JsonMapper json;
+    /**
+     * Para leer lo guardado en la base de datos. Un boolean que vale false no se escribe ({@code Quote.fallback} va con
+     * NON_DEFAULT) y, al leer, Jackson 3 rechaza por defecto un primitivo ausente: ninguna cotización guardada sin
+     * «fallback» (casi todas) se podía volver a leer. Aquí un primitivo ausente es su valor por defecto.
+     */
+    private final JsonMapper stored;
     private final InstrumentCatalog catalog;
     private final OpenFigiClient figi;
     private final long quoteTtlMs;
@@ -183,6 +190,7 @@ public class MarketService {
         this.provider = provider;
         this.cache = cache;
         this.json = json;
+        this.stored = json.rebuild().disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).build();
         this.catalog = catalog.getIfAvailable();
         this.figi = figi;
         this.quoteTtlMs = quoteTtlSeconds * 1000;
@@ -918,7 +926,7 @@ public class MarketService {
         if (row == null) return null;
         try {
             JsonNode data = row.data();
-            return new Entry<>(data == null || data.isNull() ? null : json.treeToValue(data, type), row.fetchedAtMillis());
+            return new Entry<>(data == null || data.isNull() ? null : stored.treeToValue(data, type), row.fetchedAtMillis());
         } catch (RuntimeException e) {
             log.warn("Dato guardado ilegible ({} de {}): {}", kind, symbol, e.getMessage());
             return null;
@@ -930,7 +938,7 @@ public class MarketService {
         if (row == null) return null;
         try {
             JsonNode data = row.data();
-            return new Entry<>(data == null || data.isNull() ? null : json.convertValue(data, type), row.fetchedAtMillis());
+            return new Entry<>(data == null || data.isNull() ? null : stored.convertValue(data, type), row.fetchedAtMillis());
         } catch (RuntimeException e) {
             log.warn("Dato guardado ilegible ({} de {}): {}", kind, symbol, e.getMessage());
             return null;
