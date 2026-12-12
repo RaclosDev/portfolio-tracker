@@ -214,6 +214,11 @@ async function startSession(url: string, body: unknown) {
   setAccessToken(t.accessToken, t.user);
 }
 
+/** Reto de WebAuthn del servidor: `options` va tal cual a `navigator.credentials` (ver features/auth/webauthn.ts). */
+export interface PasskeyCeremony { requestId: string; options: { publicKey: Record<string, unknown> } }
+/** Llave de acceso de la cuenta, tal como se ve en Ajustes. */
+export interface PasskeySummary { id: number; name: string; createdAt: string; lastUsedAt: string | null }
+
 export const api = {
   health: () => request<{ ok: boolean; version: string }>('GET', '/api/health'),
   /** La primera pantalla en una sola petición (ver `api/bootstrap.ts`). */
@@ -223,6 +228,16 @@ export const api = {
   login: (email: string, password: string) => startSession('/api/auth/password/login', { email, password }),
   register: (email: string, password: string) => startSession('/api/auth/password/register', { email, password }),
   loginWithGoogle: (credential: string) => startSession('/api/auth/google/login', { credential }),
+  /** Reto para entrar con una llave de acceso (no hace falta sesión). */
+  passkeyLoginOptions: () => request<PasskeyCeremony>('POST', '/api/auth/passkeys/login/options'),
+  loginWithPasskey: (requestId: string, credential: unknown) =>
+    startSession('/api/auth/passkeys/login', { requestId, credential }),
+  passkeys: () => request<PasskeySummary[]>('GET', '/api/users/me/passkeys'),
+  passkeyRegistrationOptions: () => request<PasskeyCeremony>('POST', '/api/users/me/passkeys/options'),
+  addPasskey: (requestId: string, credential: unknown, name: string) =>
+    request<PasskeySummary>('POST', '/api/users/me/passkeys', { requestId, credential, name }),
+  /** Borra la llave y devuelve las que quedan. */
+  deletePasskey: (id: number) => request<PasskeySummary[]>('DELETE', `/api/users/me/passkeys/${id}`),
   linkGoogle: (credential: string) => request<SessionUser>('POST', '/api/auth/google/link', { credential }),
   /** Borra la cuenta y todos sus datos: se confirma con la contraseña o, sin contraseña, con Google. */
   deleteAccount: (confirmation: { password?: string; credential?: string }) =>

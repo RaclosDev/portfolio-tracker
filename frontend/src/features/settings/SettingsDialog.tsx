@@ -31,6 +31,7 @@ import { BandsEditor } from './BandsEditor.tsx';
 import { deleteListMessage } from './deleteListMessage.ts';
 import { NotificationsPanel } from './NotificationsPanel.tsx';
 import { DeleteAccount } from './DeleteAccount.tsx';
+import { PasskeySettings } from './PasskeySettings.tsx';
 import { applyAppearance, applyColors } from '../../lib/theme.ts';
 import { COLUMN_OPTIONS } from '../watchlist/WatchlistTable.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
@@ -330,6 +331,9 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
                   .catch((err: unknown) => setError(err instanceof ApiError ? err.message : 'No se pudo vincular Google.'));
               }}
               onError={() => setError('No se pudo vincular Google.')} />}
+        </Row>}
+        {session?.user && !DEMO && <Row label="Llaves de acceso" hint="Entra con Face ID, Touch ID, la huella o Windows Hello, sin escribir la contraseña.">
+          <PasskeySettings />
         </Row>}
         {session?.authenticated && <Row label="Cerrar sesión" hint="Sales en este dispositivo. Tus datos se quedan guardados.">
           <button

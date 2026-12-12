@@ -9,30 +9,31 @@ import { forgetPushAccount, rememberPushAccount } from '../../lib/pushAccount.ts
 import { EnterSplash } from './brand.tsx';
 import { AUTH_PATHS, safeNext } from './safeNext.ts';
 import { parseRoute, rememberRoute } from '../../routes.ts';
-import { isAndroidApp } from '../../lib/androidApp.ts';
+import { authBackground } from './authOverlay.ts';
 
 // La portada y las páginas de acceso (con el botón de Google) van aparte: quien ya tiene sesión no las descarga.
 const loadLanding = () => import('./Landing.tsx');
 const loadAuthPage = () => import('./AuthPage.tsx');
 const Landing = lazy(() => loadLanding().then((m) => ({ default: m.Landing })));
 const AuthPage = lazy(() => loadAuthPage().then((m) => ({ default: m.AuthPage })));
+const AuthDialog = lazy(() => loadAuthPage().then((m) => ({ default: m.AuthDialog })));
 // Sin una cuenta conocida en este navegador, lo más probable es que toque la portada: se pide ya, a la vez que la sesión.
-// En la app de Android no hay portada: se entra directamente a la pantalla de acceso.
+// También en la app de Android y en la web instalada: la portada es la entrada en todos los sitios.
 if ((localStorage.getItem(AUTH_CHANGED) ?? 'anonymous') === 'anonymous' && !DEMO) {
   const { pathname } = window.location;
-  // Este módulo se evalúa antes de que main.tsx anote la app: en su primer arranque solo está `?app=android`.
-  const inApp = isAndroidApp() || new URLSearchParams(window.location.search).get('app') === 'android';
-  const toAuth = pathname.endsWith('/login') || pathname.endsWith('/registro') || inApp;
+  const toAuth = pathname.endsWith('/login') || pathname.endsWith('/registro');
   void (toAuth ? loadAuthPage() : loadLanding()).catch(() => undefined);
 }
 
 /**
- * Muestra la app solo con la sesión iniciada. Sin sesión, la portada y las páginas de acceso son rutas propias:
- * /login y /registro (cualquier otra ruta enseña la portada).
+ * Muestra la app solo con la sesión iniciada. Sin sesión, la entrada es la portada (en la web, la web instalada y la
+ * app de Android). /login y /registro son la misma puerta de acceso: encima de la portada si se abren desde ella
+ * (ver authOverlay.ts) o sola si se entra directamente (cualquier otra ruta enseña la portada).
  */
 export function Gate({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
   const [params] = useSearchParams();
   const session = useQuery({ queryKey: ['session'], queryFn: api.session, staleTime: Infinity, refetchOnWindowFocus: 'always', retry: 2 });
   // Quien ya entró en este navegador ve al instante su última pantalla mientras llegan la sesión y los datos.
@@ -126,18 +127,16 @@ export function Gate({ children }: { children: ReactNode }) {
   }
   if (!session.data.authenticated) {
     const { googleClientId, registrationEnabled } = session.data;
-    // La app de Android se comporta como una app: sin portada de la web, abre en la pantalla de acceso.
-    const home = isAndroidApp()
-      ? <AuthPage mode="login" googleClientId={googleClientId} registrationEnabled={registrationEnabled} />
-      : <Landing canRegister={registrationEnabled} />;
+    const access = { googleClientId, registrationEnabled };
+    const home = <Landing canRegister={registrationEnabled} />;
+    // Con el acceso abierto encima, debajo sigue la página de la que salió, montada tal cual.
+    const background = authBackground(location);
     return (
       <Suspense fallback={null}>
-        <Routes>
-          <Route path="/login" element={
-            <AuthPage mode="login" googleClientId={googleClientId} registrationEnabled={registrationEnabled} />
-          } />
+        <Routes location={background ?? location}>
+          <Route path="/login" element={<AuthPage {...access} />} />
           <Route path="/registro" element={registrationEnabled
-            ? <AuthPage mode="register" googleClientId={googleClientId} registrationEnabled />
+            ? <AuthPage {...access} />
             : <Navigate to={{ pathname: '/login', search: params.toString() && `?${params}` }} replace />} />
           <Route path="/" element={home} />
           {/* Un enlace a una pantalla de la app pide entrar y, después, vuelve a ella. */}
@@ -145,6 +144,7 @@ export function Gate({ children }: { children: ReactNode }) {
             ? <Navigate to={{ pathname: '/login', search: `?next=${encodeURIComponent(pathname)}` }} replace />
             : home} />
         </Routes>
+        {background && <AuthDialog background={background} {...access} />}
       </Suspense>
     );
   }
