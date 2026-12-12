@@ -1,12 +1,16 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import { Link } from 'react-router';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type RefObject } from 'react';
+import { Link, useNavigate, type To } from 'react-router';
+import { reloadSession } from '../../api/client.ts';
+import { useAuthLinkState } from './authOverlay.ts';
 import { Brand } from './brand.tsx';
+import { ENTERING } from './entering.ts';
+import { PASSKEY_TRIED_STATE, quickPasskeyWanted } from './passkeyDevice.ts';
 import './landing.css';
 
 /*
  * Portada pública: lo que ve quien llega sin sesión. Explica el producto con la propia interfaz
- * (el mapa de precios, con la última sesión real, y capturas de la demo) y enlaza al acceso, que tiene
- * sus propias páginas (/login y /registro, en AuthPage).
+ * (el mapa de precios, con la última sesión real, y capturas de la demo). «Iniciar sesión» y «Crear cuenta» abren
+ * el acceso encima de la portada, sin dejarla (ver authOverlay.ts).
  */
 
 const eur = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -408,23 +412,71 @@ function useReveal(root: RefObject<HTMLElement | null>) {
 
 const HEADLINE = 'Ponle precio a tus próximas compras.';
 
-/** Solo enlaza al acceso: «Entrar» lleva a /login y «Crear cuenta» a /registro, cada una con su página. */
+/**
+ * «Iniciar sesión» en un dispositivo que ya entró con llave: la pide en ese mismo toque, con el reto ya pedido
+ * (Safari no abre Face ID si antes hay que esperar al servidor). El código se carga aparte y solo en esos
+ * dispositivos. Si la cierran, se abre el acceso de siempre sin volver a pedirla.
+ */
+function usePasskeyOnTap(to: To, state: object) {
+  const navigate = useNavigate();
+  const tap = useRef<typeof import('./passkeyOnTap.ts') | null>(null);
+  useEffect(() => {
+    if (!quickPasskeyWanted()) return;
+    let cancelled = false;
+    let stop: (() => void) | undefined;
+    void import('./passkeyOnTap.ts').then((module) => {
+      if (cancelled) return;
+      tap.current = module;
+      stop = module.preparePasskeyTap();
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+      stop?.();
+      tap.current = null;
+    };
+  }, []);
+  return (event: MouseEvent) => {
+    const module = tap.current;
+    const ceremony = module?.takePasskeyTap();
+    if (!module || !ceremony) return;
+    event.preventDefault();
+    void module.signInWithPasskey({ automatic: true, ceremony }).then((result) => {
+      if (result.ok) {
+        sessionStorage.setItem(ENTERING, '1');
+        reloadSession('/');
+      } else {
+        navigate(to, { state: { ...state, [PASSKEY_TRIED_STATE]: true } });
+      }
+    });
+  };
+}
+
 export function Landing({ canRegister }: { canRegister: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   useReveal(root);
   const signUp = canRegister ? '/registro' : '/login';
+  // El acceso se abre encima de la portada: la dirección cambia, la portada sigue debajo.
+  const authState = useAuthLinkState();
+  const passkeyOnTap = usePasskeyOnTap('/login', authState);
+  // La marca sube arriba del todo sin recargar la portada.
+  const toTop = (event: MouseEvent) => {
+    event.preventDefault();
+    const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: smooth ? 'smooth' : 'instant' });
+    if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+  };
 
   return (
     <div className="lp" ref={root}>
       <header className="lp-top lp-intro">
-        <Brand />
+        <Brand onClick={toTop} />
         <nav className="lp-top__nav" aria-label="Portada">
           <div className="lp-top__links">
             <a className="btn btn--ghost" href="#lp-screens-title">Pantallas</a>
             <a className="btn btn--ghost" href="#lp-details-title">Funciones</a>
           </div>
           <a className="btn btn--ghost" href="/demo">Demo</a>
-          <Link className="btn" to="/login">Entrar</Link>
+          <Link id="lp-login" className="btn" to="/login" state={authState} onClick={passkeyOnTap}>Iniciar sesión</Link>
         </nav>
       </header>
 
@@ -447,7 +499,7 @@ export function Landing({ canRegister }: { canRegister: boolean }) {
             </p>
             <div className="lp-hero__actions lp-intro" style={{ '--d': '480ms' } as CSSProperties}>
               <a className="btn btn--primary lp-btn" href="/demo">Ver la demo</a>
-              <Link className="btn lp-btn" to={signUp}>{canRegister ? 'Crear cuenta' : 'Entrar'}</Link>
+              <Link className="btn lp-btn" to={signUp} state={authState}>{canRegister ? 'Crear cuenta' : 'Iniciar sesión'}</Link>
             </div>
             <p className="lp-hero__note lp-intro" style={{ '--d': '560ms' } as CSSProperties}>La demo abre sin registro y con datos ficticios.</p>
           </div>
@@ -475,8 +527,8 @@ export function Landing({ canRegister }: { canRegister: boolean }) {
             <p>Empiezas con una cuenta vacía: añade los valores que sigues, ponles precio y deja que la lista te diga cuándo mirar.</p>
           </div>
           <div className="lp-hero__actions">
-            <Link className="btn btn--primary lp-btn" to={signUp}>{canRegister ? 'Crear cuenta' : 'Entrar'}</Link>
-            {canRegister && <Link className="btn lp-btn" to="/login">Ya tengo cuenta</Link>}
+            <Link className="btn btn--primary lp-btn" to={signUp} state={authState}>{canRegister ? 'Crear cuenta' : 'Iniciar sesión'}</Link>
+            <a className="btn lp-btn" href="/demo">Ver la demo</a>
           </div>
         </section>
       </main>

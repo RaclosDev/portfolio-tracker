@@ -18,6 +18,9 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Long
     @Query("SELECT t FROM RefreshToken t WHERE t.tokenHash = :hash")
     Optional<RefreshToken> findByTokenHashForUpdate(String hash);
 
+    /** El usuario tiene alguna sesión abierta (un token vigente sin rotar). */
+    boolean existsByUserIdAndRotatedAtIsNullAndExpiresAtAfter(UUID userId, Instant now);
+
     @Modifying
     @Query("DELETE FROM RefreshToken t WHERE t.familyId = :familyId")
     int deleteFamily(UUID familyId);

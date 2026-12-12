@@ -23,8 +23,8 @@ import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Límite de intentos en las rutas de entrada ({@code /api/auth/password/**} y {@code /api/auth/google/**}), por
- * IP y en total: frena que se prueben contraseñas a ciegas. También en los logos públicos y en los informes de
+ * Límite de intentos en las rutas de entrada ({@code /api/auth/password/**}, {@code /api/auth/google/**} y
+ * {@code /api/auth/passkeys/**}), por IP y en total: frena que se prueben contraseñas a ciegas. También en los logos públicos y en los informes de
  * errores del navegador, que son anónimos. Ventana fija en memoria (una sola instancia).
  * <p>
  * La IP sale de X-Forwarded-For contando saltos desde la derecha ({@code app.rate-limiting.trusted-proxy-hops}):
@@ -45,6 +45,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
     private final boolean enabled;
     private final Cache<String, AtomicInteger> logins = window(Duration.ofMinutes(15));
+    private final Cache<String, AtomicInteger> passkeyLogins = window(Duration.ofMinutes(15));
     private final Cache<String, AtomicInteger> registrations = window(Duration.ofHours(1));
     private final Cache<String, AtomicInteger> burst = window(Duration.ofMinutes(1));
     private final Cache<String, AtomicInteger> logoRequests = window(Duration.ofMinutes(1));
@@ -88,6 +89,8 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         } else {
             allowed = take(burst, ip, 30) && take(burst, GLOBAL, 600);
             if (allowed && path.equals("/api/auth/password/login")) allowed = take(logins, ip, 10);
+            // Una firma de llave no se puede adivinar, pero cada intento cuesta una verificación: mismo techo holgado.
+            if (allowed && path.equals("/api/auth/passkeys/login")) allowed = take(passkeyLogins, ip, 30);
             if (allowed && path.equals("/api/auth/password/register")) allowed = take(registrations, ip, 5) && take(registrations, GLOBAL, 30);
         }
         if (allowed) {

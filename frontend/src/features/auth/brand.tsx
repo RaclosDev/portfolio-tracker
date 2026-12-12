@@ -1,8 +1,9 @@
+import type { MouseEvent } from 'react';
 import { Link } from 'react-router';
 
-/** Logo y nombre de la cabecera pública: lleva siempre a la portada. */
-export const Brand = () => (
-  <Link className="brand lp-brand" to="/">
+/** Logo y nombre de la cabecera pública: lleva siempre a la portada (en la portada, arriba del todo). */
+export const Brand = ({ onClick }: { onClick?: (event: MouseEvent) => void }) => (
+  <Link className="brand lp-brand" to="/" onClick={onClick} aria-label="Portfolio Tracker, inicio">
     <img src="/favicon.svg" alt="" width={28} height={28} />
     <span className="lp-top__name">Portfolio Tracker</span>
   </Link>

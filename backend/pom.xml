@@ -141,6 +141,19 @@
             <version>1.87</version>
         </dependency>
 
+        <!-- Llaves de acceso (WebAuthn): verificación de registros y firmas -->
+        <dependency>
+            <groupId>com.yubico</groupId>
+            <artifactId>webauthn-server-core</artifactId>
+            <version>2.10.1</version>
+        </dependency>
+        <!-- La API de webauthn-server-core lanza JsonProcessingException (Jackson 2), pero la librería declara
+             Jackson 2 solo en runtime. -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-core</artifactId>
+        </dependency>
+
         <!-- Lectura de páginas de las fuentes de precios -->
         <dependency>
             <groupId>org.jsoup</groupId>

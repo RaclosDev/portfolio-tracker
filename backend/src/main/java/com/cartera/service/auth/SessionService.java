@@ -95,6 +95,15 @@ public class SessionService {
         tokens.deleteAllOf(userId);
     }
 
+    /**
+     * Tiene alguna sesión abierta. Un access token sigue valiendo unos minutos tras cerrar todas las sesiones: lo que
+     * cambia cómo se entra en la cuenta (añadir una llave de acceso) lo comprueba aparte.
+     */
+    @Transactional(readOnly = true)
+    public boolean hasLiveSession(UUID userId) {
+        return tokens.existsByUserIdAndRotatedAtIsNullAndExpiresAtAfter(userId, Instant.now());
+    }
+
     /** Borra cada noche las sesiones caducadas y los tokens rotados que ya no sirven para detectar reutilización. */
     @Scheduled(cron = "0 15 4 * * *")
     @Transactional

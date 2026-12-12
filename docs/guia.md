@@ -77,7 +77,8 @@ Para habilitar Google, crea un cliente OAuth de tipo **Aplicación web** en Goog
 
 ### Cuentas
 
-- **Crear cuenta** permite registrarse con correo y una contraseña de al menos 12 caracteres. **Continuar con Google** crea la cuenta si todavía no existe.
+- **Iniciar sesión** y **Crear cuenta** abren la misma puerta: con un correo que ya tiene cuenta se entra y, si no, **Continuar** la crea con esa contraseña (al menos 12 caracteres). **Continuar con Google** también crea la cuenta si todavía no existe.
+- **Llaves de acceso:** en **Ajustes → Cuenta → Llaves de acceso** se añade una en el dispositivo (Face ID, Touch ID, huella o Windows Hello). Después, el acceso la ofrece la primera; en el iPhone se abre en el mismo toque de «Iniciar sesión». Quedan ligadas al dominio de `PUBLIC_URL` (se puede cambiar con `WEBAUTHN_RP_ID` y `WEBAUTHN_ORIGINS`).
 - Cada cuenta nueva empieza con una lista vacía y sin operaciones. Las listas, la cartera, los ajustes, los avisos y las copias son independientes.
 - Si ya te registraste con contraseña, entra primero y usa **Ajustes → General → Vincular Google**, con el mismo correo. No se unen cuentas automáticamente por compartir un correo. Se mantiene el acceso de Google que ya tenía el propietario.
 - **Cerrar sesión**, en Ajustes, revoca la sesión de ese dispositivo. Las pestañas abiertas se recargan al cambiar de cuenta.
@@ -102,7 +103,7 @@ docker compose --profile app up --build  # la imagen de producción contra la ba
 
 Sin `APP_PASSWORD` la cuenta propietaria no tiene contraseña; sin claves VAPID no hay notificaciones. Los avisos programados solo se envían con `ALERTS_SCHEDULER=true` (en local, déjalo sin poner: la base de datos puede tener suscripciones reales).
 
-Variables de entorno: `DATABASE_URL` (la de Neon o JDBC), `PGUSER` y `PGPASSWORD` (solo con URL JDBC), `JWT_SECRET`, `APP_OWNER_EMAIL`, `APP_PASSWORD`, `REGISTRATION_ENABLED` (true), `GOOGLE_CLIENT_ID`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `ALERTS_SCHEDULER` (false), `PUBLIC_URL`, `CORS_ALLOWED_ORIGINS`, `PORT` (8080), `DB_POOL_SIZE` (5), `QUOTE_TTL_SECONDS`, `TARGETS_TTL_HOURS`.
+Variables de entorno: `DATABASE_URL` (la de Neon o JDBC), `PGUSER` y `PGPASSWORD` (solo con URL JDBC), `JWT_SECRET`, `APP_OWNER_EMAIL`, `APP_PASSWORD`, `REGISTRATION_ENABLED` (true), `GOOGLE_CLIENT_ID`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `ALERTS_SCHEDULER` (false), `PUBLIC_URL`, `WEBAUTHN_RP_ID` y `WEBAUTHN_ORIGINS` (por defecto, los de `PUBLIC_URL`), `CORS_ALLOWED_ORIGINS`, `PORT` (8080), `DB_POOL_SIZE` (5), `QUOTE_TTL_SECONDS`, `TARGETS_TTL_HOURS`.
 
 Estructura: `backend` (API Spring Boot, avisos y notificaciones), `frontend` (interfaz React, PWA). El `Dockerfile` de la raíz compila las dos y sirve la web desde la API. Arquitectura y decisiones: [Arquitectura](arquitectura.md).
 
