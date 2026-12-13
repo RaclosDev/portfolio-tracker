@@ -416,7 +416,7 @@ function LotsFeature({ data }: { data: DemoData }) {
         <CompanyLogo isin={t.isin ?? undefined} symbol={t.ticker} name={row?.name ?? t.ticker} />
         <span className="stack"><span className="name">{row?.name ?? t.ticker}</span><span className="sub">{t.openLots.length} lotes · {t.shares} acciones</span></span>
       </div>
-      <div className="table-wrap"><LotsTable t={t} cur={row?.currency ?? 'EUR'} fxRate={row?.fxRate ?? null} valueEur={row?.valueEur ?? null} tiny /></div>
+      <LotsTable t={t} cur={row?.currency ?? 'EUR'} fxRate={row?.fxRate ?? null} valueEur={row?.valueEur ?? null} tiny />
     </div>
   );
 }

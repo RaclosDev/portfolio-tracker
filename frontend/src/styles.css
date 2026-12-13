@@ -422,6 +422,8 @@ p, li { text-wrap: pretty; }
   overflow-wrap: anywhere;
 }
 .segmented .count { margin-left: 6px; font-variant-numeric: tabular-nums; opacity: 0.75; }
+/* Sobre el segmento activo (fondo de acento) el número atenuado no llega a 4,5:1. */
+.segmented button.on .count { opacity: 1; }
 .swatch { width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; flex: none; }
 .swatch--reached { background: var(--reached-fg); }
 .swatch--veryNear { background: var(--veryNear-fg); }
@@ -800,7 +802,9 @@ fieldset.form__section { min-inline-size: 0; }
 
 /* ---------- Estados "muy lejos", filtros por etiqueta y parpadeo ---------- */
 
-.badge--btn { border: 0; cursor: pointer; font-family: inherit; line-height: inherit; }
+.badge--btn { position: relative; border: 0; cursor: pointer; font-family: inherit; line-height: inherit; }
+/* Etiquetas de 17 px que filtran: el toque llega a los 24 px sin cambiar el dibujo. */
+.badge--btn::after { content: ''; position: absolute; inset: -4px 0; }
 .badge--btn:hover { filter: brightness(1.15); text-decoration: underline; }
 
 .tag-filters { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -1081,7 +1085,7 @@ fieldset.form__section { min-inline-size: 0; }
 .setting-row input[type='time']:disabled { opacity: 0.5; }
 
 /* ---------- Tabla: nombre que abre la ficha, edición en celda, grupos, minigráfico ---------- */
-.name-btn { all: unset; cursor: pointer; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.name-btn { all: unset; cursor: pointer; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; padding-block: 3px; margin-block: -3px; }
 /* Botón con aspecto de texto dentro de una celda: da acceso por teclado a lo que hace el clic en la fila. */
 .cell-link { all: unset; cursor: pointer; }
 .name-btn:hover, .cell-link:hover { text-decoration: underline; text-underline-offset: 3px; }

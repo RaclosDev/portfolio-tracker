@@ -1,6 +1,7 @@
 import { useEffect, useRef, type MouseEvent } from 'react';
 import { Link, useNavigate, type To } from 'react-router';
 import { reloadSession } from '../../api/client.ts';
+import { applyColors } from '../../lib/theme.ts';
 import { useAuthLinkState } from './authOverlay.ts';
 import { Brand } from './brand.tsx';
 import { ENTERING } from './entering.ts';
@@ -71,6 +72,8 @@ export function Landing({ canRegister }: { canRegister: boolean }) {
   // El acceso se abre encima de la portada: la dirección cambia, la portada sigue debajo.
   const authState = useAuthLinkState();
   const passkeyOnTap = usePasskeyOnTap('/login', authState);
+  // Sin sesión no hay ajustes que apliquen los colores: las demos usan los de serie con su contraste calculado.
+  useEffect(() => applyColors(undefined), []);
   // La marca sube arriba del todo sin recargar la portada.
   const toTop = (event: MouseEvent) => {
     event.preventDefault();

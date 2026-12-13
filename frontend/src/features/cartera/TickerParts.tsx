@@ -138,7 +138,7 @@ export function LotsTable({ t, cur, fxRate, valueEur, compact, tiny }: { t: Tick
   };
   const hasValue = valueEur != null;
   return (
-    <div className="table-wrap">
+    <div className="table-wrap" role="region" aria-label="Lotes abiertos" tabIndex={0}>
       <table className="wl-table cartera-table ticker-lots">
         <thead>
           <tr>
