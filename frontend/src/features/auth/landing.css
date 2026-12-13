@@ -1,8 +1,6 @@
 /* Portada pública (sin sesión). Usa los mismos tokens que la aplicación: sigue el tema claro/oscuro y la skin. */
 .lp {
   --lp-w: 1200px;
-  /* Ancho de la captura de la aplicación: es una tabla ancha y pide más sitio que el texto. */
-  --lp-wide: 1400px;
   --lp-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --lp-pad: clamp(18px, 4vw, 40px);
   --lp-lift: 0 1px 2px rgb(0 0 0 / 6%), 0 22px 48px -18px rgb(0 0 0 / 28%);
@@ -31,104 +29,6 @@
 @media (max-width: 760px) { .lp-top__links { display: none; } }
 @media (prefers-reduced-motion: no-preference) { html:has(.lp) { scroll-behavior: smooth; } }
 
-/* Mapa de precios en vivo */
-.lp-map { margin: 0; min-width: 0; }
-.lp-map__rows {
-  list-style: none; margin: 0; padding: 0; overflow: hidden;
-  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--lp-lift);
-}
-.lp-map__row {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 16px; padding: 16px 18px;
-  position: relative; background: var(--surface);
-  border-inline-start: 4px solid transparent; transition: background-color 500ms ease, border-color 500ms ease;
-}
-.lp-map__row + .lp-map__row { border-top: 1px solid var(--border); }
-.lp-map__row--reached { background: var(--reached-bg); border-inline-start-color: var(--reached-fg); }
-.lp-map__row--veryNear { border-inline-start-color: var(--veryNear-fg); }
-.lp-map__row--near { border-inline-start-color: var(--near-fg); }
-.lp-map__row--far { border-inline-start-color: var(--far-fg); }
-.lp-map__row--veryFar { border-inline-start-color: var(--veryFar-fg); }
-.lp-map__name { display: flex; flex-direction: column; min-width: 0; }
-.lp-map__name strong { font-size: var(--fs-lg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lp-map__name .ticker { color: var(--text-2); }
-.lp-map__price { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
-.lp-map__price strong { font-size: var(--fs-lg); }
-.lp-map__status { font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; }
-.lp-map__status--reached { color: var(--reached-fg); }
-.lp-map__status--veryNear { color: var(--veryNear-fg); }
-.lp-map__status--near { color: var(--near-fg); }
-.lp-map__status--far { color: var(--far-fg); }
-.lp-map__status--veryFar { color: var(--veryFar-fg); }
-.lp-map__track {
-  grid-column: 1 / -1; position: relative; height: 8px; margin-top: 14px; border-radius: 4px; background: var(--pm-track);
-}
-.lp-map__zone {
-  position: absolute; inset-block: 0; left: 0; border-radius: 4px 0 0 4px;
-  background: color-mix(in oklab, var(--reached-fg), transparent 55%);
-}
-.lp-map__level { position: absolute; top: -5px; width: 2px; height: 18px; margin-left: -1px; border-radius: 1px; background: var(--reached-fg); }
-.lp-map__level i {
-  position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%);
-  font-style: normal; font-size: var(--fs-3xs); font-weight: 700; line-height: 1.3; color: var(--reached-fg);
-}
-/* Cada marca con el color de su propio estado, como en la lista. */
-.lp-map__level { transition: background-color 500ms ease; }
-.lp-map__level i { transition: color 500ms ease; }
-.lp-map__level--veryNear { background: var(--veryNear-fg); }
-.lp-map__level--veryNear i { color: var(--veryNear-fg); }
-.lp-map__level--near { background: var(--near-fg); }
-.lp-map__level--near i { color: var(--near-fg); }
-.lp-map__level--far { background: var(--far-fg); }
-.lp-map__level--far i { color: var(--far-fg); }
-.lp-map__level--veryFar { background: var(--veryFar-fg); }
-.lp-map__level--veryFar i { color: var(--veryFar-fg); }
-.lp-map__marker {
-  position: absolute; top: -7px; width: 4px; height: 22px; margin-left: -2px; border-radius: 2px; background: var(--pm-price);
-  box-shadow: 0 0 0 2px var(--surface);
-}
-/* Al entrar en zona de compra, un aro sale del precio una sola vez: aquí es donde salta el aviso. */
-.lp-map__row--reached .lp-map__marker::after {
-  content: ''; position: absolute; inset: -6px -8px; border: 2px solid var(--reached-fg); border-radius: 6px;
-  opacity: 0; animation: lp-ping 1100ms var(--lp-ease);
-}
-@keyframes lp-ping { from { opacity: 0.9; transform: scale(0.5); } to { opacity: 0; transform: scale(1.7); } }
-/* Cada cotización nueva destella en verde si sube y en rojo si baja, como en la lista. */
-.lp-map__quote { font-variant-numeric: tabular-nums; }
-.lp-map__quote--up { animation: lp-up 1000ms ease-out; }
-.lp-map__quote--down { animation: lp-down 1000ms ease-out; }
-@keyframes lp-up { from { color: var(--up); } }
-@keyframes lp-down { from { color: var(--down); } }
-
-/* Entrada: la tarjeta se asienta y cada barra se dibuja hasta tu zona de compra; luego aparecen las marcas. */
-.lp-map:not(.lp-map--ready) .lp-map__rows { visibility: hidden; }
-.lp-map--ready .lp-map__rows { animation: lp-rise 700ms var(--lp-ease) both; }
-.lp-map--ready .lp-map__zone { transform-origin: left; animation: lp-draw 900ms var(--lp-ease) 150ms both; }
-.lp-map--ready .lp-map__level { animation: lp-fade 360ms ease-out calc(450ms + var(--i, 0) * 90ms) both; }
-.lp-map--ready .lp-map__marker { animation: lp-fade 360ms ease-out 700ms both; }
-.lp-map--drawn :is(.lp-map__rows, .lp-map__zone, .lp-map__level, .lp-map__marker) { animation: none; }
-@keyframes lp-rise { from { opacity: 0; transform: translateY(14px); } }
-@keyframes lp-draw { from { transform: scaleX(0); } }
-@keyframes lp-fade { from { opacity: 0; } }
-.lp-map__row--reached .lp-map__marker { box-shadow: 0 0 0 2px var(--reached-bg); }
-.lp-map__gap { grid-column: 1 / -1; font-size: var(--fs-sm); color: var(--text-2); font-variant-numeric: tabular-nums; }
-.lp-map__alert {
-  display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; margin-top: 12px; padding: 8px 12px;
-  border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 6px 18px -10px rgb(0 0 0 / 35%);
-  font-size: var(--fs-sm); font-weight: 600; opacity: 0; transform: translateY(-10px) scale(0.97); filter: blur(4px);
-  transition: opacity 200ms ease, transform 200ms ease, filter 200ms ease;
-}
-.lp-map__alert svg { color: var(--accent); flex-shrink: 0; transform-origin: 50% 10%; }
-/* Llega como una notificación: baja, se enfoca y la campana suena una vez. */
-.lp-map__alert--on {
-  opacity: 1; transform: none; filter: none;
-  transition: opacity 450ms var(--lp-ease), transform 450ms var(--lp-ease), filter 450ms var(--lp-ease);
-}
-.lp-map__alert--on svg { animation: lp-ring 700ms ease-in-out 250ms; }
-@keyframes lp-ring {
-  20% { transform: rotate(16deg); } 40% { transform: rotate(-12deg); } 60% { transform: rotate(8deg); } 80% { transform: rotate(-4deg); }
-}
-.lp-map figcaption { margin-top: 10px; font-size: var(--fs-sm); color: var(--text-2); }
-
 /* Pantallas */
 .lp-tabs {
   position: relative; display: inline-flex; max-width: 100%; margin-top: 24px; padding: 4px; gap: 2px; overflow-x: auto;
@@ -150,45 +50,10 @@
 }
 .lp-tabs--pill .lp-tabs__pill { opacity: 1; }
 .lp-tabs--pill .lp-tab--active { background: transparent; transition: color 200ms ease 80ms; }
-.lp-screen__text { margin-top: 18px; max-width: 68ch; min-height: 3.1em; color: var(--text-2); animation: lp-fade 260ms ease-out; }
-/* La captura sale de la columna de texto y usa más ancho: así la tabla se lee. */
-.lp-screen__frame {
-  /* Centrado con margen y no con translate: un medio píxel deja la demo incrustada borrosa. */
-  --lp-frame-w: min(var(--lp-wide), calc(100vw - 2 * var(--lp-pad)));
-  width: var(--lp-frame-w); margin-left: round(down, calc(50% - var(--lp-frame-w) / 2), 1px);
-  margin-top: 22px; overflow: hidden; border: 1px solid var(--border); border-radius: 12px;
-  background: var(--surface); box-shadow: var(--lp-lift);
-}
-.lp-screen__frame img { display: block; width: 100%; height: auto; animation: lp-swap 420ms var(--lp-ease) both; }
-/* En pantallas anchas la demo en vivo ocupa el marco desde el principio, con la proporción de las capturas. */
-.lp-screen__frame--live { position: relative; aspect-ratio: 1600 / 1000; }
-.lp-live { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); visibility: hidden; }
-/* Las de las otras pestañas siguen cargadas por debajo, ocultas y sin recibir clics. */
-.lp-live--active { visibility: visible; }
 .lp-screens__head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 24px; }
-.lp-screens__demo { display: flex; align-items: center; gap: 12px; }
-.lp-screens__demo .btn { gap: 6px; text-decoration: none; }
-/* Mismo lenguaje que los chips de estado de la app: punto de color y texto corto. */
-.lp-live-chip {
-  display: inline-flex; align-items: center; gap: 7px; height: 28px; padding-inline: 10px;
-  border: 1px solid color-mix(in oklab, var(--reached-fg), transparent 70%); border-radius: 999px;
-  background: var(--reached-bg); color: var(--reached-fg); font-size: var(--fs-sm); font-weight: 600;
-}
-.lp-live-chip i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-@media (prefers-reduced-motion: no-preference) {
-  .lp-live-chip i { animation: lp-beat 1.8s ease-out infinite; }
-}
-@keyframes lp-beat { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, currentColor, transparent 40%); } 100% { box-shadow: 0 0 0 7px transparent; } }
-@keyframes lp-swap { from { opacity: 0; filter: blur(8px); transform: scale(1.01); } }
 @keyframes lp-in { from { opacity: 0; transform: scale(0.992); } }
 
 /* Detalles */
-.lp-details dl {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 clamp(28px, 5vw, 64px); margin: 28px 0 0;
-}
-.lp-details dl > div { padding: 18px 0; border-top: 1px solid var(--border); }
-.lp-details dt { font-weight: 700; }
-.lp-details dd { margin: 4px 0 0; max-width: 46ch; color: var(--text-2); }
 .lp-details__limit { margin-top: 28px !important; max-width: 60ch; font-weight: 600; }
 
 /* Vista de entrada (/login) */
@@ -211,59 +76,24 @@
   .lp-auth .login__card { width: 100%; max-width: 480px; order: -1; justify-self: center; }
   .lp-auth__copy { justify-self: center; max-width: 480px; }
   .lp-auth h1 { font-size: var(--fs-2xl); }
-  .lp-details dl { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 480px) {
   .lp-top__name { font-size: var(--fs-lg); }
-  .lp-screen__frame { overflow-x: auto; }
-  .lp-screen__frame img { width: 780px; max-width: none; }
   .lp-tabs { display: flex; }
   .lp-tab { flex: 1 0 auto; padding: 0 12px; }
 }
 /* Movimiento reducido: sin desplazamientos ni recorrido; quedan los cambios de color y los fundidos cortos. */
 @media (prefers-reduced-motion: reduce) {
-  .lp-map__alert, .lp-map__alert--on { transform: none; filter: none; transition: opacity 200ms ease; }
   .lp-tabs__pill { transition: none; }
-  .lp-map--ready :is(.lp-map__rows, .lp-map__zone, .lp-map__level, .lp-map__marker),
-  .lp-map__row--reached .lp-map__marker::after, .lp-map__alert--on svg, .lp-auth .login__card { animation: none; }
-  .lp-screen__frame img { animation: lp-fade 200ms ease-out both; }
+  .lp-auth .login__card { animation: none; }
 }
 
-/* Movimiento de portada: entrada al cargar, aparición al hacer scroll y la captura que se endereza. */
-@media (prefers-reduced-motion: no-preference) {
-
-  .lp-intro { animation: lp-enter 900ms var(--lp-ease) var(--d, 0ms) both; }
-
-  .lp--reveal [data-reveal] {
-    opacity: 0; translate: 0 24px;
-    transition: opacity 700ms var(--lp-ease), translate 900ms var(--lp-ease);
-    transition-delay: calc(var(--i, 0) * 90ms);
-  }
-  .lp--reveal [data-reveal].is-in { opacity: 1; translate: none; }
-  /* Las rayas de «Lo que lleva dentro» se dibujan de izquierda a derecha. */
-  .lp--reveal .lp-details dl > div { position: relative; border-top-color: transparent; }
-  .lp--reveal .lp-details dl > div::before {
-    content: ''; position: absolute; inset: -1px 0 auto; height: 1px; background: var(--border);
-    transform: scaleX(0); transform-origin: left; transition: transform 1100ms var(--lp-ease) calc(var(--i, 0) * 90ms + 100ms);
-  }
-  .lp--reveal .lp-details dl > div.is-in::before { transform: none; }
-}
-/* La captura llega inclinada y se endereza según entra en pantalla (solo donde el navegador lo sabe hacer). */
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) and (min-width: 1024px) {
-    .lp-screen__frame {
-      /* Termina pronto y sin dejar transformación: la demo queda nítida aunque el marco no quepa entero. */
-      transform-origin: 50% 0; animation: lp-tilt linear backwards;
-      animation-timeline: view(); animation-range: entry 0% entry 40%;
-    }
-  }
-}
+/* Entrada de la tarjeta de acceso. */
 @keyframes lp-enter { from { opacity: 0; translate: 0 16px; filter: blur(6px); } }
-@keyframes lp-tilt { from { transform: perspective(1800px) rotateX(14deg) scale(0.93); opacity: 0.5; } }
 
 /* Skin «Papel»: la portada hereda sus hojas y su rotulador. */
 :root[data-skin='paper'] .lp :is(h1, h2) { font-family: var(--font-display); font-weight: 400; letter-spacing: 0.01em; text-transform: uppercase; }
-:root[data-skin='paper'] .lp :is(.lp-map__rows, .lp-screen__frame, .lp-tabs) { border: 1.5px solid var(--edge); border-radius: 4px; box-shadow: var(--sheet-shadow); }
+:root[data-skin='paper'] .lp .lp-tabs { border: 1.5px solid var(--edge); border-radius: 4px; box-shadow: var(--sheet-shadow); }
 /* Vista de entrada: lo que trae la cuenta, la tarjeta que llega y la salida hacia la app. */
 .lp-auth { position: relative; isolation: isolate; }
 .lp-auth::before {

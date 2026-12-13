@@ -29,8 +29,8 @@ import { useWidth } from '../../lib/useWidth.ts';
 
 type SortDir = 'asc' | 'desc';
 
-/** Lo que necesitan las celdas además de la fila. */
-interface CellCtx {
+/** Lo que necesitan las celdas además de la fila (exportado: la portada pinta filas con estas mismas celdas). */
+export interface CellCtx {
   base: string;
   onTag: (tag: Tag) => void;
   sparks: Record<string, number[]> | undefined;
@@ -42,7 +42,7 @@ interface CellCtx {
   holdingOf: (row: WatchlistRow) => HoldingRow | undefined;
 }
 
-interface Column {
+export interface Column {
   id: string;
   label: string;
   /** Encabezado de grupo (fila superior de la cabecera). */
@@ -195,7 +195,7 @@ function scrollToRow(id: number) {
 }
 
 /** Nivel de compra en la fila del móvil: precio y distancia, sin edición (se edita en la ficha). */
-function MobileLevel({ row, index }: { row: WatchlistRow; index: number }) {
+export function MobileLevel({ row, index }: { row: WatchlistRow; index: number }) {
   const level: LevelView | undefined = row.metrics.levels[index];
   if (!level) return <span className="muted">–</span>;
   return (
@@ -209,7 +209,7 @@ function MobileLevel({ row, index }: { row: WatchlistRow; index: number }) {
   );
 }
 
-function PriceCell({ row }: { row: WatchlistRow }) {
+export function PriceCell({ row }: { row: WatchlistRow }) {
   const { quote } = row;
   const mkt = quote && !quote.stale && quote.marketState ? MARKET_MARK[quote.marketState] : undefined;
   return (
@@ -233,7 +233,8 @@ function PriceCell({ row }: { row: WatchlistRow }) {
   );
 }
 
-const columns: Column[] = [
+/** Columnas de la tabla; la portada usa las mismas celdas con los datos de la demo. */
+export const columns: Column[] = [
   {
     id: 'name',
     label: 'Valor',

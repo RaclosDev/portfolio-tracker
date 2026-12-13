@@ -302,9 +302,6 @@ html:has(.pt-page) {
 .pt-page .lp-screens__head .fam-btn {
   gap: 6px;
 }
-.pt-page .lp-details dl {
-  margin-top: 36px;
-}
 .pt-close {
   display: grid;
   grid-template-columns: 1fr auto;
