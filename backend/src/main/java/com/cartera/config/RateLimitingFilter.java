@@ -42,11 +42,15 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     private static final String CLIENT_ERRORS = "/api/client-errors";
     /** Informes de errores del navegador por IP y minuto: cada página manda como mucho 5. */
     static final int MAX_CLIENT_ERRORS_PER_MINUTE = 20;
+    /** Recuperar la contraseña manda un correo (pedir el enlace) o prueba un token (usarlo): topes por IP y hora. */
+    static final int MAX_PASSWORD_FORGOT_PER_HOUR = 10;
+    static final int MAX_PASSWORD_RESET_PER_HOUR = 20;
 
     private final boolean enabled;
     private final Cache<String, AtomicInteger> logins = window(Duration.ofMinutes(15));
     private final Cache<String, AtomicInteger> passkeyLogins = window(Duration.ofMinutes(15));
     private final Cache<String, AtomicInteger> registrations = window(Duration.ofHours(1));
+    private final Cache<String, AtomicInteger> passwordResets = window(Duration.ofHours(1));
     private final Cache<String, AtomicInteger> burst = window(Duration.ofMinutes(1));
     private final Cache<String, AtomicInteger> logoRequests = window(Duration.ofMinutes(1));
     private final Cache<String, AtomicInteger> clientErrors = window(Duration.ofMinutes(1));
@@ -92,6 +96,13 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             // Una firma de llave no se puede adivinar, pero cada intento cuesta una verificación: mismo techo holgado.
             if (allowed && path.equals("/api/auth/passkeys/login")) allowed = take(passkeyLogins, ip, 30);
             if (allowed && path.equals("/api/auth/password/register")) allowed = take(registrations, ip, 5) && take(registrations, GLOBAL, 30);
+            if (allowed && path.equals("/api/auth/password/forgot")) {
+                allowed = take(passwordResets, "forgot|" + ip, MAX_PASSWORD_FORGOT_PER_HOUR)
+                        && take(passwordResets, "forgot|" + GLOBAL, 200);
+            }
+            if (allowed && path.equals("/api/auth/password/reset")) {
+                allowed = take(passwordResets, "reset|" + ip, MAX_PASSWORD_RESET_PER_HOUR);
+            }
         }
         if (allowed) {
             chain.doFilter(request, response);

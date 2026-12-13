@@ -22,5 +22,5 @@ export default defineConfig({
       treeshake: { moduleSideEffects: (id) => (/[\\/]src[\\/]shared[\\/](?!zod\.ts$)/.test(id) ? false : undefined) },
     },
   },
-  test: { include: ['src/**/*.test.ts'] },
+  test: { include: ['src/**/*.test.{ts,tsx}'] },
 });

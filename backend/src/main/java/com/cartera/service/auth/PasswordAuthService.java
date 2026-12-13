@@ -120,6 +120,13 @@ public class PasswordAuthService {
         failuresByIp.invalidate(ipKey);
     }
 
+    /** Olvida los fallos de inicio de sesión del correo (tras fijar la contraseña con un enlace de recuperación). */
+    public void forgetFailures(String email) {
+        String normalized = normalizeEmail(email);
+        failures.invalidate(normalized);
+        failuresByIp.asMap().keySet().removeIf(key -> key.endsWith("|" + normalized));
+    }
+
     /** Guarda una contraseña nueva (ya comprobada la anterior). */
     @Transactional
     public void setPassword(User user, String newPassword) {

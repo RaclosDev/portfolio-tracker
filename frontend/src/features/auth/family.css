@@ -540,3 +540,429 @@ section[id] {
 .fam-privacy__back {
   margin-top: 24px;
 }
+
+
+/* ==========================================================================
+   Acceso único: la misma tarjeta en las cuatro apps (Ascension, LoopDeck, PorrApp y Portfolio
+   Tracker). Solo cambian los colores, que llegan por los --fam-*. Medidas fijas: no se tocan en
+   el CSS de cada app.
+   ========================================================================== */
+.fam-access {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 420px;
+  padding: 32px;
+  background: var(--fam-sheet);
+  color: var(--fam-ink);
+  border: 1px solid var(--fam-rule);
+  border-radius: 20px;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.04),
+    0 24px 48px -24px rgb(0 0 0 / 0.35);
+  text-align: left;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.fam-access .fam-access__title {
+  margin: 0;
+  font-family: var(--fam-display);
+  /* 30 px: «Entra en Portfolio Tracker», el nombre más largo, cabe en una línea. */
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  color: var(--fam-ink);
+}
+.fam-access .fam-access__sub {
+  margin: -4px 0 8px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--fam-muted);
+}
+.fam-access .fam-access__divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0;
+  font-size: 14px;
+  color: var(--fam-muted);
+}
+.fam-access .fam-access__divider::before,
+.fam-access .fam-access__divider::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--fam-rule);
+}
+.fam-access .fam-access__form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+}
+.fam-access .fam-access__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--fam-ink);
+}
+.fam-access .fam-access__input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  padding: 0 12px;
+  background: var(--fam-sheet);
+  color: var(--fam-ink);
+  border: 1px solid color-mix(in srgb, var(--fam-ink) 30%, transparent);
+  border-radius: 10px;
+  box-shadow: none;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.2;
+  caret-color: var(--fam-accent);
+}
+.fam-access .fam-access__input:focus-visible {
+  outline: 2px solid var(--fam-accent);
+  outline-offset: 1px;
+  border-color: var(--fam-accent);
+}
+.fam-access .fam-access__input[aria-invalid='true'] {
+  border-color: #b91c1c;
+}
+.fam-access .fam-access__password {
+  display: flex;
+  gap: 6px;
+}
+.fam-access .fam-access__password .fam-access__input {
+  flex: 1;
+}
+/* Botones: planos, 10 px de esquina, Anton en una sola línea. */
+.fam-access .fam-access__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 14px;
+  background: var(--fam-sheet);
+  color: var(--fam-ink);
+  border: 1px solid var(--fam-ink);
+  border-radius: 10px;
+  box-shadow: none;
+  font-family: var(--fam-display);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--fam-ease),
+    scale 160ms var(--fam-ease);
+}
+.fam-access .fam-access__btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fam-ink) 7%, var(--fam-sheet));
+}
+.fam-access .fam-access__btn:active:not(:disabled) {
+  scale: 0.96;
+}
+.fam-access .fam-access__btn:focus-visible {
+  outline: 3px solid var(--fam-accent);
+  outline-offset: 2px;
+}
+.fam-access .fam-access__btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.fam-access .fam-access__btn svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.fam-access .fam-access__btn--primary {
+  min-height: 48px;
+  background: var(--fam-ink);
+  color: var(--fam-sheet);
+  font-size: 17px;
+}
+.fam-access .fam-access__btn--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fam-ink) 86%, var(--fam-sheet));
+}
+.fam-access .fam-access__toggle {
+  flex: none;
+  width: auto;
+  font-size: 13px;
+}
+.fam-access .fam-access__forgot {
+  align-self: flex-end;
+  min-height: 32px;
+  margin: -6px 0 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--fam-ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.fam-access .fam-access__forgot:hover {
+  color: var(--fam-accent);
+}
+.fam-access .fam-access__hint {
+  margin: -4px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 400;
+  color: var(--fam-muted);
+}
+.fam-access .fam-access__error {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #b91c1c;
+}
+.fam-access .fam-access__legal {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--fam-muted);
+}
+.fam-access .fam-access__legal a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.fam-access .fam-access__legal a:hover {
+  color: var(--fam-ink);
+}
+/* Debajo de la tarjeta, fuera de ella: «Probar la demo sin registrarte», con la misma cara que los
+   botones de la tarjeta y el ancho de su texto. */
+.fam-access-demo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  margin-top: 16px;
+  padding: 0 20px;
+  background: var(--fam-sheet);
+  color: var(--fam-ink);
+  border: 1px solid var(--fam-ink);
+  border-radius: 10px;
+  box-shadow: none;
+  font-family: var(--fam-display);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--fam-ease),
+    scale 160ms var(--fam-ease);
+}
+.fam-access-demo:hover {
+  background: color-mix(in srgb, var(--fam-ink) 7%, var(--fam-sheet));
+}
+.fam-access-demo:active {
+  scale: 0.96;
+}
+.fam-access-demo:focus-visible {
+  outline: 3px solid var(--fam-accent);
+  outline-offset: 2px;
+}
+@media (max-width: 480px) {
+  .fam-access {
+    padding: 24px 20px;
+  }
+  .fam-access .fam-access__title {
+    font-size: 26px;
+  }
+  .fam-access .fam-access__btn:not(.fam-access__btn--primary):not(.fam-access__toggle) {
+    font-size: 13px;
+    letter-spacing: 0.02em;
+  }
+}
+
+/* La ventana del acceso encima de la portada. El <dialog> es solo el hueco: ocupa la pantalla, sin
+   fondo ni borde, y centra la tarjeta. Detrás, la portada velada con el color de la pared y
+   desenfocada. Encima de la tarjeta, arriba a la derecha, la X de cerrar; debajo, la demo. */
+.fam-access-dialog {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fam-ink);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.fam-access-dialog[open] {
+  display: grid;
+  place-items: center;
+}
+.fam-access-dialog::backdrop {
+  background: rgb(245 245 247 / 0.62);
+  background: color-mix(in srgb, var(--fam-wall, #f5f5f7) 62%, transparent);
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  backdrop-filter: blur(10px) saturate(1.2);
+}
+.fam-access-dialog__body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  width: min(420px, calc(100% - 24px));
+  margin-block: 12px;
+  animation: fam-access-in 280ms var(--fam-ease) both;
+}
+.fam-access-dialog__body > .fam-access {
+  position: relative;
+  width: 100%;
+}
+/* Lo justo para que el título no toque la X: «Entra en Portfolio Tracker» cabe en una línea. */
+.fam-access-dialog .fam-access__title {
+  padding-inline-end: 12px;
+}
+.fam-access__close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--fam-muted);
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--fam-ease),
+    color 160ms var(--fam-ease),
+    scale 160ms var(--fam-ease);
+}
+.fam-access__close svg {
+  width: 20px;
+  height: 20px;
+}
+.fam-access__close:hover {
+  background: color-mix(in srgb, var(--fam-ink) 8%, transparent);
+  color: var(--fam-ink);
+}
+.fam-access__close:active {
+  scale: 0.96;
+}
+.fam-access__close:focus-visible {
+  outline: 3px solid var(--fam-accent);
+  outline-offset: 2px;
+}
+@keyframes fam-access-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fam-access-dialog__body {
+    animation: none;
+  }
+}
+
+/* Cabecera de las portadas al bajar: una banda opaca del color de la pared y una raya de tinta muy
+   fina que la separa de lo que pasa por detrás. Sin sombra ni transparencia. Igual en las cuatro. */
+.fam-header::before {
+  background: var(--fam-wall);
+  backdrop-filter: none;
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--fam-ink) 24%, transparent);
+}
+
+/* «Entrar» de la cabecera: el mismo botón en las cuatro (medidas, letra y estados); el color, el
+   de la tinta de cada app. Doble clase para ganar a los botones propios de cada portada. */
+.fam-entrar.fam-entrar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 20px;
+  background: var(--fam-ink);
+  color: var(--fam-sheet);
+  border: 1px solid var(--fam-ink);
+  border-radius: 10px;
+  box-shadow: none;
+  font-family: var(--fam-display);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  transform: none;
+  transition:
+    background-color 160ms var(--fam-ease),
+    scale 160ms var(--fam-ease);
+}
+.fam-entrar.fam-entrar:hover {
+  background: color-mix(in srgb, var(--fam-ink) 86%, var(--fam-sheet));
+  color: var(--fam-sheet);
+  transform: none;
+  box-shadow: none;
+}
+.fam-entrar.fam-entrar:active {
+  scale: 0.96;
+}
+.fam-entrar.fam-entrar:focus-visible {
+  outline: 3px solid var(--fam-accent);
+  outline-offset: 2px;
+}
+
+/* Sin recorrido de scroll (una página que cabe entera) la línea de tiempo queda inactiva: la banda
+   no se pinta en vez de quedarse puesta. Con scroll aparece al bajar, como en las portadas. */
+@supports (animation-timeline: scroll()) {
+  .fam-header::before {
+    opacity: 0;
+    animation-name: fam-header-band-in;
+  }
+}
+@keyframes fam-header-band-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

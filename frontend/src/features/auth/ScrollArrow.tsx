@@ -33,10 +33,14 @@ export function ScrollArrow({ sections }: { sections: string }) {
       if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(e.key))
         byHand();
     };
+    // Solo al volver arriba desde abajo se deja de ir sección a sección. Al tocar la flecha en el héroe, los primeros
+    // pasos del desplazamiento suave aún quedan arriba y no deben cortarlo (si no, la flecha se daba la vuelta).
+    let wasPast = window.scrollY > window.innerHeight * 0.6;
     const onScroll = () => {
       const past = window.scrollY > window.innerHeight * 0.6;
       setPastHero(past);
-      if (!past) setStepping(false);
+      if (wasPast && !past) setStepping(false);
+      wasPast = past;
       setAtEnd(nextStop(sections) === null);
     };
     onScroll();

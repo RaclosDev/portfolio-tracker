@@ -490,7 +490,7 @@ export function Landing({ canRegister }: { canRegister: boolean }) {
               <a key={section.href} className="fam-navlink" href={section.href}>{section.label}</a>
             ))}
           </nav>
-          <Link id="lp-login" className="fam-btn fam-btn--ink" to="/login" state={authState} onClick={passkeyOnTap}>Entrar</Link>
+          <Link id="lp-login" className="fam-btn fam-btn--ink fam-entrar" to="/login" state={authState} onClick={passkeyOnTap}>Entrar</Link>
         </div>
       </header>
 
@@ -498,7 +498,7 @@ export function Landing({ canRegister }: { canRegister: boolean }) {
         <TickerWall />
         <div className="pt-hero__copy">
           <h1 id="lp-title" className="fam-h1 pt-hero__title">
-            Ponle precio <em>a tus próximas compras.</em>
+            Ponle precio a tus <em>próximas compras.</em>
           </h1>
           <p className="fam-lede">
             Vigila acciones, ETF y fondos con hasta tres precios de compra por valor y mira de un vistazo cuánto le

@@ -228,6 +228,11 @@ export const api = {
   login: (email: string, password: string) => startSession('/api/auth/password/login', { email, password }),
   register: (email: string, password: string) => startSession('/api/auth/password/register', { email, password }),
   loginWithGoogle: (credential: string) => startSession('/api/auth/google/login', { credential }),
+  /** Manda el enlace para recuperar la contraseña. Responde igual exista o no la cuenta. */
+  forgotPassword: (email: string) => request<{ message: string }>('POST', '/api/auth/password/forgot', { email }),
+  /** Fija la contraseña nueva con el token del enlace; el servidor cierra todas las sesiones de la cuenta. */
+  resetPassword: (token: string, newPassword: string) =>
+    request<void>('POST', '/api/auth/password/reset', { token, newPassword }),
   /** Reto para entrar con una llave de acceso (no hace falta sesión). */
   passkeyLoginOptions: () => request<PasskeyCeremony>('POST', '/api/auth/passkeys/login/options'),
   loginWithPasskey: (requestId: string, credential: unknown) =>

@@ -31,7 +31,7 @@ test('«Entrar» abre el acceso encima de la portada, y «Atrás» lo cierra', a
   await expect(page).toHaveURL(/\/login$/);
   const dialog = page.getByRole('dialog', { name: 'Entra en Portfolio Tracker' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel('Correo electrónico')).toBeVisible();
+  await expect(dialog.getByLabel('Email', { exact: true })).toBeVisible();
   await expect(dialog.getByRole('button', { name: /^Entrar con .*(huella|llave|Hello|Touch ID|Face ID)/ })).toBeVisible();
   // La portada sigue montada debajo.
   await expect(headline(page)).toBeAttached();
@@ -57,8 +57,9 @@ test('«Crear mi cuenta gratis» abre la misma puerta y se cierra con ✕', asyn
 test('entrando directamente en /login se ve la página de acceso sola', async ({ page }) => {
   await mockApi(page);
   await page.goto('/login');
-  await expect(page.getByRole('heading', { level: 1, name: 'Tu cartera, en una cuenta privada' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Entra en Portfolio Tracker' })).toBeVisible();
   await expect(page.getByRole('form', { name: 'Entra en Portfolio Tracker' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Probar la demo sin registrarte' })).toHaveAttribute('href', '/demo');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page).toHaveTitle('Entrar · Portfolio Tracker');
 });
@@ -67,7 +68,7 @@ test('«Continuar» con un correo sin cuenta la crea con esa contraseña', async
   const calls: { url: string; body: unknown }[] = [];
   await mockApi(page, calls);
   await page.goto('/login');
-  await page.getByLabel('Correo electrónico').fill('nueva@example.com');
+  await page.getByLabel('Email', { exact: true }).fill('nueva@example.com');
   await page.getByLabel('Contraseña', { exact: true }).fill('una frase bastante larga');
   await page.getByRole('button', { name: 'Continuar', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveText('Prueba: alta recibida');
@@ -81,7 +82,7 @@ test('con una contraseña corta no crea la cuenta y explica el mínimo', async (
   const calls: { url: string; body: unknown }[] = [];
   await mockApi(page, calls);
   await page.goto('/login');
-  await page.getByLabel('Correo electrónico').fill('alguien@example.com');
+  await page.getByLabel('Email', { exact: true }).fill('alguien@example.com');
   await page.getByLabel('Contraseña', { exact: true }).fill('corta');
   await page.getByRole('button', { name: 'Continuar', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('al menos 12 caracteres');
