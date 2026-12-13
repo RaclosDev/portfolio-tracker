@@ -159,7 +159,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
   });
   const logout = useMutation({
     mutationFn: async () => {
-      await disablePush().catch(() => {});
+      await disablePush({ rearm: true }).catch(() => {});
       await forgetNativeDevice();
       await api.logout();
       try {
