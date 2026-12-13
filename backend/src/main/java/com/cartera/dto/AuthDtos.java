@@ -23,6 +23,17 @@ public final class AuthDtos {
             String password) {
     }
 
+    /** Pedir el enlace para recuperar la contraseña. */
+    public record ForgotPasswordRequest(@NotBlank @Email @Size(max = 254) String email) {
+    }
+
+    /** Fijar la contraseña nueva con el token del enlace: mismas reglas que el registro. */
+    public record ResetPasswordRequest(
+            @NotBlank @Size(max = 200) String token,
+            @NotBlank @Size(min = 12, max = 72, message = "La contraseña debe tener entre 12 y 72 caracteres.")
+            String newPassword) {
+    }
+
     /** ID token que entrega Google Identity Services en el navegador. */
     public record GoogleLoginRequest(@NotBlank @Size(max = 4096) String credential) {
     }

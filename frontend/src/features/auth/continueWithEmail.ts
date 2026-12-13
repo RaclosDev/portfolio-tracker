@@ -1,7 +1,5 @@
 import { ApiError, api } from '../../api/client.ts';
-
-/** Mínimo de caracteres de una contraseña nueva (lo exige también el servidor). */
-export const MIN_PASSWORD = 12;
+import { MIN_PASSWORD } from './passwordRules.ts';
 
 /**
  * «Continuar» con correo y contraseña: entra si son de una cuenta. Si no, y se puede crear cuentas, la crea con esa

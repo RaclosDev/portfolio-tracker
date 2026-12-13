@@ -47,3 +47,9 @@ services:
       # o en base64. Sin ella, la app recibe los avisos por Chrome. Ver android/README.md.
       - key: FCM_SERVICE_ACCOUNT
         sync: false
+      # Correo de recuperar la contraseña (API de Resend). Sin clave, no se envía. MAIL_FROM: remitente de un
+      # dominio verificado en Resend.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        value: Portfolio Tracker <no-reply@raclos.es>

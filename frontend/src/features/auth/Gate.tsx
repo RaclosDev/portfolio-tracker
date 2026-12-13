@@ -7,7 +7,7 @@ import { AUTH_CHANGED, DEMO, LS_SNAPSHOT, SESSION_LOST, api } from '../../api/cl
 import { ENTERING, reducedMotion } from './entering.ts';
 import { forgetPushAccount, rememberPushAccount } from '../../lib/pushAccount.ts';
 import { EnterSplash } from './brand.tsx';
-import { AUTH_PATHS, safeNext } from './safeNext.ts';
+import { AUTH_PATHS, RECOVERY_PATHS, safeNext } from './safeNext.ts';
 import { parseRoute, rememberRoute } from '../../routes.ts';
 import { authBackground } from './authOverlay.ts';
 
@@ -17,12 +17,16 @@ const loadAuthPage = () => import('./AuthPage.tsx');
 const Landing = lazy(() => loadLanding().then((m) => ({ default: m.Landing })));
 const AuthPage = lazy(() => loadAuthPage().then((m) => ({ default: m.AuthPage })));
 const AuthDialog = lazy(() => loadAuthPage().then((m) => ({ default: m.AuthDialog })));
+const loadRecovery = () => import('./PasswordRecovery.tsx');
+const ForgotPasswordPage = lazy(() => loadRecovery().then((m) => ({ default: m.ForgotPasswordPage })));
+const ResetPasswordPage = lazy(() => loadRecovery().then((m) => ({ default: m.ResetPasswordPage })));
 // Sin una cuenta conocida en este navegador, lo más probable es que toque la portada: se pide ya, a la vez que la sesión.
 // También en la app de Android y en la web instalada: la portada es la entrada en todos los sitios.
 if ((localStorage.getItem(AUTH_CHANGED) ?? 'anonymous') === 'anonymous' && !DEMO) {
   const { pathname } = window.location;
   const toAuth = pathname.endsWith('/login') || pathname.endsWith('/registro');
-  void (toAuth ? loadAuthPage() : loadLanding()).catch(() => undefined);
+  const toRecovery = RECOVERY_PATHS.includes(pathname);
+  void (toRecovery ? loadRecovery() : toAuth ? loadAuthPage() : loadLanding()).catch(() => undefined);
 }
 
 /**
@@ -104,6 +108,14 @@ export function Gate({ children }: { children: ReactNode }) {
     return () => { window.clearTimeout(t); root.classList.remove('is-entering'); };
   }, [authenticated]);
 
+  // Recuperar la contraseña no depende de la sesión: el enlace del correo vale con ella o sin ella.
+  if (RECOVERY_PATHS.includes(pathname) && !DEMO) {
+    return (
+      <Suspense fallback={null}>
+        {pathname === '/recuperar' ? <ForgotPasswordPage /> : <ResetPasswordPage signedIn={authenticated} />}
+      </Suspense>
+    );
+  }
   const lastPage = localStorage.getItem(LS_PAGE) === 'cartera' ? 'cartera' : 'lista';
   if (session.isPending && snapshotAccount) return <>{children}</>;
   if (session.isPending) {

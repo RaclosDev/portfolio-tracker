@@ -17,7 +17,7 @@
 }
 .lp--auth h1 { margin: 0; letter-spacing: -0.025em; line-height: 1.08; font-weight: 750; }
 :where(.lp) p { margin: 0; }
-.lp a:not(.btn, .login__google, [class^='fam-']) { color: var(--accent); text-underline-offset: 3px; }
+.lp a:not(.btn, .login__google, [class^='fam-'], .fam-access a) { color: var(--accent); text-underline-offset: 3px; }
 
 /* Cabecera */
 .lp-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 16px; }

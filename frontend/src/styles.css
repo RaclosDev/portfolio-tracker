@@ -610,22 +610,22 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 .toasts:not(:popover-open) { display: none; }
 .toast {
   pointer-events: auto; display: flex; align-items: center; gap: 10px;
-  padding: 10px 10px 10px 14px; border-radius: 10px;
-  /* Con los colores del tema (oscuro o claro), como un panel más de la app. */
-  background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
-  font: inherit; font-size: var(--fs-sm); animation: toast-in 160ms ease-out;
+  padding: 8px 8px 8px 16px; min-height: 48px; border-radius: 12px;
+  /* El mismo aviso que en las otras apps de la familia: tarjeta plana, borde fino, sombra suave e icono del color
+     del tipo, con los colores del tema. */
+  background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 12px 32px -12px rgb(0 0 0 / 22%);
+  font: inherit; font-size: 14px; font-weight: 500; animation: toast-in 160ms ease-out;
 }
-.toast--error {
-  background: color-mix(in oklab, var(--danger) 16%, var(--surface-2));
-  border-color: color-mix(in oklab, var(--danger) 55%, var(--border));
-}
-.toast__msg { flex: 1; line-height: 1.4; }
+:root[data-theme='dark'] .toast { box-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 12px 32px -12px rgb(0 0 0 / 60%); }
+.toast__icon { display: grid; flex: none; place-items: center; width: 20px; height: 20px; color: var(--up, #15803d); }
+.toast--error .toast__icon { color: var(--danger); }
+.toast__msg { flex: 1; line-height: 1.45; text-wrap: pretty; }
 .toast__action {
   border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700;
   padding: 6px 8px; border-radius: 6px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px;
 }
-.toast__close { border: 0; background: transparent; color: inherit; opacity: .7; cursor: pointer; padding: 6px 8px; border-radius: 6px; font: inherit; }
+.toast__close { display: grid; place-items: center; border: 0; background: transparent; color: var(--text-2); cursor: pointer; padding: 6px 8px; border-radius: 8px; font: inherit; }
 @media (pointer: coarse) { .toast__action, .toast__close { min-height: 44px; min-width: 44px; padding-inline: 12px; } }
 .toast__action:hover, .toast__close:hover { background: rgb(127 127 127 / 22%); opacity: 1; }
 .toast__action:focus-visible, .toast__close:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
@@ -1170,35 +1170,12 @@ fieldset.form__section { min-inline-size: 0; }
 }
 .login__card label { font-weight: 600; font-size: var(--fs-sm); }
 .login__google-gis { display: flex; justify-content: center; min-height: 44px; color-scheme: light; }
-/* App de Android: el selector de cuentas nativo, con el aspecto del botón de Google de la web. */
-.login__google-native {
-  justify-content: center; gap: 10px; min-height: 44px; border-radius: 999px;
-  background: #fff; color: #1f1f1f; border: 1px solid #747775; font-weight: 500;
-}
-.login__google-native:hover:not(:disabled) { background: #f8faff; }
 /* Ajustes → Cuenta → Llaves de acceso */
 .passkeys { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .passkeys .error-box { margin: 0; }
 .passkeys__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; align-self: stretch; }
 .passkeys__list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .passkeys__list li > span { display: flex; flex-direction: column; min-width: 0; }
-/* Puerta única (/login, /registro y el acceso encima de la portada) */
-.login__form { display: flex; flex-direction: column; gap: 10px; }
-.login__form > .btn { justify-content: center; min-height: 44px; }
-.login__lede { margin: -2px 0 6px; }
-.login__password { display: flex; gap: 6px; }
-.login__password input { flex: 1; min-width: 0; }
-.login__show { flex: none; height: 40px; padding-inline: 10px; }
-.login__passkey { justify-content: center; gap: 8px; min-height: 44px; }
-.login__terms { margin: 4px 0 0; text-align: center; }
-.login__terms a { color: var(--accent); text-underline-offset: 3px; }
-.auth-dialog { width: min(420px, calc(100vw - 24px)); }
-.auth-dialog .dialog__header { padding-bottom: 0; border-bottom: 0; }
-.auth-dialog .dialog__body.login__card { width: auto; padding: 0 24px 24px; border: 0; background: none; overflow-y: auto; }
-@media (max-width: 560px) {
-  /* En el móvil, una hoja que sube desde abajo y deja ver la portada arriba. */
-  .auth-dialog { width: 100vw; max-width: 100vw; margin: auto 0 0; border-radius: 16px 16px 0 0; max-height: calc(100dvh - 32px); }
-}
 .login-loading { margin-top: 30vh; }
 .login__demo { justify-content: center; text-decoration: none; }
 .demo-banner {
