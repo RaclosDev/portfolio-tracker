@@ -9,6 +9,8 @@ const VIEWS = {
   portfolio: { page: 'cartera', tab: 'resumen' },
   positions: { page: 'cartera', tab: 'abiertas' },
   operations: { page: 'cartera', tab: 'registro' },
+  exposure: { page: 'cartera', tab: 'exposicion' },
+  tax: { page: 'cartera', tab: 'renta' },
 } as const;
 
 export type EmbedView = keyof typeof VIEWS;
