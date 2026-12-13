@@ -23,8 +23,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 OUT = HERE / 'res'
 
-INK = (15, 23, 42)          # #0f172a, fondo del icono
-CREAM = (243, 236, 220)     # #f3ecdc, la línea del icono
+INK = (0, 0, 0)          # negro del icono
+CREAM = (255, 255, 255)     # blanco del icono
 WHITE = (255, 255, 255)
 
 # La marca de favicon.svg en su cuadro de 32: «M6 21l6-6 5 4 9-9», trazo 3 con puntas redondas.
