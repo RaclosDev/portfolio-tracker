@@ -35,22 +35,39 @@ import { PasskeySettings } from './PasskeySettings.tsx';
 import { applyAppearance, applyColors } from '../../lib/theme.ts';
 import { COLUMN_OPTIONS } from '../watchlist/WatchlistTable.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
+import { Icon, type IconName } from '../../components/Icon.tsx';
 import { rotateFullEnabled, setRotateFullEnabled } from '../../lib/chartPrefs.ts';
 import { isPrivate, setPrivate, usePrivate } from '../../lib/privacy.ts';
 
 type Section = 'general' | 'estados' | 'etiquetas' | 'tema' | 'columnas' | 'colores' | 'notificaciones' | 'listas' | 'copias' | 'cuenta';
 
-const SECTIONS: { id: Section; label: string }[] = [
-  { id: 'general', label: 'General' },
-  { id: 'estados', label: 'Estados y umbrales' },
-  { id: 'etiquetas', label: 'Etiquetas' },
-  { id: 'tema', label: 'Tema y tamaño' },
-  { id: 'columnas', label: 'Columnas' },
-  { id: 'colores', label: 'Colores' },
-  { id: 'notificaciones', label: 'Notificaciones' },
-  { id: 'listas', label: 'Listas' },
-  { id: 'copias', label: 'Copias y Excel' },
-  { id: 'cuenta', label: 'Cuenta' },
+/** Apartados agrupados por para qué sirven, cada uno con su icono para encontrarlo de un vistazo. */
+const GROUPS: { title: string; items: { id: Section; label: string; icon: IconName }[] }[] = [
+  {
+    title: 'Preferencias',
+    items: [
+      { id: 'general', label: 'General', icon: 'sliders' },
+      { id: 'notificaciones', label: 'Notificaciones', icon: 'bell' },
+      { id: 'listas', label: 'Listas', icon: 'list' },
+    ],
+  },
+  {
+    title: 'Aspecto',
+    items: [
+      { id: 'tema', label: 'Tema y tamaño', icon: 'sun' },
+      { id: 'columnas', label: 'Columnas', icon: 'columns' },
+      { id: 'estados', label: 'Estados y umbrales', icon: 'gauge' },
+      { id: 'etiquetas', label: 'Etiquetas', icon: 'tag' },
+      { id: 'colores', label: 'Colores', icon: 'palette' },
+    ],
+  },
+  {
+    title: 'Datos',
+    items: [
+      { id: 'copias', label: 'Copias y Excel', icon: 'archive' },
+      { id: 'cuenta', label: 'Cuenta', icon: 'user' },
+    ],
+  },
 ];
 
 /** Los colores de estados y etiquetas se eligen en su propio apartado; aquí quedan los demás. */
@@ -153,6 +170,10 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
     },
     onSuccess: () => reloadSession(),
   });
+  const signOut = async () => {
+    setError(null);
+    if (await confirmAction({ title: 'Cerrar sesión', message: 'Tendrás que volver a entrar para ver tu lista y tu cartera en este dispositivo. Tus datos se quedan guardados.', confirmLabel: 'Cerrar sesión' })) logout.mutate();
+  };
   const health = useQuery({
     queryKey: ['health'],
     queryFn: () => fetch('/api/health').then((r) => r.json() as Promise<{ version?: string }>),
@@ -197,6 +218,12 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
     },
     [],
   );
+
+  // En el móvil las pestañas son una fila que se desliza: la abierta, siempre a la vista.
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [section]);
 
   // --- Avisos (los manda el servidor; valen para todos los dispositivos)
   const [notif, setNotif] = useState(settings.notifications ?? DEFAULT_SETTINGS.notifications);
@@ -335,19 +362,6 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
         {session?.user && !DEMO && <Row label="Llaves de acceso" hint="Entra con Face ID, Touch ID, la huella o Windows Hello, sin escribir la contraseña.">
           <PasskeySettings />
         </Row>}
-        {session?.authenticated && <Row label="Cerrar sesión" hint="Sales en este dispositivo. Tus datos se quedan guardados.">
-          <button
-            type="button"
-            className="btn"
-            disabled={logout.isPending || update.isPending}
-            onClick={async () => {
-              setError(null);
-              if (await confirmAction({ title: 'Cerrar sesión', message: 'Tendrás que volver a entrar para ver tu lista y tu cartera en este dispositivo.', confirmLabel: 'Cerrar sesión' })) logout.mutate();
-            }}
-          >
-            {logout.isPending ? 'Cerrando sesión…' : 'Cerrar sesión'}
-          </button>
-        </Row>}
         {session?.user && !DEMO && <Row label="Borrar la cuenta" hint="Borra la cuenta y todos sus datos de forma definitiva.">
           <DeleteAccount session={session} />
         </Row>}
@@ -357,23 +371,21 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
       <>
         <h3>Estados y umbrales</h3>
         <p className="intro">
-          Cómo se clasifica cada nivel de compra según lo que le falta caer al precio. Afecta a los colores, los filtros
-          y las notificaciones. Pulsa el cuadro de color para cambiarlo y escribe encima del nombre para renombrarlo.
+          Cada nivel de compra se marca con un estado según cuánto le falta caer al precio para llegar a él. Se usa en
+          los colores de la tabla, los filtros y las notificaciones.
         </p>
         <BandsEditor bands={bands} names={names} onBands={setBands} onNames={setNames} colors={colors} onColor={setColor} />
-        <div className="bands__reset">
-          <button
-            type="button"
-            className="btn btn--small btn--ghost"
-            onClick={() => {
-              setBands(DEFAULT_SETTINGS.bands);
-              setNames(DEFAULT_STATUS_NAMES);
-              setColors((c) => ({ ...c, ...pickDefaults(keysOf(['Estados'])) }));
-            }}
-          >
-            Volver a 5 · 10 · 20 % con los nombres y colores de serie
-          </button>
-        </div>
+        <button
+          type="button"
+          className="btn btn--small btn--ghost settings__reset"
+          onClick={() => {
+            setBands(DEFAULT_SETTINGS.bands);
+            setNames(DEFAULT_STATUS_NAMES);
+            setColors((c) => ({ ...c, ...pickDefaults(keysOf(['Estados'])) }));
+          }}
+        >
+          <Icon name="reset" size={14} /> Restablecer: 5 · 10 · 20 % y los nombres y colores de serie
+        </button>
         <Row label="Parpadear los valores en zona de compra" hint="Para que no se te pasen. Se desactiva si Windows tiene reducidas las animaciones.">
           <Switch label="Parpadeo" checked={blink} onChange={setBlink} />
         </Row>
@@ -769,6 +781,12 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
               {logout.isError ? 'No se pudo cerrar la sesión. Vuelve a intentarlo.' : error}
             </span>
           )}
+          {session?.authenticated && (
+            <button type="button" className="btn btn--ghost settings__logout" onClick={() => void signOut()} disabled={logout.isPending}>
+              <Icon name="logout" size={16} />
+              {logout.isPending ? 'Cerrando sesión…' : 'Cerrar sesión'}
+            </button>
+          )}
           <div className="settings__footer-actions">
             <button type="button" className="btn" onClick={onClose}>
               Cancelar
@@ -789,19 +807,41 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
       }
     >
       <div className="settings">
-        <nav className="settings__nav" aria-label="Categorías de ajustes">
-          {SECTIONS.map((s) => (
+        <nav ref={navRef} className="settings__nav" aria-label="Categorías de ajustes">
+          {session?.user && (
             <button
-              key={s.id}
               type="button"
-              aria-current={section === s.id ? 'page' : undefined}
+              className="settings__account"
               onClick={() => {
-                setSection(s.id);
+                setSection('cuenta');
                 setMsg(null);
               }}
             >
-              {s.label}
+              <span className="settings__avatar" aria-hidden>{session.user.email.charAt(0).toUpperCase()}</span>
+              <span className="settings__account-text">
+                <span className="settings__account-email">{session.user.email}</span>
+                <span className="settings__account-sub">Tu cuenta</span>
+              </span>
             </button>
+          )}
+          {GROUPS.map((g) => (
+            <div key={g.title} className="settings__group" role="group" aria-label={g.title}>
+              <span className="settings__group-title" aria-hidden>{g.title}</span>
+              {g.items.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-current={section === s.id ? 'page' : undefined}
+                  onClick={() => {
+                    setSection(s.id);
+                    setMsg(null);
+                  }}
+                >
+                  <Icon name={s.icon} size={16} />
+                  {s.label}
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
         <div className="settings__panel">{panels[section]}</div>
