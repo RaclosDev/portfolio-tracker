@@ -57,9 +57,36 @@ export async function enablePush(): Promise<string | null> {
   return null;
 }
 
-export async function disablePush() {
+const REARM_KEY = 'watchlist.avisos.reactivar';
+
+/**
+ * Da de baja los avisos en este dispositivo. Con `rearm` (al cerrar sesión) se recuerda que los tenía,
+ * para reactivarlos solos al volver a entrar: el permiso del navegador no se pierde al salir.
+ */
+export async function disablePush({ rearm = false }: { rearm?: boolean } = {}) {
   const sub = await currentSubscription();
   if (!sub) return;
+  if (rearm) {
+    try {
+      localStorage.setItem(REARM_KEY, '1');
+    } catch { /* sin almacenamiento: al volver se ofrecerá activarlos con un toque */ }
+  }
   await api.pushUnsubscribe(sub.endpoint).catch(() => {});
   await sub.unsubscribe();
+}
+
+/**
+ * Tras volver a entrar: si este dispositivo recibía los avisos al cerrar sesión y el permiso del
+ * navegador sigue concedido, se vuelve a suscribir sin preguntar nada. Devuelve si quedó activado.
+ */
+export async function rearmPush(): Promise<boolean> {
+  let pending: boolean;
+  try {
+    pending = localStorage.getItem(REARM_KEY) === '1';
+    localStorage.removeItem(REARM_KEY);
+  } catch {
+    return false;
+  }
+  if (!pending || !pushSupported() || Notification.permission !== 'granted') return false;
+  return (await enablePush().catch(() => 'error')) === null;
 }
