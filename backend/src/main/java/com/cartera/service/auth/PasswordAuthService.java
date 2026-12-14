@@ -71,14 +71,18 @@ public class PasswordAuthService {
         return email.trim().toLowerCase(Locale.ROOT);
     }
 
-    /** Entra con correo y contraseña. {@code ip}: de quién viene el intento, para contar los fallos por IP. */
-    @Transactional
+    /**
+     * Entra con correo y contraseña. {@code ip}: de quién viene el intento, para contar los fallos por IP.
+     * <p>Sin transacción a propósito: comprobar la contraseña es lento adrede y no debe retener una conexión de
+     * la base de datos. La lectura del usuario y, si toca, el guardado del hash usan cada una la suya, corta.
+     */
     public User login(String email, String password, String ip) {
         String normalized = normalizeEmail(email);
         User user = users.findByEmail(normalized).orElse(null);
         verify(user, normalized, password, ip);
         if (!tooLong(password) && passwordEncoder.upgradeEncoding(user.getPasswordHash())) {
             user.setPasswordHash(passwordEncoder.encode(password));
+            user = users.save(user);
             log.info("Contraseña de {} guardada de nuevo con el algoritmo actual.", user.getId());
         }
         return user;

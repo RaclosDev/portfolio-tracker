@@ -2,12 +2,16 @@ package com.cartera;
 
 import com.cartera.repository.OperationRepository;
 import com.cartera.service.market.composition.IsinLookup;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -18,8 +22,10 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
@@ -37,7 +43,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "app.jwt.secret=integration-test-secret-0123456789-abcdefghijklmnop",
         "app.owner.email=",
         "app.rate-limiting.enabled=false",
-        "app.alerts.scheduler-enabled=false"})
+        "app.alerts.scheduler-enabled=false",
+        "spring.jpa.properties.hibernate.generate_statistics=true"})
 @Testcontainers(disabledWithoutDocker = true)
 class PerformanceRegressionTest {
 
@@ -52,6 +59,8 @@ class PerformanceRegressionTest {
 
     @Autowired private MockMvc mvc;
     @Autowired private JsonMapper json;
+    @Autowired private EntityManagerFactory emf;
+    @Autowired private JdbcTemplate jdbc;
 
     /** El sondeo de precios de la cartera no relee todas las operaciones cada vez; sí tras cambiar algo. */
     @Test
@@ -88,6 +97,57 @@ class PerformanceRegressionTest {
         mvc.perform(auth(post("/api/operations"), token).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"date\":\"2026-01-05\",\"ticker\":\"SIN\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    /** Importar muchas operaciones las manda en lotes, no una a una, y conserva su orden. */
+    @Test
+    void importInsertsOperationsInBatches() throws Exception {
+        String token = register("lotes-" + UUID.randomUUID() + "@test.invalid");
+        int total = 200;
+        StringBuilder ops = new StringBuilder();
+        for (int i = 0; i < total; i++) {
+            if (i > 0) ops.append(',');
+            ops.append("{\"date\":\"2026-01-05\",\"ticker\":\"LOTES\",\"type\":\"buy\",\"shares\":1,\"price\":")
+                    .append(10 + i).append(",\"fees\":0,\"amountEur\":").append(10 + i).append(",\"sourceRef\":").append(i + 1).append('}');
+        }
+        String body = "{\"instruments\":[{\"ticker\":\"LOTES\",\"currency\":\"EUR\"}],\"operations\":[" + ops + "]}";
+
+        Statistics stats = emf.unwrap(SessionFactory.class).getStatistics();
+        stats.clear();
+        mvc.perform(auth(post("/api/portfolio/import"), token).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk());
+        // Fila a fila serían más de 200 sentencias; en lotes de 50, unas pocas.
+        assertThat(stats.getPrepareStatementCount()).isLessThan(60);
+
+        List<Integer> refs = jdbc.queryForList(
+                "SELECT source_ref FROM cartera.operations WHERE ticker = 'LOTES' ORDER BY id", Integer.class);
+        assertThat(refs).hasSize(total).isSorted();
+    }
+
+    /** Un INSERT sin id (como los de las migraciones) sigue recibiendo uno de la secuencia. */
+    @Test
+    void operationsStillGetAnIdWithoutHibernate() throws Exception {
+        String email = "sql-" + UUID.randomUUID() + "@test.invalid";
+        register(email);
+        UUID user = jdbc.queryForObject("SELECT id FROM cartera.users WHERE email = ?", UUID.class, email);
+        Long id = jdbc.queryForObject("INSERT INTO cartera.operations (user_id, date, ticker, type, amount_eur) "
+                + "VALUES (?, DATE '2026-01-05', 'SQL', 'buy', 10) RETURNING id", Long.class, user);
+        assertThat(id).isPositive();
+    }
+
+    /** Entrar con un hash antiguo lo guarda con el algoritmo actual, aunque el acceso ya no abra una transacción. */
+    @Test
+    void loginStillUpgradesAnOldHash() throws Exception {
+        String email = "hash-" + UUID.randomUUID() + "@test.invalid";
+        register(email);
+        jdbc.update("UPDATE cartera.users SET password_hash = ? WHERE email = ?", "{noop}" + PASSWORD, email);
+        String login = "{\"email\":\"" + email + "\",\"password\":\"" + PASSWORD + "\"}";
+        mvc.perform(post("/api/auth/password/login").header(HttpHeaders.ORIGIN, ORIGIN)
+                .contentType(MediaType.APPLICATION_JSON).content(login)).andExpect(status().isOk());
+        String hash = jdbc.queryForObject("SELECT password_hash FROM cartera.users WHERE email = ?", String.class, email);
+        assertThat(hash).startsWith("{bcrypt}");
+        mvc.perform(post("/api/auth/password/login").header(HttpHeaders.ORIGIN, ORIGIN)
+                .contentType(MediaType.APPLICATION_JSON).content(login)).andExpect(status().isOk());
     }
 
     /** Sin símbolo de cotización: la prueba no sale a las fuentes de mercado. */
