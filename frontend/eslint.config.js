@@ -18,6 +18,6 @@ export default tseslint.config(
       'react-hooks/exhaustive-deps': 'warn',
     },
   },
-  { files: ['vite.config.ts', 'playwright.config.ts', 'e2e/**'], languageOptions: { globals: { ...globals.node } } },
+  { files: ['vite.config.ts', 'playwright.config.ts', 'e2e/**', 'scripts/**'], languageOptions: { globals: { ...globals.node } } },
   { files: ['public/sw.js'], languageOptions: { globals: { ...globals.serviceworker } } },
 );

@@ -2364,6 +2364,11 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .skel-table__name { display: grid; gap: 6px; }
 .skel-table__cell { display: flex; justify-content: flex-end; }
 .skel-table__cell .skel { max-width: 80px; }
+.skel-card { display: grid; gap: 14px; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.skel-card--figures { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 16px; }
+.skel-figure { display: grid; gap: 8px; }
+.skel-figure .skel { max-width: 100%; }
+.skel-line { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .skel-chart { position: relative; width: 100%; margin: 8px 0; border-radius: var(--radius); }
 .skel-chart__grid {
   position: absolute; inset: 0;

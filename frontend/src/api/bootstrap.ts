@@ -64,3 +64,45 @@ export async function seedFirstScreen(qc: QueryClient, account?: string): Promis
   }
   return true;
 }
+
+/**
+ * Claves que un cambio del usuario (guardar un valor, una operación, restaurar una copia…) no puede dejar viejas:
+ * la sesión, el arranque conjunto (sus datos ya se piden cada uno por su clave) y lo que viene del mercado, que
+ * tiene su propio ritmo de refresco.
+ */
+const NOT_USER_DATA = new Set([
+  'session', 'bootstrap', 'health', 'push-key', 'push-devices', 'passkeys',
+  'candles', 'dividends', 'fx', 'history', 'live', 'quote', 'quotes', 'import-quotes',
+  'search', 'market-search', 'instruments', 'listings', 'targets', 'composition', 'sparks',
+]);
+
+/**
+ * Vuelve a pedir lo que depende de los datos guardados del usuario, y nada más. Antes cada guardado invalidaba la
+ * caché entera: una nota cambiada repetía la primera pantalla, la sesión, la versión, las velas… (17 peticiones).
+ */
+export async function invalidateUserData(qc: QueryClient): Promise<void> {
+  await qc.invalidateQueries({ predicate: (query) => !NOT_USER_DATA.has(String(query.queryKey[0])) });
+  refreshSnapshot(qc);
+}
+
+/** La copia de la primera pantalla se rehace con lo que acaba de llegar, sin pedir el arranque conjunto otra vez. */
+function refreshSnapshot(qc: QueryClient) {
+  try {
+    const raw = localStorage.getItem(LS_SNAPSHOT);
+    if (!raw) return;
+    const snap = JSON.parse(raw) as Snapshot;
+    const d = snap.data;
+    const data: Bootstrap = {
+      ...d,
+      settings: qc.getQueryData(keys.settings) ?? d.settings,
+      lists: qc.getQueryData(keys.lists) ?? d.lists,
+      visited: qc.getQueryData(keys.visited) ?? d.visited,
+      touchedOrders: qc.getQueryData(touchedKey) ?? d.touchedOrders,
+      portfolio: qc.getQueryData(keys.portfolio) ?? d.portfolio,
+      watchlist: d.listId != null ? qc.getQueryData(keys.watchlist(d.listId)) ?? d.watchlist : d.watchlist,
+    };
+    localStorage.setItem(LS_SNAPSHOT, JSON.stringify({ account: snap.account, savedAt: Date.now(), data } satisfies Snapshot));
+  } catch {
+    // Sin copia (o sin hueco para guardarla): la siguiente carga la rehace.
+  }
+}

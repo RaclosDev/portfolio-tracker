@@ -3,16 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
 import { api } from '../../api/client.ts';
 import { price } from '../../lib/format.ts';
+import { useDebounced } from '../../lib/useDebounced.ts';
 import { resultsMatchTyped } from './searchEnter.ts';
-
-function useDebounced<T>(value: T, ms: number) {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
-}
 
 const LISTINGS_STALE = 5 * 60_000;
 
