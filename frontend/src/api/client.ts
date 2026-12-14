@@ -100,11 +100,17 @@ function setAccessToken(token: string | null, user: SessionUser | null = null) {
   }
 }
 
+/** Lo que espera una lectura, como mucho (el histórico de una cartera grande con las fuentes frías tarda). */
+const READ_TIMEOUT_MS = 45_000;
+const REFRESH_TIMEOUT_MS = 20_000;
+
 /** Pide un access token con la cookie. Falso si no hay sesión; lanza si no hay conexión. */
 function refreshAccessToken(): Promise<boolean> {
   refreshing ??= (async () => {
     try {
-      const res = await fetch('/api/auth/session/refresh', { method: 'POST', credentials: 'same-origin' });
+      const res = await fetch('/api/auth/session/refresh', {
+        method: 'POST', credentials: 'same-origin', signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
+      });
       if (res.ok) {
         const t = (await res.json()) as TokenResponse;
         setAccessToken(t.accessToken, t.user);
@@ -130,6 +136,8 @@ async function send(method: string, url: string, body?: unknown, isForm = false,
     method,
     headers,
     credentials: 'same-origin',
+    // Las lecturas no esperan sin límite a una red que no contesta. Guardar, importar o restaurar pueden tardar.
+    signal: method === 'GET' ? AbortSignal.timeout(READ_TIMEOUT_MS) : undefined,
     body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
   });
 }

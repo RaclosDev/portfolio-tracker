@@ -1,3 +1,4 @@
+import { invalidateUserData } from '@/api/bootstrap.ts';
 import {
   COLOR_DEFS,
   DEFAULT_COLORS,
@@ -722,7 +723,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
                       if (!ok) return;
                       try {
                         const r = await api.restoreSnapshot(c.id);
-                        await qc.invalidateQueries();
+                        await invalidateUserData(qc);
                         setMsg(`Restaurada: ${r.lists} listas, ${r.items} valores y ${r.operations} operaciones de cartera.`);
                       } catch (e) {
                         toastError('No se pudo restaurar la copia.')(e);

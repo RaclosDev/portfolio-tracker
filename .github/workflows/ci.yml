@@ -45,6 +45,8 @@ jobs:
         run: npm test
       - name: Tipos y compilación
         run: npm run build
+      - name: Presupuesto de peso (JavaScript y estilos iniciales)
+        run: npm run presupuesto
       - name: Navegador para las pruebas de extremo a extremo
         run: npx playwright install --with-deps chromium
       - name: Pruebas de extremo a extremo (demo, escritorio y móvil)

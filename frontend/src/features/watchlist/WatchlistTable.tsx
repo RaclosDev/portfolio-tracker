@@ -1,6 +1,6 @@
 import { DEFAULT_STATUS_NAMES, DEFAULT_TAG_NAMES, displayTicker, isMuted, localToday, MAX_BUY_LEVELS, type HoldingRow, type LevelView, type WatchlistRow } from '@/shared';
 import { useSettings } from '../../api/hooks.ts';
-import { Fragment, useEffect, useMemo, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Icon } from '../../components/Icon.tsx';
 import { QuoteAge } from '../../components/QuoteAge.tsx';
 import { TagName } from '../../components/TagName.tsx';
@@ -544,6 +544,96 @@ export const COLUMN_OPTIONS = columns
 export const isColumnVisible = (c: { id: string; optional?: boolean }, hidden: string[], extra: string[]) =>
   c.optional ? extra.includes(c.id) : !hidden.includes(c.id);
 
+interface RowHandlers {
+  onToggle: (row: WatchlistRow) => void;
+  onEdit: (row: WatchlistRow) => void;
+  onTag: (tag: Tag) => void;
+  onSaveLevel: CellCtx['onSaveLevel'];
+}
+
+interface RowProps {
+  r: WatchlistRow;
+  open: boolean;
+  visible: Column[];
+  statusNames: typeof DEFAULT_STATUS_NAMES;
+  base: string;
+  sparks: Record<string, number[]> | undefined;
+  findHolding: ReturnType<typeof holdingFinder>;
+  h: RefObject<RowHandlers>;
+  /** El día de hoy: avisos silenciados, fechas próximas y «cierre de ayer» cambian con él aunque la fila no cambie. */
+  today: string;
+}
+
+/**
+ * Una fila de la tabla. Con `memo`, el refresco de precios (cada dos segundos) solo repinta las filas cuyo dato ha
+ * cambiado: antes se repintaban todas, y con una lista larga la pantalla iba a tirones aunque no se tocase nada.
+ */
+const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, findHolding, h }: RowProps) {
+  const ctx = useMemo<CellCtx>(() => ({
+    base,
+    sparks,
+    onTag: (tag) => h.current.onTag(tag),
+    onToggle: (row) => h.current.onToggle(row),
+    isOpen: () => open,
+    onSaveLevel: (row, index, value) => h.current.onSaveLevel(row, index, value),
+    holdingOf: (row) => findHolding(row.item.symbol, row.item.isin ?? row.quote?.isin),
+  }), [base, sparks, open, findHolding, h]);
+  const onRowClick = (e: MouseEvent<HTMLTableRowElement>) => {
+    // Los botones, campos y etiquetas de la fila hacen lo suyo; el segundo clic de un doble clic, tampoco.
+    if (e.detail > 1 || (e.target as HTMLElement).closest('button, a, input, select, textarea, label')) return;
+    h.current.onToggle(r);
+  };
+  return (
+    <tr
+      id={`fila-${r.item.id}`}
+      className={`row row--${r.metrics.status}${r.item.orderActive ? ' row--order' : ''}${open ? ' row--open' : ''}`}
+      onClick={onRowClick}
+      onDoubleClick={() => {
+        h.current.onToggle(r); // deshace el despliegue del primer clic
+        h.current.onEdit(r);
+      }}
+    >
+      {visible.map((c) => (
+        <Fragment key={c.id}>
+          <td className={`${c.align ? `al-${c.align}` : ''} col-${c.id}`} data-label={fullLabel(c)}>
+            {c.cell(r, ctx)}
+          </td>
+        </Fragment>
+      ))}
+      <td className="col-mobile-price al-right"><PriceCell row={r} /></td>
+      <td className="col-mobile-signal al-right">
+        <span className="stack stack--right">
+          {r.metrics.status === 'unknown' ? (
+            <span className="muted">{r.metrics.levels.length ? 'Sin datos' : 'Sin nivel'}</span>
+          ) : (
+            <span className={`pill pill--${r.metrics.status}`}>{statusNames[r.metrics.status]}</span>
+          )}
+          {r.metrics.nearestDistancePct != null && <span className="num sub">{pct(r.metrics.nearestDistancePct)}</span>}
+          {r.item.orderActive && <span className="pill watchlist-order-pill">Con orden</span>}
+        </span>
+      </td>
+      <td className="col-mobile-buy al-right">
+        <span className="stack stack--right">
+          <MobileLevel row={r} index={0} />
+          {r.item.orderActive && <span className="pill watchlist-order-pill">Con orden</span>}
+        </span>
+      </td>
+      <td className="col-mobile-buy al-right"><MobileLevel row={r} index={1} /></td>
+      <td className="col-actions">
+        <button
+          type="button"
+          className="icon-btn"
+          onClick={() => h.current.onEdit(r)}
+          aria-label={`Editar ${r.item.name ?? r.item.symbol}`}
+          title="Editar"
+        >
+          <Icon name="pencil" />
+        </button>
+      </td>
+    </tr>
+  );
+});
+
 const DEFAULT_SORT = { id: 'map', dir: 'desc' as SortDir }; // lo más cercano a un nivel de compra, arriba
 const sortKey = (listId: number) => `watchlist.orden.${listId}`;
 export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumns, extraColumns, sparks, onEdit, onBought, onTag, onSaveLevel, holdings }: Props) {
@@ -652,15 +742,13 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
       })),
     [sorted],
   );
-  const onRowClick = (r: WatchlistRow) => (e: MouseEvent<HTMLTableRowElement>) => {
-    // Los botones, campos y etiquetas de la fila hacen lo suyo; el segundo clic de un doble clic, tampoco.
-    if (e.detail > 1 || (e.target as HTMLElement).closest('button, a, input, select, textarea, label')) return;
-    onToggle(r);
-  };
-
   const findHolding = useMemo(() => holdingFinder(holdings ?? []), [holdings]);
-  const holdingOf = (r: WatchlistRow) => findHolding(r.item.symbol, r.item.isin ?? r.quote?.isin);
-  const ctx: CellCtx = { base: baseCurrency, onTag, sparks, onToggle, isOpen, onSaveLevel, holdingOf };
+  const today = localToday();
+  // Lo que hacen las filas al tocarlas, siempre en su última versión: así la fila no se repinta porque cambie una función.
+  const handlers = useRef<RowHandlers>({ onToggle, onEdit, onTag, onSaveLevel });
+  useLayoutEffect(() => {
+    handlers.current = { onToggle, onEdit, onTag, onSaveLevel };
+  });
 
   const detailOf = (r: WatchlistRow) => (
     <ValueExpanded
@@ -750,53 +838,17 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
         <tbody>
           {sorted.map((r) => (
             <Fragment key={r.item.id}>
-            <tr
-              id={`fila-${r.item.id}`}
-              className={`row row--${r.metrics.status}${r.item.orderActive ? ' row--order' : ''}${isOpen(r) ? ' row--open' : ''}`}
-              onClick={onRowClick(r)}
-              onDoubleClick={() => {
-                onToggle(r); // deshace el despliegue del primer clic
-                onEdit(r);
-              }}
-            >
-              {visible.map((c) => (
-                <Fragment key={c.id}>
-                  <td className={`${c.align ? `al-${c.align}` : ''} col-${c.id}`} data-label={fullLabel(c)}>
-                    {c.cell(r, ctx)}
-                  </td>
-                </Fragment>
-              ))}
-              <td className="col-mobile-price al-right"><PriceCell row={r} /></td>
-              <td className="col-mobile-signal al-right">
-                <span className="stack stack--right">
-                  {r.metrics.status === 'unknown' ? (
-                    <span className="muted">{r.metrics.levels.length ? 'Sin datos' : 'Sin nivel'}</span>
-                  ) : (
-                    <span className={`pill pill--${r.metrics.status}`}>{statusNames[r.metrics.status]}</span>
-                  )}
-                  {r.metrics.nearestDistancePct != null && <span className="num sub">{pct(r.metrics.nearestDistancePct)}</span>}
-                  {r.item.orderActive && <span className="pill watchlist-order-pill">Con orden</span>}
-                </span>
-              </td>
-              <td className="col-mobile-buy al-right">
-                <span className="stack stack--right">
-                  <MobileLevel row={r} index={0} />
-                  {r.item.orderActive && <span className="pill watchlist-order-pill">Con orden</span>}
-                </span>
-              </td>
-              <td className="col-mobile-buy al-right"><MobileLevel row={r} index={1} /></td>
-              <td className="col-actions">
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => onEdit(r)}
-                  aria-label={`Editar ${r.item.name ?? r.item.symbol}`}
-                  title="Editar"
-                >
-                  <Icon name="pencil" />
-                </button>
-              </td>
-            </tr>
+            <Row
+              r={r}
+              open={isOpen(r)}
+              visible={visible}
+              statusNames={statusNames}
+              base={baseCurrency}
+              sparks={sparks}
+              findHolding={findHolding}
+              h={handlers}
+              today={today}
+            />
             {isOpen(r) && (
               <tr className="row-expand" id={`detalle-${r.item.id}`}>
                 <td colSpan={visible.length + 5}>

@@ -23,6 +23,7 @@ import {
 } from 'lightweight-charts';
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type MutableRefObject } from 'react';
 import { api } from '../../api/client.ts';
+import { useDebounced } from '../../lib/useDebounced.ts';
 import { LANDSCAPE_PHONE, MOBILE, TOUCH, useMedia } from '../../lib/useMedia.ts';
 import { rotateFullEnabled } from '../../lib/chartPrefs.ts';
 import { BackClose } from '../../components/backClose.ts';
@@ -444,10 +445,12 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     staleTime: 6 * 3_600_000,
     retry: false,
   });
+  // Como el buscador de valores: se pide cuando se deja de escribir, no en cada tecla.
+  const cmpTyped = useDebounced(cmpQuery.trim(), 300);
   const cmpSearchQ = useQuery({
-    queryKey: ['market-search', cmpQuery.trim()],
-    queryFn: () => api.search(cmpQuery.trim()),
-    enabled: cmpOpen && cmpQuery.trim().length >= 2,
+    queryKey: ['market-search', cmpTyped],
+    queryFn: () => api.search(cmpTyped),
+    enabled: cmpOpen && cmpTyped.length >= 2,
     staleTime: 60_000,
   });
   const adjCandles = useMemo(() => adjustForDividends(candles, dividends), [candles, dividends]);

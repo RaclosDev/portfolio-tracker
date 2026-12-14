@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, DEMO } from './api/client.ts';
 import { EMBED } from './demo/embed.ts';
-import { LS_LIST, LS_PAGE } from './api/bootstrap.ts';
+import { invalidateUserData, LS_LIST, LS_PAGE } from './api/bootstrap.ts';
 import { lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
 import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
@@ -32,6 +32,7 @@ import { boughtDraft } from './features/items/boughtDraft.ts';
 import type { PreviewPick } from './features/search/SymbolPreview.tsx';
 import { useRecentSymbols, useRememberSymbol } from './lib/recentSymbols.ts';
 import { preloadCandleChart } from './features/watchlist/LazyCandleChart.tsx';
+import { slowConnection } from './lib/connection.ts';
 
 // Lo que no hace falta para pintar la lista va en trozos aparte, que se descargan al usarlos.
 const loadCartera = () => import('./features/cartera/CarteraPage.tsx').then((m) => ({ default: m.CarteraPage }));
@@ -103,7 +104,9 @@ function AppScreen({ route }: { route: AppRoute }) {
   }, [listId]);
 
   // El código del gráfico de velas se baja en un rato libre tras arrancar: el primer gráfico que se abra no espera.
+  // En una conexión lenta no se adelanta: competiría con los datos de la pantalla que se está abriendo.
   useEffect(() => {
+    if (slowConnection()) return;
     const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 2000));
     const cancel = window.cancelIdleCallback ?? window.clearTimeout;
     const id = idle(preloadCandleChart, { timeout: 5000 });
@@ -123,6 +126,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   }, [route.page, navigate]);
   // La cartera es el destino más probable: su trozo se descarga solo, poco después de arrancar.
   useEffect(() => {
+    if (slowConnection()) return;
     const id = window.setTimeout(() => void loadCartera(), 2000);
     return () => window.clearTimeout(id);
   }, []);
@@ -158,7 +162,7 @@ function AppScreen({ route }: { route: AppRoute }) {
           try {
             const item = await api.updateItem(o.itemId, { orderActive: false, orderPrice: null, orderUntil: null });
             await api.dismissTouchedOrder(o.itemId).catch(() => undefined);
-            void qc.invalidateQueries();
+            void invalidateUserData(qc);
             void qc.invalidateQueries({ queryKey: touchedKey });
             setLevelsAfter({ item, bought: o.orderPrice, currency: o.currency });
           } catch (e) {

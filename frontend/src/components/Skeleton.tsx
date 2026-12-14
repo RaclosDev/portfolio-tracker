@@ -1,3 +1,4 @@
+import { lastCarteraPath, parseRoute } from '../routes.ts';
 /**
  * Marcadores de carga con la forma de lo que va a salir (tabla, tarjetas, gráfico), en lugar de un «Cargando…».
  * Llevan `role="status"` con el texto para lectores de pantalla; el brillo se quita con «reducir movimiento».
@@ -48,6 +49,10 @@ export function ChartSkeleton({ height = 240, label = 'Cargando el gráfico…' 
 
 /** Página de la cartera mientras carga: pestañas, filtros y tabla de posiciones, como la vista real. */
 export function PortfolioSkeleton() {
+  // La pestaña sale de la URL (o de la última abierta, si aún no hay ruta de cartera): cada una carga con su forma.
+  const path = window.location.pathname.replace(/^\/demo(?=\/|$)/, '');
+  const route = parseRoute(path) ?? parseRoute(lastCarteraPath());
+  const summary = route?.page === 'cartera' && (route.tab === 'resumen' || route.tab === 'renta');
   return (
     <div className="skel-page" role="status" aria-label="Cargando la cartera…">
       <div className="skel-toolbar" aria-hidden="true">
@@ -61,8 +66,33 @@ export function PortfolioSkeleton() {
         <span className="skel-seg">{[40, 62, 30, 46].map((w, i) => <SkeletonBar key={i} w={w} h={12} />)}</span>
         <span className="skel-seg">{[40, 30, 30].map((w, i) => <SkeletonBar key={i} w={w} h={12} />)}</span>
       </div>
-      <TableSkeleton rows={9} cols={7} label="Cargando posiciones…" />
+      {summary ? <SummarySkeleton /> : <TableSkeleton rows={9} cols={7} label="Cargando posiciones…" />}
     </div>
+  );
+}
+
+/** Resumen y Renta no son una tabla de posiciones: tarjeta de cifras y tarjeta con líneas, como lo que llega. */
+function SummarySkeleton() {
+  return (
+    <>
+      <div className="skel-card skel-card--figures" aria-hidden="true">
+        {[150, 170, 96, 140].map((w, i) => (
+          <span key={i} className="skel-figure">
+            <SkeletonBar w={112} h={10} />
+            <SkeletonBar w={w} h={22} />
+          </span>
+        ))}
+      </div>
+      <div className="skel-card" aria-hidden="true">
+        <SkeletonBar w={168} h={14} />
+        {[96, 132, 64, 110, 80].map((w, i) => (
+          <span key={i} className="skel-line">
+            <SkeletonBar w={w} h={12} />
+            <SkeletonBar w={86} h={12} />
+          </span>
+        ))}
+      </div>
+    </>
   );
 }
 

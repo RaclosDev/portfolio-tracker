@@ -87,7 +87,8 @@ export function DemoProvider({ watch, children }: { watch: RefObject<HTMLElement
       if (!e?.isIntersecting) return;
       io.disconnect();
       void start();
-    }, { rootMargin: '1200px 0px' });
+    // 300 px: con 1200 un móvil ya «veía» la sección al cargar y bajaba los 600 KB de la demo antes de mirar nada.
+    }, { rootMargin: '300px 0px' });
     io.observe(el);
     return () => { cancelled = true; io.disconnect(); };
   }, [watch, client]);

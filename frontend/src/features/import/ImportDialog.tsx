@@ -1,3 +1,4 @@
+import { invalidateUserData } from '@/api/bootstrap.ts';
 import type { ImportRow, Quote, WatchList } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
@@ -113,7 +114,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
         target = await ensureNewList(name);
       }
       const res = await api.importRows(target, toImport);
-      await qc.invalidateQueries();
+      await invalidateUserData(qc);
       onDone(
         target,
         `Importados ${res.created + res.updated} valores: ${res.created} nuevos y ${res.updated} actualizados.` +
