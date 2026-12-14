@@ -64,6 +64,25 @@ public class WatchItemService {
         return save(item);
     }
 
+    /**
+     * Alta de todos los valores de una lista recién creada (restaurar una copia). La lista se lee una vez y las
+     * posiciones se cuentan aquí: con {@link #insert}, cada valor costaba tres consultas en vez de una.
+     */
+    @Transactional
+    public List<ItemResponse> insertAll(UUID userId, Long listId, List<ItemRequest> requests) {
+        WatchList list = lists.owned(userId, listId);
+        int position = items.maxPosition(listId);
+        List<ItemResponse> out = new ArrayList<>(requests.size());
+        for (ItemRequest request : requests) {
+            WatchItem item = new WatchItem();
+            item.setList(list);
+            item.setPosition(++position);
+            apply(item, request);
+            out.add(save(item));
+        }
+        return out;
+    }
+
     public ItemResponse update(UUID userId, Long id, JsonNode patch) {
         if (patch == null || !patch.isObject()) throw ApiException.badRequest("La petición no es válida.");
         return fillIsin(tx.execute(s -> {

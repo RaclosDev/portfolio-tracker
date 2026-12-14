@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import nl.martijndwars.webpush.Notification;
 import nl.martijndwars.webpush.PushService;
 import nl.martijndwars.webpush.Urgency;
+import org.apache.http.HttpResponse;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -28,6 +29,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Notificaciones Web Push: el navegador de cada dispositivo (móvil, tablet, PC) se suscribe y el servidor le envía
@@ -38,6 +42,8 @@ import java.util.UUID;
 public class WebPushService {
 
     private static final int TTL_SECONDS = 6 * 3600;
+    /** Lo que se espera, como mucho, la respuesta de un servicio de push. */
+    private static final long SEND_TIMEOUT_SECONDS = 15;
     static final String NATIVE_KEY = "fcm";
     static final String NATIVE_LABEL = "Android · app";
     /**
@@ -190,7 +196,7 @@ public class WebPushService {
             try {
                 Notification n = Notification.builder().endpoint(s.getEndpoint()).userPublicKey(s.getP256dh())
                         .userAuth(s.getAuth()).payload(text).ttl(TTL_SECONDS).urgency(Urgency.HIGH).build();
-                int code = sender.send(n).getStatusLine().getStatusCode();
+                int code = send(n);
                 if (code >= 200 && code < 300) {
                     sent++;
                     status.pushOk(Instant.now());
@@ -212,6 +218,20 @@ public class WebPushService {
             }
         }
         return new SendResult(sent, failed);
+    }
+
+    /**
+     * Envía con tiempo máximo. {@code PushService.send} espera la respuesta sin límite: un servicio de push que no
+     * contestase dejaba parada la vuelta de avisos, que atiende a todos los usuarios en el mismo hilo.
+     */
+    private int send(Notification n) throws Exception {
+        Future<HttpResponse> pending = sender.sendAsync(n);
+        try {
+            return pending.get(SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS).getStatusLine().getStatusCode();
+        } catch (TimeoutException e) {
+            pending.cancel(true);
+            throw e;
+        }
     }
 
     static boolean allowedEndpoint(String endpoint) {
