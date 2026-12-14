@@ -51,7 +51,9 @@ public class OperationService {
     /** Alta de una operación. Crea el valor si es nuevo; falla si el registro deja de cuadrar. */
     @Transactional
     public OperationResponse create(UUID userId, JsonNode body) {
-        if (body == null || !body.isObject()) throw ApiException.badRequest("La petición no es válida.");
+        if (body == null || !body.isObject() || !body.path("operation").isObject()) {
+            throw ApiException.badRequest("La petición no es válida.");
+        }
         OperationRequest data = patches.convert(body.path("operation"), OperationRequest.class, "operation");
         JsonNode instrument = instrumentPatch(body);
         operations.lockPortfolio(userId);

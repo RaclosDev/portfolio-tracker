@@ -373,10 +373,14 @@ public class MarketService {
     public Map<String, AnalystTargets> getTargets(List<String> symbols, boolean force) {
         Map<String, AnalystTargets> out = new ConcurrentHashMap<>();
         Set<String> nulls = ConcurrentHashMap.newKeySet();
-        forEach(new ArrayList<>(new LinkedHashSet<>(symbols)), 4, sym -> {
+        List<String> unique = new ArrayList<>(new LinkedHashSet<>(symbols));
+        // Lo que no está en memoria (tras un reinicio, todo) se lee de la base de datos en una sola consulta.
+        Map<String, Entry<AnalystTargets>> saved = loadAll(TARGETS_KIND, unique,
+                data -> stored.treeToValue(data, AnalystTargets.class));
+        forEach(unique, 4, sym -> {
             String key = TARGETS_KIND + ":" + sym;
             Entry<AnalystTargets> cached = memGet(key);
-            if (cached == null) cached = load(TARGETS_KIND, sym, AnalystTargets.class);
+            if (cached == null) cached = saved.get(sym);
             if ((!force && cached != null && System.currentTimeMillis() - cached.fetchedAt() < targetsTtlMs) || throttled()) {
                 // Con la fuente parada y nada guardado, se recuerda el hueco un rato para no leer la base de datos cada vez.
                 mem.put(key, cached != null ? cached : new Entry<>(null, System.currentTimeMillis() - targetsTtlMs + TARGETS_RETRY_MS));
@@ -713,11 +717,13 @@ public class MarketService {
         Map<String, List<Double>> out = new ConcurrentHashMap<>();
         String kind = "history-" + range.id();
         List<String> unique = new ArrayList<>(new LinkedHashSet<>(symbols));
+        // Una sola consulta para todo lo que no está en memoria, en vez de una por símbolo.
+        Map<String, Entry<List<PricePoint>>> saved = loadAll(kind, unique, data -> stored.convertValue(data, POINTS));
         forEach(unique, 2, sym -> {
             String key = kind + ":" + sym;
             Entry<List<PricePoint>> hit = memGet(key);
             if (hit == null) {
-                hit = load(kind, sym, POINTS);
+                hit = saved.get(sym);
                 if (hit != null) mem.put(key, hit);
             }
             long age = hit != null ? System.currentTimeMillis() - hit.fetchedAt() : Long.MAX_VALUE;
@@ -919,6 +925,22 @@ public class MarketService {
     @SuppressWarnings("unchecked")
     private <T> Entry<T> memGet(String key) {
         return (Entry<T>) mem.getIfPresent(key);
+    }
+
+    /** Lo guardado en la base de datos de los símbolos que no están en memoria, en una sola consulta. */
+    private <T> Map<String, Entry<T>> loadAll(String kind, List<String> symbols, java.util.function.Function<JsonNode, T> parse) {
+        List<String> missing = symbols.stream().filter(sym -> mem.getIfPresent(kind + ":" + sym) == null).toList();
+        Map<String, Entry<T>> out = new HashMap<>();
+        if (missing.isEmpty()) return out;
+        cache.findAll(kind, missing).forEach((symbol, row) -> {
+            try {
+                JsonNode data = row.data();
+                out.put(symbol, new Entry<>(data == null || data.isNull() ? null : parse.apply(data), row.fetchedAtMillis()));
+            } catch (RuntimeException e) {
+                log.warn("Dato guardado ilegible ({} de {}): {}", kind, symbol, e.getMessage());
+            }
+        });
+        return out;
     }
 
     private <T> Entry<T> load(String kind, String symbol, Class<T> type) {

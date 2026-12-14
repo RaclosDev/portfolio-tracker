@@ -9,7 +9,7 @@ import com.cartera.event.UserCreatedEvent;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.UUID;
 
@@ -25,13 +25,21 @@ public class GoogleAuthService {
     private final UserRepository users;
     private final PasswordAuthService passwordAuth;
     private final ApplicationEventPublisher events;
+    private final TransactionTemplate tx;
 
     @Value("${app.owner.email:}")
     private String ownerEmail;
 
-    @Transactional
+    /**
+     * La comprobación con Google (una llamada de red) va antes de abrir la transacción: si Google tarda, no se queda
+     * retenida una de las pocas conexiones de la base de datos.
+     */
     public User login(String credential) {
         GoogleIdentity identity = verified(credential);
+        return tx.execute(status -> loginVerified(identity));
+    }
+
+    private User loginVerified(GoogleIdentity identity) {
         var bySubject = users.findByGoogleSubject(identity.subject());
         if (bySubject.isPresent()) return bySubject.get();
         String email = PasswordAuthService.normalizeEmail(identity.email());
@@ -51,9 +59,12 @@ public class GoogleAuthService {
     }
 
     /** Vincula la cuenta de Google a la del usuario que tiene la sesión abierta. */
-    @Transactional
     public User link(UUID userId, String credential) {
         GoogleIdentity identity = verified(credential);
+        return tx.execute(status -> linkVerified(userId, identity));
+    }
+
+    private User linkVerified(UUID userId, GoogleIdentity identity) {
         User user = users.findById(userId).orElseThrow(() -> ApiException.unauthorized("Tienes que iniciar sesión"));
         var owner = users.findByGoogleSubject(identity.subject());
         if (owner.isPresent() && !owner.get().getId().equals(userId)) {
