@@ -1,7 +1,7 @@
 # Imágenes base fijadas por digest (las mismas que porrApp); Dependabot (ecosistema docker) las actualiza.
 
 # Etapa 1: la web (React + Vite)
-FROM node:26-alpine@sha256:6bd9ab43c0ec0190ca7b2d193906cb8b7edf6e7f4afa43ddeccd6452710bffb5 AS frontend-build
+FROM node:26-alpine@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS frontend-build
 WORKDIR /app/frontend
 
 # Dependencias primero: se reaprovecha la caché mientras no cambie el lockfile
