@@ -1585,8 +1585,8 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 @media (pointer: coarse) { .xp-candles__legend-actions button { width: 28px; height: 28px; } .xp-candles__legend-actions svg { width: 16px; height: 16px; } }
 /* En el móvil el nombre y el intervalo ya están encima del gráfico: la leyenda cabe sin taparlo. */
 @media (max-width: 600px) { .xp-candles:not(.is-full, :fullscreen) .xp-candles__id, .xp-candles__abs { display: none; } }
-.xp-candles__legend .up, .xp-candles__periods .up { color: var(--up); }
-.xp-candles__legend .down, .xp-candles__periods .down { color: var(--down); }
+.xp-candles__legend .up { color: #089981; }
+.xp-candles__legend .down { color: #F23645; }
 .xp-candles__edit { position: absolute; top: 8px; right: 72px; z-index: 4; max-width: calc(100% - 90px); flex-wrap: wrap; display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.15); }
 .xp-candles__edit input { width: 160px; }
 .xp-candles__edit .icon-btn.on { color: var(--accent); }
@@ -1600,9 +1600,16 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .xp-candles__swatch { width: 28px; height: 28px; }
   .xp-candles__edit select { min-height: 32px; }
 }
-.xp-candles__periods button { flex-direction: column; gap: 0; line-height: 1.2; }
-.xp-candles__periods small { font-size: 0.8em; font-variant-numeric: tabular-nums; }
-.xp-candles__periods button.on small { color: inherit; }
+/* Barra de abajo como la de TradingView: rangos e interruptores de escala en texto plano, sin cajas. */
+.xp-candles__periods, .xp-candles__scales { display: inline-flex; gap: 2px; background: none; border: 0; padding: 0; }
+.xp-candles__periods button, .xp-candles__scales button {
+  all: unset; box-sizing: border-box; height: 26px; min-width: 26px; padding: 0 6px; border-radius: 4px; display: inline-grid; place-items: center;
+  font: 500 13px/1 -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif; color: var(--text); cursor: pointer;
+}
+.xp-candles__periods button:hover, .xp-candles__scales button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.xp-candles__periods button.on, .xp-candles__scales button.on { color: #2962FF; }
+.xp-candles__periods button:focus-visible, .xp-candles__scales button:focus-visible { outline: 2px solid #2962FF; }
+.xp-candles__scales { margin-left: auto; }
 .xp-candles__periods button:disabled { opacity: 0.45; cursor: default; }
 .xp-candles__msg { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; margin: 0; }
 /* «Cargando…» espera un momento antes de salir: si las velas llegan enseguida (lo normal), no parpadea. */
@@ -1694,7 +1701,6 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.1);
 }
 .xp-candles .segmented button.on:focus-visible { outline-color: var(--accent); }
-.xp-candles .xp-candles__periods button { height: auto; min-height: 34px; padding-block: 3px; }
 /* En el móvil caben enteros: los intervalos en una fila (antes el «M» quedaba oculto a la derecha)
    y los periodos en dos filas de cinco, sin tener que deslizar para descubrir los que faltan. */
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
@@ -2579,7 +2585,6 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 }
 .xp-candles.is-row .xp-candles__top::-webkit-scrollbar { display: none; }
 .xp-candles.is-row .xp-candles__top > * { flex: none; }
-.xp-candles.is-row .xp-candles__periods small { display: none; }
 .xp-candles.is-full.is-row .xp-candles__stage { min-height: 0; flex: 1; }
 .xp-candles.is-row .xp-candles__top .segmented { width: auto; }
 .xp-candles.is-row .xp-candles__top .segmented button { flex: none; padding-inline: 8px; min-height: 36px; min-width: 0; }

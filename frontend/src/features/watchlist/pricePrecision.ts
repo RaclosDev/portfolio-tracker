@@ -4,13 +4,17 @@ import { decimals } from '../../lib/format.ts';
 const precisionFor = (price: number) => (price < 1 ? 4 : price < 10 ? 3 : 2);
 
 /**
- * Decimales del eje y la leyenda: todos los que traiga el precio (hasta 6), nunca menos que los de su magnitud.
- * Hay que pasarle las velas sin ajustar por dividendos: las ajustadas salen de multiplicar por un factor y tienen
- * decimales de sobra (12,886 × 0,98806 = 12,73221), así que el eje pasaría a mostrar cinco o seis.
+ * Decimales del eje y la leyenda, como el tick del mercado en TradingView: 2 en una acción de EE. UU., 3 en el
+ * continuo por debajo de 10 € o si cotiza con milésimas. Solo cuentan los cierres de las últimas velas, y solo si
+ * la mitad o más los necesita: los máximos, mínimos y el precio en directo traen fracciones de céntimo
+ * (58,4234 en un cruce fuera del mercado principal) que ponían el eje a cinco decimales. Hay que pasarle las velas sin
+ * ajustar por dividendos: las ajustadas salen de multiplicar por un factor y tienen decimales de sobra.
  */
 export function pricePrecision(bars: Candle[], ...prices: (number | null | undefined)[]) {
-  let d = precisionFor(bars.at(-1)?.c ?? prices.find((p) => p != null) ?? 1);
-  for (const b of bars.slice(-50)) d = Math.max(d, decimals(b.o), decimals(b.h), decimals(b.l), decimals(b.c));
-  for (const p of prices) if (p != null) d = Math.max(d, decimals(p));
-  return Math.min(6, d);
+  const base = precisionFor(bars.at(-1)?.c ?? prices.find((p) => p != null) ?? 1);
+  const closes = bars.slice(-60).map((b) => decimals(b.c));
+  if (!closes.length) return Math.min(6, Math.max(base, ...prices.map((p) => (p == null ? 0 : decimals(p)))));
+  let d = base;
+  while (d < 6 && closes.filter((n) => n > d).length >= closes.length * 0.5) d++;
+  return d;
 }

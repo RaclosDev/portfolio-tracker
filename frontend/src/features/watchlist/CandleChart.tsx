@@ -66,6 +66,7 @@ import { pricePrecision } from './pricePrecision.ts';
 import {
   defaultParams,
   IND_COLORS,
+  TV_COLORS,
   IND_GROUPS,
   INDICATOR_DEFS,
   indicatorLabel,
@@ -116,7 +117,7 @@ function chartTime(t: string): Time {
 const CHART_TYPES: [ChartType, string][] = [['candles', 'Velas'], ['line', 'Línea']];
 const SCALES: [ScaleMode, string, string][] = [
   ['normal', 'Lineal', 'Escala lineal'],
-  ['log', 'Log', 'Escala logarítmica'],
+  ['log', 'log', 'Escala logarítmica'],
   ['percent', '%', 'Escala en porcentaje'],
 ];
 const TOOL_INFO: Record<DrawTool, [label: string, shortcut?: string]> = {
@@ -144,14 +145,18 @@ const GROUPS: { id: string; label: string; tools: DrawTool[] }[] = [
   { id: 'measure', label: 'Medir', tools: ['measure'] },
 ];
 const SHORTCUTS: Record<string, DrawTool> = { KeyT: 'trend', KeyH: 'hline', KeyJ: 'hray', KeyV: 'vline', KeyF: 'fib' };
-const VOLUME_INDICATOR: Indicator = { id: 'volume-20', kind: 'volume', params: { n: 20 }, color: IND_COLORS[1]! };
-const DEFAULT_INDICATORS: Indicator[] = [{ id: 'sma-20', kind: 'sma', params: { n: 20 }, color: IND_COLORS[0]! }, VOLUME_INDICATOR];
+const VOLUME_INDICATOR: Indicator = { id: 'volume-20', kind: 'volume', params: { n: 20 }, color: '#2962FF' };
+// Un gráfico nuevo de TradingView trae solo el volumen.
+const DEFAULT_INDICATORS: Indicator[] = [VOLUME_INDICATOR];
 /** Marca de que el volumen ya se añadió una vez a los indicadores guardados: si luego se quita, no vuelve. */
 const VOLUME_ADDED_KEY = 'watchlist.velas.volumenAnadido';
 const IND_LIST = Object.values(INDICATOR_DEFS);
 const LEVEL_COLOR = 'rgba(140, 143, 154, 0.85)';
-const HIST_UP = 'rgba(38, 166, 154, 0.6)';
-const HIST_DOWN = 'rgba(239, 83, 80, 0.6)';
+/** Histogramas de TradingView: volumen al 50 % del color de la vela; el resto en cuatro tonos (sube o baja, y si
+ * crece o mengua respecto a la barra anterior), como el del MACD. */
+const VOL_UP = 'rgba(8, 153, 129, 0.5)';
+const VOL_DOWN = 'rgba(242, 54, 69, 0.5)';
+const HIST = { upGrow: '#26A69A', upFall: '#B2DFDB', downGrow: '#FF5252', downFall: '#FFCDD2' };
 /** Alto de cada panel de osciladores frente al del precio. */
 const SUB_STRETCH = 0.32;
 /** Con poco alto (móvil girado) cada oscilador se quedaba en 41 px y las leyendas se pisaban: se les da más sitio. */
@@ -184,15 +189,23 @@ function resolveColor(css: string): string {
   return `rgb(${r}, ${g}, ${b})`;
 }
 
+/** Tema oscuro según el fondo real de la app (vale para «sistema» sin mirar media queries aparte). */
+function isDarkTheme() {
+  const m = resolveColor('var(--surface)').match(/\d+/g)?.map(Number) ?? [255, 255, 255];
+  return 0.2126 * m[0]! + 0.7152 * m[1]! + 0.0722 * m[2]! < 128;
+}
+
+/** Colores del gráfico de TradingView (tema oscuro y claro), no los de la app: el gráfico es un calco del suyo. */
+export const TV = {
+  up: '#089981',
+  down: '#F23645',
+  dark: { text: '#B2B5BE', strong: '#D1D4DC', grid: 'rgba(42, 46, 57, 0.6)', scaleBorder: 'rgba(42, 46, 57, 0.6)', cross: '#9598A1', crossLabel: '#363A45' },
+  light: { text: '#131722', strong: '#131722', grid: 'rgba(42, 46, 57, 0.06)', scaleBorder: 'rgba(42, 46, 57, 0.14)', cross: '#9598A1', crossLabel: '#131722' },
+} as const;
+
 function themeColors() {
-  return {
-    text: resolveColor('var(--text-2)'),
-    strong: resolveColor('var(--text)'),
-    grid: resolveColor('var(--border)'),
-    up: resolveColor('var(--up)'),
-    down: resolveColor('var(--down)'),
-    accent: resolveColor('var(--accent)'),
-  };
+  const t = isDarkTheme() ? TV.dark : TV.light;
+  return { ...t, up: TV.up, down: TV.down, accent: '#2962FF' };
 }
 type Colors = ReturnType<typeof themeColors>;
 
@@ -200,7 +213,7 @@ type Colors = ReturnType<typeof themeColors>;
  * Letra de la app para los ejes y etiquetas del gráfico. El lienzo no hereda nada: con «inherit» la librería
  * acababa en la letra por defecto del navegador (10 px sans-serif), más pequeña y distinta del resto de la app.
  */
-const chartFont = () => getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
+const chartFont = () => '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif';
 
 /**
  * Precios de los ejes con coma decimal, como el resto de la app (16,42 y no 16.42): la librería formatea los
@@ -219,7 +232,7 @@ function esPrice(digits: number) {
  * dos temas (la librería elige sola el color del texto encima).
  */
 function crosshairOptions(c: Colors) {
-  const line = { color: c.text, width: 1 as const, style: LineStyle.LargeDashed, labelBackgroundColor: c.strong };
+  const line = { color: c.cross, width: 1 as const, style: LineStyle.LargeDashed, labelBackgroundColor: c.crossLabel };
   return { vertLine: line, horzLine: line };
 }
 
@@ -374,6 +387,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   const menuRef = useRef<HTMLDivElement>(null);
   const [indOpen, setIndOpen] = useState(false);
   const [full, setFull] = useState(false);
+  // La escala de precio se ajusta sola hasta que se estira a mano (arrastrando el eje), como el «auto» de TradingView.
+  const [autoOn, setAutoOn] = useState(true);
   const touch = useMedia(TOUCH);
   const landscapePhone = useMedia(LANDSCAPE_PHONE);
   /** Pantalla completa en un móvil girado: las barras en una fila y las velas con todo el alto. */
@@ -471,8 +486,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     if (!comparing || !raw?.length) return NO_CANDLES;
     return aggregate(adjustForDividends(raw, cmpDivQ.data?.dividends ?? NO_DIVIDENDS), shown);
   }, [comparing, cmpCandlesQ.data, cmpDivQ.data, shown]);
-  // Todos los decimales que trae el precio: si cotiza a 14,6083, el gráfico no lo redondea a 14,61. Se miran
-  // las velas sin ajustar: las ajustadas por dividendos tienen decimales de sobra.
+  // Los decimales del tick del mercado (los de los cierres), como TradingView. Se miran las velas sin ajustar:
+  // las ajustadas por dividendos tienen decimales de sobra.
   const rawBars = intraday ? rawIntraday : candles;
   const precision = useMemo(() => pricePrecision(rawBars, quoted, liveQuote?.price), [rawBars, quoted, liveQuote?.price]);
   // Sin volumen (fondos, datos sin él) su panel no sale vacío.
@@ -602,6 +617,23 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   act.current = { commit, create, moveAlert, setAlertSel };
 
   const hasData = candles.length > 0;
+  // Lee si la escala sigue en automático tras arrastrar, girar la rueda o hacer doble clic en el eje.
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const read = () => requestAnimationFrame(() => {
+      const opts = chartRef.current?.priceScale('right').options();
+      if (opts) setAutoOn(opts.autoScale);
+    });
+    box.addEventListener('pointerup', read);
+    box.addEventListener('wheel', read, { passive: true });
+    box.addEventListener('dblclick', read);
+    return () => {
+      box.removeEventListener('pointerup', read);
+      box.removeEventListener('wheel', read);
+      box.removeEventListener('dblclick', read);
+    };
+  }, [hasData]);
   // Gráfico y serie: se crean de nuevo si cambia el tipo (velas o línea), conservando el encuadre.
   useEffect(() => {
     const box = boxRef.current;
@@ -610,11 +642,11 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     const chart = createChart(box, {
       autoSize: true,
       // El logo de TradingView dentro del gráfico es la atribución que pide su licencia.
-      layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: colors.text, fontFamily: chartFont(), fontSize: 11, attributionLogo: true },
+      layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: colors.text, fontFamily: chartFont(), fontSize: 12, attributionLogo: true, panes: { separatorColor: colors.grid, separatorHoverColor: 'rgba(41, 98, 255, 0.4)', enableResize: true } },
       grid: { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
-      rightPriceScale: { borderColor: colors.grid },
+      rightPriceScale: { borderColor: colors.scaleBorder },
       // Al girar o cambiar el tamaño se conservan las mismas fechas a la vista: «1A» sigue siendo un año.
-      timeScale: { borderColor: colors.grid, rightOffset: RIGHT_OFFSET, minBarSpacing: 0.05, lockVisibleTimeRangeOnResize: true },
+      timeScale: { borderColor: colors.scaleBorder, rightOffset: RIGHT_OFFSET, minBarSpacing: 0.05, lockVisibleTimeRangeOnResize: true },
       handleScroll: scrollRef.current,
       crosshair: { mode: CrosshairMode.Normal, ...crosshairOptions(colors) },
       localization: { locale: 'es-ES', percentageFormatter: (p: number) => `${esFixed(p, 2)} %` },
@@ -651,10 +683,10 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     const retheme = () => {
       const c = themeColors();
       chart.applyOptions({
-        layout: { textColor: c.text },
+        layout: { textColor: c.text, panes: { separatorColor: c.grid } },
         grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
-        rightPriceScale: { borderColor: c.grid },
-        timeScale: { borderColor: c.grid },
+        rightPriceScale: { borderColor: c.scaleBorder },
+        timeScale: { borderColor: c.scaleBorder },
         crosshair: crosshairOptions(c),
       });
       series.applyOptions(mainSeriesOptions(kind, c));
@@ -1086,7 +1118,9 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       const pane = def.pane === 'sub' ? ++sub : 0;
       const digits = def.precision ?? precision;
       const common = {
-        priceLineVisible: false, lastValueVisible: def.pane === 'sub', crosshairMarkerVisible: false,
+        // Como en TradingView, cada indicador marca su último valor en la escala (menos el volumen superpuesto).
+        priceLineVisible: false, lastValueVisible: !def.overlay, crosshairMarkerVisible: false,
+        ...(def.overlay ? { priceScaleId: `overlay-${ind.id}` } : {}),
         priceFormat: def.format === 'volume'
           ? { type: 'volume' as const }
           : esPrice(digits),
@@ -1105,6 +1139,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               }, pane),
         );
       }
+      if (def.overlay) lines.values().next().value?.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
       // Los niveles y la escala van en la primera línea; si solo hay histograma (AO), en el histograma.
       const first = lines.get((def.lines.find((l) => l.style !== 'histogram') ?? def.lines[0]!).key)!;
       for (const v of def.levels ?? []) first.createPriceLine({ price: v, color: LEVEL_COLOR, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: '' });
@@ -1121,7 +1156,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       }
       // Osciladores con zona de sobrecompra y sobreventa: la franja entre las dos referencias, sombreada.
       let band: BandFillPrimitive | null = null;
-      if (def.levels?.length === 2) {
+      if (def.band || def.levels?.length === 2) {
         band = new BandFillPrimitive();
         first.attachPrimitive(band);
       }
@@ -1168,16 +1203,20 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
         const line = def.lines.find((l) => l.key === key);
         const hist = line?.style === 'histogram';
         const series = values[key] ?? [];
-        const up = (v: number, i: number) => {
-          if (line?.tone === 'candle' && bars[i]) return bars[i].c >= bars[i].o;
-          if (line?.tone === 'rise') return v >= (series[i - 1] ?? v);
-          return v >= 0;
+        const barColor = (v: number, i: number) => {
+          if (line?.tone === 'candle' && bars[i]) return bars[i].c >= bars[i].o ? VOL_UP : VOL_DOWN;
+          const prev = series[i - 1] ?? v;
+          if (line?.tone === 'rise') return v >= prev ? HIST.upGrow : HIST.downGrow;
+          return v >= 0 ? (v >= prev ? HIST.upGrow : HIST.upFall) : (v <= prev ? HIST.downGrow : HIST.downFall);
         };
         se.setData(series.flatMap((v, i) =>
-          v == null ? [] : [hist ? { time: chartTime(timeAt(i)), value: v, color: up(v, i) ? HIST_UP : HIST_DOWN } : { time: chartTime(timeAt(i)), value: v }],
+          v == null ? [] : [hist ? { time: chartTime(timeAt(i)), value: v, color: barColor(v, i) } : { time: chartTime(timeAt(i)), value: v }],
         ));
       }
-      if (band && def.levels) band.set(bars.map(() => def.levels![1]!), bars.map(() => def.levels![0]!), alpha(ind.color, 0.08));
+      if (band) {
+        const [lo, hi] = def.band ?? [def.levels![0]!, def.levels![1]!];
+        band.set(bars.map(() => hi), bars.map(() => lo), alpha(ind.color, 0.1));
+      }
       if (fill && def.fill) fill.set(values[def.fill.a] ?? [], values[def.fill.b] ?? [], def.fill.up ?? alpha(ind.color, 0.1), def.fill.down);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1522,11 +1561,20 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     if (typeof root?.requestFullscreen === 'function') root.requestFullscreen().catch(() => setFull(true));
     else setFull(true);
   };
+  /** «auto» de TradingView: la escala de precio vuelve a ajustarse sola a lo que se ve. */
+  const autoScaleNow = () => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const on = !autoOn;
+    chart.priceScale('right').applyOptions({ autoScale: on });
+    setAutoOn(on);
+  };
   /** Vuelve a la vista del periodo elegido, con las escalas de precio ajustadas solas (como Alt+R en TradingView). */
   const resetView = () => {
     const chart = chartRef.current;
     if (!chart) return;
     for (const pane of chart.panes()) pane.priceScale('right').applyOptions({ autoScale: true });
+    setAutoOn(true);
     showPeriod(period);
   };
   const priceText = (p: number) => esFixed(p, precision);
@@ -1571,8 +1619,10 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   };
   const updateIndicator = (id: string, patch: Partial<Indicator>) =>
     setIndicators(indicators.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+  // El color de TradingView para el primero de cada tipo; si ya hay uno igual, el de la paleta para distinguirlos.
   const newIndicator = (kind: IndKind, n: number, params?: Record<string, number>, color?: string): Indicator => ({
-    id: newDrawingId(), kind, params: { ...defaultParams(kind), ...params }, color: color ?? IND_COLORS[n % IND_COLORS.length]!,
+    id: newDrawingId(), kind, params: { ...defaultParams(kind), ...params },
+    color: color ?? ((!indicators.some((i) => i.kind === kind) && TV_COLORS[kind]) || IND_COLORS[n % IND_COLORS.length]!),
   });
   const addIndicator = (kind: IndKind) => setIndicators([...indicators, newIndicator(kind, indicators.length)]);
   /** Plantilla: añade lo que falte (un indicador igual que ya está no se repite, solo se vuelve a mostrar). */
@@ -1635,7 +1685,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   const flyoutGroup = flyout && GROUPS.find((g) => g.id === flyout.group);
   const periodScale = (
     <>
-        <div className="segmented segmented--small xp-candles__periods" role="group" aria-label="Periodo">
+        <div className="xp-candles__periods" role="group" aria-label="Periodo">
           {PERIODS.map(([id, label]) => {
             const r = returns.get(id) ?? null;
             return (
@@ -1648,19 +1698,21 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
                 title={r == null ? 'Sin datos de tan atrás' : `${label}: ${fmtPct(r)}`}
                 onClick={() => { setPeriod(id); showPeriod(id); }}
               >
-                <span>{label}</span>
-                {r != null && <small className={r >= 0 ? 'up' : 'down'}>{fmtPct(r)}</small>}
+                {/* Solo la etiqueta, como TradingView; la rentabilidad del rango va en el título. */}
+                {label}
               </button>
             );
           })}
         </div>
         {custom && rangeText && <span className="xp-candles__range num" title="Fechas a la vista">{rangeText}</span>}
-        <div className="segmented segmented--small" role="group" aria-label="Escala">
-          {SCALES.map(([s, label, title]) => (
-            <button key={s} type="button" className={scale === s ? 'on' : ''} aria-pressed={scale === s} title={title} onClick={() => setScale(s)}>
+        {/* Como TradingView: «%», «log» y «auto» como interruptores de texto, abajo a la derecha. */}
+        <div className="xp-candles__scales" role="group" aria-label="Escala">
+          {SCALES.filter(([s]) => s !== 'normal').map(([s, label, title]) => (
+            <button key={s} type="button" className={scale === s ? 'on' : ''} aria-pressed={scale === s} title={title} onClick={() => setScale(scale === s ? 'normal' : s)}>
               {label}
             </button>
           ))}
+          <button type="button" className={autoOn ? 'on' : ''} aria-pressed={autoOn} title="Escala automática" onClick={autoScaleNow}>auto</button>
         </div>
     </>
   );

@@ -457,7 +457,9 @@ function candles(symbol: string) {
     const c = priceAt(symbol, d);
     const o = priceAt(symbol, d + 1);
     const wick = Math.abs(c - o) * 0.6 + c * 0.004;
-    out.push({ t, o: tick(o), h: tick(Math.max(o, c) + wick * 0.7), l: tick(Math.min(o, c) - wick * 0.6), c: tick(c) });
+    // Volumen inventado pero creíble: más alto en los días de mucho movimiento, para que se vea como en TradingView.
+    const v = Math.round(8e6 * (1 + (Math.abs(c - o) / c) * 40) * (0.7 + ((d * 7919) % 100) / 160));
+    out.push({ t, o: tick(o), h: tick(Math.max(o, c) + wick * 0.7), l: tick(Math.min(o, c) - wick * 0.6), c: tick(c), v });
   }
   return { candles: out, stale: false };
 }
