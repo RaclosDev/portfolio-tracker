@@ -1,6 +1,18 @@
 /** Iconos de las barras del gráfico de velas (trazo de 1,5 px en una caja de 18). */
 const PATHS = {
   cursor: 'M9 2v14M2 9h14',
+  cypher: 'M1 14l4-10 4 8 4-4 4 6M1 14l8-2',
+  threedrives: 'M1 15l3-5 2 2 3-6 2 2 3-6 3 4',
+  trianglepat: 'M1 4l4 9 3-7 3 5 3-3M1 4l15 5M5 13l11-4',
+  elliottabc: 'M1 4l5 8 4-5 6 8',
+  arc: 'M2 14C4 4 14 4 16 14',
+  curve: 'M2 14C6 2 10 16 16 4',
+  rotrect: 'M3 11l6-8 6 4-6 8z',
+  emoji: 'M9 16A7 7 0 1 0 9 2a7 7 0 0 0 0 14M6 11c1.5 2 4.5 2 6 0M6.5 7h.01M11.5 7h.01',
+  zoom: 'M7.5 13A5.5 5.5 0 1 0 7.5 2a5.5 5.5 0 0 0 0 11M11.5 11.5L16 16M5 7.5h5',
+  dot: 'M9 10.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3',
+  arrowCursor: 'M4 2l10 7-4.5 1 2.5 5-2 1-2.5-5L4 14z',
+  eraser: 'M7 15l-4-4 8-8 5 5-7 7zM5 9l5 5M7 15h9',
   trend: 'M4 14L14 4',
   ray: 'M4 14L16 2',
   extended: 'M1 17L17 1',

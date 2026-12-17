@@ -271,7 +271,7 @@ export const FIB_TIME = [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89];
 /** Rectas del abanico de Gann (nombre y pendiente relativa a la 1x1). */
 export const GANN_RATIOS: [string, number][] = [['8x1', 8], ['4x1', 4], ['3x1', 3], ['2x1', 2], ['1x1', 1], ['1x2', 0.5], ['1x3', 1 / 3], ['1x4', 0.25], ['1x8', 0.125]];
 /** Dibujos que llevan un texto que se escribe. */
-export const TEXT_TYPES = new Set<ChartDrawingType>(['text', 'note', 'callout']);
+export const TEXT_TYPES = new Set<ChartDrawingType>(['text', 'note', 'callout', 'emoji']);
 
 /**
  * Recta de regresión de los cierres entre las velas `from` y `to` (incluidas): ordenada en `from`, pendiente por
@@ -329,7 +329,7 @@ export function lineBreak(bars: Candle[], n = 3): Candle[] {
   return out;
 }
 
-export type Tool = 'cursor' | 'measure' | ChartDrawingType;
+export type Tool = 'cursor' | 'measure' | 'zoom' | ChartDrawingType;
 /**
  * Clics que necesita cada herramienta: las posiciones se crean con uno (la entrada) y se ajustan después; el
  * pincel y la trayectoria, los que se hagan (Infinity: se terminan aparte).

@@ -17,7 +17,7 @@ import java.util.Map;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ChartDrawing(
         @NotBlank @Size(max = 40) String id,
-        @NotNull @Pattern(regexp = "hline|hray|vline|text|trend|ray|extended|fib|rect|arrow|channel|long|short|cross|pricelabel|flag|note|info|regression|fibtime|fibfan|gannbox|gannfan|pricerange|daterange|datepricerange|circle|ellipse|callout|pitchfork|fibext|fibchannel|triangle|abcd|xabcd|elliott|hs|brush|path") String type,
+        @NotNull @Pattern(regexp = "hline|hray|vline|text|trend|ray|extended|fib|rect|arrow|channel|long|short|cross|pricelabel|flag|note|info|regression|fibtime|fibfan|gannbox|gannfan|pricerange|daterange|datepricerange|circle|ellipse|callout|pitchfork|fibext|fibchannel|triangle|abcd|xabcd|elliott|hs|cypher|threedrives|trianglepat|elliottabc|arc|curve|rotrect|emoji|brush|path") String type,
         @NotNull @Size(min = 1, max = 400) List<@Valid @NotNull Point> points,
         @Pattern(regexp = "#[0-9a-fA-F]{6}") String color,
         @Min(1) @Max(4) Integer width,
@@ -33,7 +33,8 @@ public record ChartDrawing(
             Map.entry("trend", 2), Map.entry("ray", 2), Map.entry("extended", 2), Map.entry("fib", 2),
             Map.entry("rect", 2), Map.entry("arrow", 2),
             Map.entry("channel", 3), Map.entry("long", 3), Map.entry("short", 3),
-            Map.entry("cross", 1), Map.entry("pricelabel", 1), Map.entry("flag", 1), Map.entry("note", 1), Map.entry("info", 2), Map.entry("regression", 2), Map.entry("fibtime", 2), Map.entry("fibfan", 2), Map.entry("gannbox", 2), Map.entry("gannfan", 2), Map.entry("pricerange", 2), Map.entry("daterange", 2), Map.entry("datepricerange", 2), Map.entry("circle", 2), Map.entry("ellipse", 2), Map.entry("callout", 2), Map.entry("pitchfork", 3), Map.entry("fibext", 3), Map.entry("fibchannel", 3), Map.entry("triangle", 3), Map.entry("abcd", 4), Map.entry("xabcd", 5), Map.entry("elliott", 6), Map.entry("hs", 7));
+            Map.entry("cross", 1), Map.entry("pricelabel", 1), Map.entry("flag", 1), Map.entry("note", 1), Map.entry("info", 2), Map.entry("regression", 2), Map.entry("fibtime", 2), Map.entry("fibfan", 2), Map.entry("gannbox", 2), Map.entry("gannfan", 2), Map.entry("pricerange", 2), Map.entry("daterange", 2), Map.entry("datepricerange", 2), Map.entry("circle", 2), Map.entry("ellipse", 2), Map.entry("callout", 2), Map.entry("pitchfork", 3), Map.entry("fibext", 3), Map.entry("fibchannel", 3), Map.entry("triangle", 3), Map.entry("abcd", 4), Map.entry("xabcd", 5), Map.entry("elliott", 6), Map.entry("hs", 7),
+            Map.entry("cypher", 5), Map.entry("threedrives", 7), Map.entry("trianglepat", 4), Map.entry("elliottabc", 4), Map.entry("arc", 3), Map.entry("curve", 3), Map.entry("rotrect", 3), Map.entry("emoji", 1));
 
     /** Dibujos a mano alzada o por tramos: llevan los puntos que se hagan (al menos dos). */
     public static final java.util.Set<String> FREE = java.util.Set.of("brush", "path");
