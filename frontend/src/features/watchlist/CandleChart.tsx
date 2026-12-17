@@ -26,7 +26,7 @@ import {
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type MutableRefObject } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
 import { api } from '../../api/client.ts';
 import { useDebounced } from '../../lib/useDebounced.ts';
 import { LANDSCAPE_PHONE, MOBILE, TOUCH, useMedia } from '../../lib/useMedia.ts';
@@ -464,6 +464,8 @@ interface Props {
   onPickSymbol?: () => void;
   /** Cursor compartido con los demás gráficos de la cuadrícula. */
   sync?: ChartSync;
+  /** Lo que va al principio de la barra (el nombre y el precio del valor en la ficha), para no gastar otra fila. */
+  head?: ReactNode;
 }
 
 /** Disposiciones de TradingView: uno, dos (lado a lado o uno encima de otro), tres y cuatro gráficos. */
@@ -490,7 +492,7 @@ export function CandleChart(props: Props) {
   return <ChartView key={tz ?? 'local'} {...props} tz={tz} />;
 }
 
-function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout, onPickSymbol, sync, tz }: Props & { tz?: string }) {
+function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout, onPickSymbol, sync, head, tz }: Props & { tz?: string }) {
   const tzRef = useRef(tz);
   const [zone, setZone] = usePersisted<string>('watchlist.velas.zonaHoraria', 'local', validZone);
   const linesKey = JSON.stringify(lines);
@@ -2486,6 +2488,7 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
       style={{ '--tv-up': cfg.up, '--tv-down': cfg.down, '--scale-left': `${scaleLeftW}px` } as CSSProperties}
     >
       <div className="xp-candles__top" role="toolbar" aria-label="Opciones del gráfico">
+        {head && <div className="xp-candles__head">{head}</div>}
         {full && <BackClose onBack={toggleFull} />}
         {full && touch && (
           <button type="button" className="xp-candles__exit" aria-label="Salir de pantalla completa" onClick={toggleFull}>
