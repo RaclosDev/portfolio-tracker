@@ -1,5 +1,51 @@
 # Gráfico de Portfolio Tracker frente a TradingView: lista completa
 
+## Estado (17/12/2026, tras los PR #264 a #269)
+
+**Hecho:**
+- Aspecto: colores, decimales, rejilla, letra, cruz del cursor y volumen superpuesto. Colores de MACD, RSI y Bollinger como en TradingView.
+- Paneles: varios indicadores por panel; arrastrar entre paneles; botones de subir, bajar, maximizar, plegar y quitar; alto que se arrastra y se guarda.
+- Escalas: menú del eje, modos normal, %, indexada a 100 y log, invertir, auto, cuenta atrás, máximo y mínimo, cierre anterior y »|.
+- Barra superior: buscador, «+» para comparar, intervalos favoritos, 11 tipos de gráfico, plantillas propias, Alerta, Repetición, ajustes, cámara, árbol de objetos y ventana de datos.
+- Leyenda: bolsa con punto de mercado, ojo, plegar y opciones de la línea de estado.
+- 26 herramientas de dibujo nuevas, con niveles de Fibonacci editables, visibilidad por intervalo, clonar, copiar y pegar, y orden.
+- Ajustes del gráfico, repetición de barras, ir a una fecha, separadores de sesión, dividendos en el gráfico y marca de agua.
+- Indicadores: fuente (cierre, apertura, HL2…), desplazamiento y RSI con su media.
+
+**Pendiente:**
+- Grandes:
+  - Varios gráficos en cuadrícula (3.11).
+  - Comparar varios símbolos a la vez y superponer con escala propia (13.1, 13.3).
+  - Renko, Kagi y Punto y figura. Pueden poner varios ladrillos en la misma fecha y la librería no lo admite; hay que cambiar el eje de tiempo.
+  - Perfil de volumen (11.12).
+  - Alertas sobre indicadores y líneas de tendencia (11.13, 5.8).
+- Medianas:
+  - Intervalos propios como 3m o 2h (3.4).
+  - Escala a la izquierda o dos escalas (7.13).
+  - Botón «+» al pasar por la escala (7.15).
+  - Cambiar la zona horaria y la sesión ETH/RTH (9.3, 9.4).
+  - Sesiones extendidas sombreadas (8.8).
+  - Indicador sobre indicador (11.9).
+  - Más indicadores del catálogo (11.11).
+  - Selección múltiple de dibujos (5.6).
+  - Plantillas de estilo de dibujo (5.7).
+- Pequeñas:
+  - Cursores de punto, flecha y borrador (4.2).
+  - Gann cuadrado, triángulo, tres impulsos y cifrado (4.7, 4.8).
+  - Rectángulo girado, arco y curva (4.10).
+  - Texto anclado, comentario y firma (4.11).
+  - Iconos y emojis (4.12).
+  - Zoom por zona (4.14).
+  - Imán fuerte (4.15).
+  - Favoritos de dibujo y plegar la barra (4.21, 4.22).
+  - Teclear «1», «5», «D» para cambiar de intervalo (12.5).
+  - Noticias (14.3).
+  - Precio tick a tick (14.5).
+
+La tabla de abajo es el inventario inicial, antes de estos cambios.
+
+---
+
 Estado actual (main, 17/12/2026) comparado con el gráfico de TradingView en tema oscuro.
 Leyenda: ✅ ya está igual · 🟡 está pero distinto · ❌ falta
 

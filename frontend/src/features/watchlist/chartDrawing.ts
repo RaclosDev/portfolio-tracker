@@ -302,6 +302,33 @@ export function parseLevels(text: string): number[] | null {
   return out.length && out.length <= 24 && out.every((n) => Number.isFinite(n) && n >= -10 && n <= 10) ? [...new Set(out)].sort((a, b) => a - b) : null;
 }
 
+/**
+ * Ruptura de línea (Line break) de TradingView: una línea nueva solo cuando el cierre supera el máximo (o baja del
+ * mínimo) de las `n` últimas; cada una lleva la fecha de la vela que la provocó, así que nunca hay dos en una fecha.
+ */
+export function lineBreak(bars: Candle[], n = 3): Candle[] {
+  const out: Candle[] = [];
+  for (const b of bars) {
+    const last = out.at(-1);
+    if (!last) {
+      out.push({ ...b, o: b.o, h: Math.max(b.o, b.c), l: Math.min(b.o, b.c) });
+      continue;
+    }
+    const recent = out.slice(-n);
+    const hi = Math.max(...recent.map((x) => Math.max(x.o, x.c)));
+    const lo = Math.min(...recent.map((x) => Math.min(x.o, x.c)));
+    const up = last.c >= last.o;
+    if (b.c > hi) {
+      const o = up ? last.c : last.o;
+      out.push({ ...b, o, h: b.c, l: o });
+    } else if (b.c < lo) {
+      const o = up ? last.o : last.c;
+      out.push({ ...b, o, h: o, l: b.c });
+    }
+  }
+  return out;
+}
+
 export type Tool = 'cursor' | 'measure' | ChartDrawingType;
 /**
  * Clics que necesita cada herramienta: las posiciones se crean con uno (la entrada) y se ajustan después; el
