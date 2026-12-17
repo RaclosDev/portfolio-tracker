@@ -3160,3 +3160,26 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
 }
 .ind-alert { display: grid; gap: 12px; }
 .ind-alert > .btn { justify-self: end; }
+/* «+» junto a la escala de precios que sigue al cursor (7.15 de TradingView). */
+.xp-candles__plus { all: unset; position: absolute; z-index: 4; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 3px; background: var(--surface); border: 1px solid var(--border); color: var(--text); cursor: pointer; box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); }
+.xp-candles__plus[hidden] { display: none; }
+.xp-candles__plus:hover { background: #2962FF; border-color: #2962FF; color: #fff; }
+.xp-candles__plus:focus-visible { outline: 2px solid #2962FF; }
+.xp-candles__plus svg { width: 14px; height: 14px; }
+/* Favoritos de dibujo (4.21): estrella en cada fila del submenú y barra flotante arriba del gráfico. */
+.xp-candles__flyrow { display: flex; align-items: center; }
+.xp-candles__flyrow > button:first-child { flex: 1; }
+.xp-candles__flyout .xp-candles__star { min-height: 28px; padding: 4px; opacity: 0; color: var(--text-2); }
+.xp-candles__flyrow:is(:hover, :focus-within) .xp-candles__star, .xp-candles__star.is-on { opacity: 1; }
+.xp-candles__star svg { width: 15px; height: 15px; }
+.xp-candles__favbar {
+  position: absolute; top: 6px; left: 50%; translate: -50% 0; z-index: 4; display: flex; gap: 2px; padding: 3px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
+}
+.xp-candles__favbar button { all: unset; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 4px; color: var(--text); cursor: pointer; }
+.xp-candles__favbar button:hover:not(:disabled) { background: var(--surface-2); }
+.xp-candles__favbar button.on { color: #2962FF; background: color-mix(in srgb, #2962FF 12%, transparent); }
+.xp-candles__favbar button:disabled { opacity: 0.4; cursor: default; }
+.xp-candles__favbar button:focus-visible { outline: 2px solid #2962FF; }
+/* Plegar la barra de dibujo en escritorio (4.22): la flecha queda abajo del todo. */
+.xp-candles__tools .xp-candles__fold { margin-top: auto; }

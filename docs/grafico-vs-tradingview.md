@@ -1,6 +1,6 @@
 # Gráfico de Portfolio Tracker frente a TradingView: lista completa
 
-## Estado (18/12/2026, tras los PR #264 a #278)
+## Estado (18/12/2026, tras los PR #264 a #279)
 
 **Hecho:**
 - Aspecto: colores, decimales, rejilla, letra, cruz del cursor y volumen superpuesto. Colores de MACD, RSI y Bollinger como en TradingView.
@@ -17,13 +17,13 @@
 - Cursores (cruz, punto, flecha y goma de borrar), zona de zoom, patrones Cypher, tres impulsos, triángulo y ABC de Elliott, arco, curva, rectángulo girado y emojis.
 - Indicadores nuevos (SMMA, VWMA, %B, ancho de Bollinger, volatilidad histórica, Elder, Chande, DPO) e indicador sobre indicador.
 - Comparar hasta 5 símbolos a la vez, cada uno en % o superpuesto con su propia escala, con su fila en la leyenda.
+- Imán débil y fuerte, «+» junto a la escala (aviso, línea horizontal, copiar precio; Alt + A), herramientas favoritas en una barra flotante y plegar la barra de dibujo.
 - Avisos al cruzar una línea de tendencia y avisos sobre indicadores (SMA, EMA, WMA, RSI, MACD, Bollinger), vigilados en el servidor con la app cerrada.
 
 **Pendiente:**
 - Grandes:
   - Renko, Kagi y Punto y figura. Pueden poner varios ladrillos en la misma fecha y la librería no lo admite; hay que cambiar el eje de tiempo.
 - Medianas:
-  - Botón «+» al pasar por la escala (7.15).
   - Sesión ETH/RTH (9.4).
   - Sesiones extendidas sombreadas (8.8).
   - Más indicadores del catálogo (11.11): ya hay 33, TradingView trae más de 100.
@@ -32,8 +32,6 @@
 - Pequeñas:
   - Cuadrado de Gann (4.7).
   - Texto anclado, comentario y firma (4.11).
-  - Imán fuerte (4.15).
-  - Favoritos de dibujo y plegar la barra (4.21, 4.22).
   - Noticias (14.3).
   - Precio tick a tick (14.5).
 
@@ -113,14 +111,14 @@ Lo único que no se copia es su marca: iconos propios con el mismo tamaño y tra
 | 4.12 | Iconos y emojis | sí | no | ❌ |
 | 4.13 | Medir | regla | sí | ✅ |
 | 4.14 | Zoom | lupa para zoom a una zona | botones de acercar y alejar | 🟡 |
-| 4.15 | Imán débil / fuerte | dos modos | uno | 🟡 |
+| 4.15 | Imán débil / fuerte | dos modos | dos modos | ✅ |
 | 4.16 | Dibujo continuo (mantener la herramienta) | candado de la herramienta | no | ❌ |
 | 4.17 | Bloquear todos los dibujos | sí | sí | ✅ |
 | 4.18 | Ocultar todos (dibujos, indicadores, posiciones…) | desplegable con opciones | ocultar dibujos | 🟡 |
 | 4.19 | Árbol de objetos | panel con todos los dibujos e indicadores, reordenables | no | ❌ |
 | 4.20 | Borrar | desplegable: dibujos, indicadores, todo | papelera | 🟡 |
-| 4.21 | Favoritos de dibujo | barra flotante con tus herramientas favoritas | no | ❌ |
-| 4.22 | Plegar la barra | flecha para ocultarla | no | ❌ |
+| 4.21 | Favoritos de dibujo | barra flotante con tus herramientas favoritas | sí | ✅ |
+| 4.22 | Plegar la barra | flecha para ocultarla | sí | ✅ |
 
 ## 5. Edición de dibujos
 
@@ -170,7 +168,7 @@ Lo único que no se copia es su marca: iconos propios con el mismo tamaño y tra
 | 7.12 | Escala indexada a 100 | sí | no | ❌ |
 | 7.13 | Escala izquierda / dos escalas | sí, se elige por serie | no | ❌ |
 | 7.14 | Menú contextual de la escala | modos, etiquetas, fijar escala, mover a la izquierda… | no | ❌ |
-| 7.15 | Botón «+» al pasar por la escala | añadir alerta / orden en ese precio | no | ❌ |
+| 7.15 | Botón «+» al pasar por la escala | añadir alerta / orden en ese precio | aviso, línea horizontal y copiar precio | ✅ |
 | 7.16 | Etiquetas de tus líneas (Compra 1, 2, 3) | etiqueta en la escala con título opcional a la izquierda y sin solaparse | etiqueta aparte a la izquierda, se pisan (`56,50000` tapado) | 🟡 |
 
 ## 8. Escala de tiempo (abajo)

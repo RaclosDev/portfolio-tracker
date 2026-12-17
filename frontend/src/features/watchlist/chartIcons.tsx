@@ -17,6 +17,10 @@ const PATHS = {
   ray: 'M4 14L16 2',
   extended: 'M1 17L17 1',
   hline: 'M1 9h16',
+  plus: 'M9 4v10M4 9h10',
+  star: 'M9 2l2.1 4.5 4.9.6-3.6 3.4.9 4.9L9 13l-4.3 2.4.9-4.9L2 7.1l4.9-.6z',
+  foldLeft: 'M11 4l-5 5 5 5',
+  foldRight: 'M7 4l5 5-5 5',
   hray: 'M5 9h12',
   vline: 'M9 1v16',
   channel: 'M2 11L11 2M7 16L16 7',
@@ -31,6 +35,7 @@ const PATHS = {
   zoomOut: 'M12 12l4 4M5.5 8h5',
   fitLines: 'M2 2h14M2 16h14M9 5v8M6.5 7.5L9 5l2.5 2.5M6.5 10.5L9 13l2.5-2.5',
   magnet: 'M4 2v7a5 5 0 0 0 10 0V2h-3v7a2 2 0 0 1-4 0V2zM4 5h3M11 5h3',
+  magnetStrong: 'M4 2v7a5 5 0 0 0 10 0V2h-3v7a2 2 0 0 1-4 0V2zM4 5h3M11 5h3M2 14l1.5-1.5M16 14l-1.5-1.5M9 17v-1.5',
   stay: 'M3 15l1-4 8-8 3 3-8 8zM11 4l3 3',
   lock: 'M4 8h10v8H4zM6 8V6a3 3 0 0 1 6 0v2',
   eye: 'M1 9s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6z',
@@ -109,6 +114,7 @@ const PATHS = {
   latest: 'M4 5l4 4-4 4M10 5l4 4-4 4M15.5 4v10',
   pencil: 'M11.5 3.5l3 3L6 15H3v-3zM9.5 5.5l3 3',
   eyeOff: 'M1 9s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6zM3 15L15 3',
+  starOn: '',
 } as const;
 export type IconName = keyof typeof PATHS;
 
@@ -130,6 +136,7 @@ export function ChartIcon({ name }: { name: IconName }) {
       {name === 'long' && <><rect x="3" y="3" width="12" height="6" fill="var(--up)" opacity=".35" stroke="none" /><rect x="3" y="9" width="12" height="6" fill="var(--down)" opacity=".35" stroke="none" /></>}
       {name === 'short' && <><rect x="3" y="3" width="12" height="6" fill="var(--down)" opacity=".35" stroke="none" /><rect x="3" y="9" width="12" height="6" fill="var(--up)" opacity=".35" stroke="none" /></>}
       {zoom && <circle cx="8" cy="8" r="5" />}
+      {name === 'starOn' && <path d="M9 2l2.1 4.5 4.9.6-3.6 3.4.9 4.9L9 13l-4.3 2.4.9-4.9L2 7.1l4.9-.6z" fill="#F7A600" stroke="#F7A600" />}
       {(name === 'eye' || name === 'eyeOff') && <circle cx="9" cy="9" r="2.5" />}
       {name === 'settings' && <><circle cx="11" cy="5" r="2" /><circle cx="7" cy="13" r="2" /></>}
       {name === 'camera' && <circle cx="9" cy="11" r="2.5" />}
