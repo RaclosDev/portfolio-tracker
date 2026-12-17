@@ -3082,3 +3082,24 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 .xp-candles__dd--up { top: auto; bottom: calc(100% + 4px); }
 button.xp-candles__clock { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
 button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.12)); }
+
+/* Ficha en escritorio sin cabecera ni pestañas: el nombre y el precio van al principio de la barra del gráfico y los
+   botones arriba de la ficha de la derecha, así el gráfico gana todo ese alto. */
+.xp-candles__head { display: flex; align-items: center; min-width: 0; margin-right: 6px; padding-right: 10px; border-right: 1px solid var(--border); }
+.xp__head--bar { flex-wrap: nowrap; gap: 10px; min-width: 0; }
+.xp__head--bar .xp__name { font-size: var(--fs-md); max-width: 220px; }
+.xp__head--bar .xp__id .sub { font-size: var(--fs-xs); }
+.xp__head--bar .xp__price { font-size: var(--fs-2xl); }
+.xp__head--bar .xp__quote { gap: 8px; white-space: nowrap; }
+.xp__head--bar .xp__status { flex: none; font-size: var(--fs-sm); }
+.xp--compact { padding-top: 10px; }
+.xp--compact .xp__visual { padding-top: 10px; }
+.xp--compact .xp__tabbar { margin-bottom: 8px; }
+.xp--compact .xp__visual > .xp__head--bar { margin-bottom: 10px; }
+.xp__data > .xp__tools {
+  position: sticky; top: 0; z-index: 2; flex-wrap: wrap; justify-content: flex-end; margin: 0 -14px; padding: 8px 10px;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.xp__data > .xp__tools .xp__recenter { margin-left: 0; }
+/* Lo de dentro del gráfico (los separadores de la librería) no tapa los desplegables de la barra. */
+.xp-candles__stage { isolation: isolate; }

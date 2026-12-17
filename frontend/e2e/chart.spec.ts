@@ -14,7 +14,6 @@ test('el gráfico de velas cambia de intervalo, añade indicadores y alterna div
   await page.goto('/demo');
   await expect(page.getByText('Modo demo.')).toBeVisible();
   await page.getByRole('cell', { name: /^Iberdrola IBE/ }).click({ position: { x: 8, y: 8 } });
-  await page.getByRole('tab', { name: 'Gráfica' }).click();
 
   const chart = page.locator('.xp-candles');
   const canvas = chart.locator('.xp-candles__chart canvas').first();
@@ -48,6 +47,8 @@ test('el gráfico de velas cambia de intervalo, añade indicadores y alterna div
   for (let i = 0; i < count; i++) await add.nth(i).click();
   await page.keyboard.press('Escape');
 
+  // Con 30 paneles la página queda desplazada y la barra del gráfico, bajo la cabecera fija: se vuelve arriba.
+  await page.evaluate('window.scrollTo(0, 0)');
   for (const s of ['1 hora', 'Diario']) await pickStep(s);
   await chart.getByRole('group', { name: 'Dividendos' }).getByRole('button').click();
   await expect(canvas).toBeVisible();

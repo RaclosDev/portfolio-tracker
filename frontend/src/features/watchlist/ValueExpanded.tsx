@@ -14,14 +14,13 @@ import { BackClose } from '../../components/backClose.ts';
 import { watchlistLines } from './chartLines.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { CandleChart } from './LazyCandleChart.tsx';
-import { PriceMapLarge } from './PriceMapLarge.tsx';
 import { QuoteSheet } from './QuoteSheet.tsx';
 import { FundHoldings, compositionSource } from '../cartera/TickerParts.tsx';
 
-type View = 'mapa' | 'velas' | 'composicion';
+type View = 'velas' | 'composicion';
 const VIEW_KEY = 'watchlist.detalle.vista';
 const isViewId = (v: unknown) => typeof v === 'string' && v.length > 0;
-const VIEWS: [View, string][] = [['mapa', 'Mapa de precios'], ['velas', 'Gráfica']];
+const VIEWS: [View, string][] = [['velas', 'Gráfica']];
 /** Los fondos y ETF tienen además la pestaña con lo que llevan dentro. */
 const FUND_VIEWS: [View, string][] = [...VIEWS, ['composicion', 'Qué lleva dentro']];
 
@@ -85,8 +84,8 @@ function useFillScreen(box: React.RefObject<HTMLDivElement | null>) {
 }
 
 /**
- * Detalle de un valor bajo su fila. A la izquierda, a elegir, el mapa de precios o el gráfico
- * histórico; a la derecha, la ficha con todos sus datos.
+ * Detalle de un valor bajo su fila. A la izquierda, el gráfico (con el nombre y el precio en su barra) y, en los
+ * fondos, lo que llevan dentro; a la derecha, los botones y la ficha con todos sus datos.
  */
 export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onRecenter, rail, active, actions }: Props) {
   const settings = useSettings().data;
@@ -122,51 +121,73 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
   const view = phone ? 'velas' : views.some(([v]) => v === chosen) ? chosen : 'velas';
   const choose = (v: View) => setView(v);
 
+  // El nombre, el precio y la zona del valor: en escritorio van al principio de la barra del gráfico (sin fila propia)
+  // y los botones, arriba de la ficha de la derecha. Así el gráfico gana el alto de la cabecera y de las pestañas.
+  const ident = (
+    <>
+      {/* En escritorio la fila del valor se oculta al abrirlo: su nombre pasa aquí. */}
+      <CompanyLogo className="xp__logo" isin={item.isin ?? quote?.isin} symbol={item.symbol} name={item.name ?? displayTicker(item)} size={phone ? 36 : 28} />
+      <div className="xp__id" aria-hidden>
+        <span className="xp__name" title={item.name ?? item.symbol}>{item.name ?? item.symbol}</span>
+        <span className="sub">
+          <span className="ticker">{displayTicker(item)}</span>
+          {quote?.exchange && <> · {quote.exchange}</>}
+          {quote?.currency && <> · {quote.currency}</>}
+        </span>
+      </div>
+      <div className="xp__quote">
+        <span className="xp__price num">{price(shownPrice, quote?.currency)}</span>
+        {quote?.changePct != null && (
+          <span className={`delta ${quote.changePct >= 0 ? 'up' : 'down'}`}>{pct(quote.changePct, 2)} hoy</span>
+        )}
+      </div>
+      <p className="xp__status">
+        {metrics.status !== 'unknown' && <span className={`pill pill--${metrics.status}`}>{names[metrics.status]}</span>}
+        {item.orderActive && <span className="pill watchlist-order-pill">Con orden</span>}
+      </p>
+    </>
+  );
+  const tools = (
+    <div className="xp__tools">
+      {onBought && (
+        <button type="button" className="btn btn--small" onClick={onBought} title="Pasar este valor a la cartera con la compra prevista">
+          <Icon name="check" size={14} /> Lo he comprado
+        </button>
+      )}
+      {actions}
+      <PriceAlertButton symbol={item.symbol} name={item.name || item.symbol} current={row.quote?.price ?? null} currency={row.quote?.currency} />
+      {!phone && onRecenter && (
+        <button type="button" className="icon-btn xp__recenter" onClick={onRecenter} aria-label="Centrar el detalle en pantalla" title="Centrar">
+          <Icon name="locate" />
+        </button>
+      )}
+      <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar el detalle" title="Cerrar">
+        ×
+      </button>
+    </div>
+  );
+  const chart = (
+    <CandleChart key={item.symbol} symbol={item.symbol} name={item.name ?? item.symbol} price={quote?.price} lines={watchlistLines(row)} tvSymbol={tvSymbol} head={phone ? undefined : <div className="xp__head xp__head--bar">{ident}</div>} />
+  );
+
   return (
-    <div ref={box} className={`xp${rail ? ' xp--rail' : ''}${active ? ' xp--active' : ''}${phone ? ` xp--show-${fichaView}` : ''}`} style={width ? { width } : undefined} role="region" aria-labelledby={`${id}-title`}>
+    <div ref={box} className={`xp${rail ? ' xp--rail' : ''}${active ? ' xp--active' : ''}${phone ? ` xp--show-${fichaView}` : ' xp--compact'}`} style={width ? { width } : undefined} role="region" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="sr-only">Detalle de {item.name ?? item.symbol}</h2>
       {rail}
       <div className="xp__main">
-      <header className="xp__head">
-        {/* En escritorio la fila del valor se oculta al abrirlo: su nombre pasa aquí. */}
-        <CompanyLogo className="xp__logo" isin={item.isin ?? quote?.isin} symbol={item.symbol} name={item.name ?? displayTicker(item)} size={36} />
-        <div className="xp__id" aria-hidden>
-          <span className="xp__name" title={item.name ?? item.symbol}>{item.name ?? item.symbol}</span>
-          <span className="sub">
-            <span className="ticker">{displayTicker(item)}</span>
-            {quote?.exchange && <> · {quote.exchange}</>}
-            {quote?.currency && <> · {quote.currency}</>}
-          </span>
-        </div>
-        <div className="xp__quote">
-          <span className="xp__price num">{price(shownPrice, quote?.currency)}</span>
-          {quote?.changePct != null && (
-            <span className={`delta ${quote.changePct >= 0 ? 'up' : 'down'}`}>{pct(quote.changePct, 2)} hoy</span>
-          )}
-        </div>
-        <p className="xp__status">
-          {metrics.status !== 'unknown' && <span className={`pill pill--${metrics.status}`}>{names[metrics.status]}</span>}
-          {item.orderActive && <span className="pill watchlist-order-pill">Con orden</span>}
-        </p>
-        <div className="xp__tools">
-          {onBought && (
-            <button type="button" className="btn btn--small" onClick={onBought} title="Pasar este valor a la cartera con la compra prevista">
-              <Icon name="check" size={14} /> Lo he comprado
-            </button>
-          )}
-          {actions}
-          <PriceAlertButton symbol={item.symbol} name={item.name || item.symbol} current={row.quote?.price ?? null} currency={row.quote?.currency} />
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar el detalle" title="Cerrar">
-            ×
-          </button>
-        </div>
-      </header>
+      {phone && (
+        <header className="xp__head">
+          {ident}
+          {tools}
+        </header>
+      )}
 
       {phone && <BackClose onBack={onClose} />}
       {phone && <FichaSwitch view={fichaView} onChange={setFichaView} />}
       <div className="xp__body">
         <section className="xp__panel xp__visual">
-          {!phone && (
+          {/* Los fondos tienen además lo que llevan dentro: dos pestañas pequeñas. El resto, solo la gráfica. */}
+          {!phone && fund && (
           <div className="xp__tabbar">
           <div className="xp__tabs" role="tablist" aria-label="Vista" onKeyDown={tabListKeys}>
             {views.map(([v, label]) => (
@@ -185,34 +206,17 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
               </button>
             ))}
           </div>
-          {onRecenter && (
-            <button type="button" className="icon-btn xp__recenter" onClick={onRecenter} aria-label="Centrar el detalle en pantalla" title="Centrar">
-              <Icon name="locate" />
-            </button>
-          )}
           </div>
           )}
-          <div className="xp__view" {...(phone ? { role: 'group', 'aria-label': 'Gráfica' } : { role: 'tabpanel', id: `${id}-panel`, 'aria-labelledby': `${id}-tab-${view}` })}>
-          {view === 'mapa' ? (
-            <>
-              <PriceMapLarge row={row} />
-              <ul className="xp__legend" aria-label="Leyenda">
-                <li><i className="lg lg-price" /> Precio actual</li>
-                <li><i className="lg lg-zone" /> Zona de compra</li>
-                <li><i className="lg lg-level" /> Tus compras</li>
-                <li><i className="lg lg-track" /> Rango del año</li>
-                {item.brokerTarget != null && <li><i className="lg lg-broker" /> Bróker</li>}
-                {row.targets?.mean != null && <li><i className="lg lg-consensus" /> Consenso</li>}
-              </ul>
-            </>
-          ) : view === 'composicion' ? (
+          {!phone && view === 'composicion' && <div className="xp__head xp__head--bar">{ident}</div>}
+          <div className="xp__view" {...(phone || !fund ? { role: 'group', 'aria-label': 'Gráfica' } : { role: 'tabpanel', id: `${id}-panel`, 'aria-labelledby': `${id}-tab-${view}` })}>
+          {view === 'composicion' ? (
             <FundInside loading={compositionQ.isLoading} composition={compositionQ.data} />
-          ) : (
-            <CandleChart key={item.symbol} symbol={item.symbol} name={item.name ?? item.symbol} price={quote?.price} lines={watchlistLines(row)} tvSymbol={tvSymbol} />
-          )}
+          ) : chart}
           </div>
         </section>
         <section className="xp__panel xp__data" aria-label="Datos">
+          {!phone && tools}
           <QuoteSheet
             key={editing ? `edit-${item.id}` : item.id}
             row={row}
