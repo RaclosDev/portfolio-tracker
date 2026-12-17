@@ -88,6 +88,7 @@ import {
   IND_GROUPS,
   INDICATOR_DEFS,
   computeAll,
+  lineColor as indLineColor,
   SOURCE_KINDS,
   MAIN_PANE,
   movePane,
@@ -150,7 +151,8 @@ const STEPS: [Step, string, string][] = [
 /** Intervalo como lo escribe TradingView en su barra: 1m, 1h, D, S, M. */
 const STEP_SHORT: Record<Step, string> = { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '4h': '4h', D: 'D', W: 'S', M: 'M' };
 const STEP_GROUPS: [string, Step[]][] = [['Minutos', ['1m', '5m', '15m', '30m']], ['Horas', ['1h', '4h']], ['Días', ['D', 'W', 'M']]];
-const DEFAULT_FAV_STEPS: Step[] = ['1h', 'D', 'W'];
+// Los intervalos básicos a la vista, como la barra de TradingView con sus favoritos de serie.
+const DEFAULT_FAV_STEPS: Step[] = ['5m', '15m', '1h', '4h', 'D', 'W', 'M'];
 const isStepList = (v: unknown) => Array.isArray(v) && v.every((x) => STEPS.some(([s]) => s === x));
 const STEP_LABEL: Record<Step, string> = { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '4h': '4h', D: '1D', W: '1S', M: '1M' };
 /**
@@ -805,7 +807,7 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
   const aheadRef = useRef(ahead);
   aheadRef.current = ahead;
   // Las series y los paneles se rehacen solo si cambia qué se ve o su color; los parámetros solo cambian datos.
-  const indKey = visibleInd.map((i) => `${i.id}:${i.kind}:${i.color}:${paneOf(i)}`).join('|');
+  const indKey = visibleInd.map((i) => `${i.id}:${i.kind}:${i.color}:${paneOf(i)}:${i.on ?? ''}:${JSON.stringify(i.style ?? {})}`).join('|');
   const returns = useMemo(() => new Map(PERIODS.map(([id]) => [id, periodReturn(adjCandles, id)])), [adjCandles]);
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -1694,13 +1696,14 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
       };
       const lines = new Map<string, ISeriesApi<'Line' | 'Histogram'>>();
       for (const l of def.lines) {
-        const color = l.color ?? ind.color;
+        const color = indLineColor(ind, l);
+        const own = ind.style?.[l.key];
         lines.set(
           l.key,
           l.style === 'histogram'
-            ? chart.addSeries(HistogramSeries, { ...common, color }, pane)
+            ? chart.addSeries(HistogramSeries, { ...common, color, visible: !own?.off }, pane)
             : chart.addSeries(LineSeries, {
-                ...common, color, lineWidth: (l.width ?? 1) as 1 | 2,
+                ...common, color, visible: !own?.off, lineWidth: (own?.width ?? l.width ?? 1) as 1 | 2 | 3 | 4,
                 lineStyle: l.style === 'dashed' ? LineStyle.Dashed : LineStyle.Solid,
                 lineVisible: l.style !== 'dots', pointMarkersVisible: l.style === 'dots', pointMarkersRadius: 1.6,
               }, pane),
@@ -2182,7 +2185,7 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
       for (const l of def.lines) {
         const v = values?.[l.key]?.[i];
         if (v == null) continue;
-        row.push({ text: def.format === 'volume' ? fmtVolume(v) : esFixed(v, d), color: l.color ?? ind.color });
+        row.push({ text: def.format === 'volume' ? fmtVolume(v) : esFixed(v, d), color: indLineColor(ind, l) });
       }
       // Sin cifra en la última vela (p. ej. volumen en un valor que no lo publica) no aporta nada a la imagen.
       if (row.length > 1) rows.push(row);
@@ -2383,6 +2386,8 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
     setDropPane(null);
     if (at && at.key !== paneOf(ind)) setIndicators(moveToPane(indicators, ind.id, at.key));
   };
+  // Ajustes de un indicador (la rueda de su leyenda), como el diálogo de TradingView.
+  const [indDialog, setIndDialog] = useState<string | null>(null);
   const updateIndicator = (id: string, patch: Partial<Indicator>) =>
     setIndicators(indicators.map((i) => (i.id === id ? { ...i, ...patch } : i)));
   // El color de TradingView para el primero de cada tipo; si ya hay uno igual, el de la paleta para distinguirlos.
@@ -2758,7 +2763,7 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
         )}
         {!compact && (
           <button type="button" className="xp-candles__tb" title="Crear un aviso de precio" onClick={() => setAlertAt(bars.at(-1)?.c ?? null)}>
-            <ChartIcon name="bell" /> Alerta
+            <ChartIcon name="bell" /><span className="xp-candles__lbl"> Alerta</span>
           </button>
         )}
         {!compact && (
@@ -2770,7 +2775,7 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
             disabled={flat}
             onClick={() => { if (replay || replayPick) { setReplay(null); setReplayPick(false); } else setReplayPick(true); }}
           >
-            <ChartIcon name="replay" /> Repetición
+            <ChartIcon name="replay" /><span className="xp-candles__lbl"> Repetición</span>
           </button>
         )}
         {compact && <button
@@ -2847,21 +2852,6 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
           <button type="button" title="Ajustes del gráfico" aria-label="Ajustes del gráfico" aria-expanded={settingsOpen} data-popover onClick={() => { setIndOpen(false); setCmpOpen(false); setSettingsOpen(!settingsOpen); }}>
             <ChartIcon name="settings" />
           </button>
-          {/* La cámara de TradingView: un desplegable con descargar, copiar y compartir la imagen. */}
-          <span className="xp-candles__steps">
-            <button type="button" title="Hacer una captura" aria-label="Hacer una captura" aria-haspopup="menu" aria-expanded={topMenu === 'camera'} disabled={!hasData} onClick={() => setTopMenu(topMenu === 'camera' ? null : 'camera')}><ChartIcon name="camera" /></button>
-            {topMenu === 'camera' && (
-              <div className="xp-candles__dd xp-candles__dd--right" role="menu" aria-label="Captura">
-                <div className="xp-candles__dd-row"><button type="button" role="menuitem" onClick={() => { setTopMenu(null); screenshot(); }}><ChartIcon name="camera" /> Descargar imagen</button></div>
-                {typeof ClipboardItem !== 'undefined' && (
-                  <div className="xp-candles__dd-row"><button type="button" role="menuitem" onClick={() => { setTopMenu(null); void copyImage(); }}><ChartIcon name="copy" /> Copiar imagen</button></div>
-                )}
-                {shareable && (
-                  <div className="xp-candles__dd-row"><button type="button" role="menuitem" onClick={() => { setTopMenu(null); void share(); }}><ChartIcon name="share" /> Compartir imagen</button></div>
-                )}
-              </div>
-            )}
-          </span>
           {/* Con el dedo y a pantalla completa ya está «Salir» al principio de la barra. */}
           {!(compact && full) && (
           <button type="button" title={full ? 'Salir de pantalla completa' : 'Pantalla completa'} aria-label="Pantalla completa" aria-pressed={full} onClick={toggleFull}>
@@ -3060,7 +3050,7 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
               precision={precision}
               setter={legendRef}
               onToggle={(ind) => updateIndicator(ind.id, { hidden: !ind.hidden })}
-              onSettings={() => setIndOpen(true)}
+              onSettings={(ind) => setIndDialog(ind.id)}
               onRemove={(ind) => setIndicators(indicators.filter((i) => i.id !== ind.id))}
               subPanes={subPanes}
               paneGen={paneGen}
@@ -3204,6 +3194,11 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
             <button type="button" role="menuitem" onClick={pick(screenshot)}>
               <ChartIcon name="camera" /><span>Descargar imagen</span>
             </button>
+            {typeof ClipboardItem !== 'undefined' && (
+              <button type="button" role="menuitem" onClick={pick(() => void copyImage())}>
+                <ChartIcon name="copy" /><span>Copiar imagen</span>
+              </button>
+            )}
             <button type="button" role="menuitem" onClick={pick(toggleFull)}>
               <ChartIcon name="fullscreen" /><span>{full ? 'Salir de pantalla completa' : 'Pantalla completa'}</span>
             </button>
@@ -3220,6 +3215,18 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
             extra={{ countdown, setCountdown, indLabels, setIndLabels, inverted, setInverted, scale, setScale, side, setSide }}
           />
         )}
+        {indDialog && indicators.some((i) => i.id === indDialog) && (() => {
+          const ind = indicators.find((i) => i.id === indDialog)!;
+          return (
+            <IndicatorDialog
+              key={ind.id}
+              ind={ind}
+              bases={SOURCE_KINDS.includes(ind.kind) ? indicators.filter((o) => o.id !== ind.id && o.on !== ind.id && INDICATOR_DEFS[o.kind].lines.length) : []}
+              onApply={(next) => { setIndicators(indicators.map((i) => (i.id === ind.id ? next : i))); setIndDialog(null); }}
+              onClose={() => setIndDialog(null)}
+            />
+          );
+        })()}
         {cmpOpen && (
           <div className="xp-candles__panel xp-cmp" role="dialog" aria-label="Comparar">
             <div className="xp-cmp__head">
@@ -3622,7 +3629,7 @@ function Legend({ name, step, stepLabel, bars, flat, indicators, indData, precis
             {cfg.indValues && !ind.hidden && def.lines.map((l) => {
               const v = values?.[l.key]?.[i];
               return (
-                <b key={l.key} style={{ color: l.color ?? ind.color }}>
+                <b key={l.key} style={{ color: indLineColor(ind, l) }}>
                   {v == null ? '—' : def.format === 'volume' ? fmtVolume(v) : v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d })}
                 </b>
               );
@@ -3864,7 +3871,7 @@ function SidePanel({ tab, onTab, onClose, drawings, selected, onSelect, onCommit
               const v = values?.[l.key]?.[i];
               return (
                 <Fragment key={`${ind.id}-${l.key}`}>
-                  <dt style={{ color: l.color ?? ind.color }}>{indicatorLabel(ind)}{def.lines.length > 1 ? ` · ${l.label}` : ''}</dt>
+                  <dt style={{ color: indLineColor(ind, l) }}>{indicatorLabel(ind)}{def.lines.length > 1 ? ` · ${l.label}` : ''}</dt>
                   <dd>{v == null ? '—' : def.format === 'volume' ? fmtVolume(v) : f(v, def.precision ?? precision)}</dd>
                 </Fragment>
               );
@@ -4105,6 +4112,105 @@ function IndicatorRow({ ind, def, bases, onChange, onRemove }: { ind: Indicator;
       <button type="button" className="icon-btn" title="Quitar" aria-label={`Quitar ${def.name}`} onClick={onRemove}>
         <ChartIcon name="trash" />
       </button>
+    </div>
+  );
+}
+
+/**
+ * Ajustes de un indicador como el diálogo de TradingView: «Entradas» (los parámetros con su nombre, la fuente y sobre
+ * qué se calcula) y «Estilo» (color, grosor y visibilidad de cada línea). Nada cambia hasta «Aceptar».
+ */
+function IndicatorDialog({ ind, bases, onApply, onClose }: { ind: Indicator; bases: Indicator[]; onApply: (next: Indicator) => void; onClose: () => void }) {
+  const def = INDICATOR_DEFS[ind.kind];
+  const [tab, setTab] = useState<'inputs' | 'style'>('inputs');
+  const [draft, setDraft] = useState<Indicator>(ind);
+  const setParam = (key: string, v: number) => setDraft((d) => ({ ...d, params: { ...d.params, [key]: v } }));
+  const setLine = (key: string, patch: { color?: string; width?: number; off?: boolean }) =>
+    setDraft((d) => ({ ...d, style: { ...d.style, [key]: { ...d.style?.[key], ...patch } } }));
+  return (
+    <div className="xp-inddlg__backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="xp-inddlg" role="dialog" aria-modal="true" aria-label={`Ajustes de ${def.name}`} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+        <header className="xp-inddlg__head">
+          <strong>{def.short}</strong>
+          <span className="xp-inddlg__full">{def.name}</span>
+          <button type="button" className="xp-cmp__close" aria-label="Cerrar" onClick={onClose}><ChartIcon name="close" /></button>
+        </header>
+        <div className="xp-inddlg__tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === 'inputs'} className={tab === 'inputs' ? 'on' : ''} onClick={() => setTab('inputs')}>Entradas</button>
+          <button type="button" role="tab" aria-selected={tab === 'style'} className={tab === 'style' ? 'on' : ''} onClick={() => setTab('style')}>Estilo</button>
+        </div>
+        <div className="xp-inddlg__body">
+          {tab === 'inputs' ? (
+            <>
+              {bases.length > 0 && (
+                <label className="xp-inddlg__row">Sobre
+                  <select value={draft.on ?? ''} onChange={(e) => {
+                    const base = bases.find((b) => b.id === e.target.value);
+                    setDraft((d) => ({ ...d, on: base?.id, pane: base ? paneOf(base) : undefined }));
+                  }}>
+                    <option value="">Precio</option>
+                    {bases.map((b) => <option key={b.id} value={b.id}>{indicatorLabel(b)}</option>)}
+                  </select>
+                </label>
+              )}
+              {def.params.map((p) => (
+                <label key={p.key} className="xp-inddlg__row">{p.label}
+                  {p.options ? (
+                    <select value={draft.params[p.key]} onChange={(e) => setParam(p.key, Number(e.target.value))}>
+                      {p.options.map((o, i) => <option key={o} value={i}>{o}</option>)}
+                    </select>
+                  ) : (
+                    <input
+                      type="number"
+                      min={p.min}
+                      max={p.max}
+                      step={p.step}
+                      defaultValue={draft.params[p.key]}
+                      onChange={(e) => {
+                        const n = Number(e.target.value);
+                        if (e.target.value !== '' && n >= p.min && n <= p.max) setParam(p.key, n);
+                      }}
+                    />
+                  )}
+                </label>
+              ))}
+              {!def.params.length && !bases.length && <p className="muted small">Este indicador no tiene parámetros.</p>}
+            </>
+          ) : (
+            <>
+              {def.lines.map((l) => {
+                const st = draft.style?.[l.key];
+                return (
+                  <div key={l.key} className="xp-inddlg__row">
+                    <label className="xp-inddlg__check">
+                      <input type="checkbox" checked={!st?.off} onChange={(e) => setLine(l.key, { off: !e.target.checked })} /> {l.label}
+                    </label>
+                    <span className="xp-inddlg__style">
+                      <input type="color" aria-label={`Color de ${l.label}`} value={indLineColor(draft, l)} onChange={(e) => (def.lines.length === 1 && !l.color ? setDraft((d) => ({ ...d, color: e.target.value })) : setLine(l.key, { color: e.target.value }))} />
+                      {l.style !== 'histogram' && (
+                        <select aria-label={`Grosor de ${l.label}`} value={st?.width ?? l.width ?? 1} onChange={(e) => setLine(l.key, { width: Number(e.target.value) })}>
+                          {[1, 2, 3, 4].map((w) => <option key={w} value={w}>{w} px</option>)}
+                        </select>
+                      )}
+                    </span>
+                  </div>
+                );
+              })}
+              {!def.lines.length && (
+                <label className="xp-inddlg__row">Color
+                  <input type="color" value={draft.color} onChange={(e) => setDraft((d) => ({ ...d, color: e.target.value }))} />
+                </label>
+              )}
+            </>
+          )}
+        </div>
+        <footer className="xp-inddlg__foot">
+          <button type="button" className="btn btn--small" onClick={() => setDraft({ ...draft, params: defaultParams(ind.kind), style: undefined, on: undefined, pane: ind.on ? undefined : draft.pane })}>Valores predeterminados</button>
+          <span className="xp-inddlg__spacer" />
+          <button type="button" className="btn btn--small" onClick={onClose}>Cancelar</button>
+          <button type="button" className="btn btn--small btn--primary" onClick={() => onApply(draft)}>Aceptar</button>
+        </footer>
+      </div>
     </div>
   );
 }

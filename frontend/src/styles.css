@@ -3107,3 +3107,53 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
 .xp-candles__chart.is-cursor-dot, .xp-candles__chart.is-cursor-dot * { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10'%3E%3Ccircle cx='5' cy='5' r='2.5' fill='%23787b86' stroke='white' stroke-width='1'/%3E%3C/svg%3E") 5 5, crosshair; }
 .xp-candles__chart.is-cursor-arrow, .xp-candles__chart.is-cursor-arrow * { cursor: default; }
 .xp-candles__chart.is-cursor-eraser, .xp-candles__chart.is-cursor-eraser * { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 18 18' fill='white' stroke='%23131722' stroke-width='1.3'%3E%3Cpath d='M7 15l-4-4 8-8 5 5-7 7z'/%3E%3C/svg%3E") 3 15, pointer; }
+
+/* Escritorio: la ficha con el gráfico casi sin márgenes, como TradingView (todo el sitio para el gráfico). */
+@media (min-width: 1024px) {
+  .xp.xp--compact { padding: 4px 6px 4px 0; gap: 4px; }
+  .xp--rail.xp--compact { column-gap: 6px; }
+  .xp--compact .xp__main { gap: 4px; }
+  .xp--compact .xp__body { gap: 6px; }
+  .xp--compact .xp__visual { padding: 4px 6px 2px; }
+  .xp--compact .xp-candles { gap: 4px; }
+  .xp--compact .xp-candles__stage { border-radius: 4px; }
+  .xp--compact .xp__data { padding: 0 10px 6px; }
+  .xp--compact .xp__data > .xp__tools { margin: 0 -10px; padding: 6px 8px; }
+  /* Con un valor abierto, la cabecera de las columnas de la tabla no aporta nada: el detalle ocupa su sitio. */
+  .wl-table:has(tr.row--open) > thead { display: none; }
+  /* La barra de arriba en una sola línea: si no cabe, se quitan antes los textos que los botones. */
+  .xp--compact .xp-candles { container-type: inline-size; }
+  .xp--compact .xp-candles__top { flex-wrap: nowrap; overflow: hidden; }
+}
+@container (max-width: 1000px) {
+  .xp-candles__top .xp-candles__lbl { display: none; }
+}
+
+/* Ajustes de un indicador, como el diálogo de TradingView. */
+.xp-inddlg__backdrop { position: fixed; inset: 0; z-index: 1100; display: grid; place-items: center; background: rgb(0 0 0 / 0.35); }
+.xp-inddlg { width: min(420px, calc(100vw - 24px)); max-height: min(80vh, 640px); display: flex; flex-direction: column; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 12px 40px rgb(0 0 0 / 0.45); }
+.xp-inddlg__head { display: flex; align-items: center; gap: 8px; padding: 14px 12px 6px 20px; }
+.xp-inddlg__head strong { font-size: var(--fs-lg); }
+.xp-inddlg__full { flex: 1; min-width: 0; color: var(--text-2); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xp-inddlg__tabs { display: flex; gap: 18px; padding: 0 20px; border-bottom: 1px solid var(--border); }
+.xp-inddlg__tabs button { padding: 10px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-2); font: inherit; font-weight: 600; cursor: pointer; }
+.xp-inddlg__tabs button.on { color: var(--text); border-bottom-color: currentColor; }
+.xp-inddlg__body { flex: 1; overflow-y: auto; padding: 14px 20px; display: grid; gap: 12px; }
+.xp-inddlg__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: var(--fs-sm); }
+.xp-inddlg__row input[type='number'], .xp-inddlg__row select { width: 140px; padding: 5px 8px; }
+.xp-inddlg__row input[type='color'] { width: 34px; height: 28px; padding: 0 2px; }
+.xp-inddlg__check { display: flex; align-items: center; gap: 8px; }
+.xp-inddlg__style { display: flex; align-items: center; gap: 8px; }
+.xp-inddlg__style select { width: 80px; }
+.xp-inddlg__foot { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); }
+.xp-inddlg__spacer { flex: 1; }
+
+/* La flecha de cada grupo de herramientas de dibujo, al lado del botón y a todo su alto (no encima de él): fácil de
+   pulsar sin acertar en un borde. Se ve tenue siempre y entera al pasar, como en TradingView. */
+@media (pointer: fine) {
+  .xp-candles__tools { align-items: flex-start; }
+  .xp-candles__tools hr { align-self: center; }
+  .xp-candles__group { display: flex; align-items: stretch; }
+  .xp-candles__tools .xp-candles__more { position: static; translate: none; width: 14px; height: auto; opacity: 0.35; border-radius: 0 4px 4px 0; }
+  .xp-candles__tools > button { margin-right: 14px; }
+}

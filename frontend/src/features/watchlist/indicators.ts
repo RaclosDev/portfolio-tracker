@@ -93,7 +93,12 @@ export interface Indicator {
   pane?: string;
   /** Indicador sobre otro indicador (como en TradingView): el id de aquel; se calcula con su primera línea. */
   on?: string;
+  /** Estilo propio de cada línea (pestaña «Estilo» de sus ajustes): color, grosor y si se ve. */
+  style?: Record<string, { color?: string; width?: number; off?: boolean }>;
 }
+
+/** Color con el que se pinta una línea de un indicador: el suyo propio, el fijo de la línea o el del indicador. */
+export const lineColor = (ind: Indicator, l: LineDef) => ind.style?.[l.key]?.color ?? l.color ?? ind.color;
 
 // --- Cálculos base ---------------------------------------------------------------------------------
 
@@ -878,7 +883,20 @@ export function normalizeIndicator(v: unknown): Indicator | null {
   );
   const pane = typeof o.pane === 'string' && /^[\w-]{1,80}$/.test(o.pane) ? o.pane : undefined;
   const on = typeof o.on === 'string' && o.on.length <= 80 ? o.on : undefined;
-  return { id: o.id, kind: def.kind, params, color: o.color, ...(o.hidden === true ? { hidden: true } : {}), ...(pane ? { pane } : {}), ...(on ? { on } : {}) };
+  let style: Indicator['style'];
+  if (o.style && typeof o.style === 'object') {
+    style = {};
+    for (const l of def.lines) {
+      const x = (o.style as Record<string, unknown>)[l.key] as Record<string, unknown> | undefined;
+      if (!x || typeof x !== 'object') continue;
+      const color = typeof x.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(x.color) ? x.color : undefined;
+      const width = typeof x.width === 'number' && x.width >= 1 && x.width <= 4 ? Math.round(x.width) : undefined;
+      const st = { ...(color ? { color } : {}), ...(width ? { width } : {}), ...(x.off === true ? { off: true } : {}) };
+      if (Object.keys(st).length) style[l.key] = st;
+    }
+    if (!Object.keys(style).length) style = undefined;
+  }
+  return { id: o.id, kind: def.kind, params, color: o.color, ...(o.hidden === true ? { hidden: true } : {}), ...(pane ? { pane } : {}), ...(on ? { on } : {}), ...(style ? { style } : {}) };
 }
 
 // --- Paneles ---------------------------------------------------------------------------------------

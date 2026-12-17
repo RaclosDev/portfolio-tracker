@@ -191,6 +191,19 @@ function scrollToRow(id: number) {
       if (Math.abs(delta) < 2) return;
       const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       window.scrollBy({ top: delta, behavior: smooth ? 'smooth' : 'auto' });
+      // Al abrir, la cabecera de la tabla se oculta y todo sube un poco: al acabar se ajusta lo que falte.
+      let done = false;
+      const fix = () => {
+        if (done) return;
+        done = true;
+        window.removeEventListener('scrollend', fix);
+        const again = anchorOf(id);
+        const top = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0;
+        const rest = again ? again.getBoundingClientRect().top - Math.max(0, top) : 0;
+        if (Math.abs(rest) >= 2) window.scrollBy({ top: rest, behavior: 'auto' });
+      };
+      window.addEventListener('scrollend', fix);
+      window.setTimeout(fix, 1200);
     }),
   );
 }
