@@ -339,3 +339,78 @@ export const TOOL_CLICKS: Record<ChartDrawingType, number> = Object.fromEntries(
 ) as Record<ChartDrawingType, number>;
 
 export const newDrawingId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+// --- Intervalos personalizados (2h, 3m, 2D…), como TradingView -----------------------------------
+
+export interface CustomInterval { step: Step; n: number }
+const MINUTE_BASES: [IntradayInterval, number][] = [['30m', 30], ['15m', 15], ['5m', 5], ['1m', 1]];
+
+/**
+ * Lee un intervalo escrito como en TradingView: «5» o «5m» son minutos, «2h» horas, «D», «2D», «S»/«W», «M».
+ * Se arma con el intervalo de la fuente más grande que lo divide (45m = 3 × 15m; 2h = 2 × 1h; 8h = 2 × 4h).
+ */
+export function parseInterval(text: string): CustomInterval | null {
+  const m = /^\s*(\d{0,4})\s*([mhdswMHDSW]?)\s*$/.exec(text);
+  if (!m) return null;
+  const n = m[1] ? Number(m[1]) : 1;
+  if (!Number.isInteger(n) || n < 1 || n > 1440) return null;
+  const unit = m[2] === '' ? 'm' : m[2] === 'M' ? 'M' : m[2]!.toLowerCase();
+  if (unit === 'm') {
+    if (!m[1]) return null;
+    if (n % 60 === 0) return parseInterval(`${n / 60}h`);
+    const [base, mins] = MINUTE_BASES.find(([, b]) => n % b === 0)!;
+    return { step: base, n: n / mins };
+  }
+  if (unit === 'h') return n % 4 === 0 ? { step: '4h', n: n / 4 } : { step: '1h', n };
+  if (n > 120) return null;
+  if (unit === 'd') return { step: 'D', n };
+  if (unit === 's' || unit === 'w') return { step: 'W', n };
+  return { step: 'M', n };
+}
+
+/** Cómo se escribe en la barra: 3m, 2h, 2D, 2S, 3M (y los de siempre, 1h, D, S, M). */
+export function intervalLabel(step: Step, n: number): string {
+  if (isIntraday(step)) {
+    const mins = INTRADAY_MINUTES[step] * n;
+    return mins % 60 === 0 ? `${mins / 60}h` : `${mins}m`;
+  }
+  const u = step === 'W' ? 'S' : step;
+  return n === 1 ? u : `${n}${u}`;
+}
+
+/** Nombre largo: «3 minutos», «2 horas», «2 días»… */
+export function intervalTitle(step: Step, n: number): string {
+  const label = intervalLabel(step, n);
+  const k = Number.parseInt(label, 10) || 1;
+  const u = label.replace(/^\d+/, '');
+  const names: Record<string, [string, string]> = { m: ['minuto', 'minutos'], h: ['hora', 'horas'], D: ['día', 'días'], S: ['semana', 'semanas'], M: ['mes', 'meses'] };
+  const [one, many] = names[u] ?? ['', ''];
+  return `${k} ${k === 1 ? one : many}`;
+}
+
+/**
+ * Junta las velas de `n` en `n`. En intradía, sin pasar de un día a otro (cada sesión empieza un grupo nuevo,
+ * como las velas de 2 h de TradingView, que arrancan en la apertura).
+ */
+export function groupBars(bars: readonly Candle[], n: number, intraday: boolean): Candle[] {
+  if (n <= 1) return bars as Candle[];
+  const out: Candle[] = [];
+  let count = 0;
+  let day = '';
+  for (const c of bars) {
+    const d = c.t.slice(0, 10);
+    const bar = out.at(-1);
+    if (bar && count < n && (!intraday || d === day)) {
+      bar.h = Math.max(bar.h, c.h);
+      bar.l = Math.min(bar.l, c.l);
+      bar.c = c.c;
+      if (c.v != null) bar.v = (bar.v ?? 0) + c.v;
+      count++;
+    } else {
+      out.push({ ...c });
+      count = 1;
+      day = d;
+    }
+  }
+  return out;
+}
