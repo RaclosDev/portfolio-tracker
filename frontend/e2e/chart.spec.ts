@@ -19,17 +19,28 @@ test('el gráfico de velas cambia de intervalo, añade indicadores y alterna div
   const chart = page.locator('.xp-candles');
   const canvas = chart.locator('.xp-candles__chart canvas').first();
   await expect(canvas).toBeVisible();
-  const steps = chart.getByRole('group', { name: 'Intervalo' });
+  // Como en TradingView, los intervalos están en un desplegable (los favoritos, además, a la vista).
+  const pickStep = async (name: string) => {
+    await chart.getByRole('button', { name: 'Todos los intervalos' }).click();
+    await chart.getByRole('menuitemradio', { name, exact: true }).click();
+    await expect(chart.getByRole('button', { name: 'Todos los intervalos' })).toHaveAttribute('aria-expanded', 'false');
+  };
 
-  for (const s of ['15m', '1h', '4h', 'S', 'M', 'D']) {
-    await steps.getByRole('button', { name: s, exact: true }).click();
-    await expect(steps.getByRole('button', { name: s, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  for (const s of ['15 minutos', '1 hora', '4 horas', 'Semanal', 'Mensual', 'Diario']) {
+    await pickStep(s);
     await expect(canvas).toBeVisible();
     await expect(chart.getByText(/No se han podido cargar|No hay velas/)).toHaveCount(0);
   }
 
+  // Todos los tipos de gráfico, uno tras otro, y vuelta a las velas.
+  const types = chart.getByRole('group', { name: 'Tipo de gráfico' });
+  for (const t of ['Barras', 'Velas huecas', 'Heikin Ashi', 'Columnas', 'Línea', 'Línea con marcadores', 'Línea escalonada', 'Área', 'Línea base', 'Velas']) {
+    await types.getByRole('button').first().click();
+    await types.getByRole('menuitemradio', { name: t, exact: true }).click();
+  }
+
   // Todos los indicadores a la vez: cada uno crea sus series y, los osciladores, su panel.
-  await chart.getByRole('button', { name: 'Indicadores' }).click();
+  await chart.getByRole('button', { name: 'Indicadores', exact: true }).click();
   const panel = chart.getByRole('dialog', { name: 'Indicadores' });
   const add = panel.locator('.xp-ind__add');
   const count = await add.count();
@@ -37,10 +48,8 @@ test('el gráfico de velas cambia de intervalo, añade indicadores y alterna div
   for (let i = 0; i < count; i++) await add.nth(i).click();
   await page.keyboard.press('Escape');
 
-  for (const s of ['1h', 'D']) await steps.getByRole('button', { name: s, exact: true }).click();
+  for (const s of ['1 hora', 'Diario']) await pickStep(s);
   await chart.getByRole('group', { name: 'Dividendos' }).getByRole('button').click();
-  await chart.getByRole('group', { name: 'Tipo de gráfico' }).getByRole('button', { name: 'Línea' }).click();
-  await chart.getByRole('group', { name: 'Tipo de gráfico' }).getByRole('button', { name: 'Velas' }).click();
   await expect(canvas).toBeVisible();
 
   expect(errors).toEqual([]);
