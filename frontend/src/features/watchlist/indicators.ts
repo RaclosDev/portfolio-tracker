@@ -64,6 +64,13 @@ export interface IndicatorDef {
   /** Cifras grandes abreviadas (18,6 M), como el volumen. */
   format?: 'volume';
   /**
+   * En el panel del precio pero con escala propia y oculta, pegado abajo (el volumen de TradingView ocupa el 20 %
+   * inferior del gráfico, debajo de las velas).
+   */
+  overlay?: boolean;
+  /** Franja sombreada entre dos niveles (30 y 70 en el RSI); sin ella, entre los dos niveles si hay justo dos. */
+  band?: [number, number];
+  /**
    * Una cifra por vela, alineada con ellas. Una línea puede traer más cifras que velas: las de después de la
    * última son su proyección hacia las próximas sesiones (la nube de Ichimoku).
    */
@@ -514,7 +521,7 @@ export function cmf(b: Candle[], n: number): Series {
 const P = (key: string, label: string, def: number, min = 1, max = 500, step = 1): ParamDef => ({ key, label, def, min, max, step });
 const period = (def: number) => P('n', 'Periodo', def);
 const avg = (kind: IndKind, short: string, name: string, f: (v: Series, n: number) => Series, def: number): IndicatorDef => ({
-  kind, short, name, group: 'medias', pane: 'price', params: [period(def)], lines: [{ key: 'v', label: short, width: 2 }],
+  kind, short, name, group: 'medias', pane: 'price', params: [period(def)], lines: [{ key: 'v', label: short, width: 1 }],
   compute: (b, p) => ({ v: f(closes(b), p.n!) }),
 });
 const SIGNAL = '#ff6d00';
@@ -531,8 +538,9 @@ export const INDICATOR_DEFS: Record<IndKind, IndicatorDef> = {
   bb: {
     kind: 'bb', short: 'BB', name: 'Bandas de Bollinger', group: 'bandas', pane: 'price',
     params: [period(20), P('k', 'Desviaciones', 2, 0.5, 5, 0.1)],
-    lines: [{ key: 'upper', label: 'Sup.' }, { key: 'mid', label: 'Media', style: 'dashed' }, { key: 'lower', label: 'Inf.' }],
-    fill: { a: 'upper', b: 'lower' },
+    // Colores de TradingView: base azul, superior roja, inferior verde y un relleno azul muy tenue.
+    lines: [{ key: 'upper', label: 'Sup.', color: '#F23645' }, { key: 'mid', label: 'Base', color: '#2962FF' }, { key: 'lower', label: 'Inf.', color: '#089981' }],
+    fill: { a: 'upper', b: 'lower', up: 'rgba(33, 150, 243, 0.05)', down: 'rgba(33, 150, 243, 0.05)' },
     compute: (b, p) => bollinger(closes(b), p.n!, p.k!),
   },
   donchian: {
@@ -571,45 +579,45 @@ export const INDICATOR_DEFS: Record<IndKind, IndicatorDef> = {
   supertrend: {
     kind: 'supertrend', short: 'SuperTrend', name: 'SuperTrend', group: 'bandas', pane: 'price',
     params: [P('factor', 'Factor', 3, 0.1, 20, 0.1), P('atr', 'ATR', 10)],
-    lines: [{ key: 'up', label: 'Alcista', color: UP, width: 2 }, { key: 'down', label: 'Bajista', color: DOWN, width: 2 }],
+    lines: [{ key: 'up', label: 'Alcista', color: UP, width: 1 }, { key: 'down', label: 'Bajista', color: DOWN, width: 1 }],
     compute: (b, p) => supertrend(b, p.factor!, p.atr!),
   },
   vwap: {
     kind: 'vwap', short: 'VWAP', name: 'VWAP (precio medio ponderado por volumen, por sesión)', group: 'bandas', pane: 'price',
-    params: [], lines: [{ key: 'v', label: 'VWAP', width: 2 }],
+    params: [], lines: [{ key: 'v', label: 'VWAP', width: 1 }],
     compute: (b) => ({ v: vwap(b) }),
   },
   rsi: {
     kind: 'rsi', short: 'RSI', name: 'Índice de fuerza relativa', group: 'osciladores', pane: 'sub',
-    params: [period(14)], lines: [{ key: 'v', label: 'RSI', width: 2 }], levels: [30, 70], range: [0, 100], precision: 2,
+    params: [period(14)], lines: [{ key: 'v', label: 'RSI', width: 1 }], levels: [30, 50, 70], band: [30, 70], range: [0, 100], precision: 2,
     compute: (b, p) => ({ v: rsi(closes(b), p.n!) }),
   },
   macd: {
     kind: 'macd', short: 'MACD', name: 'MACD', group: 'osciladores', pane: 'sub',
     params: [P('fast', 'Rápida', 12), P('slow', 'Lenta', 26), P('signal', 'Señal', 9)],
-    lines: [{ key: 'hist', label: 'Hist.', style: 'histogram' }, { key: 'macd', label: 'MACD', width: 2 }, { key: 'signal', label: 'Señal', color: SIGNAL }],
+    lines: [{ key: 'hist', label: 'Hist.', style: 'histogram' }, { key: 'macd', label: 'MACD', width: 1 }, { key: 'signal', label: 'Señal', color: SIGNAL }],
     levels: [0],
     compute: (b, p) => macd(closes(b), p.fast!, p.slow!, p.signal!),
   },
   stoch: {
     kind: 'stoch', short: 'Estoc.', name: 'Estocástico', group: 'osciladores', pane: 'sub',
     params: [period(14), P('smooth', 'Suavizado %K', 3), P('d', '%D', 3)],
-    lines: [{ key: 'k', label: '%K', width: 2 }, { key: 'd', label: '%D', color: SIGNAL }], levels: [20, 80], range: [0, 100], precision: 2,
+    lines: [{ key: 'k', label: '%K', width: 1 }, { key: 'd', label: '%D', color: SIGNAL }], levels: [20, 80], range: [0, 100], precision: 2,
     compute: (b, p) => stochastic(b, p.n!, p.smooth!, p.d!),
   },
   cci: {
     kind: 'cci', short: 'CCI', name: 'Índice del canal de materias primas', group: 'osciladores', pane: 'sub',
-    params: [period(20)], lines: [{ key: 'v', label: 'CCI', width: 2 }], levels: [-100, 100], precision: 1,
+    params: [period(20)], lines: [{ key: 'v', label: 'CCI', width: 1 }], levels: [-100, 100], precision: 1,
     compute: (b, p) => ({ v: cci(b, p.n!) }),
   },
   willr: {
     kind: 'willr', short: '%R', name: 'Williams %R', group: 'osciladores', pane: 'sub',
-    params: [period(14)], lines: [{ key: 'v', label: '%R', width: 2 }], levels: [-80, -20], range: [-100, 0], precision: 2,
+    params: [period(14)], lines: [{ key: 'v', label: '%R', width: 1 }], levels: [-80, -20], range: [-100, 0], precision: 2,
     compute: (b, p) => ({ v: williamsR(b, p.n!) }),
   },
   roc: {
     kind: 'roc', short: 'ROC', name: 'Tasa de cambio', group: 'osciladores', pane: 'sub',
-    params: [period(12)], lines: [{ key: 'v', label: 'ROC', width: 2 }], levels: [0], precision: 2,
+    params: [period(12)], lines: [{ key: 'v', label: 'ROC', width: 1 }], levels: [0], precision: 2,
     compute: (b, p) => ({ v: roc(closes(b), p.n!) }),
   },
   ao: {
@@ -621,47 +629,48 @@ export const INDICATOR_DEFS: Record<IndKind, IndicatorDef> = {
   stochrsi: {
     kind: 'stochrsi', short: 'RSI estoc.', name: 'RSI estocástico', group: 'osciladores', pane: 'sub',
     params: [P('rsi', 'RSI', 14), P('n', 'Estocástico', 14), P('k', '%K', 3), P('d', '%D', 3)],
-    lines: [{ key: 'k', label: '%K', width: 2 }, { key: 'd', label: '%D', color: SIGNAL }], levels: [20, 80], range: [0, 100], precision: 2,
+    lines: [{ key: 'k', label: '%K', width: 1 }, { key: 'd', label: '%D', color: SIGNAL }], levels: [20, 80], range: [0, 100], precision: 2,
     compute: (b, p) => stochRsi(closes(b), p.rsi!, p.n!, p.k!, p.d!),
   },
   adx: {
     kind: 'adx', short: 'DMI', name: 'ADX y DMI (fuerza y dirección de la tendencia)', group: 'osciladores', pane: 'sub',
     params: [P('di', 'DI', 14), P('adx', 'Suavizado ADX', 14)],
-    lines: [{ key: 'adx', label: 'ADX', width: 2 }, { key: 'plus', label: '+DI', color: UP }, { key: 'minus', label: '−DI', color: DOWN }],
+    lines: [{ key: 'adx', label: 'ADX', width: 1 }, { key: 'plus', label: '+DI', color: UP }, { key: 'minus', label: '−DI', color: DOWN }],
     levels: [25], precision: 2,
     compute: (b, p) => dmi(b, p.di!, p.adx!),
   },
   aroon: {
     kind: 'aroon', short: 'Aroon', name: 'Aroon', group: 'osciladores', pane: 'sub',
-    params: [period(14)], lines: [{ key: 'up', label: 'Arriba', color: UP, width: 2 }, { key: 'down', label: 'Abajo', color: DOWN, width: 2 }],
+    params: [period(14)], lines: [{ key: 'up', label: 'Arriba', color: UP, width: 1 }, { key: 'down', label: 'Abajo', color: DOWN, width: 1 }],
     range: [0, 100], precision: 2,
     compute: (b, p) => aroon(b, p.n!),
   },
   trix: {
     kind: 'trix', short: 'TRIX', name: 'TRIX', group: 'osciladores', pane: 'sub',
-    params: [period(18)], lines: [{ key: 'v', label: 'TRIX', width: 2 }], levels: [0], precision: 3,
+    params: [period(18)], lines: [{ key: 'v', label: 'TRIX', width: 1 }], levels: [0], precision: 3,
     compute: (b, p) => ({ v: trix(closes(b), p.n!) }),
   },
   mom: {
     kind: 'mom', short: 'Mom', name: 'Momento', group: 'osciladores', pane: 'sub',
-    params: [period(10)], lines: [{ key: 'v', label: 'Momento', width: 2 }], levels: [0],
+    params: [period(10)], lines: [{ key: 'v', label: 'Momento', width: 1 }], levels: [0],
     compute: (b, p) => ({ v: momentum(closes(b), p.n!) }),
   },
   uo: {
     kind: 'uo', short: 'UO', name: 'Oscilador definitivo', group: 'osciladores', pane: 'sub',
     params: [P('a', 'Corto', 7), P('m', 'Medio', 14), P('l', 'Largo', 28)],
-    lines: [{ key: 'v', label: 'UO', width: 2 }], levels: [30, 70], range: [0, 100], precision: 2,
+    lines: [{ key: 'v', label: 'UO', width: 1 }], levels: [30, 70], range: [0, 100], precision: 2,
     compute: (b, p) => ({ v: ultimate(b, p.a!, p.m!, p.l!) }),
   },
   atr: {
     kind: 'atr', short: 'ATR', name: 'Rango verdadero medio', group: 'volatilidad', pane: 'sub',
-    params: [period(14)], lines: [{ key: 'v', label: 'ATR', width: 2 }],
+    params: [period(14)], lines: [{ key: 'v', label: 'ATR', width: 1 }],
     compute: (b, p) => ({ v: atr(b, p.n!) }),
   },
   volume: {
-    kind: 'volume', short: 'Vol', name: 'Volumen', group: 'volumen', pane: 'sub', format: 'volume',
+    kind: 'volume', short: 'Vol', name: 'Volumen', group: 'volumen', pane: 'price', format: 'volume', overlay: true,
     params: [P('n', 'Media', 20)],
-    lines: [{ key: 'v', label: 'Volumen', style: 'histogram', tone: 'candle' }, { key: 'ma', label: 'Media', width: 1 }],
+    // Como en TradingView: solo las barras; la media existe pero va apagada.
+    lines: [{ key: 'v', label: 'Volumen', style: 'histogram', tone: 'candle' }],
     compute: (b, p) => {
       const v = b.map((c) => c.v ?? null);
       return { v, ma: smaS(v, p.n!) };
@@ -669,17 +678,17 @@ export const INDICATOR_DEFS: Record<IndKind, IndicatorDef> = {
   },
   obv: {
     kind: 'obv', short: 'OBV', name: 'Volumen en balance (OBV)', group: 'volumen', pane: 'sub', format: 'volume',
-    params: [], lines: [{ key: 'v', label: 'OBV', width: 2 }],
+    params: [], lines: [{ key: 'v', label: 'OBV', width: 1 }],
     compute: (b) => ({ v: obv(b) }),
   },
   mfi: {
     kind: 'mfi', short: 'MFI', name: 'Índice de flujo de dinero (MFI)', group: 'volumen', pane: 'sub',
-    params: [period(14)], lines: [{ key: 'v', label: 'MFI', width: 2 }], levels: [20, 80], range: [0, 100], precision: 2,
+    params: [period(14)], lines: [{ key: 'v', label: 'MFI', width: 1 }], levels: [20, 80], range: [0, 100], precision: 2,
     compute: (b, p) => ({ v: mfi(b, p.n!) }),
   },
   cmf: {
     kind: 'cmf', short: 'CMF', name: 'Chaikin Money Flow', group: 'volumen', pane: 'sub',
-    params: [period(20)], lines: [{ key: 'v', label: 'CMF', width: 2 }], levels: [0], precision: 3,
+    params: [period(20)], lines: [{ key: 'v', label: 'CMF', width: 1 }], levels: [0], precision: 3,
     compute: (b, p) => ({ v: cmf(b, p.n!) }),
   },
 };
@@ -695,6 +704,18 @@ export const fmtVolume = (v: number) =>
   v.toLocaleString('es-ES', { notation: 'compact', maximumFractionDigits: 2 });
 
 export const IND_COLORS = ['#f6a609', '#2962ff', '#e040fb', '#00bcd4', '#43a047', '#ef5350', '#8d6e63'];
+
+/**
+ * Color con el que TradingView añade cada indicador. El primero de cada tipo sale con él; si ya hay otro igual
+ * (dos medias), el siguiente toma uno de la paleta para que se distingan.
+ */
+export const TV_COLORS: Partial<Record<IndKind, string>> = {
+  sma: '#2962FF', ema: '#2962FF', wma: '#2962FF', hma: '#2962FF', dema: '#2962FF', bb: '#2962FF', donchian: '#2962FF',
+  ichimoku: '#2962FF', psar: '#2962FF', keltner: '#2962FF', vwap: '#2962FF', rsi: '#7E57C2', macd: '#2962FF',
+  stoch: '#2962FF', cci: '#2962FF', willr: '#7E57C2', roc: '#2962FF', stochrsi: '#2962FF', adx: '#FF5252',
+  trix: '#F23645', mom: '#2962FF', uo: '#F23645', atr: '#B71C1C', obv: '#2962FF', mfi: '#7E57C2', cmf: '#43A047',
+  volume: '#2962FF',
+};
 
 export const defaultParams = (kind: IndKind) =>
   Object.fromEntries(INDICATOR_DEFS[kind].params.map((p) => [p.key, p.def]));

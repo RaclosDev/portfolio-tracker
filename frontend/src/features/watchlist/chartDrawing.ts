@@ -163,9 +163,10 @@ export function snapPrice(c: Candle, p: number): number {
   return [c.o, c.h, c.l, c.c].reduce((best, v) => (Math.abs(v - p) < Math.abs(best - p) ? v : best));
 }
 
+/** Los rangos de la barra de abajo de TradingView, con sus nombres en español. */
 export const PERIODS = [
   ['1d', '1D'], ['5d', '5D'], ['1m', '1M'], ['3m', '3M'], ['6m', '6M'], ['ytd', 'YTD'],
-  ['1y', '1A'], ['3y', '3A'], ['5y', '5A'], ['max', 'Máx'],
+  ['1y', '1A'], ['5y', '5A'], ['max', 'Todo'],
 ] as const;
 export type PeriodId = (typeof PERIODS)[number][0];
 
@@ -187,7 +188,7 @@ export function periodBase(candles: Candle[], id: PeriodId): number | null {
   }
   const last = candles[n - 1]!.t;
   // El YTD se mide desde el cierre del año anterior; los demás, desde la última sesión hasta esa fecha.
-  const months = { '1m': 1, '3m': 3, '6m': 6, '1y': 12, '3y': 36, '5y': 60 }[id as Exclude<PeriodId, 'max' | '1d' | '5d' | 'ytd'>];
+  const months = { '1m': 1, '3m': 3, '6m': 6, '1y': 12, '5y': 60 }[id as Exclude<PeriodId, 'max' | '1d' | '5d' | 'ytd'>];
   const limit = id === 'ytd' ? `${last.slice(0, 4)}-01-01` : monthsBack(last, months);
   let i = -1;
   for (let k = 0; k < n; k++) {
