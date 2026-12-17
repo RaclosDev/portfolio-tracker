@@ -14,6 +14,7 @@
 - Disposición de 1 a 4 gráficos (lado a lado, uno encima de otro, 3 o 4), con su símbolo en cada uno y el cursor sincronizado.
 - Perfil de volumen del rango visible (VRVP) con POC y área de valor.
 - Escala a la izquierda o a la derecha, intervalos personalizados (3m, 2h, 2D…), escribir un número para cambiar de intervalo y zona horaria en el reloj.
+- Cursores (cruz, punto, flecha y goma de borrar), zona de zoom, patrones Cypher, tres impulsos, triángulo y ABC de Elliott, arco, curva, rectángulo girado y emojis.
 - Comparar hasta 5 símbolos a la vez, cada uno en % o superpuesto con su propia escala, con su fila en la leyenda.
 
 **Pendiente:**
@@ -29,12 +30,8 @@
   - Selección múltiple de dibujos (5.6).
   - Plantillas de estilo de dibujo (5.7).
 - Pequeñas:
-  - Cursores de punto, flecha y borrador (4.2).
-  - Gann cuadrado, triángulo, tres impulsos y cifrado (4.7, 4.8).
-  - Rectángulo girado, arco y curva (4.10).
+  - Cuadrado de Gann (4.7).
   - Texto anclado, comentario y firma (4.11).
-  - Iconos y emojis (4.12).
-  - Zoom por zona (4.14).
   - Imán fuerte (4.15).
   - Favoritos de dibujo y plegar la barra (4.21, 4.22).
   - Noticias (14.3).

@@ -261,6 +261,15 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$[1].points.length()").value(30))
                 .andExpect(jsonPath("$[2].levels[1]").value(0.5))
                 .andExpect(jsonPath("$[2].hideOn[1]").value("W"));
+        // Los patrones y formas nuevos (Cypher, tres impulsos, arco, emoji…), cada uno con sus puntos.
+        String more = String.join(",",
+                "{\"id\":\"c\",\"type\":\"cypher\",\"points\":[" + String.join(",", java.util.Collections.nCopies(5, pt)) + "]}",
+                "{\"id\":\"d\",\"type\":\"threedrives\",\"points\":[" + String.join(",", java.util.Collections.nCopies(7, pt)) + "]}",
+                "{\"id\":\"a\",\"type\":\"arc\",\"points\":[" + pt + "," + pt + "," + pt + "]}",
+                "{\"id\":\"e\",\"type\":\"emoji\",\"points\":[" + pt + "],\"text\":\"🚀\"}");
+        mvc.perform(auth(put("/api/drawings/NVDA"), token).header(HttpHeaders.IF_MATCH, "\"new\"")
+                        .contentType(MediaType.APPLICATION_JSON).content("[" + more + "]"))
+                .andExpect(status().isOk());
         // Una horquilla necesita tres puntos.
         String bad = "{\"id\":\"g\",\"type\":\"pitchfork\",\"points\":[" + pt + "," + pt + "]}";
         mvc.perform(auth(put("/api/drawings/MSFT"), token).header(HttpHeaders.IF_MATCH, "\"new\"")

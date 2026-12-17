@@ -80,6 +80,7 @@ export const DRAWING_POINTS = {
   gannbox: 2, gannfan: 2, pricerange: 2, daterange: 2, datepricerange: 2, circle: 2, ellipse: 2, callout: 2,
   channel: 3, long: 3, short: 3, pitchfork: 3, fibext: 3, fibchannel: 3, triangle: 3,
   abcd: 4, xabcd: 5, elliott: 6, hs: 7,
+  cypher: 5, threedrives: 7, trianglepat: 4, elliottabc: 4, arc: 3, curve: 3, rotrect: 3, emoji: 1,
   brush: 0, path: 0,
 } as const;
 export const MAX_FREE_POINTS = 400;

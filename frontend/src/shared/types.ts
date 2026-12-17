@@ -195,6 +195,7 @@ export type ChartDrawingType =
   | 'gannbox' | 'gannfan' | 'pricerange' | 'daterange' | 'datepricerange' | 'circle' | 'ellipse' | 'callout'
   | 'channel' | 'long' | 'short' | 'pitchfork' | 'fibext' | 'fibchannel' | 'triangle'
   | 'abcd' | 'xabcd' | 'elliott' | 'hs'
+  | 'cypher' | 'threedrives' | 'trianglepat' | 'elliottabc' | 'arc' | 'curve' | 'rotrect' | 'emoji'
   | 'brush' | 'path';
 /**
  * Dibujo del gráfico de velas: los puntos son fecha de sesión y precio. El canal usa los dos primeros como

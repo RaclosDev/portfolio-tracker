@@ -215,6 +215,15 @@ const TOOL_INFO: Record<DrawTool, [label: string, shortcut?: string]> = {
   abcd: ['Patrón ABCD'],
   hs: ['Hombro-cabeza-hombro'],
   elliott: ['Onda de impulso de Elliott (12345)'],
+  elliottabc: ['Onda de corrección de Elliott (ABC)'],
+  cypher: ['Patrón Cypher'],
+  threedrives: ['Patrón de tres impulsos'],
+  trianglepat: ['Patrón de triángulo'],
+  arc: ['Arco'],
+  curve: ['Curva'],
+  rotrect: ['Rectángulo girado'],
+  emoji: ['Emoji o icono'],
+  zoom: ['Zona de zoom (dos clics)'],
   long: ['Posición larga'],
   short: ['Posición corta'],
   pricerange: ['Rango de precios'],
@@ -237,12 +246,14 @@ const TOOL_INFO: Record<DrawTool, [label: string, shortcut?: string]> = {
 const GROUPS: { id: string; label: string; tools: DrawTool[] }[] = [
   { id: 'lines', label: 'Líneas', tools: ['trend', 'ray', 'info', 'extended', 'hline', 'hray', 'vline', 'cross', 'channel', 'regression', 'pitchfork'] },
   { id: 'fib', label: 'Fibonacci y Gann', tools: ['fib', 'fibext', 'fibchannel', 'fibtime', 'fibfan', 'gannbox', 'gannfan'] },
-  { id: 'patterns', label: 'Patrones', tools: ['xabcd', 'abcd', 'hs', 'elliott'] },
+  { id: 'patterns', label: 'Patrones', tools: ['xabcd', 'cypher', 'abcd', 'trianglepat', 'threedrives', 'hs', 'elliott', 'elliottabc'] },
   { id: 'forecast', label: 'Previsión y medición', tools: ['long', 'short', 'pricerange', 'daterange', 'datepricerange'] },
-  { id: 'shapes', label: 'Formas', tools: ['brush', 'rect', 'circle', 'ellipse', 'triangle', 'path', 'arrow'] },
-  { id: 'text', label: 'Texto y notas', tools: ['text', 'note', 'callout', 'pricelabel', 'flag'] },
-  { id: 'measure', label: 'Medir', tools: ['measure'] },
+  { id: 'shapes', label: 'Formas', tools: ['brush', 'rect', 'rotrect', 'circle', 'ellipse', 'triangle', 'arc', 'curve', 'path', 'arrow'] },
+  { id: 'text', label: 'Texto y notas', tools: ['text', 'note', 'callout', 'pricelabel', 'flag', 'emoji'] },
+  { id: 'measure', label: 'Medir y zoom', tools: ['measure', 'zoom'] },
 ];
+type CursorKind = 'cross' | 'dot' | 'arrow' | 'eraser';
+const CURSORS: [CursorKind, string, IconName][] = [['cross', 'Cruz', 'cursor'], ['dot', 'Punto', 'dot'], ['arrow', 'Flecha', 'arrowCursor'], ['eraser', 'Goma de borrar', 'eraser']];
 const SHORTCUTS: Record<string, DrawTool> = { KeyT: 'trend', KeyH: 'hline', KeyJ: 'hray', KeyV: 'vline', KeyF: 'fib', KeyC: 'cross' };
 const VOLUME_INDICATOR: Indicator = { id: 'volume-20', kind: 'volume', params: { n: 20 }, color: '#2962FF' };
 // Un gráfico nuevo de TradingView trae solo el volumen.
@@ -580,8 +591,12 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
   const [lockAll, setLockAll] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [pickedTool, setTool] = useState<Tool>('cursor');
+  // Cursores de TradingView: cruz, punto, flecha y goma de borrar (un clic quita el dibujo).
+  const [cursorKind, setCursorKind] = usePersisted<CursorKind>('watchlist.velas.cursor', 'cross', (v) => CURSORS.some(([k]) => k === v));
+  const cursorKindRef = useRef(cursorKind);
+  cursorKindRef.current = cursorKind;
   // Sin los dibujos cargados solo valen el cursor y la regla (que no guarda nada).
-  const tool: Tool = drawingsReady || pickedTool === 'measure' ? pickedTool : 'cursor';
+  const tool: Tool = drawingsReady || pickedTool === 'measure' || pickedTool === 'zoom' ? pickedTool : 'cursor';
   const [selected, setSelected] = useState<string | null>(null);
   const [pending, setPending] = useState<ChartPoint[]>([]);
   const [groupTool, setGroupTool] = useState<Record<string, DrawTool>>({});
@@ -928,7 +943,7 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
       const end = fromLogical(datesRef.current, toLogical(datesRef.current, e.t, shown) + ahead, shown);
       points = [e, { t: end, p: round7(e.p * (1 + 0.05 * s)) }, { t: e.t, p: round7(e.p * (1 - 0.025 * s)) }];
     }
-    const d: ChartDrawing = { id: newDrawingId(), type, points, ...(TEXT_TYPES.has(type) ? { text: DEFAULT_TEXT } : {}) };
+    const d: ChartDrawing = { id: newDrawingId(), type, points, ...(TEXT_TYPES.has(type) ? { text: type === 'emoji' ? '👍' : DEFAULT_TEXT } : {}) };
     commit([...drawings, d]);
     setPending([]);
     if (!stay || TEXT_TYPES.has(type)) {
@@ -1107,11 +1122,28 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
         return;
       }
       if (L.tool === 'cursor') {
+        if (cursorKindRef.current === 'eraser') return;
         setSelected(hitTest(x, y)?.id ?? null);
         return;
       }
       const point = pointAt(x, y, true);
       if (!point) return;
+      if (L.tool === 'zoom') {
+        // Zona de zoom de TradingView: dos clics marcan las fechas que pasan a ocupar todo el gráfico.
+        const m = prim.measure;
+        if (m && !m.done) {
+          const l1 = toLogical(datesRef.current, m.a.t, live.current.step);
+          const l2 = toLogical(datesRef.current, point.t, live.current.step);
+          if (Math.abs(l2 - l1) >= 2) chart.timeScale().setVisibleLogicalRange({ from: Math.min(l1, l2), to: Math.max(l1, l2) });
+          prim.measure = null;
+          prim.update();
+          setTool('cursor');
+        } else {
+          prim.measure = { a: point, b: point, done: false };
+          prim.update();
+        }
+        return;
+      }
       if (L.tool === 'measure') {
         const m = prim.measure;
         prim.measure = m && !m.done ? { ...m, b: point, done: true } : { a: point, b: point, done: false };
@@ -1138,11 +1170,11 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
       if (param.sourceEvent && i != null && i >= 0 && i < barsRef.current.length) syncRef.current?.emit(selfRef.current, barsRef.current[i]!.t);
       const L = live.current;
       if (!param.point) return;
-      if (L.tool === 'measure' && prim.measure && !prim.measure.done) {
+      if ((L.tool === 'measure' || L.tool === 'zoom') && prim.measure && !prim.measure.done) {
         const b = pointAt(param.point.x, param.point.y, true, param.logical);
         if (b) prim.measure = { ...prim.measure, b };
         prim.update();
-      } else if (L.tool !== 'cursor' && L.tool !== 'measure' && L.pending.length) {
+      } else if (L.tool !== 'cursor' && L.tool !== 'measure' && L.tool !== 'zoom' && L.pending.length) {
         const cursor = pointAt(param.point.x, param.point.y, true, param.logical);
         prim.preview = cursor ? { type: L.tool, points: [...L.pending, cursor] } : null;
         prim.update();
@@ -1181,7 +1213,7 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
       }
       if (L.tool !== 'cursor') {
         const [x, y] = local(e);
-        if (e.pointerType === 'touch' && L.tool !== 'measure' && !L.pending.length && TOOL_CLICKS[L.tool] === 2 && inPane(x, y)) {
+        if (e.pointerType === 'touch' && L.tool !== 'measure' && L.tool !== 'zoom' && !L.pending.length && TOOL_CLICKS[L.tool] === 2 && inPane(x, y)) {
           sketch = pointAt(x, y, true);
           if (sketch) chart.applyOptions({ handleScroll: false, handleScale: false });
         }
@@ -1220,6 +1252,13 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
         }
         return;
       }
+      // Goma de borrar: pulsar un dibujo lo quita (salvo que esté bloqueado), sin seleccionarlo ni moverlo.
+      if (cursorKindRef.current === 'eraser') {
+        const gone = L.drawings.find((dd) => dd.id === hit.id);
+        if (gone && !gone.locked && !L.lockAll) act.current.commit(L.drawings.filter((dd) => dd.id !== gone.id));
+        down = null;
+        return;
+      }
       setSelected(hit.id);
       const d = L.drawings.find((dd) => dd.id === hit.id);
       const l0 = chart.timeScale().coordinateToLogical(x);
@@ -1249,7 +1288,7 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
         prim.update();
         return;
       }
-      if (sketch && L.tool !== 'cursor' && L.tool !== 'measure') {
+      if (sketch && L.tool !== 'cursor' && L.tool !== 'measure' && L.tool !== 'zoom') {
         const cur = pointAt(x, y, true);
         prim.preview = cur ? { type: L.tool, points: [sketch, cur] } : null;
         prim.update();
@@ -1304,7 +1343,7 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
         down = null;
         prim.preview = null;
         prim.update();
-        if (e.type === 'pointercancel' || L.tool === 'cursor' || L.tool === 'measure') return;
+        if (e.type === 'pointercancel' || L.tool === 'cursor' || L.tool === 'measure' || L.tool === 'zoom') return;
         const [x, y] = local(e);
         const end = moved ? pointAt(x, y, true) : null;
         // Un toque sin arrastrar es el primer punto, como con el ratón.
@@ -1856,9 +1895,16 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
     prim.selected = selected;
     prim.hidden = hidden;
     if (tool === 'cursor' || !pending.length) prim.preview = null;
-    if (tool !== 'measure') prim.measure = null;
+    if (tool !== 'measure' && tool !== 'zoom') prim.measure = null;
     prim.update();
   }, [drawings, selected, tool, pending, hidden, hasData, kind]);
+
+  // Con el punto, la flecha o la goma no se ven las líneas de la cruz (solo sus etiquetas en los ejes con el punto).
+  useEffect(() => {
+    const lines = cursorKind === 'cross' || tool !== 'cursor';
+    const labels = cursorKind !== 'arrow' || tool !== 'cursor';
+    chartRef.current?.applyOptions({ crosshair: { vertLine: { visible: lines, labelVisible: labels }, horzLine: { visible: lines, labelVisible: labels } } });
+  }, [cursorKind, tool, hasData, kind, symbol]);
 
   // La cruz que llega de otro gráfico de la cuadrícula, en la vela de esa fecha (o la anterior).
   useEffect(() => {
@@ -2034,7 +2080,7 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
   }, [menu]);
 
   const chooseTool = (t: Tool) => {
-    if (!drawingsReady && t !== 'cursor' && t !== 'measure') return;
+    if (!drawingsReady && t !== 'cursor' && t !== 'measure' && t !== 'zoom') return;
     const next = t !== 'cursor' && t === tool ? 'cursor' : t;
     setTool(next);
     setPending([]);
@@ -2837,12 +2883,24 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
               <hr />
             </>
           )}
-          {toggle('cursor', 'Cursor', tool === 'cursor', () => chooseTool('cursor'))}
+          <div className="xp-candles__group">
+            {toggle(CURSORS.find(([k]) => k === cursorKind)![2], CURSORS.find(([k]) => k === cursorKind)![1], tool === 'cursor', () => chooseTool('cursor'))}
+            <button
+              type="button"
+              className="xp-candles__more"
+              data-popover
+              aria-label="Más cursores"
+              aria-expanded={flyout?.group === 'cursors'}
+              onClick={(e) => openFlyout('cursors', e.currentTarget.parentElement!)}
+            >
+              <ChartIcon name="caret" />
+            </button>
+          </div>
           {GROUPS.map((g) => {
             const cur = groupTool[g.id] ?? g.tools[0]!;
             return (
               <div className="xp-candles__group" key={g.id}>
-                {toggle(cur, toolTitle(cur), tool === cur, () => chooseTool(cur), !drawingsReady && cur !== 'measure')}
+                {toggle(cur, toolTitle(cur), tool === cur, () => chooseTool(cur), !drawingsReady && cur !== 'measure' && cur !== 'zoom')}
                 {g.tools.length > 1 && (
                   <button
                     type="button"
@@ -2875,7 +2933,7 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
 
         <div className="xp-candles__pane">
           <div
-            className={`xp-candles__chart${tool !== 'cursor' ? ' is-drawing' : ''}${selected || alertSel ? ' has-selection' : ''}`}
+            className={`xp-candles__chart${tool !== 'cursor' ? ' is-drawing' : ` is-cursor-${cursorKind}`}${selected || alertSel ? ' has-selection' : ''}`}
             ref={boxRef}
             onContextMenu={hasData ? openMenu : undefined}
             aria-label={`Gráfico de velas de ${name}`}
@@ -3028,10 +3086,20 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
           )}
         </div>
 
+        {flyout?.group === 'cursors' && (
+          <div className="xp-candles__flyout" role="menu" aria-label="Cursores" style={{ top: flyout.top }}>
+            {CURSORS.map(([k, label, icon]) => (
+              <button key={k} type="button" role="menuitemradio" aria-checked={cursorKind === k} className={cursorKind === k ? 'on' : ''} onClick={() => { setCursorKind(k); chooseTool('cursor'); setFlyout(null); }}>
+                <ChartIcon name={icon} />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+        )}
         {flyoutGroup && (
           <div className="xp-candles__flyout" role="menu" aria-label={flyoutGroup.label} style={{ top: flyout.top }}>
             {flyoutGroup.tools.map((t) => (
-              <button key={t} type="button" role="menuitemradio" aria-checked={tool === t} className={tool === t ? 'on' : ''} disabled={!drawingsReady && t !== 'measure'} onClick={() => chooseTool(t)}>
+              <button key={t} type="button" role="menuitemradio" aria-checked={tool === t} className={tool === t ? 'on' : ''} disabled={!drawingsReady && t !== 'measure' && t !== 'zoom'} onClick={() => chooseTool(t)}>
                 <ChartIcon name={t} />
                 <span>{TOOL_INFO[t][0]}</span>
                 {TOOL_INFO[t][1] && <kbd>{TOOL_INFO[t][1]}</kbd>}

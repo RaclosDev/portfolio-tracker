@@ -209,14 +209,40 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       }
       return { lines, areas: [], handles: pts.map((q, i) => (i === 0 || i === pts.length - 1 ? q : null)) };
     }
-    if (d.type === 'abcd' || d.type === 'xabcd' || d.type === 'hs' || d.type === 'elliott' || d.type === 'triangle') {
+    if (d.type === 'emoji') return { lines: [], areas: [box(a[0] - 15, a[1] - 15, a[0] + 15, a[1] + 15)], handles: [a] };
+    if (d.type === 'arc' || d.type === 'curve' || d.type === 'rotrect') {
+      const b0 = p1 ? this.xy(p1) : null;
+      const c0 = p2 ? this.xy(p2) : null;
+      if (!b0) return { lines: [], areas: [], handles: [a] };
+      if (!c0) return { lines: [[...a, ...b0]], areas: [], handles: [a, b0] };
+      if (d.type === 'rotrect') {
+        // Rectángulo girado: el primer lado de A a B y el ancho hasta donde está el tercer punto.
+        const len = Math.hypot(b0[0] - a[0], b0[1] - a[1]) || 1;
+        const n: XY = [-(b0[1] - a[1]) / len, (b0[0] - a[0]) / len];
+        const dist = (c0[0] - b0[0]) * n[0] + (c0[1] - b0[1]) * n[1];
+        const poly: XY[] = [a, b0, [b0[0] + n[0] * dist, b0[1] + n[1] * dist], [a[0] + n[0] * dist, a[1] + n[1] * dist]];
+        return { lines: edges(poly), areas: [poly], handles: [a, b0, c0] };
+      }
+      // Arco y curva: la curva va de A a B pasando por el tercer punto (el que la dobla).
+      const ctrl: XY = [2 * c0[0] - (a[0] + b0[0]) / 2, 2 * c0[1] - (a[1] + b0[1]) / 2];
+      const pts: XY[] = [];
+      for (let i = 0; i <= 32; i++) {
+        const t = i / 32;
+        const u = 1 - t;
+        pts.push([u * u * a[0] + 2 * u * t * ctrl[0] + t * t * b0[0], u * u * a[1] + 2 * u * t * ctrl[1] + t * t * b0[1]]);
+      }
+      const lines: Seg[] = pts.slice(1).map((q, i) => [...pts[i]!, ...q] as Seg);
+      return { lines, areas: d.type === 'arc' ? [pts] : [], handles: [a, b0, c0] };
+    }
+    if (d.type === 'abcd' || d.type === 'xabcd' || d.type === 'hs' || d.type === 'elliott' || d.type === 'triangle'
+      || d.type === 'cypher' || d.type === 'threedrives' || d.type === 'trianglepat' || d.type === 'elliottabc') {
       const pts = d.points.map((q) => this.xy(q));
       if (pts.some((q) => !q)) return { lines: [], areas: [], handles: pts };
       const ps = pts as XY[];
       const lines: Seg[] = ps.slice(1).map((q, i) => [...ps[i]!, ...q] as Seg);
       if (d.type === 'triangle' && ps.length === 3) lines.push([...ps[2]!, ...ps[0]!]);
       const areas: XY[][] = d.type === 'triangle' && ps.length === 3 ? [ps]
-        : d.type === 'xabcd' ? [ps.slice(0, 3), ps.slice(2, 5)].filter((t) => t.length === 3)
+        : d.type === 'xabcd' || d.type === 'cypher' ? [ps.slice(0, 3), ps.slice(2, 5)].filter((t) => t.length === 3)
         : [];
       return { lines, areas, handles: ps };
     }
@@ -511,8 +537,35 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         fill(g.areas[0], 0.15);
         stroke(g.lines);
         break;
+      case 'arc':
+      case 'rotrect':
+        fill(g.areas[0], 0.15);
+        stroke(g.lines);
+        break;
+      case 'curve':
+        stroke(g.lines);
+        break;
+      case 'emoji': {
+        const a = g.handles[0]!;
+        ctx.font = `24px ${FONT}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(d.text || '👍', a[0], a[1]);
+        ctx.textAlign = 'start';
+        ctx.textBaseline = 'alphabetic';
+        if (selected) {
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 3]);
+          stroke(edges(g.areas[0]!));
+        }
+        break;
+      }
       case 'abcd':
       case 'xabcd':
+      case 'cypher':
+      case 'threedrives':
+      case 'trianglepat':
+      case 'elliottabc':
       case 'hs':
       case 'elliott':
         for (const area of g.areas) fill(area, 0.15);
@@ -635,7 +688,10 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
 
   /** Letras de los patrones (X A B C D, hombros y cabeza, ondas de Elliott) y proporciones del XABCD. */
   private paintPattern(ctx: CanvasRenderingContext2D, d: Shape, g: Geo, color: string) {
-    const names = d.type === 'xabcd' ? ['X', 'A', 'B', 'C', 'D']
+    const names = d.type === 'xabcd' || d.type === 'cypher' ? ['X', 'A', 'B', 'C', 'D']
+      : d.type === 'threedrives' ? ['', '1', 'A', '2', 'B', '3', '']
+      : d.type === 'trianglepat' ? ['A', 'B', 'C', 'D']
+      : d.type === 'elliottabc' ? ['(0)', '(A)', '(B)', '(C)']
       : d.type === 'abcd' ? ['A', 'B', 'C', 'D']
       : d.type === 'elliott' ? ['(0)', '(1)', '(2)', '(3)', '(4)', '(5)']
       : ['', 'Hombro izq.', '', 'Cabeza', '', 'Hombro der.', ''];
@@ -663,7 +719,20 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         ctx.stroke();
       }
     }
-    if (d.type === 'xabcd' && d.points.length === 5) {
+    // Patrón de triángulo: las dos líneas que convergen (por A y C, y por B y D), prolongadas.
+    if (d.type === 'trianglepat') {
+      const [A, B, C, D] = g.handles;
+      ctx.setLineDash([5, 4]);
+      for (const [u, v] of [[A, C], [B, D]] as const) {
+        if (!u || !v) continue;
+        ctx.beginPath();
+        ctx.moveTo(...u);
+        ctx.lineTo(...extend(u, v, this.width, this.height));
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+    if ((d.type === 'xabcd' || d.type === 'cypher') && d.points.length === 5) {
       const [X, A, B, C, D] = d.points.map((q) => q.p) as [number, number, number, number, number];
       const ratio = (u: number, v: number) => (v ? es(Math.abs(u / v), 3) : '—');
       const pairs: [number, number, string][] = [[0, 2, ratio(B - A, A - X)], [1, 3, ratio(C - B, B - A)], [2, 4, ratio(D - C, C - B)], [0, 4, ratio(D - A, A - X)]];
