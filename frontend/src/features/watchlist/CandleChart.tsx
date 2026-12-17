@@ -42,6 +42,10 @@ import { candlesQuery, intradayQuery, isIntradayInterval, STEP_KEY } from './can
 import type { ChartLine, ChartMark } from './chartLines.ts';
 import {
   aggregate,
+  groupBars,
+  intervalLabel,
+  intervalTitle,
+  parseInterval,
   DEFAULT_DRAWING_COLOR,
   distToSegment,
   dragHandle,
@@ -149,13 +153,33 @@ const isStepList = (v: unknown) => Array.isArray(v) && v.every((x) => STEPS.some
 const STEP_LABEL: Record<Step, string> = { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '4h': '4h', D: '1D', W: '1S', M: '1M' };
 /**
  * Tiempo de una vela para Lightweight Charts: la fecha de sesión tal cual o, en intradía, segundos desplazados
- * a la hora local (la librería pinta las marcas de tiempo en UTC).
+ * a la hora de la zona elegida (la del equipo si no hay ninguna), porque la librería pinta las marcas en UTC.
  */
-function chartTime(t: string): Time {
+function chartTime(t: string, tz?: string): Time {
   if (t.length === 10) return t as Time;
   const ms = Date.parse(t);
-  return (ms / 1000 - new Date(ms).getTimezoneOffset() * 60) as UTCTimestamp;
+  return (ms / 1000 + tzOffsetMin(ms, tz) * 60) as UTCTimestamp;
 }
+const tzFormats = new Map<string, Intl.DateTimeFormat>();
+/** Minutos que la zona `tz` va por delante de UTC en ese instante (con su horario de verano). */
+export function tzOffsetMin(ms: number, tz?: string): number {
+  if (!tz) return -new Date(ms).getTimezoneOffset();
+  let f = tzFormats.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
+    tzFormats.set(tz, f);
+  }
+  const p = Object.fromEntries(f.formatToParts(ms).map((x) => [x.type, x.value]));
+  const asUtc = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour) % 24, Number(p.minute));
+  return Math.round((asUtc - (ms - (ms % 60_000))) / 60_000);
+}
+/** Zonas horarias del menú del reloj, como las de TradingView: la del equipo, la de la bolsa, UTC y las grandes plazas. */
+const TIME_ZONES: [string, string][] = [
+  ['local', 'La del equipo'], ['exchange', 'La de la bolsa'], ['UTC', 'UTC'],
+  ['Europe/Madrid', 'Madrid'], ['Europe/London', 'Londres'], ['Europe/Berlin', 'Fráncfort'], ['America/New_York', 'Nueva York'],
+  ['America/Chicago', 'Chicago'], ['Asia/Tokyo', 'Tokio'], ['Asia/Hong_Kong', 'Hong Kong'], ['Australia/Sydney', 'Sídney'],
+];
+const validZone = (v: unknown) => typeof v === 'string' && TIME_ZONES.some(([z]) => z === v);
 /** Los tipos de gráfico de TradingView (los que no cambian el eje de tiempo). */
 const CHART_TYPES: [ChartType, string][] = [
   ['bars', 'Barras'], ['candles', 'Velas'], ['hollow', 'Velas huecas'], ['heikin', 'Heikin Ashi'], ['linebreak', 'Ruptura de línea'],
@@ -459,7 +483,16 @@ export const CHART_LAYOUTS: { id: ChartLayout; label: string; icon: IconName }[]
  * posiciones), que se seleccionan, se arrastran y se editan. Las compras de la lista y la orden salen como
  * líneas discontinuas.
  */
-export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, marks, layout, onPickSymbol, sync }: Props) {
+export function CandleChart(props: Props) {
+  // La zona horaria cambia todas las fechas del eje: el gráfico se vuelve a montar con ella.
+  const [zone] = useAccountPref<string>('watchlist.velas.zonaHoraria', 'local', validZone);
+  const tz = zone === 'local' ? undefined : zone === 'exchange' ? sessionClose(props.symbol).tz : zone;
+  return <ChartView key={tz ?? 'local'} {...props} tz={tz} />;
+}
+
+function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout, onPickSymbol, sync, tz }: Props & { tz?: string }) {
+  const tzRef = useRef(tz);
+  const [zone, setZone] = usePersisted<string>('watchlist.velas.zonaHoraria', 'local', validZone);
   const linesKey = JSON.stringify(lines);
   const qc = useQueryClient();
   const candlesQ = useQuery({ ...candlesQuery(symbol), refetchInterval: 60_000 });
@@ -554,6 +587,11 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   /** Menú del clic derecho: posición dentro del gráfico y precio bajo el cursor. */
   const [menu, setMenu] = useState<{ x: number; y: number; price: number | null; scale?: boolean } | null>(null);
   const [inverted, setInverted] = usePersisted<boolean>('watchlist.velas.invertida', false, (v) => typeof v === 'boolean');
+  // «Mover la escala a la izquierda» de TradingView: la escala de precios (y la de cada panel) a un lado u otro.
+  const [side, setSide] = usePersisted<'right' | 'left'>('watchlist.velas.escalaLado', 'right', (v) => v === 'right' || v === 'left');
+  const sideRef = useRef(side);
+  const [scaleLeftW, setScaleLeftW] = useState(0);
+  sideRef.current = side;
   const [indLabels, setIndLabels] = usePersisted<boolean>('watchlist.velas.etiquetasIndicadores', true, (v) => typeof v === 'boolean');
   const [countdown, setCountdown] = usePersisted<boolean>('watchlist.velas.cuentaAtras', true, (v) => typeof v === 'boolean');
   const menuRef = useRef<HTMLDivElement>(null);
@@ -572,6 +610,14 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   const patchSettings = (patch: Partial<ChartSettings>) => setSettings((prev) => ({ ...DEFAULT_CHART_SETTINGS, ...prev, ...patch }));
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [favSteps, setFavSteps] = usePersisted<Step[]>('watchlist.velas.intervalosFavoritos', DEFAULT_FAV_STEPS, isStepList);
+  /** Intervalo personalizado: el de la fuente (`step`) por `mult` (2h = 2 × 1h). Con 1, el intervalo tal cual. */
+  const [mult, setMult] = usePersisted<number>('watchlist.velas.multiplo', 1, (v) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 1440);
+  const [customSteps, setCustomSteps] = usePersisted<string[]>('watchlist.velas.intervalosPropios', [], (v) =>
+    Array.isArray(v) && v.length <= 20 && v.every((x) => typeof x === 'string' && parseInterval(x) != null));
+  const [customText, setCustomText] = useState('');
+  /** Lo que se escribe con números sobre el gráfico para cambiar de intervalo («5», «2h»…), como en TradingView. */
+  const [typedInterval, setTypedInterval] = useState<string | null>(null);
+  const pickInterval = (s: Step, n = 1) => { setStep(s); setMult(n); };
   const [full, setFull] = useState(false);
   // La escala de precio se ajusta sola hasta que se estira a mano (arrastrando el eje), como el «auto» de TradingView.
   const [autoOn, setAutoOn] = useState(true);
@@ -673,7 +719,13 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   const intradayBars = useMemo(() => adjustForDividends(rawIntraday, dividends), [rawIntraday, dividends]);
   /** Intervalo de lo que se pinta (un fondo en intradía se ve en diario). */
   const shown: Step = intraday || !isIntraday(step) ? step : 'D';
-  const allBars = useMemo(() => (intraday ? intradayBars : aggregate(adjCandles, shown)), [adjCandles, intradayBars, intraday, shown]);
+  /** Un fondo en intradía se ve en diario: entonces el multiplicador no vale (2 h no son 2 días). */
+  const effMult = shown === step ? mult : 1;
+  const stepText = intervalLabel(shown, effMult);
+  const allBars = useMemo(
+    () => groupBars(intraday ? intradayBars : aggregate(adjCandles, shown), effMult, intraday),
+    [adjCandles, intradayBars, intraday, shown, effMult],
+  );
   /**
    * Repetición de barras de TradingView: se elige una vela y el gráfico vuelve a ella; luego las siguientes van
    * saliendo una a una (con el botón o solas, a la velocidad elegida). Los indicadores se calculan solo con lo visible.
@@ -746,16 +798,21 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   const seriesRef = useRef<ISeriesApi<SeriesType> | null>(null);
   const primRef = useRef(new DrawingsPrimitive());
   // Cuenta atrás hasta el cierre de la vela (con la sesión abierta), bajo la etiqueta del último precio.
-  const cdLive = useRef({ on: true, open: false, step: 'D' as Step, symbol: '' });
-  cdLive.current = { on: countdown, open: liveQuote?.marketState === 'REGULAR', step: shown, symbol };
+  const cdLive = useRef<{ on: boolean; open: boolean; step: Step; symbol: string; mult: number; last?: string }>({ on: true, open: false, step: 'D', symbol: '', mult: 1 });
+  cdLive.current = { on: countdown, open: liveQuote?.marketState === 'REGULAR', step: shown, symbol, mult: effMult, last: bars.at(-1)?.t };
   const countdownRef = useRef<CountdownPrimitive | null>(null);
   const breaksRef = useRef(new SessionBreaksPrimitive());
   const profileRef = useRef(new VolumeProfilePrimitive());
   countdownRef.current ??= new CountdownPrimitive(() => {
-    const { on, open, step: st, symbol: sym } = cdLive.current;
+    const { on, open, step: st, symbol: sym, mult: n, last: lastStart } = cdLive.current;
     if (!on || !open) return null;
     const now = new Date();
     const mins = INTRADAY_MINUTES[st];
+    if (mins && n > 1 && lastStart) {
+      // Intervalo personalizado: desde el principio de la última vela (las de 2 h arrancan en la apertura).
+      const left = Date.parse(lastStart) + mins * n * 60_000 - now.getTime();
+      return left > 0 ? left : null;
+    }
     if (mins) {
       const ms = mins * 60_000;
       return ms - (now.getTime() % ms);
@@ -913,7 +970,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     const box = boxRef.current;
     if (!box) return;
     const read = () => requestAnimationFrame(() => {
-      const opts = chartRef.current?.priceScale('right').options();
+      const opts = chartRef.current?.priceScale(sideRef.current).options();
       if (opts) setAutoOn(opts.autoScale);
     });
     box.addEventListener('pointerup', read);
@@ -937,7 +994,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       // El logo de TradingView dentro del gráfico es la atribución que pide su licencia.
       layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: colors.text, fontFamily: chartFont(), fontSize: 12, attributionLogo: true, panes: { separatorColor: colors.grid, separatorHoverColor: 'rgba(41, 98, 255, 0.4)', enableResize: true } },
       grid: { vertLines: { color: colors.grid }, horzLines: { color: colors.grid } },
-      rightPriceScale: { borderColor: colors.scaleBorder },
+      rightPriceScale: { borderColor: colors.scaleBorder, visible: sideRef.current === 'right' },
+      leftPriceScale: { borderColor: colors.scaleBorder, visible: sideRef.current === 'left' },
       // Al girar o cambiar el tamaño se conservan las mismas fechas a la vista: «1A» sigue siendo un año.
       timeScale: { borderColor: colors.scaleBorder, rightOffset: RIGHT_OFFSET, minBarSpacing: 0.05, lockVisibleTimeRangeOnResize: true },
       handleScroll: scrollRef.current,
@@ -986,6 +1044,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
         layout: { textColor: c.text, panes: { separatorColor: c.grid } },
         grid: { vertLines: { color: c.grid }, horzLines: { color: c.grid } },
         rightPriceScale: { borderColor: c.scaleBorder },
+        leftPriceScale: { borderColor: c.scaleBorder },
         timeScale: { borderColor: c.scaleBorder },
         crosshair: crosshairOptions(c),
       });
@@ -1030,7 +1089,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     };
     const local = (e: PointerEvent): [number, number] => {
       const rect = box.getBoundingClientRect();
-      return [e.clientX - rect.left, e.clientY - rect.top];
+      // Con la escala a la izquierda, las coordenadas del gráfico empiezan donde acaba ella.
+      return [e.clientX - rect.left - chart.priceScale('left').width(), e.clientY - rect.top];
     };
     // Fuera del panel de precios (en los ejes) no se dibuja ni se selecciona.
     // Con osciladores debajo, solo cuenta el panel de arriba.
@@ -1389,10 +1449,10 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     const point = (raw: Candle) => {
       const c = at.get(raw) ?? raw;
       return OHLC_TYPES.has(kind)
-        ? { time: chartTime(c.t), open: c.o, high: c.h, low: c.l, close: c.c }
+        ? { time: chartTime(c.t, tzRef.current), open: c.o, high: c.h, low: c.l, close: c.c }
         : kind === 'columns'
-          ? { time: chartTime(c.t), value: c.c, color: c.c >= c.o ? 'rgba(8, 153, 129, 0.5)' : 'rgba(242, 54, 69, 0.5)' }
-          : { time: chartTime(c.t), value: c.c };
+          ? { time: chartTime(c.t, tzRef.current), value: c.c, color: c.c >= c.o ? 'rgba(8, 153, 129, 0.5)' : 'rgba(242, 54, 69, 0.5)' }
+          : { time: chartTime(c.t, tzRef.current), value: c.c };
     };
     // Precio en directo: solo cambia (o se añade) la última vela, que se actualiza sin volver a cargar toda la serie.
     // La primera vela se compara entera: al activar o quitar el ajuste por dividendos cambia todo lo anterior a la
@@ -1465,7 +1525,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     const out: SeriesMarker<Time>[] = [...grouped.values()]
       .sort((a, b) => a.bar - b.bar)
       .map((g) => ({
-        time: chartTime(bars[g.bar]!.t),
+        time: chartTime(bars[g.bar]!.t, tzRef.current),
         position: g.side === 'buy' ? 'belowBar' : 'aboveBar',
         shape: g.side === 'buy' ? 'arrowUp' : 'arrowDown',
         color: g.side === 'buy' ? c.up : c.down,
@@ -1537,7 +1597,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       if (d.date < days[0]! || d.date > days.at(-1)!) continue;
       const i = days.findIndex((t) => t >= d.date);
       if (i < 0) continue;
-      out.push({ time: chartTime(bars[i]!.t), position: 'belowBar', shape: 'circle', color: '#2962FF', text: `D ${esFixed(d.amount, 3)}`, size: 1 });
+      out.push({ time: chartTime(bars[i]!.t, tzRef.current), position: 'belowBar', shape: 'circle', color: '#2962FF', text: `D ${esFixed(d.amount, 3)}`, size: 1 });
     }
     out.sort((a, b) => Number(a.time) - Number(b.time) || String(a.time).localeCompare(String(b.time)));
     const plugin = createSeriesMarkers(series, out);
@@ -1666,7 +1726,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
           return v >= 0 ? (v >= prev ? HIST.upGrow : HIST.upFall) : (v <= prev ? HIST.downGrow : HIST.downFall);
         };
         se.setData(series.flatMap((v, i) =>
-          v == null ? [] : [hist ? { time: chartTime(timeAt(i)), value: v, color: barColor(v, i) } : { time: chartTime(timeAt(i)), value: v }],
+          v == null ? [] : [hist ? { time: chartTime(timeAt(i), tzRef.current), value: v, color: barColor(v, i) } : { time: chartTime(timeAt(i), tzRef.current), value: v }],
         ));
       }
       if (band) {
@@ -1695,8 +1755,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     if (!chart) return;
     const mode = scale === 'indexed' ? PriceScaleMode.IndexedTo100
       : cmpPercent || scale === 'percent' ? PriceScaleMode.Percentage : scale === 'log' ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal;
-    chart.panes().forEach((p, i) => p.priceScale('right').applyOptions({ mode: i === 0 ? mode : PriceScaleMode.Normal, invertScale: i === 0 && inverted }));
-  }, [scale, cmpPercent, hasData, kind, indKey, symbol, inverted]);
+    chart.panes().forEach((p, i) => p.priceScale(side).applyOptions({ mode: i === 0 ? mode : PriceScaleMode.Normal, invertScale: i === 0 && inverted }));
+  }, [scale, cmpPercent, hasData, kind, indKey, symbol, inverted, side]);
   // «Etiquetas de los últimos valores de los indicadores» del menú de la escala.
   useEffect(() => {
     for (const r of indSeriesRef.current) {
@@ -1722,11 +1782,26 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
         ...(c.overlay ? { priceScaleId: `cmp-${c.symbol}` } : {}),
       });
       if (c.overlay) line.priceScale().applyOptions({ scaleMargins: { top: 0.1, bottom: 0.1 } });
-      line.setData(c.bars.filter((b) => b.t >= from).map((b) => ({ time: chartTime(b.t), value: b.c })));
+      line.setData(c.bars.filter((b) => b.t >= from).map((b) => ({ time: chartTime(b.t, tzRef.current), value: b.c })));
       return line;
     });
     return () => { if (chartRef.current === chart) for (const l of lines) chart.removeSeries(l); };
   }, [comparing, cmpSeries, bars, seriesGen, hasData, kind, symbol]);
+
+  // La escala a un lado u otro: todas las series que iban en la escala de precios del lado contrario se pasan a
+  // la del lado elegido (las superpuestas, con escala propia oculta, se quedan como están).
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const other = side === 'left' ? 'right' : 'left';
+    chart.applyOptions({ leftPriceScale: { visible: side === 'left' }, rightPriceScale: { visible: side === 'right' } });
+    for (const p of chart.panes()) {
+      for (const se of p.getSeries()) if ((se.options().priceScaleId ?? 'right') === other) se.applyOptions({ priceScaleId: side });
+    }
+    // La leyenda se aparta del ancho de la escala izquierda (se mide ya pintada).
+    const raf = requestAnimationFrame(() => setScaleLeftW(side === 'left' ? chart.priceScale('left').width() : 0));
+    return () => cancelAnimationFrame(raf);
+  }, [side, seriesGen, hasData, kind, symbol, indKey, cmpSeries, comparing, bars]);
 
   // Avisos de precio: línea de puntos con «Aviso ▲/▼»; se arrastra para cambiar el precio.
   useEffect(() => {
@@ -1770,7 +1845,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     const chart = chartRef.current;
     fitPricesRef.current = fitKey ? fitKey.split(',').map(Number) : null;
     // Vuelve la escala automática (si se había estirado a mano) para que tome las líneas al momento.
-    chart?.priceScale('right').applyOptions({ autoScale: true });
+    chart?.priceScale(sideRef.current).applyOptions({ autoScale: true });
   }, [fitKey, hasData, kind]);
 
   useEffect(() => {
@@ -1792,7 +1867,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       if (from === selfRef.current || !chart || !series) return;
       const i = t == null ? -1 : indexAtOrBefore(barsRef.current, t);
       const b = barsRef.current[i];
-      if (b) chart.setCrosshairPosition(b.c, chartTime(b.t), series);
+      if (b) chart.setCrosshairPosition(b.c, chartTime(b.t, tzRef.current), series);
       else chart.clearCrosshairPosition();
       // La leyenda y la ventana de datos siguen a la cruz, como en TradingView.
       legendRef.current?.(b ? i : null);
@@ -2066,7 +2141,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       font: css.fontFamily,
       title: [
         { text: name, color: text, weight: 650 },
-        { text: `${symbol} · ${STEP_LABEL[shown]} · ${date}`, color: text2 },
+        { text: `${symbol} · ${effMult > 1 ? stepText : STEP_LABEL[shown]} · ${date}`, color: text2 },
       ],
       rows,
       footer: { text: `${source ? `Datos de ${source}` : 'Datos de mercado'} · pueden ir retrasados`, color: text2 },
@@ -2120,14 +2195,14 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     const chart = chartRef.current;
     if (!chart) return;
     const on = !autoOn;
-    chart.priceScale('right').applyOptions({ autoScale: on });
+    chart.priceScale(sideRef.current).applyOptions({ autoScale: on });
     setAutoOn(on);
   };
   /** Vuelve a la vista del periodo elegido, con las escalas de precio ajustadas solas (como Alt+R en TradingView). */
   const resetView = () => {
     const chart = chartRef.current;
     if (!chart) return;
-    for (const pane of chart.panes()) pane.priceScale('right').applyOptions({ autoScale: true });
+    for (const pane of chart.panes()) pane.priceScale(sideRef.current).applyOptions({ autoScale: true });
     setAutoOn(true);
     showPeriod(period);
   };
@@ -2140,8 +2215,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     setFlyout(null);
     setIndOpen(false);
     // Sobre la escala de precios sale su propio menú, como en TradingView.
-    const scaleW = chartRef.current?.priceScale('right').width() ?? 0;
-    const onScale = clientX > box.right - scaleW;
+    const scaleW = chartRef.current?.priceScale(sideRef.current).width() ?? 0;
+    const onScale = sideRef.current === 'left' ? clientX < box.left + scaleW : clientX > box.right - scaleW;
     setMenu({ x: clientX - stage.left, y: clientY - stage.top, price: p == null || !Number.isFinite(p) ? null : p, scale: onScale });
   };
   menuAtRef.current = openMenuAt;
@@ -2334,6 +2409,10 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     } else if (e.key === 'End' && !mod) {
       e.preventDefault();
       chartRef.current?.timeScale().scrollToRealTime();
+    } else if (!e.altKey && !mod && /^[0-9]$/.test(e.key) && tool === 'cursor') {
+      // Escribir un número abre el cambio de intervalo con él («5» → 5 minutos, «2» y «h» → 2 horas).
+      e.preventDefault();
+      setTypedInterval(e.key);
     } else if (!e.altKey && !mod && /^[a-zA-Z]$/.test(e.key) && tool === 'cursor') {
       // Escribir una letra sobre el gráfico abre el buscador de valores con ella, como en TradingView.
       e.preventDefault();
@@ -2385,7 +2464,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
         </div>
         {custom && rangeText && <span className="xp-candles__range num" title="Fechas a la vista">{rangeText}</span>}
         <GoToDate onGo={goToDate} />
-        <Clock />
+        <Clock tz={tz} zone={zone} onZone={setZone} />
         {/* Como TradingView: «%», «log» y «auto» como interruptores de texto, abajo a la derecha. */}
         <div className="xp-candles__scales" role="group" aria-label="Escala">
           {SCALES.filter(([s]) => s === 'log' || s === 'percent').map(([s, label, title]) => (
@@ -2404,7 +2483,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       ref={rootRef}
       tabIndex={-1}
       onKeyDown={onKeyDown}
-      style={{ '--tv-up': cfg.up, '--tv-down': cfg.down } as CSSProperties}
+      style={{ '--tv-up': cfg.up, '--tv-down': cfg.down, '--scale-left': `${scaleLeftW}px` } as CSSProperties}
     >
       <div className="xp-candles__top" role="toolbar" aria-label="Opciones del gráfico">
         {full && <BackClose onBack={toggleFull} />}
@@ -2417,10 +2496,10 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
           <select
             className="xp-candles__step-select"
             aria-label="Intervalo"
-            value={step}
+            value={effMult === 1 ? step : ''}
             onChange={(e) => {
               const next = STEPS.find(([s]) => s === e.target.value)?.[0];
-              if (next) setStep(next);
+              if (next) pickInterval(next);
             }}
           >
             {STEPS.map(([s, label]) => (
@@ -2448,21 +2527,24 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
         </button>
         <span className="xp-candles__sep" aria-hidden="true" />
         <div className="xp-candles__steps" role="group" aria-label="Intervalo">
-          {STEPS.filter(([s]) => favSteps.includes(s) || s === step).map(([s, , title]) => (
+          {STEPS.filter(([s]) => favSteps.includes(s) || (s === step && effMult === 1)).map(([s, , title]) => (
             <button
               key={s}
               type="button"
-              className={`xp-candles__tb${step === s ? ' on' : ''}`}
-              aria-pressed={step === s}
+              className={`xp-candles__tb${step === s && effMult === 1 ? ' on' : ''}`}
+              aria-pressed={step === s && effMult === 1}
               title={flat && isIntraday(s) ? `${title}: los fondos solo tienen un valor al día` : title}
               disabled={flat && isIntraday(s)}
-              onClick={() => setStep(s)}
+              onClick={() => pickInterval(s)}
               onPointerEnter={() => warm(s)}
               onFocus={() => warm(s)}
             >
               {STEP_SHORT[s]}
             </button>
           ))}
+          {effMult > 1 && (
+            <button type="button" className="xp-candles__tb on" aria-pressed title={intervalTitle(step, effMult)}>{stepText}</button>
+          )}
           <button type="button" className="xp-candles__tb xp-candles__caret" data-popover aria-haspopup="menu" aria-expanded={topMenu === 'step'} title="Intervalos" aria-label="Todos los intervalos" onClick={() => setTopMenu(topMenu === 'step' ? null : 'step')}>
             <ChartIcon name="caret" />
           </button>
@@ -2475,8 +2557,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
                     const title = STEPS.find(([x]) => x === s)![2];
                     const fav = favSteps.includes(s);
                     return (
-                      <div key={s} className={`xp-candles__dd-row${step === s ? ' on' : ''}`}>
-                        <button type="button" role="menuitemradio" aria-checked={step === s} disabled={flat && isIntraday(s)} onClick={() => { setStep(s); setTopMenu(null); }}>{title}</button>
+                      <div key={s} className={`xp-candles__dd-row${step === s && effMult === 1 ? ' on' : ''}`}>
+                        <button type="button" role="menuitemradio" aria-checked={step === s && effMult === 1} disabled={flat && isIntraday(s)} onClick={() => { pickInterval(s); setTopMenu(null); }}>{title}</button>
                         <button
                           type="button"
                           className={`xp-candles__star${fav ? ' on' : ''}`}
@@ -2492,6 +2574,37 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
                   })}
                 </div>
               ))}
+              <div role="group" aria-label="Personalizados">
+                <div className="xp-candles__dd-title">Personalizados</div>
+                {customSteps.map((txt) => {
+                  const c = parseInterval(txt)!;
+                  const on = step === c.step && effMult === c.n;
+                  return (
+                    <div key={txt} className={`xp-candles__dd-row${on ? ' on' : ''}`}>
+                      <button type="button" role="menuitemradio" aria-checked={on} disabled={flat && isIntraday(c.step)} onClick={() => { pickInterval(c.step, c.n); setTopMenu(null); }}>{intervalTitle(c.step, c.n)}</button>
+                      <button type="button" className="xp-candles__star" title="Quitar" aria-label={`Quitar el intervalo ${intervalTitle(c.step, c.n)}`} onClick={() => setCustomSteps(customSteps.filter((x) => x !== txt))}>
+                        <ChartIcon name="close" />
+                      </button>
+                    </div>
+                  );
+                })}
+                <form
+                  className="xp-candles__dd-form"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const c = parseInterval(customText);
+                    if (!c) return toast('Escribe un intervalo como 3m, 2h, 2D o 2S');
+                    const txt = intervalLabel(c.step, c.n);
+                    if (c.n > 1 && !customSteps.includes(txt)) setCustomSteps([...customSteps, txt]);
+                    pickInterval(c.step, c.n);
+                    setCustomText('');
+                    setTopMenu(null);
+                  }}
+                >
+                  <input type="text" inputMode="text" aria-label="Intervalo personalizado" placeholder="3m, 2h, 2D…" value={customText} onChange={(e) => setCustomText(e.target.value)} />
+                  <button type="submit" className="btn btn--small">Añadir</button>
+                </form>
+              </div>
             </div>
           )}
         </div>
@@ -2796,6 +2909,32 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               <button type="button" title="Salir de la repetición" aria-label="Salir de la repetición" onClick={() => setReplay(null)}><ChartIcon name="close" /></button>
             </div>
           )}
+          {typedInterval != null && (
+            <form
+              className="xp-candles__typed"
+              role="dialog"
+              aria-label="Cambiar intervalo"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const c = parseInterval(typedInterval);
+                if (c && !(flat && isIntraday(c.step))) pickInterval(c.step, c.n);
+                else toast('Intervalo no válido');
+                setTypedInterval(null);
+                boxRef.current?.closest<HTMLElement>('.xp-candles')?.focus();
+              }}
+            >
+              <label>Cambiar intervalo
+                <input
+                  autoFocus
+                  value={typedInterval}
+                  onChange={(e) => setTypedInterval(e.target.value)}
+                  onBlur={() => setTypedInterval(null)}
+                  onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setTypedInterval(null); } }}
+                />
+              </label>
+              <small>{(() => { const c = parseInterval(typedInterval); return c ? intervalTitle(c.step, c.n) : 'Ej.: 5, 2h, D, S, M'; })()}</small>
+            </form>
+          )}
           {awayFromEnd && (
             <button
               type="button"
@@ -2841,6 +2980,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
             <Legend
               name={name}
               step={shown}
+              stepLabel={effMult > 1 ? stepText : undefined}
               bars={kind === 'heikin' ? haBars : bars}
               flat={flat}
               indicators={indicators.filter((i) => withVolume || !NEEDS_VOLUME.has(i.kind))}
@@ -2927,6 +3067,9 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
                 <button type="button" role="menuitemcheckbox" aria-checked={inverted} onClick={pick(() => setInverted(!inverted))}>
                   <Check on={inverted} /><span>Invertir escala</span><kbd>Alt + I</kbd>
                 </button>
+                <button type="button" role="menuitem" onClick={pick(() => setSide(side === 'left' ? 'right' : 'left'))}>
+                  <ChartIcon name="scaleSide" /><span>{side === 'left' ? 'Mover la escala a la derecha' : 'Mover la escala a la izquierda'}</span>
+                </button>
                 <hr />
                 <button type="button" role="menuitemcheckbox" aria-checked={indLabels} onClick={pick(() => setIndLabels(!indLabels))}>
                   <Check on={indLabels} /><span>Últimos valores de los indicadores</span>
@@ -2992,7 +3135,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
             onPatch={patchSettings}
             onReset={() => setSettings(DEFAULT_CHART_SETTINGS)}
             onClose={() => setSettingsOpen(false)}
-            extra={{ countdown, setCountdown, indLabels, setIndLabels, inverted, setInverted, scale, setScale }}
+            extra={{ countdown, setCountdown, indLabels, setIndLabels, inverted, setInverted, scale, setScale, side, setSide }}
           />
         )}
         {cmpOpen && (
@@ -3145,6 +3288,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
             indData={indData}
             precision={precision}
             setter={dataRef}
+            tz={tz}
+            stepLabel={effMult > 1 ? stepText : undefined}
             step={shown}
           />
         )}
@@ -3175,6 +3320,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
 interface LegendProps {
   name: string;
   step: Step;
+  /** Intervalo personalizado (2h, 3m…), si lo es. */
+  stepLabel?: string;
   bars: Candle[];
   flat: boolean;
   indicators: Indicator[];
@@ -3219,7 +3366,7 @@ interface LegendProps {
  * un indicador (o tocarlo, en el móvil) aparecen sus acciones, como en TradingView: ocultar o mostrar, ajustes y
  * quitar. Los ocultos siguen en la leyenda, atenuados, para poder volver a mostrarlos.
  */
-function Legend({ name, step, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove, compare, subPanes, paneGen, moves, onDrag, maxPane, exchange, marketState, mainHidden, onToggleMain, cfg }: LegendProps) {
+function Legend({ name, step, stepLabel, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove, compare, subPanes, paneGen, moves, onDrag, maxPane, exchange, marketState, mainHidden, onToggleMain, cfg }: LegendProps) {
   // La flecha de TradingView que pliega las filas de los indicadores del panel del precio.
   const [folded, setFolded] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
@@ -3295,7 +3442,7 @@ function Legend({ name, step, bars, flat, indicators, indData, precision, setter
         </span>
       <div aria-hidden="true" className={mainHidden ? 'is-hidden' : undefined}>
         <span className="xp-candles__id">
-          <strong>{name}</strong> · {STEP_LABEL[step]}{exchange ? ` · ${exchange}` : ''}
+          <strong>{name}</strong> · {stepLabel ?? STEP_LABEL[step]}{exchange ? ` · ${exchange}` : ''}
           {marketState && (
             <i
               className={`xp-candles__mkt is-${marketState === 'REGULAR' ? 'open' : marketState === 'PRE' || marketState === 'POST' ? 'ext' : 'closed'}`}
@@ -3548,13 +3695,15 @@ interface SidePanelProps {
   precision: number;
   setter: MutableRefObject<((i: number | null) => void) | null>;
   step: Step;
+  stepLabel?: string;
+  tz?: string;
 }
 
 const ALL_STEPS = STEPS.map(([s]) => s);
 const isHiddenEverywhere = (d: ChartDrawing) => ALL_STEPS.every((s) => d.hideOn?.includes(s));
 
 /** Panel de la derecha de TradingView: árbol de objetos (dibujos e indicadores) y ventana de datos. */
-function SidePanel({ tab, onTab, onClose, drawings, selected, onSelect, onCommit, indicators, onIndicators, bars, indData, precision, setter, step }: SidePanelProps) {
+function SidePanel({ tab, onTab, onClose, drawings, selected, onSelect, onCommit, indicators, onIndicators, bars, indData, precision, setter, step, stepLabel, tz }: SidePanelProps) {
   const [hover, setHover] = useState<number | null>(null);
   useEffect(() => {
     setter.current = setHover;
@@ -3618,7 +3767,7 @@ function SidePanel({ tab, onTab, onClose, drawings, selected, onSelect, onCommit
         </div>
       ) : bar ? (
         <dl className="xp-side__data">
-          <dt>Fecha</dt><dd>{bar.t.length > 10 ? new Date(bar.t).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' }) : new Date(`${bar.t}T12:00:00Z`).toLocaleDateString('es-ES', { dateStyle: 'medium' })} · {STEP_LABEL[step]}</dd>
+          <dt>Fecha</dt><dd>{bar.t.length > 10 ? new Date(bar.t).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short', timeZone: tz }) : new Date(`${bar.t}T12:00:00Z`).toLocaleDateString('es-ES', { dateStyle: 'medium' })} · {stepLabel ?? STEP_LABEL[step]}</dd>
           <dt>Apertura</dt><dd>{f(bar.o)}</dd>
           <dt>Máximo</dt><dd>{f(bar.h)}</dd>
           <dt>Mínimo</dt><dd>{f(bar.l)}</dd>
@@ -3655,6 +3804,7 @@ interface SettingsPanelProps {
     countdown: boolean; setCountdown: (v: boolean) => void;
     indLabels: boolean; setIndLabels: (v: boolean) => void;
     inverted: boolean; setInverted: (v: boolean) => void;
+    side: 'right' | 'left'; setSide: (v: 'right' | 'left') => void;
     scale: ScaleMode; setScale: (v: ScaleMode) => void;
   };
 }
@@ -3707,6 +3857,12 @@ function SettingsPanel({ cfg, onPatch, onReset, onClose, extra }: SettingsPanelP
                 </select>
               </label>
               {check('Invertir escala', extra.inverted, extra.setInverted)}
+              <label className="xp-set__row">Posición
+                <select value={extra.side} onChange={(e) => extra.setSide(e.target.value as 'right' | 'left')}>
+                  <option value="right">Derecha</option>
+                  <option value="left">Izquierda</option>
+                </select>
+              </label>
               <div className="xp-set__title">Etiquetas</div>
               {check('Últimos valores de los indicadores', extra.indLabels, extra.setIndLabels)}
               {check('Cuenta atrás hasta el cierre de la vela', extra.countdown, extra.setCountdown)}
@@ -3762,17 +3918,33 @@ function GoToDate({ onGo }: { onGo: (date: string) => void }) {
 }
 
 /** Hora y zona horaria de la barra de abajo («21:52:10 (UTC+1)»), como en TradingView. */
-function Clock() {
+/** El reloj de TradingView abajo a la derecha: la hora en la zona del gráfico; al pulsarlo se elige la zona. */
+function Clock({ tz, zone, onZone }: { tz?: string; zone: string; onZone: (z: string) => void }) {
   const [now, setNow] = useState(() => new Date());
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(t);
   }, []);
-  const off = -now.getTimezoneOffset() / 60;
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const offMin = tzOffsetMin(now.getTime(), tz);
+  const off = offMin / 60;
+  const name = tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   return (
-    <span className="xp-candles__clock num" title={tz}>
-      {now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} (UTC{off >= 0 ? '+' : '−'}{Math.abs(off)})
+    <span className="xp-candles__steps">
+      <button type="button" className="xp-candles__clock num" title={`Zona horaria: ${name}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: tz })} (UTC{off >= 0 ? '+' : '−'}{Math.abs(off)})
+      </button>
+      {open && (
+        <div className="xp-candles__dd xp-candles__dd--right xp-candles__dd--up" role="menu" aria-label="Zona horaria">
+          {TIME_ZONES.map(([z, label]) => (
+            <div key={z} className="xp-candles__dd-row">
+              <button type="button" role="menuitemradio" aria-checked={zone === z} className={zone === z ? 'is-on' : undefined} onClick={() => { setOpen(false); onZone(z); }}>
+                <Check on={zone === z} /> {label}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </span>
   );
 }

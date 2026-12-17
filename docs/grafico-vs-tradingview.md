@@ -13,6 +13,7 @@
 - Indicadores: fuente (cierre, apertura, HL2…), desplazamiento y RSI con su media.
 - Disposición de 1 a 4 gráficos (lado a lado, uno encima de otro, 3 o 4), con su símbolo en cada uno y el cursor sincronizado.
 - Perfil de volumen del rango visible (VRVP) con POC y área de valor.
+- Escala a la izquierda o a la derecha, intervalos personalizados (3m, 2h, 2D…), escribir un número para cambiar de intervalo y zona horaria en el reloj.
 - Comparar hasta 5 símbolos a la vez, cada uno en % o superpuesto con su propia escala, con su fila en la leyenda.
 
 **Pendiente:**
@@ -20,10 +21,8 @@
   - Renko, Kagi y Punto y figura. Pueden poner varios ladrillos en la misma fecha y la librería no lo admite; hay que cambiar el eje de tiempo.
   - Alertas sobre indicadores y líneas de tendencia (11.13, 5.8).
 - Medianas:
-  - Intervalos propios como 3m o 2h (3.4).
-  - Escala a la izquierda o dos escalas (7.13).
   - Botón «+» al pasar por la escala (7.15).
-  - Cambiar la zona horaria y la sesión ETH/RTH (9.3, 9.4).
+  - Sesión ETH/RTH (9.4).
   - Sesiones extendidas sombreadas (8.8).
   - Indicador sobre indicador (11.9).
   - Más indicadores del catálogo (11.11).
@@ -38,7 +37,6 @@
   - Zoom por zona (4.14).
   - Imán fuerte (4.15).
   - Favoritos de dibujo y plegar la barra (4.21, 4.22).
-  - Teclear «1», «5», «D» para cambiar de intervalo (12.5).
   - Noticias (14.3).
   - Precio tick a tick (14.5).
 

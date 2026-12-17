@@ -46,6 +46,7 @@ const PATHS = {
   lay2v: 'M2 3h14v12H2zM2 9h14',
   lay3: 'M2 3h14v12H2zM9 3v12M9 9h7',
   lay4: 'M2 3h14v12H2zM9 3v12M2 9h14',
+  scaleSide: 'M3 3v12M15 3v12M6 9h6M8 7l-2 2 2 2M10 7l2 2-2 2',
   percent: 'M4 14L14 4M5.5 4a1.5 1.5 0 1 0 0 .01M12.5 12.5a1.5 1.5 0 1 0 0 .01',
   dataWindow: 'M2 3h14v12H2zM2 7h14M7 7v8',
   calendar: 'M3 4h12v12H3zM3 8h12M6 2v4M12 2v4',
