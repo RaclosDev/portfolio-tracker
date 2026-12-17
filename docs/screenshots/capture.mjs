@@ -156,6 +156,9 @@ try {
   await capture('operations');
 
   await carteraTab('Renta');
+  // El ejercicio en curso, que es el que tiene ventas; la pestaña abre por defecto el último cerrado.
+  await page.locator('#renta-year').click();
+  await page.getByRole('menuitemradio', { name: new RegExp(`^${NOW.getFullYear()}`) }).click();
   await capture('renta');
 
   if (missingLogos.size) failures.push(`Logos sin cargar: ${[...missingLogos].join(', ')}`);

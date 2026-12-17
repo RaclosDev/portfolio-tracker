@@ -12,7 +12,7 @@ Se capturan siete pantallas en escritorio, a 1440 × 900 píxeles CSS con densid
 | `positions` | Posiciones abiertas con precio medio, valoración y resultado |
 | `exposure` | Exposición por empresa con los fondos y ETF desglosados |
 | `operations` | Registro de operaciones |
-| `renta` | Calculadora de la renta del ejercicio en curso |
+| `renta` | Calculadora de la renta del ejercicio en curso, con sus ventas |
 
 La demo responde en el navegador, así que no hacen falta backend, base de datos ni credenciales. El script:
 
@@ -41,13 +41,11 @@ node docs/screenshots/capture.mjs http://127.0.0.1:5173 dark
 
 Si Playwright ya está instalado en otro proyecto, `PLAYWRIGHT_PACKAGE_JSON` puede apuntar a su `package.json`. La tipografía es la Inter que incluye la aplicación; no se inyectan fuentes.
 
-Las imágenes publicadas están reducidas a 1920 × 1200, y las de la página de inicio (`frontend/public/landing`: lista, resumen, posiciones y registro) son las mismas capturas en WebP a 1600 × 1000. Con Python y Pillow, desde la raíz:
+Las imágenes publicadas son las de la captura, a 2880 × 1800 (reducidas pesan más, porque el suavizado añade colores). Las de la página de inicio (`frontend/public/landing`: lista, resumen, posiciones y registro) son las mismas capturas en WebP a 1600 × 1000. Con Python y Pillow, desde la raíz:
 
 ```bash
 python -c "
-from PIL import Image; import glob
-for p in glob.glob('docs/screenshots/*-*.png'):
-    Image.open(p).convert('RGB').resize((1920, 1200), Image.LANCZOS).save(p, optimize=True)
+from PIL import Image
 for n in ['watchlist', 'portfolio', 'positions', 'operations']:
     for t in ['light', 'dark']:
         Image.open(f'docs/screenshots/{n}-{t}.png').convert('RGB').resize((1600, 1000), Image.LANCZOS).save(f'frontend/public/landing/{n}-{t}.webp', quality=86, method=6)
