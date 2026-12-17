@@ -1576,7 +1576,10 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-ind__color::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .xp-ind__name { font-weight: 600; font-size: var(--fs-sm); min-width: 58px; }
 .xp-ind__params { display: flex; gap: 4px; flex: 1; min-width: 0; }
-.xp-ind__params input { width: 54px; min-width: 0; padding: 3px 5px; }
+.xp-ind__params input { flex: 0 1 54px; width: 54px; min-width: 34px; padding: 3px 5px; }
+/* La fuente (Cierre, Apertura…) no se come el sitio de los números. */
+.xp-ind__params select { flex: 0 1 84px; width: 84px; min-width: 52px; padding: 3px 4px; }
+
 .xp-ind__catalog { overflow-y: auto; flex: 1; min-height: 0; padding-bottom: 6px; }
 .xp-ind__add {
   display: grid; grid-template-columns: 1fr auto 20px; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 5px 8px;

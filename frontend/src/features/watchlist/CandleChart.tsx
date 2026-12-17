@@ -73,6 +73,7 @@ import { DEFAULT_TEXT, DrawingsPrimitive } from './DrawingsPrimitive.ts';
 import { BandFillPrimitive } from './BandFillPrimitive.ts';
 import { CountdownPrimitive, msToClose, sessionClose } from './CountdownPrimitive.ts';
 import { SessionBreaksPrimitive } from './SessionBreaksPrimitive.ts';
+import { VolumeProfilePrimitive } from './VolumeProfilePrimitive.ts';
 import { adjustForDividends, type Dividend } from './dividendAdjust.ts';
 import { pricePrecision } from './pricePrecision.ts';
 import { indexAtOrBefore, type ChartSync } from './chartSync.ts';
@@ -749,6 +750,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   cdLive.current = { on: countdown, open: liveQuote?.marketState === 'REGULAR', step: shown, symbol };
   const countdownRef = useRef<CountdownPrimitive | null>(null);
   const breaksRef = useRef(new SessionBreaksPrimitive());
+  const profileRef = useRef(new VolumeProfilePrimitive());
   countdownRef.current ??= new CountdownPrimitive(() => {
     const { on, open, step: st, symbol: sym } = cdLive.current;
     if (!on || !open) return null;
@@ -948,6 +950,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     series.attachPrimitive(prim);
     series.attachPrimitive(countdownRef.current!);
     series.attachPrimitive(breaksRef.current);
+    series.attachPrimitive(profileRef.current);
     // La escala automática abarca además las líneas fijas cuando se pide verlas todas.
     series.applyOptions({
       autoscaleInfoProvider: (base: () => AutoscaleInfo | null) => {
@@ -1541,6 +1544,14 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     return () => { if (seriesRef.current === series) plugin.detach(); };
   }, [eventsQ.data, cfg.dividends, bars, seriesGen]);
 
+  // Perfil de volumen del rango visible (VRVP), como indicador: el primero visible manda.
+  const profileInd = visibleInd.find((i) => i.kind === 'vpvr');
+  const profileKey = profileInd ? `${profileInd.params.rows}|${profileInd.params.va}|${profileInd.params.w}` : '';
+  useEffect(() => {
+    const [rows, va, width] = profileKey.split('|').map(Number);
+    profileRef.current.set(bars, profileKey ? { rows: rows!, va: va!, width: width! } : null);
+  }, [bars, profileKey, seriesGen]);
+
   // Indicadores: los de precio encima de las velas y cada oscilador en su panel, debajo.
   useEffect(() => {
     const chart = chartRef.current;
@@ -1552,7 +1563,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     // el panel de un MACD, un oscilador sobre el precio) van con escala propia oculta para no aplastarse.
     const family = (d: IndicatorDef) => (d.range ? `r${d.range.join()}` : d.format === 'volume' ? 'vol' : d.pane === 'price' ? 'price' : `k${d.kind}`);
     const owner = new Map<string, string>([[MAIN_PANE, 'price']]);
-    indSeriesRef.current = visibleInd.map((ind) => {
+    // El perfil de volumen no tiene series: lo pinta su primitiva.
+    indSeriesRef.current = visibleInd.filter((ind) => INDICATOR_DEFS[ind.kind].lines.length).map((ind) => {
       const def = INDICATOR_DEFS[ind.kind];
       const key = paneOf(ind);
       const pane = order.indexOf(key);
