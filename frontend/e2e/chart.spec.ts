@@ -48,7 +48,7 @@ test('el gráfico de velas cambia de intervalo, añade indicadores y alterna div
   await page.keyboard.press('Escape');
 
   // Con 30 paneles la página queda desplazada y la barra del gráfico, bajo la cabecera fija: se vuelve arriba.
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.evaluate('window.scrollTo(0, 0)');
   for (const s of ['1 hora', 'Diario']) await pickStep(s);
   await chart.getByRole('group', { name: 'Dividendos' }).getByRole('button').click();
   await expect(canvas).toBeVisible();
