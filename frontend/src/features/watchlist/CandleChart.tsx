@@ -61,6 +61,7 @@ import {
 import { ChartIcon, type IconName } from './chartIcons.tsx';
 import { DEFAULT_TEXT, DrawingsPrimitive } from './DrawingsPrimitive.ts';
 import { BandFillPrimitive } from './BandFillPrimitive.ts';
+import { CountdownPrimitive, msToClose, sessionClose } from './CountdownPrimitive.ts';
 import { adjustForDividends, type Dividend } from './dividendAdjust.ts';
 import { pricePrecision } from './pricePrecision.ts';
 import {
@@ -69,6 +70,13 @@ import {
   TV_COLORS,
   IND_GROUPS,
   INDICATOR_DEFS,
+  MAIN_PANE,
+  movePane,
+  moveToNewPane,
+  moveToPane,
+  paneOf,
+  paneOrder,
+  removePane,
   indicatorLabel,
   normalizeIndicator,
   TEMPLATES,
@@ -82,7 +90,7 @@ import {
 } from './indicators.ts';
 
 type ChartType = 'candles' | 'line';
-type ScaleMode = 'normal' | 'log' | 'percent';
+type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
 
 const validCompare = (v: unknown) =>
   v === null || (typeof v === 'object' && typeof (v as CompareWith).symbol === 'string' && typeof (v as CompareWith).name === 'string');
@@ -119,6 +127,7 @@ const SCALES: [ScaleMode, string, string][] = [
   ['normal', 'Lineal', 'Escala lineal'],
   ['log', 'log', 'Escala logarítmica'],
   ['percent', '%', 'Escala en porcentaje'],
+  ['indexed', 'Indexada a 100', 'Escala indexada a 100'],
 ];
 const TOOL_INFO: Record<DrawTool, [label: string, shortcut?: string]> = {
   trend: ['Línea de tendencia', 'Alt+T'],
@@ -160,6 +169,11 @@ const HIST = { upGrow: '#26A69A', upFall: '#B2DFDB', downGrow: '#FF5252', downFa
 /** Alto de cada panel de osciladores frente al del precio. */
 const SUB_STRETCH = 0.32;
 /** Con poco alto (móvil girado) cada oscilador se quedaba en 41 px y las leyendas se pisaban: se les da más sitio. */
+/** Minutos de cada vela intradía (la cuenta atrás va al siguiente múltiplo). */
+const INTRADAY_MINUTES: Partial<Record<Step, number>> = { '1m': 1, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '4h': 240 };
+const NO_HEIGHTS: Record<string, number> = {};
+const isHeights = (v: unknown) =>
+  !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((x) => typeof x === 'number' && x > 0 && x < 50);
 const subStretch = (h: number) => (h > 0 && h < 420 ? 0.55 : SUB_STRETCH);
 const fold = (t: string) => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
 const alpha = (hex: string, a: number) => {
@@ -383,7 +397,10 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   const [groupTool, setGroupTool] = useState<Record<string, DrawTool>>({});
   const [flyout, setFlyout] = useState<{ group: string; top: number } | null>(null);
   /** Menú del clic derecho: posición dentro del gráfico y precio bajo el cursor. */
-  const [menu, setMenu] = useState<{ x: number; y: number; price: number | null } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; price: number | null; scale?: boolean } | null>(null);
+  const [inverted, setInverted] = usePersisted<boolean>('watchlist.velas.invertida', false, (v) => typeof v === 'boolean');
+  const [indLabels, setIndLabels] = usePersisted<boolean>('watchlist.velas.etiquetasIndicadores', true, (v) => typeof v === 'boolean');
+  const [countdown, setCountdown] = usePersisted<boolean>('watchlist.velas.cuentaAtras', true, (v) => typeof v === 'boolean');
   const menuRef = useRef<HTMLDivElement>(null);
   const [indOpen, setIndOpen] = useState(false);
   const [full, setFull] = useState(false);
@@ -510,7 +527,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   const aheadRef = useRef(ahead);
   aheadRef.current = ahead;
   // Las series y los paneles se rehacen solo si cambia qué se ve o su color; los parámetros solo cambian datos.
-  const indKey = visibleInd.map((i) => `${i.id}:${i.kind}:${i.color}`).join('|');
+  const indKey = visibleInd.map((i) => `${i.id}:${i.kind}:${i.color}:${paneOf(i)}`).join('|');
   const returns = useMemo(() => new Map(PERIODS.map(([id]) => [id, periodReturn(adjCandles, id)])), [adjCandles]);
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -521,10 +538,42 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<SeriesType> | null>(null);
   const primRef = useRef(new DrawingsPrimitive());
+  // Cuenta atrás hasta el cierre de la vela (con la sesión abierta), bajo la etiqueta del último precio.
+  const cdLive = useRef({ on: true, open: false, step: 'D' as Step, symbol: '' });
+  cdLive.current = { on: countdown, open: liveQuote?.marketState === 'REGULAR', step: shown, symbol };
+  const countdownRef = useRef<CountdownPrimitive | null>(null);
+  countdownRef.current ??= new CountdownPrimitive(() => {
+    const { on, open, step: st, symbol: sym } = cdLive.current;
+    if (!on || !open) return null;
+    const now = new Date();
+    const mins = INTRADAY_MINUTES[st];
+    if (mins) {
+      const ms = mins * 60_000;
+      return ms - (now.getTime() % ms);
+    }
+    const { tz, h, m } = sessionClose(sym);
+    const left = msToClose(now, tz, h, m);
+    if (left <= 0) return null;
+    if (st === 'D') return left;
+    const wd = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(now);
+    const day = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].indexOf(wd);
+    if (st === 'W') return day < 0 ? null : left + (4 - day) * 86_400_000;
+    const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(now).split('-').map(Number);
+    const last = new Date(Date.UTC(ymd[0]!, ymd[1]!, 0)).getUTCDate();
+    return left + (last - ymd[2]!) * 86_400_000;
+  });
   // Sube cada vez que se crea la serie: lo que se pinta sobre ella (las marcas) se vuelve a poner.
   const [seriesGen, bumpSeries] = useReducer((n: number) => n + 1, 0);
   const levelLinesRef = useRef<IPriceLine[]>([]);
   const indSeriesRef = useRef<IndSeries[]>([]);
+  /** Clave de cada panel del gráfico, de arriba abajo (la del precio primero). */
+  const paneKeysRef = useRef<string[]>([MAIN_PANE]);
+  const applyStretchRef = useRef<() => void>(() => {});
+  const [paneHeights, setPaneHeights] = usePersisted<Record<string, number>>('watchlist.velas.alturas', NO_HEIGHTS, isHeights);
+  const [maxPane, setMaxPane] = useState<string | null>(null);
+  const [collapsed, setCollapsed] = useState<string[]>([]);
+  const live2 = useRef({ maxPane, collapsed, paneHeights });
+  live2.current = { maxPane, collapsed, paneHeights };
   /** El panel de cada oscilador visible (id → su elemento): su leyenda va dentro de él, no arriba del todo. */
   const [subPanes, setSubPanes] = useState<Map<string, HTMLElement>>(() => new Map());
   /** Cambia cuando un panel cambia de alto (al girar, al arrastrar el separador): recoloca las leyendas. */
@@ -657,6 +706,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     const prim = primRef.current;
     prim.colors = { text: colors.text, up: colors.up, down: colors.down };
     series.attachPrimitive(prim);
+    series.attachPrimitive(countdownRef.current!);
     // La escala automática abarca además las líneas fijas cuando se pide verlas todas.
     series.applyOptions({
       autoscaleInfoProvider: (base: () => AutoscaleInfo | null) => {
@@ -1062,6 +1112,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       savedRangeRef.current = null;
     }
     prim.update();
+    const lastBar = bars.at(-1);
+    countdownRef.current?.setLast(lastBar ? lastBar.c : null, lastBar && lastBar.c < lastBar.o ? TV.down : TV.up);
     // El gráfico puede nacer después que los datos (p. ej. velas de 5m ya guardadas y las diarias aún de camino):
     // por eso también corre al crearse, y no solo al cambiar las velas.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1112,15 +1164,23 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     if (!chart) return;
     for (const r of indSeriesRef.current) for (const se of r.lines.values()) chart.removeSeries(se);
     while (chart.panes().length > 1) chart.removePane(chart.panes().length - 1);
-    let sub = 0;
+    const order = paneOrder(visibleInd);
+    // Escala de cada panel: el primero que llega se queda la derecha; los que no casan con él (un RSI de 0 a 100 en
+    // el panel de un MACD, un oscilador sobre el precio) van con escala propia oculta para no aplastarse.
+    const family = (d: IndicatorDef) => (d.range ? `r${d.range.join()}` : d.format === 'volume' ? 'vol' : d.pane === 'price' ? 'price' : `k${d.kind}`);
+    const owner = new Map<string, string>([[MAIN_PANE, 'price']]);
     indSeriesRef.current = visibleInd.map((ind) => {
       const def = INDICATOR_DEFS[ind.kind];
-      const pane = def.pane === 'sub' ? ++sub : 0;
+      const key = paneOf(ind);
+      const pane = order.indexOf(key);
+      if (!owner.has(key)) owner.set(key, family(def));
+      const overlay = key === MAIN_PANE && !!def.overlay;
+      const scaleId = overlay || owner.get(key) !== family(def) ? `ov-${ind.id}` : undefined;
       const digits = def.precision ?? precision;
       const common = {
         // Como en TradingView, cada indicador marca su último valor en la escala (menos el volumen superpuesto).
-        priceLineVisible: false, lastValueVisible: !def.overlay, crosshairMarkerVisible: false,
-        ...(def.overlay ? { priceScaleId: `overlay-${ind.id}` } : {}),
+        priceLineVisible: false, lastValueVisible: !overlay, crosshairMarkerVisible: false,
+        ...(scaleId ? { priceScaleId: scaleId } : {}),
         priceFormat: def.format === 'volume'
           ? { type: 'volume' as const }
           : esPrice(digits),
@@ -1139,7 +1199,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               }, pane),
         );
       }
-      if (def.overlay) lines.values().next().value?.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+      if (overlay) lines.values().next().value?.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+      else if (scaleId) lines.values().next().value?.priceScale().applyOptions({ scaleMargins: { top: 0.1, bottom: 0.1 } });
       // Los niveles y la escala van en la primera línea; si solo hay histograma (AO), en el histograma.
       const first = lines.get((def.lines.find((l) => l.style !== 'histogram') ?? def.lines[0]!).key)!;
       for (const v of def.levels ?? []) first.createPriceLine({ price: v, color: LEVEL_COLOR, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: '' });
@@ -1160,17 +1221,17 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
         band = new BandFillPrimitive();
         first.attachPrimitive(band);
       }
-      return { ind, def, lines, fill, band };
+      return { ind, def, lines, fill, band, pane: key };
     });
-    chart.panes().forEach((p, i) => p.setStretchFactor(i === 0 ? 1 : subStretch(boxRef.current?.clientHeight ?? 0)));
+    paneKeysRef.current = order;
+    applyStretchRef.current();
     // Los paneles nuevos no tienen elemento hasta que la librería los pinta: se buscan en el siguiente fotograma.
     const frame = requestAnimationFrame(() => {
       if (chartRef.current !== chart) return;
       const panes = new Map<string, HTMLElement>();
-      let k = 0;
       for (const r of indSeriesRef.current) {
-        if (r.def.pane !== 'sub') continue;
-        const el = chart.panes()[++k]?.getHTMLElement();
+        if (r.pane === MAIN_PANE) continue;
+        const el = chart.panes()[order.indexOf(r.pane)]?.getHTMLElement();
         if (el) panes.set(r.ind.id, el);
       }
       setSubPanes(panes);
@@ -1237,9 +1298,17 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
-    const mode = comparing || scale === 'percent' ? PriceScaleMode.Percentage : scale === 'log' ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal;
-    chart.panes().forEach((p, i) => p.priceScale('right').applyOptions({ mode: i === 0 ? mode : PriceScaleMode.Normal }));
-  }, [scale, comparing, hasData, kind, indKey, symbol]);
+    const mode = scale === 'indexed' ? PriceScaleMode.IndexedTo100
+      : comparing || scale === 'percent' ? PriceScaleMode.Percentage : scale === 'log' ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal;
+    chart.panes().forEach((p, i) => p.priceScale('right').applyOptions({ mode: i === 0 ? mode : PriceScaleMode.Normal, invertScale: i === 0 && inverted }));
+  }, [scale, comparing, hasData, kind, indKey, symbol, inverted]);
+  // «Etiquetas de los últimos valores de los indicadores» del menú de la escala.
+  useEffect(() => {
+    for (const r of indSeriesRef.current) {
+      const overlay = r.pane === MAIN_PANE && !!r.def.overlay;
+      for (const se of r.lines.values()) se.applyOptions({ lastValueVisible: indLabels && !overlay });
+    }
+  }, [indLabels, indKey, hasData, kind, symbol]);
 
   // La línea del índice con el que se compara, en la misma escala (en %) que el precio.
   useEffect(() => {
@@ -1375,12 +1444,39 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     return () => window.removeEventListener('ficha:chart-full', onFull);
   }, [full]);
 
-  // Al girar o al entrar en pantalla completa cambia el alto: los osciladores se reparten el sitio de nuevo.
-  useEffect(() => {
+  // Alto de cada panel: el que se le dio arrastrando el separador (guardado en la cuenta) o el de serie; un panel
+  // maximizado se queda todo el sitio y uno plegado, una franja. Se recalcula al girar o al cambiar de pantalla.
+  applyStretchRef.current = () => {
     const chart = chartRef.current;
+    if (!chart) return;
     const h = boxRef.current?.clientHeight ?? 0;
-    chart?.panes().forEach((p, i) => { if (i > 0) p.setStretchFactor(subStretch(h)); });
-  }, [full, landscapePhone]);
+    const order = paneKeysRef.current;
+    chart.panes().forEach((p, i) => {
+      const k = order[i] ?? '';
+      let f = i === 0 ? 1 : (paneHeights[k] ?? subStretch(h));
+      if (maxPane && order.includes(maxPane)) f = k === maxPane ? 1 : 0.0001;
+      else if (collapsed.includes(k)) f = 0.0001;
+      p.setStretchFactor(f);
+    });
+  };
+  useEffect(() => applyStretchRef.current(), [full, landscapePhone, paneHeights, maxPane, collapsed]);
+  // Tras arrastrar un separador se guardan los altos (relativos al del precio), como TradingView.
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const save = () => requestAnimationFrame(() => {
+      const chart = chartRef.current;
+      if (!chart || live2.current.maxPane || live2.current.collapsed.length) return;
+      const panes = chart.panes();
+      const main = panes[0]?.getStretchFactor() ?? 1;
+      const next: Record<string, number> = {};
+      panes.forEach((p, i) => { if (i > 0) next[paneKeysRef.current[i] ?? ''] = Math.round((p.getStretchFactor() / main) * 1000) / 1000; });
+      const prev = live2.current.paneHeights;
+      if (Object.entries(next).some(([k, v]) => Math.abs((prev[k] ?? -1) - v) > 0.01)) setPaneHeights(next);
+    });
+    box.addEventListener('pointerup', save);
+    return () => box.removeEventListener('pointerup', save);
+  }, [hasData, setPaneHeights]);
 
   // Al salir de pantalla completa, el gráfico vuelve a quedar donde estaba (antes caía fuera de la vista tras girar).
   const wasFull = useRef(false);
@@ -1585,7 +1681,10 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     const p = seriesRef.current?.coordinateToPrice(clientY - box.top);
     setFlyout(null);
     setIndOpen(false);
-    setMenu({ x: clientX - stage.left, y: clientY - stage.top, price: p == null || !Number.isFinite(p) ? null : p });
+    // Sobre la escala de precios sale su propio menú, como en TradingView.
+    const scaleW = chartRef.current?.priceScale('right').width() ?? 0;
+    const onScale = clientX > box.right - scaleW;
+    setMenu({ x: clientX - stage.left, y: clientY - stage.top, price: p == null || !Number.isFinite(p) ? null : p, scale: onScale });
   };
   menuAtRef.current = openMenuAt;
   const openMenu = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -1616,6 +1715,81 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     if (flyout?.group === group) return setFlyout(null);
     const top = el.getBoundingClientRect().top - (stageRef.current?.getBoundingClientRect().top ?? 0);
     setFlyout({ group, top });
+  };
+  // «Ir a la última vela» (»|) de TradingView: aparece al alejarse del final; y doble clic en el eje de tiempo
+  // lo restablece.
+  const [awayFromEnd, setAwayFromEnd] = useState<{ bottom: number; right: number } | null>(null);
+  useEffect(() => {
+    const chart = chartRef.current;
+    const box = boxRef.current;
+    if (!chart || !box) return;
+    const ts = chart.timeScale();
+    const check = () => {
+      const r = ts.getVisibleLogicalRange();
+      const away = !!r && r.to < barsRef.current.length - 2;
+      setAwayFromEnd((prev) => {
+        if (!away) return null;
+        const next = { bottom: ts.height() + 10, right: chart.priceScale('right').width() + 10 };
+        return prev && prev.bottom === next.bottom && prev.right === next.right ? prev : next;
+      });
+    };
+    ts.subscribeVisibleLogicalRangeChange(check);
+    const onDbl = (e: MouseEvent) => {
+      const b = box.getBoundingClientRect();
+      if (e.clientY > b.bottom - ts.height()) resetView();
+    };
+    box.addEventListener('dblclick', onDbl);
+    return () => {
+      ts.unsubscribeVisibleLogicalRangeChange(check);
+      box.removeEventListener('dblclick', onDbl);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasData, kind, symbol]);
+  // Dónde está cada panel (para sus botones): se mide tras crearlos y cuando cambian de alto.
+  const [paneBoxes, setPaneBoxes] = useState<{ key: string; top: number; right: number }[]>([]);
+  useLayoutEffect(() => {
+    const chart = chartRef.current;
+    const box = boxRef.current;
+    if (!chart || !box) return setPaneBoxes([]);
+    const base = box.getBoundingClientRect().top;
+    const right = chart.priceScale('right').width();
+    const next = chart.panes().flatMap((p, i) => {
+      const r = p.getHTMLElement()?.getBoundingClientRect();
+      return r ? [{ key: paneKeysRef.current[i] ?? MAIN_PANE, top: Math.round(r.top - base), right }] : [];
+    });
+    setPaneBoxes((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+  }, [paneGen, subPanes, maxPane, collapsed, full, hasData]);
+  // «Mover a» de TradingView: al panel de arriba o de abajo (juntos), a uno nuevo, o encima del precio.
+  const indMoves = (ind: Indicator): [string, () => void][] => {
+    const order = paneOrder(visibleInd);
+    const k = order.indexOf(paneOf(ind));
+    const alone = visibleInd.filter((i) => paneOf(i) === paneOf(ind)).length === 1;
+    const out: [string, () => void][] = [];
+    if (k > 0) out.push([k === 1 ? 'Panel del precio (superponer)' : 'Panel de arriba', () => setIndicators(moveToPane(indicators, ind.id, order[k - 1]!))]);
+    if (k >= 0 && k < order.length - 1) out.push(['Panel de abajo', () => setIndicators(moveToPane(indicators, ind.id, order[k + 1]!))]);
+    if (k > 0 && !alone) out.push(['Panel nuevo encima', () => setIndicators(moveToNewPane(indicators, ind.id, 'above'))]);
+    if (k === 0 || !alone) out.push(['Panel nuevo debajo', () => setIndicators(moveToNewPane(indicators, ind.id, 'below'))]);
+    return out;
+  };
+  // Arrastrar un indicador de la leyenda: se ilumina el panel bajo el puntero y al soltar va a ese panel.
+  const [dropPane, setDropPane] = useState<{ top: number; height: number } | null>(null);
+  const paneAtY = (y: number) => {
+    const chart = chartRef.current;
+    const box = boxRef.current;
+    if (!chart || !box) return null;
+    const base = box.getBoundingClientRect().top;
+    const panes = chart.panes();
+    for (let i = 0; i < panes.length; i++) {
+      const r = panes[i]!.getHTMLElement()?.getBoundingClientRect();
+      if (r && y >= r.top && y <= r.bottom) return { key: paneKeysRef.current[i] ?? MAIN_PANE, top: r.top - base, height: r.height };
+    }
+    return null;
+  };
+  const dragIndicator = (ind: Indicator, y: number, drop: boolean) => {
+    const at = y < 0 ? null : paneAtY(y);
+    if (!drop) return setDropPane(at && at.key !== paneOf(ind) ? { top: at.top, height: at.height } : null);
+    setDropPane(null);
+    if (at && at.key !== paneOf(ind)) setIndicators(moveToPane(indicators, ind.id, at.key));
   };
   const updateIndicator = (id: string, patch: Partial<Indicator>) =>
     setIndicators(indicators.map((i) => (i.id === id ? { ...i, ...patch } : i)));
@@ -1661,6 +1835,26 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     } else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyR') {
       e.preventDefault();
       resetView();
+    } else if (e.altKey && !mod && !e.shiftKey && (e.code === 'KeyP' || e.code === 'KeyL' || e.code === 'KeyI')) {
+      // Atajos de la escala de TradingView: porcentaje, logarítmica e invertir.
+      e.preventDefault();
+      if (e.code === 'KeyI') setInverted(!inverted);
+      else {
+        const m: ScaleMode = e.code === 'KeyP' ? 'percent' : 'log';
+        setScale(scale === m ? 'normal' : m);
+      }
+    } else if (!e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && tool === 'cursor' && !selectedDrawing) {
+      // Flechas: una vela atrás o adelante, como en TradingView.
+      const ts = chartRef.current?.timeScale();
+      if (!ts) return;
+      e.preventDefault();
+      ts.scrollToPosition(ts.scrollPosition() + (e.key === 'ArrowLeft' ? -1 : 1), false);
+    } else if (mod && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      zoom(e.key === 'ArrowUp' ? 0.7 : 1 / 0.7);
+    } else if (e.key === 'End' && !mod) {
+      e.preventDefault();
+      chartRef.current?.timeScale().scrollToRealTime();
     } else if (e.altKey && !mod) {
       const t = e.shiftKey ? (e.code === 'KeyR' ? 'rect' : undefined) : SHORTCUTS[e.code];
       if (t) {
@@ -1707,7 +1901,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
         {custom && rangeText && <span className="xp-candles__range num" title="Fechas a la vista">{rangeText}</span>}
         {/* Como TradingView: «%», «log» y «auto» como interruptores de texto, abajo a la derecha. */}
         <div className="xp-candles__scales" role="group" aria-label="Escala">
-          {SCALES.filter(([s]) => s !== 'normal').map(([s, label, title]) => (
+          {SCALES.filter(([s]) => s === 'log' || s === 'percent').map(([s, label, title]) => (
             <button key={s} type="button" className={scale === s ? 'on' : ''} aria-pressed={scale === s} title={title} onClick={() => setScale(scale === s ? 'normal' : s)}>
               {label}
             </button>
@@ -1948,6 +2142,37 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               <p className="muted small xp-candles__msg">No hay velas de {STEP_LABEL[step]} de este valor en las fuentes de datos.</p>
             )}
           </div>
+          {awayFromEnd && (
+            <button
+              type="button"
+              className="xp-candles__latest"
+              style={{ bottom: awayFromEnd.bottom, right: awayFromEnd.right }}
+              title="Ir a la última vela"
+              aria-label="Ir a la última vela"
+              onClick={() => chartRef.current?.timeScale().scrollToRealTime()}
+            >
+              <ChartIcon name="latest" />
+            </button>
+          )}
+          {dropPane && <div className="xp-candles__drop" style={{ top: dropPane.top, height: dropPane.height }} aria-hidden="true" />}
+          {/* Botones de cada panel al pasar el ratón, arriba a la derecha (como TradingView): subir, bajar, maximizar,
+              plegar y quitar. El del precio solo se maximiza. */}
+          {paneBoxes.length > 1 && paneBoxes.map((p, i) => {
+            const isMax = maxPane === p.key;
+            const isMin = collapsed.includes(p.key);
+            const btn = (icon: IconName, title: string, run: () => void, disabled = false) => (
+              <button type="button" title={title} aria-label={title} disabled={disabled} onClick={run}><ChartIcon name={icon} /></button>
+            );
+            return (
+              <div key={p.key} className="xp-candles__panebar" style={{ top: p.top + 4, right: p.right + 6 }} role="toolbar" aria-label={i === 0 ? 'Panel del precio' : `Panel ${i + 1}`}>
+                {i > 0 && btn('up', 'Subir el panel', () => setIndicators(movePane(indicators, p.key, -1)), i === 1)}
+                {i > 0 && btn('down', 'Bajar el panel', () => setIndicators(movePane(indicators, p.key, 1)), i === paneBoxes.length - 1)}
+                {btn(isMax ? 'restore' : 'maximize', isMax ? 'Restaurar el panel' : 'Maximizar el panel', () => setMaxPane(isMax ? null : p.key))}
+                {i > 0 && btn(isMin ? 'maximize' : 'minimize', isMin ? 'Desplegar el panel' : 'Plegar el panel', () => setCollapsed(isMin ? collapsed.filter((k) => k !== p.key) : [...collapsed, p.key]))}
+                {i > 0 && btn('close', 'Quitar el panel', () => setIndicators(removePane(indicators, p.key)))}
+              </div>
+            );
+          })}
           {(drawingsQ.isError || drawingsQ.isPending) && (
             <p className="xp-candles__drawnote muted small" role={drawingsQ.isError ? 'alert' : 'status'}>
               {drawingsQ.isError ? (
@@ -1973,6 +2198,9 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               onRemove={(ind) => setIndicators(indicators.filter((i) => i.id !== ind.id))}
               subPanes={subPanes}
               paneGen={paneGen}
+              moves={indMoves}
+              onDrag={dragIndicator}
+              maxPane={maxPane && paneBoxes.some((p) => p.key === maxPane) ? maxPane : null}
               compare={compareWith && compareWith.symbol !== symbol ? {
                 label: `${compareWith.name}${BENCHMARKS.some((b) => b.symbol === compareWith.symbol) ? '' : ` (${compareWith.symbol})`}`,
                 note: !comparing ? 'solo en D, S y M' : cmpCandlesQ.isError ? 'sin datos' : `con dividendos${adjustDiv ? '' : ` · ${symbol} sin ellos: activa «Div.»`}`,
@@ -2013,6 +2241,35 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
             onKeyDown={menuKeys}
             onContextMenu={(e) => e.preventDefault()}
           >
+            {menu.scale ? (
+              <>
+                <button type="button" role="menuitem" onClick={pick(resetView)}>
+                  <ChartIcon name="reset" /><span>Restablecer escala de precios</span><kbd>Alt + R</kbd>
+                </button>
+                <hr />
+                <button type="button" role="menuitemcheckbox" aria-checked={autoOn} onClick={pick(autoScaleNow)}>
+                  <Check on={autoOn} /><span>Escala automática</span>
+                </button>
+                <hr />
+                {(['normal', 'percent', 'indexed', 'log'] as ScaleMode[]).map((m) => (
+                  <button key={m} type="button" role="menuitemradio" aria-checked={scale === m} onClick={pick(() => setScale(m))}>
+                    <Check on={scale === m} /><span>{{ normal: 'Normal', percent: 'Porcentaje', indexed: 'Indexada a 100', log: 'Logarítmica' }[m]}</span>
+                    {m === 'percent' && <kbd>Alt + P</kbd>}{m === 'log' && <kbd>Alt + L</kbd>}
+                  </button>
+                ))}
+                <hr />
+                <button type="button" role="menuitemcheckbox" aria-checked={inverted} onClick={pick(() => setInverted(!inverted))}>
+                  <Check on={inverted} /><span>Invertir escala</span><kbd>Alt + I</kbd>
+                </button>
+                <hr />
+                <button type="button" role="menuitemcheckbox" aria-checked={indLabels} onClick={pick(() => setIndLabels(!indLabels))}>
+                  <Check on={indLabels} /><span>Últimos valores de los indicadores</span>
+                </button>
+                <button type="button" role="menuitemcheckbox" aria-checked={countdown} onClick={pick(() => setCountdown(!countdown))}>
+                  <Check on={countdown} /><span>Cuenta atrás hasta el cierre de la vela</span>
+                </button>
+              </>
+            ) : (<>
             <button type="button" role="menuitem" onClick={pick(resetView)}>
               <ChartIcon name="reset" /><span>Restablecer visualización del gráfico</span><kbd>Alt + R</kbd>
             </button>
@@ -2059,6 +2316,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
             <button type="button" role="menuitem" onClick={pick(toggleFull)}>
               <ChartIcon name="fullscreen" /><span>{full ? 'Salir de pantalla completa' : 'Pantalla completa'}</span>
             </button>
+            </>)}
           </div>
         )}
 
@@ -2218,6 +2476,12 @@ interface LegendProps {
   paneGen: number;
   /** La comparación puesta (o nada): su fila en la leyenda, con la ✕ para quitarla. */
   compare: { label: string; note: string; onRemove: () => void } | null;
+  /** Opciones de «Mover a» de un indicador (panel de arriba, de abajo, nuevo…), como en TradingView. */
+  moves: (ind: Indicator) => [label: string, run: () => void][];
+  /** Arrastre del nombre del indicador hacia otro panel: mientras se mueve y al soltar. */
+  onDrag: (ind: Indicator, clientY: number, drop: boolean) => void;
+  /** Panel maximizado: solo se ve su leyenda. */
+  maxPane: string | null;
 }
 
 /**
@@ -2225,8 +2489,39 @@ interface LegendProps {
  * un indicador (o tocarlo, en el móvil) aparecen sus acciones, como en TradingView: ocultar o mostrar, ajustes y
  * quitar. Los ocultos siguen en la leyenda, atenuados, para poder volver a mostrarlos.
  */
-function Legend({ name, step, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove, compare, subPanes, paneGen }: LegendProps) {
+function Legend({ name, step, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove, compare, subPanes, paneGen, moves, onDrag, maxPane }: LegendProps) {
   const [hover, setHover] = useState<number | null>(null);
+  const [menu, setMenu] = useState<string | null>(null);
+  // Arrastrar el nombre de un indicador lo lleva a otro panel (o encima del precio); un toque sin mover abre sus acciones.
+  const drag = useRef<{ id: string; y0: number; moved: boolean } | null>(null);
+  const dragProps = (ind: Indicator) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.button !== 0) return;
+      drag.current = { id: ind.id, y0: e.clientY, moved: false };
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const d = drag.current;
+      if (!d || d.id !== ind.id) return;
+      if (!d.moved && Math.abs(e.clientY - d.y0) < 6) return;
+      d.moved = true;
+      onDrag(ind, e.clientY, false);
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      const d = drag.current;
+      drag.current = null;
+      if (d?.moved) {
+        onDrag(ind, e.clientY, true);
+        e.preventDefault();
+        // El clic que sigue al soltar no abre las acciones.
+        (e.currentTarget as HTMLElement).dataset.dragged = '1';
+      }
+    },
+    onPointerCancel: () => {
+      if (drag.current?.moved) onDrag(ind, -1, true);
+      drag.current = null;
+    },
+  });
   // Indicador con las acciones abiertas por un toque: Safari no enfoca los botones al tocarlos, así que el foco
   // no basta en el móvil.
   const [open, setOpen] = useState<string | null>(null);
@@ -2237,7 +2532,14 @@ function Legend({ name, step, bars, flat, indicators, indData, precision, setter
     if (!root) return;
     const base = root.getBoundingClientRect().top;
     const next = new Map<string, number>();
-    for (const [id, el] of subPanes) if (el.isConnected) next.set(id, Math.round(el.getBoundingClientRect().top - base) + 2);
+    // Varios indicadores en un mismo panel: sus filas, una debajo de otra desde arriba del panel.
+    const used = new Map<HTMLElement, number>();
+    for (const [id, el] of subPanes) {
+      if (!el.isConnected) continue;
+      const k = used.get(el) ?? 0;
+      used.set(el, k + 1);
+      next.set(id, Math.round(el.getBoundingClientRect().top - base) + 2 + k * 20);
+    }
     setTops((prev) => (prev.size === next.size && [...next].every(([id, t]) => prev.get(id) === t) ? prev : next));
   }, [subPanes, paneGen]);
   useEffect(() => {
@@ -2253,7 +2555,7 @@ function Legend({ name, step, bars, flat, indicators, indData, precision, setter
   const tone = change == null ? '' : change >= 0 ? 'up' : 'down';
   return (
     <div className="xp-candles__legend" ref={rootRef}>
-      <div aria-hidden="true">
+      <div aria-hidden="true" hidden={!!maxPane && maxPane !== MAIN_PANE}>
         <span className="xp-candles__id"><strong>{name}</strong> · {STEP_LABEL[step]} · </span>
         {!flat && <>A <b className={tone}>{f(bar.o)}</b> M <b className={tone}>{f(bar.h)}</b> m <b className={tone}>{f(bar.l)}</b></>}
         {' '}C <b className={tone}>{f(bar.c)}</b>
@@ -2278,6 +2580,7 @@ function Legend({ name, step, bars, flat, indicators, indData, precision, setter
         return (
           <div
             key={ind.id}
+            hidden={!!maxPane && paneOf(ind) !== maxPane && !(ind.hidden && maxPane === MAIN_PANE)}
             className={`xp-candles__legend-ind${ind.hidden ? ' is-hidden' : ''}${open === ind.id ? ' is-open' : ''}${tops.has(ind.id) ? ' is-sub' : ''}`}
             // Los osciladores, dentro de su panel (como en TradingView): arriba no se sabía qué cifra era de qué panel.
             style={{ color: ind.color, top: tops.get(ind.id) }}
@@ -2291,7 +2594,13 @@ function Legend({ name, step, bars, flat, indicators, indData, precision, setter
                 className="xp-candles__legend-name"
                 aria-label={`${label}: acciones`}
                 aria-expanded={open === ind.id}
-                onClick={() => setOpen(open === ind.id ? null : ind.id)}
+                title="Arrastra para llevarlo a otro panel"
+                {...dragProps(ind)}
+                onClick={(e) => {
+                  const el = e.currentTarget as HTMLElement;
+                  if (el.dataset.dragged) return void delete el.dataset.dragged;
+                  setOpen(open === ind.id ? null : ind.id);
+                }}
               >
                 {label}
               </button>
@@ -2305,7 +2614,18 @@ function Legend({ name, step, bars, flat, indicators, indData, precision, setter
                 <button type="button" title="Quitar" aria-label={`Quitar ${label}`} onClick={() => onRemove(ind)}>
                   <ChartIcon name="close" />
                 </button>
+                <button type="button" title="Más" aria-label={`Más opciones de ${label}`} aria-expanded={menu === ind.id} onClick={() => setMenu(menu === ind.id ? null : ind.id)}>
+                  <ChartIcon name="more" />
+                </button>
               </span>
+              {menu === ind.id && (
+                <span className="xp-candles__legend-menu" role="menu" aria-label={`Mover ${label}`}>
+                  <span className="xp-candles__legend-menu-title">Mover a</span>
+                  {moves(ind).map(([text, run]) => (
+                    <button key={text} type="button" role="menuitem" onClick={() => { setMenu(null); setOpen(null); run(); }}>{text}</button>
+                  ))}
+                </span>
+              )}
             </span>
             {!ind.hidden && def.lines.map((l) => {
               const v = values?.[l.key]?.[i];
@@ -2391,9 +2711,19 @@ function EditBar({ drawing: d, locked, onPatch, onRemove }: EditBarProps) {
   );
 }
 
+/** Marca de las opciones activables de los menús (el ✓ de TradingView), con su hueco aunque esté apagada. */
+function Check({ on }: { on: boolean }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {on && <path d="M4 9.5l3.5 3.5L14 5.5" />}
+    </svg>
+  );
+}
+
 interface IndSeries {
   ind: Indicator;
   def: IndicatorDef;
+  pane: string;
   lines: Map<string, ISeriesApi<'Line' | 'Histogram'>>;
   fill: BandFillPrimitive | null;
   band: BandFillPrimitive | null;

@@ -83,6 +83,11 @@ export interface Indicator {
   params: Record<string, number>;
   color: string;
   hidden?: boolean;
+  /**
+   * Panel en el que va: `main` (el del precio) u otra clave que comparten los indicadores del mismo panel. Sin ella,
+   * el de su tipo: las medias sobre el precio y cada oscilador en uno propio (su id).
+   */
+  pane?: string;
 }
 
 // --- Cálculos base ---------------------------------------------------------------------------------
@@ -736,8 +741,64 @@ export function normalizeIndicator(v: unknown): Indicator | null {
       return [p.key, Number.isFinite(x) ? Math.min(p.max, Math.max(p.min, x)) : p.def];
     }),
   );
-  return { id: o.id, kind: def.kind, params, color: o.color, ...(o.hidden === true ? { hidden: true } : {}) };
+  const pane = typeof o.pane === 'string' && /^[\w-]{1,80}$/.test(o.pane) ? o.pane : undefined;
+  return { id: o.id, kind: def.kind, params, color: o.color, ...(o.hidden === true ? { hidden: true } : {}), ...(pane ? { pane } : {}) };
 }
+
+// --- Paneles ---------------------------------------------------------------------------------------
+
+/** Clave del panel del precio. */
+export const MAIN_PANE = 'main';
+
+/** Panel en el que va un indicador. */
+export const paneOf = (ind: Indicator) => ind.pane ?? (INDICATOR_DEFS[ind.kind].pane === 'price' ? MAIN_PANE : ind.id);
+
+/** Paneles en orden de arriba abajo: el del precio y luego en el orden en que aparecen sus indicadores. */
+export function paneOrder(inds: Indicator[]): string[] {
+  const out = [MAIN_PANE];
+  for (const i of inds) if (!out.includes(paneOf(i))) out.push(paneOf(i));
+  return out;
+}
+
+/**
+ * Reordena la lista para que los indicadores salgan agrupados por panel y en el orden pedido (el de los paneles
+ * sale del orden de la lista). Dentro de cada panel se respeta el orden que tenían.
+ */
+function regroup(inds: Indicator[], order: string[]): Indicator[] {
+  return order.flatMap((k) => inds.filter((i) => paneOf(i) === k));
+}
+
+/** Mueve un indicador a un panel que ya existe (`main` para superponerlo al precio). */
+export function moveToPane(inds: Indicator[], id: string, pane: string): Indicator[] {
+  const order = paneOrder(inds);
+  const next = inds.map((i) => (i.id === id ? { ...i, pane } : i));
+  return regroup(next, order.includes(pane) ? order : [...order, pane]);
+}
+
+/** Saca un indicador a un panel nuevo justo encima o debajo del que está (encima del todo no: ahí va el precio). */
+export function moveToNewPane(inds: Indicator[], id: string, where: 'above' | 'below'): Indicator[] {
+  const ind = inds.find((i) => i.id === id);
+  if (!ind) return inds;
+  const from = paneOf(ind);
+  const key = `p-${id}-${inds.length}-${Date.now().toString(36)}`;
+  const order = paneOrder(inds);
+  const at = order.indexOf(from) + (where === 'below' || from === MAIN_PANE ? 1 : 0);
+  order.splice(Math.max(1, at), 0, key);
+  return regroup(inds.map((i) => (i.id === id ? { ...i, pane: key } : i)), order);
+}
+
+/** Sube o baja un panel entero (el del precio no se mueve y nada pasa por encima de él). */
+export function movePane(inds: Indicator[], pane: string, dir: -1 | 1): Indicator[] {
+  const order = paneOrder(inds);
+  const k = order.indexOf(pane);
+  const j = k + dir;
+  if (k < 1 || j < 1 || j >= order.length) return inds;
+  [order[k], order[j]] = [order[j]!, order[k]!];
+  return regroup(inds, order);
+}
+
+/** Quita un panel con todo lo que tiene. */
+export const removePane = (inds: Indicator[], pane: string) => inds.filter((i) => paneOf(i) !== pane);
 
 export const indicatorLabel = (ind: Indicator) => {
   const def = INDICATOR_DEFS[ind.kind];

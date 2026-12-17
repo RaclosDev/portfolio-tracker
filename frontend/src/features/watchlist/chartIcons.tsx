@@ -38,6 +38,13 @@ const PATHS = {
   copy: 'M6 6h9v10H6zM3 12V2h9',
   settings: 'M2 5h7M13 5h3M2 13h3M9 13h7',
   close: 'M4.5 4.5l9 9M13.5 4.5l-9 9',
+  up: 'M5 11l4-4 4 4',
+  down: 'M5 7l4 4 4-4',
+  maximize: 'M3 7V3h4M11 3h4v4M15 11v4h-4M7 15H3v-4',
+  restore: 'M7 3v4H3M11 3v4h4M11 15v-4h4M7 15v-4H3',
+  minimize: 'M4 9h10',
+  more: 'M4.5 9h.01M9 9h.01M13.5 9h.01',
+  latest: 'M4 5l4 4-4 4M10 5l4 4-4 4M15.5 4v10',
   pencil: 'M11.5 3.5l3 3L6 15H3v-3zM9.5 5.5l3 3',
   eyeOff: 'M1 9s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6zM3 15L15 3',
 } as const;

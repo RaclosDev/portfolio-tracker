@@ -1560,6 +1560,27 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-ind__add:is(:hover, :focus-visible) b { opacity: 1; background: var(--accent); color: var(--accent-text); }
 .xp-candles__pane { position: relative; flex: 1; min-width: 0; }
 .xp-candles__chart { position: absolute; inset: 0; overflow: hidden; border-radius: 0 8px 8px 0; }
+/* «Ir a la última vela», abajo a la derecha del gráfico. */
+.xp-candles__latest { all: unset; position: absolute; z-index: 4; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 4px; cursor: pointer; color: var(--text); background: var(--surface); box-shadow: 0 0 0 1px var(--border), 0 2px 6px rgb(0 0 0 / 0.25); }
+.xp-candles__latest:hover { color: #2962FF; }
+.xp-candles__latest:focus-visible { outline: 2px solid #2962FF; }
+/* Panel de destino al arrastrar un indicador de la leyenda. */
+.xp-candles__drop { position: absolute; left: 0; right: 0; z-index: 2; pointer-events: none; background: rgba(41, 98, 255, 0.12); outline: 1px solid rgba(41, 98, 255, 0.6); outline-offset: -1px; }
+/* Botones del panel: aparecen al pasar el ratón por el gráfico, como en TradingView. */
+.xp-candles__panebar { position: absolute; z-index: 4; display: flex; gap: 2px; opacity: 0; transition: opacity 120ms; background: color-mix(in srgb, var(--surface) 88%, transparent); border-radius: 4px; }
+.xp-candles__pane:hover .xp-candles__panebar, .xp-candles__panebar:focus-within { opacity: 1; }
+.xp-candles__panebar button { all: unset; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; color: var(--text-2); cursor: pointer; }
+.xp-candles__panebar button:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+.xp-candles__panebar button:disabled { opacity: 0.35; cursor: default; background: none; }
+.xp-candles__panebar button:focus-visible { outline: 2px solid #2962FF; }
+.xp-candles__panebar svg { width: 16px; height: 16px; }
+@media (pointer: coarse) { .xp-candles__panebar { opacity: 1; } .xp-candles__panebar button { width: 28px; height: 28px; } }
+/* «Mover a» de un indicador. */
+.xp-candles__legend-menu { position: absolute; z-index: 6; margin-top: 22px; display: flex; flex-direction: column; min-width: 190px; padding: 4px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.3); pointer-events: auto; color: var(--text); }
+.xp-candles__legend-menu-title { padding: 4px 12px; font-size: 11px; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.04em; }
+.xp-candles__legend-menu button { all: unset; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+.xp-candles__legend-menu button:hover, .xp-candles__legend-menu button:focus-visible { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.xp-candles__legend-name { touch-action: none; cursor: grab; }
 .xp-candles__chart.is-drawing, .xp-candles__chart.is-drawing * { cursor: crosshair !important; }
 .xp-candles__chart[data-hover='drawing'] * { cursor: move !important; }
 .xp-candles__chart[data-hover='handle'] * { cursor: pointer !important; }
@@ -1569,6 +1590,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 /* Cada indicador de la leyenda: nombre, valores y, al pasar el ratón o tocar el nombre, sus acciones (ocultar,
    ajustes, quitar), como en TradingView. Solo la fila recibe el puntero: el resto de la leyenda deja pasar el
    cursor al gráfico. */
+.xp-candles__legend [hidden] { display: none !important; }
 .xp-candles__legend-ind { display: flex; align-items: center; gap: 6px; width: max-content; max-width: 100%; border-radius: 4px; padding-right: 2px; }
 .xp-candles__legend-head { display: inline-flex; align-items: center; gap: 2px; pointer-events: auto; }
 .xp-candles__legend-ind:is(:hover, :focus-within, .is-open) { background: color-mix(in srgb, var(--surface) 85%, transparent); box-shadow: 0 0 0 1px var(--border); }
