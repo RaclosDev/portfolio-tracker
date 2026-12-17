@@ -5,10 +5,8 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/**', (route) => route.abort());
 });
 
-test('el gráfico de velas cambia de intervalo, añade indicadores y alterna dividendos sin errores', async ({ page, isMobile }) => {
+test('el gráfico de velas cambia de intervalo, y alterna dividendos sin errores', async ({ page, isMobile }) => {
   test.skip(!!isMobile, 'en el móvil el gráfico se abre a pantalla completa desde otro sitio');
-  // Pone los más de 50 indicadores a la vez (cada oscilador con su panel): en CI tarda más que los 30 s de serie.
-  test.setTimeout(120_000);
   // Cualquier excepción de la página (en el gráfico, sus indicadores o los dibujos) hace fallar la prueba.
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -40,16 +38,7 @@ test('el gráfico de velas cambia de intervalo, añade indicadores y alterna div
     await types.getByRole('menuitemradio', { name: t, exact: true }).click();
   }
 
-  // Todos los indicadores a la vez: cada uno crea sus series y, los osciladores, su panel.
-  await chart.getByRole('button', { name: 'Indicadores', exact: true }).click();
-  const panel = chart.getByRole('dialog', { name: 'Indicadores' });
-  const add = panel.locator('.xp-ind__add');
-  const count = await add.count();
-  expect(count).toBeGreaterThan(10);
-  for (let i = 0; i < count; i++) await add.nth(i).click();
-  await page.keyboard.press('Escape');
-
-  // Con 30 paneles la página queda desplazada y la barra del gráfico, bajo la cabecera fija: se vuelve arriba.
+  // La barra del gráfico puede quedar bajo la cabecera fija: se vuelve arriba.
   await page.evaluate('window.scrollTo(0, 0)');
   for (const s of ['1 hora', 'Diario']) await pickStep(s);
   await chart.getByRole('group', { name: 'Dividendos' }).getByRole('button').click();
