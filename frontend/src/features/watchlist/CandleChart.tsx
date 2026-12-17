@@ -87,6 +87,8 @@ import {
   TV_COLORS,
   IND_GROUPS,
   INDICATOR_DEFS,
+  computeAll,
+  SOURCE_KINDS,
   MAIN_PANE,
   movePane,
   moveToNewPane,
@@ -791,7 +793,7 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
   );
   /** Cifras de cada indicador visible, por línea y alineadas con las velas. */
   const indData = useMemo(
-    () => new Map(visibleInd.map((ind) => [ind.id, INDICATOR_DEFS[ind.kind].compute(bars, ind.params)])),
+    () => computeAll(bars, visibleInd),
     [bars, visibleInd],
   );
   /** Barras que algún indicador visible pinta más allá de la última vela (la nube de Ichimoku, 25). */
@@ -1664,14 +1666,23 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
     // el panel de un MACD, un oscilador sobre el precio) van con escala propia oculta para no aplastarse.
     const family = (d: IndicatorDef) => (d.range ? `r${d.range.join()}` : d.format === 'volume' ? 'vol' : d.pane === 'price' ? 'price' : `k${d.kind}`);
     const owner = new Map<string, string>([[MAIN_PANE, 'price']]);
+    const scaleOf = new Map<string, string | undefined>();
+    // Los que van sobre otro, después de aquel (para usar su escala).
+    const ordered = [...visibleInd].sort((x, y) => (x.on === y.id ? 1 : y.on === x.id ? -1 : 0));
     // El perfil de volumen no tiene series: lo pinta su primitiva.
-    indSeriesRef.current = visibleInd.filter((ind) => INDICATOR_DEFS[ind.kind].lines.length).map((ind) => {
+    indSeriesRef.current = ordered.filter((ind) => INDICATOR_DEFS[ind.kind].lines.length).map((ind) => {
       const def = INDICATOR_DEFS[ind.kind];
       const key = paneOf(ind);
       const pane = order.indexOf(key);
-      if (!owner.has(key)) owner.set(key, family(def));
+      // Sobre otro indicador va en la escala de aquel (una media del RSI, de 0 a 100), no en la del precio.
+      const baseDef = ind.on ? INDICATOR_DEFS[visibleInd.find((o) => o.id === ind.on)?.kind ?? ind.kind] : def;
+      const fam = family(baseDef);
+      if (!owner.has(key)) owner.set(key, fam);
       const overlay = key === MAIN_PANE && !!def.overlay;
-      const scaleId = overlay || owner.get(key) !== family(def) ? `ov-${ind.id}` : undefined;
+      const own = overlay || owner.get(key) !== fam ? `ov-${ind.id}` : undefined;
+      // Encima de su indicador de base, en su misma escala (si este la tiene propia).
+      const scaleId = ind.on && scaleOf.has(ind.on) && paneOf(visibleInd.find((o) => o.id === ind.on)!) === key ? scaleOf.get(ind.on) : own;
+      scaleOf.set(ind.id, scaleId);
       const digits = def.precision ?? precision;
       const common = {
         // Como en TradingView, cada indicador marca su último valor en la escala (menos el volumen superpuesto).
@@ -3321,6 +3332,7 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
                     key={ind.id}
                     ind={ind}
                     def={INDICATOR_DEFS[ind.kind]}
+                    bases={SOURCE_KINDS.includes(ind.kind) ? indicators.filter((o) => o.id !== ind.id && o.on !== ind.id && INDICATOR_DEFS[o.kind].lines.length) : []}
                     onChange={(patch) => updateIndicator(ind.id, patch)}
                     onRemove={() => setIndicators(indicators.filter((i) => i.id !== ind.id))}
                   />
@@ -4039,12 +4051,27 @@ interface IndSeries {
 }
 
 /** Un indicador puesto: color, nombre, sus parámetros, ocultar y quitar. */
-function IndicatorRow({ ind, def, onChange, onRemove }: { ind: Indicator; def: IndicatorDef; onChange: (p: Partial<Indicator>) => void; onRemove: () => void }) {
+function IndicatorRow({ ind, def, bases, onChange, onRemove }: { ind: Indicator; def: IndicatorDef; bases: Indicator[]; onChange: (p: Partial<Indicator>) => void; onRemove: () => void }) {
   return (
     <div className={`xp-ind__row${ind.hidden ? ' xp-ind__row--off' : ''}`}>
       <input type="color" className="xp-ind__color" aria-label={`Color de ${def.name}`} value={ind.color} onChange={(e) => onChange({ color: e.target.value })} />
       <span className="xp-ind__name" title={def.name}>{def.short}</span>
       <span className="xp-ind__params">
+        {bases.length > 0 && (
+          // Indicador sobre indicador: sobre el precio o sobre la primera línea de otro (y a su panel).
+          <select
+            title="Sobre"
+            aria-label={`${def.short}: calcular sobre`}
+            value={ind.on ?? ''}
+            onChange={(e) => {
+              const base = bases.find((b) => b.id === e.target.value);
+              onChange(base ? { on: base.id, pane: paneOf(base) } : { on: undefined, pane: undefined });
+            }}
+          >
+            <option value="">Precio</option>
+            {bases.map((b) => <option key={b.id} value={b.id}>{indicatorLabel(b)}</option>)}
+          </select>
+        )}
         {def.params.map((p) => p.options ? (
           <select
             key={p.key}

@@ -15,6 +15,7 @@
 - Perfil de volumen del rango visible (VRVP) con POC y área de valor.
 - Escala a la izquierda o a la derecha, intervalos personalizados (3m, 2h, 2D…), escribir un número para cambiar de intervalo y zona horaria en el reloj.
 - Cursores (cruz, punto, flecha y goma de borrar), zona de zoom, patrones Cypher, tres impulsos, triángulo y ABC de Elliott, arco, curva, rectángulo girado y emojis.
+- Indicadores nuevos (SMMA, VWMA, %B, ancho de Bollinger, volatilidad histórica, Elder, Chande, DPO) e indicador sobre indicador.
 - Comparar hasta 5 símbolos a la vez, cada uno en % o superpuesto con su propia escala, con su fila en la leyenda.
 
 **Pendiente:**
@@ -25,8 +26,7 @@
   - Botón «+» al pasar por la escala (7.15).
   - Sesión ETH/RTH (9.4).
   - Sesiones extendidas sombreadas (8.8).
-  - Indicador sobre indicador (11.9).
-  - Más indicadores del catálogo (11.11).
+  - Más indicadores del catálogo (11.11): ya hay 33, TradingView trae más de 100.
   - Selección múltiple de dibujos (5.6).
   - Plantillas de estilo de dibujo (5.7).
 - Pequeñas:
