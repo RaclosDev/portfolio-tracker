@@ -1458,6 +1458,38 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-candles__top .btn[aria-expanded='true'] { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .xp-candles__icons { display: inline-flex; gap: 2px; }
 .xp-candles__push { margin-left: auto; }
+/* Barra de arriba como la de TradingView: botones planos de 34 px, separadores finos y desplegables. */
+.xp-candles__top { gap: 2px; }
+.xp-candles__sep { width: 1px; height: 22px; margin: 0 4px; background: var(--border); flex: none; }
+.xp-candles__steps { position: relative; display: inline-flex; align-items: center; gap: 0; }
+.xp-candles__tb, .xp-candles__sym {
+  all: unset; box-sizing: border-box; height: 34px; min-width: 34px; padding: 0 8px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  font: 500 14px/1 -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif; color: var(--text); cursor: pointer;
+}
+.xp-candles__tb:hover:not(:disabled), .xp-candles__sym:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.xp-candles__tb.on, .xp-candles__tb[aria-expanded='true'] { color: #2962FF; }
+.xp-candles__tb:disabled { opacity: 0.4; cursor: default; }
+.xp-candles__tb:focus-visible, .xp-candles__sym:focus-visible { outline: 2px solid #2962FF; }
+.xp-candles__caret { min-width: 20px; padding: 0 2px; }
+.xp-candles__sym { font-weight: 600; text-transform: uppercase; padding: 0 10px 0 6px; }
+.xp-candles__sym svg { color: var(--text-2); }
+.xp-candles__fx { font-style: italic; font-weight: 600; font-family: Georgia, 'Times New Roman', serif; }
+.xp-candles__dd {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; min-width: 220px; max-height: 70vh; overflow: auto; padding: 6px 0;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+.xp-candles__dd-title { padding: 8px 14px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); }
+.xp-candles__dd-row { display: flex; align-items: center; }
+.xp-candles__dd-row > button:first-child { all: unset; flex: 1; display: flex; align-items: center; gap: 10px; padding: 7px 14px; font-size: 14px; color: var(--text); cursor: pointer; }
+.xp-candles__dd-row > button:first-child:disabled { opacity: 0.4; cursor: default; }
+.xp-candles__dd-row:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
+.xp-candles__dd-row.on > button:first-child { color: #2962FF; }
+.xp-candles__dd-row > button:focus-visible { outline: 2px solid #2962FF; outline-offset: -2px; }
+.xp-candles__star { all: unset; display: grid; place-items: center; width: 30px; height: 30px; color: var(--text-2); cursor: pointer; opacity: 0; }
+.xp-candles__dd-row:hover .xp-candles__star, .xp-candles__star.on, .xp-candles__star:focus-visible { opacity: 1; }
+.xp-candles__star.on { color: #F7A600; }
+.xp-candles__del { opacity: 1; }
+.xp-candles__del:hover { color: #F23645; }
 /* Botones de icono: los de la barra de arriba y los de la columna de herramientas. Cambian de color con una
    transición corta (interrumpible) y ceden un poco al pulsarlos; el estado activo es un tinte del color de
    acento, igual en las dos barras. */
@@ -1591,6 +1623,22 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
    ajustes, quitar), como en TradingView. Solo la fila recibe el puntero: el resto de la leyenda deja pasar el
    cursor al gráfico. */
 .xp-candles__legend [hidden] { display: none !important; }
+/* Línea del símbolo: punto de mercado (verde abierto, naranja fuera de horas, gris cerrado) y su ojo al pasar. */
+.xp-candles__mkt { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; vertical-align: 1px; pointer-events: auto; }
+.xp-candles__mkt.is-open { background: #089981; }
+.xp-candles__mkt.is-ext { background: #FF9800; }
+.xp-candles__mkt.is-closed { background: #787B86; }
+.xp-candles__legend-sym { display: flex; align-items: center; gap: 4px; flex-direction: row-reverse; justify-content: flex-end; }
+.xp-candles__legend-sym .is-hidden { opacity: 0.5; }
+.xp-candles__legend-symactions { display: none; pointer-events: auto; }
+.xp-candles__id strong { pointer-events: auto; }
+.xp-candles__legend-sym:has(strong:hover, .xp-candles__legend-symactions:hover) .xp-candles__legend-symactions, .xp-candles__legend-symactions:focus-within { display: inline-flex; }
+.xp-candles__legend-symactions button { all: unset; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 4px; color: var(--text-2); cursor: pointer; }
+.xp-candles__legend-symactions button:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+.xp-candles__legend-symactions svg { width: 14px; height: 14px; }
+.xp-candles__legend-fold { all: unset; pointer-events: auto; display: grid; place-items: center; width: 22px; height: 18px; margin-top: 2px; border-radius: 4px; color: var(--text-2); cursor: pointer; border: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 80%, transparent); }
+.xp-candles__legend-fold:hover { color: var(--text); }
+.xp-candles__legend-fold svg { width: 14px; height: 14px; }
 .xp-candles__legend-ind { display: flex; align-items: center; gap: 6px; width: max-content; max-width: 100%; border-radius: 4px; padding-right: 2px; }
 .xp-candles__legend-head { display: inline-flex; align-items: center; gap: 2px; pointer-events: auto; }
 .xp-candles__legend-ind:is(:hover, :focus-within, .is-open) { background: color-mix(in srgb, var(--surface) 85%, transparent); box-shadow: 0 0 0 1px var(--border); }
@@ -1631,7 +1679,12 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-candles__periods button:hover, .xp-candles__scales button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
 .xp-candles__periods button.on, .xp-candles__scales button.on { color: #2962FF; }
 .xp-candles__periods button:focus-visible, .xp-candles__scales button:focus-visible { outline: 2px solid #2962FF; }
-.xp-candles__scales { margin-left: auto; }
+.xp-candles__scales { margin-left: 0; }
+.xp-candles__clock { margin-left: auto; padding: 0 8px; font-size: 13px; color: var(--text); white-space: nowrap; border-right: 1px solid var(--border); }
+.xp-candles__dd--right { left: auto; right: 0; }
+.xp-candles__dd-form { display: flex; gap: 6px; padding: 6px 10px 8px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.xp-candles__dd-form input { flex: 1; min-width: 0; }
+@media (max-width: 700px) { .xp-candles__clock { display: none; } }
 .xp-candles__periods button:disabled { opacity: 0.45; cursor: default; }
 .xp-candles__msg { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 8px; margin: 0; }
 /* «Cargando…» espera un momento antes de salir: si las velas llegan enseguida (lo normal), no parpadea. */

@@ -205,6 +205,17 @@ function AppScreen({ route }: { route: AppRoute }) {
     flushSync(() => setSearching(true)); // el foco va en el mismo toque: así el iPhone abre el teclado
     document.getElementById('buscar-cualquier-valor')?.focus();
   };
+  // El gráfico pide el buscador (su caja del símbolo, o empezar a escribir sobre él, como en TradingView).
+  useEffect(() => {
+    const onSearch = (e: Event) => {
+      const q = (e as CustomEvent<{ q?: string }>).detail?.q ?? '';
+      setPeekQ(q);
+      flushSync(() => setSearching(true));
+      document.getElementById('buscar-cualquier-valor')?.focus();
+    };
+    window.addEventListener('chart:search', onSearch);
+    return () => window.removeEventListener('chart:search', onSearch);
+  }, []);
   const closeSearch = () => {
     setSearching(false);
     setPeekQ('');

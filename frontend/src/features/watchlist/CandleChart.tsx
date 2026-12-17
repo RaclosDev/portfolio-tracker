@@ -1,6 +1,9 @@
 import type { Candle, ChartDrawing, ChartDrawingType, ChartPoint } from '@/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AreaSeries,
+  BarSeries,
+  BaselineSeries,
   CandlestickSeries,
   ColorType,
   createChart,
@@ -9,6 +12,7 @@ import {
   HistogramSeries,
   LineSeries,
   LineStyle,
+  LineType,
   PriceScaleMode,
   type AutoscaleInfo,
   type IChartApi,
@@ -89,7 +93,14 @@ import {
   type Series,
 } from './indicators.ts';
 
-type ChartType = 'candles' | 'line';
+type ChartType = 'bars' | 'candles' | 'hollow' | 'heikin' | 'columns' | 'line' | 'markers' | 'step' | 'area' | 'baseline';
+/** Icono de cada tipo de gráfico. */
+const TYPE_ICON: Record<ChartType, IconName> = {
+  bars: 'bars', candles: 'candles', hollow: 'hollow', heikin: 'heikin', columns: 'columns', line: 'line',
+  markers: 'markers', step: 'stepLine', area: 'area', baseline: 'baseline',
+};
+/** Tipos que pintan apertura, máximo, mínimo y cierre; el resto, solo el cierre. */
+const OHLC_TYPES = new Set<ChartType>(['bars', 'candles', 'hollow', 'heikin']);
 type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
 
 const validCompare = (v: unknown) =>
@@ -112,6 +123,11 @@ const STEPS: [Step, string, string][] = [
   ['1m', '1m', '1 minuto'], ['5m', '5m', '5 minutos'], ['15m', '15m', '15 minutos'], ['30m', '30m', '30 minutos'],
   ['1h', '1h', '1 hora'], ['4h', '4h', '4 horas'], ['D', 'D', 'Diario'], ['W', 'S', 'Semanal'], ['M', 'M', 'Mensual'],
 ];
+/** Intervalo como lo escribe TradingView en su barra: 1m, 1h, D, S, M. */
+const STEP_SHORT: Record<Step, string> = { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '4h': '4h', D: 'D', W: 'S', M: 'M' };
+const STEP_GROUPS: [string, Step[]][] = [['Minutos', ['1m', '5m', '15m', '30m']], ['Horas', ['1h', '4h']], ['Días', ['D', 'W', 'M']]];
+const DEFAULT_FAV_STEPS: Step[] = ['1h', 'D', 'W'];
+const isStepList = (v: unknown) => Array.isArray(v) && v.every((x) => STEPS.some(([s]) => s === x));
 const STEP_LABEL: Record<Step, string> = { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '4h': '4h', D: '1D', W: '1S', M: '1M' };
 /**
  * Tiempo de una vela para Lightweight Charts: la fecha de sesión tal cual o, en intradía, segundos desplazados
@@ -122,7 +138,12 @@ function chartTime(t: string): Time {
   const ms = Date.parse(t);
   return (ms / 1000 - new Date(ms).getTimezoneOffset() * 60) as UTCTimestamp;
 }
-const CHART_TYPES: [ChartType, string][] = [['candles', 'Velas'], ['line', 'Línea']];
+/** Los tipos de gráfico de TradingView (los que no cambian el eje de tiempo). */
+const CHART_TYPES: [ChartType, string][] = [
+  ['bars', 'Barras'], ['candles', 'Velas'], ['hollow', 'Velas huecas'], ['heikin', 'Heikin Ashi'],
+  ['columns', 'Columnas'], ['line', 'Línea'], ['markers', 'Línea con marcadores'], ['step', 'Línea escalonada'],
+  ['area', 'Área'], ['baseline', 'Línea base'],
+];
 const SCALES: [ScaleMode, string, string][] = [
   ['normal', 'Lineal', 'Escala lineal'],
   ['log', 'log', 'Escala logarítmica'],
@@ -171,6 +192,10 @@ const SUB_STRETCH = 0.32;
 /** Con poco alto (móvil girado) cada oscilador se quedaba en 41 px y las leyendas se pisaban: se les da más sitio. */
 /** Minutos de cada vela intradía (la cuenta atrás va al siguiente múltiplo). */
 const INTRADAY_MINUTES: Partial<Record<Step, number>> = { '1m': 1, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '4h': 240 };
+interface SavedTemplate { name: string; indicators: Indicator[] }
+const NO_TEMPLATES: SavedTemplate[] = [];
+const isTemplates = (v: unknown) => Array.isArray(v) && v.length <= 30 && v.every((t) =>
+  !!t && typeof t === 'object' && typeof (t as SavedTemplate).name === 'string' && isIndicators((t as SavedTemplate).indicators));
 const NO_HEIGHTS: Record<string, number> = {};
 const isHeights = (v: unknown) =>
   !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((x) => typeof x === 'number' && x > 0 && x < 50);
@@ -251,8 +276,48 @@ function crosshairOptions(c: Colors) {
 }
 
 function mainSeriesOptions(kind: ChartType, c: Colors) {
-  if (kind === 'line') return { color: c.accent };
-  return { upColor: c.up, downColor: c.down, borderUpColor: c.up, borderDownColor: c.down, wickUpColor: c.up, wickDownColor: c.down };
+  const candle = { upColor: c.up, downColor: c.down, borderUpColor: c.up, borderDownColor: c.down, wickUpColor: c.up, wickDownColor: c.down };
+  switch (kind) {
+    case 'bars': return { upColor: c.up, downColor: c.down, thinBars: false };
+    case 'hollow': return { ...candle, upColor: 'rgba(0, 0, 0, 0)' };
+    case 'columns': return { color: 'rgba(41, 98, 255, 0.5)' };
+    case 'area': return { lineColor: c.accent, topColor: 'rgba(41, 98, 255, 0.28)', bottomColor: 'rgba(41, 98, 255, 0.05)', lineWidth: 2 as const };
+    case 'baseline': return {
+      topLineColor: c.up, topFillColor1: 'rgba(8, 153, 129, 0.28)', topFillColor2: 'rgba(8, 153, 129, 0.05)',
+      bottomLineColor: c.down, bottomFillColor1: 'rgba(242, 54, 69, 0.05)', bottomFillColor2: 'rgba(242, 54, 69, 0.28)', lineWidth: 2 as const,
+    };
+    case 'line': case 'markers': case 'step': return { color: c.accent };
+    default: return candle;
+  }
+}
+
+/** Crea la serie principal del tipo pedido. */
+function addMainSeries(chart: IChartApi, kind: ChartType, c: Colors): ISeriesApi<SeriesType> {
+  const o = mainSeriesOptions(kind, c);
+  switch (kind) {
+    case 'bars': return chart.addSeries(BarSeries, o);
+    case 'columns': return chart.addSeries(HistogramSeries, o);
+    case 'area': return chart.addSeries(AreaSeries, o);
+    case 'baseline': return chart.addSeries(BaselineSeries, o);
+    case 'line': case 'markers': case 'step':
+      return chart.addSeries(LineSeries, {
+        ...o, lineWidth: 2, lineType: kind === 'step' ? LineType.WithSteps : LineType.Simple,
+        pointMarkersVisible: kind === 'markers', pointMarkersRadius: 3,
+      });
+    default: return chart.addSeries(CandlestickSeries, o);
+  }
+}
+
+/** Velas Heikin Ashi: cada una promedia la anterior, como en TradingView (los indicadores siguen con las reales). */
+export function heikinAshi(bars: Candle[]): Candle[] {
+  const out: Candle[] = [];
+  for (const b of bars) {
+    const prev = out.at(-1);
+    const c = (b.o + b.h + b.l + b.c) / 4;
+    const o = prev ? (prev.o + prev.c) / 2 : (b.o + b.c) / 2;
+    out.push({ ...b, o, c, h: Math.max(b.h, o, c), l: Math.min(b.l, o, c) });
+  }
+  return out;
 }
 
 /** Antepone a las velas recientes (las que se actualizan en directo) las más antiguas que traiga la historia. */
@@ -403,6 +468,9 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   const [countdown, setCountdown] = usePersisted<boolean>('watchlist.velas.cuentaAtras', true, (v) => typeof v === 'boolean');
   const menuRef = useRef<HTMLDivElement>(null);
   const [indOpen, setIndOpen] = useState(false);
+  /** Desplegable abierto de la barra de arriba (intervalos, tipo de gráfico, plantillas, captura). */
+  const [topMenu, setTopMenu] = useState<'step' | 'type' | 'templates' | 'camera' | null>(null);
+  const [favSteps, setFavSteps] = usePersisted<Step[]>('watchlist.velas.intervalosFavoritos', DEFAULT_FAV_STEPS, isStepList);
   const [full, setFull] = useState(false);
   // La escala de precio se ajusta sola hasta que se estira a mano (arrastrando el eje), como el «auto» de TradingView.
   const [autoOn, setAutoOn] = useState(true);
@@ -476,7 +544,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     staleTime: 60_000,
   });
   const adjCandles = useMemo(() => adjustForDividends(candles, dividends), [candles, dividends]);
-  const kind: ChartType = flat && chartType === 'candles' ? 'line' : chartType;
+  const kind: ChartType = flat && OHLC_TYPES.has(chartType) ? 'line' : chartType;
   /**
    * Toda la historia intradía que tiene la fuente (con 1 h, años; con 1 m, unas semanas): se pide la primera vez
    * que el gráfico se acerca al principio de las velas recientes, o con «Máx» o un periodo largo, como en diario.
@@ -509,6 +577,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   const precision = useMemo(() => pricePrecision(rawBars, quoted, liveQuote?.price), [rawBars, quoted, liveQuote?.price]);
   // Sin volumen (fondos, datos sin él) su panel no sale vacío.
   const withVolume = useMemo(() => hasVolume(bars), [bars]);
+  const haBars = useMemo(() => (kind === 'heikin' ? heikinAshi(bars) : bars), [kind, bars]);
   const visibleInd = useMemo(
     () => indicators.filter((i) => !i.hidden && (withVolume || !NEEDS_VOLUME.has(i.kind))),
     [indicators, withVolume],
@@ -564,6 +633,9 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   });
   // Sube cada vez que se crea la serie: lo que se pinta sobre ella (las marcas) se vuelve a poner.
   const [seriesGen, bumpSeries] = useReducer((n: number) => n + 1, 0);
+  // El ojo de la línea del símbolo oculta las velas (los indicadores siguen), como en TradingView.
+  const [mainHidden, setMainHidden] = useState(false);
+  useEffect(() => { seriesRef.current?.applyOptions({ visible: !mainHidden }); }, [mainHidden, seriesGen]);
   const levelLinesRef = useRef<IPriceLine[]>([]);
   const indSeriesRef = useRef<IndSeries[]>([]);
   /** Clave de cada panel del gráfico, de arriba abajo (la del precio primero). */
@@ -700,9 +772,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       crosshair: { mode: CrosshairMode.Normal, ...crosshairOptions(colors) },
       localization: { locale: 'es-ES', percentageFormatter: (p: number) => `${esFixed(p, 2)} %` },
     });
-    const series: ISeriesApi<SeriesType> = kind === 'line'
-      ? chart.addSeries(LineSeries, { ...mainSeriesOptions(kind, colors), lineWidth: 2 })
-      : chart.addSeries(CandlestickSeries, mainSeriesOptions(kind, colors));
+    const series = addMainSeries(chart, kind, colors);
     const prim = primRef.current;
     prim.colors = { text: colors.text, up: colors.up, down: colors.down };
     series.attachPrimitive(prim);
@@ -1071,9 +1141,16 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     prim.step = shown;
     prim.precision = precision;
     series.applyOptions({ priceFormat: esPrice(precision) });
-    const point = (c: Candle) => (kind === 'candles'
-      ? { time: chartTime(c.t), open: c.o, high: c.h, low: c.l, close: c.c }
-      : { time: chartTime(c.t), value: c.c });
+    const src = kind === 'heikin' ? heikinAshi(bars) : bars;
+    const at = new Map(bars.map((b, i) => [b, src[i]!]));
+    const point = (raw: Candle) => {
+      const c = at.get(raw) ?? raw;
+      return OHLC_TYPES.has(kind)
+        ? { time: chartTime(c.t), open: c.o, high: c.h, low: c.l, close: c.c }
+        : kind === 'columns'
+          ? { time: chartTime(c.t), value: c.c, color: c.c >= c.o ? 'rgba(8, 153, 129, 0.5)' : 'rgba(242, 54, 69, 0.5)' }
+          : { time: chartTime(c.t), value: c.c };
+    };
     // Precio en directo: solo cambia (o se añade) la última vela, que se actualiza sin volver a cargar toda la serie.
     // La primera vela se compara entera: al activar o quitar el ajuste por dividendos cambia todo lo anterior a la
     // última fecha ex, también la primera vela, aunque las del final (posteriores a esa fecha) sigan igual.
@@ -1500,8 +1577,9 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
 
   // Los menús desplegables se cierran al pulsar fuera.
   useEffect(() => {
-    if (!flyout && !indOpen && !menu && !cmpOpen) return;
+    if (!flyout && !indOpen && !menu && !cmpOpen && !topMenu) return;
     const onDown = (e: PointerEvent) => {
+      if (!(e.target as Element).closest?.('.xp-candles__dd, [aria-haspopup="menu"]')) setTopMenu(null);
       if (!(e.target as Element).closest?.('.xp-candles__flyout, .xp-candles__panel, [data-popover]')) {
         setFlyout(null);
         setIndOpen(false);
@@ -1518,7 +1596,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       window.removeEventListener('blur', onLeave);
       window.removeEventListener('resize', onLeave);
     };
-  }, [flyout, indOpen, menu, cmpOpen]);
+  }, [flyout, indOpen, menu, cmpOpen, topMenu]);
 
   // El menú del clic derecho no se sale del gráfico: si no cabe, se abre hacia la izquierda o hacia arriba.
   useLayoutEffect(() => {
@@ -1639,6 +1717,18 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   const screenshot = () => {
     const canvas = buildImage();
     canvas?.toBlob((b) => b && downloadImage(b, imageName()), 'image/png');
+  };
+  const copyImage = async () => {
+    const canvas = buildImage();
+    if (!canvas) return;
+    try {
+      const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/png'));
+      if (!blob) throw new Error('sin imagen');
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      toast('Imagen copiada');
+    } catch {
+      toast('No se ha podido copiar la imagen');
+    }
   };
   const share = async () => {
     const canvas = buildImage();
@@ -1810,6 +1900,17 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     }
     setIndicators(next);
   };
+  // Plantillas propias: guardan los indicadores tal cual (con sus paneles) y al cargarlas los sustituyen, como en TradingView.
+  const [myTemplates, setMyTemplates] = usePersisted<SavedTemplate[]>('watchlist.velas.plantillas', NO_TEMPLATES, isTemplates);
+  const [tplName, setTplName] = useState('');
+  const saveTemplate = () => {
+    const name = tplName.trim().slice(0, 60);
+    if (!name || !indicators.length) return;
+    setMyTemplates([...myTemplates.filter((t) => t.name !== name), { name, indicators }].slice(-30));
+    setTplName('');
+    setTopMenu(null);
+    toast(`Plantilla «${name}» guardada`);
+  };
   const q = fold(indQuery.trim());
   const catalog = IND_GROUPS.map(([g, label]) => ({
     g, label, items: IND_LIST.filter((d) => d.group === g && (withVolume || !NEEDS_VOLUME.has(d.kind))
@@ -1855,6 +1956,11 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     } else if (e.key === 'End' && !mod) {
       e.preventDefault();
       chartRef.current?.timeScale().scrollToRealTime();
+    } else if (!e.altKey && !mod && /^[a-zA-Z]$/.test(e.key) && tool === 'cursor') {
+      // Escribir una letra sobre el gráfico abre el buscador de valores con ella, como en TradingView.
+      e.preventDefault();
+      if (document.fullscreenElement) void document.exitFullscreen();
+      window.dispatchEvent(new CustomEvent('chart:search', { detail: { q: e.key.toUpperCase() } }));
     } else if (e.altKey && !mod) {
       const t = e.shiftKey ? (e.code === 'KeyR' ? 'rect' : undefined) : SHORTCUTS[e.code];
       if (t) {
@@ -1899,6 +2005,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
           })}
         </div>
         {custom && rangeText && <span className="xp-candles__range num" title="Fechas a la vista">{rangeText}</span>}
+        <Clock />
         {/* Como TradingView: «%», «log» y «auto» como interruptores de texto, abajo a la derecha. */}
         <div className="xp-candles__scales" role="group" aria-label="Escala">
           {SCALES.filter(([s]) => s === 'log' || s === 'percent').map(([s, label, title]) => (
@@ -1935,12 +2042,31 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
             ))}
           </select>
         ) : (
-        <div className="segmented segmented--small xp-candles__steps" role="group" aria-label="Intervalo">
-          {STEPS.map(([s, label, title]) => (
+        <>
+        {/* Como TradingView: el símbolo (abre el buscador), «+» para comparar, los intervalos favoritos con un
+            desplegable de todos, y el tipo de gráfico como un icono con su desplegable. */}
+        <button type="button" className="xp-candles__sym" title="Buscar otro valor" onClick={() => window.dispatchEvent(new CustomEvent('chart:search', { detail: { q: '' } }))}>
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5" /><path d="M12 12l4 4" /></svg>
+          <span>{symbol.replace(/\.[A-Z]+$/, '')}</span>
+        </button>
+        <button
+          type="button"
+          className={`xp-candles__tb${compareWith ? ' on' : ''}`}
+          data-popover
+          title="Comparar o añadir símbolo"
+          aria-label="Comparar o añadir símbolo"
+          aria-expanded={cmpOpen}
+          onClick={() => { setIndOpen(false); setCmpOpen(!cmpOpen); }}
+        >
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><circle cx="9" cy="9" r="7" /><path d="M9 5.5v7M5.5 9h7" /></svg>
+        </button>
+        <span className="xp-candles__sep" aria-hidden="true" />
+        <div className="xp-candles__steps" role="group" aria-label="Intervalo">
+          {STEPS.filter(([s]) => favSteps.includes(s) || s === step).map(([s, , title]) => (
             <button
               key={s}
               type="button"
-              className={step === s ? 'on' : ''}
+              className={`xp-candles__tb${step === s ? ' on' : ''}`}
               aria-pressed={step === s}
               title={flat && isIntraday(s) ? `${title}: los fondos solo tienen un valor al día` : title}
               disabled={flat && isIntraday(s)}
@@ -1948,10 +2074,67 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               onPointerEnter={() => warm(s)}
               onFocus={() => warm(s)}
             >
-              {label}
+              {STEP_SHORT[s]}
             </button>
           ))}
+          <button type="button" className="xp-candles__tb xp-candles__caret" data-popover aria-haspopup="menu" aria-expanded={topMenu === 'step'} title="Intervalos" aria-label="Todos los intervalos" onClick={() => setTopMenu(topMenu === 'step' ? null : 'step')}>
+            <ChartIcon name="caret" />
+          </button>
+          {topMenu === 'step' && (
+            <div className="xp-candles__dd" role="menu" aria-label="Intervalos" data-popover>
+              {STEP_GROUPS.map(([label, list]) => (
+                <div key={label} role="group" aria-label={label}>
+                  <div className="xp-candles__dd-title">{label}</div>
+                  {list.map((s) => {
+                    const title = STEPS.find(([x]) => x === s)![2];
+                    const fav = favSteps.includes(s);
+                    return (
+                      <div key={s} className={`xp-candles__dd-row${step === s ? ' on' : ''}`}>
+                        <button type="button" role="menuitemradio" aria-checked={step === s} disabled={flat && isIntraday(s)} onClick={() => { setStep(s); setTopMenu(null); }}>{title}</button>
+                        <button
+                          type="button"
+                          className={`xp-candles__star${fav ? ' on' : ''}`}
+                          title={fav ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+                          aria-label={`${fav ? 'Quitar' : 'Añadir'} ${title} ${fav ? 'de' : 'a'} favoritos`}
+                          aria-pressed={fav}
+                          onClick={() => setFavSteps(fav ? favSteps.filter((x) => x !== s) : STEPS.map(([x]) => x).filter((x) => x === s || favSteps.includes(x)))}
+                        >
+                          <svg width="16" height="16" viewBox="0 0 18 18" fill={fav ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden="true"><path d="M9 2l2.2 4.5 4.8.7-3.5 3.4.8 4.9L9 13.2l-4.3 2.3.8-4.9L2 7.2l4.8-.7z" /></svg>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
+        <span className="xp-candles__sep" aria-hidden="true" />
+        <div className="xp-candles__steps" role="group" aria-label="Tipo de gráfico">
+          <button type="button" className="xp-candles__tb" data-popover aria-haspopup="menu" aria-expanded={topMenu === 'type'} title={CHART_TYPES.find(([t]) => t === kind)?.[1]} aria-label={`Tipo de gráfico: ${CHART_TYPES.find(([t]) => t === kind)?.[1]}`} onClick={() => setTopMenu(topMenu === 'type' ? null : 'type')}>
+            <ChartIcon name={TYPE_ICON[kind]} />
+          </button>
+          {topMenu === 'type' && (
+            <div className="xp-candles__dd" role="menu" aria-label="Tipo de gráfico" data-popover>
+              {CHART_TYPES.map(([t, label]) => (
+                <div key={t} className={`xp-candles__dd-row${kind === t ? ' on' : ''}`}>
+                  <button
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={kind === t}
+                    disabled={flat && OHLC_TYPES.has(t)}
+                    title={flat && OHLC_TYPES.has(t) ? 'Este valor solo tiene un precio al día' : undefined}
+                    onClick={() => { setChartType(t); setTopMenu(null); }}
+                  >
+                    <ChartIcon name={TYPE_ICON[t]} /> {label}
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <span className="xp-candles__sep" aria-hidden="true" />
+        </>
         )}
         {compact ? (
           <button
@@ -1964,23 +2147,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
           >
             <ChartIcon name={kind === 'candles' ? 'candles' : 'line'} />
           </button>
-        ) : (
-        <div className="segmented segmented--small" role="group" aria-label="Tipo de gráfico">
-          {CHART_TYPES.map(([t, label]) => (
-            <button
-              key={t}
-              type="button"
-              className={kind === t ? 'on' : ''}
-              aria-pressed={kind === t}
-              disabled={flat && t === 'candles'}
-              title={flat && t === 'candles' ? 'Este valor solo tiene un precio al día' : undefined}
-              onClick={() => setChartType(t)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        )}
+        ) : null}
         {compact && (
           <button
             type="button"
@@ -1998,9 +2165,44 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
           </button>
         )}
         <button type="button" className="btn btn--small" data-popover title="Indicadores" aria-label="Indicadores" aria-expanded={indOpen} onClick={() => { setCmpOpen(false); setIndOpen(!indOpen); }}>
-          {compact ? <span className="xp-candles__fx" aria-hidden="true">ƒx</span> : <ChartIcon name="indicators" />}<span className="xp-candles__lbl"> Indicadores</span>
+          <span className="xp-candles__fx" aria-hidden="true">ƒx</span><span className="xp-candles__lbl"> Indicadores</span>
         </button>
-        <button
+        {!compact && (
+          <span className="xp-candles__steps">
+            <button type="button" className="xp-candles__tb" title="Plantillas de indicadores" aria-label="Plantillas de indicadores" aria-haspopup="menu" aria-expanded={topMenu === 'templates'} onClick={() => setTopMenu(topMenu === 'templates' ? null : 'templates')}>
+              <ChartIcon name="templates" />
+            </button>
+            {topMenu === 'templates' && (
+              <div className="xp-candles__dd" role="menu" aria-label="Plantillas de indicadores">
+                <form className="xp-candles__dd-form" onSubmit={(e) => { e.preventDefault(); saveTemplate(); }}>
+                  <input value={tplName} onChange={(e) => setTplName(e.target.value)} placeholder="Nombre de la plantilla" aria-label="Nombre de la plantilla" maxLength={60} />
+                  <button type="submit" className="btn btn--small" disabled={!tplName.trim() || !indicators.length}>Guardar</button>
+                </form>
+                {myTemplates.length > 0 && <div className="xp-candles__dd-title">Mis plantillas</div>}
+                {myTemplates.map((t) => (
+                  <div key={t.name} className="xp-candles__dd-row">
+                    <button type="button" role="menuitem" onClick={() => { setIndicators(t.indicators); setTopMenu(null); }}>{t.name}</button>
+                    <button type="button" className="xp-candles__star xp-candles__del" title="Borrar la plantilla" aria-label={`Borrar la plantilla ${t.name}`} onClick={() => setMyTemplates(myTemplates.filter((x) => x.name !== t.name))}>
+                      <ChartIcon name="close" />
+                    </button>
+                  </div>
+                ))}
+                <div className="xp-candles__dd-title">Predefinidas</div>
+                {TEMPLATES.map((t) => (
+                  <div key={t.id} className="xp-candles__dd-row">
+                    <button type="button" role="menuitem" title={t.title} onClick={() => { applyTemplate(t.items); setTopMenu(null); }}>{t.label}</button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </span>
+        )}
+        {!compact && (
+          <button type="button" className="xp-candles__tb" title="Crear un aviso de precio" onClick={() => setAlertAt(bars.at(-1)?.c ?? null)}>
+            <ChartIcon name="bell" /> Alerta
+          </button>
+        )}
+        {compact && <button
           type="button"
           className={`btn btn--small${compareWith ? ' is-on' : ''}`}
           data-popover
@@ -2010,7 +2212,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
           onClick={() => { setIndOpen(false); setCmpOpen(!cmpOpen); }}
         >
           <ChartIcon name="compare" /><span className="xp-candles__lbl"> Comparar</span>
-        </button>
+        </button>}
         <div className="segmented segmented--small" role="group" aria-label="Dividendos">
           <button
             type="button"
@@ -2047,11 +2249,21 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               </svg>
             </a>
           )}
-          {shareable ? (
-            <button type="button" title="Compartir imagen" aria-label="Compartir imagen" disabled={!hasData} onClick={() => void share()}><ChartIcon name="share" /></button>
-          ) : (
-            <button type="button" title="Descargar imagen" aria-label="Descargar imagen" disabled={!hasData} onClick={screenshot}><ChartIcon name="camera" /></button>
-          )}
+          {/* La cámara de TradingView: un desplegable con descargar, copiar y compartir la imagen. */}
+          <span className="xp-candles__steps">
+            <button type="button" title="Hacer una captura" aria-label="Hacer una captura" aria-haspopup="menu" aria-expanded={topMenu === 'camera'} disabled={!hasData} onClick={() => setTopMenu(topMenu === 'camera' ? null : 'camera')}><ChartIcon name="camera" /></button>
+            {topMenu === 'camera' && (
+              <div className="xp-candles__dd xp-candles__dd--right" role="menu" aria-label="Captura">
+                <div className="xp-candles__dd-row"><button type="button" role="menuitem" onClick={() => { setTopMenu(null); screenshot(); }}><ChartIcon name="camera" /> Descargar imagen</button></div>
+                {typeof ClipboardItem !== 'undefined' && (
+                  <div className="xp-candles__dd-row"><button type="button" role="menuitem" onClick={() => { setTopMenu(null); void copyImage(); }}><ChartIcon name="copy" /> Copiar imagen</button></div>
+                )}
+                {shareable && (
+                  <div className="xp-candles__dd-row"><button type="button" role="menuitem" onClick={() => { setTopMenu(null); void share(); }}><ChartIcon name="share" /> Compartir imagen</button></div>
+                )}
+              </div>
+            )}
+          </span>
           {/* Con el dedo y a pantalla completa ya está «Salir» al principio de la barra. */}
           {!(compact && full) && (
           <button type="button" title={full ? 'Salir de pantalla completa' : 'Pantalla completa'} aria-label="Pantalla completa" aria-pressed={full} onClick={toggleFull}>
@@ -2187,7 +2399,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
             <Legend
               name={name}
               step={shown}
-              bars={bars}
+              bars={kind === 'heikin' ? haBars : bars}
               flat={flat}
               indicators={indicators.filter((i) => withVolume || !NEEDS_VOLUME.has(i.kind))}
               indData={indData}
@@ -2201,6 +2413,10 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               moves={indMoves}
               onDrag={dragIndicator}
               maxPane={maxPane && paneBoxes.some((p) => p.key === maxPane) ? maxPane : null}
+              exchange={tvSymbol?.includes(':') ? tvSymbol.split(':')[0]! : null}
+              marketState={liveQuote?.marketState ?? null}
+              mainHidden={mainHidden}
+              onToggleMain={() => setMainHidden(!mainHidden)}
               compare={compareWith && compareWith.symbol !== symbol ? {
                 label: `${compareWith.name}${BENCHMARKS.some((b) => b.symbol === compareWith.symbol) ? '' : ` (${compareWith.symbol})`}`,
                 note: !comparing ? 'solo en D, S y M' : cmpCandlesQ.isError ? 'sin datos' : `con dividendos${adjustDiv ? '' : ` · ${symbol} sin ellos: activa «Div.»`}`,
@@ -2482,6 +2698,12 @@ interface LegendProps {
   onDrag: (ind: Indicator, clientY: number, drop: boolean) => void;
   /** Panel maximizado: solo se ve su leyenda. */
   maxPane: string | null;
+  /** Bolsa (de TradingView: «NASDAQ») y si cotiza ahora (el punto de la línea del símbolo). */
+  exchange: string | null;
+  marketState: string | null;
+  /** Serie principal oculta (el ojo de la línea del símbolo). */
+  mainHidden: boolean;
+  onToggleMain: () => void;
 }
 
 /**
@@ -2489,7 +2711,9 @@ interface LegendProps {
  * un indicador (o tocarlo, en el móvil) aparecen sus acciones, como en TradingView: ocultar o mostrar, ajustes y
  * quitar. Los ocultos siguen en la leyenda, atenuados, para poder volver a mostrarlos.
  */
-function Legend({ name, step, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove, compare, subPanes, paneGen, moves, onDrag, maxPane }: LegendProps) {
+function Legend({ name, step, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove, compare, subPanes, paneGen, moves, onDrag, maxPane, exchange, marketState, mainHidden, onToggleMain }: LegendProps) {
+  // La flecha de TradingView que pliega las filas de los indicadores del panel del precio.
+  const [folded, setFolded] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
   // Arrastrar el nombre de un indicador lo lleva a otro panel (o encima del precio); un toque sin mover abre sus acciones.
@@ -2555,11 +2779,27 @@ function Legend({ name, step, bars, flat, indicators, indData, precision, setter
   const tone = change == null ? '' : change >= 0 ? 'up' : 'down';
   return (
     <div className="xp-candles__legend" ref={rootRef}>
-      <div aria-hidden="true" hidden={!!maxPane && maxPane !== MAIN_PANE}>
-        <span className="xp-candles__id"><strong>{name}</strong> · {STEP_LABEL[step]} · </span>
+      <div className="xp-candles__legend-sym" hidden={!!maxPane && maxPane !== MAIN_PANE}>
+        <span className="xp-candles__legend-symactions">
+          <button type="button" title={mainHidden ? 'Mostrar' : 'Ocultar'} aria-label={`${mainHidden ? 'Mostrar' : 'Ocultar'} ${name}`} aria-pressed={!mainHidden} onClick={onToggleMain}>
+            <ChartIcon name={mainHidden ? 'eyeOff' : 'eye'} />
+          </button>
+        </span>
+      <div aria-hidden="true" className={mainHidden ? 'is-hidden' : undefined}>
+        <span className="xp-candles__id">
+          <strong>{name}</strong> · {STEP_LABEL[step]}{exchange ? ` · ${exchange}` : ''}
+          {marketState && (
+            <i
+              className={`xp-candles__mkt is-${marketState === 'REGULAR' ? 'open' : marketState === 'PRE' || marketState === 'POST' ? 'ext' : 'closed'}`}
+              title={marketState === 'REGULAR' ? 'Mercado abierto' : marketState === 'PRE' ? 'Preapertura' : marketState === 'POST' ? 'Después del cierre' : 'Mercado cerrado'}
+            />
+          )}
+          {' '}
+        </span>
         {!flat && <>A <b className={tone}>{f(bar.o)}</b> M <b className={tone}>{f(bar.h)}</b> m <b className={tone}>{f(bar.l)}</b></>}
         {' '}C <b className={tone}>{f(bar.c)}</b>
         {change != null && prev && <b className={`${tone} xp-candles__chg`}><span className="xp-candles__abs"> {change >= 0 ? '+' : ''}{f(change)}</span> ({fmtPct(change / prev.c)})</b>}
+      </div>
       </div>
       {compare && (
         <div className="xp-candles__legend-ind xp-candles__legend-cmp">
@@ -2580,7 +2820,7 @@ function Legend({ name, step, bars, flat, indicators, indData, precision, setter
         return (
           <div
             key={ind.id}
-            hidden={!!maxPane && paneOf(ind) !== maxPane && !(ind.hidden && maxPane === MAIN_PANE)}
+            hidden={(!!maxPane && paneOf(ind) !== maxPane && !(ind.hidden && maxPane === MAIN_PANE)) || (folded && !tops.has(ind.id))}
             className={`xp-candles__legend-ind${ind.hidden ? ' is-hidden' : ''}${open === ind.id ? ' is-open' : ''}${tops.has(ind.id) ? ' is-sub' : ''}`}
             // Los osciladores, dentro de su panel (como en TradingView): arriba no se sabía qué cifra era de qué panel.
             style={{ color: ind.color, top: tops.get(ind.id) }}
@@ -2638,6 +2878,11 @@ function Legend({ name, step, bars, flat, indicators, indData, precision, setter
           </div>
         );
       })}
+      {indicators.some((i) => !tops.has(i.id)) && !maxPane && (
+        <button type="button" className="xp-candles__legend-fold" title={folded ? 'Mostrar los indicadores' : 'Ocultar los indicadores'} aria-label={folded ? 'Mostrar los indicadores de la leyenda' : 'Ocultar los indicadores de la leyenda'} aria-expanded={!folded} onClick={() => setFolded(!folded)}>
+          <ChartIcon name={folded ? 'down' : 'up'} />
+        </button>
+      )}
     </div>
   );
 }
@@ -2708,6 +2953,22 @@ function EditBar({ drawing: d, locked, onPatch, onRemove }: EditBarProps) {
         <ChartIcon name="trash" />
       </button>
     </div>
+  );
+}
+
+/** Hora y zona horaria de la barra de abajo («21:52:10 (UTC+1)»), como en TradingView. */
+function Clock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const off = -now.getTimezoneOffset() / 60;
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return (
+    <span className="xp-candles__clock num" title={tz}>
+      {now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} (UTC{off >= 0 ? '+' : '−'}{Math.abs(off)})
+    </span>
   );
 }
 
