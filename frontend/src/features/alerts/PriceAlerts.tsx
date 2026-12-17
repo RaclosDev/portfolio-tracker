@@ -44,9 +44,18 @@ export function usePriceAlerts() {
   };
 }
 
-/** «sube de 17,00» / «baja de 8,00» */
-export const alertText = (a: Pick<PriceAlert, 'op' | 'price'>, currency?: string | null) =>
-  `${a.op === 'above' ? 'Sube de' : 'Baja de'} ${fmtPrice(a.price, currency ?? undefined)}`;
+/** «sube de 17,00» / «baja de 8,00» / «cruza al alza la línea de tendencia» / «RSI 14 sube de 70». */
+export const alertText = (a: Pick<PriceAlert, 'op' | 'price'> & Partial<Pick<PriceAlert, 'kind' | 'ind'>>, currency?: string | null) => {
+  const up = a.op === 'above';
+  if (a.kind === 'line') return `Rompe ${up ? 'al alza' : 'a la baja'} la línea de tendencia`;
+  if (a.kind === 'indicator' && a.ind) {
+    const label = a.ind.label || a.ind.kind.toUpperCase();
+    return a.ind.target === 'price'
+      ? `Cruza ${up ? 'al alza' : 'a la baja'} ${label}`
+      : `${label} ${up ? 'sube de' : 'baja de'} ${a.price.toLocaleString('es-ES', { maximumFractionDigits: 4 })}`;
+  }
+  return `${up ? 'Sube de' : 'Baja de'} ${fmtPrice(a.price, currency ?? undefined)}`;
+};
 
 interface DialogProps {
   symbol: string;
@@ -161,5 +170,170 @@ export function PriceAlertButton(props: Omit<DialogProps, 'onClose' | 'initial'>
       </button>
       {open && <PriceAlertDialog {...props} onClose={() => setOpen(false)} />}
     </>
+  );
+}
+
+/**
+ * Valor de una línea de tendencia ahora, como la calcula el servidor: el tiempo corre por sesiones (sin fines de
+ * semana), en días para las de diario y en horas para las de intradía.
+ */
+export function trendValueNow(t1: string, p1: number, t2: string, p2: number, now = Date.now()): number | null {
+  const daily = t1.length === 10;
+  const session = (ms: number) => {
+    const day = Math.floor(ms / 86_400_000);
+    const fromMonday = day + 3;
+    const weeks = Math.floor(fromMonday / 7);
+    const dow = ((fromMonday % 7) + 7) % 7;
+    const weekdays = weeks * 5 + Math.min(dow, 5);
+    if (daily) return weekdays;
+    return weekdays * 24 + (dow >= 5 ? 24 : (((ms % 86_400_000) + 86_400_000) % 86_400_000) / 3_600_000);
+  };
+  const ms = (t: string) => (t.length === 10 ? Date.parse(`${t}T00:00:00Z`) : Date.parse(t));
+  const a = session(ms(t1));
+  const b = session(ms(t2));
+  if (a === b) return null;
+  return p1 + ((p2 - p1) * (session(now) - a)) / (b - a);
+}
+
+interface TrendProps {
+  symbol: string;
+  name: string;
+  drawing: { points: { t: string; p: number }[] };
+  current: number | null;
+  currency?: string | null;
+  onClose: () => void;
+}
+
+/** Aviso al romper una línea de tendencia dibujada (se prolonga en el tiempo, como en TradingView). */
+export function TrendAlertDialog({ symbol, name, drawing, current, currency, onClose }: TrendProps) {
+  const pa = usePriceAlerts();
+  const [a, b] = drawing.points as [{ t: string; p: number }, { t: string; p: number }];
+  const now = trendValueNow(a.t, a.p, b.t, b.p);
+  const [op, setOp] = useState<PriceAlert['op']>(current != null && now != null && current > now ? 'below' : 'above');
+  const [note, setNote] = useState('');
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = await pa
+      .add({ symbol, name, op, price: 0, note: note.trim() || null, kind: 'line', line: { t1: a.t, p1: a.p, t2: b.t, p2: b.p } })
+      .catch(toastError('No se pudo guardar el aviso.'));
+    if (ok) {
+      toast(`Te avisaremos si ${name} rompe la línea ${op === 'above' ? 'al alza' : 'a la baja'}`);
+      onClose();
+    }
+  };
+  return (
+    <Dialog
+      title={`Aviso en la línea · ${name}`}
+      onClose={onClose}
+      footer={
+        <div className="settings__footer-actions">
+          <button type="button" className="btn" onClick={onClose}>Cancelar</button>
+          <button type="submit" form="trend-alert-form" className="btn btn--primary" disabled={pa.pending || now == null}>Crear aviso</button>
+        </div>
+      }
+    >
+      <form id="trend-alert-form" className="price-alert" onSubmit={submit}>
+        {now != null && (
+          <p className="muted">
+            La línea está ahora en <strong className="num">{fmtPrice(now, currency ?? undefined)}</strong>
+            {current != null && <> y el precio en <strong className="num">{fmtPrice(current, currency ?? undefined)}</strong></>}.
+          </p>
+        )}
+        <div className="field">
+          <label htmlFor="trend-alert-op">Avisarme cuando el precio</label>
+          <select id="trend-alert-op" className="input" value={op} onChange={(e) => setOp(e.target.value as PriceAlert['op'])}>
+            <option value="above">cruce la línea al alza</option>
+            <option value="below">cruce la línea a la baja</option>
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="trend-alert-note">Nota (opcional)</label>
+          <input id="trend-alert-note" className="input" maxLength={80} value={note} onChange={(e) => setNote(e.target.value)} />
+        </div>
+        <p className="muted small">La línea sigue su pendiente hacia el futuro. Se vigila con la app cerrada y avisa una vez al cruzarla. Si mueves la línea, crea el aviso de nuevo.</p>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Indicadores con aviso (los que calcula el servidor) y el nombre de sus líneas. */
+export const ALERT_INDICATORS: Record<string, [string, string][]> = {
+  sma: [['v', 'Media']], ema: [['v', 'Media']], wma: [['v', 'Media']],
+  rsi: [['v', 'RSI'], ['ma', 'Media del RSI']],
+  macd: [['macd', 'MACD'], ['signal', 'Señal'], ['hist', 'Histograma']],
+  bb: [['upper', 'Banda superior'], ['mid', 'Base'], ['lower', 'Banda inferior']],
+};
+
+interface IndProps {
+  symbol: string;
+  name: string;
+  kind: string;
+  params: Record<string, number>;
+  label: string;
+  onDone: () => void;
+}
+
+/** Aviso sobre un indicador: el precio cruza una de sus líneas, o la línea cruza un nivel (RSI por encima de 70…). */
+export function IndicatorAlertForm({ symbol, name, kind, params, label, onDone }: IndProps) {
+  const pa = usePriceAlerts();
+  const lines = ALERT_INDICATORS[kind] ?? [];
+  const osc = kind === 'rsi' || kind === 'macd';
+  const [line, setLine] = useState(lines[0]?.[0] ?? 'v');
+  const [target, setTarget] = useState<'price' | 'level'>(osc ? 'level' : 'price');
+  const [op, setOp] = useState<PriceAlert['op']>('above');
+  const [level, setLevel] = useState(kind === 'rsi' ? '70' : '0');
+  const [note, setNote] = useState('');
+  const mine = pa.alerts.filter((a) => a.symbol === symbol && a.kind === 'indicator' && a.ind?.kind === kind);
+  const lvl = Number(level.replace(',', '.'));
+  const lineName = lines.find(([k]) => k === line)?.[1] ?? '';
+  const create = async () => {
+    if (target === 'level' && !Number.isFinite(lvl)) return;
+    const full = lines.length > 1 ? `${label} · ${lineName}` : label;
+    const ok = await pa
+      .add({
+        symbol, name, op, price: target === 'level' ? lvl : 0, note: note.trim() || null, kind: 'indicator',
+        ind: { kind: kind as 'sma', params, line: line as 'v', target, label: full.slice(0, 40) },
+      })
+      .catch(toastError('No se pudo guardar el aviso.'));
+    if (ok) {
+      toast('Aviso creado');
+      onDone();
+    }
+  };
+  return (
+    <div className="ind-alert">
+      {lines.length > 1 && (
+        <label className="xp-inddlg__row">Línea
+          <select value={line} onChange={(e) => setLine(e.target.value)}>
+            {lines.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        </label>
+      )}
+      <label className="xp-inddlg__row">Condición
+        <select value={target} onChange={(e) => setTarget(e.target.value as 'price' | 'level')}>
+          <option value="price">El precio cruza la línea</option>
+          <option value="level">La línea cruza un nivel</option>
+        </select>
+      </label>
+      <label className="xp-inddlg__row">Dirección
+        <select value={op} onChange={(e) => setOp(e.target.value as PriceAlert['op'])}>
+          <option value="above">Al alza</option>
+          <option value="below">A la baja</option>
+        </select>
+      </label>
+      {target === 'level' && (
+        <label className="xp-inddlg__row">Nivel
+          <input type="text" inputMode="decimal" value={level} onChange={(e) => setLevel(e.target.value)} />
+        </label>
+      )}
+      <label className="xp-inddlg__row">Nota
+        <input type="text" maxLength={80} value={note} onChange={(e) => setNote(e.target.value)} />
+      </label>
+      <button type="button" className="btn btn--small btn--primary" disabled={pa.pending || (target === 'level' && !Number.isFinite(lvl))} onClick={() => void create()}>
+        Crear aviso
+      </button>
+      <p className="muted small">Con las velas diarias y el precio de ahora, sobre el cierre sin ajustar. Avisa una vez al cruzar, con la app cerrada.</p>
+      {mine.length > 0 && <PriceAlertList alerts={mine} onRemove={pa.remove} />}
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 # Gráfico de Portfolio Tracker frente a TradingView: lista completa
 
-## Estado (17/12/2026, tras los PR #264 a #269)
+## Estado (18/12/2026, tras los PR #264 a #278)
 
 **Hecho:**
 - Aspecto: colores, decimales, rejilla, letra, cruz del cursor y volumen superpuesto. Colores de MACD, RSI y Bollinger como en TradingView.
@@ -17,11 +17,11 @@
 - Cursores (cruz, punto, flecha y goma de borrar), zona de zoom, patrones Cypher, tres impulsos, triángulo y ABC de Elliott, arco, curva, rectángulo girado y emojis.
 - Indicadores nuevos (SMMA, VWMA, %B, ancho de Bollinger, volatilidad histórica, Elder, Chande, DPO) e indicador sobre indicador.
 - Comparar hasta 5 símbolos a la vez, cada uno en % o superpuesto con su propia escala, con su fila en la leyenda.
+- Avisos al cruzar una línea de tendencia y avisos sobre indicadores (SMA, EMA, WMA, RSI, MACD, Bollinger), vigilados en el servidor con la app cerrada.
 
 **Pendiente:**
 - Grandes:
   - Renko, Kagi y Punto y figura. Pueden poner varios ladrillos en la misma fecha y la librería no lo admite; hay que cambiar el eje de tiempo.
-  - Alertas sobre indicadores y líneas de tendencia (11.13, 5.8).
 - Medianas:
   - Botón «+» al pasar por la escala (7.15).
   - Sesión ETH/RTH (9.4).
@@ -133,7 +133,7 @@ Lo único que no se copia es su marca: iconos propios con el mismo tamaño y tra
 | 5.5 | Clonar (Ctrl+arrastrar) y copiar/pegar (Ctrl+C/V) | sí | no | ❌ |
 | 5.6 | Selección múltiple (Ctrl+clic o recuadro) | sí | no | ❌ |
 | 5.7 | Plantillas de estilo de dibujo | guardar y aplicar | no | ❌ |
-| 5.8 | Alerta sobre una línea de tendencia | sí | solo líneas horizontales | 🟡 |
+| 5.8 | Alerta sobre una línea de tendencia | sí | sí | ✅ |
 | 5.9 | Orden (traer al frente, enviar al fondo) | sí | no | ❌ |
 | 5.10 | Coordenadas del puntero al dibujar | etiquetas en los ejes | sí | ✅ |
 
@@ -229,7 +229,7 @@ Lo único que no se copia es su marca: iconos propios con el mismo tamaño y tra
 | 11.10 | Buscador de indicadores | con pestañas y favoritos (estrella) | grupos sin favoritos | 🟡 |
 | 11.11 | Catálogo | más de 100 integrados | 24 | 🟡 |
 | 11.12 | Perfil de volumen (VPVR) | sí | no | ❌ |
-| 11.13 | Alertas sobre un indicador (RSI cruza 30…) | sí | no | ❌ |
+| 11.13 | Alertas sobre un indicador (RSI cruza 30…) | sí | sí | ✅ |
 
 ## 12. Interacción
 

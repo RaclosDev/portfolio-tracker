@@ -3121,12 +3121,13 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
   .xp--compact .xp__data > .xp__tools { margin: 0 -10px; padding: 6px 8px; }
   /* Con un valor abierto, la cabecera de las columnas de la tabla no aporta nada: el detalle ocupa su sitio. */
   .wl-table:has(tr.row--open) > thead { display: none; }
-  /* La barra de arriba en una sola línea: si no cabe, se quitan antes los textos que los botones. */
+  /* La barra de arriba en una sola línea: si no cabe, se quitan antes los textos que los botones (y solo en una
+     pantalla muy estrecha pasa a dos líneas). Sin recortar: los desplegables salen de ella. */
   .xp--compact .xp-candles { container-type: inline-size; }
-  .xp--compact .xp-candles__top { flex-wrap: nowrap; overflow: hidden; }
 }
-@container (max-width: 1000px) {
+@container (max-width: 1100px) {
   .xp-candles__top .xp-candles__lbl { display: none; }
+  .xp-candles__top .xp-candles__sep { display: none; }
 }
 
 /* Ajustes de un indicador, como el diálogo de TradingView. */
@@ -3157,3 +3158,5 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
   .xp-candles__tools .xp-candles__more { position: static; translate: none; width: 14px; height: auto; opacity: 0.35; border-radius: 0 4px 4px 0; }
   .xp-candles__tools > button { margin-right: 14px; }
 }
+.ind-alert { display: grid; gap: 12px; }
+.ind-alert > .btn { justify-self: end; }

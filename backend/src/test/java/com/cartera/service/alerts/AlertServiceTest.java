@@ -54,7 +54,8 @@ class AlertServiceTest {
     private final AlertWorkset workset = mock(AlertWorkset.class);
     private final AlertService service = new AlertService(mock(AlertRecordRepository.class), states,
             mock(TouchedOrderRepository.class), mock(WatchItemRepository.class), watchlist, backup, push,
-            JsonMapper.builder().build(), mock(TransactionTemplate.class), workset);
+            JsonMapper.builder().build(), mock(TransactionTemplate.class), workset,
+            mock(com.cartera.service.market.MarketService.class));
 
     private List<Row> rows = List.of();
 
