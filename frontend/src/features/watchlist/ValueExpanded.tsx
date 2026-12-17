@@ -121,8 +121,8 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
   const view = phone ? 'velas' : views.some(([v]) => v === chosen) ? chosen : 'velas';
   const choose = (v: View) => setView(v);
 
-  // El nombre, el precio y la zona del valor: en escritorio van al principio de la barra del gráfico (sin fila propia)
-  // y los botones, arriba de la ficha de la derecha. Así el gráfico gana el alto de la cabecera y de las pestañas.
+  // El nombre, el precio y la zona del valor solo en el móvil: en escritorio ya los dicen el carril de la izquierda,
+  // el símbolo de la barra del gráfico y su leyenda. Los botones van arriba de la ficha de la derecha.
   const ident = (
     <>
       {/* En escritorio la fila del valor se oculta al abrirlo: su nombre pasa aquí. */}
@@ -155,7 +155,8 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
         </button>
       )}
       {actions}
-      <PriceAlertButton symbol={item.symbol} name={item.name || item.symbol} current={row.quote?.price ?? null} currency={row.quote?.currency} />
+      {/* En escritorio el aviso se pone desde «Alerta» de la barra del gráfico: aquí estaría repetido. */}
+      {phone && <PriceAlertButton symbol={item.symbol} name={item.name || item.symbol} current={row.quote?.price ?? null} currency={row.quote?.currency} />}
       {!phone && onRecenter && (
         <button type="button" className="icon-btn xp__recenter" onClick={onRecenter} aria-label="Centrar el detalle en pantalla" title="Centrar">
           <Icon name="locate" />
@@ -167,7 +168,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
     </div>
   );
   const chart = (
-    <CandleChart key={item.symbol} symbol={item.symbol} name={item.name ?? item.symbol} price={quote?.price} lines={watchlistLines(row)} tvSymbol={tvSymbol} head={phone ? undefined : <div className="xp__head xp__head--bar">{ident}</div>} />
+    <CandleChart key={item.symbol} symbol={item.symbol} name={item.name ?? item.symbol} price={quote?.price} lines={watchlistLines(row)} tvSymbol={tvSymbol} />
   );
 
   return (
@@ -208,7 +209,6 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
           </div>
           </div>
           )}
-          {!phone && view === 'composicion' && <div className="xp__head xp__head--bar">{ident}</div>}
           <div className="xp__view" {...(phone || !fund ? { role: 'group', 'aria-label': 'Gráfica' } : { role: 'tabpanel', id: `${id}-panel`, 'aria-labelledby': `${id}-tab-${view}` })}>
           {view === 'composicion' ? (
             <FundInside loading={compositionQ.isLoading} composition={compositionQ.data} />
