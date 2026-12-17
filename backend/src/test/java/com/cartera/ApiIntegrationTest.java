@@ -266,7 +266,12 @@ class ApiIntegrationTest {
                 "{\"id\":\"c\",\"type\":\"cypher\",\"points\":[" + String.join(",", java.util.Collections.nCopies(5, pt)) + "]}",
                 "{\"id\":\"d\",\"type\":\"threedrives\",\"points\":[" + String.join(",", java.util.Collections.nCopies(7, pt)) + "]}",
                 "{\"id\":\"a\",\"type\":\"arc\",\"points\":[" + pt + "," + pt + "," + pt + "]}",
-                "{\"id\":\"e\",\"type\":\"emoji\",\"points\":[" + pt + "],\"text\":\"🚀\"}");
+                "{\"id\":\"e\",\"type\":\"emoji\",\"points\":[" + pt + "],\"text\":\"🚀\"}",
+                "{\"id\":\"q\",\"type\":\"gannsquare\",\"points\":[" + pt + "," + pt + "]}",
+                "{\"id\":\"t\",\"type\":\"anchoredtext\",\"points\":[" + pt + "],\"text\":\"Fijo\",\"levels\":[0.2,0.3]}",
+                "{\"id\":\"m\",\"type\":\"comment\",\"points\":[" + pt + "],\"text\":\"Ojo\"}",
+                "{\"id\":\"s\",\"type\":\"signpost\",\"points\":[" + pt + "],\"text\":\"Entrada\"}",
+                "{\"id\":\"n\",\"type\":\"pricenote\",\"points\":[" + pt + "," + pt + "]}");
         mvc.perform(auth(put("/api/drawings/NVDA"), token).header(HttpHeaders.IF_MATCH, "\"new\"")
                         .contentType(MediaType.APPLICATION_JSON).content("[" + more + "]"))
                 .andExpect(status().isOk());

@@ -218,6 +218,11 @@ const TOOL_INFO: Record<DrawTool, [label: string, shortcut?: string]> = {
   fibfan: ['Abanico de Fibonacci'],
   gannbox: ['Caja de Gann'],
   gannfan: ['Abanico de Gann'],
+  gannsquare: ['Cuadrado de Gann'],
+  anchoredtext: ['Texto anclado'],
+  comment: ['Comentario'],
+  signpost: ['Señal'],
+  pricenote: ['Nota de precio'],
   xabcd: ['Patrón XABCD'],
   abcd: ['Patrón ABCD'],
   hs: ['Hombro-cabeza-hombro'],
@@ -252,11 +257,11 @@ const TOOL_INFO: Record<DrawTool, [label: string, shortcut?: string]> = {
 };
 const GROUPS: { id: string; label: string; tools: DrawTool[] }[] = [
   { id: 'lines', label: 'Líneas', tools: ['trend', 'ray', 'info', 'extended', 'hline', 'hray', 'vline', 'cross', 'channel', 'regression', 'pitchfork'] },
-  { id: 'fib', label: 'Fibonacci y Gann', tools: ['fib', 'fibext', 'fibchannel', 'fibtime', 'fibfan', 'gannbox', 'gannfan'] },
+  { id: 'fib', label: 'Fibonacci y Gann', tools: ['fib', 'fibext', 'fibchannel', 'fibtime', 'fibfan', 'gannbox', 'gannsquare', 'gannfan'] },
   { id: 'patterns', label: 'Patrones', tools: ['xabcd', 'cypher', 'abcd', 'trianglepat', 'threedrives', 'hs', 'elliott', 'elliottabc'] },
   { id: 'forecast', label: 'Previsión y medición', tools: ['long', 'short', 'pricerange', 'daterange', 'datepricerange'] },
   { id: 'shapes', label: 'Formas', tools: ['brush', 'rect', 'rotrect', 'circle', 'ellipse', 'triangle', 'arc', 'curve', 'path', 'arrow'] },
-  { id: 'text', label: 'Texto y notas', tools: ['text', 'note', 'callout', 'pricelabel', 'flag', 'emoji'] },
+  { id: 'text', label: 'Texto y notas', tools: ['text', 'anchoredtext', 'note', 'comment', 'callout', 'pricelabel', 'pricenote', 'signpost', 'flag', 'emoji'] },
   { id: 'measure', label: 'Medir y zoom', tools: ['measure', 'zoom'] },
 ];
 /** Dibujos con aviso al cruzarlos: las rectas (las horizontales, como aviso de precio). */
@@ -608,12 +613,27 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
   cursorKindRef.current = cursorKind;
   // Sin los dibujos cargados solo valen el cursor y la regla (que no guarda nada).
   const tool: Tool = drawingsReady || pickedTool === 'measure' || pickedTool === 'zoom' ? pickedTool : 'cursor';
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelectedOne] = useState<string | null>(null);
+  // Selección múltiple (Ctrl + clic), como en TradingView: el resto de dibujos elegidos además de «selected».
+  const [multi, setMulti] = useState<string[]>([]);
+  const setSelected = (id: string | null) => {
+    setSelectedOne(id);
+    setMulti([]);
+  };
+  /** Ctrl + clic: suma o quita un dibujo de la selección. */
+  const toggleInSelection = (id: string) => {
+    if (!selected) return setSelectedOne(id);
+    if (id === selected) {
+      setSelectedOne(multi[0] ?? null);
+      setMulti(multi.slice(1));
+    } else setMulti(multi.includes(id) ? multi.filter((x) => x !== id) : [...multi, id]);
+  };
   const [pending, setPending] = useState<ChartPoint[]>([]);
   const [groupTool, setGroupTool] = useState<Record<string, DrawTool>>({});
   const [flyout, setFlyout] = useState<{ group: string; top: number } | null>(null);
   /** Menú del clic derecho: posición dentro del gráfico y precio bajo el cursor. */
   const [menu, setMenu] = useState<{ x: number; y: number; price: number | null; scale?: boolean; plus?: boolean } | null>(null);
+  const [drawTpls, setDrawTpls] = usePersisted<DrawTpl[]>('watchlist.velas.plantillasDibujo', [], (v) => Array.isArray(v) && v.every(isDrawTpl));
   /** «+» que sigue al cursor junto a la escala de precios (aviso o línea horizontal a ese precio). */
   const plusRef = useRef<HTMLButtonElement>(null);
   const [inverted, setInverted] = usePersisted<boolean>('watchlist.velas.invertida', false, (v) => typeof v === 'boolean');
@@ -964,7 +984,18 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
       const end = fromLogical(datesRef.current, toLogical(datesRef.current, e.t, shown) + ahead, shown);
       points = [e, { t: end, p: round7(e.p * (1 + 0.05 * s)) }, { t: e.t, p: round7(e.p * (1 - 0.025 * s)) }];
     }
-    const d: ChartDrawing = { id: newDrawingId(), type, points, ...(TEXT_TYPES.has(type) ? { text: type === 'emoji' ? '👍' : DEFAULT_TEXT } : {}) };
+    const tpl = drawTpls.find((t) => t.type === type && t.def);
+    const d: ChartDrawing = {
+      id: newDrawingId(), type, points,
+      ...(TEXT_TYPES.has(type) ? { text: type === 'emoji' ? '👍' : DEFAULT_TEXT } : {}),
+      ...(tpl ? Object.fromEntries(Object.entries(tplStyle(tpl)).filter(([, v]) => v !== undefined)) : {}),
+    };
+    if (type === 'anchoredtext') {
+      // Texto anclado: se queda en su sitio de la pantalla (fracción del panel) aunque se mueva el gráfico.
+      const prim = primRef.current;
+      const xy = prim.xy(points[0]!);
+      if (xy && prim.width && prim.height) d.levels = [round7(xy[0] / prim.width), round7(xy[1] / prim.height)];
+    }
     commit([...drawings, d]);
     setPending([]);
     if (!stay || TEXT_TYPES.has(type)) {
@@ -994,16 +1025,16 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
     }));
     void priceAlerts.save(next).then(() => toast(`Aviso movido a ${esFixed(to, precision)}`));
   };
-  const live = useRef({ tool, pending, drawings, selected, magnet, magnetMode, lockAll, hidden, step: shown, alerts: myAlerts, alertSel });
-  live.current = { tool, pending, drawings, selected, magnet, magnetMode, lockAll, hidden, step: shown, alerts: myAlerts, alertSel };
+  const live = useRef({ tool, pending, drawings, selected, multi, magnet, magnetMode, lockAll, hidden, step: shown, alerts: myAlerts, alertSel });
+  live.current = { tool, pending, drawings, selected, multi, magnet, magnetMode, lockAll, hidden, step: shown, alerts: myAlerts, alertSel };
   const replayPickRef = useRef(false);
   replayPickRef.current = replayPick;
   const startReplay = (end: number) => {
     setReplayPick(false);
     if (end >= 2 && end < allBars.length) setReplay({ end, playing: false, speed: 1 });
   };
-  const act = useRef({ commit, create, moveAlert, setAlertSel, startReplay });
-  act.current = { commit, create, moveAlert, setAlertSel, startReplay };
+  const act = useRef({ commit, create, moveAlert, setAlertSel, startReplay, toggleInSelection });
+  act.current = { commit, create, moveAlert, setAlertSel, startReplay, toggleInSelection };
 
   const hasData = candles.length > 0;
   // Lee si la escala sigue en automático tras arrastrar, girar la rueda o hacer doble clic en el eje.
@@ -1120,7 +1151,7 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
       if (L.hidden) return null;
       const all = prim.drawings;
       const sel = all.find((d) => d.id === L.selected);
-      if (sel && sel.type !== 'text' && prim.visible(sel)) {
+      if (sel && sel.type !== 'text' && sel.type !== 'anchoredtext' && prim.visible(sel)) {
         const i = prim.geo(sel).handles.findIndex((h) => !!h && Math.hypot(h[0] - x, h[1] - y) <= HANDLE_PX + slop);
         if (i >= 0) return { id: sel.id, handle: i };
       }
@@ -1233,7 +1264,13 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
     // Un arrastre no cuenta como clic: mueve el gráfico o, si empieza en un dibujo, el dibujo. Para eso se
     // apaga el desplazamiento del gráfico antes de que lo vea (escucha el ratón, que llega después del puntero).
     let down: { x: number; y: number } | null = null;
-    let drag: { d: ChartDrawing; handle: number | null; l0: number; p0: number; next: ChartDrawing | null; clone?: boolean } | null = null;
+    let drag: {
+      d: ChartDrawing; handle: number | null; l0: number; p0: number; x0: number; y0: number; next: ChartDrawing | null; clone?: boolean;
+      /** Id del dibujo pulsado con Ctrl (si no se arrastra, entra o sale de la selección). */
+      src?: string;
+      /** Varios dibujos seleccionados que se mueven a la vez. */
+      group?: ChartDrawing[]; moved?: ChartDrawing[];
+    } | null = null;
     let alertDrag: { id: string; to: number | null } | null = null;
     // Mantener pulsado el gráfico con el dedo abre su menú (aviso de precio en ese punto, dibujar…).
     let press: number | undefined;
@@ -1306,19 +1343,24 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
         down = null;
         return;
       }
-      setSelected(hit.id);
+      const ctrl = (e.ctrlKey || e.metaKey) && hit.handle == null;
+      const inGroup = L.multi.length > 0 && (hit.id === L.selected || L.multi.includes(hit.id));
+      if (!ctrl && !inGroup) setSelected(hit.id);
       const d = L.drawings.find((dd) => dd.id === hit.id);
       const l0 = chart.timeScale().coordinateToLogical(x);
       const p0 = series.coordinateToPrice(y);
       if (!d || l0 == null || p0 == null) return;
-      // Ctrl + arrastrar clona el dibujo y se lleva la copia, como en TradingView.
-      if ((e.ctrlKey || e.metaKey) && hit.handle == null) {
-        drag = { d: { ...d, id: newDrawingId(), locked: undefined }, handle: null, l0, p0, next: null, clone: true };
+      // Ctrl + arrastrar clona el dibujo y se lleva la copia; Ctrl + clic lo suma a la selección (TradingView).
+      if (ctrl) {
+        drag = { d: { ...d, id: newDrawingId(), locked: undefined }, handle: null, l0, p0, x0: x, y0: y, next: null, clone: true, src: d.id };
         chart.applyOptions({ handleScroll: false, handleScale: false });
         return;
       }
       if (d.locked || L.lockAll) return;
-      drag = { d, handle: hit.handle, l0, p0, next: null };
+      const group = inGroup && hit.handle == null
+        ? L.drawings.filter((dd) => (dd.id === L.selected || L.multi.includes(dd.id)) && !dd.locked)
+        : undefined;
+      drag = { d, handle: hit.handle, l0, p0, x0: x, y0: y, next: null, group };
       chart.applyOptions({ handleScroll: false, handleScale: false });
     };
     const onMove = (e: PointerEvent) => {
@@ -1353,7 +1395,20 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
         const p = series.coordinateToPrice(y);
         if (l == null || p == null) return;
         let next: ChartDrawing;
-        if (drag.handle == null) next = moveDrawing(drag.d, Math.round(l - drag.l0), p - drag.p0, datesRef.current, L.step);
+        if (drag.d.type === 'anchoredtext' && drag.d.levels?.length === 2 && prim.width && prim.height) {
+          const [fx, fy] = drag.d.levels as [number, number];
+          const clamp = (v: number) => Math.min(0.98, Math.max(0, v));
+          next = { ...drag.d, levels: [round7(clamp(fx + (x - drag.x0) / prim.width)), round7(clamp(fy + (y - drag.y0) / prim.height))] };
+        } else if (drag.group) {
+          const dl = Math.round(l - drag.l0);
+          const dp = p - drag.p0;
+          const moved = drag.group.map((g) => moveDrawing(g, dl, dp, datesRef.current, L.step));
+          drag.moved = moved;
+          drag.next = moved.find((m) => m.id === drag!.d.id) ?? null;
+          prim.drawings = L.drawings.map((dd) => moved.find((m) => m.id === dd.id) ?? dd);
+          prim.update();
+          return;
+        } else if (drag.handle == null) next = moveDrawing(drag.d, Math.round(l - drag.l0), p - drag.p0, datesRef.current, L.step);
         else {
           const pt = pointAt(x, y, true);
           if (!pt) return;
@@ -1408,10 +1463,18 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
         return;
       }
       if (drag) {
-        const { next, clone } = drag;
+        const { next, clone, src, moved } = drag;
         drag = null;
         down = null;
         chart.applyOptions({ handleScroll: scrollRef.current, handleScale: true });
+        if (moved) {
+          act.current.commit(live.current.drawings.map((dd) => moved.find((m) => m.id === dd.id) ?? dd));
+          return;
+        }
+        if (!next && clone && src && e.type !== 'pointercancel') {
+          act.current.toggleInSelection(src);
+          return;
+        }
         if (next && clone) {
           act.current.commit([...live.current.drawings, next]);
           setSelected(next.id);
@@ -1950,11 +2013,12 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
     const prim = primRef.current;
     prim.drawings = drawings;
     prim.selected = selected;
+    prim.multi = new Set(multi);
     prim.hidden = hidden;
     if (tool === 'cursor' || !pending.length) prim.preview = null;
     if (tool !== 'measure' && tool !== 'zoom') prim.measure = null;
     prim.update();
-  }, [drawings, selected, tool, pending, hidden, hasData, kind]);
+  }, [drawings, selected, multi, tool, pending, hidden, hasData, kind]);
 
   // Con el punto, la flecha o la goma no se ven las líneas de la cruz (solo sus etiquetas en los ejes con el punto).
   useEffect(() => {
@@ -2150,7 +2214,11 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
   };
   const selectedDrawing = hidden ? undefined : drawings.find((d) => d.id === selected);
   const patchSelected = (patch: Partial<ChartDrawing>) => {
-    if (selectedDrawing) commit(drawings.map((d) => (d.id === selectedDrawing.id ? { ...d, ...patch } : d)));
+    if (!selectedDrawing) return;
+    // El estilo (color, grosor, trazo, bloqueo, visibilidad) se aplica a toda la selección; el resto, solo al principal.
+    const shared = Object.keys(patch).every((k) => ['color', 'width', 'style', 'locked', 'hideOn'].includes(k));
+    const ids = new Set(shared ? [selectedDrawing.id, ...multi] : [selectedDrawing.id]);
+    commit(drawings.map((d) => (ids.has(d.id) ? { ...d, ...patch } : d)));
   };
   // Clonar, copiar y pegar, y el orden de pintado (traer al frente, enviar al fondo), como en TradingView.
   const clipboardRef = useRef<ChartDrawing | null>(null);
@@ -2167,7 +2235,8 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
   };
   const removeSelected = () => {
     if (!selectedDrawing) return;
-    commit(drawings.filter((d) => d.id !== selectedDrawing.id));
+    const ids = new Set([selectedDrawing.id, ...multi]);
+    commit(drawings.filter((d) => !ids.has(d.id) || (d.locked && d.id !== selectedDrawing.id)));
     setSelected(null);
   };
   // Confirmación de la app (la nativa sacaba de la pantalla completa en el móvil). Quita también la medición.
@@ -3185,6 +3254,9 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
               onRemove={removeSelected}
               onClone={cloneSelected}
               onOrder={orderSelected}
+              templates={drawTpls.filter((t) => t.type === selectedDrawing.type)}
+              onTemplates={setDrawTpls}
+              count={1 + multi.length}
               onAlert={ALERT_LINES.has(selectedDrawing.type) ? () => {
                 const d = selectedDrawing;
                 if (d.type === 'hline' || d.type === 'hray') setAlertAt(d.points[0]!.p);
@@ -3801,6 +3873,24 @@ function Legend({ name, step, stepLabel, bars, flat, indicators, indData, precis
   );
 }
 
+/** Plantilla de estilo de un tipo de dibujo (5.7 de TradingView): color, grosor, trazo y niveles. */
+interface DrawTpl {
+  id: string;
+  name: string;
+  type: ChartDrawing['type'];
+  color?: string;
+  width?: number;
+  style?: ChartDrawing['style'];
+  levels?: number[];
+  /** Se aplica sola a los dibujos nuevos de ese tipo. */
+  def?: boolean;
+}
+const isDrawTpl = (v: unknown): v is DrawTpl => {
+  const t = v as DrawTpl;
+  return !!t && typeof t.id === 'string' && typeof t.name === 'string' && typeof t.type === 'string';
+};
+const tplStyle = (t: DrawTpl): Partial<ChartDrawing> => ({ color: t.color, width: t.width, style: t.style, levels: t.levels });
+
 interface EditBarProps {
   drawing: ChartDrawing;
   /** Todos los dibujos bloqueados. */
@@ -3812,12 +3902,25 @@ interface EditBarProps {
   onOrder: (where: 'front' | 'back') => void;
   /** Aviso al cruzar la línea (las de tendencia, rayos y horizontales). */
   onAlert?: () => void;
+  /** Plantillas de estilo de este tipo de dibujo. */
+  templates: DrawTpl[];
+  onTemplates: (next: (all: DrawTpl[]) => DrawTpl[]) => void;
+  /** Dibujos seleccionados (con Ctrl + clic), para decirlo en la barra. */
+  count: number;
 }
 
 const FIB_DEFAULTS: Partial<Record<ChartDrawing['type'], readonly number[]>> = { fib: FIB_LEVELS, fibext: FIB_EXT_LEVELS, fibchannel: [0, 0.382, 0.5, 0.618, 1, 1.618, 2.618] };
 /** Barra flotante del dibujo seleccionado: color, grosor, estilo, texto, bloqueo y borrar. */
-function EditBar({ drawing: d, locked, onPatch, onRemove, onClone, onOrder, onAlert }: EditBarProps) {
+function EditBar({ drawing: d, locked, onPatch, onRemove, onClone, onOrder, onAlert, templates, onTemplates, count }: EditBarProps) {
   const [text, setText] = useState(d.text ?? '');
+  const [tplName, setTplName] = useState('');
+  const saveTpl = () => {
+    const name = tplName.trim();
+    if (!name) return;
+    const t: DrawTpl = { id: newDrawingId(), name: name.slice(0, 40), type: d.type, color: d.color, width: d.width, style: d.style, levels: d.levels };
+    onTemplates((all) => [...all.filter((x) => !(x.type === d.type && x.name === t.name)), t].slice(-60));
+    setTplName('');
+  };
   const fibDefault = FIB_DEFAULTS[d.type];
   const levelsText = (l: readonly number[]) => l.map((x) => x.toLocaleString('es-ES')).join('; ');
   const [levels, setLevels] = useState(() => (fibDefault ? levelsText(d.levels ?? fibDefault) : ''));
@@ -3826,6 +3929,7 @@ function EditBar({ drawing: d, locked, onPatch, onRemove, onClone, onOrder, onAl
   const off = locked || !!d.locked;
   return (
     <div className="xp-candles__edit" role="toolbar" aria-label="Dibujo seleccionado">
+      {count > 1 && <span className="xp-candles__count" title="Ctrl + clic suma o quita dibujos de la selección">{count} dibujos</span>}
       {d.type !== 'long' && d.type !== 'short' && DRAWING_COLORS.map((c) => (
         <button
           key={c}
@@ -3898,6 +4002,38 @@ function EditBar({ drawing: d, locked, onPatch, onRemove, onClone, onOrder, onAl
               </label>
             );
           })}
+        </div>
+      </details>
+      {/* Plantillas de estilo: guardar el de este dibujo y aplicarlo a otros del mismo tipo. */}
+      <details className="xp-candles__vis xp-candles__tpl">
+        <summary title="Plantillas de estilo" aria-label="Plantillas de estilo"><ChartIcon name="templates" /></summary>
+        <div>
+          {templates.length === 0 && <p className="muted small">Sin plantillas de este dibujo.</p>}
+          {templates.map((t) => (
+            <div key={t.id} className="xp-candles__tplrow">
+              <button type="button" disabled={off} title="Aplicar" onClick={() => onPatch(tplStyle(t))}>
+                {t.color && <span className="xp-candles__swatch" style={{ background: t.color }} aria-hidden="true" />}
+                <span>{t.name}</span>
+              </button>
+              <button
+                type="button"
+                className={t.def ? 'on' : ''}
+                aria-pressed={!!t.def}
+                title={t.def ? 'Ya no usar en los dibujos nuevos' : 'Usar en los dibujos nuevos de este tipo'}
+                aria-label={`Predeterminada: ${t.name}`}
+                onClick={() => onTemplates((all) => all.map((x) => (x.type === t.type ? { ...x, def: x.id === t.id ? !t.def : false } : x)))}
+              >
+                <ChartIcon name={t.def ? 'starOn' : 'star'} />
+              </button>
+              <button type="button" title="Borrar la plantilla" aria-label={`Borrar la plantilla ${t.name}`} onClick={() => onTemplates((all) => all.filter((x) => x.id !== t.id))}>
+                <ChartIcon name="close" />
+              </button>
+            </div>
+          ))}
+          <form className="xp-candles__tplsave" onSubmit={(e) => { e.preventDefault(); saveTpl(); }}>
+            <input aria-label="Nombre de la plantilla" placeholder="Guardar estilo como…" maxLength={40} value={tplName} onChange={(e) => setTplName(e.target.value)} />
+            <button type="submit" className="icon-btn" disabled={!tplName.trim()} title="Guardar la plantilla" aria-label="Guardar la plantilla"><ChartIcon name="plus" /></button>
+          </form>
         </div>
       </details>
       {onAlert && (

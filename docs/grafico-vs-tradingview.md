@@ -18,6 +18,8 @@
 - Indicadores nuevos (SMMA, VWMA, %B, ancho de Bollinger, volatilidad histórica, Elder, Chande, DPO) e indicador sobre indicador.
 - Comparar hasta 5 símbolos a la vez, cada uno en % o superpuesto con su propia escala, con su fila en la leyenda.
 - Imán débil y fuerte, «+» junto a la escala (aviso, línea horizontal, copiar precio; Alt + A), herramientas favoritas en una barra flotante y plegar la barra de dibujo.
+- Cuadrado de Gann, texto anclado a la pantalla, comentario, señal y nota de precio.
+- Selección múltiple de dibujos con Ctrl + clic (se mueven, colorean y borran juntos) y plantillas de estilo por tipo de dibujo, con una predeterminada.
 - Avisos al cruzar una línea de tendencia y avisos sobre indicadores (SMA, EMA, WMA, RSI, MACD, Bollinger), vigilados en el servidor con la app cerrada.
 
 **Pendiente:**
@@ -27,11 +29,7 @@
   - Sesión ETH/RTH (9.4).
   - Sesiones extendidas sombreadas (8.8).
   - Más indicadores del catálogo (11.11): ya hay 33, TradingView trae más de 100.
-  - Selección múltiple de dibujos (5.6).
-  - Plantillas de estilo de dibujo (5.7).
 - Pequeñas:
-  - Cuadrado de Gann (4.7).
-  - Texto anclado, comentario y firma (4.11).
   - Noticias (14.3).
   - Precio tick a tick (14.5).
 
@@ -103,11 +101,11 @@ Lo único que no se copia es su marca: iconos propios con el mismo tamaño y tra
 | 4.4 | Canales | paralelo, regresión, plano, disjunto | paralelo | 🟡 |
 | 4.5 | Horquillas | Andrews, Schiff, Schiff modificada, interior | no | ❌ |
 | 4.6 | Fibonacci | retroceso, extensión basada en tendencia, canal, zonas horarias, abanico, tiempo, círculos, espiral, arcos, cuña | retroceso | 🟡 |
-| 4.7 | Gann | caja, cuadrado fijo, cuadrado, abanico | no | ❌ |
+| 4.7 | Gann | caja, cuadrado fijo, cuadrado, abanico | caja, cuadrado y abanico | ✅ |
 | 4.8 | Patrones | XABCD, cifrado, ABCD, cabeza y hombros, triángulo, tres impulsos, ondas de Elliott | no | ❌ |
 | 4.9 | Previsión | posición larga y corta, previsión, barras fantasma, proyección, rango de precios, rango de fechas, rango de fechas y precios | larga, corta, medir | 🟡 |
 | 4.10 | Formas | pincel, rotulador, rectángulo, rectángulo girado, círculo, elipse, trayectoria, curva, polilínea, triángulo, arco, flechas | rectángulo, flecha | 🟡 |
-| 4.11 | Texto y notas | texto, texto anclado, nota, comentario, globo, bandera, precio, etiqueta de precio, firma | texto | 🟡 |
+| 4.11 | Texto y notas | texto, texto anclado, nota, comentario, globo, bandera, precio, etiqueta de precio, firma | todos (la firma es la «Señal») | ✅ |
 | 4.12 | Iconos y emojis | sí | no | ❌ |
 | 4.13 | Medir | regla | sí | ✅ |
 | 4.14 | Zoom | lupa para zoom a una zona | botones de acercar y alejar | 🟡 |
@@ -129,8 +127,8 @@ Lo único que no se copia es su marca: iconos propios con el mismo tamaño y tra
 | 5.3 | Visibilidad por intervalo | mostrar un dibujo solo en ciertos intervalos | no | ❌ |
 | 5.4 | Niveles editables del Fibonacci | activar, color y valor de cada nivel; extender a izquierda o derecha; fondo | niveles fijos | 🟡 |
 | 5.5 | Clonar (Ctrl+arrastrar) y copiar/pegar (Ctrl+C/V) | sí | no | ❌ |
-| 5.6 | Selección múltiple (Ctrl+clic o recuadro) | sí | no | ❌ |
-| 5.7 | Plantillas de estilo de dibujo | guardar y aplicar | no | ❌ |
+| 5.6 | Selección múltiple (Ctrl+clic o recuadro) | sí | Ctrl + clic: mover, colorear y borrar juntos | ✅ |
+| 5.7 | Plantillas de estilo de dibujo | guardar y aplicar | guardar, aplicar y predeterminada por tipo | ✅ |
 | 5.8 | Alerta sobre una línea de tendencia | sí | sí | ✅ |
 | 5.9 | Orden (traer al frente, enviar al fondo) | sí | no | ❌ |
 | 5.10 | Coordenadas del puntero al dibujar | etiquetas en los ejes | sí | ✅ |
