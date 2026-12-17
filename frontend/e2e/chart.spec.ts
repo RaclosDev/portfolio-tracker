@@ -7,6 +7,8 @@ test.beforeEach(async ({ page }) => {
 
 test('el gráfico de velas cambia de intervalo, añade indicadores y alterna dividendos sin errores', async ({ page, isMobile }) => {
   test.skip(!!isMobile, 'en el móvil el gráfico se abre a pantalla completa desde otro sitio');
+  // Pone los más de 50 indicadores a la vez (cada oscilador con su panel): en CI tarda más que los 30 s de serie.
+  test.setTimeout(120_000);
   // Cualquier excepción de la página (en el gráfico, sus indicadores o los dibujos) hace fallar la prueba.
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
