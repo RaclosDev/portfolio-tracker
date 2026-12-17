@@ -25,6 +25,7 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type
 import { api } from '../../api/client.ts';
 import { useDebounced } from '../../lib/useDebounced.ts';
 import { LANDSCAPE_PHONE, MOBILE, TOUCH, useMedia } from '../../lib/useMedia.ts';
+import { useAccountPref, usePrefs } from '../../lib/accountPrefs.ts';
 import { rotateFullEnabled } from '../../lib/chartPrefs.ts';
 import { BackClose } from '../../components/backClose.ts';
 import { confirmAction, toast } from '../../components/feedback.tsx';
@@ -164,21 +165,8 @@ const STYLES: [NonNullable<ChartDrawing['style']>, string][] = [['solid', 'Conti
 
 const isIndicators = (v: unknown) => Array.isArray(v) && v.every((i) => normalizeIndicator(i) != null);
 
-/** Estado guardado en el navegador (el formato antiguo del periodo era texto sin JSON). */
-function usePersisted<T>(key: string, fallback: T, valid: (v: unknown) => boolean) {
-  const [value, setValue] = useState<T>(() => {
-    const raw = localStorage.getItem(key);
-    if (raw == null) return fallback;
-    let v: unknown = raw;
-    try { v = JSON.parse(raw); } catch { /* texto suelto */ }
-    return valid(v) ? (v as T) : fallback;
-  });
-  const set = (v: T) => {
-    setValue(v);
-    localStorage.setItem(key, JSON.stringify(v));
-  };
-  return [value, set] as const;
-}
+/** Vista e indicadores del gráfico: valen para todos los valores y se guardan en la cuenta (iguales en todos los dispositivos). */
+const usePersisted = useAccountPref;
 
 /** Color CSS (variables, color-mix…) resuelto a rgb, que es lo que entiende el gráfico. */
 function resolveColor(css: string): string {
@@ -359,12 +347,14 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   // Lo guardado puede venir en el formato antiguo de las medias: se lee ya normalizado.
   const indicators = useMemo(() => storedInd.map((i) => normalizeIndicator(i)!), [storedInd]);
   // Quien ya tenía indicadores guardados de antes del volumen lo recibe una vez, como los nuevos.
+  const prefsReady = usePrefs().isSuccess;
+  const [volumeAdded, setVolumeAdded] = usePersisted<boolean>(VOLUME_ADDED_KEY, false, (v) => v === true || v === 1 || v === '1');
   useEffect(() => {
-    if (localStorage.getItem(VOLUME_ADDED_KEY)) return;
-    localStorage.setItem(VOLUME_ADDED_KEY, '1');
+    if (!prefsReady || volumeAdded) return;
+    setVolumeAdded(true);
     if (!storedInd.some((i) => i.kind === 'volume')) setIndicators([...storedInd, VOLUME_INDICATOR]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [prefsReady, volumeAdded]);
   const [indQuery, setIndQuery] = useState('');
   const [magnet, setMagnet] = usePersisted<boolean>('watchlist.velas.iman', false, (v) => typeof v === 'boolean');
   /** La escala de precios se abre hasta que se ven todas las líneas: compras, orden, objetivos y horizontales dibujadas. */

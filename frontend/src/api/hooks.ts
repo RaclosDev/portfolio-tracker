@@ -6,6 +6,7 @@ import { api } from './client.ts';
 
 export const keys = {
   settings: ['settings'] as const,
+  prefs: ['prefs'] as const,
   lists: ['lists'] as const,
   watchlist: (id: number) => ['watchlist', id] as const,
   portfolio: ['portfolio'] as const,

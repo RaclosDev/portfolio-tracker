@@ -191,7 +191,12 @@ export interface Bootstrap {
   listId: number | null;
   watchlist: WatchlistView | null;
   portfolio: CarteraView;
+  /** Preferencias de uso de la cuenta (ver `lib/accountPrefs.ts`); las copias antiguas no las traen. */
+  prefs?: Prefs;
 }
+
+/** Preferencias de uso de la interfaz guardadas en la cuenta: clave → valor (cada pantalla valida lo suyo). */
+export type Prefs = Record<string, unknown>;
 
 /** Versión (ETag) con la que se leyeron o guardaron por última vez los dibujos de cada valor. */
 const drawingsVersion = new Map<string, string>();
@@ -285,6 +290,9 @@ export const api = {
 
   settings: () => request<Settings>('GET', '/api/settings'),
   updateSettings: (patch: Partial<Settings>) => request<Settings>('PATCH', '/api/settings', patch),
+  prefs: () => request<Prefs>('GET', '/api/prefs'),
+  /** Solo las claves que cambian; `null` borra la clave. */
+  updatePrefs: (patch: Prefs) => request<Prefs>('PATCH', '/api/prefs', patch),
 
   lists: () => request<WatchList[]>('GET', '/api/lists'),
   createList: (name: string) => request<WatchList>('POST', '/api/lists', { name }),

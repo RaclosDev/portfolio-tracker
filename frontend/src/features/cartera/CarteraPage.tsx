@@ -3,6 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react
 import { useLocation, useNavigate } from 'react-router';
 import { flushSync } from 'react-dom';
 import { money, pct } from '../../lib/format.ts';
+import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { anyQuoteToday } from '../../components/QuoteAge.tsx';
 import { tabListKeys } from '../../lib/tabs.ts';
 import { PortfolioCharts, PortfolioMix } from './PortfolioCharts.tsx';
@@ -222,6 +223,8 @@ interface Props {
 }
 
 const FILTERS_KEY = 'cartera.filtros';
+const NO_FILTERS: { type: TypeFilter; currency: string } = { type: 'all', currency: 'all' };
+const isSavedFilters = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
 /** Sin tildes ni mayúsculas, para buscar «telefonica» y encontrar «Telefónica». */
 const norm = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
@@ -234,15 +237,8 @@ const SEARCH_HINT: Partial<Record<string, string>> = {
 
 export function CarteraPage({ model: full, isPending, error, onRetry, draft, onDraftUsed }: Props) {
   // Filtros de tipo y divisa: valen para todas las pestañas menos Renta (se declara todo) y se recuerdan.
-  const [filters, setFilters] = useState<{ type: TypeFilter; currency: string }>(() => {
-    try {
-      const f = JSON.parse(localStorage.getItem(FILTERS_KEY) ?? '{}') as { type?: TypeFilter; currency?: string };
-      return { type: f.type ?? 'all', currency: f.currency ?? 'all' };
-    } catch {
-      return { type: 'all', currency: 'all' };
-    }
-  });
-  useEffect(() => localStorage.setItem(FILTERS_KEY, JSON.stringify(filters)), [filters]);
+  const [savedFilters, setFilters] = useAccountPref<{ type: TypeFilter; currency: string }>(FILTERS_KEY, NO_FILTERS, isSavedFilters);
+  const filters = useMemo(() => ({ ...NO_FILTERS, ...savedFilters }), [savedFilters]);
   // Pulsar la etiqueta de divisa o tipo de una fila filtra por ella; pulsarla otra vez quita el filtro.
   const onTag = (tag: CarteraTag) => setFilters((f) => ({ ...f, [tag.kind]: f[tag.kind] === tag.value ? 'all' : tag.value }));
   const tagged = useMemo(() => {
