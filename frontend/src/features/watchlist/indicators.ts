@@ -10,7 +10,7 @@ export type IndKind =
   | 'rsi' | 'macd' | 'stoch' | 'cci' | 'willr' | 'roc'
   | 'ao' | 'stochrsi' | 'adx' | 'aroon' | 'trix' | 'mom' | 'uo'
   | 'atr'
-  | 'volume' | 'obv' | 'mfi' | 'cmf';
+  | 'volume' | 'obv' | 'mfi' | 'cmf' | 'vpvr';
 export type IndGroup = 'medias' | 'bandas' | 'osciladores' | 'volatilidad' | 'volumen';
 
 export const IND_GROUPS: [IndGroup, string][] = [
@@ -698,6 +698,13 @@ export const INDICATOR_DEFS: Record<IndKind, IndicatorDef> = {
     kind: 'mfi', short: 'MFI', name: 'Índice de flujo de dinero (MFI)', group: 'volumen', pane: 'sub',
     params: [period(14)], lines: [{ key: 'v', label: 'MFI', width: 1 }], levels: [20, 80], range: [0, 100], precision: 2,
     compute: (b, p) => ({ v: mfi(b, p.n!) }),
+  },
+  vpvr: {
+    kind: 'vpvr', short: 'VRVP', name: 'Perfil de volumen del rango visible', group: 'volumen', pane: 'price',
+    params: [P('rows', 'Filas', 24, 4, 200), P('va', 'Área de valor (%)', 70, 10, 100), P('w', 'Ancho (%)', 30, 5, 80)],
+    // Sin líneas: lo pinta su primitiva (barras horizontales a la derecha, con el POC y el área de valor).
+    lines: [],
+    compute: () => ({}),
   },
   cmf: {
     kind: 'cmf', short: 'CMF', name: 'Chaikin Money Flow', group: 'volumen', pane: 'sub',

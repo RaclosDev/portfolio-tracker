@@ -1576,7 +1576,10 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-ind__color::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .xp-ind__name { font-weight: 600; font-size: var(--fs-sm); min-width: 58px; }
 .xp-ind__params { display: flex; gap: 4px; flex: 1; min-width: 0; }
-.xp-ind__params input { width: 54px; min-width: 0; padding: 3px 5px; }
+.xp-ind__params input { flex: 0 1 54px; width: 54px; min-width: 34px; padding: 3px 5px; }
+/* La fuente (Cierre, Apertura…) no se come el sitio de los números. */
+.xp-ind__params select { flex: 0 1 84px; width: 84px; min-width: 52px; padding: 3px 4px; }
+
 .xp-ind__catalog { overflow-y: auto; flex: 1; min-height: 0; padding-bottom: 6px; }
 .xp-ind__add {
   display: grid; grid-template-columns: 1fr auto 20px; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 5px 8px;
@@ -3053,3 +3056,17 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 }
 /* Con el dedo no hay teclado: los atajos de los menús del gráfico sobran. */
 @media (pointer: coarse) { .xp-candles kbd { display: none; } }
+
+/* Disposición de varios gráficos (TradingView): ocupa la ventana; la celda activa lleva el borde azul. */
+.xp-grid {
+  position: fixed; inset: 0; z-index: 1000; display: grid; gap: 4px; padding: 4px; background: var(--bg);
+  grid-template-columns: 1fr 1fr; grid-template-rows: 1fr;
+}
+.xp-grid--l2v { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+.xp-grid--l3 { grid-template-rows: 1fr 1fr; }
+.xp-grid--l3 > .xp-grid__cell:first-child { grid-row: span 2; }
+.xp-grid--l4 { grid-template-rows: 1fr 1fr; }
+.xp-grid__cell { position: relative; display: flex; min-width: 0; min-height: 0; padding: 4px; border: 1px solid transparent; border-radius: var(--radius); overflow: hidden; }
+.xp-grid__cell.is-active { border-color: #2962FF; }
+.xp-grid .xp-candles__stage { min-height: 0; }
+.xp-grid__picker { position: absolute; top: 44px; left: 12px; z-index: 20; }
