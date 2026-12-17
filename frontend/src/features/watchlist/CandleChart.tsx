@@ -59,6 +59,7 @@ import {
   mergeLive,
   toLogical,
   TOOL_CLICKS,
+  lineBreak,
   TEXT_TYPES,
   parseLevels,
   FIB_EXT_LEVELS,
@@ -99,14 +100,14 @@ import {
   type Series,
 } from './indicators.ts';
 
-type ChartType = 'bars' | 'candles' | 'hollow' | 'heikin' | 'columns' | 'line' | 'markers' | 'step' | 'area' | 'baseline';
+type ChartType = 'bars' | 'candles' | 'hollow' | 'heikin' | 'linebreak' | 'columns' | 'line' | 'markers' | 'step' | 'area' | 'baseline';
 /** Icono de cada tipo de gráfico. */
 const TYPE_ICON: Record<ChartType, IconName> = {
-  bars: 'bars', candles: 'candles', hollow: 'hollow', heikin: 'heikin', columns: 'columns', line: 'line',
+  bars: 'bars', candles: 'candles', hollow: 'hollow', heikin: 'heikin', linebreak: 'linebreak', columns: 'columns', line: 'line',
   markers: 'markers', step: 'stepLine', area: 'area', baseline: 'baseline',
 };
 /** Tipos que pintan apertura, máximo, mínimo y cierre; el resto, solo el cierre. */
-const OHLC_TYPES = new Set<ChartType>(['bars', 'candles', 'hollow', 'heikin']);
+const OHLC_TYPES = new Set<ChartType>(['bars', 'candles', 'hollow', 'heikin', 'linebreak']);
 type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
 
 const validCompare = (v: unknown) =>
@@ -146,7 +147,7 @@ function chartTime(t: string): Time {
 }
 /** Los tipos de gráfico de TradingView (los que no cambian el eje de tiempo). */
 const CHART_TYPES: [ChartType, string][] = [
-  ['bars', 'Barras'], ['candles', 'Velas'], ['hollow', 'Velas huecas'], ['heikin', 'Heikin Ashi'],
+  ['bars', 'Barras'], ['candles', 'Velas'], ['hollow', 'Velas huecas'], ['heikin', 'Heikin Ashi'], ['linebreak', 'Ruptura de línea'],
   ['columns', 'Columnas'], ['line', 'Línea'], ['markers', 'Línea con marcadores'], ['step', 'Línea escalonada'],
   ['area', 'Área'], ['baseline', 'Línea base'],
 ];
@@ -640,7 +641,11 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
    */
   const [replay, setReplay] = useState<{ end: number; playing: boolean; speed: number } | null>(null);
   const [replayPick, setReplayPick] = useState(false);
-  const bars = useMemo(() => (replay ? allBars.slice(0, Math.max(2, Math.min(replay.end, allBars.length))) : allBars), [allBars, replay]);
+  const bars = useMemo(() => {
+    const shownBars = replay ? allBars.slice(0, Math.max(2, Math.min(replay.end, allBars.length))) : allBars;
+    // Ruptura de línea: solo las velas que rompen el máximo o el mínimo de las tres anteriores (y los indicadores, con ellas).
+    return chartType === 'linebreak' && !flat ? lineBreak(shownBars, 3) : shownBars;
+  }, [allBars, replay, chartType, flat]);
   useEffect(() => {
     if (!replay?.playing) return;
     const t = setInterval(() => {
@@ -876,6 +881,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       box.removeEventListener('dblclick', read);
     };
   }, [hasData]);
+  const kindRef = useRef(kind);
+  kindRef.current = kind;
   // Gráfico y serie: se crean de nuevo si cambia el tipo (velas o línea), conservando el encuadre.
   useEffect(() => {
     const box = boxRef.current;
@@ -1245,7 +1252,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       window.removeEventListener('pointercancel', onUp);
       chart.unsubscribeCrosshairMove(onCrosshair);
       chart.timeScale().unsubscribeSizeChange(onSize);
-      savedRangeRef.current = chart.timeScale().getVisibleLogicalRange();
+      // La ruptura de línea tiene otras barras: al entrar o salir de ella no vale el encuadre de antes.
+      savedRangeRef.current = kind === 'linebreak' || kindRef.current === 'linebreak' ? null : chart.timeScale().getVisibleLogicalRange();
       levelLinesRef.current = [];
       indSeriesRef.current = [];
       // chart.remove() no avisa a las primitivas: la de los dibujos sobrevive al gráfico y, si no se suelta,
@@ -3641,7 +3649,17 @@ function IndicatorRow({ ind, def, onChange, onRemove }: { ind: Indicator; def: I
       <input type="color" className="xp-ind__color" aria-label={`Color de ${def.name}`} value={ind.color} onChange={(e) => onChange({ color: e.target.value })} />
       <span className="xp-ind__name" title={def.name}>{def.short}</span>
       <span className="xp-ind__params">
-        {def.params.map((p) => (
+        {def.params.map((p) => p.options ? (
+          <select
+            key={p.key}
+            title={p.label}
+            aria-label={`${def.short}: ${p.label}`}
+            value={ind.params[p.key]}
+            onChange={(e) => onChange({ params: { ...ind.params, [p.key]: Number(e.target.value) } })}
+          >
+            {p.options.map((o, i) => <option key={o} value={i}>{o}</option>)}
+          </select>
+        ) : (
           <input
             key={p.key}
             type="number"

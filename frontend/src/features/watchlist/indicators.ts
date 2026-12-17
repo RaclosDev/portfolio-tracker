@@ -28,6 +28,8 @@ export interface ParamDef {
   min: number;
   max: number;
   step?: number;
+  /** Si es una lista cerrada (la fuente: cierre, apertura…), los nombres de cada valor. */
+  options?: string[];
 }
 
 export interface LineDef {
@@ -594,8 +596,14 @@ export const INDICATOR_DEFS: Record<IndKind, IndicatorDef> = {
   },
   rsi: {
     kind: 'rsi', short: 'RSI', name: 'Índice de fuerza relativa', group: 'osciladores', pane: 'sub',
-    params: [period(14)], lines: [{ key: 'v', label: 'RSI', width: 1 }], levels: [30, 50, 70], band: [30, 70], range: [0, 100], precision: 2,
-    compute: (b, p) => ({ v: rsi(closes(b), p.n!) }),
+    params: [period(14), P('ma', 'Media del RSI', 14)],
+    // Como el RSI de TradingView: con su media (amarilla) encima.
+    lines: [{ key: 'v', label: 'RSI', width: 1 }, { key: 'ma', label: 'Media', color: '#F7C548' }],
+    levels: [30, 50, 70], band: [30, 70], range: [0, 100], precision: 2,
+    compute: (b, p) => {
+      const v = rsi(closes(b), p.n!);
+      return { v, ma: smaS(v, p.ma!) };
+    },
   },
   macd: {
     kind: 'macd', short: 'MACD', name: 'MACD', group: 'osciladores', pane: 'sub',
@@ -697,6 +705,37 @@ export const INDICATOR_DEFS: Record<IndKind, IndicatorDef> = {
     compute: (b, p) => ({ v: cmf(b, p.n!) }),
   },
 };
+
+// --- Fuente y desplazamiento (entradas de TradingView) ---------------------------------------------
+
+/** Fuentes de precio que admiten las medias y los osciladores de cierre, como en TradingView. */
+export const SOURCES = ['Cierre', 'Apertura', 'Máximo', 'Mínimo', '(M+m)/2', '(M+m+C)/3', '(A+M+m+C)/4'];
+const sourceOf = (b: Candle, k: number) =>
+  [b.c, b.o, b.h, b.l, (b.h + b.l) / 2, (b.h + b.l + b.c) / 3, (b.o + b.h + b.l + b.c) / 4][k] ?? b.c;
+/** Indicadores calculados sobre el cierre: aceptan otra fuente. */
+const SOURCE_KINDS: IndKind[] = ['sma', 'ema', 'wma', 'hma', 'dema', 'bb', 'rsi', 'macd', 'roc', 'trix', 'mom'];
+/** Indicadores que se pueden desplazar velas a la derecha o a la izquierda. */
+const OFFSET_KINDS: IndKind[] = ['sma', 'ema', 'wma', 'hma', 'dema', 'bb', 'donchian', 'keltner', 'vwap'];
+const SRC: ParamDef = { key: 'src', label: 'Fuente', def: 0, min: 0, max: SOURCES.length - 1, options: SOURCES };
+const OFF: ParamDef = { key: 'off', label: 'Desplazamiento', def: 0, min: -200, max: 200 };
+/** Corre una serie `k` velas (a la derecha si es positivo), como el «Offset» de TradingView. */
+export function offsetSeries(v: Series, k: number): Series {
+  if (!k) return v;
+  if (k > 0) return [...new Array<number | null>(k).fill(null), ...v];
+  return v.slice(-k);
+}
+for (const kind of SOURCE_KINDS) {
+  const def = INDICATOR_DEFS[kind];
+  const compute = def.compute;
+  def.params = [...def.params, SRC];
+  def.compute = (b, p) => compute(p.src ? b.map((x) => ({ ...x, c: sourceOf(x, p.src!) })) : b, p);
+}
+for (const kind of OFFSET_KINDS) {
+  const def = INDICATOR_DEFS[kind];
+  const compute = def.compute;
+  def.params = [...def.params, OFF];
+  def.compute = (b, p) => Object.fromEntries(Object.entries(compute(b, p)).map(([k, v]) => [k, offsetSeries(v, p.off ?? 0)]));
+}
 
 /** Indicadores que necesitan volumen: sin él (fondos, algunas fuentes) no se ofrecen ni se pintan. */
 export const NEEDS_VOLUME = new Set<IndKind>(['volume', 'obv', 'mfi', 'cmf', 'vwap']);
@@ -804,7 +843,14 @@ export const indicatorLabel = (ind: Indicator) => {
   const def = INDICATOR_DEFS[ind.kind];
   // TradingView escribe solo «Vol»: la media del volumen va apagada.
   if (ind.kind === 'volume') return def.short;
-  return `${def.short} ${def.params.map((p) => ind.params[p.key]!.toLocaleString('es-ES')).join(' ')}`;
+  // La fuente y el desplazamiento solo se escriben si no son los de serie (como TradingView: «EMA 20 Apertura 5»).
+  const parts = def.params.flatMap((p) => {
+    const v = ind.params[p.key]!;
+    if (p.options) return v ? [p.options[v] ?? ''] : [];
+    if (p.key === 'off') return v ? [v.toLocaleString('es-ES')] : [];
+    return [v.toLocaleString('es-ES')];
+  });
+  return `${def.short} ${parts.join(' ')}`;
 };
 
 export const TEMPLATES: { id: string; label: string; title: string; items: { kind: IndKind; params?: Record<string, number>; color?: string }[] }[] = [

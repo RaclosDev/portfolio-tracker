@@ -39,6 +39,7 @@ const PATHS = {
   settings: 'M2 5h7M13 5h3M2 13h3M9 13h7',
   close: 'M4.5 4.5l9 9M13.5 4.5l-9 9',
   up: 'M5 11l4-4 4 4',
+  linebreak: 'M2 13h3V9h3v4h-3M8 9h3V5h3v4h-3M14 5h3v8h-3z',
   layers: 'M9 2l7 4-7 4-7-4zM2 9.5l7 4 7-4M2 13l7 4 7-4',
   dataWindow: 'M2 3h14v12H2zM2 7h14M7 7v8',
   calendar: 'M3 4h12v12H3zM3 8h12M6 2v4M12 2v4',
