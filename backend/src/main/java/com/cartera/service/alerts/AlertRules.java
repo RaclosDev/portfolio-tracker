@@ -241,37 +241,128 @@ public final class AlertRules {
     }
 
     /**
-     * Avisos de precio libres. Avisa al cruzar el precio (por encima o por debajo), una vez; si vuelve atrás y lo
-     * cruza otra vez, avisa de nuevo pasada la espera entre avisos. Sin precio fresco no se avisa.
+     * Avisos libres. Avisa al cruzar el precio (por encima o por debajo), una vez; si vuelve atrás y lo cruza otra
+     * vez, avisa de nuevo pasada la espera entre avisos. Sin precio fresco no se avisa.
      */
     public static Evaluation evaluatePrice(List<com.cartera.dto.Settings.PriceAlert> priceAlerts,
                                            Map<String, com.cartera.dto.market.Quote> quotes, Memory memory, Instant now) {
+        return evaluatePrice(priceAlerts, quotes, Map.of(), memory, now);
+    }
+
+    /**
+     * Igual, con los avisos de línea de tendencia y de indicador: {@code measured} trae, para cada uno de ellos, lo
+     * que se compara ({@code [valor, objetivo]}: el precio y la línea, o el indicador y su nivel). Los que no lo
+     * traen (sin velas bastantes) no avisan esta vez.
+     */
+    public static Evaluation evaluatePrice(List<com.cartera.dto.Settings.PriceAlert> priceAlerts,
+                                           Map<String, com.cartera.dto.market.Quote> quotes, Map<String, double[]> measured,
+                                           Memory memory, Instant now) {
         Map<String, String> levels = new LinkedHashMap<>(memory.levels());
         Map<String, String> notified = new LinkedHashMap<>(memory.notified());
         List<Alert> alerts = new ArrayList<>();
         Set<String> current = new HashSet<>();
         for (com.cartera.dto.Settings.PriceAlert pa : priceAlerts) {
-            String key = "p:" + pa.id() + ":" + pa.op() + ":" + num(pa.price());
+            String key = "p:" + pa.id() + ":" + pa.op() + ":" + num(pa.price()) + definition(pa);
             current.add(key);
             com.cartera.dto.market.Quote q = quotes.get(pa.symbol());
             if (q == null || q.price() == null || q.stale()) continue;
             double price = q.price();
-            boolean on = "above".equals(pa.op()) ? price >= pa.price() : price <= pa.price();
+            String kind = pa.kindOrPrice();
+            double value;
+            double target;
+            if ("price".equals(kind)) {
+                value = price;
+                target = pa.price();
+            } else {
+                double[] m = measured.get(pa.id());
+                if (m == null || m.length < 2 || !Double.isFinite(m[0]) || !Double.isFinite(m[1])) continue;
+                value = m[0];
+                target = m[1];
+            }
+            boolean up = "above".equals(pa.op());
+            boolean on = up ? value >= target : value <= target;
             String prev = levels.put(key, on ? "on" : "off");
-            if (!on || "on".equals(prev)) continue;
+            // Sin estado anterior (aviso recién creado) no se avisa de lo que ya pasaba: solo de los cruces.
+            if (!on || "on".equals(prev) || (prev == null && !"price".equals(kind))) continue;
             String at = notified.get(key);
             if (at != null && Duration.between(Instant.parse(at), now).compareTo(COOLDOWN) < 0) continue;
             notified.put(key, iso(now));
             String name = pa.name() != null && !pa.name().isBlank() ? pa.name() : pa.symbol();
             String cur = q.currency();
-            boolean up = "above".equals(pa.op());
-            alerts.add(new Alert(AlertKind.price, 0, pa.symbol(),
-                    name + (up ? ": ha subido de " : ": ha bajado de ") + money(pa.price(), cur),
-                    "Cotiza a %s.%s".formatted(money(price, cur),
-                            pa.note() != null && !pa.note().isBlank() ? " " + pa.note() : "")));
+            String note = pa.note() != null && !pa.note().isBlank() ? " " + pa.note() : "";
+            String title;
+            String body;
+            if ("line".equals(kind)) {
+                title = name + (up ? ": ha roto al alza la línea de tendencia" : ": ha roto a la baja la línea de tendencia");
+                body = "Cotiza a %s; la línea está en %s.%s".formatted(money(price, cur), money(target, cur), note);
+            } else if ("indicator".equals(kind)) {
+                String label = pa.ind().label() != null && !pa.ind().label().isBlank() ? pa.ind().label() : pa.ind().kind().toUpperCase(ES);
+                if ("price".equals(pa.ind().target())) {
+                    title = name + (up ? ": ha cruzado al alza " : ": ha cruzado a la baja ") + label;
+                    body = "Cotiza a %s; %s está en %s.%s".formatted(money(price, cur), label, money(target, cur), note);
+                } else {
+                    title = name + ": " + label + (up ? " ha subido de " : " ha bajado de ") + plain(target);
+                    body = "%s está en %s. Cotiza a %s.%s".formatted(label, plain(value), money(price, cur), note);
+                }
+            } else {
+                title = name + (up ? ": ha subido de " : ": ha bajado de ") + money(pa.price(), cur);
+                body = "Cotiza a %s.%s".formatted(money(price, cur), note);
+            }
+            alerts.add(new Alert(AlertKind.price, 0, pa.symbol(), title, body));
         }
         levels.keySet().removeIf(k -> k.startsWith("p:") && !current.contains(k));
         return new Evaluation(alerts, new Memory(levels, notified, memory.bands()));
+    }
+
+    /** Lo que define un aviso de línea o de indicador: si cambia (se mueve la línea), empieza de cero. */
+    private static String definition(com.cartera.dto.Settings.PriceAlert pa) {
+        if (pa.line() != null && "line".equals(pa.kindOrPrice())) {
+            var l = pa.line();
+            return ":l:" + l.t1() + "/" + num(l.p1()) + "/" + l.t2() + "/" + num(l.p2());
+        }
+        if (pa.ind() != null && "indicator".equals(pa.kindOrPrice())) {
+            var i = pa.ind();
+            return ":i:" + i.kind() + "/" + i.line() + "/" + i.target() + "/" + (i.params() == null ? "" : new java.util.TreeMap<>(i.params()));
+        }
+        return "";
+    }
+
+    /**
+     * Valor de una línea de tendencia en el instante {@code at}, prolongándola. Como en el gráfico, el tiempo corre por
+     * sesiones: los fines de semana no cuentan (una línea diaria sube lo mismo de viernes a lunes que de lunes a martes).
+     */
+    public static Double lineAt(com.cartera.dto.Settings.Line l, Instant at) {
+        double a = sessionTime(l.t1());
+        double b = sessionTime(l.t2());
+        if (a == b) return null;
+        double x = sessionTime(at.toEpochMilli(), l.t1().length() == 10);
+        return l.p1() + (l.p2() - l.p1()) * (x - a) / (b - a);
+    }
+
+    private static double sessionTime(String t) {
+        boolean daily = t.length() == 10;
+        long ms = daily ? java.time.LocalDate.parse(t).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+                : Instant.parse(t.replace("Z", ":00Z")).toEpochMilli();
+        return sessionTime(ms, daily);
+    }
+
+    /** Días de diario o horas de intradía contados sin sábados ni domingos. */
+    private static double sessionTime(long ms, boolean daily) {
+        long day = Math.floorDiv(ms, 86_400_000L);
+        // El 1-1-1970 fue jueves: se cuenta desde el lunes anterior (día −3).
+        long fromMonday = day + 3;
+        long weeks = Math.floorDiv(fromMonday, 7);
+        long dow = Math.floorMod(fromMonday, 7);
+        long weekdays = weeks * 5 + Math.min(dow, 5);
+        if (daily) return weekdays;
+        double hour = dow >= 5 ? 24 : (Math.floorMod(ms, 86_400_000L) / 3_600_000.0);
+        return weekdays * 24 + hour;
+    }
+
+    /** Cifra de un indicador, sin divisa: {@code 70}, {@code 0,52}. */
+    static String plain(double v) {
+        DecimalFormat f = new DecimalFormat("0.##", DecimalFormatSymbols.getInstance(ES));
+        return f.format(v);
     }
 
     static String displayName(Row r) {

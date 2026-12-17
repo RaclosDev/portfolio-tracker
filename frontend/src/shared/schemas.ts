@@ -151,10 +151,32 @@ export const settingsSchema = z.object({
         symbol: z.string().min(1).max(32),
         name: z.string().max(120).nullable().optional(),
         op: z.enum(['above', 'below']),
-        price: z.number().positive(),
+        /** Precio del aviso; en los de indicador con nivel, el nivel (puede ser 0 o negativo: MACD). */
+        price: z.number().finite(),
         createdAt: z.string().max(40).nullable().optional(),
         note: z.string().max(80).nullable().optional(),
-      }),
+        /** De precio (sin él), al cruzar una línea de tendencia o un indicador. */
+        kind: z.enum(['price', 'line', 'indicator']).nullable().optional(),
+        line: z
+          .object({
+            t1: z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}Z)?$/),
+            p1: z.number().finite(),
+            t2: z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}Z)?$/),
+            p2: z.number().finite(),
+          })
+          .nullable()
+          .optional(),
+        ind: z
+          .object({
+            kind: z.enum(['sma', 'ema', 'wma', 'rsi', 'macd', 'bb']),
+            params: z.record(z.string().max(12), z.number().finite()).optional(),
+            line: z.enum(['v', 'ma', 'macd', 'signal', 'hist', 'upper', 'mid', 'lower']),
+            target: z.enum(['price', 'level']),
+            label: z.string().max(40).nullable().optional(),
+          })
+          .nullable()
+          .optional(),
+      }).refine((a) => (a.kind ?? 'price') !== 'price' || a.price > 0, { message: 'el precio debe ser positivo', path: ['price'] }),
     )
     .max(100)
     .default([]),

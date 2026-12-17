@@ -27,6 +27,7 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '../../api/client.ts';
 import { useDebounced } from '../../lib/useDebounced.ts';
 import { LANDSCAPE_PHONE, MOBILE, TOUCH, useMedia } from '../../lib/useMedia.ts';
@@ -34,7 +35,7 @@ import { useAccountPref, usePrefs } from '../../lib/accountPrefs.ts';
 import { rotateFullEnabled } from '../../lib/chartPrefs.ts';
 import { BackClose } from '../../components/backClose.ts';
 import { confirmAction, toast } from '../../components/feedback.tsx';
-import { PriceAlertDialog, usePriceAlerts, type PriceAlert } from '../alerts/PriceAlerts.tsx';
+import { ALERT_INDICATORS, IndicatorAlertForm, PriceAlertDialog, TrendAlertDialog, usePriceAlerts, type PriceAlert } from '../alerts/PriceAlerts.tsx';
 import { BENCHMARKS, type CompareWith } from './benchmarks.ts';
 import { canShareFiles, composeImage, downloadImage, shareImage } from '../../lib/shareImage.ts';
 import { drawingsQuery, drawingsSave } from './drawingsQuery.ts';
@@ -256,6 +257,8 @@ const GROUPS: { id: string; label: string; tools: DrawTool[] }[] = [
   { id: 'text', label: 'Texto y notas', tools: ['text', 'note', 'callout', 'pricelabel', 'flag', 'emoji'] },
   { id: 'measure', label: 'Medir y zoom', tools: ['measure', 'zoom'] },
 ];
+/** Dibujos con aviso al cruzarlos: las rectas (las horizontales, como aviso de precio). */
+const ALERT_LINES = new Set<ChartDrawingType>(['trend', 'ray', 'extended', 'info', 'hline', 'hray']);
 type CursorKind = 'cross' | 'dot' | 'arrow' | 'eraser';
 const CURSORS: [CursorKind, string, IconName][] = [['cross', 'Cruz', 'cursor'], ['dot', 'Punto', 'dot'], ['arrow', 'Flecha', 'arrowCursor'], ['eraser', 'Goma de borrar', 'eraser']];
 const SHORTCUTS: Record<string, DrawTool> = { KeyT: 'trend', KeyH: 'hline', KeyJ: 'hray', KeyV: 'vline', KeyF: 'fib', KeyC: 'cross' };
@@ -959,9 +962,12 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
   // Lo último de cada estado para los manejadores del gráfico, que se suscriben una sola vez.
   /** Avisos de precio de este valor: líneas en el gráfico que se arrastran para cambiar el precio. */
   const priceAlerts = usePriceAlerts();
-  const myAlerts = useMemo(() => priceAlerts.alerts.filter((a) => a.symbol === symbol), [priceAlerts.alerts, symbol]);
+  // Solo los de precio fijo van como línea en el gráfico (los de línea de tendencia o indicador no tienen precio fijo).
+  const myAlerts = useMemo(() => priceAlerts.alerts.filter((a) => a.symbol === symbol && (a.kind ?? 'price') === 'price'), [priceAlerts.alerts, symbol]);
   /** Precio con el que abrir el diálogo de aviso (undefined: cerrado). */
   const [alertAt, setAlertAt] = useState<number | null | undefined>(undefined);
+  /** Línea de tendencia con el diálogo de aviso abierto. */
+  const [lineAlert, setLineAlert] = useState<ChartDrawing | null>(null);
   const alertLinesRef = useRef(new Map<string, IPriceLine>());
   /** Aviso elegido con el dedo: el primer toque lo elige (el gráfico deja de pasar el gesto a la página) y luego se arrastra. */
   const [alertSel, setAlertSel] = useState<string | null>(null);
@@ -3083,6 +3089,11 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
               onRemove={removeSelected}
               onClone={cloneSelected}
               onOrder={orderSelected}
+              onAlert={ALERT_LINES.has(selectedDrawing.type) ? () => {
+                const d = selectedDrawing;
+                if (d.type === 'hline' || d.type === 'hray') setAlertAt(d.points[0]!.p);
+                else setLineAlert(d);
+              } : undefined}
             />
           )}
         </div>
@@ -3221,6 +3232,8 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
             <IndicatorDialog
               key={ind.id}
               ind={ind}
+              symbol={symbol}
+              name={name}
               bases={SOURCE_KINDS.includes(ind.kind) ? indicators.filter((o) => o.id !== ind.id && o.on !== ind.id && INDICATOR_DEFS[o.kind].lines.length) : []}
               onApply={(next) => { setIndicators(indicators.map((i) => (i.id === ind.id ? next : i))); setIndDialog(null); }}
               onClose={() => setIndDialog(null)}
@@ -3391,6 +3404,16 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
         </div>
       )}
 
+      {lineAlert && (
+        <TrendAlertDialog
+          symbol={symbol}
+          name={name}
+          drawing={lineAlert}
+          current={liveQuote?.price ?? quoted ?? bars.at(-1)?.c ?? null}
+          currency={liveQuote?.currency}
+          onClose={() => setLineAlert(null)}
+        />
+      )}
       {alertAt !== undefined && (
         <PriceAlertDialog
           symbol={symbol}
@@ -3655,11 +3678,13 @@ interface EditBarProps {
   /** Clonar el dibujo y llevarlo al frente o al fondo (el orden en que se pintan). */
   onClone: () => void;
   onOrder: (where: 'front' | 'back') => void;
+  /** Aviso al cruzar la línea (las de tendencia, rayos y horizontales). */
+  onAlert?: () => void;
 }
 
 const FIB_DEFAULTS: Partial<Record<ChartDrawing['type'], readonly number[]>> = { fib: FIB_LEVELS, fibext: FIB_EXT_LEVELS, fibchannel: [0, 0.382, 0.5, 0.618, 1, 1.618, 2.618] };
 /** Barra flotante del dibujo seleccionado: color, grosor, estilo, texto, bloqueo y borrar. */
-function EditBar({ drawing: d, locked, onPatch, onRemove, onClone, onOrder }: EditBarProps) {
+function EditBar({ drawing: d, locked, onPatch, onRemove, onClone, onOrder, onAlert }: EditBarProps) {
   const [text, setText] = useState(d.text ?? '');
   const fibDefault = FIB_DEFAULTS[d.type];
   const levelsText = (l: readonly number[]) => l.map((x) => x.toLocaleString('es-ES')).join('; ');
@@ -3743,6 +3768,11 @@ function EditBar({ drawing: d, locked, onPatch, onRemove, onClone, onOrder }: Ed
           })}
         </div>
       </details>
+      {onAlert && (
+        <button type="button" className="icon-btn" title="Crear un aviso al cruzar esta línea" aria-label="Aviso al cruzar la línea" onClick={onAlert}>
+          <ChartIcon name="bell" />
+        </button>
+      )}
       <button type="button" className="icon-btn" title="Clonar (Ctrl+arrastrar)" aria-label="Clonar" disabled={off} onClick={onClone}>
         <ChartIcon name="copy" />
       </button>
@@ -4120,14 +4150,17 @@ function IndicatorRow({ ind, def, bases, onChange, onRemove }: { ind: Indicator;
  * Ajustes de un indicador como el diálogo de TradingView: «Entradas» (los parámetros con su nombre, la fuente y sobre
  * qué se calcula) y «Estilo» (color, grosor y visibilidad de cada línea). Nada cambia hasta «Aceptar».
  */
-function IndicatorDialog({ ind, bases, onApply, onClose }: { ind: Indicator; bases: Indicator[]; onApply: (next: Indicator) => void; onClose: () => void }) {
+function IndicatorDialog({ ind, bases, symbol, name, onApply, onClose }: { ind: Indicator; bases: Indicator[]; symbol: string; name: string; onApply: (next: Indicator) => void; onClose: () => void }) {
   const def = INDICATOR_DEFS[ind.kind];
-  const [tab, setTab] = useState<'inputs' | 'style'>('inputs');
+  const [tab, setTab] = useState<'inputs' | 'style' | 'alert'>('inputs');
+  // Avisos solo de los indicadores que vigila el servidor, sobre el cierre y no sobre otro indicador.
+  const alertable = !!ALERT_INDICATORS[ind.kind] && !ind.on && !ind.params.src;
   const [draft, setDraft] = useState<Indicator>(ind);
   const setParam = (key: string, v: number) => setDraft((d) => ({ ...d, params: { ...d.params, [key]: v } }));
   const setLine = (key: string, patch: { color?: string; width?: number; off?: boolean }) =>
     setDraft((d) => ({ ...d, style: { ...d.style, [key]: { ...d.style?.[key], ...patch } } }));
-  return (
+  // En el cuerpo de la página: dentro del gráfico el fondo oscuro solo taparía el gráfico.
+  return createPortal(
     <div className="xp-inddlg__backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="xp-inddlg" role="dialog" aria-modal="true" aria-label={`Ajustes de ${def.name}`} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
         <header className="xp-inddlg__head">
@@ -4138,9 +4171,12 @@ function IndicatorDialog({ ind, bases, onApply, onClose }: { ind: Indicator; bas
         <div className="xp-inddlg__tabs" role="tablist">
           <button type="button" role="tab" aria-selected={tab === 'inputs'} className={tab === 'inputs' ? 'on' : ''} onClick={() => setTab('inputs')}>Entradas</button>
           <button type="button" role="tab" aria-selected={tab === 'style'} className={tab === 'style' ? 'on' : ''} onClick={() => setTab('style')}>Estilo</button>
+          {alertable && <button type="button" role="tab" aria-selected={tab === 'alert'} className={tab === 'alert' ? 'on' : ''} onClick={() => setTab('alert')}>Aviso</button>}
         </div>
         <div className="xp-inddlg__body">
-          {tab === 'inputs' ? (
+          {tab === 'alert' ? (
+            <IndicatorAlertForm symbol={symbol} name={name} kind={ind.kind} params={ind.params} label={indicatorLabel(ind)} onDone={onClose} />
+          ) : tab === 'inputs' ? (
             <>
               {bases.length > 0 && (
                 <label className="xp-inddlg__row">Sobre
@@ -4211,6 +4247,7 @@ function IndicatorDialog({ ind, bases, onApply, onClose }: { ind: Indicator; bas
           <button type="button" className="btn btn--small btn--primary" onClick={() => onApply(draft)}>Aceptar</button>
         </footer>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
