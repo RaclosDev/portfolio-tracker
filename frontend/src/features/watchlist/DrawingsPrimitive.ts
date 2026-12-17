@@ -98,6 +98,8 @@ interface MediaTarget {
 export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   drawings: ChartDrawing[] = [];
   selected: string | null = null;
+  /** Otros dibujos de la selección múltiple (Ctrl + clic). */
+  multi = new Set<string>();
   preview: Shape | null = null;
   measure: Measure | null = null;
   hidden = false;
@@ -449,7 +451,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       this.width = mediaSize.width;
       this.height = mediaSize.height;
-      if (!this.hidden) for (const d of this.drawings) if (this.visible(d)) this.paint(ctx, d, d.id === this.selected);
+      if (!this.hidden) for (const d of this.drawings) if (this.visible(d)) this.paint(ctx, d, d.id === this.selected || this.multi.has(d.id));
       if (this.preview) this.paint(ctx, this.preview, true);
       if (this.measure) this.paintMeasure(ctx, this.measure);
     });

@@ -3183,3 +3183,15 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
 .xp-candles__favbar button:focus-visible { outline: 2px solid #2962FF; }
 /* Plegar la barra de dibujo en escritorio (4.22): la flecha queda abajo del todo. */
 .xp-candles__tools .xp-candles__fold { margin-top: auto; }
+/* Plantillas de estilo de dibujo (5.7) y selección múltiple (5.6). */
+.xp-candles__tpl > div { min-width: 220px; }
+.xp-candles__tplrow { display: flex; align-items: center; gap: 2px; }
+.xp-candles__tplrow button { all: unset; display: inline-flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 6px; border-radius: 4px; cursor: pointer; font-size: 13px; color: var(--text-2); }
+.xp-candles__tplrow button:first-child { flex: 1; color: var(--text); }
+.xp-candles__tplrow button:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.xp-candles__tplrow button.on { color: #F7A600; }
+.xp-candles__tplrow svg { width: 14px; height: 14px; }
+.xp-candles__tplrow .xp-candles__swatch { width: 12px; height: 12px; }
+.xp-candles__tplsave { display: flex; gap: 4px; margin-top: 4px; }
+.xp-candles__edit .xp-candles__tplsave input { width: auto; flex: 1; min-width: 0; }
+.xp-candles__count { font-size: 12px; color: var(--text-2); white-space: nowrap; }

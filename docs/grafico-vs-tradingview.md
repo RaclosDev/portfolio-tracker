@@ -19,6 +19,7 @@
 - Comparar hasta 5 símbolos a la vez, cada uno en % o superpuesto con su propia escala, con su fila en la leyenda.
 - Imán débil y fuerte, «+» junto a la escala (aviso, línea horizontal, copiar precio; Alt + A), herramientas favoritas en una barra flotante y plegar la barra de dibujo.
 - Cuadrado de Gann, texto anclado a la pantalla, comentario, señal y nota de precio.
+- Selección múltiple de dibujos con Ctrl + clic (se mueven, colorean y borran juntos) y plantillas de estilo por tipo de dibujo, con una predeterminada.
 - Avisos al cruzar una línea de tendencia y avisos sobre indicadores (SMA, EMA, WMA, RSI, MACD, Bollinger), vigilados en el servidor con la app cerrada.
 
 **Pendiente:**
@@ -28,8 +29,6 @@
   - Sesión ETH/RTH (9.4).
   - Sesiones extendidas sombreadas (8.8).
   - Más indicadores del catálogo (11.11): ya hay 33, TradingView trae más de 100.
-  - Selección múltiple de dibujos (5.6).
-  - Plantillas de estilo de dibujo (5.7).
 - Pequeñas:
   - Noticias (14.3).
   - Precio tick a tick (14.5).
@@ -128,8 +127,8 @@ Lo único que no se copia es su marca: iconos propios con el mismo tamaño y tra
 | 5.3 | Visibilidad por intervalo | mostrar un dibujo solo en ciertos intervalos | no | ❌ |
 | 5.4 | Niveles editables del Fibonacci | activar, color y valor de cada nivel; extender a izquierda o derecha; fondo | niveles fijos | 🟡 |
 | 5.5 | Clonar (Ctrl+arrastrar) y copiar/pegar (Ctrl+C/V) | sí | no | ❌ |
-| 5.6 | Selección múltiple (Ctrl+clic o recuadro) | sí | no | ❌ |
-| 5.7 | Plantillas de estilo de dibujo | guardar y aplicar | no | ❌ |
+| 5.6 | Selección múltiple (Ctrl+clic o recuadro) | sí | Ctrl + clic: mover, colorear y borrar juntos | ✅ |
+| 5.7 | Plantillas de estilo de dibujo | guardar y aplicar | guardar, aplicar y predeterminada por tipo | ✅ |
 | 5.8 | Alerta sobre una línea de tendencia | sí | sí | ✅ |
 | 5.9 | Orden (traer al frente, enviar al fondo) | sí | no | ❌ |
 | 5.10 | Coordenadas del puntero al dibujar | etiquetas en los ejes | sí | ✅ |
