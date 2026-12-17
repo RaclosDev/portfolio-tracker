@@ -11,11 +11,11 @@
 - 26 herramientas de dibujo nuevas, con niveles de Fibonacci editables, visibilidad por intervalo, clonar, copiar y pegar, y orden.
 - Ajustes del gráfico, repetición de barras, ir a una fecha, separadores de sesión, dividendos en el gráfico y marca de agua.
 - Indicadores: fuente (cierre, apertura, HL2…), desplazamiento y RSI con su media.
+- Comparar hasta 5 símbolos a la vez, cada uno en % o superpuesto con su propia escala, con su fila en la leyenda.
 
 **Pendiente:**
 - Grandes:
   - Varios gráficos en cuadrícula (3.11).
-  - Comparar varios símbolos a la vez y superponer con escala propia (13.1, 13.3).
   - Renko, Kagi y Punto y figura. Pueden poner varios ladrillos en la misma fecha y la librería no lo admite; hay que cambiar el eje de tiempo.
   - Perfil de volumen (11.12).
   - Alertas sobre indicadores y líneas de tendencia (11.13, 5.8).
