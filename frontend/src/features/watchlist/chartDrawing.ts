@@ -264,8 +264,51 @@ export const DEFAULT_DRAWING_COLOR = DRAWING_COLORS[0];
 /** Niveles del retroceso de Fibonacci (0 en el segundo punto, 1 en el primero). */
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1] as const;
 
+/** Extensión de Fibonacci basada en tendencia: niveles sobre el tramo A-B, contados desde C. */
+export const FIB_EXT_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618, 3.618, 4.236];
+/** Zonas horarias de Fibonacci: líneas a 0, 1, 2, 3, 5, 8… veces la distancia entre los dos puntos. */
+export const FIB_TIME = [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89];
+/** Rectas del abanico de Gann (nombre y pendiente relativa a la 1x1). */
+export const GANN_RATIOS: [string, number][] = [['8x1', 8], ['4x1', 4], ['3x1', 3], ['2x1', 2], ['1x1', 1], ['1x2', 0.5], ['1x3', 1 / 3], ['1x4', 0.25], ['1x8', 0.125]];
+/** Dibujos que llevan un texto que se escribe. */
+export const TEXT_TYPES = new Set<ChartDrawingType>(['text', 'note', 'callout']);
+
+/**
+ * Recta de regresión de los cierres entre las velas `from` y `to` (incluidas): ordenada en `from`, pendiente por
+ * vela y desviación típica de los residuos (el canal va a ±2 desviaciones, como en TradingView).
+ */
+export function regression(closes: number[], from: number, to: number): { a: number; b: number; sd: number } | null {
+  const lo = Math.max(0, from);
+  const hi = Math.min(closes.length - 1, to);
+  const n = hi - lo + 1;
+  if (n < 2) return null;
+  let sx = 0; let sy = 0; let sxy = 0; let sxx = 0;
+  for (let i = lo; i <= hi; i++) {
+    const x = i - from;
+    const y = closes[i]!;
+    sx += x; sy += y; sxy += x * y; sxx += x * x;
+  }
+  const b = (n * sxy - sx * sy) / (n * sxx - sx * sx || 1);
+  const a = (sy - b * sx) / n;
+  let ss = 0;
+  for (let i = lo; i <= hi; i++) ss += (closes[i]! - (a + b * (i - from))) ** 2;
+  return { a, b, sd: Math.sqrt(ss / n) };
+}
+
+/** «0; 0,382; 1,618» → [0, 0.382, 1.618] (con coma o punto decimal); null si algo no es un número. */
+export function parseLevels(text: string): number[] | null {
+  const parts = text.split(/[;\s]+/).map((x) => x.trim()).filter(Boolean);
+  const out = parts.map((x) => Number(x.replace(',', '.')));
+  return out.length && out.length <= 24 && out.every((n) => Number.isFinite(n) && n >= -10 && n <= 10) ? [...new Set(out)].sort((a, b) => a - b) : null;
+}
+
 export type Tool = 'cursor' | 'measure' | ChartDrawingType;
-/** Clics que necesita cada herramienta: las posiciones se crean con uno (la entrada) y se ajustan después. */
-export const TOOL_CLICKS: Record<ChartDrawingType, number> = { ...DRAWING_POINTS, long: 1, short: 1 };
+/**
+ * Clics que necesita cada herramienta: las posiciones se crean con uno (la entrada) y se ajustan después; el
+ * pincel y la trayectoria, los que se hagan (Infinity: se terminan aparte).
+ */
+export const TOOL_CLICKS: Record<ChartDrawingType, number> = Object.fromEntries(
+  Object.entries({ ...DRAWING_POINTS, long: 1, short: 1 }).map(([k, v]) => [k, v === 0 ? Infinity : v]),
+) as Record<ChartDrawingType, number>;
 
 export const newDrawingId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;

@@ -58,6 +58,10 @@ import {
   mergeLive,
   toLogical,
   TOOL_CLICKS,
+  TEXT_TYPES,
+  parseLevels,
+  FIB_EXT_LEVELS,
+  FIB_LEVELS,
   type PeriodId,
   type Step,
   type Tool,
@@ -153,28 +157,55 @@ const SCALES: [ScaleMode, string, string][] = [
 const TOOL_INFO: Record<DrawTool, [label: string, shortcut?: string]> = {
   trend: ['Línea de tendencia', 'Alt+T'],
   ray: ['Rayo'],
+  info: ['Línea de información'],
   extended: ['Línea extendida'],
   hline: ['Línea horizontal', 'Alt+H'],
   hray: ['Rayo horizontal', 'Alt+J'],
   vline: ['Línea vertical', 'Alt+V'],
+  cross: ['Línea en cruz', 'Alt+C'],
   channel: ['Canal paralelo'],
+  regression: ['Tendencia de regresión'],
+  pitchfork: ['Horquilla'],
   fib: ['Retroceso de Fibonacci', 'Alt+F'],
-  rect: ['Rectángulo', 'Alt+Shift+R'],
-  arrow: ['Flecha'],
-  text: ['Texto'],
+  fibext: ['Extensión de Fibonacci basada en tendencia'],
+  fibchannel: ['Canal de Fibonacci'],
+  fibtime: ['Zonas horarias de Fibonacci'],
+  fibfan: ['Abanico de Fibonacci'],
+  gannbox: ['Caja de Gann'],
+  gannfan: ['Abanico de Gann'],
+  xabcd: ['Patrón XABCD'],
+  abcd: ['Patrón ABCD'],
+  hs: ['Hombro-cabeza-hombro'],
+  elliott: ['Onda de impulso de Elliott (12345)'],
   long: ['Posición larga'],
   short: ['Posición corta'],
+  pricerange: ['Rango de precios'],
+  daterange: ['Rango de fechas'],
+  datepricerange: ['Rango de fechas y precios'],
+  brush: ['Pincel'],
+  rect: ['Rectángulo', 'Alt+Shift+R'],
+  circle: ['Círculo'],
+  ellipse: ['Elipse'],
+  triangle: ['Triángulo'],
+  path: ['Trayectoria (Intro o doble clic para terminar)'],
+  arrow: ['Flecha'],
+  text: ['Texto'],
+  note: ['Nota'],
+  callout: ['Llamada'],
+  pricelabel: ['Etiqueta de precio'],
+  flag: ['Marca con bandera'],
   measure: ['Medir'],
 };
 const GROUPS: { id: string; label: string; tools: DrawTool[] }[] = [
-  { id: 'lines', label: 'Líneas', tools: ['trend', 'ray', 'extended', 'hline', 'hray', 'vline', 'channel'] },
-  { id: 'fib', label: 'Fibonacci', tools: ['fib'] },
-  { id: 'shapes', label: 'Formas', tools: ['rect', 'arrow'] },
-  { id: 'text', label: 'Texto', tools: ['text'] },
-  { id: 'forecast', label: 'Previsión', tools: ['long', 'short'] },
+  { id: 'lines', label: 'Líneas', tools: ['trend', 'ray', 'info', 'extended', 'hline', 'hray', 'vline', 'cross', 'channel', 'regression', 'pitchfork'] },
+  { id: 'fib', label: 'Fibonacci y Gann', tools: ['fib', 'fibext', 'fibchannel', 'fibtime', 'fibfan', 'gannbox', 'gannfan'] },
+  { id: 'patterns', label: 'Patrones', tools: ['xabcd', 'abcd', 'hs', 'elliott'] },
+  { id: 'forecast', label: 'Previsión y medición', tools: ['long', 'short', 'pricerange', 'daterange', 'datepricerange'] },
+  { id: 'shapes', label: 'Formas', tools: ['brush', 'rect', 'circle', 'ellipse', 'triangle', 'path', 'arrow'] },
+  { id: 'text', label: 'Texto y notas', tools: ['text', 'note', 'callout', 'pricelabel', 'flag'] },
   { id: 'measure', label: 'Medir', tools: ['measure'] },
 ];
-const SHORTCUTS: Record<string, DrawTool> = { KeyT: 'trend', KeyH: 'hline', KeyJ: 'hray', KeyV: 'vline', KeyF: 'fib' };
+const SHORTCUTS: Record<string, DrawTool> = { KeyT: 'trend', KeyH: 'hline', KeyJ: 'hray', KeyV: 'vline', KeyF: 'fib', KeyC: 'cross' };
 const VOLUME_INDICATOR: Indicator = { id: 'volume-20', kind: 'volume', params: { n: 20 }, color: '#2962FF' };
 // Un gráfico nuevo de TradingView trae solo el volumen.
 const DEFAULT_INDICATORS: Indicator[] = [VOLUME_INDICATOR];
@@ -705,10 +736,10 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       const end = fromLogical(datesRef.current, toLogical(datesRef.current, e.t, shown) + ahead, shown);
       points = [e, { t: end, p: round7(e.p * (1 + 0.05 * s)) }, { t: e.t, p: round7(e.p * (1 - 0.025 * s)) }];
     }
-    const d: ChartDrawing = { id: newDrawingId(), type, points, ...(type === 'text' ? { text: DEFAULT_TEXT } : {}) };
+    const d: ChartDrawing = { id: newDrawingId(), type, points, ...(TEXT_TYPES.has(type) ? { text: DEFAULT_TEXT } : {}) };
     commit([...drawings, d]);
     setPending([]);
-    if (!stay || type === 'text') {
+    if (!stay || TEXT_TYPES.has(type)) {
       setTool('cursor');
       setSelected(d.id);
     }
@@ -833,12 +864,13 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       if (L.hidden) return null;
       const all = prim.drawings;
       const sel = all.find((d) => d.id === L.selected);
-      if (sel && sel.type !== 'text') {
+      if (sel && sel.type !== 'text' && prim.visible(sel)) {
         const i = prim.geo(sel).handles.findIndex((h) => !!h && Math.hypot(h[0] - x, h[1] - y) <= HANDLE_PX + slop);
         if (i >= 0) return { id: sel.id, handle: i };
       }
       for (let k = all.length - 1; k >= 0; k--) {
         const d = all[k]!;
+        if (!prim.visible(d)) continue;
         const g = prim.geo(d);
         const near = HIT_PX + slop + (d.width ?? 2) / 2;
         if (g.lines.some((s) => distToSegment(x, y, ...s) <= near) || g.areas.some((a) => insidePolygon(x, y, a))) {
@@ -870,6 +902,14 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
         prim.update();
         return;
       }
+      // La trayectoria se termina con un doble clic (un clic encima del último punto) o con Intro.
+      const last = L.pending.at(-1);
+      const lastXY = last ? prim.xy(last) : null;
+      if (L.tool === 'path' && L.pending.length >= 2 && lastXY && Math.hypot(lastXY[0] - x, lastXY[1] - y) < 8) {
+        act.current.create('path', L.pending);
+        return;
+      }
+      if (L.tool === 'brush') return;
       const pts = [...L.pending, point];
       if (pts.length < TOOL_CLICKS[L.tool]) setPending(pts);
       else act.current.create(L.tool, pts);
@@ -895,7 +935,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     // Un arrastre no cuenta como clic: mueve el gráfico o, si empieza en un dibujo, el dibujo. Para eso se
     // apaga el desplazamiento del gráfico antes de que lo vea (escucha el ratón, que llega después del puntero).
     let down: { x: number; y: number } | null = null;
-    let drag: { d: ChartDrawing; handle: number | null; l0: number; p0: number; next: ChartDrawing | null } | null = null;
+    let drag: { d: ChartDrawing; handle: number | null; l0: number; p0: number; next: ChartDrawing | null; clone?: boolean } | null = null;
     let alertDrag: { id: string; to: number | null } | null = null;
     // Mantener pulsado el gráfico con el dedo abre su menú (aviso de precio en ese punto, dibujar…).
     let press: number | undefined;
@@ -903,12 +943,23 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     // Con el dedo, una herramienta de dos puntos se dibuja arrastrando (del primer punto al segundo), como en
     // TradingView para móvil; tocar dos veces sigue valiendo.
     let sketch: ChartPoint | null = null;
+    // Pincel: se pinta arrastrando; cada punto, a unos píxeles del anterior.
+    let brush: { pts: ChartPoint[]; last: [number, number] } | null = null;
     const onDown = (e: PointerEvent) => {
       rootRef.current?.focus({ preventScroll: true });
       down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
       slop = e.pointerType === 'touch' ? TOUCH_SLOP : 0;
       const L = live.current;
       if (!down) return;
+      if (L.tool === 'brush') {
+        const [x, y] = local(e);
+        const pt = inPane(x, y) ? pointAt(x, y, false) : null;
+        if (pt) {
+          brush = { pts: [pt], last: [x, y] };
+          chart.applyOptions({ handleScroll: false, handleScale: false });
+        }
+        return;
+      }
       if (L.tool !== 'cursor') {
         const [x, y] = local(e);
         if (e.pointerType === 'touch' && L.tool !== 'measure' && !L.pending.length && TOOL_CLICKS[L.tool] === 2 && inPane(x, y)) {
@@ -954,7 +1005,14 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       const d = L.drawings.find((dd) => dd.id === hit.id);
       const l0 = chart.timeScale().coordinateToLogical(x);
       const p0 = series.coordinateToPrice(y);
-      if (!d || d.locked || L.lockAll || l0 == null || p0 == null) return;
+      if (!d || l0 == null || p0 == null) return;
+      // Ctrl + arrastrar clona el dibujo y se lleva la copia, como en TradingView.
+      if ((e.ctrlKey || e.metaKey) && hit.handle == null) {
+        drag = { d: { ...d, id: newDrawingId(), locked: undefined }, handle: null, l0, p0, next: null, clone: true };
+        chart.applyOptions({ handleScroll: false, handleScale: false });
+        return;
+      }
+      if (d.locked || L.lockAll) return;
       drag = { d, handle: hit.handle, l0, p0, next: null };
       chart.applyOptions({ handleScroll: false, handleScale: false });
     };
@@ -962,6 +1020,16 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       if (press !== undefined && down && Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > TOUCH_SLOP) cancelPress();
       const [x, y] = local(e);
       const L = live.current;
+      if (brush) {
+        if (Math.hypot(x - brush.last[0], y - brush.last[1]) < 4 || brush.pts.length >= 400) return;
+        const pt = pointAt(x, y, false);
+        if (!pt) return;
+        brush.pts.push(pt);
+        brush.last = [x, y];
+        prim.preview = { type: 'brush', points: brush.pts, color: undefined };
+        prim.update();
+        return;
+      }
       if (sketch && L.tool !== 'cursor' && L.tool !== 'measure') {
         const cur = pointAt(x, y, true);
         prim.preview = cur ? { type: L.tool, points: [sketch, cur] } : null;
@@ -987,7 +1055,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
           next = dragHandle(drag.d, drag.handle, pt);
         }
         drag.next = next;
-        prim.drawings = L.drawings.map((d) => (d.id === next.id ? next : d));
+        prim.drawings = drag.clone ? [...L.drawings, next] : L.drawings.map((d) => (d.id === next.id ? next : d));
         prim.update();
         return;
       }
@@ -998,6 +1066,16 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     };
     const onUp = (e: PointerEvent) => {
       cancelPress();
+      if (brush) {
+        const pts = brush.pts;
+        brush = null;
+        down = null;
+        prim.preview = null;
+        prim.update();
+        chart.applyOptions({ handleScroll: scrollRef.current, handleScale: true });
+        if (e.type !== 'pointercancel' && pts.length >= 2) act.current.create('brush', pts);
+        return;
+      }
       if (sketch) {
         const start = sketch;
         sketch = null;
@@ -1025,11 +1103,14 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
         return;
       }
       if (drag) {
-        const { next } = drag;
+        const { next, clone } = drag;
         drag = null;
         down = null;
         chart.applyOptions({ handleScroll: scrollRef.current, handleScale: true });
-        if (next) act.current.commit(live.current.drawings.map((d) => (d.id === next.id ? next : d)));
+        if (next && clone) {
+          act.current.commit([...live.current.drawings, next]);
+          setSelected(next.id);
+        } else if (next) act.current.commit(live.current.drawings.map((d) => (d.id === next.id ? next : d)));
         return;
       }
       if (!down || Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 4) {
@@ -1138,6 +1219,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     barsRef.current = bars;
     const prim = primRef.current;
     prim.dates = datesRef.current;
+    prim.closes = bars.map((b) => b.c);
     prim.step = shown;
     prim.precision = precision;
     series.applyOptions({ priceFormat: esPrice(precision) });
@@ -1630,6 +1712,19 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   const patchSelected = (patch: Partial<ChartDrawing>) => {
     if (selectedDrawing) commit(drawings.map((d) => (d.id === selectedDrawing.id ? { ...d, ...patch } : d)));
   };
+  // Clonar, copiar y pegar, y el orden de pintado (traer al frente, enviar al fondo), como en TradingView.
+  const clipboardRef = useRef<ChartDrawing | null>(null);
+  const cloneSelected = () => {
+    if (!selectedDrawing) return;
+    const copy: ChartDrawing = { ...selectedDrawing, id: newDrawingId(), locked: undefined };
+    commit([...drawings, copy]);
+    setSelected(copy.id);
+  };
+  const orderSelected = (where: 'front' | 'back') => {
+    if (!selectedDrawing) return;
+    const rest = drawings.filter((d) => d.id !== selectedDrawing.id);
+    commit(where === 'front' ? [...rest, selectedDrawing] : [selectedDrawing, ...rest]);
+  };
   const removeSelected = () => {
     if (!selectedDrawing) return;
     commit(drawings.filter((d) => d.id !== selectedDrawing.id));
@@ -1929,6 +2024,16 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedDrawing && !selectedDrawing.locked && !lockAll) {
       e.preventDefault();
       removeSelected();
+    } else if (mod && e.code === 'KeyC' && selectedDrawing) {
+      clipboardRef.current = selectedDrawing;
+    } else if (mod && e.code === 'KeyV' && clipboardRef.current) {
+      e.preventDefault();
+      const copy: ChartDrawing = { ...clipboardRef.current, id: newDrawingId(), locked: undefined };
+      commit([...drawings, copy]);
+      setSelected(copy.id);
+    } else if (e.key === 'Enter' && tool === 'path' && pending.length >= 2) {
+      e.preventDefault();
+      create('path', pending);
     } else if (mod && (e.code === 'KeyZ' || e.code === 'KeyY')) {
       e.preventDefault();
       if (e.code === 'KeyY' || e.shiftKey) redo();
@@ -2431,6 +2536,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
               locked={lockAll}
               onPatch={patchSelected}
               onRemove={removeSelected}
+              onClone={cloneSelected}
+              onOrder={orderSelected}
             />
           )}
         </div>
@@ -2893,13 +3000,20 @@ interface EditBarProps {
   locked: boolean;
   onPatch: (patch: Partial<ChartDrawing>) => void;
   onRemove: () => void;
+  /** Clonar el dibujo y llevarlo al frente o al fondo (el orden en que se pintan). */
+  onClone: () => void;
+  onOrder: (where: 'front' | 'back') => void;
 }
 
+const FIB_DEFAULTS: Partial<Record<ChartDrawing['type'], readonly number[]>> = { fib: FIB_LEVELS, fibext: FIB_EXT_LEVELS, fibchannel: [0, 0.382, 0.5, 0.618, 1, 1.618, 2.618] };
 /** Barra flotante del dibujo seleccionado: color, grosor, estilo, texto, bloqueo y borrar. */
-function EditBar({ drawing: d, locked, onPatch, onRemove }: EditBarProps) {
+function EditBar({ drawing: d, locked, onPatch, onRemove, onClone, onOrder }: EditBarProps) {
   const [text, setText] = useState(d.text ?? '');
+  const fibDefault = FIB_DEFAULTS[d.type];
+  const levelsText = (l: readonly number[]) => l.map((x) => x.toLocaleString('es-ES')).join('; ');
+  const [levels, setLevels] = useState(() => (fibDefault ? levelsText(d.levels ?? fibDefault) : ''));
   const color = d.color ?? DEFAULT_DRAWING_COLOR;
-  const lineLike = d.type !== 'text' && d.type !== 'long' && d.type !== 'short';
+  const lineLike = !TEXT_TYPES.has(d.type) && !['long', 'short', 'pricelabel', 'flag'].includes(d.type);
   const off = locked || !!d.locked;
   return (
     <div className="xp-candles__edit" role="toolbar" aria-label="Dibujo seleccionado">
@@ -2925,7 +3039,7 @@ function EditBar({ drawing: d, locked, onPatch, onRemove }: EditBarProps) {
           </select>
         </>
       )}
-      {d.type === 'text' && (
+      {TEXT_TYPES.has(d.type) && (
         <input
           aria-label="Texto"
           value={text}
@@ -2938,6 +3052,54 @@ function EditBar({ drawing: d, locked, onPatch, onRemove }: EditBarProps) {
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur(); }}
         />
       )}
+      {fibDefault && (
+        <input
+          className="xp-candles__levels"
+          aria-label="Niveles de Fibonacci"
+          title="Niveles separados por punto y coma (vacío: los de serie)"
+          value={levels}
+          disabled={off}
+          onChange={(e) => setLevels(e.target.value)}
+          onBlur={() => {
+            if (!levels.trim()) { setLevels(levelsText(fibDefault)); onPatch({ levels: undefined }); return; }
+            const next = parseLevels(levels);
+            if (next) { setLevels(levelsText(next)); onPatch({ levels: next }); } else setLevels(levelsText(d.levels ?? fibDefault));
+          }}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur(); }}
+        />
+      )}
+      {/* Visibilidad por intervalo, como en TradingView: en qué intervalos se ve el dibujo. */}
+      <details className="xp-candles__vis">
+        <summary title="Visibilidad por intervalo" aria-label="Visibilidad por intervalo"><ChartIcon name="eye" /></summary>
+        <div>
+          {STEPS.map(([s, , title]) => {
+            const on = !d.hideOn?.includes(s);
+            return (
+              <label key={s}>
+                <input
+                  type="checkbox"
+                  checked={on}
+                  disabled={off}
+                  onChange={() => {
+                    const next = on ? [...(d.hideOn ?? []), s] : (d.hideOn ?? []).filter((x) => x !== s);
+                    onPatch({ hideOn: next.length ? next : undefined });
+                  }}
+                />
+                {title}
+              </label>
+            );
+          })}
+        </div>
+      </details>
+      <button type="button" className="icon-btn" title="Clonar (Ctrl+arrastrar)" aria-label="Clonar" disabled={off} onClick={onClone}>
+        <ChartIcon name="copy" />
+      </button>
+      <button type="button" className="icon-btn" title="Traer al frente" aria-label="Traer al frente" onClick={() => onOrder('front')}>
+        <ChartIcon name="up" />
+      </button>
+      <button type="button" className="icon-btn" title="Enviar al fondo" aria-label="Enviar al fondo" onClick={() => onOrder('back')}>
+        <ChartIcon name="down" />
+      </button>
       <button
         type="button"
         className={`icon-btn${d.locked ? ' on' : ''}`}

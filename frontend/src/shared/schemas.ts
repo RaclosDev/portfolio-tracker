@@ -1,6 +1,6 @@
 import { instrumentInputSchema, operationInputSchema } from './cartera/schemas.ts';
 import {
-  COLOR_DEFS, DEFAULT_BANDS, DEFAULT_COLORS, DEFAULT_NOTIFICATIONS, DEFAULT_STATUS_NAMES, DEFAULT_TAG_NAMES, DRAWING_POINTS,
+  COLOR_DEFS, DEFAULT_BANDS, DEFAULT_COLORS, DEFAULT_NOTIFICATIONS, DEFAULT_STATUS_NAMES, DEFAULT_TAG_NAMES, DRAWING_POINTS, MAX_FREE_POINTS,
   MAX_BUY_LEVELS, STATUS_DEFS, TAG_DEFS, upgradeSettings, type ColorKey, type StatusKey, type TagKey,
 } from './defaults.ts';
 import { z } from './zod.ts';
@@ -207,13 +207,15 @@ export const chartDrawingSchema = z.preprocess(
     .object({
       id: z.string().min(1).max(40),
       type: z.enum(drawingTypes),
-      points: z.array(chartPointSchema).min(1).max(3),
+      points: z.array(chartPointSchema).min(1).max(MAX_FREE_POINTS),
       color: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
       width: z.number().int().min(1).max(4).optional(),
       style: z.enum(['solid', 'dashed', 'dotted']).optional(),
       locked: z.boolean().optional(),
       text: z.string().max(200).optional(),
+      levels: z.array(z.number().finite().min(-10).max(10)).max(24).optional(),
+      hideOn: z.array(z.enum(['1m', '5m', '15m', '30m', '1h', '4h', 'D', 'W', 'M'])).max(9).optional(),
     })
-    .refine((d) => d.points.length === DRAWING_POINTS[d.type], { message: 'Número de puntos incorrecto para el dibujo' }),
+    .refine((d) => (DRAWING_POINTS[d.type] === 0 ? d.points.length >= 2 : d.points.length === DRAWING_POINTS[d.type]), { message: 'Número de puntos incorrecto para el dibujo' }),
 );
 export const chartDrawingsSchema = z.array(chartDrawingSchema).max(200);

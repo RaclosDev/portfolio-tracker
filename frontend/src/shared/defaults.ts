@@ -73,11 +73,16 @@ export type IntradayInterval = keyof typeof INTRADAY_MINUTES;
 export const INTRADAY_INTERVALS = Object.keys(INTRADAY_MINUTES) as [IntradayInterval, ...IntradayInterval[]];
 
 /** Puntos que lleva cada tipo de dibujo. */
+/** Puntos de cada dibujo; 0 = los que se hagan (pincel y trayectoria, de 2 a MAX_FREE_POINTS). */
 export const DRAWING_POINTS = {
-  hline: 1, hray: 1, vline: 1, text: 1,
-  trend: 2, ray: 2, extended: 2, fib: 2, rect: 2, arrow: 2,
-  channel: 3, long: 3, short: 3,
+  hline: 1, hray: 1, vline: 1, text: 1, cross: 1, pricelabel: 1, flag: 1, note: 1,
+  trend: 2, ray: 2, extended: 2, fib: 2, rect: 2, arrow: 2, info: 2, regression: 2, fibtime: 2, fibfan: 2,
+  gannbox: 2, gannfan: 2, pricerange: 2, daterange: 2, datepricerange: 2, circle: 2, ellipse: 2, callout: 2,
+  channel: 3, long: 3, short: 3, pitchfork: 3, fibext: 3, fibchannel: 3, triangle: 3,
+  abcd: 4, xabcd: 5, elliott: 6, hs: 7,
+  brush: 0, path: 0,
 } as const;
+export const MAX_FREE_POINTS = 400;
 
 export const DEFAULT_COLORS = Object.fromEntries(COLOR_DEFS.map((c) => [c.key, c.default])) as Colors;
 
