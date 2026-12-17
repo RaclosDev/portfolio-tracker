@@ -20,6 +20,7 @@
 - Imán débil y fuerte, «+» junto a la escala (aviso, línea horizontal, copiar precio; Alt + A), herramientas favoritas en una barra flotante y plegar la barra de dibujo.
 - Cuadrado de Gann, texto anclado a la pantalla, comentario, señal y nota de precio.
 - Selección múltiple de dibujos con Ctrl + clic (se mueven, colorean y borran juntos) y plantillas de estilo por tipo de dibujo, con una predeterminada.
+- 21 indicadores más: TEMA, ALMA, LSMA, envolvente, PPO, Fisher, Vortex, Coppock, KST, BOP, choppiness, RVGI, índice de masa, Elder Ray, TSI, A/D, EOM, PVT, oscilador de volumen, desviación típica e índice de úlcera.
 - Avisos al cruzar una línea de tendencia y avisos sobre indicadores (SMA, EMA, WMA, RSI, MACD, Bollinger), vigilados en el servidor con la app cerrada.
 
 **Pendiente:**
@@ -28,7 +29,7 @@
 - Medianas:
   - Sesión ETH/RTH (9.4).
   - Sesiones extendidas sombreadas (8.8).
-  - Más indicadores del catálogo (11.11): ya hay 33, TradingView trae más de 100.
+  - Más indicadores del catálogo (11.11): ya hay 54, TradingView trae más de 100.
 - Pequeñas:
   - Noticias (14.3).
   - Precio tick a tick (14.5).
@@ -223,7 +224,7 @@ Lo único que no se copia es su marca: iconos propios con el mismo tamaño y tra
 | 11.8 | Desplazamiento (offset) | sí | no | ❌ |
 | 11.9 | Indicador sobre indicador | sí | no | ❌ |
 | 11.10 | Buscador de indicadores | con pestañas y favoritos (estrella) | grupos sin favoritos | 🟡 |
-| 11.11 | Catálogo | más de 100 integrados | 24 | 🟡 |
+| 11.11 | Catálogo | más de 100 integrados | 54 | 🟡 |
 | 11.12 | Perfil de volumen (VPVR) | sí | no | ❌ |
 | 11.13 | Alertas sobre un indicador (RSI cruza 30…) | sí | sí | ✅ |
 

@@ -1511,6 +1511,9 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   border-right: 1px solid var(--border); border-radius: calc(var(--radius) - 1px) 0 0 calc(var(--radius) - 1px);
   background: color-mix(in srgb, var(--surface-2) 45%, var(--surface));
 }
+/* La columna no fija el alto del gráfico (con muchos botones lo estiraba y la barra de abajo se salía de la
+   ficha): ocupa lo que tenga el gráfico y se desliza por dentro. */
+.xp-candles__tools { box-sizing: border-box; height: 0; min-height: 100%; }
 .xp-candles__tools hr { width: 18px; border: 0; border-top: 1px solid var(--border); margin: 5px 0; }
 .xp-candles__group { position: relative; }
 /* Flecha de «más herramientas»: apunta hacia donde se abre la lista (a la derecha) y solo aparece al pasar por
@@ -1554,7 +1557,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-candles__ind input { width: 64px; }
 .xp-candles__ind-add { display: flex; gap: 6px; }
 .xp-candles__dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-.xp-ind { width: 340px; max-height: calc(100% - 8px); overflow: hidden; padding: 0; gap: 0; }
+.xp-ind { width: 340px; height: calc(100% - 8px); max-height: 640px; overflow: hidden; padding: 0; gap: 0; }
 /* En el móvil el gráfico mide menos que el panel: se ajusta a su ancho en vez de salirse y arrastrar la página. */
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { .xp-candles__panel.xp-ind { left: 4px; right: 4px; width: auto; min-width: 0; } }
 /* En el móvil el panel sale desde abajo y deja ver la parte de arriba del gráfico (la leyenda y las últimas velas):
@@ -1567,7 +1570,9 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-ind__search { flex: none; margin: 10px 10px 8px; height: 34px; padding: 0 10px; width: calc(100% - 20px); border-radius: 8px; }
 .xp-ind__templates { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 .xp-ind__section { display: flex; flex-direction: column; gap: 2px; padding-block: 8px; }
-.xp-ind > .xp-ind__section { border-bottom: 1px solid var(--border); max-height: 40%; overflow-y: auto; flex: none; }
+/* «En el gráfico» crece hasta el 40 % del panel y luego se desliza por dentro: el catálogo de abajo siempre se ve
+   (con muchos indicadores lo empujaba fuera del panel) y no se mueve bajo el ratón al ir añadiendo. */
+.xp-ind > .xp-ind__section { border-bottom: 1px solid var(--border); overflow-y: auto; flex: none; max-height: 40%; }
 .xp-ind__title { display: flex; justify-content: space-between; align-items: center; }
 .xp-ind__row { display: flex; align-items: center; gap: 6px; min-height: 30px; }
 .xp-ind__row--off .xp-ind__name, .xp-ind__row--off .xp-ind__params { opacity: 0.45; }
@@ -1594,7 +1599,8 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 }
 .xp-ind__add:is(:hover, :focus-visible) b { opacity: 1; background: var(--accent); color: var(--accent-text); }
 .xp-candles__pane { position: relative; flex: 1; min-width: 0; }
-.xp-candles__chart { position: absolute; inset: 0; overflow: hidden; border-radius: 0 8px 8px 0; }
+/* z-index 0: lo de dentro de la librería (los separadores de paneles) no se pone encima de los paneles flotantes. */
+.xp-candles__chart { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: 0 8px 8px 0; }
 /* Repetición de barras: barra flotante abajo en el centro, y el aviso para elegir la vela. */
 .xp-candles__replay { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 18px rgb(0 0 0 / 0.3); font-size: 13px; }
 .xp-candles__replay button { all: unset; display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 4px; cursor: pointer; color: var(--text); }
@@ -3128,6 +3134,11 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
 @container (max-width: 1100px) {
   .xp-candles__top .xp-candles__lbl { display: none; }
   .xp-candles__top .xp-candles__sep { display: none; }
+}
+/* La barra de abajo, en una sola línea: si no caben los periodos, se deslizan de lado. */
+@container (max-width: 700px) {
+  .xp-candles__bottom { flex-wrap: nowrap; gap: 6px; }
+  .xp-candles__bottom .xp-candles__periods { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 }
 
 /* Ajustes de un indicador, como el diálogo de TradingView. */

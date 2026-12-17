@@ -11,7 +11,9 @@ export type IndKind =
   | 'ao' | 'stochrsi' | 'adx' | 'aroon' | 'trix' | 'mom' | 'uo'
   | 'atr'
   | 'volume' | 'obv' | 'mfi' | 'cmf' | 'vpvr'
-  | 'smma' | 'vwma' | 'bbp' | 'bbw' | 'hv' | 'efi' | 'cmo' | 'dpo';
+  | 'smma' | 'vwma' | 'bbp' | 'bbw' | 'hv' | 'efi' | 'cmo' | 'dpo'
+  | 'tema' | 'alma' | 'lsma' | 'envelope' | 'ppo' | 'fisher' | 'vortex' | 'coppock' | 'kst' | 'bop' | 'chop'
+  | 'rvi' | 'mass' | 'elderray' | 'tsi' | 'ad' | 'eom' | 'pvt' | 'vo' | 'stdev' | 'ulcer';
 export type IndGroup = 'medias' | 'bandas' | 'osciladores' | 'volatilidad' | 'volumen';
 
 export const IND_GROUPS: [IndGroup, string][] = [
@@ -575,6 +577,162 @@ export function detrended(c: number[], n: number): Series {
   return c.map((x, i) => (m[i - back] == null ? null : x - m[i - back]!));
 }
 
+/** Triple exponencial: 3·EMA − 3·EMA(EMA) + EMA(EMA(EMA)). */
+export function temaS(v: Series, n: number): Series {
+  const e1 = emaS(v, n);
+  const e2 = emaS(e1, n);
+  const e3 = emaS(e2, n);
+  return e1.map((a, i) => (a == null || e2[i] == null || e3[i] == null ? null : 3 * a - 3 * e2[i]! + e3[i]!));
+}
+
+/** Media de Arnaud Legoux: pesos en campana de Gauss desplazada hacia las velas recientes. */
+export function almaS(v: Series, n: number, offset = 0.85, sigma = 6): Series {
+  const m = offset * (n - 1);
+  const s = n / sigma;
+  const w = Array.from({ length: n }, (_, k) => Math.exp(-((k - m) ** 2) / (2 * s * s)));
+  const norm = w.reduce((a, b) => a + b, 0);
+  const out = nulls(v.length);
+  for (let i = n - 1; i < v.length; i++) {
+    let acc = 0;
+    let ok = true;
+    for (let k = 0; k < n; k++) {
+      const x = v[i - n + 1 + k];
+      if (x == null) { ok = false; break; }
+      acc += w[k]! * x;
+    }
+    if (ok) out[i] = acc / norm;
+  }
+  return out;
+}
+
+/** Regresión lineal de las últimas `n` cifras, en su último punto (LSMA). */
+export function lsmaS(v: Series, n: number): Series {
+  const out = nulls(v.length);
+  const sx = (n * (n - 1)) / 2;
+  const sxx = ((n - 1) * n * (2 * n - 1)) / 6;
+  const den = n * sxx - sx * sx;
+  for (let i = n - 1; i < v.length; i++) {
+    let sy = 0;
+    let sxy = 0;
+    let ok = true;
+    for (let k = 0; k < n; k++) {
+      const y = v[i - n + 1 + k];
+      if (y == null) { ok = false; break; }
+      sy += y;
+      sxy += k * y;
+    }
+    if (!ok) continue;
+    const slope = den === 0 ? 0 : (n * sxy - sx * sy) / den;
+    out[i] = (sy - slope * sx) / n + slope * (n - 1);
+  }
+  return out;
+}
+
+/** Oscilador de precio en porcentaje (PPO): el MACD dividido por la media lenta. */
+export function ppo(c: number[], fast: number, slow: number, signal: number) {
+  const f = emaS(c, fast);
+  const sl = emaS(c, slow);
+  const v = zip(f, sl, (a, b) => (b === 0 ? 0 : (100 * (a - b)) / b));
+  const sig = emaS(v, signal);
+  return { v, signal: sig, hist: zip(v, sig, (a, b) => a - b) };
+}
+
+/** Transformada de Fisher de Ehlers sobre el precio medio, con su línea de disparo (el valor anterior). */
+export function fisher(b: Candle[], n: number) {
+  const m = hl2(b);
+  const hi = highest(m, n);
+  const lo = lowest(m, n);
+  const fish = nulls(b.length);
+  let val = 0;
+  let prev = 0;
+  for (let i = 0; i < b.length; i++) {
+    if (hi[i] == null || lo[i] == null) continue;
+    const range = hi[i]! - lo[i]! || 1e-9;
+    val = Math.max(-0.999, Math.min(0.999, 0.66 * ((m[i]! - lo[i]!) / range - 0.5) + 0.67 * val));
+    prev = 0.5 * Math.log((1 + val) / (1 - val)) + 0.5 * prev;
+    fish[i] = prev;
+  }
+  return { v: fish, trigger: shift(fish, 1) };
+}
+
+/** Indicador Vortex: movimiento hacia arriba y hacia abajo entre el rango verdadero de `n` velas. */
+export function vortex(b: Candle[], n: number) {
+  const up: Series = b.map((x, i) => (i === 0 ? null : Math.abs(x.h - b[i - 1]!.l)));
+  const dn: Series = b.map((x, i) => (i === 0 ? null : Math.abs(x.l - b[i - 1]!.h)));
+  const tr = sumS(trueRange(b), n);
+  return { plus: zip(sumS(up, n), tr, (a, t) => (t === 0 ? 0 : a / t)), minus: zip(sumS(dn, n), tr, (a, t) => (t === 0 ? 0 : a / t)) };
+}
+
+/** Curva de Coppock: media ponderada de la suma de dos tasas de cambio. */
+export function coppock(c: number[], wl: number, longR: number, shortR: number): Series {
+  return wmaS(zip(roc(c, longR), roc(c, shortR), (a, z) => a + z), wl);
+}
+
+/** Know Sure Thing: cuatro tasas de cambio suavizadas y ponderadas 1 a 4, con su señal. */
+export function kst(c: number[], sig: number) {
+  const parts = ([[10, 10], [15, 10], [20, 10], [30, 15]] as const).map(([r, m]) => smaS(roc(c, r), m));
+  const v: Series = c.map((_, i) => (parts.some((q) => q[i] == null) ? null : parts.reduce((acc, q, k) => acc + q[i]! * (k + 1), 0)));
+  return { v, signal: smaS(v, sig) };
+}
+
+/** Índice de choppiness: 100 si el precio va de lado, cerca de 0 si tiene tendencia. */
+export function choppiness(b: Candle[], n: number): Series {
+  const tr = sumS(trueRange(b), n);
+  const hi = highest(b.map((x) => x.h), n);
+  const lo = lowest(b.map((x) => x.l), n);
+  return tr.map((t, i) => (t == null || hi[i] == null || lo[i] == null || hi[i] === lo[i] ? null : (100 * Math.log10(t / (hi[i]! - lo[i]!))) / Math.log10(n)));
+}
+
+/** Índice de vigor relativo: dónde cierra la vela respecto a su apertura frente a su rango, con su señal. */
+export function rvi(b: Candle[], n: number) {
+  const sym = (f: (x: Candle) => number): Series =>
+    b.map((_, i) => (i < 3 ? null : (f(b[i]!) + 2 * f(b[i - 1]!) + 2 * f(b[i - 2]!) + f(b[i - 3]!)) / 6));
+  const v = zip(sumS(sym((x) => x.c - x.o), n), sumS(sym((x) => x.h - x.l), n), (a, d) => (d === 0 ? 0 : a / d));
+  const signal: Series = v.map((_, i) => (i < 3 || [0, 1, 2, 3].some((k) => v[i - k] == null) ? null : (v[i]! + 2 * v[i - 1]! + 2 * v[i - 2]! + v[i - 3]!) / 6));
+  return { v, signal };
+}
+
+/** Índice de masa de Dorsey: suma de la relación entre dos medias del rango. Más de 27 avisa de giro. */
+export function massIndex(b: Candle[], n: number, sum: number): Series {
+  const e1 = emaS(b.map((x) => x.h - x.l), n);
+  const e2 = emaS(e1, n);
+  return sumS(zip(e1, e2, (a, z) => (z === 0 ? 1 : a / z)), sum);
+}
+
+/** Índice de fuerza verdadera (TSI): la variación del cierre doblemente suavizada, entre su valor absoluto. */
+export function tsi(c: number[], long: number, short: number, sig: number) {
+  const pc: Series = c.map((x, i) => (i === 0 ? null : x - c[i - 1]!));
+  const num = emaS(emaS(pc, long), short);
+  const den = emaS(emaS(pc.map((x) => (x == null ? null : Math.abs(x))), long), short);
+  const v = zip(num, den, (a, d) => (d === 0 ? 0 : (100 * a) / d));
+  return { v, signal: emaS(v, sig) };
+}
+
+/** Acumulación/distribución: suma acumulada del volumen según dónde cierra la vela en su rango. */
+export function accDist(b: Candle[]): Series {
+  let acc = 0;
+  return b.map((x) => (acc += x.h === x.l ? 0 : (((2 * x.c - x.l - x.h) / (x.h - x.l)) * (x.v ?? 0))));
+}
+
+/** Facilidad de movimiento: cuánto se mueve el precio medio por cada unidad de volumen. */
+export function easeOfMovement(b: Candle[], n: number, div: number): Series {
+  const m = hl2(b);
+  return smaS(b.map((x, i) => (i === 0 || !x.v ? null : (div * (m[i]! - m[i - 1]!) * (x.h - x.l)) / x.v)), n);
+}
+
+/** Tendencia precio-volumen: suma acumulada del volumen por la variación porcentual del cierre. */
+export function priceVolumeTrend(b: Candle[]): Series {
+  let acc = 0;
+  return b.map((x, i) => (i === 0 || !b[i - 1]!.c ? null : (acc += ((x.c - b[i - 1]!.c) / b[i - 1]!.c) * (x.v ?? 0))));
+}
+
+/** Índice de úlcera: profundidad y duración de las caídas desde el máximo de `n` velas. */
+export function ulcer(c: number[], n: number): Series {
+  const hi = highest(c, n);
+  const dd2: Series = c.map((x, i) => (hi[i] == null || hi[i] === 0 ? null : (100 * (x - hi[i]!) / hi[i]!) ** 2));
+  return smaS(dd2, n).map((m) => (m == null ? null : Math.sqrt(m)));
+}
+
 // --- Catálogo --------------------------------------------------------------------------------------
 
 const P = (key: string, label: string, def: number, min = 1, max = 500, step = 1): ParamDef => ({ key, label, def, min, max, step });
@@ -595,6 +753,24 @@ export const INDICATOR_DEFS: Record<IndKind, IndicatorDef> = {
   hma: avg('hma', 'HMA', 'Media de Hull', hmaS, 21),
   dema: avg('dema', 'DEMA', 'Media exponencial doble', demaS, 20),
   smma: avg('smma', 'SMMA', 'Media móvil suavizada', (v, n) => emaS(v, n, 1 / n), 7),
+  tema: avg('tema', 'TEMA', 'Media exponencial triple', temaS, 9),
+  lsma: avg('lsma', 'LSMA', 'Media de mínimos cuadrados (regresión lineal)', lsmaS, 25),
+  alma: {
+    kind: 'alma', short: 'ALMA', name: 'Media de Arnaud Legoux', group: 'medias', pane: 'price',
+    params: [period(9), P('bias', 'Desplazamiento de la campana', 0.85, 0, 1, 0.01), P('sig', 'Sigma', 6, 1, 50, 0.5)],
+    lines: [{ key: 'v', label: 'ALMA', width: 1 }],
+    compute: (b, p) => ({ v: almaS(closes(b), p.n!, p.bias!, p.sig!) }),
+  },
+  envelope: {
+    kind: 'envelope', short: 'Env', name: 'Envolvente', group: 'bandas', pane: 'price',
+    params: [period(20), P('k', 'Porcentaje', 10, 0.1, 50, 0.1)],
+    lines: [{ key: 'upper', label: 'Sup.', color: '#F23645' }, { key: 'mid', label: 'Base', color: '#FF6D00' }, { key: 'lower', label: 'Inf.', color: '#2962FF' }],
+    fill: { a: 'upper', b: 'lower', up: 'rgba(33, 150, 243, 0.05)', down: 'rgba(33, 150, 243, 0.05)' },
+    compute: (b, p) => {
+      const mid = smaS(closes(b), p.n!);
+      return { mid, upper: mid.map((m) => (m == null ? null : m * (1 + p.k! / 100))), lower: mid.map((m) => (m == null ? null : m * (1 - p.k! / 100))) };
+    },
+  },
   vwma: {
     kind: 'vwma', short: 'VWMA', name: 'Media ponderada por volumen', group: 'medias', pane: 'price',
     params: [period(20)], lines: [{ key: 'v', label: 'VWMA', width: 1 }],
@@ -763,6 +939,85 @@ export const INDICATOR_DEFS: Record<IndKind, IndicatorDef> = {
     params: [period(21)], lines: [{ key: 'v', label: 'DPO', width: 1 }], levels: [0],
     compute: (b, p) => ({ v: detrended(closes(b), p.n!) }),
   },
+  ppo: {
+    kind: 'ppo', short: 'PPO', name: 'Oscilador de precio en porcentaje', group: 'osciladores', pane: 'sub',
+    params: [P('fast', 'Rápida', 12), P('slow', 'Lenta', 26), P('sig', 'Señal', 9)], levels: [0], precision: 2,
+    lines: [{ key: 'hist', label: 'Hist.', style: 'histogram' }, { key: 'v', label: 'PPO', width: 1, color: '#2962FF' }, { key: 'signal', label: 'Señal', width: 1, color: SIGNAL }],
+    compute: (b, p) => ppo(closes(b), p.fast!, p.slow!, p.sig!),
+  },
+  fisher: {
+    kind: 'fisher', short: 'Fisher', name: 'Transformada de Fisher', group: 'osciladores', pane: 'sub',
+    params: [period(9)], levels: [-1.5, -0.75, 0, 0.75, 1.5], precision: 2,
+    lines: [{ key: 'v', label: 'Fisher', width: 1, color: '#2962FF' }, { key: 'trigger', label: 'Disparo', width: 1, color: SIGNAL }],
+    compute: (b, p) => fisher(b, p.n!),
+  },
+  vortex: {
+    kind: 'vortex', short: 'VI', name: 'Indicador Vortex', group: 'osciladores', pane: 'sub',
+    params: [period(14)], precision: 3,
+    lines: [{ key: 'plus', label: 'VI+', width: 1, color: '#2962FF' }, { key: 'minus', label: 'VI−', width: 1, color: '#E91E63' }],
+    compute: (b, p) => vortex(b, p.n!),
+  },
+  coppock: {
+    kind: 'coppock', short: 'Coppock', name: 'Curva de Coppock', group: 'osciladores', pane: 'sub',
+    params: [P('wl', 'Media ponderada', 10), P('lr', 'ROC largo', 14), P('sr', 'ROC corto', 11)], levels: [0], precision: 2,
+    lines: [{ key: 'v', label: 'Coppock', width: 1 }],
+    compute: (b, p) => ({ v: coppock(closes(b), p.wl!, p.lr!, p.sr!) }),
+  },
+  kst: {
+    kind: 'kst', short: 'KST', name: 'Know Sure Thing', group: 'osciladores', pane: 'sub',
+    params: [P('sig', 'Señal', 9)], levels: [0], precision: 2,
+    lines: [{ key: 'v', label: 'KST', width: 1, color: '#089981' }, { key: 'signal', label: 'Señal', width: 1, color: '#F23645' }],
+    compute: (b, p) => kst(closes(b), p.sig!),
+  },
+  bop: {
+    kind: 'bop', short: 'BOP', name: 'Equilibrio de poder', group: 'osciladores', pane: 'sub',
+    params: [period(14)], levels: [0], range: [-1, 1], precision: 3,
+    lines: [{ key: 'v', label: 'BOP', style: 'histogram' }],
+    compute: (b, p) => ({ v: smaS(b.map((x) => (x.h === x.l ? 0 : (x.c - x.o) / (x.h - x.l))), p.n!) }),
+  },
+  chop: {
+    kind: 'chop', short: 'CHOP', name: 'Índice de choppiness', group: 'volatilidad', pane: 'sub',
+    params: [period(14)], levels: [38.2, 61.8], range: [0, 100], precision: 2,
+    lines: [{ key: 'v', label: 'CHOP', width: 1 }],
+    compute: (b, p) => ({ v: choppiness(b, p.n!) }),
+  },
+  rvi: {
+    kind: 'rvi', short: 'RVGI', name: 'Índice de vigor relativo', group: 'osciladores', pane: 'sub',
+    params: [period(10)], levels: [0], precision: 3,
+    lines: [{ key: 'v', label: 'RVGI', width: 1, color: '#089981' }, { key: 'signal', label: 'Señal', width: 1, color: '#F23645' }],
+    compute: (b, p) => rvi(b, p.n!),
+  },
+  mass: {
+    kind: 'mass', short: 'MI', name: 'Índice de masa', group: 'volatilidad', pane: 'sub',
+    params: [P('n', 'Media del rango', 9), P('sum', 'Suma', 25)], levels: [26.5, 27], precision: 2,
+    lines: [{ key: 'v', label: 'MI', width: 1 }],
+    compute: (b, p) => ({ v: massIndex(b, p.n!, p.sum!) }),
+  },
+  elderray: {
+    kind: 'elderray', short: 'Elder', name: 'Poder alcista y bajista (Elder Ray)', group: 'osciladores', pane: 'sub',
+    params: [period(13)], levels: [0],
+    lines: [{ key: 'bull', label: 'Alcista', style: 'histogram', color: UP }, { key: 'bear', label: 'Bajista', style: 'histogram', color: DOWN }],
+    compute: (b, p) => {
+      const e = emaS(closes(b), p.n!);
+      return { bull: b.map((x, i) => (e[i] == null ? null : x.h - e[i]!)), bear: b.map((x, i) => (e[i] == null ? null : x.l - e[i]!)) };
+    },
+  },
+  tsi: {
+    kind: 'tsi', short: 'TSI', name: 'Índice de fuerza verdadera', group: 'osciladores', pane: 'sub',
+    params: [P('long', 'Larga', 25), P('short', 'Corta', 13), P('sig', 'Señal', 13)], levels: [0], precision: 2,
+    lines: [{ key: 'v', label: 'TSI', width: 1, color: '#2962FF' }, { key: 'signal', label: 'Señal', width: 1, color: '#E91E63' }],
+    compute: (b, p) => tsi(closes(b), p.long!, p.short!, p.sig!),
+  },
+  stdev: {
+    kind: 'stdev', short: 'Desv.', name: 'Desviación típica', group: 'volatilidad', pane: 'sub',
+    params: [period(20)], lines: [{ key: 'v', label: 'Desv.', width: 1 }],
+    compute: (b, p) => ({ v: stdevS(closes(b), p.n!) }),
+  },
+  ulcer: {
+    kind: 'ulcer', short: 'UI', name: 'Índice de úlcera', group: 'volatilidad', pane: 'sub',
+    params: [period(14)], precision: 2, lines: [{ key: 'v', label: 'UI', width: 1 }],
+    compute: (b, p) => ({ v: ulcer(closes(b), p.n!) }),
+  },
   atr: {
     kind: 'atr', short: 'ATR', name: 'Rango verdadero medio', group: 'volatilidad', pane: 'sub',
     params: [period(14)], lines: [{ key: 'v', label: 'ATR', width: 1 }],
@@ -800,6 +1055,31 @@ export const INDICATOR_DEFS: Record<IndKind, IndicatorDef> = {
     lines: [],
     compute: () => ({}),
   },
+  ad: {
+    kind: 'ad', short: 'A/D', name: 'Acumulación/distribución', group: 'volumen', pane: 'sub', format: 'volume',
+    params: [], lines: [{ key: 'v', label: 'A/D', width: 1 }],
+    compute: (b) => ({ v: accDist(b) }),
+  },
+  eom: {
+    kind: 'eom', short: 'EOM', name: 'Facilidad de movimiento', group: 'volumen', pane: 'sub',
+    params: [period(14), P('div', 'Divisor', 10000, 1, 1e9)], levels: [0], precision: 3,
+    lines: [{ key: 'v', label: 'EOM', width: 1 }],
+    compute: (b, p) => ({ v: easeOfMovement(b, p.n!, p.div!) }),
+  },
+  pvt: {
+    kind: 'pvt', short: 'PVT', name: 'Tendencia precio-volumen', group: 'volumen', pane: 'sub', format: 'volume',
+    params: [], lines: [{ key: 'v', label: 'PVT', width: 1 }],
+    compute: (b) => ({ v: priceVolumeTrend(b) }),
+  },
+  vo: {
+    kind: 'vo', short: 'VO', name: 'Oscilador de volumen', group: 'volumen', pane: 'sub',
+    params: [P('fast', 'Rápida', 5), P('slow', 'Lenta', 10)], levels: [0], precision: 2,
+    lines: [{ key: 'v', label: 'VO', width: 1 }],
+    compute: (b, p) => {
+      const v = b.map((x) => x.v ?? null);
+      return { v: zip(emaS(v, p.fast!), emaS(v, p.slow!), (a, z) => (z === 0 ? 0 : (100 * (a - z)) / z)) };
+    },
+  },
   cmf: {
     kind: 'cmf', short: 'CMF', name: 'Chaikin Money Flow', group: 'volumen', pane: 'sub',
     params: [period(20)], lines: [{ key: 'v', label: 'CMF', width: 1 }], levels: [0], precision: 3,
@@ -814,9 +1094,9 @@ export const SOURCES = ['Cierre', 'Apertura', 'Máximo', 'Mínimo', '(M+m)/2', '
 const sourceOf = (b: Candle, k: number) =>
   [b.c, b.o, b.h, b.l, (b.h + b.l) / 2, (b.h + b.l + b.c) / 3, (b.o + b.h + b.l + b.c) / 4][k] ?? b.c;
 /** Indicadores calculados sobre el cierre: aceptan otra fuente. */
-export const SOURCE_KINDS: IndKind[] = ['sma', 'ema', 'wma', 'hma', 'dema', 'smma', 'bb', 'rsi', 'macd', 'roc', 'trix', 'mom', 'cmo', 'dpo'];
+export const SOURCE_KINDS: IndKind[] = ['sma', 'ema', 'wma', 'hma', 'dema', 'smma', 'tema', 'alma', 'lsma', 'envelope', 'bb', 'rsi', 'macd', 'ppo', 'roc', 'trix', 'mom', 'cmo', 'dpo', 'coppock', 'kst', 'tsi', 'stdev'];
 /** Indicadores que se pueden desplazar velas a la derecha o a la izquierda. */
-const OFFSET_KINDS: IndKind[] = ['sma', 'ema', 'wma', 'hma', 'dema', 'smma', 'vwma', 'bb', 'donchian', 'keltner', 'vwap'];
+const OFFSET_KINDS: IndKind[] = ['sma', 'ema', 'wma', 'hma', 'dema', 'smma', 'tema', 'alma', 'lsma', 'envelope', 'vwma', 'bb', 'donchian', 'keltner', 'vwap'];
 const SRC: ParamDef = { key: 'src', label: 'Fuente', def: 0, min: 0, max: SOURCES.length - 1, options: SOURCES };
 const OFF: ParamDef = { key: 'off', label: 'Desplazamiento', def: 0, min: -200, max: 200 };
 /** Corre una serie `k` velas (a la derecha si es positivo), como el «Offset» de TradingView. */
@@ -839,7 +1119,7 @@ for (const kind of OFFSET_KINDS) {
 }
 
 /** Indicadores que necesitan volumen: sin él (fondos, algunas fuentes) no se ofrecen ni se pintan. */
-export const NEEDS_VOLUME = new Set<IndKind>(['volume', 'obv', 'mfi', 'cmf', 'vwap', 'vwma', 'efi', 'vpvr']);
+export const NEEDS_VOLUME = new Set<IndKind>(['volume', 'obv', 'mfi', 'cmf', 'vwap', 'vwma', 'efi', 'vpvr', 'ad', 'eom', 'pvt', 'vo']);
 
 /** Hay volumen que pintar: alguna vela trae títulos negociados. */
 export const hasVolume = (bars: Candle[]) => bars.some((b) => b.v != null && b.v > 0);
@@ -860,6 +1140,8 @@ export const TV_COLORS: Partial<Record<IndKind, string>> = {
   stoch: '#2962FF', cci: '#2962FF', willr: '#7E57C2', roc: '#2962FF', stochrsi: '#2962FF', adx: '#FF5252',
   trix: '#F23645', mom: '#2962FF', uo: '#F23645', atr: '#B71C1C', obv: '#2962FF', mfi: '#7E57C2', cmf: '#43A047',
   volume: '#2962FF', smma: '#2962FF', vwma: '#2962FF', bbp: '#22AB94', bbw: '#138484', hv: '#2196F3', efi: '#F23645', cmo: '#2962FF', dpo: '#43A047',
+  tema: '#2962FF', alma: '#2962FF', lsma: '#2962FF', coppock: '#2962FF', bop: '#F23645', chop: '#2962FF', mass: '#2962FF',
+  stdev: '#089981', ulcer: '#2962FF', ad: '#999915', eom: '#43A047', pvt: '#2962FF', vo: '#2962FF',
 };
 
 export const defaultParams = (kind: IndKind) =>
