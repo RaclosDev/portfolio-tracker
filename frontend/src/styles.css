@@ -3053,3 +3053,17 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 }
 /* Con el dedo no hay teclado: los atajos de los menús del gráfico sobran. */
 @media (pointer: coarse) { .xp-candles kbd { display: none; } }
+
+/* Disposición de varios gráficos (TradingView): ocupa la ventana; la celda activa lleva el borde azul. */
+.xp-grid {
+  position: fixed; inset: 0; z-index: 1000; display: grid; gap: 4px; padding: 4px; background: var(--bg);
+  grid-template-columns: 1fr 1fr; grid-template-rows: 1fr;
+}
+.xp-grid--l2v { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
+.xp-grid--l3 { grid-template-rows: 1fr 1fr; }
+.xp-grid--l3 > .xp-grid__cell:first-child { grid-row: span 2; }
+.xp-grid--l4 { grid-template-rows: 1fr 1fr; }
+.xp-grid__cell { position: relative; display: flex; min-width: 0; min-height: 0; padding: 4px; border: 1px solid transparent; border-radius: var(--radius); overflow: hidden; }
+.xp-grid__cell.is-active { border-color: #2962FF; }
+.xp-grid .xp-candles__stage { min-height: 0; }
+.xp-grid__picker { position: absolute; top: 44px; left: 12px; z-index: 20; }

@@ -3,8 +3,9 @@ import { lazy, Suspense, useEffect, type ComponentProps } from 'react';
 import { prefetchCandles } from './candlesQueries.ts';
 
 // Lightweight Charts pesa ~70 kB comprimido: solo se descarga al abrir el primer gráfico, no al arrancar.
-const load = () => import('./CandleChart.tsx');
-const Chart = lazy(() => load().then((m) => ({ default: m.CandleChart })));
+// Va con la cuadrícula de varios gráficos, que con uno solo es el gráfico tal cual.
+const load = () => import('./ChartGrid.tsx');
+const Chart = lazy(() => load().then((m) => ({ default: m.ChartGrid })));
 
 /** Descarga el código del gráfico sin pintarlo, para que el primer gráfico que se abra salga al momento. */
 export const preloadCandleChart = () => void load().catch(() => undefined);

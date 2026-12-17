@@ -75,6 +75,7 @@ import { CountdownPrimitive, msToClose, sessionClose } from './CountdownPrimitiv
 import { SessionBreaksPrimitive } from './SessionBreaksPrimitive.ts';
 import { adjustForDividends, type Dividend } from './dividendAdjust.ts';
 import { pricePrecision } from './pricePrecision.ts';
+import { indexAtOrBefore, type ChartSync } from './chartSync.ts';
 import {
   defaultParams,
   IND_COLORS,
@@ -432,7 +433,23 @@ interface Props {
   tvSymbol: string | null;
   /** Operaciones propias (compras y ventas) marcadas sobre la vela de su fecha. */
   marks?: ChartMark[];
+  /** Disposición de varios gráficos (solo en escritorio): el botón de la barra para elegirla. */
+  layout?: { value: ChartLayout; set: (l: ChartLayout) => void };
+  /** En una celda de la cuadrícula, el símbolo se cambia ahí (sin ir a la ficha de otro valor). */
+  onPickSymbol?: () => void;
+  /** Cursor compartido con los demás gráficos de la cuadrícula. */
+  sync?: ChartSync;
 }
+
+/** Disposiciones de TradingView: uno, dos (lado a lado o uno encima de otro), tres y cuatro gráficos. */
+export type ChartLayout = '1' | '2' | '2v' | '3' | '4';
+export const CHART_LAYOUTS: { id: ChartLayout; label: string; icon: IconName }[] = [
+  { id: '1', label: '1 gráfico', icon: 'lay1' },
+  { id: '2', label: '2 gráficos, lado a lado', icon: 'lay2' },
+  { id: '2v', label: '2 gráficos, uno encima de otro', icon: 'lay2v' },
+  { id: '3', label: '3 gráficos', icon: 'lay3' },
+  { id: '4', label: '4 gráficos', icon: 'lay4' },
+];
 
 /**
  * Gráfico de velas (Lightweight Charts, de TradingView) con las herramientas de Financial Hub: intervalos
@@ -441,7 +458,7 @@ interface Props {
  * posiciones), que se seleccionan, se arrastran y se editan. Las compras de la lista y la orden salen como
  * líneas discontinuas.
  */
-export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, marks }: Props) {
+export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, marks, layout, onPickSymbol, sync }: Props) {
   const linesKey = JSON.stringify(lines);
   const qc = useQueryClient();
   const candlesQ = useQuery({ ...candlesQuery(symbol), refetchInterval: 60_000 });
@@ -541,7 +558,10 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
   const menuRef = useRef<HTMLDivElement>(null);
   const [indOpen, setIndOpen] = useState(false);
   /** Desplegable abierto de la barra de arriba (intervalos, tipo de gráfico, plantillas, captura). */
-  const [topMenu, setTopMenu] = useState<'step' | 'type' | 'templates' | 'camera' | null>(null);
+  const [topMenu, setTopMenu] = useState<'step' | 'type' | 'templates' | 'camera' | 'layout' | null>(null);
+  const syncRef = useRef(sync);
+  syncRef.current = sync;
+  const selfRef = useRef({});
   const [settings, setSettings] = usePersisted<ChartSettings>('watchlist.velas.ajustes', DEFAULT_CHART_SETTINGS, isSettings);
   const cfg = useMemo(() => ({ ...DEFAULT_CHART_SETTINGS, ...settings }), [settings]);
   const sessionBreaksRef = useRef(cfg.sessionBreaks);
@@ -1049,6 +1069,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       const i = param.logical == null ? null : Math.round(param.logical);
       legendRef.current?.(i != null && i >= 0 && i < barsRef.current.length ? i : null);
       dataRef.current?.(i != null && i >= 0 && i < barsRef.current.length ? i : null);
+      // Solo lo que mueve la persona se pasa a los demás gráficos (lo que llega de ellos no rebota).
+      if (param.sourceEvent && i != null && i >= 0 && i < barsRef.current.length) syncRef.current?.emit(selfRef.current, barsRef.current[i]!.t);
       const L = live.current;
       if (!param.point) return;
       if (L.tool === 'measure' && prim.measure && !prim.measure.done) {
@@ -1258,6 +1280,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     box.addEventListener('pointerdown', mark, true);
     box.addEventListener('wheel', mark, { passive: true, capture: true });
     box.addEventListener('pointerdown', onDown, true);
+    const onLeave = () => syncRef.current?.emit(selfRef.current, null);
+    box.addEventListener('pointerleave', onLeave);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
@@ -1269,6 +1293,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       box.removeEventListener('pointerdown', mark, true);
       box.removeEventListener('wheel', mark, true);
       box.removeEventListener('pointerdown', onDown, true);
+      box.removeEventListener('pointerleave', onLeave);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
@@ -1745,6 +1770,23 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
     if (tool !== 'measure') prim.measure = null;
     prim.update();
   }, [drawings, selected, tool, pending, hidden, hasData, kind]);
+
+  // La cruz que llega de otro gráfico de la cuadrícula, en la vela de esa fecha (o la anterior).
+  useEffect(() => {
+    if (!sync) return;
+    return sync.on((from, t) => {
+      const chart = chartRef.current;
+      const series = seriesRef.current;
+      if (from === selfRef.current || !chart || !series) return;
+      const i = t == null ? -1 : indexAtOrBefore(barsRef.current, t);
+      const b = barsRef.current[i];
+      if (b) chart.setCrosshairPosition(b.c, chartTime(b.t), series);
+      else chart.clearCrosshairPosition();
+      // La leyenda y la ventana de datos siguen a la cruz, como en TradingView.
+      legendRef.current?.(b ? i : null);
+      dataRef.current?.(b ? i : null);
+    });
+  }, [sync]);
 
   // A ventana completa (sin la API del navegador) la página de detrás no se desplaza.
   useEffect(() => {
@@ -2284,7 +2326,8 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
       // Escribir una letra sobre el gráfico abre el buscador de valores con ella, como en TradingView.
       e.preventDefault();
       if (document.fullscreenElement) void document.exitFullscreen();
-      window.dispatchEvent(new CustomEvent('chart:search', { detail: { q: e.key.toUpperCase() } }));
+      if (onPickSymbol) onPickSymbol();
+      else window.dispatchEvent(new CustomEvent('chart:search', { detail: { q: e.key.toUpperCase() } }));
     } else if (e.altKey && !mod) {
       const t = e.shiftKey ? (e.code === 'KeyR' ? 'rect' : undefined) : SHORTCUTS[e.code];
       if (t) {
@@ -2376,7 +2419,7 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
         <>
         {/* Como TradingView: el símbolo (abre el buscador), «+» para comparar, los intervalos favoritos con un
             desplegable de todos, y el tipo de gráfico como un icono con su desplegable. */}
-        <button type="button" className="xp-candles__sym" title="Buscar otro valor" onClick={() => window.dispatchEvent(new CustomEvent('chart:search', { detail: { q: '' } }))}>
+        <button type="button" className="xp-candles__sym" title="Buscar otro valor" onClick={() => (onPickSymbol ? onPickSymbol() : window.dispatchEvent(new CustomEvent('chart:search', { detail: { q: '' } })))}>
           <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5" /><path d="M12 12l4 4" /></svg>
           <span>{symbol.replace(/\.[A-Z]+$/, '')}</span>
         </button>
@@ -2598,6 +2641,24 @@ export function CandleChart({ symbol, name, price: quoted, lines, tvSymbol, mark
           <button type="button" title="Ventana de datos" aria-label="Ventana de datos" aria-pressed={sideOpen === 'data'} onClick={() => setSideOpen(sideOpen === 'data' ? null : 'data')}>
             <ChartIcon name="dataWindow" />
           </button>
+          {layout && (
+            <span className="xp-candles__steps">
+              <button type="button" title="Seleccionar disposición" aria-label="Seleccionar disposición" aria-haspopup="menu" aria-expanded={topMenu === 'layout'} onClick={() => setTopMenu(topMenu === 'layout' ? null : 'layout')}>
+                <ChartIcon name={CHART_LAYOUTS.find((l) => l.id === layout.value)?.icon ?? 'lay1'} />
+              </button>
+              {topMenu === 'layout' && (
+                <div className="xp-candles__dd xp-candles__dd--right" role="menu" aria-label="Disposición">
+                  {CHART_LAYOUTS.map((l) => (
+                    <div key={l.id} className="xp-candles__dd-row">
+                      <button type="button" role="menuitemradio" aria-checked={layout.value === l.id} className={layout.value === l.id ? 'is-on' : undefined} onClick={() => { setTopMenu(null); layout.set(l.id); }}>
+                        <ChartIcon name={l.icon} /> {l.label}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </span>
+          )}
           <button type="button" title="Ajustes del gráfico" aria-label="Ajustes del gráfico" aria-expanded={settingsOpen} data-popover onClick={() => { setIndOpen(false); setCmpOpen(false); setSettingsOpen(!settingsOpen); }}>
             <ChartIcon name="settings" />
           </button>
