@@ -136,6 +136,8 @@ type DrawTool = Exclude<Tool, 'cursor'>;
 const NO_DRAWINGS: ChartDrawing[] = [];
 const NO_CANDLES: Candle[] = [];
 const NO_DIVIDENDS: Dividend[] = [];
+/** Distancia a la que el imán débil pega el punto al precio de la vela. */
+const WEAK_MAGNET_PX = 24;
 const HIT_PX = 6;
 const HANDLE_PX = 8;
 /** Con el dedo se apunta peor que con el ratón: las zonas para tocar un dibujo o su asa crecen esto. */
@@ -592,6 +594,8 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
   }, [prefsReady, volumeAdded]);
   const [indQuery, setIndQuery] = useState('');
   const [magnet, setMagnet] = usePersisted<boolean>('watchlist.velas.iman', false, (v) => typeof v === 'boolean');
+  // Imán débil (solo pega si el punto está cerca del precio de la vela) o fuerte (siempre), como en TradingView.
+  const [magnetMode, setMagnetMode] = usePersisted<'weak' | 'strong'>('watchlist.velas.imanModo', 'weak', (v) => v === 'weak' || v === 'strong');
   /** La escala de precios se abre hasta que se ven todas las líneas: compras, orden, objetivos y horizontales dibujadas. */
   const [fitLines, setFitLines] = usePersisted<boolean>('watchlist.velas.todasLineas', false, (v) => typeof v === 'boolean');
   const [stay, setStay] = useState(false);
@@ -609,7 +613,9 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
   const [groupTool, setGroupTool] = useState<Record<string, DrawTool>>({});
   const [flyout, setFlyout] = useState<{ group: string; top: number } | null>(null);
   /** Menú del clic derecho: posición dentro del gráfico y precio bajo el cursor. */
-  const [menu, setMenu] = useState<{ x: number; y: number; price: number | null; scale?: boolean } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; price: number | null; scale?: boolean; plus?: boolean } | null>(null);
+  /** «+» que sigue al cursor junto a la escala de precios (aviso o línea horizontal a ese precio). */
+  const plusRef = useRef<HTMLButtonElement>(null);
   const [inverted, setInverted] = usePersisted<boolean>('watchlist.velas.invertida', false, (v) => typeof v === 'boolean');
   // «Mover la escala a la izquierda» de TradingView: la escala de precios (y la de cada panel) a un lado u otro.
   const [side, setSide] = usePersisted<'right' | 'left'>('watchlist.velas.escalaLado', 'right', (v) => v === 'right' || v === 'left');
@@ -659,7 +665,15 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
   const stepSelect = phone && !row;
   /** Con el dedo la barra de dibujo va plegada tras el lápiz hasta que se pide: quita ancho y forzaba el alto. */
   const [toolsOpen, setToolsOpen] = useState(false);
-  const toolsFolded = touch && !toolsOpen && tool === 'cursor';
+  // En escritorio la barra de dibujo se pliega con su flecha de abajo (y se recuerda), como en TradingView.
+  const [barFolded, setBarFolded] = usePersisted<boolean>('watchlist.velas.barraPlegada', false, (v) => typeof v === 'boolean');
+  const toolsFolded = touch ? !toolsOpen && tool === 'cursor' : barFolded;
+  // Herramientas favoritas: estrella en cada submenú y barra flotante con ellas.
+  const [favTools, setFavTools] = usePersisted<DrawTool[]>(
+    'watchlist.velas.favDibujo', [],
+    (v) => Array.isArray(v) && v.every((t) => typeof t === 'string' && t in TOOL_INFO),
+  );
+  const toggleFav = (t: DrawTool) => setFavTools((f) => (f.includes(t) ? f.filter((x) => x !== t) : [...f, t]));
   // Con el dedo y fuera de pantalla completa, el gesto vertical es de la página (antes el gráfico se lo quedaba y
   // no se podía bajar); el horizontal desplaza el gráfico y pellizcar amplía. A pantalla completa, todo es del gráfico.
   const scrollOpts = { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: !touch || full };
@@ -980,8 +994,8 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
     }));
     void priceAlerts.save(next).then(() => toast(`Aviso movido a ${esFixed(to, precision)}`));
   };
-  const live = useRef({ tool, pending, drawings, selected, magnet, lockAll, hidden, step: shown, alerts: myAlerts, alertSel });
-  live.current = { tool, pending, drawings, selected, magnet, lockAll, hidden, step: shown, alerts: myAlerts, alertSel };
+  const live = useRef({ tool, pending, drawings, selected, magnet, magnetMode, lockAll, hidden, step: shown, alerts: myAlerts, alertSel });
+  live.current = { tool, pending, drawings, selected, magnet, magnetMode, lockAll, hidden, step: shown, alerts: myAlerts, alertSel };
   const replayPickRef = useRef(false);
   replayPickRef.current = replayPick;
   const startReplay = (end: number) => {
@@ -1090,7 +1104,14 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
       const p = series.coordinateToPrice(y);
       if (l == null || p == null) return null;
       const bar = snap && live.current.magnet ? barsRef.current[Math.round(l)] : undefined;
-      return { t: fromLogical(datesRef.current, l, live.current.step), p: round7(bar ? snapPrice(bar, p) : p) };
+      let price: number = p;
+      if (bar) {
+        const near = snapPrice(bar, p);
+        const ny = series.priceToCoordinate(near);
+        // El débil solo pega a menos de WEAK_MAGNET_PX píxeles del precio de la vela.
+        if (live.current.magnetMode === 'strong' || (ny != null && Math.abs(ny - y) <= WEAK_MAGNET_PX)) price = near;
+      }
+      return { t: fromLogical(datesRef.current, l, live.current.step), p: round7(price) };
     };
     /** Dibujo bajo el puntero: primero las asas del seleccionado y luego los dibujos, del de encima al de abajo. */
     let slop = 0; // TOUCH_SLOP mientras se usa el dedo
@@ -1179,6 +1200,22 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
       // Solo lo que mueve la persona se pasa a los demás gráficos (lo que llega de ellos no rebota).
       if (param.sourceEvent && i != null && i >= 0 && i < barsRef.current.length) syncRef.current?.emit(selfRef.current, barsRef.current[i]!.t);
       const L = live.current;
+      const plus = plusRef.current;
+      if (plus) {
+        const pt = param.point;
+        const price = pt ? series.coordinateToPrice(pt.y) : null;
+        const touchEvent = param.sourceEvent && 'touches' in (param.sourceEvent as object);
+        if (!pt || price == null || L.tool !== 'cursor' || (param.paneIndex ?? 0) !== 0 || touchEvent || !barsRef.current.length) {
+          if (!plus.matches(':hover')) plus.hidden = true;
+        } else {
+          const w = chart.priceScale(sideRef.current).width();
+          plus.hidden = false;
+          plus.style.top = `${Math.round(pt.y - 9)}px`;
+          plus.style.left = sideRef.current === 'left' ? `${w + 2}px` : '';
+          plus.style.right = sideRef.current === 'left' ? '' : `${w + 2}px`;
+          plus.dataset.price = String(price);
+        }
+      }
       if (!param.point) return;
       if ((L.tool === 'measure' || L.tool === 'zoom') && prim.measure && !prim.measure.done) {
         const b = pointAt(param.point.x, param.point.y, true, param.logical);
@@ -2288,6 +2325,22 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
     setMenu({ x: clientX - stage.left, y: clientY - stage.top, price: p == null || !Number.isFinite(p) ? null : p, scale: onScale });
   };
   menuAtRef.current = openMenuAt;
+  /** Línea horizontal a un precio (desde el «+» de la escala). */
+  const addHLine = (p: number) => {
+    const last = bars.at(-1);
+    if (!last || !drawingsReady) return;
+    const d: ChartDrawing = { id: newDrawingId(), type: 'hline', points: [{ t: last.t, p: round7(p) }] };
+    commit([...drawings, d]);
+    setSelected(d.id);
+  };
+  const openPlus = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const stage = stageRef.current?.getBoundingClientRect();
+    const price = Number(e.currentTarget.dataset.price);
+    if (!stage || !Number.isFinite(price)) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    setFlyout(null);
+    setMenu({ x: r.right - stage.left, y: r.bottom - stage.top + 2, price, plus: true });
+  };
   const openMenu = (e: React.MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
     openMenuAt(e.clientX, e.clientY);
@@ -2456,6 +2509,11 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
       e.preventDefault();
       if (e.code === 'KeyY' || e.shiftKey) redo();
       else undo();
+    } else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyA') {
+      // Alt + A: aviso de precio al precio del cursor (o al último), como en TradingView.
+      e.preventDefault();
+      const at = Number(plusRef.current && !plusRef.current.hidden ? plusRef.current.dataset.price : NaN);
+      setAlertAt(Number.isFinite(at) ? at : bars.at(-1)?.c ?? null);
     } else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyR') {
       e.preventDefault();
       resetView();
@@ -2871,8 +2929,8 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
       <div className="xp-candles__stage" ref={stageRef}>
         {toolsFolded && compact ? null : toolsFolded ? (
           <div className="xp-candles__tools is-folded" role="toolbar" aria-orientation="vertical" aria-label="Herramientas de dibujo">
-            <button type="button" title="Herramientas de dibujo" aria-label="Mostrar las herramientas de dibujo" aria-expanded={false} onClick={() => setToolsOpen(true)}>
-              <ChartIcon name="pencil" />
+            <button type="button" title="Herramientas de dibujo" aria-label="Mostrar las herramientas de dibujo" aria-expanded={false} onClick={() => (touch ? setToolsOpen(true) : setBarFolded(false))}>
+              <ChartIcon name={touch ? 'pencil' : 'foldRight'} />
             </button>
             {tool !== 'cursor' && toggle(tool, toolTitle(tool), true, () => chooseTool('cursor'))}
           </div>
@@ -2928,13 +2986,30 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
           {toggle('zoomOut', 'Alejar', false, () => zoom(1 / 0.7))}
           {toggle('fitLines', 'Ver todas las líneas: órdenes, compras, objetivos y consenso', fitLines, () => setFitLines(!fitLines))}
           <hr />
-          {toggle('magnet', 'Imán: pega los puntos a la apertura, máximo, mínimo o cierre', magnet, () => setMagnet(!magnet))}
+          <div className="xp-candles__group">
+            {toggle('magnet', magnetMode === 'strong' ? 'Imán fuerte: pega siempre los puntos a la apertura, máximo, mínimo o cierre' : 'Imán débil: pega los puntos a la vela cuando están cerca', magnet, () => setMagnet(!magnet))}
+            <button
+              type="button"
+              className="xp-candles__more"
+              data-popover
+              aria-label="Modo del imán"
+              aria-expanded={flyout?.group === 'magnet'}
+              onClick={(e) => openFlyout('magnet', e.currentTarget.parentElement!)}
+            >
+              <ChartIcon name="caret" />
+            </button>
+          </div>
           {toggle('stay', 'Seguir dibujando', stay, () => setStay(!stay))}
           {toggle('lock', 'Bloquear dibujos', lockAll, () => setLockAll(!lockAll))}
           {toggle('eye', 'Ocultar dibujos', hidden, () => { setHidden(!hidden); setSelected(null); })}
           <button type="button" title="Eliminar dibujos" aria-label="Eliminar dibujos" disabled={!drawings.length} onClick={() => void removeAll()}>
             <ChartIcon name="trash" />
           </button>
+          {!touch && (
+            <button type="button" className="xp-candles__fold" title="Ocultar la barra de dibujo" aria-label="Ocultar la barra de dibujo" aria-expanded onClick={() => { setBarFolded(true); setFlyout(null); }}>
+              <ChartIcon name="foldLeft" />
+            </button>
+          )}
         </div>
         )}
 
@@ -2946,6 +3021,20 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
             aria-label={`Gráfico de velas de ${name}`}
             role="img"
           >
+            {hasData && (
+              <button
+                ref={plusRef}
+                type="button"
+                className="xp-candles__plus"
+                hidden
+                title="Aviso o línea horizontal a este precio"
+                aria-label="Añadir a este precio"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={openPlus}
+              >
+                <ChartIcon name="plus" />
+              </button>
+            )}
             {candlesQ.isLoading && <p className="muted small xp-candles__msg" role="status">Cargando velas…</p>}
             {/* Un fallo al pedirlas no es lo mismo que no tener velas: se dice y se deja reintentar. */}
             {!hasData && candlesQ.isError && (
@@ -2960,6 +3049,13 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
               <p className="muted small xp-candles__msg">No hay velas de {STEP_LABEL[step]} de este valor en las fuentes de datos.</p>
             )}
           </div>
+          {!touch && favTools.length > 0 && (
+            <div className="xp-candles__favbar" role="toolbar" aria-label="Herramientas favoritas">
+              {favTools.map((t) => (
+                <Fragment key={t}>{toggle(t, toolTitle(t), tool === t, () => chooseTool(t), !drawingsReady && t !== 'measure' && t !== 'zoom')}</Fragment>
+              ))}
+            </div>
+          )}
           {replayPick && <div className="xp-candles__replay-hint" role="status">Pulsa la vela desde la que quieres repetir</div>}
           {replay && (
             <div className="xp-candles__replay" role="toolbar" aria-label="Repetición de barras">
@@ -3108,14 +3204,38 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
             ))}
           </div>
         )}
+        {flyout?.group === 'magnet' && (
+          <div className="xp-candles__flyout" role="menu" aria-label="Imán" style={{ top: flyout.top }}>
+            {([['weak', 'Imán débil'], ['strong', 'Imán fuerte']] as const).map(([k, label]) => (
+              <button key={k} type="button" role="menuitemradio" aria-checked={magnet && magnetMode === k} className={magnet && magnetMode === k ? 'on' : ''} onClick={() => { setMagnetMode(k); setMagnet(true); setFlyout(null); }}>
+                <ChartIcon name={k === 'strong' ? 'magnetStrong' : 'magnet'} />
+                <span>{label}</span>
+              </button>
+            ))}
+          </div>
+        )}
         {flyoutGroup && (
           <div className="xp-candles__flyout" role="menu" aria-label={flyoutGroup.label} style={{ top: flyout.top }}>
             {flyoutGroup.tools.map((t) => (
-              <button key={t} type="button" role="menuitemradio" aria-checked={tool === t} className={tool === t ? 'on' : ''} disabled={!drawingsReady && t !== 'measure' && t !== 'zoom'} onClick={() => chooseTool(t)}>
-                <ChartIcon name={t} />
-                <span>{TOOL_INFO[t][0]}</span>
-                {TOOL_INFO[t][1] && <kbd>{TOOL_INFO[t][1]}</kbd>}
-              </button>
+              <div key={t} className="xp-candles__flyrow">
+                <button type="button" role="menuitemradio" aria-checked={tool === t} className={tool === t ? 'on' : ''} disabled={!drawingsReady && t !== 'measure' && t !== 'zoom'} onClick={() => chooseTool(t)}>
+                  <ChartIcon name={t} />
+                  <span>{TOOL_INFO[t][0]}</span>
+                  {TOOL_INFO[t][1] && <kbd>{TOOL_INFO[t][1]}</kbd>}
+                </button>
+                {!touch && (
+                  <button
+                    type="button"
+                    className={`xp-candles__star${favTools.includes(t) ? ' is-on' : ''}`}
+                    aria-pressed={favTools.includes(t)}
+                    title={favTools.includes(t) ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+                    aria-label={`${favTools.includes(t) ? 'Quitar de favoritos' : 'Añadir a favoritos'}: ${TOOL_INFO[t][0]}`}
+                    onClick={() => toggleFav(t)}
+                  >
+                    <ChartIcon name={favTools.includes(t) ? 'starOn' : 'star'} />
+                  </button>
+                )}
+              </div>
             ))}
           </div>
         )}
@@ -3130,7 +3250,19 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
             onKeyDown={menuKeys}
             onContextMenu={(e) => e.preventDefault()}
           >
-            {menu.scale ? (
+            {menu.plus && menu.price != null ? (
+              <>
+                <button type="button" role="menuitem" onClick={pick(() => setAlertAt(menu.price))}>
+                  <ChartIcon name="bell" /><span>Aviso de precio en {priceText(menu.price)}</span><kbd>Alt + A</kbd>
+                </button>
+                <button type="button" role="menuitem" disabled={!drawingsReady} onClick={pick(() => addHLine(menu.price!))}>
+                  <ChartIcon name="hline" /><span>Línea horizontal en {priceText(menu.price)}</span>
+                </button>
+                <button type="button" role="menuitem" onClick={pick(() => void navigator.clipboard?.writeText(priceText(menu.price!)))}>
+                  <ChartIcon name="copy" /><span>Copiar precio {priceText(menu.price)}</span>
+                </button>
+              </>
+            ) : menu.scale ? (
               <>
                 <button type="button" role="menuitem" onClick={pick(resetView)}>
                   <ChartIcon name="reset" /><span>Restablecer escala de precios</span><kbd>Alt + R</kbd>
