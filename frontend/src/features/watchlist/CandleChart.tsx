@@ -3170,6 +3170,7 @@ function Legend({ name, step, bars, flat, indicators, indData, precision, setter
         {cfg.statusChange && change != null && prev && <b className={`${tone} xp-candles__chg`}><span className="xp-candles__abs"> {change >= 0 ? '+' : ''}{f(change)}</span> ({fmtPct(change / prev.c)})</b>}
       </div>
       </div>
+      </div>
       {compare && (
         <div className="xp-candles__legend-ind xp-candles__legend-cmp">
           <span className="xp-candles__legend-head">
