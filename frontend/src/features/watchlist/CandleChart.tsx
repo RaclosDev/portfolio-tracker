@@ -218,6 +218,11 @@ const TOOL_INFO: Record<DrawTool, [label: string, shortcut?: string]> = {
   fibfan: ['Abanico de Fibonacci'],
   gannbox: ['Caja de Gann'],
   gannfan: ['Abanico de Gann'],
+  gannsquare: ['Cuadrado de Gann'],
+  anchoredtext: ['Texto anclado'],
+  comment: ['Comentario'],
+  signpost: ['Señal'],
+  pricenote: ['Nota de precio'],
   xabcd: ['Patrón XABCD'],
   abcd: ['Patrón ABCD'],
   hs: ['Hombro-cabeza-hombro'],
@@ -252,11 +257,11 @@ const TOOL_INFO: Record<DrawTool, [label: string, shortcut?: string]> = {
 };
 const GROUPS: { id: string; label: string; tools: DrawTool[] }[] = [
   { id: 'lines', label: 'Líneas', tools: ['trend', 'ray', 'info', 'extended', 'hline', 'hray', 'vline', 'cross', 'channel', 'regression', 'pitchfork'] },
-  { id: 'fib', label: 'Fibonacci y Gann', tools: ['fib', 'fibext', 'fibchannel', 'fibtime', 'fibfan', 'gannbox', 'gannfan'] },
+  { id: 'fib', label: 'Fibonacci y Gann', tools: ['fib', 'fibext', 'fibchannel', 'fibtime', 'fibfan', 'gannbox', 'gannsquare', 'gannfan'] },
   { id: 'patterns', label: 'Patrones', tools: ['xabcd', 'cypher', 'abcd', 'trianglepat', 'threedrives', 'hs', 'elliott', 'elliottabc'] },
   { id: 'forecast', label: 'Previsión y medición', tools: ['long', 'short', 'pricerange', 'daterange', 'datepricerange'] },
   { id: 'shapes', label: 'Formas', tools: ['brush', 'rect', 'rotrect', 'circle', 'ellipse', 'triangle', 'arc', 'curve', 'path', 'arrow'] },
-  { id: 'text', label: 'Texto y notas', tools: ['text', 'note', 'callout', 'pricelabel', 'flag', 'emoji'] },
+  { id: 'text', label: 'Texto y notas', tools: ['text', 'anchoredtext', 'note', 'comment', 'callout', 'pricelabel', 'pricenote', 'signpost', 'flag', 'emoji'] },
   { id: 'measure', label: 'Medir y zoom', tools: ['measure', 'zoom'] },
 ];
 /** Dibujos con aviso al cruzarlos: las rectas (las horizontales, como aviso de precio). */
@@ -965,6 +970,12 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
       points = [e, { t: end, p: round7(e.p * (1 + 0.05 * s)) }, { t: e.t, p: round7(e.p * (1 - 0.025 * s)) }];
     }
     const d: ChartDrawing = { id: newDrawingId(), type, points, ...(TEXT_TYPES.has(type) ? { text: type === 'emoji' ? '👍' : DEFAULT_TEXT } : {}) };
+    if (type === 'anchoredtext') {
+      // Texto anclado: se queda en su sitio de la pantalla (fracción del panel) aunque se mueva el gráfico.
+      const prim = primRef.current;
+      const xy = prim.xy(points[0]!);
+      if (xy && prim.width && prim.height) d.levels = [round7(xy[0] / prim.width), round7(xy[1] / prim.height)];
+    }
     commit([...drawings, d]);
     setPending([]);
     if (!stay || TEXT_TYPES.has(type)) {
@@ -1120,7 +1131,7 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
       if (L.hidden) return null;
       const all = prim.drawings;
       const sel = all.find((d) => d.id === L.selected);
-      if (sel && sel.type !== 'text' && prim.visible(sel)) {
+      if (sel && sel.type !== 'text' && sel.type !== 'anchoredtext' && prim.visible(sel)) {
         const i = prim.geo(sel).handles.findIndex((h) => !!h && Math.hypot(h[0] - x, h[1] - y) <= HANDLE_PX + slop);
         if (i >= 0) return { id: sel.id, handle: i };
       }
@@ -1233,7 +1244,7 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
     // Un arrastre no cuenta como clic: mueve el gráfico o, si empieza en un dibujo, el dibujo. Para eso se
     // apaga el desplazamiento del gráfico antes de que lo vea (escucha el ratón, que llega después del puntero).
     let down: { x: number; y: number } | null = null;
-    let drag: { d: ChartDrawing; handle: number | null; l0: number; p0: number; next: ChartDrawing | null; clone?: boolean } | null = null;
+    let drag: { d: ChartDrawing; handle: number | null; l0: number; p0: number; x0: number; y0: number; next: ChartDrawing | null; clone?: boolean } | null = null;
     let alertDrag: { id: string; to: number | null } | null = null;
     // Mantener pulsado el gráfico con el dedo abre su menú (aviso de precio en ese punto, dibujar…).
     let press: number | undefined;
@@ -1313,12 +1324,12 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
       if (!d || l0 == null || p0 == null) return;
       // Ctrl + arrastrar clona el dibujo y se lleva la copia, como en TradingView.
       if ((e.ctrlKey || e.metaKey) && hit.handle == null) {
-        drag = { d: { ...d, id: newDrawingId(), locked: undefined }, handle: null, l0, p0, next: null, clone: true };
+        drag = { d: { ...d, id: newDrawingId(), locked: undefined }, handle: null, l0, p0, x0: x, y0: y, next: null, clone: true };
         chart.applyOptions({ handleScroll: false, handleScale: false });
         return;
       }
       if (d.locked || L.lockAll) return;
-      drag = { d, handle: hit.handle, l0, p0, next: null };
+      drag = { d, handle: hit.handle, l0, p0, x0: x, y0: y, next: null };
       chart.applyOptions({ handleScroll: false, handleScale: false });
     };
     const onMove = (e: PointerEvent) => {
@@ -1353,7 +1364,11 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
         const p = series.coordinateToPrice(y);
         if (l == null || p == null) return;
         let next: ChartDrawing;
-        if (drag.handle == null) next = moveDrawing(drag.d, Math.round(l - drag.l0), p - drag.p0, datesRef.current, L.step);
+        if (drag.d.type === 'anchoredtext' && drag.d.levels?.length === 2 && prim.width && prim.height) {
+          const [fx, fy] = drag.d.levels as [number, number];
+          const clamp = (v: number) => Math.min(0.98, Math.max(0, v));
+          next = { ...drag.d, levels: [round7(clamp(fx + (x - drag.x0) / prim.width)), round7(clamp(fy + (y - drag.y0) / prim.height))] };
+        } else if (drag.handle == null) next = moveDrawing(drag.d, Math.round(l - drag.l0), p - drag.p0, datesRef.current, L.step);
         else {
           const pt = pointAt(x, y, true);
           if (!pt) return;

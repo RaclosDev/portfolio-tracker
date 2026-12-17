@@ -186,8 +186,31 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       const x = this.x(p0.t);
       return x == null ? EMPTY : { lines: [[x, 0, x, H]], areas: [], handles: [[x, H / 2]] };
     }
+    if (d.type === 'anchoredtext') {
+      // Fracción del panel guardada en levels: no se mueve con el gráfico.
+      const [fx = 0.1, fy = 0.1] = d.levels ?? [];
+      const x = fx * W;
+      const y = fy * H + 18;
+      const w = textWidth(d.text || DEFAULT_TEXT);
+      return { lines: [], areas: [box(x - 4, y - 18, x + w + 4, y + 5)], handles: [[x, y]] };
+    }
     const a = this.xy(p0);
     if (!a) return EMPTY;
+    if (d.type === 'comment') {
+      // Bocadillo de cómic con su pico apuntando al punto.
+      const w = Math.min(240, textWidth(d.text || DEFAULT_TEXT) * 0.85 + 20);
+      const x0 = a[0] - 12;
+      const y1 = a[1] - 12;
+      const y0 = y1 - 28;
+      const bubble: XY[] = [[x0, y0], [x0 + w, y0], [x0 + w, y1], [a[0] + 4, y1], a, [a[0] - 4, y1], [x0, y1]];
+      return { lines: edges(bubble), areas: [bubble], handles: [a] };
+    }
+    if (d.type === 'signpost') {
+      // Señal: un mástil desde la vela y un cartel arriba con el texto.
+      const w = Math.min(200, textWidth(d.text || DEFAULT_TEXT) * 0.85 + 16);
+      const top = a[1] - 46;
+      return { lines: [[a[0], a[1], a[0], top]], areas: [box(a[0] - w / 2, top - 24, a[0] + w / 2, top)], handles: [a] };
+    }
     if (d.type === 'hray') return { lines: [[a[0], a[1], Math.max(W, a[0]), a[1]]], areas: [], handles: [a] };
     if (d.type === 'cross') return { lines: [[0, a[1], W, a[1]], [a[0], 0, a[0], H]], areas: [], handles: [a] };
     if (d.type === 'pricelabel') {
@@ -280,6 +303,35 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         }
         lines.push([...a, ...b], [a[0], b[1], b[0], a[1]]);
         return { lines, areas: [box(a[0], a[1], b[0], b[1])], handles: [a, b] };
+      }
+      case 'gannsquare': {
+        // Cuadrado de Gann: rejilla en octavos, las dos diagonales, las dos medianas y los arcos desde la esquina.
+        const lines: Seg[] = [];
+        for (let i = 0; i <= 8; i++) {
+          const k = i / 8;
+          const y = a[1] + (b[1] - a[1]) * k;
+          const x = a[0] + (b[0] - a[0]) * k;
+          lines.push([a[0], y, b[0], y], [x, a[1], x, b[1]]);
+        }
+        lines.push([...a, ...b], [a[0], b[1], b[0], a[1]]);
+        const rx = b[0] - a[0];
+        const ry = b[1] - a[1];
+        for (const r of [0.5, 1]) {
+          const pts: XY[] = [];
+          for (let i = 0; i <= 16; i++) {
+            const t = (i / 16) * (Math.PI / 2);
+            pts.push([a[0] + rx * r * Math.cos(t), a[1] + ry * r * Math.sin(t)]);
+          }
+          lines.push(...pts.slice(1).map((q, i) => [...pts[i]!, ...q] as Seg));
+        }
+        return { lines, areas: [box(a[0], a[1], b[0], b[1])], handles: [a, b] };
+      }
+      case 'pricenote': {
+        const label = es(p0.p, this.precision);
+        const w = textWidth(label) * 0.8 + 16;
+        const dir = b[0] >= a[0] ? 1 : -1;
+        const x1 = dir > 0 ? b[0] : b[0] - w;
+        return { lines: [[...a, ...b]], areas: [box(x1, b[1] - 11, x1 + w, b[1] + 11)], handles: [a, b] };
       }
       case 'gannfan': {
         const dx = b[0] - a[0];
@@ -577,6 +629,62 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       case 'datepricerange':
         this.paintRange(ctx, d, g, color);
         break;
+      case 'anchoredtext': {
+        const a = g.handles[0]!;
+        ctx.font = TEXT_FONT;
+        ctx.fillText(d.text || DEFAULT_TEXT, a[0], a[1]);
+        if (selected) {
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 3]);
+          stroke(edges(g.areas[0]!));
+        }
+        break;
+      }
+      case 'comment': {
+        fill(g.areas[0], 0.92);
+        const [bx, by] = g.areas[0]![0]!;
+        ctx.fillStyle = '#ffffff';
+        ctx.font = LABEL_FONT;
+        ctx.fillText(d.text || DEFAULT_TEXT, bx + 10, by + 18, 225);
+        break;
+      }
+      case 'signpost': {
+        ctx.lineWidth = 2;
+        stroke(g.lines);
+        const a = g.handles[0]!;
+        ctx.beginPath();
+        ctx.arc(a[0], a[1], 3, 0, Math.PI * 2);
+        ctx.fill();
+        fill(g.areas[0], 1);
+        const [bx, by] = g.areas[0]![0]!;
+        ctx.fillStyle = '#ffffff';
+        ctx.font = LABEL_FONT;
+        ctx.fillText(d.text || DEFAULT_TEXT, bx + 8, by + 16, 185);
+        break;
+      }
+      case 'pricenote': {
+        stroke(g.lines);
+        const a = g.handles[0]!;
+        ctx.beginPath();
+        ctx.arc(a[0], a[1], 3, 0, Math.PI * 2);
+        ctx.fill();
+        fill(g.areas[0], 1);
+        const [bx, by] = g.areas[0]![0]!;
+        ctx.fillStyle = '#ffffff';
+        ctx.font = LABEL_FONT;
+        ctx.fillText(es(d.points[0]!.p, this.precision), bx + 8, by + 15);
+        break;
+      }
+      case 'gannsquare': {
+        fill(g.areas[0], 0.05);
+        ctx.lineWidth = 1;
+        ctx.save();
+        ctx.globalAlpha = 0.55;
+        stroke(g.lines.slice(0, 18));
+        ctx.restore();
+        stroke(g.lines.slice(18));
+        break;
+      }
       case 'gannbox': {
         fill(g.areas[0], 0.06);
         ctx.lineWidth = 1;
@@ -675,7 +783,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       ctx.lineWidth = 1.5;
       ctx.strokeStyle = color;
       ctx.fillStyle = '#ffffff';
-      for (const h of TEXT_TYPES.has(d.type) && d.type === 'text' ? [] : g.handles) {
+      for (const h of TEXT_TYPES.has(d.type) && (d.type === 'text' || d.type === 'anchoredtext') ? [] : g.handles) {
         if (!h) continue;
         ctx.beginPath();
         ctx.arc(h[0], h[1], 4.5, 0, Math.PI * 2);

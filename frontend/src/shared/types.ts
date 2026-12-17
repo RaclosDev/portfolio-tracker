@@ -192,7 +192,7 @@ export interface Candle {
 export type ChartDrawingType =
   | 'hline' | 'hray' | 'vline' | 'text' | 'cross' | 'pricelabel' | 'flag' | 'note'
   | 'trend' | 'ray' | 'extended' | 'fib' | 'rect' | 'arrow' | 'info' | 'regression' | 'fibtime' | 'fibfan'
-  | 'gannbox' | 'gannfan' | 'pricerange' | 'daterange' | 'datepricerange' | 'circle' | 'ellipse' | 'callout'
+  | 'gannbox' | 'gannfan' | 'gannsquare' | 'anchoredtext' | 'comment' | 'signpost' | 'pricenote' | 'pricerange' | 'daterange' | 'datepricerange' | 'circle' | 'ellipse' | 'callout'
   | 'channel' | 'long' | 'short' | 'pitchfork' | 'fibext' | 'fibchannel' | 'triangle'
   | 'abcd' | 'xabcd' | 'elliott' | 'hs'
   | 'cypher' | 'threedrives' | 'trianglepat' | 'elliottabc' | 'arc' | 'curve' | 'rotrect' | 'emoji'

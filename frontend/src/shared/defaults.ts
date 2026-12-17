@@ -77,7 +77,7 @@ export const INTRADAY_INTERVALS = Object.keys(INTRADAY_MINUTES) as [IntradayInte
 export const DRAWING_POINTS = {
   hline: 1, hray: 1, vline: 1, text: 1, cross: 1, pricelabel: 1, flag: 1, note: 1,
   trend: 2, ray: 2, extended: 2, fib: 2, rect: 2, arrow: 2, info: 2, regression: 2, fibtime: 2, fibfan: 2,
-  gannbox: 2, gannfan: 2, pricerange: 2, daterange: 2, datepricerange: 2, circle: 2, ellipse: 2, callout: 2,
+  gannbox: 2, gannfan: 2, gannsquare: 2, anchoredtext: 1, comment: 1, signpost: 1, pricenote: 2, pricerange: 2, daterange: 2, datepricerange: 2, circle: 2, ellipse: 2, callout: 2,
   channel: 3, long: 3, short: 3, pitchfork: 3, fibext: 3, fibchannel: 3, triangle: 3,
   abcd: 4, xabcd: 5, elliott: 6, hs: 7,
   cypher: 5, threedrives: 7, trianglepat: 4, elliottabc: 4, arc: 3, curve: 3, rotrect: 3, emoji: 1,
