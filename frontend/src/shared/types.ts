@@ -190,9 +190,12 @@ export interface Candle {
 
 /** Herramientas de dibujo del gráfico de velas (las mismas que en Financial Hub). */
 export type ChartDrawingType =
-  | 'hline' | 'hray' | 'vline' | 'text'
-  | 'trend' | 'ray' | 'extended' | 'fib' | 'rect' | 'arrow'
-  | 'channel' | 'long' | 'short';
+  | 'hline' | 'hray' | 'vline' | 'text' | 'cross' | 'pricelabel' | 'flag' | 'note'
+  | 'trend' | 'ray' | 'extended' | 'fib' | 'rect' | 'arrow' | 'info' | 'regression' | 'fibtime' | 'fibfan'
+  | 'gannbox' | 'gannfan' | 'pricerange' | 'daterange' | 'datepricerange' | 'circle' | 'ellipse' | 'callout'
+  | 'channel' | 'long' | 'short' | 'pitchfork' | 'fibext' | 'fibchannel' | 'triangle'
+  | 'abcd' | 'xabcd' | 'elliott' | 'hs'
+  | 'brush' | 'path';
 /**
  * Dibujo del gráfico de velas: los puntos son fecha de sesión y precio. El canal usa los dos primeros como
  * línea base y el tercero como distancia de la paralela; las posiciones largas y cortas, [entrada, objetivo,
@@ -208,6 +211,10 @@ export interface ChartDrawing {
   style?: 'solid' | 'dashed' | 'dotted';
   locked?: boolean;
   text?: string;
+  /** Niveles propios de los Fibonacci (en tanto por uno); sin ellos, los de serie. */
+  levels?: number[];
+  /** Intervalos en los que no se ve (visibilidad por intervalo de TradingView). */
+  hideOn?: string[];
 }
 export interface ChartPoint {
   t: string;

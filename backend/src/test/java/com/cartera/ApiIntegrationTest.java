@@ -247,6 +247,28 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void drawingsAcceptTheTradingViewTools() throws Exception {
+        String token = register("herramientas-" + UUID.randomUUID() + "@test.invalid");
+        String pt = "{\"t\":\"2026-01-02\",\"p\":10.5}";
+        String fork = "{\"id\":\"f\",\"type\":\"pitchfork\",\"points\":[" + pt + "," + pt + "," + pt + "]}";
+        String brush = "{\"id\":\"b\",\"type\":\"brush\",\"points\":[" + String.join(",", java.util.Collections.nCopies(30, pt)) + "]}";
+        String fib = "{\"id\":\"x\",\"type\":\"fib\",\"points\":[" + pt + "," + pt + "],\"levels\":[0,0.5,1],\"hideOn\":[\"1m\",\"W\"]}";
+        mvc.perform(auth(put("/api/drawings/AMZN"), token).header(HttpHeaders.IF_MATCH, "\"new\"")
+                        .contentType(MediaType.APPLICATION_JSON).content("[" + fork + "," + brush + "," + fib + "]"))
+                .andExpect(status().isOk());
+        mvc.perform(auth(get("/api/drawings/AMZN"), token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[1].points.length()").value(30))
+                .andExpect(jsonPath("$[2].levels[1]").value(0.5))
+                .andExpect(jsonPath("$[2].hideOn[1]").value("W"));
+        // Una horquilla necesita tres puntos.
+        String bad = "{\"id\":\"g\",\"type\":\"pitchfork\",\"points\":[" + pt + "," + pt + "]}";
+        mvc.perform(auth(put("/api/drawings/MSFT"), token).header(HttpHeaders.IF_MATCH, "\"new\"")
+                        .contentType(MediaType.APPLICATION_JSON).content("[" + bad + "]"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void drawingsRefuseToOverwriteWhatAnotherDeviceSaved() throws Exception {
         String token = register("dibujos-" + UUID.randomUUID() + "@test.invalid");
         String a = "{\"id\":\"a\",\"type\":\"hline\",\"points\":[{\"t\":\"2026-01-02\",\"p\":10.5}]}";
