@@ -297,7 +297,12 @@ public final class AlertRules {
                 body = "Cotiza a %s; la línea está en %s.%s".formatted(money(price, cur), money(target, cur), note);
             } else if ("indicator".equals(kind)) {
                 String label = pa.ind().label() != null && !pa.ind().label().isBlank() ? pa.ind().label() : pa.ind().kind().toUpperCase(ES);
-                if ("price".equals(pa.ind().target())) {
+                if ("line".equals(pa.ind().target()) && pa.ind().other() != null) {
+                    var o = pa.ind().other();
+                    String other = o.label() != null && !o.label().isBlank() ? o.label() : o.kind().toUpperCase(ES);
+                    title = name + ": " + label + (up ? " ha cruzado al alza " : " ha cruzado a la baja ") + other;
+                    body = "%s está en %s y %s en %s. Cotiza a %s.%s".formatted(label, plain(value), other, plain(target), money(price, cur), note);
+                } else if ("price".equals(pa.ind().target())) {
                     title = name + (up ? ": ha cruzado al alza " : ": ha cruzado a la baja ") + label;
                     body = "Cotiza a %s; %s está en %s.%s".formatted(money(price, cur), label, money(target, cur), note);
                 } else {
@@ -322,7 +327,9 @@ public final class AlertRules {
         }
         if (pa.ind() != null && "indicator".equals(pa.kindOrPrice())) {
             var i = pa.ind();
-            return ":i:" + i.kind() + "/" + i.line() + "/" + i.target() + "/" + (i.params() == null ? "" : new java.util.TreeMap<>(i.params()));
+            var o = i.other();
+            return ":i:" + i.kind() + "/" + i.line() + "/" + i.target() + "/" + (i.params() == null ? "" : new java.util.TreeMap<>(i.params()))
+                    + (o == null ? "" : ":o:" + o.kind() + "/" + o.line() + "/" + (o.params() == null ? "" : new java.util.TreeMap<>(o.params())));
         }
         return "";
     }

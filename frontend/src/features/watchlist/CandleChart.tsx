@@ -35,7 +35,8 @@ import { useAccountPref, usePrefs } from '../../lib/accountPrefs.ts';
 import { rotateFullEnabled } from '../../lib/chartPrefs.ts';
 import { BackClose } from '../../components/backClose.ts';
 import { confirmAction, toast } from '../../components/feedback.tsx';
-import { ALERT_INDICATORS, IndicatorAlertForm, PriceAlertDialog, TrendAlertDialog, usePriceAlerts, type PriceAlert } from '../alerts/PriceAlerts.tsx';
+import { CompanyLogo } from '../../components/CompanyLogo.tsx';
+import { ALERT_INDICATORS, IndicatorAlertForm, PriceAlertDialog, TrendAlertDialog, usePriceAlerts, type AlertPeer, type PriceAlert } from '../alerts/PriceAlerts.tsx';
 import { BENCHMARKS, type CompareWith } from './benchmarks.ts';
 import { canShareFiles, composeImage, downloadImage, shareImage } from '../../lib/shareImage.ts';
 import { drawingsQuery, drawingsSave } from './drawingsQuery.ts';
@@ -476,6 +477,8 @@ function lineColor(l: ChartLine, c: Colors) {
 interface Props {
   symbol: string;
   name: string;
+  /** ISIN, para el logo de la leyenda (sin él, el que se recuerde del símbolo o las iniciales). */
+  isin?: string | null;
   /** Último precio conocido, para afinar los decimales. */
   price?: number | null;
   lines: ChartLine[];
@@ -517,7 +520,7 @@ export function CandleChart(props: Props) {
   return <ChartView key={tz ?? 'local'} {...props} tz={tz} />;
 }
 
-function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout, onPickSymbol, sync, head, tz }: Props & { tz?: string }) {
+function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, layout, onPickSymbol, sync, head, tz }: Props & { tz?: string }) {
   const tzRef = useRef(tz);
   const [zone, setZone] = usePersisted<string>('watchlist.velas.zonaHoraria', 'local', validZone);
   const linesKey = JSON.stringify(lines);
@@ -3212,6 +3215,7 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
           {hasData && (
             <Legend
               name={name}
+              logo={<CompanyLogo isin={isin} symbol={symbol} name={name} size={18} className="xp-candles__logo" />}
               step={shown}
               stepLabel={effMult > 1 ? stepText : undefined}
               bars={kind === 'heikin' ? haBars : bars}
@@ -3439,6 +3443,7 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
               symbol={symbol}
               name={name}
               bases={SOURCE_KINDS.includes(ind.kind) ? indicators.filter((o) => o.id !== ind.id && o.on !== ind.id && INDICATOR_DEFS[o.kind].lines.length) : []}
+              peers={indicators.filter((o) => o.id !== ind.id && !o.on && !o.params.src).map((o) => ({ kind: o.kind, params: o.params, label: indicatorLabel(o) }))}
               onApply={(next) => { setIndicators(indicators.map((i) => (i.id === ind.id ? next : i))); setIndDialog(null); }}
               onClose={() => setIndDialog(null)}
             />
@@ -3636,6 +3641,8 @@ function ChartView({ symbol, name, price: quoted, lines, tvSymbol, marks, layout
 
 interface LegendProps {
   name: string;
+  /** Logo de la empresa junto al nombre, como en TradingView. */
+  logo?: ReactNode;
   step: Step;
   /** Intervalo personalizado (2h, 3m…), si lo es. */
   stepLabel?: string;
@@ -3683,11 +3690,27 @@ interface LegendProps {
  * un indicador (o tocarlo, en el móvil) aparecen sus acciones, como en TradingView: ocultar o mostrar, ajustes y
  * quitar. Los ocultos siguen en la leyenda, atenuados, para poder volver a mostrarlos.
  */
-function Legend({ name, step, stepLabel, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove, compare, subPanes, paneGen, moves, onDrag, maxPane, exchange, marketState, mainHidden, onToggleMain, cfg }: LegendProps) {
+function Legend({ name, logo, step, stepLabel, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove, compare, subPanes, paneGen, moves, onDrag, maxPane, exchange, marketState, mainHidden, onToggleMain, cfg }: LegendProps) {
   // La flecha de TradingView que pliega las filas de los indicadores del panel del precio.
   const [folded, setFolded] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
+  // El menú «Mover a» se cierra al pulsar fuera o con Escape (antes obligaba a elegir un panel).
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target as Element).closest?.('.xp-candles__legend-menu, .xp-candles__legend-actions')) setMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopPropagation(); setMenu(null); }
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [menu]);
   // Arrastrar el nombre de un indicador lo lleva a otro panel (o encima del precio); un toque sin mover abre sus acciones.
   const drag = useRef<{ id: string; y0: number; moved: boolean } | null>(null);
   const dragProps = (ind: Indicator) => ({
@@ -3759,7 +3782,7 @@ function Legend({ name, step, stepLabel, bars, flat, indicators, indData, precis
         </span>
       <div aria-hidden="true" className={mainHidden ? 'is-hidden' : undefined}>
         <span className="xp-candles__id">
-          <strong>{name}</strong> · {stepLabel ?? STEP_LABEL[step]}{exchange ? ` · ${exchange}` : ''}
+          {logo}<strong>{name}</strong> · {stepLabel ?? STEP_LABEL[step]}{exchange ? ` · ${exchange}` : ''}
           {marketState && (
             <i
               className={`xp-candles__mkt is-${marketState === 'REGULAR' ? 'open' : marketState === 'PRE' || marketState === 'POST' ? 'ext' : 'closed'}`}
@@ -3850,6 +3873,7 @@ function Legend({ name, step, stepLabel, bars, flat, indicators, indData, precis
                   {moves(ind).map(([text, run]) => (
                     <button key={text} type="button" role="menuitem" onClick={() => { setMenu(null); setOpen(null); run(); }}>{text}</button>
                   ))}
+                  <button type="button" role="menuitem" className="xp-candles__legend-menu-cancel" onClick={() => { setMenu(null); setOpen(null); }}>Cancelar</button>
                 </span>
               )}
             </span>
@@ -4418,7 +4442,7 @@ function IndicatorRow({ ind, def, bases, onChange, onRemove }: { ind: Indicator;
  * Ajustes de un indicador como el diálogo de TradingView: «Entradas» (los parámetros con su nombre, la fuente y sobre
  * qué se calcula) y «Estilo» (color, grosor y visibilidad de cada línea). Nada cambia hasta «Aceptar».
  */
-function IndicatorDialog({ ind, bases, symbol, name, onApply, onClose }: { ind: Indicator; bases: Indicator[]; symbol: string; name: string; onApply: (next: Indicator) => void; onClose: () => void }) {
+function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onClose }: { ind: Indicator; bases: Indicator[]; peers: AlertPeer[]; symbol: string; name: string; onApply: (next: Indicator) => void; onClose: () => void }) {
   const def = INDICATOR_DEFS[ind.kind];
   const [tab, setTab] = useState<'inputs' | 'style' | 'alert'>('inputs');
   // Avisos solo de los indicadores que vigila el servidor, sobre el cierre y no sobre otro indicador.
@@ -4443,7 +4467,7 @@ function IndicatorDialog({ ind, bases, symbol, name, onApply, onClose }: { ind: 
         </div>
         <div className="xp-inddlg__body">
           {tab === 'alert' ? (
-            <IndicatorAlertForm symbol={symbol} name={name} kind={ind.kind} params={ind.params} label={indicatorLabel(ind)} onDone={onClose} />
+            <IndicatorAlertForm symbol={symbol} name={name} kind={ind.kind} params={ind.params} label={indicatorLabel(ind)} peers={peers} onDone={onClose} />
           ) : tab === 'inputs' ? (
             <>
               {bases.length > 0 && (

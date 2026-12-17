@@ -168,7 +168,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
     </div>
   );
   const chart = (
-    <CandleChart key={item.symbol} symbol={item.symbol} name={item.name ?? item.symbol} price={quote?.price} lines={watchlistLines(row)} tvSymbol={tvSymbol} />
+    <CandleChart key={item.symbol} symbol={item.symbol} isin={item.isin} name={item.name ?? item.symbol} price={quote?.price} lines={watchlistLines(row)} tvSymbol={tvSymbol} />
   );
 
   return (

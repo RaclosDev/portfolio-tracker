@@ -171,8 +171,18 @@ export const settingsSchema = z.object({
             kind: z.enum(['sma', 'ema', 'wma', 'rsi', 'macd', 'bb']),
             params: z.record(z.string().max(12), z.number().finite()).optional(),
             line: z.enum(['v', 'ma', 'macd', 'signal', 'hist', 'upper', 'mid', 'lower']),
-            target: z.enum(['price', 'level']),
+            target: z.enum(['price', 'level', 'line']),
             label: z.string().max(40).nullable().optional(),
+            /** Con target «line»: la otra línea (del mismo indicador o de otro) que tiene que cruzar. */
+            other: z
+              .object({
+                kind: z.enum(['sma', 'ema', 'wma', 'rsi', 'macd', 'bb']),
+                params: z.record(z.string().max(12), z.number().finite()).optional(),
+                line: z.enum(['v', 'ma', 'macd', 'signal', 'hist', 'upper', 'mid', 'lower']),
+                label: z.string().max(40).nullable().optional(),
+              })
+              .nullable()
+              .optional(),
           })
           .nullable()
           .optional(),
