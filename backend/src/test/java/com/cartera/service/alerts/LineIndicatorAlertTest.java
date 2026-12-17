@@ -56,6 +56,23 @@ class LineIndicatorAlertTest {
     }
 
     @Test
+    void avisaCuandoUnaMediaCruzaOtra() {
+        // La media de 20 cruza al alza la de 200 (cruce dorado).
+        PriceAlert a = new PriceAlert("x1", "SAN.MC", "Banco Santander", "above", 0, null, null, "indicator", null,
+                new Ind("sma", Map.of("n", 20d), "v", "line", "SMA 20",
+                        new com.cartera.dto.Settings.Other("sma", Map.of("n", 200d), "v", "SMA 200")));
+        assertThat(a.isComplete()).isTrue();
+        AlertRules.Memory m = new AlertRules.Memory(null, null, null);
+        var r1 = AlertRules.evaluatePrice(List.of(a), Map.of("SAN.MC", q(8)), Map.of("x1", new double[] {7.9, 8}), m, T0);
+        var r2 = AlertRules.evaluatePrice(List.of(a), Map.of("SAN.MC", q(8)), Map.of("x1", new double[] {8.1, 8}), r1.memory(), T0.plusSeconds(60));
+        assertThat(r2.alerts()).singleElement().satisfies(x -> assertThat(x.title()).isEqualTo("Banco Santander: SMA 20 ha cruzado al alza SMA 200"));
+        // Sin la otra línea, el aviso no está completo.
+        PriceAlert bad = new PriceAlert("x2", "SAN.MC", null, "above", 0, null, null, "indicator", null,
+                new Ind("macd", Map.of(), "macd", "line", "MACD"));
+        assertThat(bad.isComplete()).isFalse();
+    }
+
+    @Test
     void indicadoresComoEnElGrafico() {
         double[] c = new double[40];
         for (int i = 0; i < c.length; i++) c[i] = 10 + i;

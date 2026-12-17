@@ -79,7 +79,7 @@ public record Settings(
             if (!Double.isFinite(price)) return false;
             return switch (kindOrPrice()) {
                 case "line" -> line != null;
-                case "indicator" -> ind != null && ("price".equals(ind.target()) || Double.isFinite(price));
+                case "indicator" -> ind != null && ("line".equals(ind.target()) ? ind.other() != null : "price".equals(ind.target()) || Double.isFinite(price));
                 default -> price > 0;
             };
         }
@@ -96,14 +96,29 @@ public record Settings(
 
     /**
      * Indicador del aviso, calculado con las velas diarias: {@code target} {@code price} compara el precio con la línea
-     * {@code line} del indicador; {@code level}, esa línea con el nivel del aviso (RSI por encima de 70…).
+     * {@code line} del indicador; {@code level}, esa línea con el nivel del aviso (RSI por encima de 70…); {@code line},
+     * esa línea con otra ({@code other}): la señal del MACD, otra media (la de 20 cruza la de 200)…
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Ind(
             @NotNull @Pattern(regexp = "sma|ema|wma|rsi|macd|bb") String kind,
             @Size(max = 8) Map<@NotBlank @Size(max = 12) String, @NotNull Double> params,
             @NotNull @Pattern(regexp = "v|ma|macd|signal|hist|upper|mid|lower") String line,
-            @NotNull @Pattern(regexp = "price|level") String target,
+            @NotNull @Pattern(regexp = "price|level|line") String target,
+            @Size(max = 40) String label,
+            @Valid Other other) {
+
+        public Ind(String kind, Map<String, Double> params, String line, String target, String label) {
+            this(kind, params, line, target, label, null);
+        }
+    }
+
+    /** La otra línea de un aviso de cruce entre líneas: del mismo indicador o de otro. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Other(
+            @NotNull @Pattern(regexp = "sma|ema|wma|rsi|macd|bb") String kind,
+            @Size(max = 8) Map<@NotBlank @Size(max = 12) String, @NotNull Double> params,
+            @NotNull @Pattern(regexp = "v|ma|macd|signal|hist|upper|mid|lower") String line,
             @Size(max = 40) String label) {
     }
 

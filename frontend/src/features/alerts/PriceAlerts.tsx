@@ -50,6 +50,9 @@ export const alertText = (a: Pick<PriceAlert, 'op' | 'price'> & Partial<Pick<Pri
   if (a.kind === 'line') return `Rompe ${up ? 'al alza' : 'a la baja'} la línea de tendencia`;
   if (a.kind === 'indicator' && a.ind) {
     const label = a.ind.label || a.ind.kind.toUpperCase();
+    if (a.ind.target === 'line' && a.ind.other) {
+      return `${label} cruza ${up ? 'al alza' : 'a la baja'} ${a.ind.other.label || a.ind.other.kind.toUpperCase()}`;
+    }
     return a.ind.target === 'price'
       ? `Cruza ${up ? 'al alza' : 'a la baja'} ${label}`
       : `${label} ${up ? 'sube de' : 'baja de'} ${a.price.toLocaleString('es-ES', { maximumFractionDigits: 4 })}`;
@@ -264,35 +267,62 @@ export const ALERT_INDICATORS: Record<string, [string, string][]> = {
   bb: [['upper', 'Banda superior'], ['mid', 'Base'], ['lower', 'Banda inferior']],
 };
 
+/** Escala de cada indicador: solo se cruzan líneas que van en la misma (las medias y Bollinger, con el precio). */
+const ALERT_SCALE: Record<string, string> = { sma: 'price', ema: 'price', wma: 'price', bb: 'price', rsi: 'rsi', macd: 'macd' };
+
+/** Otro indicador del gráfico con el que se puede cruzar (MA 20 con MA 200…). */
+export interface AlertPeer {
+  kind: string;
+  params: Record<string, number>;
+  label: string;
+}
+
 interface IndProps {
   symbol: string;
   name: string;
   kind: string;
   params: Record<string, number>;
   label: string;
+  /** Los otros indicadores del gráfico. */
+  peers?: AlertPeer[];
   onDone: () => void;
 }
 
+type Other = NonNullable<NonNullable<PriceAlert['ind']>['other']>;
+
 /** Aviso sobre un indicador: el precio cruza una de sus líneas, o la línea cruza un nivel (RSI por encima de 70…). */
-export function IndicatorAlertForm({ symbol, name, kind, params, label, onDone }: IndProps) {
+export function IndicatorAlertForm({ symbol, name, kind, params, label, peers = [], onDone }: IndProps) {
   const pa = usePriceAlerts();
   const lines = ALERT_INDICATORS[kind] ?? [];
   const osc = kind === 'rsi' || kind === 'macd';
   const [line, setLine] = useState(lines[0]?.[0] ?? 'v');
-  const [target, setTarget] = useState<'price' | 'level'>(osc ? 'level' : 'price');
+  const [target, setTarget] = useState<'price' | 'level' | 'line'>(osc ? 'level' : 'price');
+  const [otherKey, setOtherKey] = useState('');
   const [op, setOp] = useState<PriceAlert['op']>('above');
   const [level, setLevel] = useState(kind === 'rsi' ? '70' : '0');
   const [note, setNote] = useState('');
   const mine = pa.alerts.filter((a) => a.symbol === symbol && a.kind === 'indicator' && a.ind?.kind === kind);
   const lvl = Number(level.replace(',', '.'));
   const lineName = lines.find(([k]) => k === line)?.[1] ?? '';
+  // Con qué puede cruzarse: las otras líneas de este indicador (la señal del MACD) y las de otros de su misma escala.
+  const others: [string, Other][] = [
+    ...lines.filter(([k]) => k !== line).map(([k, l]): [string, Other] => [`self:${k}`, { kind: kind as Other['kind'], params, line: k as Other['line'], label: `${label} · ${l}`.slice(0, 40) }]),
+    ...peers
+      .filter((p) => ALERT_INDICATORS[p.kind] && ALERT_SCALE[p.kind] === ALERT_SCALE[kind] && !(p.kind === kind && JSON.stringify(p.params) === JSON.stringify(params)))
+      .flatMap((p, i) => ALERT_INDICATORS[p.kind]!.map(([k, l]): [string, Other] => [
+        `peer:${i}:${k}`,
+        { kind: p.kind as Other['kind'], params: p.params, line: k as Other['line'], label: (ALERT_INDICATORS[p.kind]!.length > 1 ? `${p.label} · ${l}` : p.label).slice(0, 40) },
+      ])),
+  ];
+  const other = others.find(([k]) => k === otherKey)?.[1] ?? others[0]?.[1];
   const create = async () => {
     if (target === 'level' && !Number.isFinite(lvl)) return;
+    if (target === 'line' && !other) return;
     const full = lines.length > 1 ? `${label} · ${lineName}` : label;
     const ok = await pa
       .add({
         symbol, name, op, price: target === 'level' ? lvl : 0, note: note.trim() || null, kind: 'indicator',
-        ind: { kind: kind as 'sma', params, line: line as 'v', target, label: full.slice(0, 40) },
+        ind: { kind: kind as 'sma', params, line: line as 'v', target, label: full.slice(0, 40), ...(target === 'line' ? { other } : {}) },
       })
       .catch(toastError('No se pudo guardar el aviso.'));
     if (ok) {
@@ -310,11 +340,19 @@ export function IndicatorAlertForm({ symbol, name, kind, params, label, onDone }
         </label>
       )}
       <label className="xp-inddlg__row">Condición
-        <select value={target} onChange={(e) => setTarget(e.target.value as 'price' | 'level')}>
+        <select value={target} onChange={(e) => setTarget(e.target.value as 'price' | 'level' | 'line')}>
           <option value="price">El precio cruza la línea</option>
           <option value="level">La línea cruza un nivel</option>
+          {others.length > 0 && <option value="line">La línea cruza otra línea</option>}
         </select>
       </label>
+      {target === 'line' && (
+        <label className="xp-inddlg__row">Con
+          <select value={otherKey || others[0]?.[0]} onChange={(e) => setOtherKey(e.target.value)}>
+            {others.map(([k, o]) => <option key={k} value={k}>{o.label}</option>)}
+          </select>
+        </label>
+      )}
       <label className="xp-inddlg__row">Dirección
         <select value={op} onChange={(e) => setOp(e.target.value as PriceAlert['op'])}>
           <option value="above">Al alza</option>

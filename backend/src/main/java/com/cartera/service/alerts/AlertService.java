@@ -290,7 +290,13 @@ public class AlertService {
                     double[] c = closes.computeIfAbsent(pa.symbol(), sym -> dailyCloses(sym, price, "REGULAR".equalsIgnoreCase(q.marketState()), now));
                     Double v = IndicatorMath.last(pa.ind().kind(), pa.ind().params(), pa.ind().line(), c);
                     if (v == null) continue;
-                    out.put(pa.id(), "price".equals(pa.ind().target()) ? new double[] {price, v} : new double[] {v, pa.price()});
+                    if ("line".equals(pa.ind().target())) {
+                        var o = pa.ind().other();
+                        Double w = o == null ? null : IndicatorMath.last(o.kind(), o.params(), o.line(), c);
+                        if (w != null) out.put(pa.id(), new double[] {v, w});
+                    } else {
+                        out.put(pa.id(), "price".equals(pa.ind().target()) ? new double[] {price, v} : new double[] {v, pa.price()});
+                    }
                 }
             } catch (RuntimeException e) {
                 log.debug("Aviso {} sin medir: {}", pa.id(), e.toString());
