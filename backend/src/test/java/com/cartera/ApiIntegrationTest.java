@@ -169,6 +169,37 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void prefsAreSharedAcrossDevicesAndPatchedByKey() throws Exception {
+        String token = register("prefs-" + UUID.randomUUID() + "@test.invalid");
+        mvc.perform(auth(get("/api/prefs"), token)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        mvc.perform(auth(patch("/api/prefs"), token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"watchlist.velas.indicadores\":[{\"id\":\"macd\",\"kind\":\"macd\"}],\"watchlist.velas.tipo\":\"line\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$['watchlist.velas.tipo']").value("line"));
+        // Otra clave no pisa las anteriores; null la borra.
+        mvc.perform(auth(patch("/api/prefs"), token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"watchlist.velas.tipo\":null,\"watchlist.orden.1\":{\"id\":\"name\",\"dir\":\"asc\"}}"))
+                .andExpect(status().isOk());
+        mvc.perform(auth(get("/api/prefs"), token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$['watchlist.velas.indicadores'][0].kind").value("macd"))
+                .andExpect(jsonPath("$['watchlist.velas.tipo']").doesNotExist())
+                .andExpect(jsonPath("$['watchlist.orden.1'].dir").value("asc"));
+        mvc.perform(auth(get("/api/bootstrap"), token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.prefs['watchlist.velas.indicadores'][0].kind").value("macd"));
+        // Los ajustes siguen funcionando y no tocan las preferencias.
+        mvc.perform(auth(patch("/api/settings"), token).contentType(MediaType.APPLICATION_JSON).content("{\"baseCurrency\":\"USD\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(auth(get("/api/prefs"), token)).andExpect(jsonPath("$['watchlist.orden.1'].id").value("name"));
+        mvc.perform(auth(patch("/api/prefs"), token).contentType(MediaType.APPLICATION_JSON).content("{\"mal nombre\":1}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(auth(patch("/api/prefs"), token).contentType(MediaType.APPLICATION_JSON).content("[1]"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(auth(patch("/api/prefs"), token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"grande\":\"" + "x".repeat(70_000) + "\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/prefs")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void importSkipsDuplicatesUnlessAsked() throws Exception {
         String token = register("cartera-" + UUID.randomUUID() + "@test.invalid");
         String req = """

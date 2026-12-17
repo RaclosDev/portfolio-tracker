@@ -16,6 +16,7 @@ import {
   shortDate,
 } from '../../lib/format.ts';
 import { KEY_DATE_LABEL, upcoming } from '../../lib/keyDates.ts';
+import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { PerInfo } from './PerInfo.tsx';
 import { NoteCell } from './NoteCell.tsx';
 import { HoldingInfo, holdingFinder } from './HoldingInfo.tsx';
@@ -635,6 +636,8 @@ const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, fin
 });
 
 const DEFAULT_SORT = { id: 'map', dir: 'desc' as SortDir }; // lo más cercano a un nivel de compra, arriba
+const NO_SORT: { id?: string; dir?: SortDir } = {};
+const isSavedSort = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
 const sortKey = (listId: number) => `watchlist.orden.${listId}`;
 export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumns, extraColumns, sparks, onEdit, onBought, onTag, onSaveLevel, holdings }: Props) {
   const [wrapRef, wrapWidth] = useWidth<HTMLDivElement>();
@@ -644,20 +647,12 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
     [hiddenColumns, extraColumns],
   );
 
-  // El orden elegido se recuerda por lista.
-  const [sort, setSort] = useState<{ id: string; dir: SortDir }>(DEFAULT_SORT);
-  useEffect(() => {
-    try {
-      const saved: { id?: string; dir?: SortDir } = JSON.parse(localStorage.getItem(sortKey(listId)) ?? '{}');
-      setSort({ ...DEFAULT_SORT, ...saved, id: saved.id === 'quotePrice' ? 'price' : saved.id ?? DEFAULT_SORT.id });
-    } catch {
-      setSort(DEFAULT_SORT);
-    }
-  }, [listId]);
-  const changeSort = (next: { id: string; dir: SortDir }) => {
-    setSort(next);
-    localStorage.setItem(sortKey(listId), JSON.stringify(next));
-  };
+  // El orden elegido se recuerda por lista, en la cuenta.
+  const [saved, changeSort] = useAccountPref<{ id?: string; dir?: SortDir }>(sortKey(listId), NO_SORT, isSavedSort);
+  const sort = useMemo(
+    () => ({ ...DEFAULT_SORT, ...saved, id: saved.id === 'quotePrice' ? 'price' : saved.id ?? DEFAULT_SORT.id }),
+    [saved],
+  );
 
   const sorted = useMemo(() => {
     const getValue = columns.find((c) => c.id === sort.id)?.sort;

@@ -1,9 +1,10 @@
 import { averageNativePrice, DEFAULT_TAG_NAMES, instrumentKind, type CarteraRowBase, type ClosedRow, type HoldingRow } from '@/shared';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useSettings, useSparklines1y } from '../../api/hooks.ts';
 import type { TypeFilter } from '../watchlist/TagFilters.tsx';
 import { Icon } from '../../components/Icon.tsx';
+import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { anyQuoteToday, QuoteAge } from '../../components/QuoteAge.tsx';
 import { avgPrice, MINOR_CURRENCY, money, num, qty, pct, price, shortDate } from '../../lib/format.ts';
 import { Sparkline } from '../watchlist/Sparkline.tsx';
@@ -83,30 +84,18 @@ function NameCell({ r, onOpen, onTag }: { r: HoldingRow | ClosedRow; onOpen: (ti
 type MobileCol = 'unrealized' | 'day' | 'historic';
 const MOBILE_COLS: [MobileCol, string][] = [['unrealized', 'Latente'], ['day', 'Hoy'], ['historic', 'Total']];
 const MOBILE_COL_KEY = 'watchlist.cartera.columnaMovil';
-const storedMobileCol = (): MobileCol => {
-  try {
-    const v = localStorage.getItem(MOBILE_COL_KEY);
-    return MOBILE_COLS.some(([id]) => id === v) ? (v as MobileCol) : 'unrealized';
-  } catch {
-    return 'unrealized';
-  }
-};
+const isMobileCol = (v: unknown) => MOBILE_COLS.some(([id]) => id === v);
+const isTagsPref = (v: unknown) => typeof v === 'boolean' || v === 0 || v === 1;
 
 const TAGS_KEY = 'watchlist.cartera.etiquetas';
 
 export function HoldingsView({ model, onOpen, onTag, expanded }: { model: CarteraModel; onOpen: (ticker: string) => void; onTag?: OnTag; expanded?: (ticker: string, rows: CarteraRowBase[]) => ReactNode | null }) {
-  const [mobileCol, setMobileCol] = useState<MobileCol>(storedMobileCol);
+  const [mobileCol, pickMobileCol] = useAccountPref<MobileCol>(MOBILE_COL_KEY, 'unrealized', isMobileCol);
   // En el móvil, las etiquetas (divisa, tipo) y el sector de cada fila se pueden ocultar: filas más bajas, más
-  // valores en pantalla. Se recuerda en el dispositivo.
-  const [tags, setTags] = useState(() => localStorage.getItem(TAGS_KEY) !== '0');
-  const toggleTags = () => {
-    localStorage.setItem(TAGS_KEY, tags ? '0' : '1');
-    setTags(!tags);
-  };
-  const pickMobileCol = (c: MobileCol) => {
-    setMobileCol(c);
-    try { localStorage.setItem(MOBILE_COL_KEY, c); } catch { /* sin almacenamiento: solo esta vez */ }
-  };
+  // valores en pantalla. Se recuerda en la cuenta (antes se guardaba como 0/1).
+  const [tagsPref, setTagsPref] = useAccountPref<boolean | number>(TAGS_KEY, true, isTagsPref);
+  const tags = tagsPref !== false && tagsPref !== 0;
+  const toggleTags = () => setTagsPref(!tags);
   const { open, summary: s } = model.valuation;
   const symbols = open.map((r) => r.instrument?.symbol).filter((x): x is string => !!x);
   const sparks = useSparklines1y(symbols);

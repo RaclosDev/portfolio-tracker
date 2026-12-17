@@ -12,6 +12,7 @@ import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { FichaSwitch, useFichaView } from '../../components/FichaSwitch.tsx';
 import { BackClose } from '../../components/backClose.ts';
 import { watchlistLines } from './chartLines.ts';
+import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { CandleChart } from './LazyCandleChart.tsx';
 import { PriceMapLarge } from './PriceMapLarge.tsx';
 import { QuoteSheet } from './QuoteSheet.tsx';
@@ -19,6 +20,7 @@ import { FundHoldings, compositionSource } from '../cartera/TickerParts.tsx';
 
 type View = 'mapa' | 'velas' | 'composicion';
 const VIEW_KEY = 'watchlist.detalle.vista';
+const isViewId = (v: unknown) => typeof v === 'string' && v.length > 0;
 const VIEWS: [View, string][] = [['mapa', 'Mapa de precios'], ['velas', 'Gráfica']];
 /** Los fondos y ETF tienen además la pestaña con lo que llevan dentro. */
 const FUND_VIEWS: [View, string][] = [...VIEWS, ['composicion', 'Qué lleva dentro']];
@@ -91,12 +93,10 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
   const names = settings?.statusNames ?? DEFAULT_STATUS_NAMES;
   /** La ficha de la derecha en edición: todo (lápiz) o el campo pulsado (clic para editar). */
   const [editing, setEditing] = useState<{ field: string; inline: boolean } | null>(null);
-  const [chosen, setView] = useState<View>(() => {
-    const stored = localStorage.getItem(VIEW_KEY);
-    // Las antiguas pestañas de TradingView y del gráfico histórico pasan a ser la gráfica de velas.
-    // Sin vista guardada (primera visita, la demo) se abre la gráfica.
-    return stored === 'tradingview' || stored === 'grafico' ? 'velas' : (stored as View) || 'velas';
-  });
+  // Se guarda en la cuenta. Sin vista guardada (primera visita, la demo) se abre la gráfica.
+  const [stored, setView] = useAccountPref<string>(VIEW_KEY, 'velas', isViewId);
+  // Las antiguas pestañas de TradingView y del gráfico histórico pasan a ser la gráfica de velas.
+  const chosen = (stored === 'tradingview' || stored === 'grafico' ? 'velas' : stored) as View;
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
   useFillScreen(box);
@@ -120,10 +120,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
   const phone = useMedia(MOBILE);
   const [fichaView, setFichaView] = useFichaView();
   const view = phone ? 'velas' : views.some(([v]) => v === chosen) ? chosen : 'velas';
-  const choose = (v: View) => {
-    setView(v);
-    localStorage.setItem(VIEW_KEY, v);
-  };
+  const choose = (v: View) => setView(v);
 
   return (
     <div ref={box} className={`xp${rail ? ' xp--rail' : ''}${active ? ' xp--active' : ''}${phone ? ` xp--show-${fichaView}` : ''}`} style={width ? { width } : undefined} role="region" aria-labelledby={`${id}-title`}>
