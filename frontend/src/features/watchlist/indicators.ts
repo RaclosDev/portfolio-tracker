@@ -802,6 +802,8 @@ export const removePane = (inds: Indicator[], pane: string) => inds.filter((i) =
 
 export const indicatorLabel = (ind: Indicator) => {
   const def = INDICATOR_DEFS[ind.kind];
+  // TradingView escribe solo «Vol»: la media del volumen va apagada.
+  if (ind.kind === 'volume') return def.short;
   return `${def.short} ${def.params.map((p) => ind.params[p.key]!.toLocaleString('es-ES')).join(' ')}`;
 };
 
