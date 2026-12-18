@@ -345,16 +345,17 @@ export const api = {
   live: (symbol: string) => request<Quote>('GET', `/api/market/live/${encodeURIComponent(symbol)}`),
   history: (symbol: string, range: HistoryRange) =>
     request<{ points: PricePoint[]; stale: boolean }>('GET', `/api/market/history/${encodeURIComponent(symbol)}?range=${range}`),
-  candles: (symbol: string, interval: '1d' | IntradayInterval = '1d') =>
+  /** `ext`: intradía con horario ampliado (preapertura, después del cierre y sesión nocturna). */
+  candles: (symbol: string, interval: '1d' | IntradayInterval = '1d', ext = false) =>
     request<{ candles: Candle[]; stale: boolean }>(
       'GET',
-      `/api/market/candles/${encodeURIComponent(symbol)}${interval === '1d' ? '' : `?interval=${interval}`}`,
+      `/api/market/candles/${encodeURIComponent(symbol)}${interval === '1d' ? '' : `?interval=${interval}${ext ? '&ext=1' : ''}`}`,
     ),
   /** Velas de toda la historia del valor, diarias o intradía (se piden al alejar el gráfico o con «Máx»). */
-  allCandles: (symbol: string, interval: '1d' | IntradayInterval = '1d') =>
+  allCandles: (symbol: string, interval: '1d' | IntradayInterval = '1d', ext = false) =>
     request<{ candles: Candle[]; stale: boolean }>(
       'GET',
-      `/api/market/candles/${encodeURIComponent(symbol)}?range=max${interval === '1d' ? '' : `&interval=${interval}`}`,
+      `/api/market/candles/${encodeURIComponent(symbol)}?range=max${interval === '1d' ? '' : `&interval=${interval}${ext ? '&ext=1' : ''}`}`,
     ),
   /** Dividendos del valor (fecha ex e importe), para el gráfico ajustado por dividendos. */
   dividends: (symbol: string) =>

@@ -16,6 +16,7 @@ import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { CandleChart } from './LazyCandleChart.tsx';
 import { QuoteSheet } from './QuoteSheet.tsx';
 import { FundHoldings, compositionSource } from '../cartera/TickerParts.tsx';
+import { ExtQuote } from '../../components/SessionMark.tsx';
 
 type View = 'velas' | 'composicion';
 const VIEW_KEY = 'watchlist.detalle.vista';
@@ -140,6 +141,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
         {quote?.changePct != null && (
           <span className={`delta ${quote.changePct >= 0 ? 'up' : 'down'}`}>{pct(quote.changePct, 2)} hoy</span>
         )}
+        <ExtQuote quote={quote} iconAlone />
       </div>
       <p className="xp__status">
         {metrics.status !== 'unknown' && <span className={`pill pill--${metrics.status}`}>{names[metrics.status]}</span>}

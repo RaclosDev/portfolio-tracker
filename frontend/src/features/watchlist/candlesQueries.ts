@@ -12,11 +12,15 @@ export const candlesQuery = (symbol: string) => ({
   staleTime: 30_000,
 });
 
-export const intradayQuery = (symbol: string, interval: IntradayInterval) => ({
-  queryKey: ['candles', symbol, interval] as const,
-  queryFn: () => api.candles(symbol, interval),
+/** `ext`: con horario ampliado (preapertura, después del cierre y sesión nocturna), en su propia caché. */
+export const intradayQuery = (symbol: string, interval: IntradayInterval, ext = false) => ({
+  queryKey: ext ? ['candles', symbol, interval, 'ext'] : ['candles', symbol, interval],
+  queryFn: () => api.candles(symbol, interval, ext),
   staleTime: 30_000,
 });
+
+/** Clave donde el gráfico guarda si se ven las velas de fuera de horario. */
+export const EXT_KEY = 'watchlist.velas.horarioAmpliado';
 
 /** Clave donde el gráfico guarda el último intervalo elegido. */
 export const STEP_KEY = 'watchlist.velas.intervalo';
@@ -41,5 +45,13 @@ export function storedIntraday(): IntradayInterval | null {
 export function prefetchCandles(qc: QueryClient, symbol: string) {
   void qc.prefetchQuery(candlesQuery(symbol));
   const step = storedIntraday();
-  if (step) void qc.prefetchQuery(intradayQuery(symbol, step));
+  if (step) void qc.prefetchQuery(intradayQuery(symbol, step, storedExt()));
+}
+
+function storedExt(): boolean {
+  try {
+    return localStorage.getItem(EXT_KEY) === 'true';
+  } catch {
+    return false;
+  }
 }

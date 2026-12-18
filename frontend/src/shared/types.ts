@@ -37,6 +37,12 @@ export interface Quote {
   stale: boolean;
   /** true si la consulta principal de la fuente falló y el precio llega por su vía alternativa. */
   fallback?: boolean;
+  /** Precio fuera de horario (preapertura o después del cierre), solo mientras el mercado está en esa fase. */
+  extPrice?: number;
+  /** Variación del precio fuera de horario frente a `price`, en tanto por uno. */
+  extChangePct?: number;
+  /** Momento del precio fuera de horario (ISO). */
+  extTime?: string;
 }
 
 export interface AnalystTargets {
@@ -186,6 +192,8 @@ export interface Candle {
   c: number;
   /** Títulos negociados; sin él (fondos, datos antiguos) no hay volumen. */
   v?: number | null;
+  /** Solo con horario ampliado, en las velas de fuera de la sesión: preapertura, después del cierre o nocturna. */
+  s?: 'pre' | 'post' | 'overnight';
 }
 
 /** Herramientas de dibujo del gráfico de velas (las mismas que en Financial Hub). */

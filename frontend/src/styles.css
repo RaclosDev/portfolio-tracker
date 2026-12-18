@@ -1,4 +1,6 @@
 :root {
+  --session-pre: #e67700;
+  --session-post: #2962ff;
   color-scheme: light dark;
   --bg: #f6f7f9;
   --surface: #ffffff;
@@ -79,6 +81,8 @@
 /* Tema: "Sistema" sigue al de Windows; Ajustes → Aspecto puede forzar claro u oscuro. */
 :root[data-theme='light'] { color-scheme: light; }
 :root[data-theme='dark'] {
+  --session-pre: #ffa726;
+  --session-post: #6b97ff;
   color-scheme: dark;
   --bg: #0b0e12;
   --surface: #14181e;
@@ -105,6 +109,8 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
+    --session-pre: #ffa726;
+    --session-post: #6b97ff;
     --bg: #0b0e12;
     --surface: #14181e;
     --surface-2: #1b2028;
@@ -2370,10 +2376,17 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 
 /* De dónde vienen los precios, junto a «Actualizado…» */
 .quote-sources { display: inline-flex; gap: 3px; cursor: help; }
-/* Mercado abierto junto al precio: punto verde; aro ámbar en preapertura o después del cierre; cerrado, nada. */
+/* Mercado abierto junto al precio: punto verde; sol en la preapertura y luna después del cierre; cerrado, nada. */
 .mkt { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; vertical-align: 0.12em; cursor: help; }
 .mkt--open { background: var(--up); }
-.mkt--ext { box-shadow: inset 0 0 0 1.5px var(--c-near); }
+/* Sol y luna como en TradingView: naranja la preapertura, azul después del cierre. */
+.session-mark { display: inline-flex; align-items: center; flex: none; cursor: help; vertical-align: -0.1em; }
+.session-mark--pre { color: var(--session-pre); }
+.session-mark--post { color: var(--session-post); }
+/* Precio fuera de horario bajo el de la sesión: más pequeño, para que no compita con él. */
+.ext-quote { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs, 0.75rem); white-space: nowrap; cursor: help; }
+.ext-quote .num { color: var(--text); font-weight: 500; }
+.xp-rail__price .session-mark { margin-right: 3px; }
 
 /* Estado de las cotizaciones: icono fijo en la cabecera; el detalle sale al pasar el ratón o con el foco. */
 .sync { position: relative; display: inline-flex; }
