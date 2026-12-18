@@ -28,8 +28,8 @@ import {
 } from 'lightweight-charts';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { modalHost } from '../../lib/modalHost.ts';
 import { api } from '../../api/client.ts';
-import { useDebounced } from '../../lib/useDebounced.ts';
 import { LANDSCAPE_PHONE, MOBILE, TOUCH, useMedia } from '../../lib/useMedia.ts';
 import { useAccountPref, usePrefs } from '../../lib/accountPrefs.ts';
 import { rotateFullEnabled } from '../../lib/chartPrefs.ts';
@@ -75,6 +75,7 @@ import {
   type Tool,
 } from './chartDrawing.ts';
 import { ChartIcon, type IconName } from './chartIcons.tsx';
+import { SymbolSearchModal } from './SymbolSearchModal.tsx';
 import { DEFAULT_TEXT, DrawingsPrimitive } from './DrawingsPrimitive.ts';
 import { BandFillPrimitive } from './BandFillPrimitive.ts';
 import { CountdownPrimitive, msToClose, sessionClose } from './CountdownPrimitive.ts';
@@ -354,21 +355,27 @@ export interface ChartSettings {
   prevClose: boolean;
   sessionBreaks: boolean;
   dividends: boolean;
+  /** Fondo del gráfico y color de la rejilla (vacío: los del tema) y trazo de la cruz del cursor. */
+  bg: string;
+  gridColor: string;
+  crossStyle: string;
 }
+const CROSS_STYLES = [['dashed', 'Discontinua'], ['dotted', 'Punteada'], ['solid', 'Continua']] as const;
 export const DEFAULT_CHART_SETTINGS: ChartSettings = {
   up: TV.up, down: TV.down, borders: true, wicks: true, vertGrid: true, horzGrid: true, watermark: false,
   statusOhlc: true, statusChange: true, statusVolume: false, indValues: true,
   highLow: false, prevClose: false, sessionBreaks: false, dividends: true,
+  bg: '', gridColor: '', crossStyle: 'dashed',
 };
 const isSettings = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v)
   && Object.entries(v).every(([k, x]) => k in DEFAULT_CHART_SETTINGS && typeof x === typeof DEFAULT_CHART_SETTINGS[k as keyof ChartSettings]
-    && (typeof x !== 'string' || /^#[0-9a-f]{6}$/i.test(x)));
+    && (typeof x !== 'string' || (k === 'crossStyle' ? CROSS_STYLES.some(([c]) => c === x) : /^#[0-9a-f]{6}$/i.test(x) || ((k === 'bg' || k === 'gridColor') && x === ''))));
 /** Colores elegidos en los ajustes: los lee themeColors() en cada repintado (se ponen al día en cada render). */
-const CUSTOM = { up: TV.up as string, down: TV.down as string };
+const CUSTOM = { up: TV.up as string, down: TV.down as string, grid: '', crossStyle: 'dashed' };
 
 function themeColors() {
   const t = isDarkTheme() ? TV.dark : TV.light;
-  return { ...t, up: CUSTOM.up, down: CUSTOM.down, accent: '#2962FF' };
+  return { ...t, grid: CUSTOM.grid || t.grid, up: CUSTOM.up, down: CUSTOM.down, accent: '#2962FF', crossStyle: CUSTOM.crossStyle };
 }
 type Colors = ReturnType<typeof themeColors>;
 
@@ -395,7 +402,8 @@ function esPrice(digits: number) {
  * dos temas (la librería elige sola el color del texto encima).
  */
 function crosshairOptions(c: Colors) {
-  const line = { color: c.cross, width: 1 as const, style: LineStyle.LargeDashed, labelBackgroundColor: c.crossLabel };
+  const style = c.crossStyle === 'solid' ? LineStyle.Solid : c.crossStyle === 'dotted' ? LineStyle.Dotted : LineStyle.LargeDashed;
+  const line = { color: c.cross, width: 1 as const, style, labelBackgroundColor: c.crossLabel };
   return { vertLine: line, horzLine: line };
 }
 
@@ -660,6 +668,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   sessionBreaksRef.current = cfg.sessionBreaks;
   CUSTOM.up = cfg.up;
   CUSTOM.down = cfg.down;
+  CUSTOM.grid = cfg.gridColor;
+  CUSTOM.crossStyle = cfg.crossStyle;
   const patchSettings = (patch: Partial<ChartSettings>) => setSettings((prev) => ({ ...DEFAULT_CHART_SETTINGS, ...prev, ...patch }));
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [favSteps, setFavSteps] = usePersisted<Step[]>('watchlist.velas.intervalosFavoritos', DEFAULT_FAV_STEPS, isStepList);
@@ -734,12 +744,11 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const compares = useMemo(() => compareList(compareRaw).filter((c) => c.symbol !== symbol), [compareRaw, symbol]);
   const setCompares = (fn: (l: CompareEntry[]) => CompareEntry[]) =>
     setCompareRaw((prev) => { const l = fn(compareList(prev)); return l.length ? l : null; });
-  const addCompare = (c: CompareWith) =>
-    setCompares((l) => (l.some((x) => x.symbol === c.symbol) ? l : [...l, { symbol: c.symbol, name: c.name }].slice(-MAX_COMPARE)));
   const removeCompare = (sym: string) => setCompares((l) => l.filter((x) => x.symbol !== sym));
   const toggleCompareOverlay = (sym: string) => setCompares((l) => l.map((x) => (x.symbol === sym ? { ...x, overlay: !x.overlay } : x)));
   const [cmpOpen, setCmpOpen] = useState(false);
-  const [cmpQuery, setCmpQuery] = useState('');
+  /** Búsqueda de símbolos de TradingView abierta (con lo que se empezó a escribir), o `null`. */
+  const [symSearch, setSymSearch] = useState<string | null>(null);
   const cmpCandlesQs = useQueries({
     queries: compares.map((c) => ({ ...candlesQuery(c.symbol), refetchInterval: false as const })),
   });
@@ -750,14 +759,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       staleTime: 6 * 3_600_000,
       retry: false,
     })),
-  });
-  // Como el buscador de valores: se pide cuando se deja de escribir, no en cada tecla.
-  const cmpTyped = useDebounced(cmpQuery.trim(), 300);
-  const cmpSearchQ = useQuery({
-    queryKey: ['market-search', cmpTyped],
-    queryFn: () => api.search(cmpTyped),
-    enabled: cmpOpen && cmpTyped.length >= 2,
-    staleTime: 60_000,
   });
   const adjCandles = useMemo(() => adjustForDividends(candles, dividends), [candles, dividends]);
   const kind: ChartType = flat && OHLC_TYPES.has(chartType) ? 'line' : chartType;
@@ -899,7 +900,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     const series = seriesRef.current;
     if (!chart || !series) return;
     const c = themeColors();
-    chart.applyOptions({ grid: { vertLines: { visible: cfg.vertGrid }, horzLines: { visible: cfg.horzGrid } } });
+    chart.applyOptions({
+      grid: { vertLines: { visible: cfg.vertGrid, color: c.grid }, horzLines: { visible: cfg.horzGrid, color: c.grid } },
+      crosshair: crosshairOptions(c),
+    });
     series.applyOptions(mainSeriesOptions(kind, c));
     if (kind === 'candles' || kind === 'hollow' || kind === 'heikin') series.applyOptions({ borderVisible: cfg.borders, wickVisible: cfg.wicks });
     countdownRef.current?.setLast(barsRef.current.at(-1)?.c ?? null, (barsRef.current.at(-1)?.c ?? 0) < (barsRef.current.at(-1)?.o ?? 0) ? c.down : c.up);
@@ -2163,6 +2167,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     return () => timers.forEach((t) => window.clearTimeout(t));
   }, [full]);
 
+  // Un solo desplegable a la vez: al abrir un menú de la barra o un submenú se cierra el panel de comparar.
+  useEffect(() => {
+    if (topMenu || flyout || menu) setCmpOpen(false);
+  }, [topMenu, flyout, menu]);
   // Los menús desplegables se cierran al pulsar fuera.
   useEffect(() => {
     if (!flyout && !indOpen && !menu && !cmpOpen && !topMenu) return;
@@ -2563,6 +2571,9 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       chooseTool('cursor');
       setSelected(null);
       setIndOpen(false);
+      setCmpOpen(false);
+      setFlyout(null);
+      setTopMenu(null);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && selectedDrawing && !selectedDrawing.locked && !lockAll) {
       e.preventDefault();
       removeSelected();
@@ -2608,6 +2619,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     } else if (e.key === 'End' && !mod) {
       e.preventDefault();
       chartRef.current?.timeScale().scrollToRealTime();
+    } else if (!e.altKey && !mod && e.key === '/') {
+      // «/» abre los indicadores, como en TradingView.
+      e.preventDefault();
+      setIndOpen(true);
     } else if (!e.altKey && !mod && /^[0-9]$/.test(e.key) && tool === 'cursor') {
       // Escribir un número abre el cambio de intervalo con él («5» → 5 minutos, «2» y «h» → 2 horas).
       e.preventDefault();
@@ -2617,7 +2632,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       e.preventDefault();
       if (document.fullscreenElement) void document.exitFullscreen();
       if (onPickSymbol) onPickSymbol();
-      else window.dispatchEvent(new CustomEvent('chart:search', { detail: { q: e.key.toUpperCase() } }));
+      else setSymSearch(e.key.toUpperCase());
     } else if (e.altKey && !mod) {
       const t = e.shiftKey ? (e.code === 'KeyR' ? 'rect' : undefined) : SHORTCUTS[e.code];
       if (t) {
@@ -2710,7 +2725,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         <>
         {/* Como TradingView: el símbolo (abre el buscador), «+» para comparar, los intervalos favoritos con un
             desplegable de todos, y el tipo de gráfico como un icono con su desplegable. */}
-        <button type="button" className="xp-candles__sym" title="Buscar otro valor" onClick={() => (onPickSymbol ? onPickSymbol() : window.dispatchEvent(new CustomEvent('chart:search', { detail: { q: '' } })))}>
+        <button type="button" className="xp-candles__sym" title="Buscar otro valor" onClick={() => (onPickSymbol ? onPickSymbol() : setSymSearch(''))}>
           <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><circle cx="8" cy="8" r="5" /><path d="M12 12l4 4" /></svg>
           <span>{symbol.replace(/\.[A-Z]+$/, '')}</span>
         </button>
@@ -2997,7 +3012,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         {row && periodScale}
       </div>
 
-      <div className="xp-candles__stage" ref={stageRef}>
+      <div className="xp-candles__stage" ref={stageRef} style={cfg.bg ? { background: cfg.bg } : undefined}>
         {toolsFolded && compact ? null : toolsFolded ? (
           <div className="xp-candles__tools is-folded" role="toolbar" aria-orientation="vertical" aria-label="Herramientas de dibujo">
             <button type="button" title="Herramientas de dibujo" aria-label="Mostrar las herramientas de dibujo" aria-expanded={false} onClick={() => (touch ? setToolsOpen(true) : setBarFolded(false))}>
@@ -3120,7 +3135,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
               <p className="muted small xp-candles__msg">No hay velas de {STEP_LABEL[step]} de este valor en las fuentes de datos.</p>
             )}
           </div>
-          {!touch && favTools.length > 0 && (
+          {!touch && favTools.length > 0 && !replay && (
             <div className="xp-candles__favbar" role="toolbar" aria-label="Herramientas favoritas">
               {favTools.map((t) => (
                 <Fragment key={t}>{toggle(t, toolTitle(t), tool === t, () => chooseTool(t), !drawingsReady && t !== 'measure' && t !== 'zoom')}</Fragment>
@@ -3395,6 +3410,9 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
                 <ChartIcon name="trash" /><span>Eliminar {drawings.length === 1 ? 'el dibujo' : `${drawings.length} dibujos`}</span>
               </button>
             )}
+            <button type="button" role="menuitem" onClick={pick(() => setIndOpen(true))}>
+              <ChartIcon name="indicators" /><span>Añadir indicador…</span><kbd>/</kbd>
+            </button>
             {indicators.length > 0 && (
               <button type="button" role="menuitem" onClick={pick(() => setIndicators([]))}>
                 <ChartIcon name="indicators" /><span>Eliminar {indicators.length === 1 ? 'el indicador' : `${indicators.length} indicadores`}</span>
@@ -3419,6 +3437,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
             )}
             <button type="button" role="menuitem" onClick={pick(toggleFull)}>
               <ChartIcon name="fullscreen" /><span>{full ? 'Salir de pantalla completa' : 'Pantalla completa'}</span>
+            </button>
+            <hr />
+            <button type="button" role="menuitem" onClick={pick(() => setSettingsOpen(true))}>
+              <ChartIcon name="settings" /><span>Ajustes del gráfico…</span>
             </button>
             </>)}
           </div>
@@ -3449,68 +3471,40 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
           );
         })()}
         {cmpOpen && (
-          <div className="xp-candles__panel xp-cmp" role="dialog" aria-label="Comparar">
-            <div className="xp-cmp__head">
-              <strong>Comparar con</strong>
-              <button type="button" className="xp-cmp__close" aria-label="Cerrar" onClick={() => setCmpOpen(false)}><ChartIcon name="close" /></button>
-            </div>
-            {cmpSeries.map((c) => (
-              <div key={c.symbol} className="xp-cmp__row">
-                <i className="xp-cmp__dot" style={{ background: c.color }} />
-                <span className="xp-cmp__name">{c.name}<small>{c.symbol}</small></span>
-                <button
-                  type="button"
-                  className="xp-cmp__mode"
-                  title={c.overlay ? 'Superpuesto con su propia escala: pasar a la escala en %' : 'En la escala en %: superponer con su propia escala'}
-                  aria-label={`${c.name}: ${c.overlay ? 'pasar a la escala en %' : 'superponer con su propia escala'}`}
-                  onClick={() => toggleCompareOverlay(c.symbol)}
-                >
-                  {c.overlay ? 'Nueva escala' : 'En %'}
-                </button>
-                <button type="button" className="xp-cmp__close" aria-label={`Quitar ${c.name}`} onClick={() => removeCompare(c.symbol)}><ChartIcon name="close" /></button>
-              </div>
-            ))}
-            {BENCHMARKS.filter((b) => b.symbol !== symbol).map((b) => {
-              const on = compares.some((c) => c.symbol === b.symbol);
-              return (
-                <button
-                  key={b.symbol}
-                  type="button"
-                  aria-pressed={on}
-                  className={`xp-cmp__opt${on ? ' is-on' : ''}`}
-                  onClick={() => (on ? removeCompare(b.symbol) : addCompare(b))}
-                >
-                  <span>{b.name}</span>
-                  <small>{b.hint}</small>
-                </button>
-              );
-            })}
-            <input
-              type="search"
-              className="xp-ind__search"
-              placeholder="Otro valor…"
-              aria-label="Buscar otro valor para comparar"
-              value={cmpQuery}
-              onChange={(e) => setCmpQuery(e.target.value)}
-            />
-            {cmpQuery.trim().length >= 2 && (cmpSearchQ.data ?? []).filter((r) => r.symbol !== symbol).slice(0, 6).map((r) => (
-              <button
-                key={r.symbol}
-                type="button"
-                className="xp-cmp__opt"
-                onClick={() => { addCompare({ symbol: r.symbol, name: r.name }); setCmpQuery(''); }}
-              >
-                <span>{r.name}</span>
-                <small>{r.symbol}{r.exchange ? ` · ${r.exchange}` : ''}</small>
-              </button>
-            ))}
-            <p className="xp-cmp__note">Hasta {MAX_COMPARE} a la vez, con dividendos. «En %» desde el primer día que se ve; «Nueva escala», superpuesto con su escala. Se queda puesto para todos los valores.</p>
-            {compares.length > 0 && (
-              <button type="button" className="btn btn--small" onClick={() => { setCompareRaw(null); setCmpOpen(false); }}>
-                Quitar todo
-              </button>
-            )}
-          </div>
+          <SymbolSearchModal
+            title="Comparar símbolo"
+            compare
+            added={compares.map((c) => c.symbol)}
+            groups={[
+              { title: 'En el gráfico', items: compares },
+              { title: 'Índices de referencia', items: BENCHMARKS.filter((b) => b.symbol !== symbol && !compares.some((c) => c.symbol === b.symbol)).map((b) => ({ ...b, note: b.hint })) },
+            ]}
+            overlaid={compares.filter((c) => c.overlay).map((c) => c.symbol)}
+            exclude={symbol}
+            onPick={(r, alt) => {
+              const was = compares.find((c) => c.symbol === r.symbol);
+              if (was) {
+                if (alt) toggleCompareOverlay(r.symbol);
+                else removeCompare(r.symbol);
+              } else {
+                const name = BENCHMARKS.find((b) => b.symbol === r.symbol)?.name ?? r.name;
+                setCompares((l) => [...l, { symbol: r.symbol, name, ...(alt ? { overlay: true } : {}) }].slice(-MAX_COMPARE));
+              }
+            }}
+            onClose={() => { setCmpOpen(false); rootRef.current?.focus({ preventScroll: true }); }}
+          />
+        )}
+        {symSearch !== null && (
+          <SymbolSearchModal
+            title="Búsqueda de símbolos"
+            initial={symSearch}
+            added={[symbol]}
+            onPick={(r) => {
+              setSymSearch(null);
+              if (r.symbol !== symbol) window.dispatchEvent(new CustomEvent('chart:open', { detail: { symbol: r.symbol, name: r.name, isin: r.isin ?? null, exchange: r.exchange, type: r.type } }));
+            }}
+            onClose={() => { setSymSearch(null); rootRef.current?.focus({ preventScroll: true }); }}
+          />
         )}
         {indOpen && (
           <IndicatorsModal
@@ -4170,10 +4164,22 @@ function SettingsPanel({ cfg, onPatch, onReset, onClose, extra }: SettingsPanelP
     <label className="xp-set__row"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /> {label}</label>
   );
   const flag = (key: keyof ChartSettings, label: string) => check(label, cfg[key] as boolean, (v) => onPatch({ [key]: v }));
-  return (
-    <div className="xp-candles__panel xp-set" role="dialog" aria-label="Ajustes del gráfico" data-popover>
+  /** Color con su vuelta al del tema (vacío). */
+  const color = (key: 'bg' | 'gridColor', label: string, theme: string) => (
+    <div className="xp-set__row">
+      {label}
+      <span className="xp-set__color">
+        {cfg[key] && <button type="button" className="xp-set__reset" title="Volver al del tema" onClick={() => onPatch({ [key]: '' })}>Tema</button>}
+        <input type="color" value={cfg[key] || theme} onChange={(e) => onPatch({ [key]: e.target.value })} aria-label={label} />
+      </span>
+    </div>
+  );
+  // Ventana centrada como la de TradingView (antes, un panel encajado en el gráfico).
+  return createPortal(
+    <div className="xp-indmodal__backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="xp-set" role="dialog" aria-modal="true" aria-label="Ajustes del gráfico" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
       <div className="xp-set__head">
-        <strong>Ajustes</strong>
+        <strong>Ajustes del gráfico</strong>
         <button type="button" className="xp-cmp__close" aria-label="Cerrar" onClick={onClose}><ChartIcon name="close" /></button>
       </div>
       <div className="xp-set__body">
@@ -4226,9 +4232,18 @@ function SettingsPanel({ cfg, onPatch, onReset, onClose, extra }: SettingsPanelP
           )}
           {tab === 'canvas' && (
             <>
+              <div className="xp-set__title">Fondo</div>
+              {color('bg', 'Color de fondo', isDarkTheme() ? '#131722' : '#ffffff')}
               <div className="xp-set__title">Rejilla</div>
               {flag('vertGrid', 'Líneas verticales')}
               {flag('horzGrid', 'Líneas horizontales')}
+              {color('gridColor', 'Color de la rejilla', isDarkTheme() ? '#2a2e39' : '#f0f3fa')}
+              <div className="xp-set__title">Cruz del cursor</div>
+              <label className="xp-set__row">Trazo
+                <select value={cfg.crossStyle} onChange={(e) => onPatch({ crossStyle: e.target.value })}>
+                  {CROSS_STYLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                </select>
+              </label>
               <div className="xp-set__title">Marca de agua</div>
               {flag('watermark', 'Símbolo de fondo')}
             </>
@@ -4246,6 +4261,8 @@ function SettingsPanel({ cfg, onPatch, onReset, onClose, extra }: SettingsPanelP
         <button type="button" className="btn btn--small btn--primary" onClick={onClose}>Aceptar</button>
       </div>
     </div>
+    </div>,
+    modalHost(),
   );
 }
 
@@ -4362,6 +4379,7 @@ function IndicatorsModal({ query, onQuery, indicators, catalog, onAdd, onTemplat
         aria-label="Indicadores"
         onKeyDown={(e) => {
           if (e.key !== 'Escape') return;
+          e.preventDefault(); // dentro de la ficha (un <dialog>), que no la cierre también
           e.stopPropagation();
           // Primero se borra lo escrito; con el buscador vacío, Escape cierra.
           if (query) onQuery('');
@@ -4451,7 +4469,7 @@ function IndicatorsModal({ query, onQuery, indicators, catalog, onAdd, onTemplat
         </div>
       </div>
     </div>,
-    document.body,
+    modalHost(),
   );
 }
 
@@ -4471,7 +4489,7 @@ function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onClose }: 
   // En el cuerpo de la página: dentro del gráfico el fondo oscuro solo taparía el gráfico.
   return createPortal(
     <div className="xp-inddlg__backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="xp-inddlg" role="dialog" aria-modal="true" aria-label={`Ajustes de ${def.name}`} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+      <div className="xp-inddlg" role="dialog" aria-modal="true" aria-label={`Ajustes de ${def.name}`} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
         <header className="xp-inddlg__head">
           <strong>{def.short}</strong>
           <span className="xp-inddlg__full">{def.name}</span>
@@ -4557,6 +4575,6 @@ function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onClose }: 
         </footer>
       </div>
     </div>,
-    document.body,
+    modalHost(),
   );
 }
