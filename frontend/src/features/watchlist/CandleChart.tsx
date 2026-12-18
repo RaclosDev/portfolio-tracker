@@ -2959,7 +2959,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         >
           <ChartIcon name="compare" /><span className="xp-candles__lbl"> Comparar</span>
         </button>}
-        <div className="segmented segmented--small" role="group" aria-label="Dividendos y horario ampliado">
+        <div className="segmented segmented--small" role="group" aria-label="Dividendos">
           <button
             type="button"
             className={adjustDiv && !flat ? 'on' : ''}
@@ -2973,6 +2973,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
           >
             Div.
           </button>
+        </div>
+        <div className="segmented segmented--small" role="group" aria-label="Horario ampliado">
           <button
             type="button"
             className={`xp-candles__ext${extHours && !flat ? ' on' : ''}`}
