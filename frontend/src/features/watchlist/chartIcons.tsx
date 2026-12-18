@@ -18,6 +18,7 @@ const PATHS = {
   extended: 'M1 17L17 1',
   hline: 'M1 9h16',
   plus: 'M9 4v10M4 9h10',
+  search: 'M8 13.5A5.5 5.5 0 1 0 8 2.5a5.5 5.5 0 0 0 0 11M12 12l4 4',
   star: 'M9 2l2.1 4.5 4.9.6-3.6 3.4.9 4.9L9 13l-4.3 2.4.9-4.9L2 7.1l4.9-.6z',
   foldLeft: 'M11 4l-5 5 5 5',
   foldRight: 'M7 4l5 5-5 5',

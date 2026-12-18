@@ -1553,51 +1553,11 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-candles__menu kbd { padding-left: 16px; }
 .xp-candles__menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--border); }
 .xp-candles__panel { top: 4px; left: 46px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 260px; }
-.xp-candles__ind { display: flex; align-items: center; gap: 6px; }
-.xp-candles__ind input { width: 64px; }
-.xp-candles__ind-add { display: flex; gap: 6px; }
 .xp-candles__dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-.xp-ind { width: 340px; height: calc(100% - 8px); max-height: 640px; overflow: hidden; padding: 0; gap: 0; }
-/* En el móvil el gráfico mide menos que el panel: se ajusta a su ancho en vez de salirse y arrastrar la página. */
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { .xp-candles__panel.xp-ind { left: 4px; right: 4px; width: auto; min-width: 0; } }
-/* En el móvil el panel sale desde abajo y deja ver la parte de arriba del gráfico (la leyenda y las últimas velas):
-   lo que se añade se ve sin cerrarlo. */
-@media (max-width: 700px) and (pointer: coarse), (max-height: 500px) and (pointer: coarse) { .xp-candles__panel.xp-ind { top: auto; bottom: 4px; max-height: 62%; transform-origin: bottom center; } }
 /* Con una herramienta elegida o un dibujo seleccionado, el dedo dibuja o mueve el dibujo: ni la página ni el
    navegador se quedan el gesto. */
 .xp-candles__chart.is-drawing, .xp-candles__chart.has-selection { touch-action: none; }
-.xp-ind > * { padding-inline: 10px; }
 .xp-ind__search { flex: none; margin: 10px 10px 8px; height: 34px; padding: 0 10px; width: calc(100% - 20px); border-radius: 8px; }
-.xp-ind__templates { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
-.xp-ind__section { display: flex; flex-direction: column; gap: 2px; padding-block: 8px; }
-/* «En el gráfico» crece hasta el 40 % del panel y luego se desliza por dentro: el catálogo de abajo siempre se ve
-   (con muchos indicadores lo empujaba fuera del panel) y no se mueve bajo el ratón al ir añadiendo. */
-.xp-ind > .xp-ind__section { border-bottom: 1px solid var(--border); overflow-y: auto; flex: none; max-height: 40%; }
-.xp-ind__title { display: flex; justify-content: space-between; align-items: center; }
-.xp-ind__row { display: flex; align-items: center; gap: 6px; min-height: 30px; }
-.xp-ind__row--off .xp-ind__name, .xp-ind__row--off .xp-ind__params { opacity: 0.45; }
-.xp-ind__color { width: 22px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: none; cursor: pointer; flex: none; }
-.xp-ind__color::-webkit-color-swatch-wrapper { padding: 0; }
-.xp-ind__color::-webkit-color-swatch { border: 0; border-radius: 50%; }
-.xp-ind__name { font-weight: 600; font-size: var(--fs-sm); min-width: 58px; }
-.xp-ind__params { display: flex; gap: 4px; flex: 1; min-width: 0; }
-.xp-ind__params input { flex: 0 1 54px; width: 54px; min-width: 34px; padding: 3px 5px; }
-/* La fuente (Cierre, Apertura…) no se come el sitio de los números. */
-.xp-ind__params select { flex: 0 1 84px; width: 84px; min-width: 52px; padding: 3px 4px; }
-
-.xp-ind__catalog { overflow-y: auto; flex: 1; min-height: 0; padding-bottom: 6px; }
-.xp-ind__add {
-  display: grid; grid-template-columns: 1fr auto 20px; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 5px 8px;
-  border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); text-align: left; cursor: pointer;
-  transition: background-color 100ms ease-out;
-}
-.xp-ind__add:hover, .xp-ind__add:focus-visible { background: var(--surface-2); }
-.xp-ind__add b {
-  display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 14px; line-height: 1; font-weight: 600;
-  color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); opacity: 0.55;
-  transition-property: opacity, background-color, color; transition-duration: 100ms; transition-timing-function: ease-out;
-}
-.xp-ind__add:is(:hover, :focus-visible) b { opacity: 1; background: var(--accent); color: var(--accent-text); }
 .xp-candles__pane { position: relative; flex: 1; min-width: 0; }
 /* z-index 0: lo de dentro de la librería (los separadores de paneles) no se pone encima de los paneles flotantes. */
 .xp-candles__chart { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: 0 8px 8px 0; }
@@ -2853,15 +2813,6 @@ html.is-private .topbar { box-shadow: inset 0 -3px 0 var(--accent); }
   .xp-candles__legend-x { width: 32px; height: 32px; }
 }
 /* ---------- Panel de indicadores: cerrar y «En el gráfico» plegable ---------- */
-.xp-ind__top { display: flex; align-items: center; gap: 4px; padding-right: 6px; }
-.xp-ind__top .xp-ind__search { flex: 1; width: auto; margin-right: 0; }
-.xp-ind__close { display: inline-grid; place-items: center; width: 34px; height: 34px; flex: none; background: none; border: 0; border-radius: 8px; color: var(--text-2); cursor: pointer; }
-.xp-ind__close:hover { color: var(--text); background: var(--surface-2); }
-@media (pointer: coarse) { .xp-ind__close { width: 44px; height: 44px; } }
-.xp-ind__title { cursor: pointer; list-style: none; }
-.xp-ind__title::-webkit-details-marker { display: none; }
-.xp-ind__title strong::before { content: '▾ '; color: var(--text-2); }
-details.xp-ind__section:not([open]) .xp-ind__title strong::before { content: '▸ '; }
 
 /* ---------- Leyenda de cada oscilador dentro de su panel ---------- */
 .xp-candles__legend-ind.is-sub { position: absolute; left: 0; }
@@ -3217,3 +3168,50 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
 .xp-candles__count { font-size: 12px; color: var(--text-2); white-space: nowrap; }
 /* Logo de la empresa junto al nombre en la leyenda del gráfico. */
 .xp-candles__logo { vertical-align: -4px; margin-right: 6px; }
+/* Ventana de indicadores como la de TradingView: centrada, buscador arriba, categorías a la izquierda y lista. */
+.xp-indmodal__backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: rgb(0 0 0 / 0.45); }
+.xp-indmodal {
+  display: flex; flex-direction: column; width: min(760px, calc(100vw - 24px)); height: min(620px, calc(100dvh - 48px));
+  background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 16px 48px rgb(0 0 0 / 0.5); overflow: hidden;
+}
+.xp-indmodal__head { display: flex; align-items: center; justify-content: space-between; padding: 18px 16px 12px 20px; }
+.xp-indmodal__head strong { font-size: 20px; font-weight: 600; }
+.xp-indmodal__x { all: unset; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 6px; cursor: pointer; color: var(--text-2); }
+.xp-indmodal__x:hover { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+.xp-indmodal__search { display: flex; align-items: center; gap: 10px; padding: 0 20px; height: 46px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); color: var(--text-2); }
+.xp-indmodal__search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 15px; }
+.xp-indmodal__body { flex: 1; min-height: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); }
+.xp-indmodal__nav { display: flex; flex-direction: column; padding: 8px 0; border-right: 1px solid var(--border); overflow-y: auto; }
+.xp-indmodal__nav button { all: unset; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 16px 0 20px; min-height: 38px; cursor: pointer; font-size: 14px; color: var(--text); }
+.xp-indmodal__nav button:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.xp-indmodal__nav button.on { background: color-mix(in srgb, var(--text) 10%, transparent); font-weight: 600; }
+.xp-indmodal__nav button:focus-visible { outline: 2px solid #2962FF; outline-offset: -2px; }
+.xp-indmodal__nav small { color: var(--text-2); font-size: 12px; }
+.xp-indmodal__navtitle { padding: 14px 20px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); }
+.xp-indmodal__list { overflow-y: auto; padding-bottom: 8px; }
+.xp-indmodal__listhead { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 12px 20px 6px; background: var(--surface); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); }
+.xp-indmodal__link { all: unset; cursor: pointer; text-transform: none; letter-spacing: 0; font-size: 12px; color: #2962FF; }
+.xp-indmodal__link:hover { text-decoration: underline; }
+.xp-indmodal__row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 20px; cursor: pointer; font-size: 14px; color: var(--text); }
+.xp-indmodal__row:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.xp-indmodal__row:focus-visible { outline: 2px solid #2962FF; outline-offset: -2px; }
+.xp-indmodal__row.is-chart { cursor: default; }
+.xp-indmodal__row.is-off .xp-indmodal__name, .xp-indmodal__row.is-off .xp-indmodal__short { opacity: 0.45; }
+.xp-indmodal__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xp-indmodal__short { color: var(--text-2); font-size: 12px; white-space: nowrap; }
+.xp-indmodal__count { color: #22ab94; font-size: 12px; font-weight: 600; }
+.xp-indmodal__dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.xp-indmodal__actions { display: flex; gap: 2px; }
+.xp-indmodal__actions button { all: unset; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 4px; cursor: pointer; color: var(--text-2); }
+.xp-indmodal__actions button:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+.xp-indmodal__actions svg { width: 16px; height: 16px; }
+.xp-indmodal__empty { padding: 24px 20px; color: var(--text-2); font-size: 14px; }
+/* En el móvil, la ventana ocupa la pantalla y las categorías van en una fila que se desliza. */
+@media (max-width: 640px) {
+  .xp-indmodal { width: 100vw; height: 100dvh; border-radius: 0; border: 0; }
+  .xp-indmodal__body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .xp-indmodal__nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); padding: 4px 8px; scrollbar-width: none; }
+  .xp-indmodal__nav button { padding: 0 12px; white-space: nowrap; border-radius: 6px; }
+  .xp-indmodal__navtitle { display: none; }
+  .xp-indmodal__row { min-height: 44px; }
+}

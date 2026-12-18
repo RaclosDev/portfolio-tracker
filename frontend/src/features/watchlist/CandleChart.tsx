@@ -714,7 +714,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const visibleRef = useRef(0);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   /** Pantalla baja (móvil en horizontal): el panel de indicadores pliega lo que ya está en el gráfico. */
-  const lowScreen = useMedia('(max-height: 560px)');
 
   /** Precios ajustados por dividendos (hacia atrás, como Yahoo o TradingView): lo de hoy no cambia. */
   const [adjustDiv, setAdjustDiv] = usePersisted<boolean>('watchlist.velas.dividendos', false, (v) => typeof v === 'boolean');
@@ -2169,7 +2168,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     if (!flyout && !indOpen && !menu && !cmpOpen && !topMenu) return;
     const onDown = (e: PointerEvent) => {
       if (!(e.target as Element).closest?.('.xp-candles__dd, [aria-haspopup="menu"]')) setTopMenu(null);
-      if (!(e.target as Element).closest?.('.xp-candles__flyout, .xp-candles__panel, [data-popover]')) {
+      if (!(e.target as Element).closest?.('.xp-candles__flyout, .xp-candles__panel, .xp-indmodal__backdrop, .xp-inddlg__backdrop, [data-popover]')) {
         setFlyout(null);
         setIndOpen(false);
         setCmpOpen(false);
@@ -3514,76 +3513,19 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
           </div>
         )}
         {indOpen && (
-          <div className="xp-candles__panel xp-ind" role="dialog" aria-label="Indicadores">
-            <div className="xp-ind__top">
-            <input
-              type="search"
-              className="xp-ind__search"
-              placeholder="Buscar: RSI, Bollinger, media…"
-              aria-label="Buscar indicador"
-              value={indQuery}
-              // En el móvil no: sacaría el teclado y taparía el panel antes de ver la lista.
-              autoFocus={!matchMedia('(pointer: coarse)').matches}
-              onChange={(e) => setIndQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key !== 'Escape') return;
-                // Primero se borra lo escrito; con el buscador vacío, Escape cierra el panel y deja el foco en el gráfico.
-                e.preventDefault();
-                e.stopPropagation();
-                if (indQuery) setIndQuery('');
-                else {
-                  setIndOpen(false);
-                  rootRef.current?.focus();
-                }
-              }}
-            />
-            <button type="button" className="xp-ind__close" aria-label="Cerrar indicadores" title="Cerrar" onClick={() => setIndOpen(false)}>
-              <ChartIcon name="close" />
-            </button>
-            </div>
-            <div className="xp-ind__templates" role="group" aria-label="Plantillas">
-              <span className="muted small">Plantillas</span>
-              {TEMPLATES.map((t) => (
-                <button key={t.id} type="button" className="btn btn--small" title={t.title} onClick={() => applyTemplate(t.items)}>
-                  {t.label}
-                </button>
-              ))}
-            </div>
-            {indicators.length > 0 && (
-              // En pantallas bajas (móvil en horizontal) se pliega para dejar sitio al catálogo.
-              <details key={String(lowScreen)} className="xp-ind__section" open={!lowScreen}>
-                <summary className="xp-ind__title">
-                  <strong className="small">En el gráfico ({indicators.length})</strong>
-                  <button type="button" className="btn btn--small btn--ghost" onClick={(e) => { e.preventDefault(); setIndicators([]); }}>Quitar todos</button>
-                </summary>
-                {indicators.map((ind) => (
-                  <IndicatorRow
-                    key={ind.id}
-                    ind={ind}
-                    def={INDICATOR_DEFS[ind.kind]}
-                    bases={SOURCE_KINDS.includes(ind.kind) ? indicators.filter((o) => o.id !== ind.id && o.on !== ind.id && INDICATOR_DEFS[o.kind].lines.length) : []}
-                    onChange={(patch) => updateIndicator(ind.id, patch)}
-                    onRemove={() => setIndicators(indicators.filter((i) => i.id !== ind.id))}
-                  />
-                ))}
-              </details>
-            )}
-            <div className="xp-ind__catalog">
-              {catalog.map(({ g, label, items }) => (
-                <section key={g} className="xp-ind__section">
-                  <strong className="small muted">{label}</strong>
-                  {items.map((d) => (
-                    <button key={d.kind} type="button" className="xp-ind__add" onClick={() => addIndicator(d.kind)}>
-                      <span>{d.name}</span>
-                      <small className="muted">{d.short}{d.pane === 'sub' ? ' · panel' : ''}</small>
-                      <b aria-hidden="true">+</b>
-                    </button>
-                  ))}
-                </section>
-              ))}
-              {catalog.length === 0 && <p className="muted small">Ningún indicador con «{indQuery.trim()}».</p>}
-            </div>
-          </div>
+          <IndicatorsModal
+            query={indQuery}
+            onQuery={setIndQuery}
+            indicators={indicators}
+            catalog={catalog}
+            onAdd={addIndicator}
+            onTemplate={applyTemplate}
+            onSettings={(id) => setIndDialog(id)}
+            onToggle={(ind) => updateIndicator(ind.id, { hidden: !ind.hidden })}
+            onRemove={(id) => setIndicators(indicators.filter((i) => i.id !== id))}
+            onRemoveAll={() => setIndicators([])}
+            onClose={() => { setIndOpen(false); rootRef.current?.focus({ preventScroll: true }); }}
+          />
         )}
         {sideOpen && (
           <SidePanel
@@ -4380,61 +4322,136 @@ interface IndSeries {
 }
 
 /** Un indicador puesto: color, nombre, sus parámetros, ocultar y quitar. */
-function IndicatorRow({ ind, def, bases, onChange, onRemove }: { ind: Indicator; def: IndicatorDef; bases: Indicator[]; onChange: (p: Partial<Indicator>) => void; onRemove: () => void }) {
-  return (
-    <div className={`xp-ind__row${ind.hidden ? ' xp-ind__row--off' : ''}`}>
-      <input type="color" className="xp-ind__color" aria-label={`Color de ${def.name}`} value={ind.color} onChange={(e) => onChange({ color: e.target.value })} />
-      <span className="xp-ind__name" title={def.name}>{def.short}</span>
-      <span className="xp-ind__params">
-        {bases.length > 0 && (
-          // Indicador sobre indicador: sobre el precio o sobre la primera línea de otro (y a su panel).
-          <select
-            title="Sobre"
-            aria-label={`${def.short}: calcular sobre`}
-            value={ind.on ?? ''}
-            onChange={(e) => {
-              const base = bases.find((b) => b.id === e.target.value);
-              onChange(base ? { on: base.id, pane: paneOf(base) } : { on: undefined, pane: undefined });
-            }}
-          >
-            <option value="">Precio</option>
-            {bases.map((b) => <option key={b.id} value={b.id}>{indicatorLabel(b)}</option>)}
-          </select>
-        )}
-        {def.params.map((p) => p.options ? (
-          <select
-            key={p.key}
-            title={p.label}
-            aria-label={`${def.short}: ${p.label}`}
-            value={ind.params[p.key]}
-            onChange={(e) => onChange({ params: { ...ind.params, [p.key]: Number(e.target.value) } })}
-          >
-            {p.options.map((o, i) => <option key={o} value={i}>{o}</option>)}
-          </select>
-        ) : (
+type CatalogGroup = { g: string; label: string; items: IndicatorDef[] };
+
+/**
+ * Ventana de indicadores como la de TradingView: centrada, con el buscador arriba, las categorías a la izquierda y la
+ * lista a la derecha. Un clic añade el indicador (y la ventana sigue abierta para añadir más); los ajustes de cada uno
+ * se cambian con su engranaje, aquí en «En el gráfico» o en la leyenda.
+ */
+function IndicatorsModal({ query, onQuery, indicators, catalog, onAdd, onTemplate, onSettings, onToggle, onRemove, onRemoveAll, onClose }: {
+  query: string;
+  onQuery: (q: string) => void;
+  indicators: Indicator[];
+  catalog: CatalogGroup[];
+  onAdd: (kind: IndKind) => void;
+  onTemplate: (items: (typeof TEMPLATES)[number]['items']) => void;
+  onSettings: (id: string) => void;
+  onToggle: (ind: Indicator) => void;
+  onRemove: (id: string) => void;
+  onRemoveAll: () => void;
+  onClose: () => void;
+}) {
+  const [nav, setNav] = useState<string>('all');
+  const searching = query.trim().length > 0;
+  const view = searching ? 'all' : nav;
+  const groups = view === 'all' ? catalog : catalog.filter((c) => c.g === view);
+  const onChart = (kind: IndKind) => indicators.filter((i) => i.kind === kind).length;
+  const navBtn = (id: string, label: string, count?: number) => (
+    <button key={id} type="button" className={view === id ? 'on' : ''} aria-pressed={view === id} onClick={() => { setNav(id); onQuery(''); }}>
+      <span>{label}</span>
+      {count != null && <small>{count}</small>}
+    </button>
+  );
+  return createPortal(
+    <div className="xp-indmodal__backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div
+        className="xp-indmodal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Indicadores"
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') return;
+          e.stopPropagation();
+          // Primero se borra lo escrito; con el buscador vacío, Escape cierra.
+          if (query) onQuery('');
+          else onClose();
+        }}
+      >
+        <header className="xp-indmodal__head">
+          <strong>Indicadores</strong>
+          <button type="button" className="xp-indmodal__x" aria-label="Cerrar indicadores" title="Cerrar" onClick={onClose}>
+            <ChartIcon name="close" />
+          </button>
+        </header>
+        <div className="xp-indmodal__search">
+          <ChartIcon name="search" />
           <input
-            key={p.key}
-            type="number"
-            title={p.label}
-            aria-label={`${def.short}: ${p.label}`}
-            min={p.min}
-            max={p.max}
-            step={p.step}
-            value={ind.params[p.key]}
-            onChange={(e) => {
-              const n = Number(e.target.value);
-              if (e.target.value !== '' && n >= p.min && n <= p.max) onChange({ params: { ...ind.params, [p.key]: n } });
-            }}
+            type="search"
+            placeholder="Buscar"
+            aria-label="Buscar indicador"
+            value={query}
+            // En el móvil no: sacaría el teclado antes de ver la lista.
+            autoFocus={!matchMedia('(pointer: coarse)').matches}
+            onChange={(e) => onQuery(e.target.value)}
           />
-        ))}
-      </span>
-      <button type="button" className="icon-btn" aria-pressed={!ind.hidden} title={ind.hidden ? 'Mostrar' : 'Ocultar'} aria-label={ind.hidden ? 'Mostrar' : 'Ocultar'} onClick={() => onChange({ hidden: !ind.hidden })}>
-        <ChartIcon name="eye" />
-      </button>
-      <button type="button" className="icon-btn" title="Quitar" aria-label={`Quitar ${def.name}`} onClick={onRemove}>
-        <ChartIcon name="trash" />
-      </button>
-    </div>
+        </div>
+        <div className="xp-indmodal__body">
+          <nav className="xp-indmodal__nav" aria-label="Categorías">
+            {indicators.length > 0 && navBtn('chart', 'En el gráfico', indicators.length)}
+            {navBtn('templates', 'Plantillas')}
+            <span className="xp-indmodal__navtitle">Integrados</span>
+            {navBtn('all', 'Todos')}
+            {catalog.map((c) => navBtn(c.g, c.label))}
+          </nav>
+          <div className="xp-indmodal__list">
+            {view === 'chart' ? (
+              <>
+                <div className="xp-indmodal__listhead">
+                  <span>En el gráfico</span>
+                  <button type="button" className="xp-indmodal__link" onClick={onRemoveAll}>Quitar todos</button>
+                </div>
+                {indicators.map((ind) => {
+                  const label = indicatorLabel(ind);
+                  return (
+                    <div key={ind.id} className={`xp-indmodal__row is-chart${ind.hidden ? ' is-off' : ''}`}>
+                      <i className="xp-indmodal__dot" style={{ background: ind.color }} aria-hidden="true" />
+                      <span className="xp-indmodal__name">{INDICATOR_DEFS[ind.kind].name}</span>
+                      <small className="xp-indmodal__short">{label}</small>
+                      <span className="xp-indmodal__actions">
+                        <button type="button" title="Ajustes" aria-label={`Ajustes de ${label}`} onClick={() => onSettings(ind.id)}><ChartIcon name="settings" /></button>
+                        <button type="button" title={ind.hidden ? 'Mostrar' : 'Ocultar'} aria-label={`${ind.hidden ? 'Mostrar' : 'Ocultar'} ${label}`} aria-pressed={!ind.hidden} onClick={() => onToggle(ind)}><ChartIcon name={ind.hidden ? 'eyeOff' : 'eye'} /></button>
+                        <button type="button" title="Quitar" aria-label={`Quitar ${label}`} onClick={() => onRemove(ind.id)}><ChartIcon name="trash" /></button>
+                      </span>
+                    </div>
+                  );
+                })}
+              </>
+            ) : view === 'templates' ? (
+              <>
+                <div className="xp-indmodal__listhead"><span>Plantillas</span></div>
+                {TEMPLATES.map((t) => (
+                  <button key={t.id} type="button" className="xp-indmodal__row" onClick={() => onTemplate(t.items)}>
+                    <span className="xp-indmodal__name">{t.label}</span>
+                    <small className="xp-indmodal__short">{t.title}</small>
+                  </button>
+                ))}
+              </>
+            ) : (
+              <>
+                {groups.map(({ g, label, items }) => (
+                  <section key={g} aria-label={label}>
+                    <div className="xp-indmodal__listhead"><span>{label}</span></div>
+                    {items.map((d) => {
+                      const n = onChart(d.kind);
+                      return (
+                        <button key={d.kind} type="button" className="xp-indmodal__row" onClick={() => onAdd(d.kind)}>
+                          <span className="xp-indmodal__name">{d.name}</span>
+                          {n > 0 && <small className="xp-indmodal__count" title="En el gráfico">{n > 1 ? `✓ ${n}` : '✓'}</small>}
+                          <small className="xp-indmodal__short">{d.short}</small>
+                        </button>
+                      );
+                    })}
+                  </section>
+                ))}
+                {groups.length === 0 && <p className="xp-indmodal__empty">Ningún indicador con «{query.trim()}».</p>}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
