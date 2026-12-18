@@ -34,9 +34,13 @@ export class SessionBreaksPrimitive implements ISeriesPrimitive<Time> {
       ctx.strokeStyle = this.color;
       ctx.lineWidth = 1;
       ctx.setLineDash([4, 4]);
+      // Media vela antes de la primera del día: la escala de tiempo no admite índices con decimales (devuelve 0).
+      const half = ts.options().barSpacing / 2;
       for (const i of this.starts) {
-        const x = ts.logicalToCoordinate((i - 0.5) as Logical);
-        if (x == null || x < 0 || x > mediaSize.width) continue;
+        const c = ts.logicalToCoordinate(i as Logical);
+        if (c == null) continue;
+        const x = c - half;
+        if (x < 0 || x > mediaSize.width) continue;
         ctx.beginPath();
         ctx.moveTo(Math.round(x) + 0.5, 0);
         ctx.lineTo(Math.round(x) + 0.5, mediaSize.height);

@@ -40,7 +40,10 @@ import { ALERT_INDICATORS, IndicatorAlertForm, PriceAlertDialog, TrendAlertDialo
 import { BENCHMARKS, type CompareWith } from './benchmarks.ts';
 import { canShareFiles, composeImage, downloadImage, shareImage } from '../../lib/shareImage.ts';
 import { drawingsQuery, drawingsSave } from './drawingsQuery.ts';
-import { candlesQuery, intradayQuery, isIntradayInterval, STEP_KEY } from './candlesQueries.ts';
+import { candlesQuery, EXT_KEY, intradayQuery, isIntradayInterval, STEP_KEY } from './candlesQueries.ts';
+import { ExtendedHoursPrimitive } from './ExtendedHoursPrimitive.ts';
+import { extTitle as quoteExtTitle, SessionIcon } from '../../components/SessionMark.tsx';
+import { Icon } from '../../components/Icon.tsx';
 import type { ChartLine, ChartMark } from './chartLines.ts';
 import {
   aggregate,
@@ -561,14 +564,19 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const [step, setStep] = usePersisted<Step>(STEP_KEY, 'D', (v) => STEPS.some(([s]) => s === v));
   // Los fondos solo tienen valor liquidativo diario: sin intradía.
   const intraday = isIntraday(step) && !flat;
+  /**
+   * Horario ampliado de TradingView: en intradía se piden también las velas de la preapertura, de después del
+   * cierre y de la sesión nocturna (EE. UU.), con su fondo sombreado. Sin ese horario en la bolsa, las de siempre.
+   */
+  const [extHours, setExtHours] = usePersisted<boolean>(EXT_KEY, false, (v) => typeof v === 'boolean');
   const intradayQ = useQuery({
-    ...intradayQuery(symbol, isIntradayInterval(step) ? step : '1h'),
+    ...intradayQuery(symbol, isIntradayInterval(step) ? step : '1h', extHours),
     enabled: intraday,
     refetchInterval: 60_000,
   });
   /** Al pasar por un intervalo intradía se piden ya sus velas: al pulsarlo salen sin esperar. */
   const warm = (s: Step) => {
-    if (isIntradayInterval(s) && !flat) void qc.prefetchQuery(intradayQuery(symbol, s));
+    if (isIntradayInterval(s) && !flat) void qc.prefetchQuery(intradayQuery(symbol, s, extHours));
   };
   // Precio casi en directo solo del gráfico abierto (se pausa con la pestaña en segundo plano).
   const liveQ = useQuery({
@@ -584,15 +592,21 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     if (!liveQuote?.price) return;
     const { price, priceTime } = liveQuote;
     type Data = { candles: Candle[]; stale: boolean };
-    const put = (key: unknown[], s: 'D' | Exclude<Step, 'D' | 'W' | 'M'>) =>
+    const put = (key: unknown[], s: 'D' | Exclude<Step, 'D' | 'W' | 'M'>, p: number, at: string | undefined, session?: Candle['s']) =>
       qc.setQueryData<Data>(key, (d) => {
         if (!d) return d;
-        const next = mergeLive(d.candles, price, priceTime, s);
+        const next = mergeLive(d.candles, p, at, s, session);
         return next === d.candles ? d : { ...d, candles: next };
       });
-    put(['candles', symbol], 'D');
-    if (intraday) put(['candles', symbol, step], step as Exclude<Step, 'D' | 'W' | 'M'>);
-  }, [liveQuote, qc, symbol, intraday, step]);
+    put(['candles', symbol], 'D', price, priceTime);
+    if (!intraday) return;
+    const iv = step as Exclude<Step, 'D' | 'W' | 'M'>;
+    // Con horario ampliado, en la preapertura y después del cierre la última vela es la del precio fuera de horario.
+    const phase = liveQuote.marketState;
+    if (extHours && (phase === 'PRE' || phase === 'POST') && liveQuote.extPrice) {
+      put(['candles', symbol, step, 'ext'], iv, liveQuote.extPrice, liveQuote.extTime, phase === 'PRE' ? 'pre' : 'post');
+    } else put(extHours ? ['candles', symbol, step, 'ext'] : ['candles', symbol, step], iv, price, priceTime);
+  }, [liveQuote, qc, symbol, intraday, step, extHours]);
   const [chartType, setChartType] = usePersisted<ChartType>('watchlist.velas.tipo', 'candles', (v) => CHART_TYPES.some(([t]) => t === v));
   const [scale, setScale] = usePersisted<ScaleMode>('watchlist.velas.escala', 'normal', (v) => SCALES.some(([s]) => s === v));
   const [period, setPeriod] = usePersisted<PeriodId>('watchlist.velas.periodo', '1y', (v) => PERIODS.some(([p]) => p === v));
@@ -768,8 +782,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
    */
   const [wantIntraAllOf, setWantIntraAllOf] = useState<string | null>(null);
   const intraAllQ = useQuery({
-    queryKey: ['candles', symbol, step, 'max'],
-    queryFn: () => api.allCandles(symbol, isIntradayInterval(step) ? step : '1h'),
+    queryKey: extHours ? ['candles', symbol, step, 'max', 'ext'] : ['candles', symbol, step, 'max'],
+    queryFn: () => api.allCandles(symbol, isIntradayInterval(step) ? step : '1h', extHours),
     enabled: intraday && wantIntraAllOf === `${symbol}:${step}`,
     staleTime: 30 * 60_000,
     retry: false,
@@ -863,6 +877,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   cdLive.current = { on: countdown, open: liveQuote?.marketState === 'REGULAR', step: shown, symbol, mult: effMult, last: bars.at(-1)?.t };
   const countdownRef = useRef<CountdownPrimitive | null>(null);
   const breaksRef = useRef(new SessionBreaksPrimitive());
+  const extRef = useRef(new ExtendedHoursPrimitive());
   const profileRef = useRef(new VolumeProfilePrimitive());
   countdownRef.current ??= new CountdownPrimitive(() => {
     const { on, open, step: st, symbol: sym, mult: n, last: lastStart } = cdLive.current;
@@ -1085,6 +1100,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     prim.colors = { text: colors.text, up: colors.up, down: colors.down };
     series.attachPrimitive(prim);
     series.attachPrimitive(countdownRef.current!);
+    const ext = extRef.current;
+    series.attachPrimitive(ext);
     series.attachPrimitive(breaksRef.current);
     series.attachPrimitive(profileRef.current);
     // La escala automática abarca además las líneas fijas cuando se pide verlas todas.
@@ -1526,6 +1543,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       // chart.remove() no avisa a las primitivas: la de los dibujos sobrevive al gráfico y, si no se suelta,
       // su siguiente update() repinta el gráfico ya destruido («Object is disposed»).
       series.detachPrimitive(prim);
+      series.detachPrimitive(ext);
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
@@ -1588,6 +1606,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       series.setData([]);
       datesRef.current = [];
       barsRef.current = [];
+      extRef.current.set([], false);
       return;
     }
     const prevFirst = datesRef.current[0];
@@ -1650,6 +1669,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     }
     prim.update();
     breaksRef.current.set(datesRef.current, sessionBreaksRef.current && isIntraday(shown));
+    extRef.current.set(bars.map((b) => b.s), isIntraday(shown));
     const lastBar = bars.at(-1);
     countdownRef.current?.setLast(lastBar ? lastBar.c : null, lastBar && lastBar.c < lastBar.o ? TV.down : TV.up);
     // El gráfico puede nacer después que los datos (p. ej. velas de 5m ya guardadas y las diarias aún de camino):
@@ -2939,7 +2959,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         >
           <ChartIcon name="compare" /><span className="xp-candles__lbl"> Comparar</span>
         </button>}
-        <div className="segmented segmented--small" role="group" aria-label="Dividendos">
+        <div className="segmented segmented--small" role="group" aria-label="Dividendos y horario ampliado">
           <button
             type="button"
             className={adjustDiv && !flat ? 'on' : ''}
@@ -2952,6 +2972,19 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
             onClick={() => setAdjustDiv(!adjustDiv)}
           >
             Div.
+          </button>
+          <button
+            type="button"
+            className={`xp-candles__ext${extHours && !flat ? ' on' : ''}`}
+            aria-pressed={extHours && !flat}
+            aria-label="Horario ampliado"
+            disabled={flat}
+            title={flat ? 'Los fondos no cotizan fuera de horario'
+              : `${extHours ? 'Horario ampliado: se ven las velas de la preapertura (sol), de después del cierre y de la sesión nocturna (luna). Pulsa para ver solo la sesión'
+                : 'Horario ampliado: ver también las velas de la preapertura y de después del cierre'}${intraday ? '' : ' (en los intervalos intradía)'}`}
+            onClick={() => setExtHours(!extHours)}
+          >
+            <Icon name="sun" size={13} /><span className="xp-candles__lbl"> Pre/Post</span>
           </button>
         </div>
         {!compact && (
@@ -3248,6 +3281,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
               maxPane={maxPane && paneBoxes.some((p) => p.key === maxPane) ? maxPane : null}
               exchange={tvSymbol?.includes(':') ? tvSymbol.split(':')[0]! : null}
               marketState={liveQuote?.marketState ?? null}
+              extTitle={quoteExtTitle(liveQuote) ?? null}
               mainHidden={mainHidden}
               onToggleMain={() => setMainHidden(!mainHidden)}
               cfg={cfg}
@@ -3614,6 +3648,8 @@ interface LegendProps {
   /** Bolsa (de TradingView: «NASDAQ») y si cotiza ahora (el punto de la línea del símbolo). */
   exchange: string | null;
   marketState: string | null;
+  /** Preapertura o después del cierre: precio fuera de horario para el título del sol o la luna. */
+  extTitle?: string | null;
   /** Serie principal oculta (el ojo de la línea del símbolo). */
   mainHidden: boolean;
   onToggleMain: () => void;
@@ -3626,7 +3662,7 @@ interface LegendProps {
  * un indicador (o tocarlo, en el móvil) aparecen sus acciones, como en TradingView: ocultar o mostrar, ajustes y
  * quitar. Los ocultos siguen en la leyenda, atenuados, para poder volver a mostrarlos.
  */
-function Legend({ name, logo, step, stepLabel, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove, compare, subPanes, paneGen, moves, onDrag, maxPane, exchange, marketState, mainHidden, onToggleMain, cfg }: LegendProps) {
+function Legend({ name, logo, step, stepLabel, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove, compare, subPanes, paneGen, moves, onDrag, maxPane, exchange, marketState, extTitle, mainHidden, onToggleMain, cfg }: LegendProps) {
   // La flecha de TradingView que pliega las filas de los indicadores del panel del precio.
   const [folded, setFolded] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
@@ -3719,10 +3755,11 @@ function Legend({ name, logo, step, stepLabel, bars, flat, indicators, indData, 
       <div aria-hidden="true" className={mainHidden ? 'is-hidden' : undefined}>
         <span className="xp-candles__id">
           {logo}<strong>{name}</strong> · {stepLabel ?? STEP_LABEL[step]}{exchange ? ` · ${exchange}` : ''}
-          {marketState && (
+          {(marketState === 'PRE' || marketState === 'POST') && <> <SessionIcon phase={marketState} size={12} title={extTitle ?? undefined} /></>}
+          {marketState && marketState !== 'PRE' && marketState !== 'POST' && (
             <i
-              className={`xp-candles__mkt is-${marketState === 'REGULAR' ? 'open' : marketState === 'PRE' || marketState === 'POST' ? 'ext' : 'closed'}`}
-              title={marketState === 'REGULAR' ? 'Mercado abierto' : marketState === 'PRE' ? 'Preapertura' : marketState === 'POST' ? 'Después del cierre' : 'Mercado cerrado'}
+              className={`xp-candles__mkt is-${marketState === 'REGULAR' ? 'open' : 'closed'}`}
+              title={marketState === 'REGULAR' ? 'Mercado abierto' : 'Mercado cerrado'}
             />
           )}
           {' '}

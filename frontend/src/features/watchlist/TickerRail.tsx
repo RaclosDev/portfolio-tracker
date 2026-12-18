@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { pct, price } from '../../lib/format.ts';
+import { SessionIcon } from '../../components/SessionMark.tsx';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 
 /**
@@ -19,6 +20,9 @@ export interface RailItem {
   price: number | null;
   currency: string | null;
   changePct: number | null;
+  /** Preapertura o después del cierre: sol o luna junto al precio (y el precio fuera de horario al pasar el ratón). */
+  phase?: 'PRE' | 'POST' | null;
+  phaseTitle?: string;
   /** Punto de aviso junto al ticker (nivel alcanzado o cerca). */
   signal?: 'reached' | 'near' | null;
 }
@@ -91,7 +95,10 @@ export function TickerRail({ items, currentId, onPick, label = 'Otros valores de
                   <CompanyLogo isin={r.isin} name={r.name ?? r.ticker} size={16} />
                   {r.ticker}
                 </span>
-                <span className="xp-rail__price num">{price(r.price, r.currency ?? undefined)}</span>
+                <span className="xp-rail__price num">
+                  {r.phase && <SessionIcon phase={r.phase} size={10} title={r.phaseTitle} />}
+                  {price(r.price, r.currency ?? undefined)}
+                </span>
                 <span className="xp-rail__name">{r.name ?? ''}</span>
                 {r.changePct != null && (
                   <span className={`xp-rail__chg num delta ${r.changePct >= 0 ? 'up' : 'down'}`}>{pct(r.changePct, 2)}</span>

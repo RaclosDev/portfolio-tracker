@@ -23,6 +23,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -61,6 +62,8 @@ public class FinancialHubProvider implements MarketDataProvider {
     /** Búsquedas de logo a la API por minuto, sumando a todos los visitantes. */
     static final int MAX_LOGO_LOOKUPS_PER_MINUTE = 60;
     private static final int RESOLVE_PARALLEL = 4;
+    /** Cuánto vale el último precio fuera de horario antes de volver a pedirlo. */
+    private static final long EXT_TTL_MS = 60_000L;
 
     /** Historia que se pide de cada intervalo intradía: unas 2.000-5.000 velas. */
     private static final Map<IntradayInterval, String> INTRADAY_RANGE = Map.of(
@@ -137,6 +140,8 @@ public class FinancialHubProvider implements MarketDataProvider {
     private final Map<String, Cached<FhRef>> refs = bounded(MAX_REFS);
     private final Map<String, Cached<Range>> ranges = bounded(MAX_REFS);
     private final Map<String, Cached<String>> logos = bounded(MAX_LOGOS);
+    /** Última vela fuera de horario de cada cotización (null: no hay), para el precio de preapertura y después del cierre. */
+    private final Map<String, Cached<Candle>> extLast = bounded(MAX_REFS);
     /** Búsquedas de logo que van a la API (no salen de la caché) en el minuto en curso: tope para todos los visitantes. */
     private final AtomicInteger logoLookups = new AtomicInteger();
     private volatile long logoWindowStart;
@@ -478,6 +483,122 @@ public class FinancialHubProvider implements MarketDataProvider {
         return candles;
     }
 
+    /**
+     * Velas intradía de una cotización con horario ampliado (/bars?extended=1), siguiendo las páginas hasta
+     * {@code maxPages}. Las de fuera de la sesión llevan en {@code s} «pre», «post» u «overnight».
+     */
+    private List<Candle> extendedBars(FhRef ref, String query, String resolution, int maxPages) {
+        List<Candle> candles = new ArrayList<>();
+        String cursor = null;
+        for (int page = 0; page < maxPages; page++) {
+            JsonNode body = json("/market/listings/" + ref.id() + "/bars?resolution=" + resolution
+                    + "&extended=1&pageSize=5000&" + query + (cursor != null ? "&cursor=" + MarketHttp.enc(cursor) : ""));
+            if (!present(body)) break;
+            JsonNode bars = body.get("bars");
+            if (bars != null && bars.isArray()) {
+                for (JsonNode p : bars) {
+                    Candle c = extendedCandle(p);
+                    if (c != null) candles.add(c);
+                }
+            }
+            cursor = str(body.get("nextCursor"));
+            if (cursor == null) break;
+        }
+        candles.sort(Comparator.comparing(Candle::t));
+        // Las páginas pueden solaparse en el borde: una vela por minuto.
+        List<Candle> unique = new ArrayList<>(candles.size());
+        for (Candle c : candles) {
+            if (!unique.isEmpty() && unique.getLast().t().equals(c.t())) unique.set(unique.size() - 1, c);
+            else unique.add(c);
+        }
+        return labelSessions(unique);
+    }
+
+    /** Vela de /bars con su sesión tal cual viene (regular, extended, overnight), o null si no es válida. */
+    static Candle extendedCandle(JsonNode p) {
+        String time = str(p.get("time"));
+        String t = time != null && time.length() >= 16 ? time.substring(0, 16) + "Z" : null;
+        Double c = num(p.get("close"));
+        if (t == null || !MINUTE.matcher(t).matches() || c == null || c <= 0) return null;
+        double o = num(p.get("open")) != null ? num(p.get("open")) : c;
+        double hi = num(p.get("high")) != null ? num(p.get("high")) : c;
+        double lo = num(p.get("low")) != null ? num(p.get("low")) : c;
+        String session = str(p.get("session"));
+        return new Candle(t, o, Math.max(hi, Math.max(o, c)), Math.min(lo, Math.min(o, c)), c, volume(p.get("volume")),
+                session == null ? "regular" : session);
+    }
+
+    /** Si no hay sesión normal después, una vela fuera de horario a menos de esto del último cierre es «post». */
+    private static final long POST_WINDOW_S = 6 * 3600L;
+
+    /**
+     * Pone a cada vela su sesión como la quiere el gráfico: null en la sesión normal, «overnight» en la nocturna y,
+     * en el resto del horario ampliado (la API junta pre y post), «post» si está más cerca de la sesión anterior que
+     * de la siguiente y «pre» si no. Sin sesión siguiente (hoy, aún sin abrir o ya cerrada), «post» hasta seis horas
+     * después del último cierre. Por la distancia y no por la fecha: el después del cierre de Nueva York pasa de la
+     * medianoche UTC.
+     */
+    static List<Candle> labelSessions(List<Candle> raw) {
+        int n = raw.size();
+        long[] at = new long[n];
+        for (int i = 0; i < n; i++) at[i] = epoch(raw.get(i).t());
+        long[] prevRegular = new long[n];
+        long[] nextRegular = new long[n];
+        long last = Long.MIN_VALUE;
+        for (int i = 0; i < n; i++) {
+            if ("regular".equals(raw.get(i).s())) last = at[i];
+            prevRegular[i] = last;
+        }
+        long next = Long.MAX_VALUE;
+        for (int i = n - 1; i >= 0; i--) {
+            if ("regular".equals(raw.get(i).s())) next = at[i];
+            nextRegular[i] = next;
+        }
+        List<Candle> out = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) {
+            Candle c = raw.get(i);
+            String s;
+            if (c.s() == null || "regular".equals(c.s())) s = null;
+            else if ("overnight".equals(c.s())) s = "overnight";
+            else {
+                boolean hasPrev = prevRegular[i] != Long.MIN_VALUE;
+                boolean hasNext = nextRegular[i] != Long.MAX_VALUE;
+                boolean post = hasPrev && (hasNext ? at[i] - prevRegular[i] < nextRegular[i] - at[i]
+                        : at[i] - prevRegular[i] <= POST_WINDOW_S);
+                s = post ? "post" : "pre";
+            }
+            out.add(new Candle(c.t(), c.o(), c.h(), c.l(), c.c(), c.v(), s));
+        }
+        return out;
+    }
+
+    private static long epoch(String t) {
+        return java.time.LocalDateTime.parse(t.substring(0, 16)).toEpochSecond(java.time.ZoneOffset.UTC);
+    }
+
+    /**
+     * Última vela fuera de horario desde el último precio de la sesión ({@code since}, ISO), con caché de un minuto.
+     * null si no ha habido negociación fuera de horario o la consulta falla (se reintenta al minuto).
+     */
+    private Candle lastExtended(FhRef ref, String since) {
+        String key = ref.id() + ":" + since;
+        Cached<Candle> cached = extLast.get(key);
+        long now = System.currentTimeMillis();
+        if (cached != null && now - cached.at() < EXT_TTL_MS) return cached.value();
+        Candle last = null;
+        try {
+            String from = since != null ? since : Instant.ofEpochMilli(now - DAY_MS / 2).toString();
+            List<Candle> bars = extendedBars(ref, "from=" + MarketHttp.enc(from), "5m", 1);
+            for (int i = bars.size() - 1; i >= 0 && last == null; i--) {
+                if (bars.get(i).s() != null) last = bars.get(i);
+            }
+        } catch (RuntimeException e) {
+            log.debug("Sin precio fuera de horario de {}: {}", ref.id(), e.getMessage());
+        }
+        extLast.put(key, new Cached<>(last, now));
+        return last;
+    }
+
     private List<PricePoint> series(FhRef ref, String query) {
         return ohlc(ref, query, "1d").stream().map(c -> new PricePoint(c.t(), c.c())).toList();
     }
@@ -524,11 +645,28 @@ public class FinancialHubProvider implements MarketDataProvider {
                 .filter(e -> quotes.containsKey(e.getValue().kind() + ":" + e.getValue().id()))
                 .map(Map.Entry::getValue).distinct().toList());
         List<Quote> out = new ArrayList<>();
+        Map<Integer, Future<Candle>> ext = new HashMap<>();
         resolved.forEach((symbol, ref) -> {
             JsonNode q = quotes.get(ref.kind() + ":" + ref.id());
             if (q == null) return;
             Quote quote = toQuote(symbol.trim().toUpperCase(Locale.ROOT), ref, q, yearRange(ref));
-            if (quote != null) out.add(quote);
+            if (quote == null) return;
+            // Preapertura o después del cierre: el último precio fuera de horario, aparte (el lote no lo trae).
+            if (!ref.fund() && ("PRE".equals(quote.marketState()) || "POST".equals(quote.marketState()))) {
+                String since = str(q.get("asOf"));
+                ext.put(out.size(), pool.submit(() -> lastExtended(ref, since)));
+            }
+            out.add(quote);
+        });
+        ext.forEach((i, f) -> {
+            try {
+                Candle c = f.get();
+                if (c != null) out.set(i, out.get(i).withExtended(c.c(), c.t()));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (java.util.concurrent.ExecutionException e) {
+                log.debug("Precio fuera de horario no disponible: {}", e.getMessage());
+            }
         });
         return out;
     }
@@ -636,6 +774,16 @@ public class FinancialHubProvider implements MarketDataProvider {
         FhRef ref = resolve(symbol);
         if (ref == null || ref.fund()) return List.of();
         return ohlc(ref, "range=max", interval.id());
+    }
+
+    /** Velas intradía con preapertura, después del cierre y sesión nocturna (solo cotizaciones en bolsa). */
+    @Override
+    public List<Candle> getExtendedIntradayCandles(String symbol, IntradayInterval interval, boolean all) {
+        FhRef ref = resolve(symbol);
+        if (ref == null || ref.fund()) return List.of();
+        List<Candle> candles = extendedBars(ref, "range=" + (all ? "max" : INTRADAY_RANGE.get(interval)), interval.id(), all ? 10 : 2);
+        // Sin ninguna vela fuera de la sesión, la bolsa no tiene horario ampliado: mejor las normales de siempre.
+        return candles.stream().anyMatch(c -> c.s() != null) ? candles : List.of();
     }
 
     @Override

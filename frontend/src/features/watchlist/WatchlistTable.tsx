@@ -3,6 +3,7 @@ import { useSettings } from '../../api/hooks.ts';
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Icon } from '../../components/Icon.tsx';
 import { QuoteAge } from '../../components/QuoteAge.tsx';
+import { ExtQuote, extPhase, extTitle } from '../../components/SessionMark.tsx';
 import { TagName } from '../../components/TagName.tsx';
 import {
   compact,
@@ -155,11 +156,12 @@ function Upside({ value }: { value: number | null }) {
   return <span className={`delta ${value > 0 ? 'up' : value < 0 ? 'down' : ''}`}>{pct(value, 0)}</span>;
 }
 
-/** Fase del mercado que se marca junto al precio. Cerrado (o desconocido) no lleva marca: así no añade ruido. */
+/**
+ * Fase del mercado que se marca junto al precio: punto verde con la sesión abierta; sol o luna en la preapertura y
+ * después del cierre (`ExtQuote`). Cerrado (o desconocido) no lleva marca: así no añade ruido.
+ */
 const MARKET_MARK: Record<string, { cls: string; label: string }> = {
   REGULAR: { cls: 'mkt--open', label: 'Mercado abierto' },
-  PRE: { cls: 'mkt--ext', label: 'Preapertura' },
-  POST: { cls: 'mkt--ext', label: 'Después del cierre' },
 };
 
 /**
@@ -242,6 +244,7 @@ export function PriceCell({ row }: { row: WatchlistRow }) {
           {pct(quote.changePct, 2)}
         </span>
       )}
+      <ExtQuote quote={quote} iconAlone />
       <QuoteAge quote={quote} />
     </div>
   );
@@ -746,6 +749,8 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
         price: r.quote?.price ?? null,
         currency: r.quote?.currency ?? null,
         changePct: r.quote?.changePct ?? null,
+        phase: extPhase(r.quote),
+        phaseTitle: extTitle(r.quote),
         signal: r.metrics.status === 'reached' || r.metrics.status === 'near' ? r.metrics.status : null,
       })),
     [sorted],

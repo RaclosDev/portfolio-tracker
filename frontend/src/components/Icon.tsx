@@ -8,6 +8,7 @@
  *  - locate: volver a centrar en pantalla el detalle abierto,
  *  - chevron, check: desplegables (abrir y opción elegida),
  *  - calendar: campo de fecha,
+ *  - sun, moon: preapertura y después del cierre, junto al precio y en el gráfico (como TradingView),
  *  - sliders, sun, columns, gauge, tag, palette, archive, user, logout, reset: apartados y acciones de Ajustes,
  *  - refresh, bell, gear, plus, search: botones de la cabecera en el móvil, donde no cabe el texto
  *    (en el escritorio esos botones siguen llevando texto, que es más claro).
@@ -34,6 +35,7 @@ const PATHS = {
   wallet: 'M2.5 5.5h13v9.5h-13v-9.5Zm0 0 9-3 .8 3M12 9.2h3.5v2.6H12a1.3 1.3 0 0 1 0-2.6Z',
   sliders: 'M3 5h6.5M13 5h2M3 13h2M8.5 13H15M11.2 3.2v3.6M6.8 11.2v3.6',
   sun: 'M9 5.6a3.4 3.4 0 1 1 0 6.8 3.4 3.4 0 0 1 0-6.8ZM9 1.5v1.4M9 15.1v1.4M1.5 9h1.4M15.1 9h1.4M3.7 3.7l1 1M13.3 13.3l1 1M3.7 14.3l1-1M13.3 4.7l1-1',
+  moon: 'M14.6 11.4A6.2 6.2 0 0 1 6.6 3.4a6.2 6.2 0 1 0 8 8Z',
   columns: 'M2.5 3.5h13v11h-13v-11ZM6.8 3.5v11M11.2 3.5v11',
   gauge: 'M2.5 12.5a6.5 6.5 0 0 1 13 0M9 12.5l3-4M2.5 15h13',
   tag: 'M2.5 2.5h6l7 7-6 6-7-7v-6Zm3.3 2.3a1 1 0 1 1 0 2 1 1 0 0 1 0-2Z',
