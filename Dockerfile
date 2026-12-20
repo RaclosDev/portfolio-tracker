@@ -13,7 +13,7 @@ RUN npm run build
 # El resultado queda en /app/frontend/dist
 
 # Etapa 2: el backend (Spring Boot con el Maven Wrapper, la misma versión de Maven que en local y en la CI)
-FROM eclipse-temurin:25-jdk-alpine@sha256:c7c3d0bdf7f2bbc5a05a6712ed334d198360105634ea9adf76fca94f381b1e3f AS backend-build
+FROM eclipse-temurin:25-jdk-alpine@sha256:22edbb1021420ae6e248519d1af07577742314d67d4c60fcbb2e285b7e47fa78 AS backend-build
 WORKDIR /app
 
 COPY backend/mvnw backend/pom.xml ./
@@ -29,7 +29,7 @@ COPY --from=frontend-build /app/frontend/dist ./src/main/resources/static
 RUN sh ./mvnw clean package -DskipTests -B
 
 # Etapa 3: imagen de producción (JRE mínimo Alpine)
-FROM eclipse-temurin:25-jre-alpine@sha256:e1898fd6a11fc965a994d8ace186fd3585aeb636cf8f05f47a723fcfee0b0918
+FROM eclipse-temurin:25-jre-alpine@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89
 WORKDIR /app
 
 # Usuario sin privilegios
@@ -59,11 +59,14 @@ ENV MALLOC_ARENA_MAX=2
 
 USER appuser:appgroup
 
-# Plan gratuito de Render: 512 MB y 0,1 CPU. Pila de hilo pequeña y heap al 60 % (~307 MB): al 75 % el heap,
-# más metaspace, code cache e hilos, pasaba de 512 MB y Render mataba la instancia (503). Lo de fuera del heap
-# también lleva tope (metaspace, code cache, buffers directos y arenas de malloc), y el GC devuelve al sistema
-# el heap que sobra en vez de quedárselo. El uso real se ve en /api/health (memory).
+# Plan gratuito de Render: 512 MB y 0,1 CPU. Render cuenta la memoria de todo el proceso, no solo el heap, así que
+# las partes tienen que sumar menos de 512: heap al 45 % (~230 MB) + metaspace, clases y code cache (~160-175 MB
+# medidos) + buffers directos (32) + pilas de hilos, GC y memoria nativa (~40-50). Al 60 % (~300 MB) el heap se
+# llenaba con los días y Render reiniciaba la instancia (al 75 % la mataba antes, con 503). Lo de fuera del heap también
+# lleva tope, y el GC devuelve al sistema el heap que sobra. El uso real se ve en /api/health (memory.rssMb).
 # Con 0,1 CPU, el JIT completo (C2) y un GC con muchos hilos se comen el procesador al arrancar: Spring tardaba
 # 180-200 s en levantar (despliegues de 4-5 min) frente a 105-115 s con estos flags (#108). Solo C1, un hilo de
 # compilación, GC en serie y 1 procesador.
-ENTRYPOINT ["java", "-Dfile.encoding=UTF-8", "-Dsun.jnu.encoding=UTF-8", "-Xss256k", "-XX:MaxRAMPercentage=60.0", "-XX:TieredStopAtLevel=1", "-XX:CICompilerCount=1", "-XX:+UseSerialGC", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=30", "-XX:MaxMetaspaceSize=192m", "-XX:ReservedCodeCacheSize=48m", "-XX:MaxDirectMemorySize=32m", "-XX:ActiveProcessorCount=1", "-jar", "app.jar"]
+# Sin hilos virtuales (colgaban el servidor con un solo procesador: ver AppThreads.java). Las peticiones van en
+# hilos de plataforma, con la pila a 512 KB: es memoria reservada, solo se ocupa la que el hilo llega a usar.
+ENTRYPOINT ["java", "-Dfile.encoding=UTF-8", "-Dsun.jnu.encoding=UTF-8", "-Xss512k", "-XX:MaxRAMPercentage=45.0", "-XX:TieredStopAtLevel=1", "-XX:CICompilerCount=1", "-XX:+UseSerialGC", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=30", "-XX:MaxMetaspaceSize=192m", "-XX:ReservedCodeCacheSize=48m", "-XX:MaxDirectMemorySize=32m", "-XX:ActiveProcessorCount=1", "-jar", "app.jar"]

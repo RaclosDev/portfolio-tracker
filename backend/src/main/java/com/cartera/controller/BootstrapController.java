@@ -1,5 +1,6 @@
 package com.cartera.controller;
 
+import com.cartera.util.AppThreads;
 import com.cartera.config.CurrentUser;
 import com.cartera.dto.ListResponse;
 import com.cartera.dto.Settings;
@@ -7,6 +8,7 @@ import com.cartera.dto.VisitedResponse;
 import com.cartera.dto.WatchlistView;
 import com.cartera.dto.alerts.AlertDtos.TouchedOrderResponse;
 import com.cartera.dto.portfolio.PortfolioDtos.CarteraView;
+import com.cartera.service.PrefsService;
 import com.cartera.service.SettingsService;
 import com.cartera.service.VisitedService;
 import com.cartera.service.alerts.AlertService;
@@ -24,9 +26,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import jakarta.validation.constraints.Pattern;
+import tools.jackson.databind.JsonNode;
 
 /**
- * Todo lo que pinta la primera pantalla en una sola petición: ajustes, listas, visitados, órdenes tocadas, la lista
+ * Todo lo que pinta la primera pantalla en una sola petición: ajustes y preferencias, listas, visitados, órdenes tocadas, la lista
  * abierta y la cartera. Antes eran nueve peticiones a la vez que, con 0,1 CPU, el servidor atendía en fila, y la
  * cartera llegaba después que la lista (la tabla se movía al rellenarse).
  */
@@ -39,6 +42,7 @@ public class BootstrapController {
     static final long VISITED_LIST_ID = -1;
 
     private final SettingsService settings;
+    private final PrefsService prefs;
     private final WatchListService lists;
     private final VisitedService visited;
     private final AlertService alerts;
@@ -47,7 +51,7 @@ public class BootstrapController {
 
     public record Bootstrap(Settings settings, List<ListResponse> lists, List<VisitedResponse> visited,
                             List<TouchedOrderResponse> touchedOrders, Long listId, WatchlistView watchlist,
-                            CarteraView portfolio) {
+                            CarteraView portfolio, JsonNode prefs) {
     }
 
     /**
@@ -64,7 +68,7 @@ public class BootstrapController {
         // La cartera en paralelo: si hay que pedir cotizaciones, las dos esperas a la fuente se solapan.
         CompletableFuture<CarteraView> pf = CompletableFuture.supplyAsync(
                 () -> portfolio.view(id, false, maxAge),
-                Thread::startVirtualThread);
+                r -> AppThreads.start("bootstrap-cartera", r));
 
         List<ListResponse> all = lists.all(id);
         Long listId = list != null && list == VISITED_LIST_ID ? Long.valueOf(VISITED_LIST_ID)
@@ -74,7 +78,8 @@ public class BootstrapController {
                 : listId == VISITED_LIST_ID ? views.visited(id, false, null) : views.view(id, listId, false, null);
 
         try {
-            return new Bootstrap(settings.get(id), all, visited.list(id), alerts.touchedOrders(id), listId, wl, pf.join());
+            return new Bootstrap(settings.get(id), all, visited.list(id), alerts.touchedOrders(id), listId, wl, pf.join(),
+                    prefs.get(id));
         } catch (CompletionException e) {
             if (e.getCause() instanceof RuntimeException r) throw r;
             throw e;

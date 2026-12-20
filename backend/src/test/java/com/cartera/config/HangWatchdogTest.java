@@ -2,6 +2,16 @@ package com.cartera.config;
 
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class HangWatchdogTest {
@@ -54,5 +64,88 @@ class HangWatchdogTest {
             release.countDown();
             v.join();
         }
+    }
+
+    private final AtomicInteger halts = new AtomicInteger();
+    private final ByteArrayOutputStream rawBytes = new ByteArrayOutputStream();
+
+    private HangWatchdog watchdog(Duration notifyWait, BiConsumer<String, String> alert) {
+        return new HangWatchdog(Duration.ofSeconds(30), Duration.ofSeconds(15), 4, notifyWait, halts::incrementAndGet,
+                alert, new PrintStream(rawBytes, true, StandardCharsets.UTF_8));
+    }
+
+    private String raw() {
+        return rawBytes.toString(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void avisaConElVolcadoYTermina() {
+        var seen = new AtomicReference<String>();
+        watchdog(Duration.ofSeconds(5), (summary, dump) -> seen.set(summary + "\n" + dump)).onHang(4);
+        assertThat(halts).hasValue(1);
+        assertThat(seen.get()).contains("Servidor colgado: 4").contains(Thread.currentThread().getName());
+        assertThat(raw()).isEmpty(); // el registro ya lo tiene: no se repite por la salida estándar
+    }
+
+    /** Lo del 12/12: el aviso (Sentry) se quedó esperando para siempre y el proceso no llegó a terminarse. */
+    @Test
+    void terminaAunqueElAvisoSeQuedeAtascado() {
+        var never = new CountDownLatch(1);
+        long t0 = System.nanoTime();
+        watchdog(Duration.ofMillis(300), (summary, dump) -> {
+            try {
+                never.await();
+            } catch (InterruptedException ignored) {
+            }
+        }).onHang(4);
+        assertThat(halts).hasValue(1);
+        assertThat(Duration.ofNanos(System.nanoTime() - t0)).isLessThan(Duration.ofSeconds(10));
+        // Y el volcado no se pierde: sale a pelo por la salida estándar.
+        assertThat(raw()).contains("Servidor colgado: 4").contains(Thread.currentThread().getName());
+        never.countDown();
+    }
+
+    @Test
+    void terminaAunqueElAvisoFalle() {
+        watchdog(Duration.ofSeconds(5), (summary, dump) -> {
+            throw new IllegalStateException("registro roto");
+        }).onHang(4);
+        assertThat(halts).hasValue(1);
+        assertThat(raw()).contains("Servidor colgado: 4");
+    }
+
+    @Test
+    void elUltimoRecursoSoloSaltaSiNadieContestaEnElLimite() {
+        var now = new AtomicLong();
+        var last = new HangWatchdog.LastResort(Duration.ofMinutes(5), now::get, halts::incrementAndGet);
+        now.addAndGet(Duration.ofMinutes(4).toNanos());
+        assertThat(last.check()).isFalse();
+        last.alive(); // una comprobación de vida buena vuelve a empezar la cuenta
+        now.addAndGet(Duration.ofMinutes(4).toNanos());
+        assertThat(last.check()).isFalse();
+        now.addAndGet(Duration.ofMinutes(2).toNanos());
+        assertThat(last.check()).isTrue();
+        assertThat(halts).hasValue(1);
+    }
+
+    @Test
+    void elUltimoRecursoNoSaltaEnElApagadoOrdenado() {
+        var now = new AtomicLong();
+        var last = new HangWatchdog.LastResort(Duration.ofMinutes(5), now::get, halts::incrementAndGet);
+        last.stop();
+        now.addAndGet(Duration.ofHours(1).toNanos());
+        assertThat(last.check()).isFalse();
+        assertThat(halts).hasValue(0);
+    }
+
+    @Test
+    void elUltimoRecursoTerminaDesdeSuPropioHilo() throws Exception {
+        var halted = new CountDownLatch(1);
+        var now = new AtomicLong();
+        var last = new HangWatchdog.LastResort(Duration.ofMinutes(5), now::get, halted::countDown);
+        last.start(Duration.ofMillis(20)); // el ensayo del arranque no termina nada
+        assertThat(halted.getCount()).isEqualTo(1);
+        now.addAndGet(Duration.ofMinutes(6).toNanos());
+        assertThat(halted.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
     }
 }

@@ -67,6 +67,25 @@ class RateLimitingFilterTest {
     }
 
     @Test
+    void passwordRecoveryIsLimitedPerIpAndHour() throws Exception {
+        for (int i = 0; i < RateLimitingFilter.MAX_PASSWORD_FORGOT_PER_HOUR; i++) {
+            assertThat(post("/api/auth/password/forgot", "198.51.100.5").getStatus()).isEqualTo(200);
+        }
+        assertThat(post("/api/auth/password/forgot", "198.51.100.5").getStatus()).isEqualTo(429);
+        // Usar el enlace lleva su propio tope y otra IP no se ve afectada.
+        assertThat(post("/api/auth/password/reset", "198.51.100.5").getStatus()).isEqualTo(200);
+        assertThat(post("/api/auth/password/forgot", "198.51.100.6").getStatus()).isEqualTo(200);
+    }
+
+    private MockHttpServletResponse post(String path, String ip) throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", path);
+        req.setRemoteAddr(ip);
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        filter.doFilter(req, res, new MockFilterChain());
+        return res;
+    }
+
+    @Test
     void withoutProxyUsesTheSocketAddress() {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.setRemoteAddr("198.51.100.9");

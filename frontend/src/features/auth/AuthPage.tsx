@@ -1,10 +1,9 @@
-import { useEffect, useEffectEvent, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router';
+import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
+import { useLocation, useNavigate, useSearchParams, type Location } from 'react-router';
 import { ApiError, api, reloadSession } from '../../api/client.ts';
-import { Brand, EnterSplash } from './brand.tsx';
+import { EnterSplash } from './brand.tsx';
 import { ENTERING, reducedMotion } from './entering.ts';
-import { GoogleSignInButton } from './GoogleSignInButton.tsx';
-import { isAndroidApp } from '../../lib/androidApp.ts';
 import {
   nativeGoogleSignInAvailable,
   onNativeGoogleResult,
@@ -12,109 +11,121 @@ import {
   takeNativeGoogleResult,
 } from '../../lib/androidGoogleSignIn.ts';
 import { safeNext } from './safeNext.ts';
+import { continueWithEmail } from './continueWithEmail.ts';
+import { deviceHasPasskey, PASSKEY_TRIED_STATE } from './passkeyDevice.ts';
+import { usePasskeyAutoSignIn, useConditionalPasskey, usePasskeyButton } from './usePasskeys.ts';
+import { passkeyButtonLabel, passkeysSupported } from './webauthn.ts';
+import { AccessShell, usePageTitle } from './AccessShell.tsx';
+import { EyeIcon, EyeOffIcon } from './eyeIcons.tsx';
+import './family.css';
 import './landing.css';
+import './landing-fam.css';
 
-export type AuthMode = 'login' | 'register';
+interface AccessProps { googleClientId: string | null; registrationEnabled: boolean }
 
-const icon = (d: ReactNode) => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{d}</svg>
-);
-
-const PERKS = [
-  {
-    title: 'Precios de compra por niveles. ',
-    text: 'Ves de un vistazo qué valores se acercan a tu zona.',
-    icon: icon(<><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></>),
-  },
-  {
-    title: 'Avisos en el móvil. ',
-    text: 'Te llega uno cuando un valor entra en zona de compra.',
-    icon: icon(<><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></>),
-  },
-  {
-    title: 'Cartera y operaciones. ',
-    text: 'Posiciones, rentabilidad y el registro de cada compra y venta.',
-    icon: icon(<><path d="M3 3v18h18" /><path d="m7 14 4-4 3 3 5-6" /></>),
-  },
-];
-
-/** Páginas de acceso: /login (entrar) y /registro (crear cuenta). Tras entrar se va a `?next=` si es de esta web. */
-export function AuthPage({ mode, googleClientId, registrationEnabled }: {
-  mode: AuthMode; googleClientId: string | null; registrationEnabled: boolean;
-}) {
+/** Tras entrar: la vista se recoge hacia el logo y se recarga ya con la sesión abierta, en `?next=` si es de esta web. */
+function useFinish() {
   const [params] = useSearchParams();
-  const [email, setEmail] = useState('');
   const [leaving, setLeaving] = useState(false);
-  // En la app de Android no hay portada a la que volver.
-  const [inApp] = useState(isAndroidApp);
-
-  useEffect(() => {
-    const previous = document.title;
-    document.title = `${mode === 'register' ? 'Crear cuenta' : 'Iniciar sesión'} · Portfolio Tracker`;
-    window.scrollTo(0, 0);
-    document.getElementById('login-email')?.focus({ preventScroll: true });
-    return () => { document.title = previous; };
-  }, [mode]);
-
-  // La vista se recoge hacia el logo y, al terminar, se recarga ya con la sesión abierta.
   const finish = () => {
     sessionStorage.setItem(ENTERING, '1');
     setLeaving(true);
     const to = safeNext(params.get('next'));
     window.setTimeout(() => reloadSession(to), reducedMotion() ? 0 : 560);
   };
+  return { leaving, finish };
+}
+
+/**
+ * Página de acceso sola: quien abre /login o /registro directamente (un enlace, la app instalada). Las dos son la
+ * misma puerta: con un correo que ya tiene cuenta se entra y, si no, se crea. Con la cabecera y el muro de la portada.
+ */
+export function AuthPage({ googleClientId, registrationEnabled }: AccessProps) {
+  const { leaving, finish } = useFinish();
+  usePageTitle('Entrar · Portfolio Tracker');
 
   return (
-    <div className={`lp lp--auth${leaving ? ' lp--leaving' : ''}`}>
-      <header className="lp-top">
-        <Brand />
-        {!inApp && <nav className="lp-top__nav" aria-label="Acceso">
-          <Link className="btn btn--ghost" to="/">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
-            Volver
-          </Link>
-        </nav>}
-      </header>
-      <main className="lp-auth" inert={leaving}>
-        <div className="lp-auth__copy">
-          <h1 className="lp-intro">Tu cartera, en una cuenta privada</h1>
-          <p className="lp-intro" style={{ '--d': '80ms' } as CSSProperties}>
-            Empiezas con una cuenta vacía: añade los valores que sigues y ponles precio.
-          </p>
-          <ul className="lp-auth__perks">
-            {PERKS.map((perk, i) => (
-              <li key={perk.title} className="lp-intro" style={{ '--d': `${180 + i * 90}ms` } as CSSProperties}>
-                <span className="lp-auth__icon" aria-hidden="true">{perk.icon}</span>
-                <span><strong>{perk.title}</strong>{perk.text}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="lp-auth__demo lp-intro" style={{ '--d': '480ms' } as CSSProperties}>
-            ¿Prefieres verla antes con datos? <a href="/demo">Abre la demo</a>
-          </p>
-        </div>
-        {/* Al pasar entre /login y /registro el formulario empieza de cero, salvo el correo. */}
-        <AuthForm key={mode} mode={mode} email={email} onEmail={setEmail} onDone={finish}
-          googleClientId={googleClientId} registrationEnabled={registrationEnabled} />
-      </main>
-      {leaving && <EnterSplash />}
-    </div>
+    <AccessShell leaving={leaving} overlay={leaving && <EnterSplash />}>
+      <AccessForm active={!leaving} onDone={finish} googleClientId={googleClientId}
+        registrationEnabled={registrationEnabled} heading="h1" />
+      <a className="fam-access__btn fam-access-demo" href="/demo">Probar la demo sin registrarte</a>
+    </AccessShell>
   );
 }
 
-function AuthForm({ mode, email, onEmail, onDone, googleClientId, registrationEnabled }: {
-  mode: AuthMode; email: string; onEmail: (email: string) => void; onDone: () => void;
-  googleClientId: string | null; registrationEnabled: boolean;
+/**
+ * El acceso abierto encima de la portada (ver authOverlay.ts). Cerrarlo vuelve atrás en el historial, como el botón
+ * «Atrás»; si se llegó sin historial (un enlace con el estado guardado), deja la portada sin el acceso.
+ */
+export function AuthDialog({ background, googleClientId, registrationEnabled }: AccessProps & { background: Location }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { leaving, finish } = useFinish();
+
+  useEffect(() => {
+    const el = ref.current!;
+    if (!el.open) el.showModal();
+    return () => el.close();
+  }, []);
+
+  const close = () => {
+    if (leaving) return;
+    if (location.key !== 'default') navigate(-1);
+    else navigate(background, { replace: true });
+  };
+
+  return (
+    <dialog
+      ref={ref}
+      className="auth-dialog fam-access-dialog"
+      aria-labelledby="auth-title"
+      onCancel={(e) => { e.preventDefault(); close(); }}
+      onMouseDown={(e) => { if (e.target === ref.current) close(); }}
+    >
+      {/* La ventana común (family.css, «Acceso único»): la X, la tarjeta y, debajo, la demo. */}
+      <div className="fam-access-dialog__body" inert={leaving}>
+        <button type="button" className="fam-access__close" onClick={close} aria-label="Cerrar">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2"
+            strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+        </button>
+        <AccessForm active={!leaving} onDone={finish} googleClientId={googleClientId}
+          registrationEnabled={registrationEnabled} heading="h2" titleId="auth-title" />
+        <a className="fam-access__btn fam-access-demo" href="/demo">Probar la demo sin registrarte</a>
+      </div>
+      {leaving && <EnterSplash />}
+    </dialog>
+  );
+}
+
+/**
+ * Puerta única, la tarjeta de acceso común de las cuatro apps (`.fam-access`, en family.css): Google, correo y
+ * contraseña («Continuar» entra si la cuenta existe y, si no, la crea) y llave de acceso. Si el dispositivo ya entró
+ * con una llave, su botón va el primero y se abre solo donde el navegador lo permite.
+ */
+export function AccessForm({ active, onDone, googleClientId, registrationEnabled, heading: Heading, titleId = 'login-title', inert }:
+AccessProps & {
+  active: boolean; onDone: () => void; heading: 'h1' | 'h2'; titleId?: string; inert?: boolean;
 }) {
-  const { search } = useLocation();
-  const registering = mode === 'register';
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmation, setConfirmation] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // App de Android: selector de cuentas nativo; si falla, el botón de Google de la web.
   const [nativeGoogle] = useState(nativeGoogleSignInAvailable);
   const [nativeFailed, setNativeFailed] = useState(false);
+
+  // Llaves de acceso. Si ya se pidió al tocar «Entrar» en la portada, no se vuelve a abrir sola.
+  const [withPasskeys] = useState(passkeysSupported);
+  const [passkeyFirst] = useState(deviceHasPasskey);
+  const tried = (location.state as Record<string, unknown> | null)?.[PASSKEY_TRIED_STATE] === true;
+  const passkeyVisible = active && withPasskeys && !busy;
+  usePasskeyAutoSignIn(active && withPasskeys && !tried, onDone);
+  const stopPasskeyAutofill = useConditionalPasskey(passkeyVisible, onDone);
+  const passkey = usePasskeyButton(passkeyVisible);
 
   const enterWithGoogle = async (credential: string) => {
     setBusy(true);
@@ -146,17 +157,24 @@ function AuthForm({ mode, email, onEmail, onDone, googleClientId, registrationEn
     return onNativeGoogleResult(takeNativeResult);
   }, [nativeGoogle]);
 
+  // Sin nada que esperar antes: Safari solo abre Face ID si se pide en el mismo toque.
+  const enterWithPasskey = async () => {
+    setError(null);
+    const result = await passkey.signIn();
+    if (result.ok) onDone();
+    else if (result.error) setError(result.error);
+  };
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!email || !password) return;
-    if (registering && password !== confirmation) {
-      setError('Las contraseñas no coinciden.');
-      return;
-    }
+    // Como en las otras apps: «Continuar» siempre activo; lo que falte se dice al pulsarlo.
+    if (!email.trim()) { setError('Escribe tu email.'); return; }
+    if (!password) { setError('Escribe tu contraseña.'); return; }
+    stopPasskeyAutofill();
     setBusy(true);
     setError(null);
     try {
-      await (registering ? api.register(email, password) : api.login(email, password));
+      await continueWithEmail(email, password, registrationEnabled);
       onDone();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo conectar. Inténtalo de nuevo.');
@@ -164,79 +182,121 @@ function AuthForm({ mode, email, onEmail, onDone, googleClientId, registrationEn
     }
   };
 
-  return (
-    <form className="login__card" onSubmit={submit}>
-      <h3 className="login__title">{registering ? 'Crear cuenta' : 'Iniciar sesión'}</h3>
-      {registering && <p className="muted small">Tu cartera y tus listas serán privadas. Empieza con una cuenta vacía.</p>}
-      <fieldset className="login__fields" disabled={busy}>
-      <label htmlFor="login-email">Correo electrónico</label>
-      <input
-        id="login-email"
-        name="email"
-        type="email"
-        maxLength={254}
-        autoComplete="username"
-        value={email}
-        onChange={(e) => onEmail(e.target.value)}
-        required
-      />
-      <label htmlFor="login-pass">Contraseña</label>
-      <input
-        id="login-pass"
-        name="password"
-        type="password"
-        autoComplete={registering ? 'new-password' : 'current-password'}
-        minLength={registering ? 12 : undefined}
-        maxLength={registering ? 72 : 200}
-        aria-describedby={registering ? 'password-help' : undefined}
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        required
-      />
-      {registering && <>
-        <p id="password-help" className="muted small">Entre 12 y 72 caracteres. Puedes usar una frase.</p>
-        <label htmlFor="login-confirm">Repetir contraseña</label>
-        <input id="login-confirm" name="confirmation" type="password" autoComplete="new-password"
-          value={confirmation} onChange={(e) => setConfirmation(e.target.value)} maxLength={72} required />
-      </>}
-      </fieldset>
-      {error && (
-        <p className="error-box" role="alert">
-          {error}
-        </p>
-      )}
-      <button type="submit" className="btn btn--primary" disabled={busy || !email || !password}>
-        {busy ? (registering ? 'Creando cuenta…' : 'Entrando…') : (registering ? 'Crear cuenta' : 'Entrar')}
-      </button>
-      {googleClientId && nativeGoogle && !nativeFailed ? (
-        <button type="button" className="btn login__google-native" disabled={busy}
-          onClick={() => startNativeGoogleSignIn(googleClientId)}>
+  const passkeyButton = withPasskeys && (
+    <button type="button" className="fam-access__btn" aria-busy={passkey.busy} disabled={busy}
+      onClick={() => void enterWithPasskey()}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /><circle cx="16.5" cy="7.5" r=".5" fill="currentColor" />
+      </svg>
+      {passkey.busy ? 'Esperando a la llave… Toca para cancelar' : passkeyButtonLabel()}
+    </button>
+  );
+
+  const google = googleClientId && (nativeGoogle && !nativeFailed ? (
+    <button type="button" className="fam-access__btn" disabled={busy}
+      onClick={() => startNativeGoogleSignIn(googleClientId)}>
+      <GoogleMark />
+      Continuar con Google
+    </button>
+  ) : (
+    <GoogleOAuthProvider clientId={googleClientId} locale="es">
+      {/* La cara común del botón; el de Google (un iframe que no se puede retocar) va encima, casi transparente,
+          y es el que recibe el clic. */}
+      <div className="fam-google">
+        <span className="fam-access__btn fam-google__face" aria-hidden="true">
           <GoogleMark />
           Continuar con Google
+        </span>
+        <div className="fam-google__hit">
+          <GoogleLogin
+            text="continue_with"
+            shape="rectangular"
+            size="large"
+            width={400}
+            onSuccess={({ credential }) => (credential
+              ? void enterWithGoogle(credential)
+              : setError('No se pudo entrar con Google. Vuelve a intentarlo.'))}
+            onError={() => setError('No se pudo entrar con Google. Vuelve a intentarlo.')}
+          />
+        </div>
+      </div>
+    </GoogleOAuthProvider>
+  ));
+
+  return (
+    <div className="fam-access" inert={inert}>
+      <Heading id={titleId} className="fam-access__title">Entra en Portfolio Tracker</Heading>
+      <p className="fam-access__sub">
+        {registrationEnabled ? 'Si es tu primera vez, se crea tu cuenta.' : 'Entra con tu cuenta.'}
+      </p>
+      {passkeyFirst && passkeyButton}
+      {google}
+      {(google || passkeyFirst) && <p className="fam-access__divider">o con tu email</p>}
+      <form className="fam-access__form" onSubmit={submit} aria-labelledby={titleId}>
+        <label className="fam-access__field">
+          Email
+          <input
+            id="login-email"
+            className="fam-access__input"
+            name="email"
+            type="email"
+            inputMode="email"
+            maxLength={254}
+            autoComplete={withPasskeys ? 'username webauthn' : 'username'}
+            autoCapitalize="none"
+            spellCheck={false}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            disabled={busy}
+            required
+          />
+        </label>
+        <label className="fam-access__field">
+          <span id={`${titleId}-pass`}>Contraseña</span>
+          <span className="fam-access__password">
+            <input
+              id="login-pass"
+              className="fam-access__input"
+              name="password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              maxLength={200}
+              aria-labelledby={`${titleId}-pass`}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={busy}
+              required
+            />
+            <button type="button" className="fam-access__btn fam-access__toggle" aria-pressed={showPassword}
+              aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'} disabled={busy}
+              onClick={() => setShowPassword((shown) => !shown)}>
+              {showPassword ? <EyeOffIcon /> : <EyeIcon />}
+              {showPassword ? 'Ocultar' : 'Mostrar'}
+            </button>
+          </span>
+        </label>
+        {/* Lleva el correo escrito, para no tener que repetirlo. */}
+        <button type="button" className="fam-access__forgot" disabled={busy}
+          onClick={() => navigate('/recuperar', { state: { email: email.trim() } })}>
+          ¿Has olvidado tu contraseña?
         </button>
-      ) : googleClientId && (
-        <GoogleSignInButton
-          clientId={googleClientId}
-          text={registering ? 'signup_with' : 'continue_with'}
-          onCredential={(credential) => void enterWithGoogle(credential)}
-          onError={() => setError('No se pudo entrar con Google. Vuelve a intentarlo.')}
-        />
-      )}
-      {registrationEnabled && <p className="small login__switch">
-        {registering ? '¿Ya tienes cuenta? ' : '¿No tienes cuenta? '}
-        <Link className="login__link" to={{ pathname: registering ? '/login' : '/registro', search }}
-          aria-disabled={busy || undefined} onClick={(e) => { if (busy) e.preventDefault(); }}>
-          {registering ? 'Inicia sesión' : 'Crear cuenta'}
-        </Link>
-      </p>}
-    </form>
+        {error && <p className="fam-access__error" role="alert">{error}</p>}
+        <button type="submit" className="fam-access__btn fam-access__btn--primary" disabled={busy}>
+          {busy ? 'Un momento…' : 'Continuar'}
+        </button>
+      </form>
+      {!passkeyFirst && passkeyButton}
+      <p className="fam-access__legal">
+        Al continuar aceptas las <a href="/condiciones.html">condiciones de uso</a> y la <a href="/privacidad.html">privacidad</a>.
+      </p>
+    </div>
   );
 }
 
-/** La «G» de Google para el botón del selector de cuentas nativo (como el botón de la web). */
+/** La «G» de Google de la cara del botón (en la web y con el selector de cuentas nativo de Android). */
 function GoogleMark() {
   return (
-    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true">
       <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
       <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
       <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />

@@ -1,5 +1,5 @@
-import { TWO_COL, useMedia } from '../../lib/useMedia.ts';
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useAccountPref } from '../../lib/accountPrefs.ts';
 
 type SortDir = 'asc' | 'desc';
 
@@ -22,13 +22,8 @@ function compare(a: number | string | null, b: number | string | null, dir: Sort
   return dir === 'asc' ? r : -r;
 }
 
-function load(key: string, fallback: { id: string; dir: SortDir }) {
-  try {
-    return { ...fallback, ...JSON.parse(localStorage.getItem(key) ?? '{}') } as { id: string; dir: SortDir };
-  } catch {
-    return fallback;
-  }
-}
+const NO_SORT: { id?: string; dir?: SortDir } = {};
+const isSavedSort = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
 
 /** Tabla con columnas ordenables (el orden se recuerda) y fila de totales opcional. */
 export function SortTable<T>({
@@ -55,11 +50,12 @@ export function SortTable<T>({
   /** Detalle desplegado bajo una fila (o null si está cerrada). */
   expanded?: (r: T, sorted: T[]) => ReactNode | null;
 }) {
-  const [sort, setSort] = useState(() => load(storageKey, defaultSort));
+  // El orden se recuerda en la cuenta (igual en todos los dispositivos).
+  const [saved, setSort] = useAccountPref(storageKey, NO_SORT, isSavedSort);
+  const sort = useMemo(() => ({ ...defaultSort, ...saved }) as { id: string; dir: SortDir }, [defaultSort, saved]);
   const toggle = (id: string, numeric: boolean) => {
     const dir: SortDir = sort.id === id ? (sort.dir === 'asc' ? 'desc' : 'asc') : numeric ? 'desc' : 'asc';
     setSort({ id, dir });
-    localStorage.setItem(storageKey, JSON.stringify({ id, dir }));
   };
   const sorted = useMemo(() => {
     const col = columns.find((c) => c.id === sort.id);
@@ -111,11 +107,8 @@ export function SortTable<T>({
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, [openId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const twoCol = useMedia(TWO_COL);
-  const sideRow = twoCol && expanded ? sorted.find((r) => expanded(r, sorted) != null) : undefined;
 
   return (
-    <div className={`two-col-host${sideRow ? ' is-on' : ''}`}>
     <div className="table-wrap">
       <table ref={table} className={`wl-table cartera-table ${className}`}>
         <thead>
@@ -157,7 +150,7 @@ export function SortTable<T>({
                     </td>
                   ))}
                 </tr>
-                {open && !twoCol && (
+                {open && (
                   <tr className="row-expand">
                     <td colSpan={span}>{open}</td>
                   </tr>
@@ -178,12 +171,6 @@ export function SortTable<T>({
           </tfoot>
         )}
       </table>
-    </div>
-    {sideRow && expanded && (
-      <aside className="two-col__detail" aria-label="Detalle de la posición">
-        {expanded(sideRow, sorted)}
-      </aside>
-    )}
     </div>
   );
 }

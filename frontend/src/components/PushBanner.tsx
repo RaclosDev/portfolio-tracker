@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api } from '../api/client.ts';
-import { currentSubscription, enablePush, needsHomeScreen, pushSupported } from '../lib/push.ts';
+import { currentSubscription, enablePush, needsHomeScreen, pushSupported, rearmPush } from '../lib/push.ts';
 import { ANDROID_NOTIFICATION_STEPS, isAndroidApp, openAndroidNotificationSettings } from '../lib/androidApp.ts';
 import { startNativePush } from '../lib/nativePush.ts';
 import { useNativePush } from './AndroidAppBanner.tsx';
@@ -27,15 +27,27 @@ export function PushBanner() {
 
   useEffect(() => {
     if (!key.data) return;
-    const dismissed = Number(localStorage.getItem(DISMISS_KEY) ?? 0);
-    if (Date.now() < dismissed) return setState('hidden');
-    if (native) return setState(native === 'granted' ? 'hidden' : native === 'denied' ? 'nativeBlocked' : 'nativeOff');
-    if (!key.data.enabled) return setState('hidden');
-    if (needsHomeScreen()) return setState('homeScreen');
-    if (!pushSupported()) return setState('hidden');
-    if (Notification.permission === 'denied') return setState('blocked');
-    void currentSubscription().then((s) => setState(s ? 'hidden' : 'off'));
-  }, [key.data, native]);
+    const data = key.data;
+    let alive = true;
+    void (async () => {
+      // Al volver a entrar, el dispositivo que tenía los avisos al salir los recupera solo, sin preguntar.
+      const web = !native && data.enabled && pushSupported() && !needsHomeScreen();
+      if (web && (await rearmPush())) await qc.invalidateQueries({ queryKey: ['push-devices'] });
+      if (!alive) return;
+      const dismissed = Number(localStorage.getItem(DISMISS_KEY) ?? 0);
+      if (Date.now() < dismissed) return setState('hidden');
+      if (native) return setState(native === 'granted' ? 'hidden' : native === 'denied' ? 'nativeBlocked' : 'nativeOff');
+      if (!data.enabled) return setState('hidden');
+      if (needsHomeScreen()) return setState('homeScreen');
+      if (!pushSupported()) return setState('hidden');
+      if (Notification.permission === 'denied') return setState('blocked');
+      const sub = await currentSubscription();
+      if (alive) setState(sub ? 'hidden' : 'off');
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [key.data, native, qc]);
 
   if (state === 'checking' || state === 'hidden') return null;
 

@@ -1,5 +1,6 @@
 package com.cartera.service.market;
 
+import com.cartera.util.AppThreads;
 import com.cartera.dto.market.Candle;
 import com.cartera.dto.market.IntradayInterval;
 import com.cartera.dto.market.Quote;
@@ -11,7 +12,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
@@ -54,9 +54,8 @@ public class PublicMarketService {
     private volatile Snapshot demo;
     private final Map<String, Intraday> intraday = new ConcurrentHashMap<>();
     /*
-     * ReentrantLock y no synchronized: las peticiones van en hilos virtuales y, en Java 21, uno que espera dentro de
-     * synchronized deja bloqueado su hilo real. Con un solo procesador (Render) las tareas que espera no llegaban a
-     * ejecutarse y la app entera se quedaba colgada.
+     * ReentrantLock: viene de cuando las peticiones iban en hilos virtuales, que con un solo procesador (Render)
+     * dejaban la app colgada (ver AppThreads). Con hilos de plataforma vale igual.
      */
     private final ReentrantLock landingLock = new ReentrantLock();
     private final ReentrantLock demoLock = new ReentrantLock();
@@ -82,7 +81,7 @@ public class PublicMarketService {
         Snapshot current = demo;
         if (current != null && !current.quotes().isEmpty()) {
             if (!fresh(current) && refreshing.compareAndSet(false, true)) {
-                Thread.ofVirtual().name("demo-refresh").start(() -> {
+                AppThreads.start("demo-refresh", () -> {
                     try {
                         rebuildDemo();
                     } finally {
@@ -128,7 +127,7 @@ public class PublicMarketService {
     private Snapshot build(List<String> symbols, Function<String, List<Candle>> candlesOf) {
         Map<String, Quote> quotes = new LinkedHashMap<>(market.getQuotes(symbols));
         Map<String, List<Candle>> candles = new LinkedHashMap<>();
-        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+        try (ExecutorService pool = AppThreads.perTask("demo-velas")) {
             Map<String, Future<List<Candle>>> pending = new LinkedHashMap<>();
             for (String s : symbols) pending.put(s, pool.submit(() -> candlesOf.apply(s)));
             for (var e : pending.entrySet()) {

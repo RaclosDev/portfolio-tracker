@@ -34,6 +34,10 @@ import {
   type OperationInput,
   type Quote,
   type Settings,
+  type SymbolSearchResult,
+  type VisitedSymbol,
+  VISITED_LIST_ID,
+  VISITED_LIST_NAME,
 } from '@/shared';
 import { fold } from '../lib/fold.ts';
 
@@ -222,10 +226,14 @@ function demoAlerts(): AlertRecord[] {
 
 // Estado en memoria -------------------------------------------------------------------------------
 const stamp = () => new Date().toISOString();
+/** Preferencias de uso (ver `lib/accountPrefs.ts`): en la demo, solo en memoria. */
+let prefs: Record<string, unknown> = {};
 let settings: Settings = { ...DEFAULT_SETTINGS, ...(EMBED_THEME ? { theme: EMBED_THEME } : {}) };
 // «Mi vigilancia» va primera y mezcla bolsa española y estadounidense: es la que abre la portada.
 let lists = [{ id: 4, name: 'Mi vigilancia' }, { id: 1, name: 'Bolsa española' }, { id: 2, name: 'S&P 500' }, { id: 3, name: 'ETF' }];
 let items: Item[] = [];
+/** Lo abierto desde el buscador (lista «Visitados»), el último primero. */
+let visited: VisitedSymbol[] = [];
 let instruments: Instrument[] = [];
 let operations: Operation[] = [];
 let nextId = 1;
@@ -252,6 +260,11 @@ function seedLists() {
   USA.forEach((s, i) => seedItem(2, s, i + 3));
   FUNDS.forEach((s, i) => seedItem(3, s, i + 7));
   SPAIN.slice(0, 5).flatMap((s, i) => [s, USA[i]!]).forEach((s, i) => seedItem(4, s, i));
+  // Unos cuantos valores ya buscados, para que «Visitados» no salga vacía.
+  visited = [USA[2]!, USA[1]!, SPAIN[2]!].map((s, i) => ({
+    symbol: s.symbol, name: s.name, exchange: s.exchange, type: s.kind, isin: s.isin,
+    visitedAt: new Date(Date.now() - (i + 1) * 3_600_000).toISOString(),
+  }));
 }
 /**
  * Cartera de ejemplo: compras, ventas y dividendos a los cierres reales de cada día si han llegado las velas. Además
@@ -373,6 +386,22 @@ function watchlistView(listId: number) {
   });
   return { list: listView(list), settings, rows, fx: FX, generatedAt: stamp() };
 }
+/** «Visitados» como una lista más: filas sin niveles de compra, como las monta el servidor. */
+function visitedView() {
+  const rows = visited.map((v, i) => {
+    const quote = quoteOf(v.symbol) ?? null;
+    const targets = targetsOf(v.symbol);
+    const item: Item = {
+      ...itemInputSchema.parse({ listId: lists[0]!.id, symbol: v.symbol, name: v.name || null, isin: v.isin ?? null, buyPrices: [] }),
+      listId: VISITED_LIST_ID, id: -(i + 1), createdAt: v.visitedAt, updatedAt: v.visitedAt,
+    };
+    return {
+      item: { ...item, name: item.name ?? quote?.name ?? null }, quote, targets,
+      metrics: computeMetrics({ item, quote, targets, fxRate: quote?.currency ? FX[quote.currency] ?? null : null, settings, today: today() }),
+    };
+  });
+  return { list: { id: VISITED_LIST_ID, name: VISITED_LIST_NAME, itemCount: rows.length }, settings, rows, fx: FX, generatedAt: stamp() };
+}
 function portfolioView() {
   const quotes: Record<string, Quote> = {};
   for (const i of instruments) {
@@ -428,7 +457,9 @@ function candles(symbol: string) {
     const c = priceAt(symbol, d);
     const o = priceAt(symbol, d + 1);
     const wick = Math.abs(c - o) * 0.6 + c * 0.004;
-    out.push({ t, o: tick(o), h: tick(Math.max(o, c) + wick * 0.7), l: tick(Math.min(o, c) - wick * 0.6), c: tick(c) });
+    // Volumen inventado pero creíble: más alto en los días de mucho movimiento, para que se vea como en TradingView.
+    const v = Math.round(8e6 * (1 + (Math.abs(c - o) / c) * 40) * (0.7 + ((d * 7919) % 100) / 160));
+    out.push({ t, o: tick(o), h: tick(Math.max(o, c) + wick * 0.7), l: tick(Math.min(o, c) - wick * 0.6), c: tick(c), v });
   }
   return { candles: out, stale: false };
 }
@@ -526,7 +557,28 @@ function handle(method: string, url: URL, body: unknown): unknown {
     case 'POST /api/auth/session/logout': return undefined;
     case 'GET /api/settings': return settings;
     case 'PATCH /api/settings': return (settings = settingsSchema.parse({ ...settings, ...settingsPatchSchema.parse(body) }));
+    case 'GET /api/prefs': return prefs;
+    case 'PATCH /api/prefs': {
+      const next = { ...prefs };
+      for (const [k, v] of Object.entries((body ?? {}) as Record<string, unknown>)) {
+        if (v === null) delete next[k];
+        else next[k] = v;
+      }
+      return (prefs = next);
+    }
     case 'GET /api/lists': return lists.map(listView);
+    case 'GET /api/visited': return visited;
+    case 'GET /api/visited/watchlist': return visitedView();
+    case 'POST /api/visited': {
+      const hit = body as SymbolSearchResult;
+      const symbol = String(hit?.symbol ?? '').trim().toUpperCase();
+      if (!symbol) throw new DemoError(400, 'Falta el valor');
+      const entry: VisitedSymbol = {
+        symbol, name: hit.name ?? '', exchange: hit.exchange ?? null, type: hit.type ?? null,
+        isin: hit.isin ?? null, visitedAt: new Date().toISOString(),
+      };
+      return (visited = [entry, ...visited.filter((v) => v.symbol !== symbol)].slice(0, 30));
+    }
     case 'POST /api/lists': {
       const { name } = listInputSchema.parse(body);
       if (lists.some((l) => l.name === name)) throw new DemoError(409, 'Ya existe uno con ese nombre o símbolo');
@@ -682,6 +734,11 @@ function handle(method: string, url: URL, body: unknown): unknown {
     const symbol = path.slice('/api/drawings/'.length).toUpperCase();
     if (method === 'PUT') demoDrawings.set(symbol, body);
     return demoDrawings.get(symbol) ?? [];
+  }
+  const unvisit = /^\/api\/visited\/([^/]+)$/.exec(path);
+  if (unvisit && method === 'DELETE') {
+    const symbol = unvisit[1]!.toUpperCase();
+    return (visited = visited.filter((v) => v.symbol !== symbol));
   }
   if (method !== 'GET') throw new DemoError(403, NOT_IN_DEMO);
   throw new DemoError(404, 'No encontrado');

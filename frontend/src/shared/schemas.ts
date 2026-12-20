@@ -1,6 +1,6 @@
 import { instrumentInputSchema, operationInputSchema } from './cartera/schemas.ts';
 import {
-  COLOR_DEFS, DEFAULT_BANDS, DEFAULT_COLORS, DEFAULT_NOTIFICATIONS, DEFAULT_STATUS_NAMES, DEFAULT_TAG_NAMES, DRAWING_POINTS,
+  COLOR_DEFS, DEFAULT_BANDS, DEFAULT_COLORS, DEFAULT_NOTIFICATIONS, DEFAULT_STATUS_NAMES, DEFAULT_TAG_NAMES, DRAWING_POINTS, MAX_FREE_POINTS,
   MAX_BUY_LEVELS, STATUS_DEFS, TAG_DEFS, upgradeSettings, type ColorKey, type StatusKey, type TagKey,
 } from './defaults.ts';
 import { z } from './zod.ts';
@@ -151,10 +151,42 @@ export const settingsSchema = z.object({
         symbol: z.string().min(1).max(32),
         name: z.string().max(120).nullable().optional(),
         op: z.enum(['above', 'below']),
-        price: z.number().positive(),
+        /** Precio del aviso; en los de indicador con nivel, el nivel (puede ser 0 o negativo: MACD). */
+        price: z.number().finite(),
         createdAt: z.string().max(40).nullable().optional(),
         note: z.string().max(80).nullable().optional(),
-      }),
+        /** De precio (sin él), al cruzar una línea de tendencia o un indicador. */
+        kind: z.enum(['price', 'line', 'indicator']).nullable().optional(),
+        line: z
+          .object({
+            t1: z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}Z)?$/),
+            p1: z.number().finite(),
+            t2: z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}Z)?$/),
+            p2: z.number().finite(),
+          })
+          .nullable()
+          .optional(),
+        ind: z
+          .object({
+            kind: z.enum(['sma', 'ema', 'wma', 'rsi', 'macd', 'bb']),
+            params: z.record(z.string().max(12), z.number().finite()).optional(),
+            line: z.enum(['v', 'ma', 'macd', 'signal', 'hist', 'upper', 'mid', 'lower']),
+            target: z.enum(['price', 'level', 'line']),
+            label: z.string().max(40).nullable().optional(),
+            /** Con target «line»: la otra línea (del mismo indicador o de otro) que tiene que cruzar. */
+            other: z
+              .object({
+                kind: z.enum(['sma', 'ema', 'wma', 'rsi', 'macd', 'bb']),
+                params: z.record(z.string().max(12), z.number().finite()).optional(),
+                line: z.enum(['v', 'ma', 'macd', 'signal', 'hist', 'upper', 'mid', 'lower']),
+                label: z.string().max(40).nullable().optional(),
+              })
+              .nullable()
+              .optional(),
+          })
+          .nullable()
+          .optional(),
+      }).refine((a) => (a.kind ?? 'price') !== 'price' || a.price > 0, { message: 'el precio debe ser positivo', path: ['price'] }),
     )
     .max(100)
     .default([]),
@@ -207,13 +239,15 @@ export const chartDrawingSchema = z.preprocess(
     .object({
       id: z.string().min(1).max(40),
       type: z.enum(drawingTypes),
-      points: z.array(chartPointSchema).min(1).max(3),
+      points: z.array(chartPointSchema).min(1).max(MAX_FREE_POINTS),
       color: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
       width: z.number().int().min(1).max(4).optional(),
       style: z.enum(['solid', 'dashed', 'dotted']).optional(),
       locked: z.boolean().optional(),
       text: z.string().max(200).optional(),
+      levels: z.array(z.number().finite().min(-10).max(10)).max(24).optional(),
+      hideOn: z.array(z.enum(['1m', '5m', '15m', '30m', '1h', '4h', 'D', 'W', 'M'])).max(9).optional(),
     })
-    .refine((d) => d.points.length === DRAWING_POINTS[d.type], { message: 'Número de puntos incorrecto para el dibujo' }),
+    .refine((d) => (DRAWING_POINTS[d.type] === 0 ? d.points.length >= 2 : d.points.length === DRAWING_POINTS[d.type]), { message: 'Número de puntos incorrecto para el dibujo' }),
 );
 export const chartDrawingsSchema = z.array(chartDrawingSchema).max(200);

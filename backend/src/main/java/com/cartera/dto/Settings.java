@@ -47,8 +47,10 @@ public record Settings(
     private static final String HHMM = "[0-9]{2}:[0-9]{2}";
 
     /**
-     * Un aviso de precio: cuando {@code symbol} cotiza por encima ({@code above}) o por debajo ({@code below}) de
-     * {@code price}. Las bajadas de un X % y los objetivos de venta se guardan ya convertidos en precio.
+     * Un aviso: cuando {@code symbol} cruza hacia arriba ({@code above}) o hacia abajo ({@code below}) algo. Según
+     * {@code kind}: un precio fijo ({@code price}, el de siempre; las bajadas de un X % y los objetivos de venta se
+     * guardan ya convertidos en precio), una línea de tendencia dibujada ({@code line}) o un indicador
+     * ({@code ind}: el precio cruza la línea del indicador, o el indicador cruza el nivel {@code price}).
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record PriceAlert(
@@ -56,9 +58,68 @@ public record Settings(
             @NotBlank @Size(max = 32) String symbol,
             @Size(max = 120) String name,
             @NotNull @Pattern(regexp = "above|below") String op,
-            @Positive double price,
+            double price,
             @Size(max = 40) String createdAt,
-            @Size(max = 80) String note) {
+            @Size(max = 80) String note,
+            @Pattern(regexp = "price|line|indicator") String kind,
+            @Valid Line line,
+            @Valid Ind ind) {
+
+        public PriceAlert(String id, String symbol, String name, String op, double price, String createdAt, String note) {
+            this(id, symbol, name, op, price, createdAt, note, null, null, null);
+        }
+
+        /** Tipo del aviso: sin él, de precio (los guardados antes de que hubiera otros). */
+        public String kindOrPrice() {
+            return kind == null ? "price" : kind;
+        }
+
+        @jakarta.validation.constraints.AssertTrue(message = "aviso incompleto")
+        public boolean isComplete() {
+            if (!Double.isFinite(price)) return false;
+            return switch (kindOrPrice()) {
+                case "line" -> line != null;
+                case "indicator" -> ind != null && ("line".equals(ind.target()) ? ind.other() != null : "price".equals(ind.target()) || Double.isFinite(price));
+                default -> price > 0;
+            };
+        }
+    }
+
+    /** Línea de tendencia: dos puntos (fecha o fecha y hora UTC, y precio); se prolonga en el tiempo. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Line(
+            @NotNull @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}Z)?") String t1,
+            double p1,
+            @NotNull @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}Z)?") String t2,
+            double p2) {
+    }
+
+    /**
+     * Indicador del aviso, calculado con las velas diarias: {@code target} {@code price} compara el precio con la línea
+     * {@code line} del indicador; {@code level}, esa línea con el nivel del aviso (RSI por encima de 70…); {@code line},
+     * esa línea con otra ({@code other}): la señal del MACD, otra media (la de 20 cruza la de 200)…
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Ind(
+            @NotNull @Pattern(regexp = "sma|ema|wma|rsi|macd|bb") String kind,
+            @Size(max = 8) Map<@NotBlank @Size(max = 12) String, @NotNull Double> params,
+            @NotNull @Pattern(regexp = "v|ma|macd|signal|hist|upper|mid|lower") String line,
+            @NotNull @Pattern(regexp = "price|level|line") String target,
+            @Size(max = 40) String label,
+            @Valid Other other) {
+
+        public Ind(String kind, Map<String, Double> params, String line, String target, String label) {
+            this(kind, params, line, target, label, null);
+        }
+    }
+
+    /** La otra línea de un aviso de cruce entre líneas: del mismo indicador o de otro. */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Other(
+            @NotNull @Pattern(regexp = "sma|ema|wma|rsi|macd|bb") String kind,
+            @Size(max = 8) Map<@NotBlank @Size(max = 12) String, @NotNull Double> params,
+            @NotNull @Pattern(regexp = "v|ma|macd|signal|hist|upper|mid|lower") String line,
+            @Size(max = 40) String label) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

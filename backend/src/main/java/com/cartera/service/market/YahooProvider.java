@@ -1,5 +1,6 @@
 package com.cartera.service.market;
 
+import com.cartera.util.AppThreads;
 import com.cartera.dto.market.AnalystTargets;
 import com.cartera.dto.market.Candle;
 import com.cartera.dto.market.CompanyProfile;
@@ -32,7 +33,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -101,7 +101,7 @@ public class YahooProvider implements MarketDataProvider {
     private final HttpClient client = MarketHttp.newClient(true);
     private final Map<String, Cached> chartCache = Collections.synchronizedMap(new LinkedHashMap<>());
     private volatile String crumb;
-    /** ReentrantLock y no synchronized: en Java 21 un hilo virtual que espera la red dentro de synchronized bloquea su hilo real. */
+    /** ReentrantLock: viene de cuando había hilos virtuales (ver AppThreads); con hilos de plataforma vale igual. */
     private final ReentrantLock crumbLock = new ReentrantLock();
     private volatile long quoteBlockedUntil;
     private volatile long crumbRetryMs = CRUMB_RETRY_MS;
@@ -407,7 +407,7 @@ public class YahooProvider implements MarketDataProvider {
         List<Quote> out = Collections.synchronizedList(new ArrayList<>());
         ConcurrentLinkedQueue<String> pending = new ConcurrentLinkedQueue<>(symbols);
         AtomicReference<RuntimeException> failure = new AtomicReference<>();
-        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var pool = AppThreads.perTask("yahoo-grafico")) {
             for (int w = 0; w < Math.min(4, symbols.size()); w++) {
                 pool.submit(() -> {
                     for (String symbol = pending.poll(); symbol != null; symbol = pending.poll()) {

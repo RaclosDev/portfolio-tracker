@@ -1,5 +1,6 @@
 package com.cartera.service.market;
 
+import com.cartera.util.AppThreads;
 import com.cartera.dto.market.AnalystTargets;
 import com.cartera.dto.market.Candle;
 import com.cartera.dto.market.CandlesResult;
@@ -29,6 +30,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -49,7 +51,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -105,6 +106,8 @@ public class MarketService {
             "ILA", new MinorUnit("ILS", 100),
             "ZAc", new MinorUnit("ZAR", 100));
 
+    private static final long ALL_INTRADAY_EXT_TTL_MS = 30 * 60_000L;
+
     private record Entry<T>(T value, long fetchedAt) {
     }
 
@@ -118,12 +121,39 @@ public class MarketService {
     private final MarketDataProvider provider;
     private final MarketCacheRepository cache;
     private final JsonMapper json;
+    /**
+     * Para leer lo guardado en la base de datos. Un boolean que vale false no se escribe ({@code Quote.fallback} va con
+     * NON_DEFAULT) y, al leer, Jackson 3 rechaza por defecto un primitivo ausente: ninguna cotización guardada sin
+     * «fallback» (casi todas) se podía volver a leer. Aquí un primitivo ausente es su valor por defecto.
+     */
+    private final JsonMapper stored;
     private final InstrumentCatalog catalog;
     private final OpenFigiClient figi;
     private final long quoteTtlMs;
     private final long targetsTtlMs;
 
-    private final Cache<String, Entry<?>> mem = Caffeine.newBuilder().maximumSize(50_000).build();
+    /**
+     * Tope de la caché en memoria, en puntos guardados (una vela o un cierre cuenta 1; una cotización, 1). Una vela
+     * ocupa unos 150 bytes, así que son unos 60 MB como mucho. Contando entradas en vez de tamaño, las listas de
+     * miles de velas llenaban el heap con los días y Render reiniciaba la instancia al pasar de 512 MB.
+     */
+    static final long MEM_MAX_POINTS = 400_000;
+
+    private final Cache<String, Entry<?>> mem = Caffeine.newBuilder()
+            .maximumWeight(MEM_MAX_POINTS).weigher((String key, Entry<?> entry) -> weight(entry.value())).build();
+
+    /** Lo que pesa un valor en {@link #mem}: sus puntos si es una lista o un histórico, y 1 por la entrada. */
+    static int weight(Object value) {
+        if (value instanceof List<?> list) return 1 + list.size();
+        if (value instanceof DailyHistory history && history.points() != null) return 1 + history.points().size();
+        return 1;
+    }
+
+    /** Puntos que hay ahora en {@link #mem}, ya aplicado el tope. */
+    long memPoints() {
+        mem.cleanUp();
+        return mem.policy().eviction().orElseThrow().weightedSize().orElse(0);
+    }
     /** Cotizaciones nuevas aún sin guardar: se guardan juntas de vez en cuando ({@link #flushQuotes()}). */
     private final Set<String> quotesUnsaved = ConcurrentHashMap.newKeySet();
     /** Símbolos ya buscados en la base de datos como reserva: no se vuelven a leer. */
@@ -149,7 +179,7 @@ public class MarketService {
     private final Map<String, CompletableFuture<DividendsResult>> dividendsPending = new ConcurrentHashMap<>();
     private final Map<String, HistoryRange> refreshQueue = new ConcurrentHashMap<>();
     private final AtomicBoolean refreshing = new AtomicBoolean();
-    private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
+    private final ExecutorService workers = AppThreads.perTask("mercado");
 
     /** Si la fuente limita las consultas, no se le vuelve a preguntar hasta esta hora (espera creciente). */
     private volatile long throttledUntil;
@@ -162,6 +192,7 @@ public class MarketService {
         this.provider = provider;
         this.cache = cache;
         this.json = json;
+        this.stored = json.rebuild().disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).build();
         this.catalog = catalog.getIfAvailable();
         this.figi = figi;
         this.quoteTtlMs = quoteTtlSeconds * 1000;
@@ -344,10 +375,14 @@ public class MarketService {
     public Map<String, AnalystTargets> getTargets(List<String> symbols, boolean force) {
         Map<String, AnalystTargets> out = new ConcurrentHashMap<>();
         Set<String> nulls = ConcurrentHashMap.newKeySet();
-        forEach(new ArrayList<>(new LinkedHashSet<>(symbols)), 4, sym -> {
+        List<String> unique = new ArrayList<>(new LinkedHashSet<>(symbols));
+        // Lo que no está en memoria (tras un reinicio, todo) se lee de la base de datos en una sola consulta.
+        Map<String, Entry<AnalystTargets>> saved = loadAll(TARGETS_KIND, unique,
+                data -> stored.treeToValue(data, AnalystTargets.class));
+        forEach(unique, 4, sym -> {
             String key = TARGETS_KIND + ":" + sym;
             Entry<AnalystTargets> cached = memGet(key);
-            if (cached == null) cached = load(TARGETS_KIND, sym, AnalystTargets.class);
+            if (cached == null) cached = saved.get(sym);
             if ((!force && cached != null && System.currentTimeMillis() - cached.fetchedAt() < targetsTtlMs) || throttled()) {
                 // Con la fuente parada y nada guardado, se recuerda el hueco un rato para no leer la base de datos cada vez.
                 mem.put(key, cached != null ? cached : new Entry<>(null, System.currentTimeMillis() - targetsTtlMs + TARGETS_RETRY_MS));
@@ -684,11 +719,13 @@ public class MarketService {
         Map<String, List<Double>> out = new ConcurrentHashMap<>();
         String kind = "history-" + range.id();
         List<String> unique = new ArrayList<>(new LinkedHashSet<>(symbols));
+        // Una sola consulta para todo lo que no está en memoria, en vez de una por símbolo.
+        Map<String, Entry<List<PricePoint>>> saved = loadAll(kind, unique, data -> stored.convertValue(data, POINTS));
         forEach(unique, 2, sym -> {
             String key = kind + ":" + sym;
             Entry<List<PricePoint>> hit = memGet(key);
             if (hit == null) {
-                hit = load(kind, sym, POINTS);
+                hit = saved.get(sym);
                 if (hit != null) mem.put(key, hit);
             }
             long age = hit != null ? System.currentTimeMillis() - hit.fetchedAt() : Long.MAX_VALUE;
@@ -713,7 +750,7 @@ public class MarketService {
     private void queueRefresh(String symbol, HistoryRange range) {
         refreshQueue.put(range.id() + ":" + symbol, range);
         if (!refreshing.compareAndSet(false, true)) return;
-        Thread.ofVirtual().name("market-refresh").start(() -> {
+        AppThreads.start("market-refresh", () -> {
             try {
                 while (!refreshQueue.isEmpty() && !throttled()) {
                     var next = refreshQueue.entrySet().iterator().next();
@@ -839,6 +876,33 @@ public class MarketService {
     }
 
     /**
+     * Velas intradía con horario ampliado, para el interruptor de preapertura y después del cierre del gráfico. Si la
+     * fuente no las tiene (bolsas sin horario ampliado, fondos) o falla, las de la sesión normal. Caché como las
+     * normales: lo reciente, unos segundos; toda la historia, media hora.
+     */
+    public CandlesResult getExtendedCandles(String symbol, IntradayInterval interval, boolean all) {
+        String key = "candles-ext" + (all ? "-max" : "") + ":" + interval.name() + ":" + symbol;
+        return once(all ? allIntradayPending : candlesPending, key, () -> {
+            Entry<List<Candle>> hit = memGet(key);
+            long ttl = all ? ALL_INTRADAY_EXT_TTL_MS : Math.max(quoteTtlMs, 30_000);
+            if (hit != null && System.currentTimeMillis() - hit.fetchedAt() < ttl) return new CandlesResult(hit.value(), false);
+            if (!throttled()) {
+                try {
+                    List<Candle> candles = provider.getExtendedIntradayCandles(symbol, interval, all);
+                    if (candles != null && !candles.isEmpty()) {
+                        mem.put(key, new Entry<>(candles, System.currentTimeMillis()));
+                        return new CandlesResult(candles, false);
+                    }
+                } catch (RuntimeException e) {
+                    log.debug("Sin velas con horario ampliado de {}: {}", symbol, e.getMessage());
+                }
+            }
+            if (hit != null) return new CandlesResult(hit.value(), true);
+            return all ? getAllIntradayCandles(symbol, interval) : getCandles(symbol, interval);
+        });
+    }
+
+    /**
      * Dividendos de toda la historia, para ajustar las velas del gráfico. Cambian pocas veces al año: caché de doce
      * horas y, sin conexión, lo último guardado. Lista vacía si la fuente no los tiene.
      */
@@ -892,12 +956,28 @@ public class MarketService {
         return (Entry<T>) mem.getIfPresent(key);
     }
 
+    /** Lo guardado en la base de datos de los símbolos que no están en memoria, en una sola consulta. */
+    private <T> Map<String, Entry<T>> loadAll(String kind, List<String> symbols, java.util.function.Function<JsonNode, T> parse) {
+        List<String> missing = symbols.stream().filter(sym -> mem.getIfPresent(kind + ":" + sym) == null).toList();
+        Map<String, Entry<T>> out = new HashMap<>();
+        if (missing.isEmpty()) return out;
+        cache.findAll(kind, missing).forEach((symbol, row) -> {
+            try {
+                JsonNode data = row.data();
+                out.put(symbol, new Entry<>(data == null || data.isNull() ? null : parse.apply(data), row.fetchedAtMillis()));
+            } catch (RuntimeException e) {
+                log.warn("Dato guardado ilegible ({} de {}): {}", kind, symbol, e.getMessage());
+            }
+        });
+        return out;
+    }
+
     private <T> Entry<T> load(String kind, String symbol, Class<T> type) {
         MarketCacheRepository.Row row = cache.find(kind, symbol);
         if (row == null) return null;
         try {
             JsonNode data = row.data();
-            return new Entry<>(data == null || data.isNull() ? null : json.treeToValue(data, type), row.fetchedAtMillis());
+            return new Entry<>(data == null || data.isNull() ? null : stored.treeToValue(data, type), row.fetchedAtMillis());
         } catch (RuntimeException e) {
             log.warn("Dato guardado ilegible ({} de {}): {}", kind, symbol, e.getMessage());
             return null;
@@ -909,7 +989,7 @@ public class MarketService {
         if (row == null) return null;
         try {
             JsonNode data = row.data();
-            return new Entry<>(data == null || data.isNull() ? null : json.convertValue(data, type), row.fetchedAtMillis());
+            return new Entry<>(data == null || data.isNull() ? null : stored.convertValue(data, type), row.fetchedAtMillis());
         } catch (RuntimeException e) {
             log.warn("Dato guardado ilegible ({} de {}): {}", kind, symbol, e.getMessage());
             return null;
@@ -942,7 +1022,7 @@ public class MarketService {
         }
     }
 
-    /** Recorre {@code items} con, como mucho, {@code limit} a la vez (hilos virtuales). */
+    /** Recorre {@code items} con, como mucho, {@code limit} a la vez. */
     private void forEach(List<String> items, int limit, Consumer<String> fn) {
         if (items.isEmpty()) return;
         if (items.size() == 1) {

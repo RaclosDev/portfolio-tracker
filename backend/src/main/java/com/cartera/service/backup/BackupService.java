@@ -1,5 +1,6 @@
 package com.cartera.service.backup;
 
+import com.cartera.util.AppThreads;
 import com.cartera.dto.ItemRequest;
 import com.cartera.dto.ItemResponse;
 import com.cartera.dto.ListResponse;
@@ -114,12 +115,14 @@ public class BackupService {
         List<ItemResponse> created = new ArrayList<>();
         for (ParsedList l : data.lists()) {
             ListResponse list = listService.create(userId, l.name());
+            List<ItemRequest> requests = new ArrayList<>(l.items().size());
             for (ObjectNode row : l.items()) {
                 row.put("listId", list.id());
-                // Sin buscar ISIN aquí: serían cientos de peticiones a la red con la transacción y los bloqueos abiertos.
-                created.add(itemService.insert(userId, patches.convert(row, ItemRequest.class, null)));
-                count++;
+                requests.add(patches.convert(row, ItemRequest.class, null));
             }
+            // Sin buscar ISIN aquí: serían cientos de peticiones a la red con la transacción y los bloqueos abiertos.
+            created.addAll(itemService.insertAll(userId, list.id(), requests));
+            count += requests.size();
         }
         fillIsinsAfterCommit(created);
         if (data.lists().isEmpty()) listService.create(userId, DEFAULT_LIST);
@@ -174,7 +177,7 @@ public class BackupService {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                Thread.ofVirtual().name("isin-restaurar").start(() -> {
+                AppThreads.start("isin-restaurar", () -> {
                     for (ItemResponse item : missing) {
                         try {
                             itemService.fillIsin(item);

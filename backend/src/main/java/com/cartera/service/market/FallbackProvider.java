@@ -187,6 +187,12 @@ public class FallbackProvider implements MarketDataProvider {
     }
 
     @Override
+    public List<Candle> getExtendedIntradayCandles(String symbol, IntradayInterval interval, boolean all) {
+        List<Candle> out = first(symbol, p -> p.getExtendedIntradayCandles(symbol, interval, all), c -> !c.isEmpty());
+        return out != null ? out : List.of();
+    }
+
+    @Override
     public List<SymbolSearchResult> search(String query) {
         Map<String, SymbolSearchResult> results = new LinkedHashMap<>();
         for (MarketDataProvider provider : providers) {

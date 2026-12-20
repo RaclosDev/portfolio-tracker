@@ -1,5 +1,6 @@
 package com.cartera.service.market;
 
+import com.cartera.util.AppThreads;
 import com.cartera.dto.market.AnalystTargets;
 import com.cartera.dto.market.DailyHistory;
 import com.cartera.dto.market.HistoryRange;
@@ -21,7 +22,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 /**
@@ -124,7 +124,7 @@ public class JustEtfProvider implements MarketDataProvider {
         if (own.isEmpty()) return List.of();
         List<Quote> results = new ArrayList<>();
         RuntimeException failure = null;
-        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+        try (ExecutorService pool = AppThreads.perTask("justetf")) {
             List<Future<Quote>> futures = own.stream().map(s -> pool.submit(() -> quote(s, isinOf(s)))).toList();
             for (Future<Quote> f : futures) {
                 try {

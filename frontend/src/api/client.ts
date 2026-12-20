@@ -100,11 +100,17 @@ function setAccessToken(token: string | null, user: SessionUser | null = null) {
   }
 }
 
+/** Lo que espera una lectura, como mucho (el histórico de una cartera grande con las fuentes frías tarda). */
+const READ_TIMEOUT_MS = 45_000;
+const REFRESH_TIMEOUT_MS = 20_000;
+
 /** Pide un access token con la cookie. Falso si no hay sesión; lanza si no hay conexión. */
 function refreshAccessToken(): Promise<boolean> {
   refreshing ??= (async () => {
     try {
-      const res = await fetch('/api/auth/session/refresh', { method: 'POST', credentials: 'same-origin' });
+      const res = await fetch('/api/auth/session/refresh', {
+        method: 'POST', credentials: 'same-origin', signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
+      });
       if (res.ok) {
         const t = (await res.json()) as TokenResponse;
         setAccessToken(t.accessToken, t.user);
@@ -130,6 +136,8 @@ async function send(method: string, url: string, body?: unknown, isForm = false,
     method,
     headers,
     credentials: 'same-origin',
+    // Las lecturas no esperan sin límite a una red que no contesta. Guardar, importar o restaurar pueden tardar.
+    signal: method === 'GET' ? AbortSignal.timeout(READ_TIMEOUT_MS) : undefined,
     body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
   });
 }
@@ -183,7 +191,12 @@ export interface Bootstrap {
   listId: number | null;
   watchlist: WatchlistView | null;
   portfolio: CarteraView;
+  /** Preferencias de uso de la cuenta (ver `lib/accountPrefs.ts`); las copias antiguas no las traen. */
+  prefs?: Prefs;
 }
+
+/** Preferencias de uso de la interfaz guardadas en la cuenta: clave → valor (cada pantalla valida lo suyo). */
+export type Prefs = Record<string, unknown>;
 
 /** Versión (ETag) con la que se leyeron o guardaron por última vez los dibujos de cada valor. */
 const drawingsVersion = new Map<string, string>();
@@ -214,6 +227,11 @@ async function startSession(url: string, body: unknown) {
   setAccessToken(t.accessToken, t.user);
 }
 
+/** Reto de WebAuthn del servidor: `options` va tal cual a `navigator.credentials` (ver features/auth/webauthn.ts). */
+export interface PasskeyCeremony { requestId: string; options: { publicKey: Record<string, unknown> } }
+/** Llave de acceso de la cuenta, tal como se ve en Ajustes. */
+export interface PasskeySummary { id: number; name: string; createdAt: string; lastUsedAt: string | null }
+
 export const api = {
   health: () => request<{ ok: boolean; version: string }>('GET', '/api/health'),
   /** La primera pantalla en una sola petición (ver `api/bootstrap.ts`). */
@@ -223,6 +241,21 @@ export const api = {
   login: (email: string, password: string) => startSession('/api/auth/password/login', { email, password }),
   register: (email: string, password: string) => startSession('/api/auth/password/register', { email, password }),
   loginWithGoogle: (credential: string) => startSession('/api/auth/google/login', { credential }),
+  /** Manda el enlace para recuperar la contraseña. Responde igual exista o no la cuenta. */
+  forgotPassword: (email: string) => request<{ message: string }>('POST', '/api/auth/password/forgot', { email }),
+  /** Fija la contraseña nueva con el token del enlace; el servidor cierra todas las sesiones de la cuenta. */
+  resetPassword: (token: string, newPassword: string) =>
+    request<void>('POST', '/api/auth/password/reset', { token, newPassword }),
+  /** Reto para entrar con una llave de acceso (no hace falta sesión). */
+  passkeyLoginOptions: () => request<PasskeyCeremony>('POST', '/api/auth/passkeys/login/options'),
+  loginWithPasskey: (requestId: string, credential: unknown) =>
+    startSession('/api/auth/passkeys/login', { requestId, credential }),
+  passkeys: () => request<PasskeySummary[]>('GET', '/api/users/me/passkeys'),
+  passkeyRegistrationOptions: () => request<PasskeyCeremony>('POST', '/api/users/me/passkeys/options'),
+  addPasskey: (requestId: string, credential: unknown, name: string) =>
+    request<PasskeySummary>('POST', '/api/users/me/passkeys', { requestId, credential, name }),
+  /** Borra la llave y devuelve las que quedan. */
+  deletePasskey: (id: number) => request<PasskeySummary[]>('DELETE', `/api/users/me/passkeys/${id}`),
   linkGoogle: (credential: string) => request<SessionUser>('POST', '/api/auth/google/link', { credential }),
   /** Borra la cuenta y todos sus datos: se confirma con la contraseña o, sin contraseña, con Google. */
   deleteAccount: (confirmation: { password?: string; credential?: string }) =>
@@ -257,6 +290,9 @@ export const api = {
 
   settings: () => request<Settings>('GET', '/api/settings'),
   updateSettings: (patch: Partial<Settings>) => request<Settings>('PATCH', '/api/settings', patch),
+  prefs: () => request<Prefs>('GET', '/api/prefs'),
+  /** Solo las claves que cambian; `null` borra la clave. */
+  updatePrefs: (patch: Prefs) => request<Prefs>('PATCH', '/api/prefs', patch),
 
   lists: () => request<WatchList[]>('GET', '/api/lists'),
   createList: (name: string) => request<WatchList>('POST', '/api/lists', { name }),
@@ -309,16 +345,17 @@ export const api = {
   live: (symbol: string) => request<Quote>('GET', `/api/market/live/${encodeURIComponent(symbol)}`),
   history: (symbol: string, range: HistoryRange) =>
     request<{ points: PricePoint[]; stale: boolean }>('GET', `/api/market/history/${encodeURIComponent(symbol)}?range=${range}`),
-  candles: (symbol: string, interval: '1d' | IntradayInterval = '1d') =>
+  /** `ext`: intradía con horario ampliado (preapertura, después del cierre y sesión nocturna). */
+  candles: (symbol: string, interval: '1d' | IntradayInterval = '1d', ext = false) =>
     request<{ candles: Candle[]; stale: boolean }>(
       'GET',
-      `/api/market/candles/${encodeURIComponent(symbol)}${interval === '1d' ? '' : `?interval=${interval}`}`,
+      `/api/market/candles/${encodeURIComponent(symbol)}${interval === '1d' ? '' : `?interval=${interval}${ext ? '&ext=1' : ''}`}`,
     ),
   /** Velas de toda la historia del valor, diarias o intradía (se piden al alejar el gráfico o con «Máx»). */
-  allCandles: (symbol: string, interval: '1d' | IntradayInterval = '1d') =>
+  allCandles: (symbol: string, interval: '1d' | IntradayInterval = '1d', ext = false) =>
     request<{ candles: Candle[]; stale: boolean }>(
       'GET',
-      `/api/market/candles/${encodeURIComponent(symbol)}?range=max${interval === '1d' ? '' : `&interval=${interval}`}`,
+      `/api/market/candles/${encodeURIComponent(symbol)}?range=max${interval === '1d' ? '' : `&interval=${interval}${ext ? '&ext=1' : ''}`}`,
     ),
   /** Dividendos del valor (fecha ex e importe), para el gráfico ajustado por dividendos. */
   dividends: (symbol: string) =>

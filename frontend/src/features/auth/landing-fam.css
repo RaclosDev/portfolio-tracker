@@ -1,0 +1,507 @@
+/*
+ * Portada con el acabado de la familia (Ascension, LoopDeck y PorrApp): pared neutra, hojas blancas
+ * con borde fino, Anton para los carteles, botones planos y un solo acento. Los colores salen de los
+ * tokens de la aplicación, así que sigue el tema claro u oscuro.
+ */
+.fam.pt-page {
+  --fam-wall: var(--bg);
+  --fam-sheet: var(--surface);
+  --fam-ink: var(--text);
+  --fam-ink-soft: var(--text-2);
+  --fam-muted: var(--text-2);
+  --fam-accent: var(--accent);
+  --fam-rule: var(--border);
+  --fam-display: 'Anton', 'Arial Narrow', sans-serif;
+  --pt-shadow: 0 2px 6px rgb(0 0 0 / 5%), 0 24px 50px -28px rgb(0 0 0 / 40%);
+  --pt-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  overflow-x: clip;
+  font-size: 1rem;
+}
+html:has(.pt-page),
+html:has(.pt-page) body {
+  overflow-x: clip;
+}
+/* La app va a 14 px (y se cambia en Ajustes); las páginas públicas, a 16 px como las otras tres, para que
+   la cabecera, los botones y los títulos midan lo mismo que en ellas. */
+html:has(.pt-page) {
+  font-size: 16px;
+}
+.pt-page .fam-header {
+  position: sticky;
+}
+
+/* Botones planos, como en las otras tres portadas. */
+.pt-page .fam-btn,
+.pt-page .fam-btn:hover,
+.pt-page .fam-btn:active {
+  border: 1px solid var(--fam-ink);
+  border-radius: 10px;
+  box-shadow: none;
+}
+.pt-page .fam-btn {
+  background: var(--fam-sheet);
+  color: var(--fam-ink);
+  text-decoration: none;
+  transition:
+    background-color 160ms var(--pt-ease),
+    transform 160ms var(--pt-ease);
+}
+.pt-page .fam-btn:hover {
+  transform: none;
+  background: color-mix(in srgb, var(--fam-ink) 7%, var(--fam-sheet));
+}
+.pt-page .fam-btn:active {
+  transform: scale(0.97);
+}
+.pt-page .fam-btn--ink,
+.pt-page .fam-btn--ink:hover {
+  background: var(--fam-ink);
+  color: var(--fam-sheet);
+}
+.pt-page .fam-btn--ink:hover {
+  background: color-mix(in srgb, var(--fam-ink) 86%, var(--fam-sheet));
+}
+.pt-page :is(.fam-h1, .fam-h2) em {
+  font-style: normal;
+  color: var(--fam-accent);
+}
+.pt-page .fam-h2 {
+  line-height: 1.02;
+}
+
+/* ---------- Héroe: el titular sobre el muro de valores ---------- */
+.pt-hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-height: max(640px, calc(100svh - 72px));
+  padding: 48px 24px 72px;
+  overflow: hidden;
+  text-align: center;
+}
+.pt-hero__copy {
+  position: relative;
+  max-width: 980px;
+}
+/* Halo detrás del texto: una mancha del color de la pared, desenfocada (sin anillos de degradado). */
+.pt-hero__copy::before {
+  content: '';
+  position: absolute;
+  inset: -8px -40px;
+  z-index: -1;
+  border-radius: 50%;
+  background: var(--fam-wall);
+  filter: blur(44px);
+  pointer-events: none;
+}
+.pt-hero__title {
+  font-size: clamp(3.2rem, 7.2vw, 7.4rem);
+  /* Algo más que en las otras: aquí hay tildes en mayúscula («PRÓXIMAS»). */
+  line-height: 1.04;
+  animation: pt-poster 1000ms var(--pt-ease) 80ms both;
+}
+@keyframes pt-poster {
+  from {
+    opacity: 0;
+    transform: translateY(28px) scale(0.98);
+  }
+}
+.pt-hero .fam-lede {
+  max-width: 50ch;
+  margin: 26px auto 0;
+  font-size: 1.18rem;
+  font-weight: 500;
+}
+.pt-hero .fam-cta-row {
+  justify-content: center;
+  margin-top: 32px;
+}
+.pt-hero__note {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  color: var(--fam-muted);
+  white-space: nowrap;
+}
+.pt-hero__note::before {
+  content: '';
+  position: absolute;
+  inset: -2px -14px;
+  z-index: -1;
+  border-radius: 999px;
+  background: var(--fam-wall);
+  filter: blur(12px);
+}
+
+.pt-wall {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 18px;
+  mask-image: linear-gradient(to bottom, transparent, #000 8%, #000 86%, transparent);
+}
+.pt-wall::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--fam-wall) 50%, transparent);
+}
+.pt-wall__row {
+  display: flex;
+  gap: 18px;
+  width: max-content;
+  animation:
+    pt-wall-in 700ms ease-out both,
+    pt-wall-slide 120s linear infinite;
+}
+.pt-wall__row--reverse {
+  animation-direction: normal, reverse;
+}
+@keyframes pt-wall-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pt-wall-slide {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Ficha del muro: la fila de la lista de vigilancia, en pequeño. */
+.pt-card {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 272px;
+  min-height: 140px;
+  padding: 14px 16px;
+  background: var(--fam-sheet);
+  border: 1px solid var(--fam-rule);
+  border-radius: 12px;
+  text-align: left;
+  font-size: 0.8rem;
+  color: var(--fam-ink-soft);
+}
+.pt-card header {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pt-card header > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pt-card header {
+  align-items: center;
+}
+/* El nombre ocupa lo que queda entre el logo y el precio. */
+.pt-card__name {
+  flex: 1;
+}
+.pt-card strong {
+  overflow: hidden;
+  font-size: 0.95rem;
+  color: var(--fam-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pt-card__ticker {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.72rem;
+}
+.pt-card__price {
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+.pt-card__status {
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+/* El muro es decorado: en tinta y grises, sin los colores de estado de la lista (solo el logo lleva color). */
+.pt-card__status {
+  color: var(--fam-muted);
+}
+.pt-card--reached .pt-card__status {
+  color: var(--fam-ink);
+}
+.pt-card__track {
+  position: relative;
+  height: 6px;
+  margin-top: auto;
+  border-radius: 3px;
+  background: var(--pm-track);
+}
+.pt-card__zone {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  border-radius: 3px 0 0 3px;
+  background: color-mix(in srgb, var(--fam-ink) 22%, transparent);
+}
+.pt-card__level {
+  position: absolute;
+  top: -4px;
+  width: 2px;
+  height: 14px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--fam-muted);
+}
+.pt-card__marker {
+  position: absolute;
+  top: -5px;
+  width: 4px;
+  height: 16px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--fam-ink);
+  box-shadow: 0 0 0 2px var(--fam-sheet);
+}
+.pt-card p {
+  margin: 0;
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Secciones ---------- */
+.pt-sec {
+  padding-top: 112px;
+}
+.pt-eyebrow {
+  margin: 0 0 12px;
+  font-family: var(--fam-display);
+  font-size: 0.95rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--fam-muted);
+}
+.pt-lead {
+  max-width: 52ch;
+  margin: 20px 0 0;
+  font-size: 1.1rem;
+  line-height: 1.55;
+  color: var(--fam-ink-soft);
+}
+.pt-how {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 64px;
+  align-items: center;
+}
+.pt-page .lp-screens__head .fam-btn {
+  gap: 6px;
+}
+.pt-close {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 48px;
+  margin-block: 112px 24px;
+  padding: 56px;
+  background: var(--fam-sheet);
+  border: 1px solid var(--fam-rule);
+  border-radius: 20px;
+}
+.pt-close .fam-h2 {
+  font-size: clamp(2.4rem, 5vw, 4.6rem);
+}
+.pt-close .fam-cta-row {
+  margin-top: 0;
+}
+.pt-page .fam-footer {
+  margin-top: 72px;
+}
+
+/* Flecha de la portada: la misma que en las otras tres, siempre abajo a la derecha. */
+.fam-down {
+  position: fixed;
+  z-index: 31;
+  right: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--fam-rule);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--fam-wall) 88%, transparent);
+  backdrop-filter: blur(10px);
+  color: var(--fam-muted);
+  cursor: pointer;
+  transition-property: color, border-color;
+  transition-duration: 150ms;
+}
+.fam-down:hover {
+  color: var(--fam-ink);
+  border-color: color-mix(in srgb, var(--fam-ink) 40%, transparent);
+}
+.fam-down:focus-visible {
+  outline: 3px solid var(--fam-accent);
+  outline-offset: 3px;
+}
+.fam-down svg {
+  width: 16px;
+  height: 16px;
+  transition: transform 200ms var(--fam-ease);
+}
+.fam-down.is-up svg {
+  transform: rotate(180deg);
+}
+
+@media (max-width: 1020px) {
+  .pt-how,
+  .pt-close {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .pt-hero {
+    min-height: max(660px, calc(100svh - 72px));
+    padding: 24px 0 56px;
+  }
+  .pt-hero__copy {
+    padding: 0 20px;
+  }
+  .pt-hero__title {
+    font-size: 3.2rem;
+  }
+  .pt-hero .fam-lede {
+    font-size: 1.02rem;
+  }
+  .pt-hero__note {
+    bottom: 16px;
+    font-size: 0.72rem;
+  }
+  .pt-wall {
+    inset: 0 0 52px;
+    gap: 12px;
+    justify-content: space-evenly;
+  }
+  .pt-wall__row {
+    gap: 12px;
+  }
+  .pt-card {
+    width: 224px;
+    min-height: 0;
+    padding: 10px 12px;
+  }
+  .pt-sec {
+    padding-top: 80px;
+  }
+  .pt-close {
+    margin-top: 72px;
+    padding: 32px 22px;
+  }
+  .pt-close .fam-h2 {
+    font-size: 2.2rem;
+  }
+  .fam-down {
+    right: 16px;
+  }
+}
+@media (max-width: 480px) {
+  .pt-hero .fam-cta-row,
+  .pt-close .fam-cta-row {
+    flex-direction: column;
+    align-items: stretch;
+    width: min(100%, 300px);
+  }
+  .pt-hero .fam-cta-row {
+    margin-inline: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pt-wall__row,
+  .pt-hero__title {
+    animation: none;
+  }
+}
+
+/* ---------- Acceso: la página suelta y la ventana encima de la portada ----------
+   La tarjeta es la común de las cuatro apps (.fam-access, al final de family.css) y aquí no se toca:
+   solo el hueco que la centra, la cara del botón de Google, la demo de debajo y la ventana. */
+.pt-acceso {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-height: calc(100dvh - 72px);
+  padding: 48px 16px 64px;
+  overflow: hidden;
+}
+.pt-acceso .pt-wall::after {
+  background: color-mix(in srgb, var(--fam-wall) 45%, transparent);
+}
+.pt-acceso__card {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  width: min(420px, 100%);
+}
+/* «Continuar con Google»: la cara común (.fam-access__btn) con el botón de Google encima, casi
+   transparente, como .fam-google; también en la ventana, que queda fuera de .fam. Plano, sin el
+   salto y la sombra de los botones de la portada. */
+.fam-access .fam-google {
+  position: relative;
+  width: 100%;
+}
+.fam-access .fam-google__face {
+  pointer-events: none;
+}
+.fam-access .fam-google:hover .fam-google__face {
+  transform: none;
+  box-shadow: none;
+  background: color-mix(in srgb, var(--fam-ink) 7%, var(--fam-sheet));
+}
+.fam-access .fam-google:focus-within .fam-google__face {
+  outline: 3px solid var(--fam-accent);
+  outline-offset: 2px;
+}
+.fam-access .fam-google__hit {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  opacity: 0.01;
+  color-scheme: light;
+}
+/* La ventana (.fam-access-dialog, en family.css) está fuera de .fam: lleva los mismos colores que .fam.pt-page. */
+.auth-dialog {
+  --fam-wall: var(--bg);
+  --fam-sheet: var(--surface);
+  --fam-ink: var(--text);
+  --fam-ink-soft: var(--text-2);
+  --fam-muted: var(--text-2);
+  --fam-accent: var(--accent);
+  --fam-rule: var(--border);
+  --fam-display: 'Anton', 'Arial Narrow', sans-serif;
+  --fam-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  font-size: 16px;
+}
+@media (max-width: 760px) {
+  .pt-acceso {
+    padding-top: 24px;
+  }
+}
+/* La página de acceso cabe en una pantalla: la cabecera no se pega ni pinta su banda. */
+.pt-acceso-page .fam-header {
+  position: relative;
+}
+.pt-acceso-page .fam-header::before {
+  display: none;
+}

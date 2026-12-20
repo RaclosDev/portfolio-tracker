@@ -1,3 +1,4 @@
+import { invalidateUserData } from '@/api/bootstrap.ts';
 import { displayTicker, isinInSymbol, itemInputSchema, localToday, tickerFromSymbol, MAX_BUY_LEVELS, roundUpShares, type ItemInput, type Settings, type WatchlistRow } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
@@ -159,7 +160,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onBought, prefi
         label: 'Deshacer',
         onClick: async () => {
           await api.createItem(itemInputSchema.parse(item));
-          await qc.invalidateQueries();
+          await invalidateUserData(qc);
           toast(`${label} recuperado.`);
         },
       },

@@ -1,11 +1,11 @@
-import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, type Item, type TouchedOrder, type WatchlistRow } from '@/shared';
+import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, type Item, type TouchedOrder, type SymbolSearchResult, type WatchlistRow } from '@/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, DEMO } from './api/client.ts';
 import { EMBED } from './demo/embed.ts';
-import { LS_LIST, LS_PAGE } from './api/bootstrap.ts';
+import { invalidateUserData, LS_LIST, LS_PAGE } from './api/bootstrap.ts';
 import { lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
 import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
@@ -32,6 +32,7 @@ import { boughtDraft } from './features/items/boughtDraft.ts';
 import type { PreviewPick } from './features/search/SymbolPreview.tsx';
 import { useRecentSymbols, useRememberSymbol } from './lib/recentSymbols.ts';
 import { preloadCandleChart } from './features/watchlist/LazyCandleChart.tsx';
+import { slowConnection } from './lib/connection.ts';
 
 // Lo que no hace falta para pintar la lista va en trozos aparte, que se descargan al usarlos.
 const loadCartera = () => import('./features/cartera/CarteraPage.tsx').then((m) => ({ default: m.CarteraPage }));
@@ -103,7 +104,9 @@ function AppScreen({ route }: { route: AppRoute }) {
   }, [listId]);
 
   // El código del gráfico de velas se baja en un rato libre tras arrancar: el primer gráfico que se abra no espera.
+  // En una conexión lenta no se adelanta: competiría con los datos de la pantalla que se está abriendo.
   useEffect(() => {
+    if (slowConnection()) return;
     const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 2000));
     const cancel = window.cancelIdleCallback ?? window.clearTimeout;
     const id = idle(preloadCandleChart, { timeout: 5000 });
@@ -123,6 +126,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   }, [route.page, navigate]);
   // La cartera es el destino más probable: su trozo se descarga solo, poco después de arrancar.
   useEffect(() => {
+    if (slowConnection()) return;
     const id = window.setTimeout(() => void loadCartera(), 2000);
     return () => window.clearTimeout(id);
   }, []);
@@ -158,7 +162,7 @@ function AppScreen({ route }: { route: AppRoute }) {
           try {
             const item = await api.updateItem(o.itemId, { orderActive: false, orderPrice: null, orderUntil: null });
             await api.dismissTouchedOrder(o.itemId).catch(() => undefined);
-            void qc.invalidateQueries();
+            void invalidateUserData(qc);
             void qc.invalidateQueries({ queryKey: touchedKey });
             setLevelsAfter({ item, bought: o.orderPrice, currency: o.currency });
           } catch (e) {
@@ -201,6 +205,27 @@ function AppScreen({ route }: { route: AppRoute }) {
     flushSync(() => setSearching(true)); // el foco va en el mismo toque: así el iPhone abre el teclado
     document.getElementById('buscar-cualquier-valor')?.focus();
   };
+  // El gráfico pide el buscador (su caja del símbolo, o empezar a escribir sobre él, como en TradingView).
+  useEffect(() => {
+    const onSearch = (e: Event) => {
+      const q = (e as CustomEvent<{ q?: string }>).detail?.q ?? '';
+      setPeekQ(q);
+      flushSync(() => setSearching(true));
+      document.getElementById('buscar-cualquier-valor')?.focus();
+    };
+    // La búsqueda de símbolos del propio gráfico abre el valor elegido.
+    const onOpen = (e: Event) => {
+      const r = (e as CustomEvent<SymbolSearchResult>).detail;
+      rememberSymbol(r);
+      setPeek({ symbol: r.symbol, name: r.name, isin: r.isin ?? null });
+    };
+    window.addEventListener('chart:search', onSearch);
+    window.addEventListener('chart:open', onOpen);
+    return () => {
+      window.removeEventListener('chart:search', onSearch);
+      window.removeEventListener('chart:open', onOpen);
+    };
+  }, [rememberSymbol]);
   const closeSearch = () => {
     setSearching(false);
     setPeekQ('');

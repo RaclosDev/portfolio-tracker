@@ -1,24 +1,15 @@
-import { useState } from 'react';
+import { useAccountPref } from '../lib/accountPrefs.ts';
 import { LANDSCAPE_PHONE } from '../lib/useMedia.ts';
 
 /** Qué enseña la ficha en el móvil: los datos o el gráfico (se recuerda entre fichas y visitas). */
 export type FichaView = 'datos' | 'grafico';
 const KEY = 'watchlist.ficha.movil';
 
-function stored(): FichaView {
-  try {
-    return localStorage.getItem(KEY) === 'grafico' ? 'grafico' : 'datos';
-  } catch {
-    return 'datos';
-  }
-}
+const isView = (v: unknown) => v === 'datos' || v === 'grafico';
 
-export function useFichaView(): [FichaView, (v: FichaView) => void] {
-  const [view, setView] = useState<FichaView>(stored);
-  return [view, (v) => {
-    setView(v);
-    try { localStorage.setItem(KEY, v); } catch { /* sin almacenamiento: solo esta vez */ }
-  }];
+/** Se guarda en la cuenta: igual en todos los dispositivos. */
+export function useFichaView() {
+  return useAccountPref<FichaView>(KEY, 'datos', isView);
 }
 
 /**
@@ -43,7 +34,14 @@ export function FichaSwitch({ view, onChange }: { view: FichaView; onChange: (v:
             }
             // Lo elegido empieza justo debajo del selector, sin tener que subir o bajar.
             const bar = e.currentTarget.parentElement;
-            requestAnimationFrame(() => bar?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+            requestAnimationFrame(() => {
+              if (!bar) return;
+              // Al bajar hasta el selector la cabecera se esconde: se lleva arriba del todo, sin dejar el hueco de
+              // la cabecera (lo ocupaba la fila de botones de la ficha y le quitaba 56 px al gráfico).
+              const top = bar.getBoundingClientRect().top;
+              if (top > 64) window.scrollBy({ top: top - 4, behavior: 'smooth' });
+              else bar.scrollIntoView({ block: 'start', behavior: 'smooth' });
+            });
           }}
         >
           {v === 'datos' ? 'Datos' : 'Gráfico'}

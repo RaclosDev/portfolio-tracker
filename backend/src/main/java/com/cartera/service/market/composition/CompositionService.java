@@ -1,5 +1,6 @@
 package com.cartera.service.market.composition;
 
+import com.cartera.util.AppThreads;
 import com.cartera.dto.market.FundComposition;
 import com.cartera.repository.MarketCacheRepository;
 import com.cartera.service.market.MarketSourceException;
@@ -18,7 +19,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -52,10 +52,10 @@ public class CompositionService {
     /**
      * Las consultas a OpenFIGI van de una en una (sin clave admite pocas por minuto), pero en segundo plano y no en el
      * camino de la petición: quien pide una composición espera como mucho {@link #figiWaitMs}, no a toda la cola.
-     * ReentrantLock y no synchronized: en Java 21 un hilo virtual que espera la red dentro de synchronized bloquea su hilo real.
+     * ReentrantLock: viene de cuando había hilos virtuales (ver AppThreads); con hilos de plataforma vale igual.
      */
     private final ReentrantLock figiLock = new ReentrantLock();
-    private final ExecutorService figiWorkers = Executors.newVirtualThreadPerTaskExecutor();
+    private final ExecutorService figiWorkers = AppThreads.perTask("figi");
     /** Cuánto se espera a OpenFIGI antes de servir la composición sin los tickers que falten (se completan después). */
     long figiWaitMs = 2_000;
 

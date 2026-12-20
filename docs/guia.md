@@ -61,14 +61,14 @@ Todo en planes gratuitos: **Neon** (base de datos), **Render** (servidor), **Upt
 1. **Neon** → crea un proyecto en la región *AWS Europe Central 1 (Frankfurt)* y copia la cadena de conexión (*Connection string*, con `?sslmode=require`).
 2. **Claves de las notificaciones**: `npx web-push generate-vapid-keys` y guarda las dos claves.
 3. **Render** → *New → Blueprint* con este repositorio (`render.yaml`). Rellena:
-   - `DATABASE_URL`: la cadena de conexión de Neon tal cual (`postgresql://usuario:clave@<host>.neon.tech/<base>?sslmode=require`). Si prefieres una URL `jdbc:postgresql://…` sin credenciales, añade `PGUSER` y `PGPASSWORD`.
+   - `DATABASE_URL`: la cadena de conexión de Neon tal cual (`postgresql://usuario:clave@<host>.neon.tech/<base>?sslmode=require`). Si prefieres una URL `jdbc:postgresql://…` sin credenciales, añade `PGUSER` y `PGPASSWORD`. Usa la del **pooler** (host acabado en `-pooler`): la aplicación se conecta por él y las migraciones van solas por la conexión directa, que es el mismo host sin `-pooler`.
    - `APP_PASSWORD`: la contraseña inicial de la cuenta propietaria (conserva la contraseña anterior al habilitar el registro).
    - `APP_OWNER_EMAIL`: el correo de la cuenta propietaria. Los datos existentes se conservan en la misma base de datos.
    - `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`: las del paso 2.
 4. **Despliegue automático**: en Render, *Settings → Deploy Hook*, copia la URL y guárdala en GitHub como secreto del repositorio `RENDER_DEPLOY_HOOK` (*Settings → Secrets and variables → Actions*). Desde entonces, cada push a `main` se despliega solo si pasan los tests.
 5. **Dominio**: en el DNS de `raclos.es` crea un `CNAME` `cartera` → `<servicio>.onrender.com` (el que muestra Render en *Settings → Custom Domains*). Render pone el certificado HTTPS solo.
 6. **UptimeRobot** → monitor HTTP(s) a `https://cartera.raclos.es/api/health` cada 5 minutos. Así no se duerme y los avisos funcionan siempre. Ponle un **contacto de alerta** (tu correo o la app de UptimeRobot): sin él marca la caída pero no avisa a nadie.
-   Dentro del servidor, el vigilante de cuelgues (`HangWatchdog`) se comprueba a sí mismo cada 30 s; si lleva ~2 min sin contestar, deja el volcado de hilos en el registro y en Sentry (que avisa por correo) y termina el proceso para que Render lo arranque de nuevo. Se apaga con `APP_WATCHDOG=false`.
+   Dentro del servidor, el vigilante de cuelgues (`HangWatchdog`) se comprueba a sí mismo cada 30 s; si lleva ~3 min sin contestar, deja el volcado de hilos en el registro y en Sentry (que avisa por correo) y termina el proceso para que Render lo arranque de nuevo. El aviso tiene 20 s: si el registro o Sentry también están atascados, el proceso se termina igual, y un segundo hilo de último recurso lo termina a los ~5 min aunque el propio vigilante se haya quedado colgado. Se apaga con `APP_WATCHDOG=false`.
 7. **Datos**: entra en la web, *Ajustes → Copias y Excel → Importar JSON…* con una copia exportada antes (o importa el Excel con *Importar desde Excel o CSV…*).
 
 En producción se necesitan `APP_OWNER_EMAIL`, `APP_PASSWORD` y `JWT_SECRET` (Render lo genera). Al primer arranque, la migración V2 copia los datos de la versión anterior (un esquema por cuenta) a las tablas nuevas y deja los esquemas antiguos como copia; en una base de datos vacía no hace nada. Las contraseñas anteriores (scrypt) siguen valiendo; posteriores cambios de `APP_PASSWORD` no las sustituyen. La sesión es un JWT de 15 minutos con un token de refresco rotatorio en cookie, guardado en la base de datos y revocado al cerrar sesión.
@@ -77,7 +77,8 @@ Para habilitar Google, crea un cliente OAuth de tipo **Aplicación web** en Goog
 
 ### Cuentas
 
-- **Crear cuenta** permite registrarse con correo y una contraseña de al menos 12 caracteres. **Continuar con Google** crea la cuenta si todavía no existe.
+- **Iniciar sesión** y **Crear cuenta** abren la misma puerta: con un correo que ya tiene cuenta se entra y, si no, **Continuar** la crea con esa contraseña (al menos 12 caracteres). **Continuar con Google** también crea la cuenta si todavía no existe.
+- **Llaves de acceso:** en **Ajustes → Cuenta → Llaves de acceso** se añade una en el dispositivo (Face ID, Touch ID, huella o Windows Hello). Después, el acceso la ofrece la primera; en el iPhone se abre en el mismo toque de «Iniciar sesión». Quedan ligadas al dominio de `PUBLIC_URL` (se puede cambiar con `WEBAUTHN_RP_ID` y `WEBAUTHN_ORIGINS`).
 - Cada cuenta nueva empieza con una lista vacía y sin operaciones. Las listas, la cartera, los ajustes, los avisos y las copias son independientes.
 - Si ya te registraste con contraseña, entra primero y usa **Ajustes → General → Vincular Google**, con el mismo correo. No se unen cuentas automáticamente por compartir un correo. Se mantiene el acceso de Google que ya tenía el propietario.
 - **Cerrar sesión**, en Ajustes, revoca la sesión de ese dispositivo. Las pestañas abiertas se recargan al cambiar de cuenta.
@@ -102,7 +103,7 @@ docker compose --profile app up --build  # la imagen de producción contra la ba
 
 Sin `APP_PASSWORD` la cuenta propietaria no tiene contraseña; sin claves VAPID no hay notificaciones. Los avisos programados solo se envían con `ALERTS_SCHEDULER=true` (en local, déjalo sin poner: la base de datos puede tener suscripciones reales).
 
-Variables de entorno: `DATABASE_URL` (la de Neon o JDBC), `PGUSER` y `PGPASSWORD` (solo con URL JDBC), `JWT_SECRET`, `APP_OWNER_EMAIL`, `APP_PASSWORD`, `REGISTRATION_ENABLED` (true), `GOOGLE_CLIENT_ID`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `ALERTS_SCHEDULER` (false), `PUBLIC_URL`, `CORS_ALLOWED_ORIGINS`, `PORT` (8080), `DB_POOL_SIZE` (5), `QUOTE_TTL_SECONDS`, `TARGETS_TTL_HOURS`.
+Variables de entorno: `DATABASE_URL` (la de Neon o JDBC), `PGUSER` y `PGPASSWORD` (solo con URL JDBC), `JWT_SECRET`, `APP_OWNER_EMAIL`, `APP_PASSWORD`, `REGISTRATION_ENABLED` (true), `GOOGLE_CLIENT_ID`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `RESEND_API_KEY` y `MAIL_FROM` (correo de recuperar la contraseña; sin clave no se envía), `ALERTS_SCHEDULER` (false), `PUBLIC_URL`, `WEBAUTHN_RP_ID` y `WEBAUTHN_ORIGINS` (por defecto, los de `PUBLIC_URL`), `CORS_ALLOWED_ORIGINS`, `PORT` (8080), `DB_POOL_SIZE` (5), `QUOTE_TTL_SECONDS`, `TARGETS_TTL_HOURS`.
 
 Estructura: `backend` (API Spring Boot, avisos y notificaciones), `frontend` (interfaz React, PWA). El `Dockerfile` de la raíz compila las dos y sirve la web desde la API. Arquitectura y decisiones: [Arquitectura](arquitectura.md).
 

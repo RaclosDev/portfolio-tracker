@@ -1,3 +1,4 @@
+import { invalidateUserData } from '../api/bootstrap.ts';
 import { MAX_BUY_LEVELS, displayTicker, type Item, type TouchedOrder } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -25,15 +26,21 @@ export function TouchedOrdersButton({ onReview }: { onReview: (o: TouchedOrder) 
   const qc = useQueryClient();
   const { data = [] } = useTouchedOrders();
   const [open, setOpen] = useState(false);
+  // Mientras se descarta una, su botón no admite otro toque: dos seguidos mandaban el descarte dos veces.
+  const [dismissing, setDismissing] = useState<number | null>(null);
   if (!data.length) return null;
 
   const dismiss = async (o: TouchedOrder) => {
+    if (dismissing != null) return;
+    setDismissing(o.itemId);
     try {
       await api.dismissTouchedOrder(o.itemId);
       await qc.invalidateQueries({ queryKey: touchedKey });
       if (data.length === 1) setOpen(false);
     } catch (e) {
       toastError('No se pudo descartar la orden.')(e);
+    } finally {
+      setDismissing(null);
     }
   };
 
@@ -58,7 +65,7 @@ export function TouchedOrdersButton({ onReview }: { onReview: (o: TouchedOrder) 
                   </span>
                 </div>
                 <div className="touched-list__actions">
-                  <button type="button" className="btn btn--ghost" onClick={() => void dismiss(o)}>No se ejecutó</button>
+                  <button type="button" className="btn btn--ghost" disabled={dismissing === o.itemId} onClick={() => void dismiss(o)}>No se ejecutó</button>
                   <button
                     type="button"
                     className="btn btn--primary"
@@ -110,7 +117,7 @@ export function LevelsAfterBuy({ item, bought, currency, onClose }: { item: Item
     setSaving(true);
     try {
       await api.updateItem(item.id, { buyPrices: parsed.filter((p): p is number => p != null) });
-      await qc.invalidateQueries();
+      await invalidateUserData(qc);
       onClose();
     } catch (e) {
       toastError('No se pudieron guardar los precios de compra.')(e);

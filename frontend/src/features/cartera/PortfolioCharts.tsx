@@ -11,6 +11,7 @@ import { ChartSkeleton } from '../../components/Skeleton.tsx';
 import { PortfolioHistoryChart, type HistoryMode } from './PortfolioHistoryChart.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { TwrChart } from './TwrChart.tsx';
+import { useAccountPref } from '../../lib/accountPrefs.ts';
 
 const VIEWS: { label: string; title: string; mode: HistoryMode | 'twr' }[] = [
   { label: 'Resultado', title: 'Resultado del periodo', mode: 'result' },
@@ -24,6 +25,7 @@ const MIXES = [
   { id: 'broker', title: 'Por bróker' },
 ] as const;
 const MIX_KEY = 'watchlist.cartera.reparto';
+const isMixId = (v: unknown) => typeof v === 'string';
 
 interface HistorySelection {
   period: HistoryPeriod | 'custom';
@@ -112,12 +114,9 @@ export function PortfolioCharts({ model }: { model: CarteraModel }) {
 
 /** Reparto del valor actual: un solo gráfico que cambia entre valor, sector y bróker con las flechas. */
 export function PortfolioMix({ model, byBroker }: { model: CarteraModel; byBroker: Slice[] }) {
-  const [i, setI] = useState(() => Math.max(0, MIXES.findIndex((m) => m.id === localStorage.getItem(MIX_KEY))));
-  const go = (step: number) => {
-    const next = (i + step + MIXES.length) % MIXES.length;
-    setI(next);
-    localStorage.setItem(MIX_KEY, MIXES[next]!.id);
-  };
+  const [mixId, setMixId] = useAccountPref<string>(MIX_KEY, MIXES[0]!.id, isMixId);
+  const i = Math.max(0, MIXES.findIndex((m) => m.id === mixId));
+  const go = (step: number) => setMixId(MIXES[(i + step + MIXES.length) % MIXES.length]!.id);
   const mix = MIXES[i]!;
   const prev = MIXES[(i + MIXES.length - 1) % MIXES.length]!;
   const next = MIXES[(i + 1) % MIXES.length]!;

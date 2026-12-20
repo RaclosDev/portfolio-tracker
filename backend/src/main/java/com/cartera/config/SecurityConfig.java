@@ -82,7 +82,8 @@ public class SecurityConfig {
             .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.POST, "/api/auth/password/login", "/api/auth/password/register",
-                        "/api/auth/google/login").permitAll()
+                        "/api/auth/password/forgot", "/api/auth/password/reset",
+                        "/api/auth/google/login", "/api/auth/passkeys/login/options", "/api/auth/passkeys/login").permitAll()
                 // Refresco y logout: se autentican con la cookie del refresh token.
                 .requestMatchers(HttpMethod.POST, "/api/auth/session/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/client-errors").permitAll()

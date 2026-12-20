@@ -1,6 +1,9 @@
 package com.cartera.service.portfolio;
 
+import com.cartera.util.AppThreads;
 import com.cartera.dto.market.CompanyProfile;
+import com.cartera.event.UserDataChangedEvent;
+import com.cartera.event.UserDeletedEvent;
 import com.cartera.dto.market.DailyHistoryResult;
 import com.cartera.dto.market.FundComposition;
 import com.cartera.dto.market.PricePoint;
@@ -26,6 +29,7 @@ import com.cartera.service.market.composition.CompositionService;
 import com.cartera.service.market.composition.CompositionSource;
 import com.cartera.util.MarketSymbols;
 import com.github.benmanes.caffeine.cache.Cache;
+import org.springframework.context.event.EventListener;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -45,7 +49,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Semaphore;
 import java.util.stream.Stream;
 
@@ -77,6 +80,23 @@ public class PortfolioService {
     /** Fichas ya pedidas (usuario:ticker): no se vuelven a pedir hasta pasado un día. */
     private final Cache<String, Boolean> profileTried = Caffeine.newBuilder()
             .expireAfterWrite(Duration.ofMillis(PROFILE_RETRY_MS)).maximumSize(MAX_PROFILE_MEMORY).build();
+    /**
+     * Valores que cada usuario tiene en cartera. El sondeo de precios (cada dos segundos con la cartera en pantalla)
+     * los toma de aquí en vez de leer todas las operaciones y recalcular el registro cada vez. Se descarta en cuanto
+     * el usuario cambia algo ({@link UserDataChangedEvent}); la caducidad corta cubre lo que no pase por ahí.
+     */
+    private final Cache<UUID, List<Instrument>> heldCache = Caffeine.newBuilder()
+            .expireAfterWrite(Duration.ofSeconds(60)).maximumSize(2_000).build();
+
+    @EventListener
+    public void onUserDataChanged(UserDataChangedEvent event) {
+        heldCache.invalidate(event.userId());
+    }
+
+    @EventListener
+    public void onUserDeleted(UserDeletedEvent event) {
+        heldCache.invalidate(event.userId());
+    }
 
     /** Antigüedad máxima normal de los precios de la cartera. */
     public long defaultMaxAgeMs() {
@@ -89,6 +109,7 @@ public class PortfolioService {
         List<Instrument> all = instruments.findByUserIdOrderByTicker(userId);
         Set<String> open = openTickers(Ledger.compute(ops, all));
         List<Instrument> held = all.stream().filter(i -> open.contains(i.getTicker())).toList();
+        heldCache.put(userId, held);
         PortfolioQuotes p = prices(held, force, maxAgeMs);
 
         List<Instrument> profileOrder = new ArrayList<>(held);
@@ -102,10 +123,14 @@ public class PortfolioService {
 
     /** Solo los precios y divisas de la cartera: lo que cambia cada dos segundos con ella en pantalla. */
     public PortfolioQuotes quotes(UUID userId, long maxAgeMs) {
+        return prices(heldCache.get(userId, this::loadHeld), false, maxAgeMs);
+    }
+
+    private List<Instrument> loadHeld(UUID userId) {
         List<Operation> ops = operations.findAllOrdered(userId);
         List<Instrument> all = instruments.findByUserIdOrderByTicker(userId);
         Set<String> open = openTickers(Ledger.compute(ops, all));
-        return prices(all.stream().filter(i -> open.contains(i.getTicker())).toList(), false, maxAgeMs);
+        return all.stream().filter(i -> open.contains(i.getTicker())).toList();
     }
 
     /** Precio solo de lo que sigue en cartera; de una posición con varios tickers (mismo ISIN), todos ellos. */
@@ -152,7 +177,7 @@ public class PortfolioService {
         LocalDate start = from.minusDays(1);
         // Como mucho HISTORY_CONCURRENCY a la vez, y en cuanto acaba una empieza la siguiente (sin esperar al lote).
         Semaphore slots = new Semaphore(HISTORY_CONCURRENCY);
-        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var pool = AppThreads.perTask("cartera")) {
             symbols.stream().map(s -> pool.submit(() -> {
                 slots.acquireUninterruptibly();
                 try {
@@ -245,7 +270,7 @@ public class PortfolioService {
         Map<String, FundComposition> out = new ConcurrentHashMap<>();
         Map<String, Boolean> none = new ConcurrentHashMap<>();
         // De tres en tres: la primera vez cada fondo puede recorrer varias fuentes.
-        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+        try (var pool = AppThreads.perTask("cartera")) {
             for (int i = 0; i < funds.size(); i += 3) {
                 funds.subList(i, Math.min(i + 3, funds.size())).stream().map(f -> pool.submit(() -> {
                     FundComposition c = compositions.getComposition(f.ref());
@@ -292,7 +317,7 @@ public class PortfolioService {
                 .limit(PROFILES_PER_VIEW)
                 .toList();
         if (pending.isEmpty() || !profilesRunning.add(userId)) return;
-        Thread.ofVirtual().name("fichas-" + userId).start(() -> {
+        AppThreads.start("fichas-" + userId, () -> {
             try {
                 for (Instrument i : pending) {
                     profileTried.put(userId + ":" + i.getTicker(), Boolean.TRUE);

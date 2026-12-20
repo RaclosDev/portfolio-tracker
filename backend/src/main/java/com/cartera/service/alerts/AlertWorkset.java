@@ -17,6 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -98,8 +99,11 @@ public class AlertWorkset {
         return tx.execute(status -> {
             if (!users.existsById(userId)) return null;
             List<ListData> out = new ArrayList<>();
+            // Todos los valores del usuario en una consulta, no una por lista.
+            Map<Long, List<ItemResponse>> byList = items.findAllByUser(userId).stream().map(ItemResponse::of)
+                    .collect(Collectors.groupingBy(ItemResponse::listId));
             for (ListResponse l : lists.all(userId)) {
-                List<ItemResponse> rows = items.findByListIdOrderByPositionAscIdAsc(l.id()).stream().map(ItemResponse::of).toList();
+                List<ItemResponse> rows = byList.getOrDefault(l.id(), List.of());
                 out.add(new ListData(new ListResponse(l.id(), l.name(), rows.size()), rows));
             }
             return new UserData(settings.get(userId), List.copyOf(out));

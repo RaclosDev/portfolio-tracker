@@ -6,15 +6,17 @@ import { avgPrice, money, num, pct, price, qty, share, shortDate } from '../../l
 import { tabListKeys } from '../../lib/tabs.ts';
 import { useSize } from '../../lib/useSize.ts';
 import { CandleChart } from '../watchlist/LazyCandleChart.tsx';
-import { MOBILE, TWO_COL, useMedia } from '../../lib/useMedia.ts';
+import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { FichaSwitch, useFichaView } from '../../components/FichaSwitch.tsx';
 import { BackClose } from '../../components/backClose.ts';
+import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { signed, type CarteraModel } from './model.ts';
 import { FundHoldings, InstrumentForm, LotsTable, OperationActions, OperationsTable, compositionSource, heldFor, useTicker } from './TickerParts.tsx';
 import type { OperationDraft } from './OperationDialog.tsx';
 
 type Tab = 'resumen' | 'lotes' | 'operaciones' | 'fondo' | 'datos';
 const TAB_KEY = 'watchlist.cartera.detalle.pestana';
+const isText = (v: unknown) => typeof v === 'string' && v.length > 0;
 type Sub = 'posicion' | 'rentabilidad' | 'cobros' | 'historial' | 'valor';
 const SUB_KEY = 'watchlist.cartera.detalle.resumen';
 
@@ -158,12 +160,10 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   useFillScreen(box);
   useScrollIntoPlace(box, ticker);
   const phone = useMedia(MOBILE);
-  // En dos columnas (tableta, plegable) la ficha va en su columna: el mismo selector deja el gráfico a la vista.
-  const split = useMedia(TWO_COL);
   const [fichaView, setFichaView] = useFichaView();
-  const [chosen, setTab] = useState<Tab>(() => (localStorage.getItem(TAB_KEY) as Tab) || 'resumen');
+  const [chosen, setTab] = useAccountPref<Tab>(TAB_KEY, 'resumen', isText);
   const [opFilter, setOpFilter] = useState<OpFilter>('all');
-  const [subChosen, setSub] = useState<Sub>(() => (localStorage.getItem(SUB_KEY) as Sub) || 'posicion');
+  const [subChosen, setSub] = useAccountPref<Sub>(SUB_KEY, 'posicion', isText);
 
   // Esc cierra, salvo que lo esté usando un campo o un diálogo abierto encima.
   useEffect(() => {
@@ -230,10 +230,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
     ['valor', 'Valor', true],
   ] as [Sub, string, boolean][]).filter(([, , ok]) => ok);
   const sub = subs.some(([v]) => v === subChosen) ? subChosen : subs[0]![0];
-  const chooseSub = (v: Sub) => {
-    setSub(v);
-    localStorage.setItem(SUB_KEY, v);
-  };
+  const chooseSub = (v: Sub) => setSub(v);
 
   const tabs: [Tab, string][] = [
     ['resumen', 'Resumen'],
@@ -243,13 +240,10 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
     ['datos', 'Datos'],
   ];
   const tab = tabs.some(([v]) => v === chosen) ? chosen : 'resumen';
-  const choose = (v: Tab) => {
-    setTab(v);
-    localStorage.setItem(TAB_KEY, v);
-  };
+  const choose = (v: Tab) => setTab(v);
 
   return (
-    <div ref={box} className={`xp xp--cartera xp--active${rail ? ' xp--rail' : ''}${phone || split ? ` xp--show-${fichaView}` : ''}`} role="region" aria-labelledby={`${id}-title`}>
+    <div ref={box} className={`xp xp--cartera xp--active${rail ? ' xp--rail' : ''}${phone ? ` xp--show-${fichaView}` : ''}`} role="region" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="sr-only">Detalle de {name}</h2>
       {rail}
       <div className="xp__main">
@@ -286,7 +280,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
         </header>
 
         {phone && <BackClose onBack={onClose} />}
-        {(phone || split) && <FichaSwitch view={fichaView} onChange={setFichaView} />}
+        {phone && <FichaSwitch view={fichaView} onChange={setFichaView} />}
         <div className="xp__body">
           <section className="xp__panel xp__visual" aria-label="Gráfico">
             {symbol ? (

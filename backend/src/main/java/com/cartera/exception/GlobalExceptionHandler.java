@@ -2,6 +2,7 @@ package com.cartera.exception;
 
 import com.cartera.dto.ErrorResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.catalina.connector.ClientAbortException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -13,11 +14,13 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.io.IOException;
 import java.util.List;
 
 /** Traduce las excepciones a {@link ErrorResponse}, el formato que espera el frontend. */
@@ -91,7 +94,22 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> unexpected(Exception e) {
+        if (clientGone(e)) {
+            // Cerró la pestaña o se quedó sin cobertura a media respuesta: no hay a quién contestar ni nada que arreglar.
+            log.debug("El cliente cortó la conexión: {}", e.toString());
+            return null;
+        }
         log.error("Error no controlado", e);
         return ResponseEntity.internalServerError().body(new ErrorResponse("Error interno. Vuelve a intentarlo."));
+    }
+
+    /** La respuesta no se pudo escribir porque el cliente ya no está (Tomcat: ClientAbortException, «Broken pipe»). */
+    static boolean clientGone(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof AsyncRequestNotUsableException || t instanceof ClientAbortException) return true;
+            String m = t.getMessage();
+            if (t instanceof IOException && m != null && (m.contains("Broken pipe") || m.contains("Connection reset"))) return true;
+        }
+        return false;
     }
 }

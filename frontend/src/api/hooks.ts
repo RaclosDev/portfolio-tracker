@@ -1,10 +1,12 @@
 import type { InstrumentInput, InstrumentPatch, ItemInput, ItemPatch, OperationInput, Settings } from '@/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
+import { invalidateUserData } from './bootstrap.ts';
 import { api } from './client.ts';
 
 export const keys = {
   settings: ['settings'] as const,
+  prefs: ['prefs'] as const,
   lists: ['lists'] as const,
   watchlist: (id: number) => ['watchlist', id] as const,
   portfolio: ['portfolio'] as const,
@@ -31,10 +33,10 @@ export function useWatchlist(listId: number | null, refreshSeconds: number, live
   });
 }
 
-/** Invalida todo lo que depende de los valores guardados. */
+/** Invalida lo que depende de los datos guardados del usuario (no la sesión ni los datos de mercado). */
 function useInvalidateAll() {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries();
+  return () => invalidateUserData(qc);
 }
 
 export function useForceRefresh() {

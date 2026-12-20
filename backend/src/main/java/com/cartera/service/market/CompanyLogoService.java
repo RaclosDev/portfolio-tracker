@@ -1,5 +1,6 @@
 package com.cartera.service.market;
 
+import com.cartera.util.AppThreads;
 import com.cartera.repository.CompanyLogoRepository;
 import com.cartera.repository.CompanyLogoRepository.Row;
 import lombok.extern.slf4j.Slf4j;
@@ -13,7 +14,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 /**
@@ -60,7 +60,7 @@ public class CompanyLogoService {
 
     @Autowired
     public CompanyLogoService(FinancialHubProvider financialHub, MarketHttp http, CompanyLogoRepository store) {
-        this(financialHub, http, store, Executors.newVirtualThreadPerTaskExecutor());
+        this(financialHub, http, store, AppThreads.perTask("logos"));
     }
 
     CompanyLogoService(FinancialHubProvider financialHub, MarketHttp http, CompanyLogoRepository store, Executor background) {
