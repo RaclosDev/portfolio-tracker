@@ -45,6 +45,13 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     /** Recuperar la contraseña manda un correo (pedir el enlace) o prueba un token (usarlo): topes por IP y hora. */
     static final int MAX_PASSWORD_FORGOT_PER_HOUR = 10;
     static final int MAX_PASSWORD_RESET_PER_HOUR = 20;
+    private static final String REGISTER = "/api/auth/password/register";
+    /**
+     * Cuentas nuevas por hora entre todas las IP: lo que tarda en llenarse la base de datos si alguien las crea en
+     * serie. Cuenta las que se crean de verdad (201), no los intentos: la pantalla de acceso prueba a registrar
+     * cuando la contraseña no vale, y antes cada contraseña mal escrita de cualquiera gastaba un hueco de todos.
+     */
+    static final int MAX_ACCOUNTS_CREATED_PER_HOUR = 30;
 
     private final boolean enabled;
     private final Cache<String, AtomicInteger> logins = window(Duration.ofMinutes(15));
@@ -95,7 +102,9 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             if (allowed && path.equals("/api/auth/password/login")) allowed = take(logins, ip, 10);
             // Una firma de llave no se puede adivinar, pero cada intento cuesta una verificación: mismo techo holgado.
             if (allowed && path.equals("/api/auth/passkeys/login")) allowed = take(passkeyLogins, ip, 30);
-            if (allowed && path.equals("/api/auth/password/register")) allowed = take(registrations, ip, 5) && take(registrations, GLOBAL, 30);
+            if (allowed && path.equals(REGISTER)) {
+                allowed = take(registrations, ip, 5) && count(registrations, GLOBAL) < MAX_ACCOUNTS_CREATED_PER_HOUR;
+            }
             if (allowed && path.equals("/api/auth/password/forgot")) {
                 allowed = take(passwordResets, "forgot|" + ip, MAX_PASSWORD_FORGOT_PER_HOUR)
                         && take(passwordResets, "forgot|" + GLOBAL, 200);
@@ -106,6 +115,9 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         }
         if (allowed) {
             chain.doFilter(request, response);
+            if (path.equals(REGISTER) && response.getStatus() == HttpStatus.CREATED.value()) {
+                take(registrations, GLOBAL, MAX_ACCOUNTS_CREATED_PER_HOUR);
+            }
             return;
         }
         response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
@@ -135,5 +147,11 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
     private static boolean take(Cache<String, AtomicInteger> counters, String key, int max) {
         return counters.get(key, k -> new AtomicInteger()).incrementAndGet() <= max;
+    }
+
+    /** Cuánto lleva gastado un contador, sin gastar. */
+    private static int count(Cache<String, AtomicInteger> counters, String key) {
+        AtomicInteger counter = counters.getIfPresent(key);
+        return counter == null ? 0 : counter.get();
     }
 }

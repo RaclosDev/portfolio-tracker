@@ -85,6 +85,39 @@ class RateLimitingFilterTest {
         return res;
     }
 
+    /**
+     * El techo de registros entre todas las IP protege la base de datos, así que cuenta cuentas creadas. Los intentos
+     * que no crean nada (la pantalla de acceso prueba a registrar cuando la contraseña no vale) no cierran el registro
+     * a los demás.
+     */
+    @Test
+    void onlyCreatedAccountsCountTowardsTheGlobalRegistrationCeiling() throws Exception {
+        for (int i = 0; i < 2 * RateLimitingFilter.MAX_ACCOUNTS_CREATED_PER_HOUR; i++) {
+            assertThat(register("203.0.113." + i, 409).getStatus()).isEqualTo(409);
+        }
+        for (int i = 0; i < RateLimitingFilter.MAX_ACCOUNTS_CREATED_PER_HOUR; i++) {
+            assertThat(register("198.18.0." + i, 201).getStatus()).isEqualTo(201);
+        }
+        // Treinta cuentas nuevas en una hora: el registro se cierra hasta la siguiente.
+        assertThat(register("198.18.1.1", 201).getStatus()).isEqualTo(429);
+    }
+
+    /** Cada IP sigue teniendo sus cinco intentos por hora, creen cuenta o no. */
+    @Test
+    void registrationAttemptsAreStillLimitedPerIp() throws Exception {
+        for (int i = 0; i < 5; i++) assertThat(register("198.18.2.1", 409).getStatus()).isEqualTo(409);
+        assertThat(register("198.18.2.1", 201).getStatus()).isEqualTo(429);
+    }
+
+    /** Petición de registro a la que el resto de la cadena responde con {@code status}. */
+    private MockHttpServletResponse register(String ip, int status) throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/auth/password/register");
+        req.setRemoteAddr(ip);
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        filter.doFilter(req, res, (request, response) -> ((jakarta.servlet.http.HttpServletResponse) response).setStatus(status));
+        return res;
+    }
+
     @Test
     void withoutProxyUsesTheSocketAddress() {
         MockHttpServletRequest req = new MockHttpServletRequest();
