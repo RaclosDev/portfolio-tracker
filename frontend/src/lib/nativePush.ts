@@ -61,8 +61,15 @@ function safeDecode(text: string): string {
   }
 }
 
+/**
+ * La carga la ha hecho esta app: el referrer es exactamente el de su paquete. Con solo el prefijo, otra app
+ * instalada como `es.raclos.cartera.twa.loquesea` abriría la web con su propio token y recibiría los avisos de
+ * la cuenta de otro.
+ */
 function launchedByApp(): boolean {
-  return document.referrer.startsWith(`android-app://${ANDROID_PACKAGE}`);
+  const app = `android-app://${ANDROID_PACKAGE}`;
+  const referrer = document.referrer;
+  return referrer === app || referrer.startsWith(`${app}/`);
 }
 
 /** Antes de pintar: guarda lo que la app cuenta en la URL sobre los avisos y lo quita de ella. */
