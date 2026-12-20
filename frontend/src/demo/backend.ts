@@ -226,6 +226,8 @@ function demoAlerts(): AlertRecord[] {
 
 // Estado en memoria -------------------------------------------------------------------------------
 const stamp = () => new Date().toISOString();
+/** Preferencias de uso (ver `lib/accountPrefs.ts`): en la demo, solo en memoria. */
+let prefs: Record<string, unknown> = {};
 let settings: Settings = { ...DEFAULT_SETTINGS, ...(EMBED_THEME ? { theme: EMBED_THEME } : {}) };
 // «Mi vigilancia» va primera y mezcla bolsa española y estadounidense: es la que abre la portada.
 let lists = [{ id: 4, name: 'Mi vigilancia' }, { id: 1, name: 'Bolsa española' }, { id: 2, name: 'S&P 500' }, { id: 3, name: 'ETF' }];
@@ -455,7 +457,9 @@ function candles(symbol: string) {
     const c = priceAt(symbol, d);
     const o = priceAt(symbol, d + 1);
     const wick = Math.abs(c - o) * 0.6 + c * 0.004;
-    out.push({ t, o: tick(o), h: tick(Math.max(o, c) + wick * 0.7), l: tick(Math.min(o, c) - wick * 0.6), c: tick(c) });
+    // Volumen inventado pero creíble: más alto en los días de mucho movimiento, para que se vea como en TradingView.
+    const v = Math.round(8e6 * (1 + (Math.abs(c - o) / c) * 40) * (0.7 + ((d * 7919) % 100) / 160));
+    out.push({ t, o: tick(o), h: tick(Math.max(o, c) + wick * 0.7), l: tick(Math.min(o, c) - wick * 0.6), c: tick(c), v });
   }
   return { candles: out, stale: false };
 }
@@ -553,6 +557,15 @@ function handle(method: string, url: URL, body: unknown): unknown {
     case 'POST /api/auth/session/logout': return undefined;
     case 'GET /api/settings': return settings;
     case 'PATCH /api/settings': return (settings = settingsSchema.parse({ ...settings, ...settingsPatchSchema.parse(body) }));
+    case 'GET /api/prefs': return prefs;
+    case 'PATCH /api/prefs': {
+      const next = { ...prefs };
+      for (const [k, v] of Object.entries((body ?? {}) as Record<string, unknown>)) {
+        if (v === null) delete next[k];
+        else next[k] = v;
+      }
+      return (prefs = next);
+    }
     case 'GET /api/lists': return lists.map(listView);
     case 'GET /api/visited': return visited;
     case 'GET /api/visited/watchlist': return visitedView();

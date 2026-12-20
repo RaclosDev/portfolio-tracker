@@ -19,3 +19,10 @@ propuestas-icono-*.html
 # Pruebas de extremo a extremo (Playwright)
 playwright-report/
 test-results/
+
+# Datos reales en local: bases y volcados del proyecto anterior e informes con posiciones personales.
+# El repositorio es público y la protección de push solo detecta claves, no una cartera.
+/datos/
+/apps/
+/docs/informe-outlooks-*
+/docs/informe-posiciones-*

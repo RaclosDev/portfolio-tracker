@@ -55,6 +55,14 @@ public interface MarketDataProvider {
         return getIntradayCandles(symbol, interval);
     }
 
+    /**
+     * Velas intradía con horario ampliado (preapertura, después del cierre y sesión nocturna), las de fuera de la
+     * sesión marcadas en {@link Candle#s()}; {@code all}: toda la historia que guarde la fuente. null si no las da.
+     */
+    default List<Candle> getExtendedIntradayCandles(String symbol, IntradayInterval interval, boolean all) {
+        return null;
+    }
+
     /** Dividendos de toda la historia (fecha ex e importe tras splits); null si la fuente no los tiene. */
     default List<Dividend> getDividends(String symbol) {
         return null;

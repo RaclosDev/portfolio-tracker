@@ -2,7 +2,7 @@
 
 **Seguimiento de inversiones, desde una lista de vigilancia hasta el registro de operaciones.** Una aplicación personal para ver niveles de compra, ordenar una cartera y consultar cómo se calcula cada posición.
 
-![Portfolio Tracker: lista de vigilancia y resumen de cartera](docs/screenshots/hero.jpg)
+![Portfolio Tracker: lista de vigilancia con niveles de compra y gráfico de velas de NVIDIA](docs/screenshots/hero.jpg)
 
 [![CI](https://github.com/RaclosDev/portfolio-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/RaclosDev/portfolio-tracker/actions/workflows/ci.yml) [![CodeQL](https://github.com/RaclosDev/portfolio-tracker/actions/workflows/codeql.yml/badge.svg)](https://github.com/RaclosDev/portfolio-tracker/actions/workflows/codeql.yml) [![Licencia MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -10,7 +10,7 @@
 
 ## Lo más destacado
 
-- **Gráficos de velas con análisis técnico:** nueve intervalos, de 1 minuto a mensual, en velas o en línea. Incluye 16 indicadores (medias SMA, EMA, WMA, HMA y DEMA, bandas de Bollinger, canales de Donchian, Ichimoku, SAR parabólico, RSI, MACD, estocástico, CCI, Williams %R, ROC y ATR) y 13 herramientas de dibujo: tendencias, rayos, canales, retrocesos de Fibonacci, previsiones de operación larga o corta, texto y formas, además de una regla para medir. Tus niveles de compra se ven sobre el propio gráfico.
+- **Gráficos de velas con análisis técnico:** nueve intervalos, de 1 minuto a mensual, en velas o en línea. Incluye 30 indicadores: medias (SMA, EMA, WMA, HMA y DEMA), bandas y canales (Bollinger, Donchian, Keltner, Ichimoku, SAR parabólico, SuperTrend y VWAP), osciladores (RSI y RSI estocástico, MACD, estocástico, CCI, Williams %R, ROC, Awesome Oscillator, ADX y DMI, Aroon, TRIX, momento y oscilador definitivo), ATR y volumen (volumen, OBV, MFI y Chaikin Money Flow), y 13 herramientas de dibujo: tendencias, rayos, canales, retrocesos de Fibonacci, previsiones de operación larga o corta, texto y formas, además de una regla para medir. Tus niveles de compra y los precios objetivo del bróker y del consenso se ven sobre el propio gráfico.
 - **Calculadora de la renta:** ganancias y pérdidas por ejercicio con FIFO por valor (todos los brókers juntos), regla de los dos meses en las recompras, compensación del 25 % entre saldos, arrastre de pérdidas cuatro años y cuota estimada con la escala del ahorro. Dividendos y primas con sus retenciones, y un informe listo para imprimir.
 - **Lista de vigilancia con niveles de compra:** acciones, ETF y fondos buscados por nombre, ticker o ISIN, hasta tres niveles de compra por valor, distancia al precio actual y órdenes registradas. Los importes contemplan la conversión de divisa.
 - **Exposición real, empresa a empresa:** los fondos y ETF se desglosan con su composición completa (hasta 2.000 posiciones por fondo) para ver cuánto pesa de verdad cada empresa en el conjunto de la cartera, la tengas directamente o a través de varios fondos.
@@ -24,30 +24,30 @@
 
 <table>
   <tr>
-    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/watchlist-dark.png"><img src="docs/screenshots/watchlist-light.png" alt="Lista de vigilancia con precios, mapa de precios, niveles de compra y distancia a cada nivel" width="440"></picture><br><sub><b>Lista de vigilancia</b> · niveles de compra y distancia</sub></td>
-    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/chart-dark.png"><img src="docs/screenshots/chart-light.png" alt="Detalle de un valor con gráfico de velas, medias exponenciales, volumen, RSI y los niveles de compra sobre el gráfico" width="440"></picture><br><sub><b>Gráfico de velas</b> · indicadores y tus niveles</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/watchlist-dark.png"><img src="docs/screenshots/watchlist-light.png" alt="Lista de vigilancia con logos, precio, tendencia de tres meses, mapa de precios, niveles de compra con su distancia y la compra prevista" width="440"></picture><br><sub><b>Lista de vigilancia</b> · niveles de compra y distancia</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/chart-dark.png"><img src="docs/screenshots/chart-light.png" alt="Detalle de BBVA con gráfico de velas de un año, EMA 50 y 200, volumen, RSI, los niveles de compra y los objetivos del bróker y del consenso sobre el gráfico, y al lado los precios de compra y los datos de la empresa" width="440"></picture><br><sub><b>Gráfico de velas</b> · indicadores, tus niveles y objetivos</sub></td>
   </tr>
   <tr>
-    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/portfolio-dark.png"><img src="docs/screenshots/portfolio-light.png" alt="Resumen de una cartera de ejemplo con ganancia total, TIR y curva de evolución" width="440"></picture><br><sub><b>Cartera</b> · evolución, rentabilidad y totales</sub></td>
-    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/positions-dark.png"><img src="docs/screenshots/positions-light.png" alt="Posiciones abiertas de la cartera con precio medio, valoración y resultado latente" width="440"></picture><br><sub><b>Posiciones</b> · precio medio, valor y resultado</sub></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/portfolio-dark.png"><img src="docs/screenshots/portfolio-light.png" alt="Resumen de una cartera de ejemplo con ganancia total, TIR, de dónde sale la ganancia, ventas y cobros por año y curva de evolución" width="440"></picture><br><sub><b>Cartera</b> · evolución, rentabilidad y totales</sub></td>
+    <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/positions-dark.png"><img src="docs/screenshots/positions-light.png" alt="Posiciones abiertas de la cartera con precio medio, evolución de un año, valoración, resultado latente y total con cobros" width="440"></picture><br><sub><b>Posiciones</b> · precio medio, valor y resultado</sub></td>
   </tr>
   <tr>
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/exposure-dark.png"><img src="docs/screenshots/exposure-light.png" alt="Exposición real de la cartera por empresa, con los fondos y ETF desglosados" width="440"></picture><br><sub><b>Exposición</b> · empresa a empresa, fondos y ETF incluidos</sub></td>
     <td align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/operations-dark.png"><img src="docs/screenshots/operations-light.png" alt="Registro filtrable de compras, ventas y dividendos con retenciones y bróker" width="440"></picture><br><sub><b>Registro</b> · compras, ventas y dividendos</sub></td>
   </tr>
   <tr>
-    <td align="center" colspan="2"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/renta-dark.png"><img src="docs/screenshots/renta-light.png" alt="Calculadora de la renta con la cuota estimada, las transmisiones del ejercicio y los dividendos" width="440"></picture><br><sub><b>Renta</b> · ganancias, dividendos y cuota estimada</sub></td>
+    <td align="center" colspan="2"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/renta-dark.png"><img src="docs/screenshots/renta-light.png" alt="Calculadora de la renta del ejercicio en curso con la cuota estimada, la base del ahorro, las transmisiones calculadas con FIFO y el capital mobiliario" width="440"></picture><br><sub><b>Renta</b> · ganancias, dividendos y cuota estimada</sub></td>
   </tr>
 </table>
 
-Capturas de la interfaz real en escritorio, tomadas de la [demo pública](https://cartera.raclos.es/demo) el 27 de noviembre de 2026; se muestran en claro u oscuro según el tema de GitHub. Las cotizaciones y las velas son las reales de ese día, pero la cartera, las operaciones y los niveles son ficticios: no representan una cuenta ni resultados de inversión. Cada usuario dispone de listas, cartera y ajustes privados.
+Capturas de la interfaz real en escritorio, tomadas de la [demo pública](https://cartera.raclos.es/demo) el 17 de diciembre de 2026; se muestran en claro u oscuro según el tema de GitHub. Las cotizaciones y las velas son las reales de ese día, pero la cartera, las operaciones y los niveles son ficticios: no representan una cuenta ni resultados de inversión. Cada usuario dispone de listas, cartera y ajustes privados.
 
 ## Decisiones técnicas que puedes revisar
 
 | Problema | Implementación | Dónde verlo |
 | --- | --- | --- |
 | Calcular la renta con las reglas fiscales españolas | Motor puro y probado con casos de referencia: FIFO, regla de los dos meses, compensación entre saldos y arrastre de pérdidas | [`tax.ts`](frontend/src/shared/cartera/tax.ts) |
-| Indicadores y dibujos sobre el gráfico | 16 indicadores calculados en el cliente y un modelo de dibujos con geometría propia, ambos con pruebas unitarias | [`indicators.ts`](frontend/src/features/watchlist/indicators.ts), [`chartDrawing.ts`](frontend/src/features/watchlist/chartDrawing.ts) |
+| Indicadores y dibujos sobre el gráfico | 30 indicadores calculados en el cliente y un modelo de dibujos con geometría propia, ambos con pruebas unitarias | [`indicators.ts`](frontend/src/features/watchlist/indicators.ts), [`chartDrawing.ts`](frontend/src/features/watchlist/chartDrawing.ts) |
 | Reconstruir posiciones desde operaciones | Cálculo de lotes FIFO separado de la presentación, con pruebas de dominio | [`Ledger.java`](backend/src/main/java/com/cartera/service/portfolio/Ledger.java) |
 | Trabajar con datos de mercado externos | Varias fuentes en cadena tras una misma interfaz, con caché y pausa propia ante límites de consultas | [`service/market`](backend/src/main/java/com/cartera/service/market) |
 | Recuperar una cartera tras una importación | Copias automáticas y servicio de restauración | [`BackupService.java`](backend/src/main/java/com/cartera/service/backup/BackupService.java) |

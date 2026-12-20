@@ -13,6 +13,7 @@ import { TagFilters, filterMarket, rowType, type MarketFilter, type TypeFilter }
 import { WatchlistTable, type Tag } from './WatchlistTable.tsx';
 import { activeFilterCount } from './filterState.ts';
 import { fold } from '../../lib/fold.ts';
+import { useAccountPref } from '../../lib/accountPrefs.ts';
 
 interface Props {
   view: WatchlistView | undefined;
@@ -35,16 +36,29 @@ interface Props {
   onBought: (row: WatchlistRow) => void;
 }
 
+interface SavedFilters { status?: Filter; type?: TypeFilter; currency?: string; market?: MarketFilter }
+const NO_FILTERS: SavedFilters = {};
+const isSavedFilters = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
+
 /** Una lista de vigilancia: destacados, filtros (recordados por lista), búsqueda y la tabla. */
 export function WatchlistPage({ view, listId, isVisited, settings, baseCurrency: base, loading, error, onRetry, quoteInfo, holdings, touring, onEdit, onPeek, onBought }: Props) {
   const qc = useQueryClient();
-  const [filter, setFilter] = useState<Filter>('all');
+  // Los filtros se recuerdan por lista, en la cuenta (se restauran al volver a ella, en cualquier dispositivo).
+  const [saved, saveFilters] = useAccountPref<SavedFilters>(`watchlist.filtros.${listId ?? 0}`, NO_FILTERS, isSavedFilters);
+  const filter: Filter = saved.status ?? 'all';
+  const typeFilter: TypeFilter = saved.type ?? 'all';
+  const currencyFilter = saved.currency ?? 'all';
+  const marketFilter: MarketFilter = saved.market ?? 'all';
+  const patchFilters = (patch: (f: SavedFilters) => SavedFilters) => saveFilters((f) => ({ ...f, ...patch(f) }));
+  const setFilter = (status: Filter) => patchFilters(() => ({ status }));
+  const setTypeFilter = (v: TypeFilter | ((t: TypeFilter) => TypeFilter)) =>
+    patchFilters((f) => ({ type: typeof v === 'function' ? v(f.type ?? 'all') : v }));
+  const setCurrencyFilter = (v: string | ((c: string) => string)) =>
+    patchFilters((f) => ({ currency: typeof v === 'function' ? v(f.currency ?? 'all') : v }));
+  const setMarketFilter = (market: MarketFilter) => patchFilters(() => ({ market }));
   const [search, setSearch] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [locateId, setLocateId] = useState<number | null>(null);
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
-  const [currencyFilter, setCurrencyFilter] = useState<string>('all');
-  const [marketFilter, setMarketFilter] = useState<MarketFilter>('all');
 
   const clearFilters = () => {
     setFilter('all');
@@ -53,23 +67,6 @@ export function WatchlistPage({ view, listId, isVisited, settings, baseCurrency:
     setMarketFilter('all');
   };
 
-  // Los filtros se recuerdan por lista (se restauran al volver a ella o al reabrir la app).
-  const filtersKey = listId ? `watchlist.filtros.${listId}` : null;
-  useEffect(() => {
-    if (!filtersKey) return;
-    try {
-      const f = JSON.parse(localStorage.getItem(filtersKey) ?? '{}') as { status?: Filter; type?: TypeFilter; currency?: string; market?: MarketFilter };
-      setFilter(f.status ?? 'all');
-      setTypeFilter(f.type ?? 'all');
-      setCurrencyFilter(f.currency ?? 'all');
-      setMarketFilter(f.market ?? 'all');
-    } catch {
-      /* filtros guardados no válidos: se ignoran */
-    }
-  }, [filtersKey]);
-  useEffect(() => {
-    if (filtersKey) localStorage.setItem(filtersKey, JSON.stringify({ status: filter, type: typeFilter, currency: currencyFilter, market: marketFilter }));
-  }, [filtersKey, filter, typeFilter, currencyFilter, marketFilter]);
 
   useEffect(() => {
     if (!touring) return;

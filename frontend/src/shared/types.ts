@@ -37,6 +37,12 @@ export interface Quote {
   stale: boolean;
   /** true si la consulta principal de la fuente falló y el precio llega por su vía alternativa. */
   fallback?: boolean;
+  /** Precio fuera de horario (preapertura o después del cierre), solo mientras el mercado está en esa fase. */
+  extPrice?: number;
+  /** Variación del precio fuera de horario frente a `price`, en tanto por uno. */
+  extChangePct?: number;
+  /** Momento del precio fuera de horario (ISO). */
+  extTime?: string;
 }
 
 export interface AnalystTargets {
@@ -186,13 +192,19 @@ export interface Candle {
   c: number;
   /** Títulos negociados; sin él (fondos, datos antiguos) no hay volumen. */
   v?: number | null;
+  /** Solo con horario ampliado, en las velas de fuera de la sesión: preapertura, después del cierre o nocturna. */
+  s?: 'pre' | 'post' | 'overnight';
 }
 
 /** Herramientas de dibujo del gráfico de velas (las mismas que en Financial Hub). */
 export type ChartDrawingType =
-  | 'hline' | 'hray' | 'vline' | 'text'
-  | 'trend' | 'ray' | 'extended' | 'fib' | 'rect' | 'arrow'
-  | 'channel' | 'long' | 'short';
+  | 'hline' | 'hray' | 'vline' | 'text' | 'cross' | 'pricelabel' | 'flag' | 'note'
+  | 'trend' | 'ray' | 'extended' | 'fib' | 'rect' | 'arrow' | 'info' | 'regression' | 'fibtime' | 'fibfan'
+  | 'gannbox' | 'gannfan' | 'gannsquare' | 'anchoredtext' | 'comment' | 'signpost' | 'pricenote' | 'pricerange' | 'daterange' | 'datepricerange' | 'circle' | 'ellipse' | 'callout'
+  | 'channel' | 'long' | 'short' | 'pitchfork' | 'fibext' | 'fibchannel' | 'triangle'
+  | 'abcd' | 'xabcd' | 'elliott' | 'hs'
+  | 'cypher' | 'threedrives' | 'trianglepat' | 'elliottabc' | 'arc' | 'curve' | 'rotrect' | 'emoji'
+  | 'brush' | 'path';
 /**
  * Dibujo del gráfico de velas: los puntos son fecha de sesión y precio. El canal usa los dos primeros como
  * línea base y el tercero como distancia de la paralela; las posiciones largas y cortas, [entrada, objetivo,
@@ -208,6 +220,10 @@ export interface ChartDrawing {
   style?: 'solid' | 'dashed' | 'dotted';
   locked?: boolean;
   text?: string;
+  /** Niveles propios de los Fibonacci (en tanto por uno); sin ellos, los de serie. */
+  levels?: number[];
+  /** Intervalos en los que no se ve (visibilidad por intervalo de TradingView). */
+  hideOn?: string[];
 }
 export interface ChartPoint {
   t: string;

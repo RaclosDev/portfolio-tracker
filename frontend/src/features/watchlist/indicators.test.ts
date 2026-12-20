@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '@/shared';
 import {
-  atr, bollinger, cci, demaS, donchian, emaS, fmtVolume, hasVolume, hmaS, ichimoku, INDICATOR_DEFS, macd, normalizeIndicator, psar, roc, rsi, smaS,
+  atr, bollinger, cci, demaS, donchian, emaS, fmtVolume, hasVolume, hmaS, ichimoku, INDICATOR_DEFS, indicatorLabel, macd, normalizeIndicator, psar, roc, rsi, smaS,
   stochastic, williamsR, wmaS, awesome, stochRsi, dmi, aroon, trix, momentum, ultimate, keltner, supertrend, vwap, obv, mfi, cmf,
 } from './indicators.ts';
 
@@ -213,8 +213,18 @@ describe('catálogo', () => {
     }
   });
   it('lee el formato antiguo y recorta parámetros', () => {
-    expect(normalizeIndicator({ id: 'a', kind: 'ema', period: 50, color: '#fff' })).toEqual({ id: 'a', kind: 'ema', params: { n: 50 }, color: '#fff' });
-    expect(normalizeIndicator({ id: 'b', kind: 'bb', params: { n: 9999 }, color: '#fff', hidden: true })).toEqual({ id: 'b', kind: 'bb', params: { n: 500, k: 2 }, color: '#fff', hidden: true });
+    expect(normalizeIndicator({ id: 'a', kind: 'ema', period: 50, color: '#fff' })).toEqual({ id: 'a', kind: 'ema', params: { n: 50, src: 0, off: 0 }, color: '#fff' });
+    expect(normalizeIndicator({ id: 'b', kind: 'bb', params: { n: 9999 }, color: '#fff', hidden: true })).toEqual({ id: 'b', kind: 'bb', params: { n: 500, k: 2, src: 0, off: 0 }, color: '#fff', hidden: true });
     expect(normalizeIndicator({ id: 'c', kind: 'nada', color: '#fff' })).toBeNull();
+  });
+
+  it('fuente y desplazamiento, como en TradingView', () => {
+    const bars = [1, 2, 3, 4].map((c, i) => ({ t: `2026-01-0${i + 1}`, o: c, h: c + 10, l: c - 1, c }));
+    const high = INDICATOR_DEFS.sma.compute(bars, { n: 1, src: 2, off: 0 }).v;
+    expect(high).toEqual([11, 12, 13, 14]);
+    const moved = INDICATOR_DEFS.sma.compute(bars, { n: 1, src: 0, off: 2 }).v;
+    expect(moved!.slice(0, 3)).toEqual([null, null, 1]);
+    expect(indicatorLabel({ id: 'x', kind: 'ema', params: { n: 20, src: 1, off: 5 }, color: '#fff' })).toBe('EMA 20 Apertura 5');
+    expect(indicatorLabel({ id: 'x', kind: 'ema', params: { n: 20, src: 0, off: 0 }, color: '#fff' })).toBe('EMA 20');
   });
 });
