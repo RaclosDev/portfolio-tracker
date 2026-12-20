@@ -192,7 +192,8 @@ class PasswordResetIntegrationTest {
 
     private JsonNode registrationOptions(String accessToken) throws Exception {
         return json.readTree(mvc.perform(post("/api/users/me/passkeys/options").header(HttpHeaders.ORIGIN, ORIGIN)
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"" + PASSWORD + "\"}"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
     }
 

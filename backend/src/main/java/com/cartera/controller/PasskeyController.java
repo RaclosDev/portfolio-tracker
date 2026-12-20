@@ -1,10 +1,13 @@
 package com.cartera.controller;
 
 import com.cartera.config.CurrentUser;
+import com.cartera.config.RateLimitingFilter;
 import com.cartera.dto.ErrorResponse;
+import com.cartera.service.auth.AccountService;
 import com.cartera.service.auth.PasskeyService;
 import com.cartera.service.auth.PasskeyService.Ceremony;
 import com.cartera.service.auth.PasskeyService.PasskeyView;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -27,13 +30,16 @@ import java.util.List;
 
 /**
  * Llaves de acceso ({@link PasskeyService}). Entrar con una llave es público y responde como cualquier otra forma de
- * entrar (access token y cookie de sesión); añadirlas, verlas y borrarlas requiere la sesión de su cuenta.
+ * entrar (access token y cookie de sesión); verlas y borrarlas requiere la sesión de su cuenta, y añadirlas, además,
+ * volver a identificarse.
  */
 @RestController
 @RequiredArgsConstructor
 public class PasskeyController {
 
     private final PasskeyService passkeys;
+    private final AccountService account;
+    private final RateLimitingFilter rateLimiting;
 
     @PostMapping(value = "/api/auth/passkeys/login/options", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<String> loginOptions() {
@@ -53,8 +59,17 @@ public class PasskeyController {
         return passkeys.list(user.id());
     }
 
+    /**
+     * Empieza a añadir una llave. Pide confirmar antes con la contraseña (o con Google si la cuenta no tiene): una
+     * llave es una forma de entrar para siempre y el access token solo, que dura 15 minutos, no basta para crearla.
+     * El reto que devuelve es de un solo uso y de esta cuenta, así que la confirmación vale para esa única llave.
+     */
     @PostMapping(value = "/api/users/me/passkeys/options", produces = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<String> registrationOptions(@AuthenticationPrincipal CurrentUser user) {
+    public ResponseEntity<String> registrationOptions(@AuthenticationPrincipal CurrentUser user,
+                                                      @Valid @RequestBody(required = false) ConfirmIdentity confirmation,
+                                                      HttpServletRequest http) {
+        account.confirmIdentity(user.id(), confirmation == null ? null : confirmation.password(),
+                confirmation == null ? null : confirmation.credential(), rateLimiting.clientIp(http));
         return ceremony(passkeys.startRegistration(user.id()));
     }
 
@@ -77,6 +92,10 @@ public class PasskeyController {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body("{\"requestId\":\"" + ceremony.requestId() + "\",\"options\":" + ceremony.browserOptionsJson() + "}");
+    }
+
+    /** Confirmación de identidad: la contraseña o, en las cuentas que solo entran con Google, un ID token. */
+    public record ConfirmIdentity(@Size(max = 200) String password, @Size(max = 4096) String credential) {
     }
 
     /** Respuesta del navegador a un reto: la credencial en el formato JSON de WebAuthn. */

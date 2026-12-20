@@ -643,7 +643,7 @@ function handle(method: string, url: URL, body: unknown): unknown {
     case 'POST /api/auth/password/login':
     case 'POST /api/auth/password/register':
     case 'POST /api/auth/google/login':
-    case 'POST /api/auth/google/link':
+    case 'POST /api/users/me/google':
       throw new DemoError(403, NOT_IN_DEMO);
   }
 

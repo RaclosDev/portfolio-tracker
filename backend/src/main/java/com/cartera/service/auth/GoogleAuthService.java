@@ -14,8 +14,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.util.UUID;
 
 /**
- * Entrar con Google. Una cuenta que ya existe con ese correo solo se vincula desde su propia sesión
- * ({@link #link}); la excepción es la cuenta propietaria, que en la versión anterior ya entraba con Google.
+ * Entrar con Google. Una cuenta que ya existe con ese correo solo se vincula desde su propia sesión y confirmando
+ * la contraseña ({@link #link}); la excepción es la cuenta propietaria, que en la versión anterior ya entraba con
+ * Google.
  */
 @Service
 @RequiredArgsConstructor
@@ -59,7 +60,10 @@ public class GoogleAuthService {
         return user;
     }
 
-    /** Vincula la cuenta de Google a la del usuario que tiene la sesión abierta. */
+    /**
+     * Vincula la cuenta de Google a la del usuario que tiene la sesión abierta. Quien llama ya ha confirmado la
+     * identidad ({@code AccountService.linkGoogle}). No sustituye a otra cuenta de Google ya vinculada.
+     */
     public User link(UUID userId, String credential) {
         GoogleIdentity identity = verified(credential);
         return tx.execute(status -> linkVerified(userId, identity));
@@ -71,8 +75,13 @@ public class GoogleAuthService {
         if (owner.isPresent() && !owner.get().getId().equals(userId)) {
             throw ApiException.conflict("Esa cuenta de Google ya está vinculada a otra cuenta.");
         }
-        if (!identity.subject().equals(user.getGoogleSubject())) notices.googleLinked(user);
+        if (identity.subject().equals(user.getGoogleSubject())) return user;
+        if (user.getGoogleSubject() != null) {
+            // Antes se pisaba sin más: con una sesión robada bastaba para cambiar la cuenta de Google que entra.
+            throw ApiException.conflict("Tu cuenta ya está vinculada a otra cuenta de Google.");
+        }
         user.setGoogleSubject(identity.subject());
+        notices.googleLinked(user);
         return user;
     }
 

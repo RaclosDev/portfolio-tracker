@@ -2,6 +2,9 @@ package com.cartera;
 
 import com.cartera.repository.RefreshTokenRepository;
 import com.cartera.repository.UserRepository;
+import com.cartera.service.auth.GoogleCredentialVerifier;
+import com.cartera.service.auth.GoogleCredentialVerifier.GoogleIdentity;
+import com.cartera.service.mail.EmailSender;
 import com.cartera.service.market.composition.IsinLookup;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
@@ -24,9 +27,15 @@ import tools.jackson.databind.json.JsonMapper;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Cuenta propia: bloqueo de inicio de sesión, cambio de contraseña, cierre de todas las sesiones y borrado. */
@@ -49,6 +58,8 @@ class AccountIntegrationTest {
     static final PostgreSQLContainer<?> POSTGRES = SharedPostgres.get();
 
     @MockitoBean private IsinLookup isins;
+    @MockitoBean private GoogleCredentialVerifier google;
+    @MockitoBean private EmailSender mail;
 
     @Autowired private MockMvc mvc;
     @Autowired private JsonMapper json;
@@ -123,8 +134,9 @@ class AccountIntegrationTest {
 
         mvc.perform(auth(post("/api/users/me/delete"), token).contentType(MediaType.APPLICATION_JSON)
                 .content("{}")).andExpect(status().isBadRequest());
+        // 403 y no 401: la web toma un 401 por sesión caducada y sacaba a la pantalla de entrada.
         mvc.perform(auth(post("/api/users/me/delete"), token).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"password\":\"no-es-esta\"}")).andExpect(status().isUnauthorized());
+                .content("{\"password\":\"no-es-esta\"}")).andExpect(status().isForbidden());
         assertThat(users.existsById(id)).isTrue();
 
         mvc.perform(auth(post("/api/users/me/delete"), token).contentType(MediaType.APPLICATION_JSON)
@@ -136,7 +148,64 @@ class AccountIntegrationTest {
         mvc.perform(login(email, PASSWORD, null)).andExpect(status().isUnauthorized());
     }
 
+    /**
+     * Vincular Google pide la contraseña y no sustituye a otra cuenta de Google ya vinculada: con un access token
+     * robado (dura 15 minutos) bastaba para dejar una entrada permanente en la cuenta.
+     */
+    @Test
+    void linkingGoogleAsksForThePasswordAndNeverReplacesAnotherLink() throws Exception {
+        String email = email("vincular");
+        String token = access(register(email));
+        when(google.verify("google-de-ana")).thenReturn(new GoogleIdentity("sub-ana-" + email, email, true));
+        when(google.verify("google-de-otro")).thenReturn(new GoogleIdentity("sub-otro-" + email, "otro@test.invalid", true));
+
+        // La ruta de antes, sin confirmación, ya no existe.
+        mvc.perform(auth(post("/api/auth/google/link"), token).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"credential\":\"google-de-otro\"}")).andExpect(status().isNotFound());
+        mvc.perform(auth(post("/api/users/me/google"), token).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"credential\":\"google-de-otro\"}")).andExpect(status().isBadRequest());
+        mvc.perform(auth(post("/api/users/me/google"), token).contentType(MediaType.APPLICATION_JSON)
+                .content(linkBody("google-de-otro", "no-es-esta"))).andExpect(status().isForbidden());
+        assertThat(users.findByEmail(email).orElseThrow().getGoogleSubject()).isNull();
+        verify(mail, never()).send(argThat(e -> e.to().equals(email)));
+
+        mvc.perform(auth(post("/api/users/me/google"), token).contentType(MediaType.APPLICATION_JSON)
+                        .content(linkBody("google-de-ana", PASSWORD)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.googleLinked").value(true));
+        assertThat(users.findByEmail(email).orElseThrow().getGoogleSubject()).isEqualTo("sub-ana-" + email);
+        verify(mail, timeout(5_000)).send(argThat(e -> e.to().equals(email) && e.subject().contains("Google")));
+
+        // Otra cuenta de Google no sustituye a la vinculada, ni con la contraseña.
+        mvc.perform(auth(post("/api/users/me/google"), token).contentType(MediaType.APPLICATION_JSON)
+                .content(linkBody("google-de-otro", PASSWORD))).andExpect(status().isConflict());
+        assertThat(users.findByEmail(email).orElseThrow().getGoogleSubject()).isEqualTo("sub-ana-" + email);
+        // Y sin sesión, nada.
+        mvc.perform(post("/api/users/me/google").header(HttpHeaders.ORIGIN, ORIGIN).contentType(MediaType.APPLICATION_JSON)
+                .content(linkBody("google-de-ana", PASSWORD))).andExpect(status().isUnauthorized());
+    }
+
+    /** Una cuenta que solo entra con Google no tiene contraseña: para añadir una llave confirma con su Google. */
+    @Test
+    void aGoogleOnlyAccountConfirmsWithGoogleToAddAPasskey() throws Exception {
+        String email = email("solo-google");
+        when(google.verify("google-mio")).thenReturn(new GoogleIdentity("sub-mio-" + email, email, true));
+        when(google.verify("google-ajeno")).thenReturn(new GoogleIdentity("sub-ajeno-" + email, "otro@test.invalid", true));
+        String token = access(mvc.perform(post("/api/auth/google/login").header(HttpHeaders.ORIGIN, ORIGIN)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"credential\":\"google-mio\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse());
+
+        mvc.perform(auth(post("/api/users/me/passkeys/options"), token)).andExpect(status().isBadRequest());
+        mvc.perform(auth(post("/api/users/me/passkeys/options"), token).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"credential\":\"google-ajeno\"}")).andExpect(status().isForbidden());
+        mvc.perform(auth(post("/api/users/me/passkeys/options"), token).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"credential\":\"google-mio\"}")).andExpect(status().isOk());
+    }
+
     // --- ayudas ---
+
+    private static String linkBody(String credential, String password) {
+        return "{\"credential\":\"" + credential + "\",\"password\":\"" + password + "\"}";
+    }
 
     private static String email(String prefix) {
         return prefix + "-" + UUID.randomUUID() + "@test.invalid";

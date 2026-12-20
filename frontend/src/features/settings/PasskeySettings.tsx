@@ -1,21 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ApiError, api } from '../../api/client.ts';
+import { ApiError, api, type Session } from '../../api/client.ts';
 import { confirmAction, toast } from '../../components/feedback.tsx';
 import { addPasskeyOnThisDevice, isDuplicatePasskey } from '../auth/passkeys.ts';
 import { isPasskeyCancel, passkeysSupported } from '../auth/webauthn.ts';
+import { ConfirmIdentityDialog } from './ConfirmIdentityDialog.tsx';
 
 const day = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /**
  * Llaves de acceso de la cuenta (Ajustes → Cuenta): entrar con Face ID, Touch ID, huella o Windows Hello sin escribir
- * la contraseña. Se añade una en este dispositivo y se ven y borran las de todos.
+ * la contraseña. Se añade una en este dispositivo y se ven y borran las de todos. Para añadir una hay que confirmar
+ * antes con la contraseña (o con Google, si la cuenta no tiene): una llave es una forma de entrar para siempre.
  */
-export function PasskeySettings() {
+export function PasskeySettings({ session }: { session: Session }) {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ['passkeys'], queryFn: api.passkeys });
   const [error, setError] = useState<string | null>(null);
   const [supported] = useState(passkeysSupported);
+  const [confirming, setConfirming] = useState(false);
 
   const add = useMutation({
     mutationFn: addPasskeyOnThisDevice,
@@ -24,13 +27,18 @@ export function PasskeySettings() {
       toast('Llave de acceso añadida. La próxima vez entra con ella.');
       void qc.invalidateQueries({ queryKey: ['passkeys'] });
     },
-    onError: (err) => {
-      if (isPasskeyCancel(err)) return;
-      setError(isDuplicatePasskey(err)
-        ? 'Este dispositivo ya tiene una llave de esta cuenta.'
-        : err instanceof ApiError ? err.message : 'No se ha podido añadir la llave de acceso.');
-    },
   });
+
+  /** Lo que se enseña en la ventana de confirmación si algo falla; cancelar el diálogo del dispositivo no es un error. */
+  const addConfirmed = async (confirmation: { password?: string; credential?: string }) => {
+    try {
+      await add.mutateAsync(confirmation);
+    } catch (err) {
+      if (isPasskeyCancel(err)) return;
+      if (isDuplicatePasskey(err)) throw new Error('Este dispositivo ya tiene una llave de esta cuenta.', { cause: err });
+      throw err instanceof ApiError ? err : new Error('No se ha podido añadir la llave de acceso.', { cause: err });
+    }
+  };
 
   const remove = useMutation({
     mutationFn: api.deletePasskey,
@@ -67,12 +75,23 @@ export function PasskeySettings() {
         </ul>
       )}
       {supported
-        ? <button type="button" className="btn" disabled={add.isPending} onClick={() => add.mutate()}>
+        ? <button type="button" className="btn" disabled={add.isPending} onClick={() => setConfirming(true)}>
             {add.isPending ? 'Esperando al dispositivo…' : 'Añadir llave en este dispositivo'}
           </button>
         : <span className="muted small">Este navegador no admite llaves de acceso.</span>}
       {list.isError && <p className="error-box" role="alert">No se han podido cargar las llaves de acceso.</p>}
       {error && <p className="error-box" role="alert">{error}</p>}
+      {confirming && (
+        <ConfirmIdentityDialog
+          session={session}
+          title="Añadir una llave de acceso"
+          intro="Con una llave se entra en la cuenta sin contraseña. Confirma que eres tú para añadirla."
+          confirmLabel="Continuar"
+          busyLabel="Esperando al dispositivo…"
+          onConfirm={addConfirmed}
+          onClose={() => setConfirming(false)}
+        />
+      )}
     </div>
   );
 }
