@@ -6,6 +6,9 @@ import com.cartera.repository.MarketCacheRepository;
 import com.cartera.service.market.MarketSourceException;
 import com.cartera.service.market.OpenFigiClient;
 import com.cartera.service.market.YahooProvider;
+import com.cartera.util.Isin;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
@@ -47,6 +50,25 @@ public class CompositionService {
     private final JsonMapper json;
     private final OpenFigiClient figi;
     private final Map<String, CompletableFuture<FundComposition>> pending = new ConcurrentHashMap<>();
+    /** Cuánto espera una petición la composición que está trayendo otra antes de dejarlo (antes, sin fin). */
+    long waitMs = 60_000;
+
+    /** Una composición ya leída ({@code value} null: ninguna fuente la tiene) y cuándo se consultó. */
+    private record Known(FundComposition value, long fetchedAt) {
+    }
+
+    /**
+     * Tope de las composiciones en memoria, en posiciones: unas 20.000 (una ocupa unos 220 bytes: 4 MB), que son
+     * diez fondos de los grandes o cientos de los normales.
+     */
+    static final long MEM_MAX_HOLDINGS = 20_000;
+    /**
+     * Las composiciones ya leídas. Sin esto cada petición releía de la base de datos y volvía a analizar el JSON
+     * entero, que desde que Financial Hub da la cartera completa son hasta 2.000 posiciones por fondo (cuando eran
+     * las 10 mayores no se notaba). La base de datos sigue siendo donde se guarda; esto solo evita releerla.
+     */
+    private final Cache<String, Known> mem = Caffeine.newBuilder().maximumWeight(MEM_MAX_HOLDINGS)
+            .weigher((String key, Known known) -> 1 + (known.value() == null ? 0 : known.value().holdings().size())).build();
     /** Ticker de cada ISIN ya resuelto (el valor vacío es «OpenFIGI no lo conoce»). */
     private final Map<String, String> isinTicker = new ConcurrentHashMap<>();
     /**
@@ -67,13 +89,17 @@ public class CompositionService {
     }
 
     /** Composición de un fondo o ETF, de la primera fuente que la tenga. null si ninguna lo conoce. */
-    public FundComposition getComposition(CompositionSource.Ref ref) {
+    public FundComposition getComposition(CompositionSource.Ref asked) {
+        // El ISIN viene de lo que el usuario guardó en su valor: si no es un ISIN de verdad no se usa (ni como clave
+        // de la caché compartida ni en las URL de las fuentes) y se busca por el símbolo.
+        CompositionSource.Ref ref = new CompositionSource.Ref(
+                Isin.isIsin(asked.isin()) ? asked.isin().trim().toUpperCase(Locale.ROOT) : null, asked.symbol());
         String raw = ref.isin() != null ? ref.isin() : ref.symbol();
         if (raw == null || raw.isBlank() || sources.isEmpty()) return null;
         String key = raw.toUpperCase(Locale.ROOT);
         CompletableFuture<FundComposition> mine = new CompletableFuture<>();
         CompletableFuture<FundComposition> running = pending.putIfAbsent(key, mine);
-        if (running != null) return running.join();
+        if (running != null) return await(running);
         try {
             FundComposition value = withTickers(load(key, ref));
             mine.complete(value);
@@ -86,11 +112,32 @@ public class CompositionService {
         }
     }
 
+    private FundComposition await(CompletableFuture<FundComposition> running) {
+        try {
+            return running.get(waitMs, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            throw new MarketSourceException("La consulta de la composición en curso no ha terminado a tiempo");
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof RuntimeException re) throw re;
+            throw new IllegalStateException(e.getCause());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new MarketSourceException("Consulta interrumpida", e);
+        }
+    }
+
     private FundComposition load(String key, CompositionSource.Ref ref) {
-        MarketCacheRepository.Row row = cache.find(KIND, key);
-        FundComposition stored = row != null && row.data() != null && !row.data().isNull()
-                ? json.treeToValue(row.data(), FundComposition.class) : null;
-        if (row != null && System.currentTimeMillis() - row.fetchedAtMillis() < (stored != null ? TTL_MS : EMPTY_TTL_MS)) {
+        Known known = mem.getIfPresent(key);
+        if (known == null) {
+            MarketCacheRepository.Row row = cache.find(KIND, key);
+            if (row != null) {
+                known = new Known(row.data() != null && !row.data().isNull()
+                        ? json.treeToValue(row.data(), FundComposition.class) : null, row.fetchedAtMillis());
+                mem.put(key, known);
+            }
+        }
+        FundComposition stored = known != null ? known.value() : null;
+        if (known != null && System.currentTimeMillis() - known.fetchedAt() < (stored != null ? TTL_MS : EMPTY_TTL_MS)) {
             return stored;
         }
         boolean failed = false;
@@ -101,6 +148,7 @@ public class CompositionService {
                 FundComposition value = new FundComposition(found.holdings(), found.asOf(), source.id(),
                         YahooProvider.ISO_MS.format(Instant.now()));
                 cache.save(KIND, key, value);
+                mem.put(key, new Known(value, System.currentTimeMillis()));
                 return value;
             } catch (RuntimeException e) {
                 failed = true;
@@ -110,7 +158,10 @@ public class CompositionService {
         }
         // Mejor la última conocida que nada; «no existe» solo se recuerda si todas las fuentes han contestado.
         if (stored != null) return stored;
-        if (!failed) cache.save(KIND, key, null);
+        if (!failed) {
+            cache.save(KIND, key, null);
+            mem.put(key, new Known(null, System.currentTimeMillis()));
+        }
         return null;
     }
 

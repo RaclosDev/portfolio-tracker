@@ -141,7 +141,7 @@ public class QuefondosProvider implements MarketDataProvider {
         return throttle.run(() -> {
             Cached again = cache.get(isin);
             if (again != null && again.expires() > System.currentTimeMillis()) return again.value();
-            String url = ORIGIN + "/es/fondos/ficha/index.html?isin=" + isin;
+            String url = ORIGIN + "/es/fondos/ficha/index.html?isin=" + MarketHttp.enc(isin);
             HttpResponse<String> res = http.raw(client, url, Map.of());
             int status = res.statusCode();
             if (status / 100 != 2 && status != 404) throw MarketSourceException.http(status, "Quefondos HTTP " + status);

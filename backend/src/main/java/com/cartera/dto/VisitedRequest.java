@@ -1,6 +1,8 @@
 package com.cartera.dto;
 
+import com.cartera.util.Isin;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -12,5 +14,5 @@ public record VisitedRequest(
         String name,
         String exchange,
         String type,
-        @Size(max = 12) String isin) {
+        @Size(max = 12) @Pattern(regexp = Isin.FIELD, message = Isin.FIELD_MESSAGE) String isin) {
 }
