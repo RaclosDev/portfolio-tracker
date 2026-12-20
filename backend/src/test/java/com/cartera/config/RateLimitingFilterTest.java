@@ -1,16 +1,23 @@
 package com.cartera.config;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.util.UUID;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** La IP del cliente es la que añade el proxy de confianza, no la que se inventa el cliente. */
+/**
+ * La IP del cliente es la que añade el proxy de confianza, no la que se inventa el cliente; los topes por IP de las
+ * rutas anónimas y los topes por cuenta de la API con sesión.
+ */
 class RateLimitingFilterTest {
 
-    private final RateLimitingFilter filter = new RateLimitingFilter(true, 1);
+    private final JwtUtil jwt = new JwtUtil("clave-de-prueba-0123456789-abcdefghijklmnop", 15, new MockEnvironment());
+    private final RateLimitingFilter filter = new RateLimitingFilter(true, 1, jwt);
 
     @Test
     void takesTheHopAddedByTheTrustedProxy() {
@@ -115,6 +122,92 @@ class RateLimitingFilterTest {
         req.setRemoteAddr(ip);
         MockHttpServletResponse res = new MockHttpServletResponse();
         filter.doFilter(req, res, (request, response) -> ((jakarta.servlet.http.HttpServletResponse) response).setStatus(status));
+        return res;
+    }
+
+    /**
+     * Con el registro abierto, una cuenta podía pedir cotizaciones en bucle sin ningún tope. El tope es por cuenta,
+     * venga de la IP que venga, y no afecta a las demás.
+     */
+    @Test
+    void apiRequestsAreLimitedPerAccount() throws Exception {
+        String ana = jwt.generateAccessToken(UUID.randomUUID(), "ana@test.invalid");
+        String luis = jwt.generateAccessToken(UUID.randomUUID(), "luis@test.invalid");
+        for (int i = 0; i < RateLimitingFilter.MAX_USER_REQUESTS_PER_MINUTE; i++) {
+            assertThat(api("GET", "/api/market/live/SAN.MC", ana, "198.51.100." + (i % 200)).getStatus()).isEqualTo(200);
+        }
+        MockHttpServletResponse over = api("GET", "/api/market/live/SAN.MC", ana, "198.51.100.7");
+        assertThat(over.getStatus()).isEqualTo(429);
+        assertThat(over.getHeader("Retry-After")).isEqualTo("60");
+        assertThat(api("POST", "/api/items", ana, "198.51.100.7").getStatus()).isEqualTo(429);
+        assertThat(api("GET", "/api/market/live/SAN.MC", luis, "198.51.100.7").getStatus()).isEqualTo(200);
+    }
+
+    /**
+     * Lo que pide la web en su uso más cargado (dos ventanas con cuatro gráficos cada una y el móvil, todo sondeando
+     * cada dos segundos) cabe varias veces en el tope: un usuario no ve nunca un 429.
+     */
+    @Test
+    void theHeaviestNormalUseFitsSeveralTimes() {
+        int perChart = 30 + 2;            // precio en directo cada 2 s, velas diarias e intradía cada minuto
+        int perWindow = 30 + 4 * perChart + 8; // lista o cartera cada 2 s, cuatro gráficos y lo demás (avisos, órdenes…)
+        int heaviest = 2 * perWindow + (30 + perChart + 8);
+        assertThat(RateLimitingFilter.MAX_USER_REQUESTS_PER_MINUTE).isGreaterThanOrEqualTo(4 * heaviest);
+    }
+
+    /** Lo caro lleva su propio tope, más estricto, y no gasta el de las demás acciones. */
+    @Test
+    void expensiveActionsHaveTheirOwnStricterLimit() throws Exception {
+        String ana = jwt.generateAccessToken(UUID.randomUUID(), "ana@test.invalid");
+        for (int i = 0; i < RateLimitingFilter.MAX_RESTORES_PER_10_MINUTES; i++) {
+            assertThat(api("POST", i % 2 == 0 ? "/api/backup" : "/api/snapshots/7/restore", ana, "198.51.100.8").getStatus()).isEqualTo(200);
+        }
+        assertThat(api("POST", "/api/snapshots/7/restore", ana, "198.51.100.8").getStatus()).isEqualTo(429);
+        // Descargar o ver las copias no es restaurar.
+        assertThat(api("GET", "/api/snapshots/7", ana, "198.51.100.8").getStatus()).isEqualTo(200);
+
+        for (int i = 0; i < RateLimitingFilter.MAX_PUSH_TESTS_PER_10_MINUTES; i++) {
+            assertThat(api("POST", "/api/push/test", ana, "198.51.100.8").getStatus()).isEqualTo(200);
+        }
+        assertThat(api("POST", "/api/push/test", ana, "198.51.100.8").getStatus()).isEqualTo(429);
+
+        for (int i = 0; i < RateLimitingFilter.MAX_FULL_HISTORIES_PER_MINUTE; i++) {
+            assertThat(history("/api/market/candles/SAN.MC", "max", ana).getStatus()).isEqualTo(200);
+        }
+        assertThat(history("/api/market/candles/SAN.MC", "max", ana).getStatus()).isEqualTo(429);
+        // Las velas de siempre (cinco años) siguen con el tope general.
+        assertThat(history("/api/market/candles/SAN.MC", "5y", ana).getStatus()).isEqualTo(200);
+        assertThat(api("GET", "/api/market/candles/SAN.MC", ana, "198.51.100.8").getStatus()).isEqualTo(200);
+    }
+
+    /** Sin token, o con uno que no vale, no se gasta el tope de nadie: lo rechaza después la seguridad. */
+    @Test
+    void requestsWithoutAValidTokenAreNotCounted() throws Exception {
+        assertThat(filter.shouldNotFilter(new MockHttpServletRequest("GET", "/api/market/live/SAN.MC"))).isTrue();
+        for (int i = 0; i < RateLimitingFilter.MAX_USER_REQUESTS_PER_MINUTE + 10; i++) {
+            assertThat(api("GET", "/api/market/live/SAN.MC", "no-es-un-token", "198.51.100.9").getStatus()).isEqualTo(200);
+        }
+        // Fuera de la API (la web estática) el filtro no mira nada.
+        MockHttpServletRequest page = new MockHttpServletRequest("GET", "/cartera");
+        page.addHeader("Authorization", "Bearer x");
+        assertThat(filter.shouldNotFilter(page)).isTrue();
+    }
+
+    private MockHttpServletResponse history(String path, String range, String token) throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", path);
+        req.setParameter("range", range);
+        req.addHeader("Authorization", "Bearer " + token);
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        filter.doFilter(req, res, new MockFilterChain());
+        return res;
+    }
+
+    private MockHttpServletResponse api(String method, String path, String token, String ip) throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest(method, path);
+        req.setRemoteAddr(ip);
+        req.addHeader("Authorization", "Bearer " + token);
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        filter.doFilter(req, res, new MockFilterChain());
         return res;
     }
 

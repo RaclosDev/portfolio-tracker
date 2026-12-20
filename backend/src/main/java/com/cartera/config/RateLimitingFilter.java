@@ -10,6 +10,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -26,6 +27,11 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Límite de intentos en las rutas de entrada ({@code /api/auth/password/**}, {@code /api/auth/google/**} y
  * {@code /api/auth/passkeys/**}), por IP y en total: frena que se prueben contraseñas a ciegas. También en los logos públicos y en los informes de
  * errores del navegador, que son anónimos. Ventana fija en memoria (una sola instancia).
+ * <p>
+ * El resto de la API, que va con sesión, tiene un tope por cuenta (ver {@link #MAX_USER_REQUESTS_PER_MINUTE}): con el
+ * registro abierto, cualquiera con una cuenta podía pedir cotizaciones en bucle y ocupar los hilos del servidor. Ese
+ * tope está muy por encima de lo que pide la web, que ya sondea cada dos segundos; lo estricto se queda en lo que de
+ * verdad cuesta (restaurar una copia, el aviso de prueba, las velas de toda la historia).
  * <p>
  * La IP sale de X-Forwarded-For contando saltos desde la derecha ({@code app.rate-limiting.trusted-proxy-hops}):
  * el primer valor lo escribe el cliente y se puede inventar, el último lo añade el proxy de Render. Se lee de la
@@ -53,6 +59,29 @@ public class RateLimitingFilter extends OncePerRequestFilter {
      */
     static final int MAX_ACCOUNTS_CREATED_PER_HOUR = 30;
 
+    /**
+     * Peticiones por cuenta y minuto, sumando todos sus dispositivos. La web sondea sola: la lista o la cartera en
+     * pantalla cada 2 s (30/min) y cada gráfico abierto otras 30/min de precio en directo más sus velas. Una sesión
+     * normal (dos pestañas a la vista, cada una con su lista y un gráfico) son unas 130/min; la más cargada que
+     * permite la interfaz (dos ventanas con cuatro gráficos cada una y el móvil) ronda las 400, y pasar deprisa de
+     * un valor a otro añade picos de varios cientos. 1.800 son unas catorce veces el uso normal y cuatro veces el
+     * más cargado: nadie que use la web lo ve, y quien lance un bucle se queda en 30 peticiones por segundo.
+     */
+    static final int MAX_USER_REQUESTS_PER_MINUTE = 1_800;
+    /**
+     * Restaurar una copia (subida o de las guardadas) por cuenta cada diez minutos: cada una borra y vuelve a escribir
+     * todos los datos de la cuenta y guarda antes otra copia de varios megas.
+     */
+    public static final int MAX_RESTORES_PER_10_MINUTES = 10;
+    /** Avisos de prueba por cuenta cada diez minutos: cada uno sale hacia todos los dispositivos de la cuenta. */
+    static final int MAX_PUSH_TESTS_PER_10_MINUTES = 20;
+    /**
+     * Velas de toda la historia por cuenta y minuto: decenas de años de datos pedidos a la fuente. El gráfico las pide
+     * una vez por valor al alejarse hasta el principio (cuatro a la vez con cuatro gráficos) y las guarda seis horas.
+     */
+    static final int MAX_FULL_HISTORIES_PER_MINUTE = 30;
+    private static final String BEARER_PREFIX = "Bearer ";
+
     private final boolean enabled;
     private final Cache<String, AtomicInteger> logins = window(Duration.ofMinutes(15));
     private final Cache<String, AtomicInteger> passkeyLogins = window(Duration.ofMinutes(15));
@@ -61,13 +90,20 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     private final Cache<String, AtomicInteger> burst = window(Duration.ofMinutes(1));
     private final Cache<String, AtomicInteger> logoRequests = window(Duration.ofMinutes(1));
     private final Cache<String, AtomicInteger> clientErrors = window(Duration.ofMinutes(1));
+    private final Cache<String, AtomicInteger> userRequests = window(Duration.ofMinutes(1));
+    private final Cache<String, AtomicInteger> fullHistories = window(Duration.ofMinutes(1));
+    private final Cache<String, AtomicInteger> restores = window(Duration.ofMinutes(10));
+    private final Cache<String, AtomicInteger> pushTests = window(Duration.ofMinutes(10));
 
     private final int trustedProxyHops;
+    private final JwtUtil jwtUtil;
 
     public RateLimitingFilter(@Value("${app.rate-limiting.enabled:true}") boolean enabled,
-                              @Value("${app.rate-limiting.trusted-proxy-hops:1}") int trustedProxyHops) {
+                              @Value("${app.rate-limiting.trusted-proxy-hops:1}") int trustedProxyHops,
+                              JwtUtil jwtUtil) {
         this.enabled = enabled;
         this.trustedProxyHops = trustedProxyHops;
+        this.jwtUtil = jwtUtil;
     }
 
     private static Cache<String, AtomicInteger> window(Duration length) {
@@ -76,19 +112,76 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
         if (!enabled) return true;
-        if ("GET".equalsIgnoreCase(request.getMethod())) return !path.startsWith(LOGO_PREFIX);
-        if (!"POST".equalsIgnoreCase(request.getMethod())) return true;
-        if (path.equals(CLIENT_ERRORS)) return false;
-        return !path.startsWith(AUTH_PREFIX) || path.startsWith("/api/auth/session/");
+        String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
+        return !limitedByIp(request.getMethod(), path) && bearerToken(request, path) == null;
+    }
+
+    /** Rutas anónimas con tope por IP: los logos públicos, los informes de errores y las de entrada. */
+    private static boolean limitedByIp(String method, String path) {
+        if ("GET".equalsIgnoreCase(method)) return path.startsWith(LOGO_PREFIX);
+        if (!"POST".equalsIgnoreCase(method)) return false;
+        if (path.equals(CLIENT_ERRORS)) return true;
+        return path.startsWith(AUTH_PREFIX) && !path.startsWith("/api/auth/session/");
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        String ip = clientIp(request);
         String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request);
+        if (limitedByIp(request.getMethod(), path) && !allowedForIp(path, clientIp(request))) {
+            reject(response, "Demasiados intentos. Espera unos minutos y vuelve a probar.");
+            return;
+        }
+        if (!allowedForUser(request, path)) {
+            reject(response, "Demasiadas peticiones seguidas. Espera un minuto y vuelve a probar.");
+            return;
+        }
+        chain.doFilter(request, response);
+        if (path.equals(REGISTER) && response.getStatus() == HttpStatus.CREATED.value()) {
+            take(registrations, GLOBAL, MAX_ACCOUNTS_CREATED_PER_HOUR);
+        }
+    }
+
+    private static void reject(HttpServletResponse response, String message) throws IOException {
+        response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+        response.setHeader("Retry-After", "60");
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding("UTF-8");
+        response.getWriter().write("{\"error\": \"" + message + "\"}");
+    }
+
+    /**
+     * Topes por cuenta de la API con sesión. La cuenta sale del access token, que se comprueba aquí porque este filtro
+     * va antes que el de la sesión; una petición sin token válido no gasta nada y la rechaza después la seguridad.
+     */
+    private boolean allowedForUser(HttpServletRequest request, String path) {
+        String token = bearerToken(request, path);
+        if (token == null) return true;
+        String user = jwtUtil.verify(token).map(Object::toString).orElse(null);
+        if (user == null) return true;
+        if (!take(userRequests, user, MAX_USER_REQUESTS_PER_MINUTE)) return false;
+        String method = request.getMethod();
+        if ("POST".equalsIgnoreCase(method)) {
+            if (path.equals("/api/backup") || (path.startsWith("/api/snapshots/") && path.endsWith("/restore"))) {
+                return take(restores, user, MAX_RESTORES_PER_10_MINUTES);
+            }
+            if (path.equals("/api/push/test")) return take(pushTests, user, MAX_PUSH_TESTS_PER_10_MINUTES);
+        } else if ("GET".equalsIgnoreCase(method) && path.startsWith("/api/market/candles/")
+                && "max".equals(request.getParameter("range"))) {
+            return take(fullHistories, user, MAX_FULL_HISTORIES_PER_MINUTE);
+        }
+        return true;
+    }
+
+    /** El access token de una petición a la API, o null si no lleva. */
+    private static String bearerToken(HttpServletRequest request, String path) {
+        if (!path.startsWith("/api/")) return null;
+        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+        return header != null && header.startsWith(BEARER_PREFIX) ? header.substring(BEARER_PREFIX.length()) : null;
+    }
+
+    private boolean allowedForIp(String path, String ip) {
         // El total es solo un techo de seguridad: alto para que un único atacante no deje fuera a todos.
         boolean allowed;
         if (path.startsWith(LOGO_PREFIX)) {
@@ -113,18 +206,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
                 allowed = take(passwordResets, "reset|" + ip, MAX_PASSWORD_RESET_PER_HOUR);
             }
         }
-        if (allowed) {
-            chain.doFilter(request, response);
-            if (path.equals(REGISTER) && response.getStatus() == HttpStatus.CREATED.value()) {
-                take(registrations, GLOBAL, MAX_ACCOUNTS_CREATED_PER_HOUR);
-            }
-            return;
-        }
-        response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-        response.setHeader("Retry-After", "60");
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.setCharacterEncoding("UTF-8");
-        response.getWriter().write("{\"error\": \"Demasiados intentos. Espera unos minutos y vuelve a probar.\"}");
+        return allowed;
     }
 
     /** La IP del visitante: el salto que añadió el último proxy de confianza (no el que manda el navegador). */
