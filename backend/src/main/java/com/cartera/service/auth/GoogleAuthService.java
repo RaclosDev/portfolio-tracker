@@ -26,6 +26,7 @@ public class GoogleAuthService {
     private final PasswordAuthService passwordAuth;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate tx;
+    private final AccountNotices notices;
 
     @Value("${app.owner.email:}")
     private String ownerEmail;
@@ -70,6 +71,7 @@ public class GoogleAuthService {
         if (owner.isPresent() && !owner.get().getId().equals(userId)) {
             throw ApiException.conflict("Esa cuenta de Google ya está vinculada a otra cuenta.");
         }
+        if (!identity.subject().equals(user.getGoogleSubject())) notices.googleLinked(user);
         user.setGoogleSubject(identity.subject());
         return user;
     }

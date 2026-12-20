@@ -25,6 +25,7 @@ import com.yubico.webauthn.data.UserIdentity;
 import com.yubico.webauthn.data.UserVerificationRequirement;
 import com.yubico.webauthn.exception.AssertionFailedException;
 import com.yubico.webauthn.exception.RegistrationFailedException;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -78,6 +79,8 @@ public class PasskeyService {
     private final PasskeyChallengeRepository challenges;
     private final UserRepository users;
     private final SessionService sessions;
+    private final AccountNotices notices;
+    private final EntityManager entityManager;
     /** Cuándo toca la próxima limpieza de retos caducados (milisegundos de época). */
     final AtomicLong nextPurge = new AtomicLong();
 
@@ -134,6 +137,7 @@ public class PasskeyService {
                     .createdAt(Instant.now())
                     .build());
             log.info("Llave de acceso añadida (usuario {}).", user.getId());
+            notices.passkeyAdded(user, saved.getName());
             return PasskeyView.of(saved);
         } catch (RegistrationFailedException | IOException | IllegalArgumentException e) {
             log.info("Registro de llave de acceso rechazado (usuario {}): {}", user.getId(), e.getMessage());
@@ -202,6 +206,20 @@ public class PasskeyService {
                     return true;
                 })
                 .orElse(false);
+    }
+
+    /**
+     * Quita todas las llaves de la cuenta y los registros de llave que tuviera a medias (cambio de contraseña con el
+     * enlace de recuperación). Devuelve cuántas llaves había.
+     */
+    @Transactional
+    public int removeAllOf(UUID userId) {
+        List<Passkey> all = passkeys.findByUserIdOrderByCreatedAtAsc(userId);
+        passkeys.deleteAll(all);
+        // Un reto de registro pedido antes del cambio serviría, durante sus cinco minutos, para añadir otra llave.
+        entityManager.createQuery("DELETE FROM PasskeyChallenge c WHERE c.userId = :userId")
+                .setParameter("userId", userId).executeUpdate();
+        return all.size();
     }
 
     /** Borra cada noche los retos que nadie llegó a completar. */

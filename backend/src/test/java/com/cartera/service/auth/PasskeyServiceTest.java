@@ -6,6 +6,7 @@ import com.cartera.repository.UserRepository;
 import com.yubico.webauthn.CredentialRepository;
 import com.yubico.webauthn.RelyingParty;
 import com.yubico.webauthn.data.RelyingPartyIdentity;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
@@ -39,7 +40,7 @@ class PasskeyServiceTest {
                 .origins(Set.of("http://localhost:5173"))
                 .build();
         PasskeyService service = new PasskeyService(relyingParty, mock(PasskeyRepository.class), challenges,
-                mock(UserRepository.class), mock(SessionService.class));
+                mock(UserRepository.class), mock(SessionService.class), mock(AccountNotices.class), mock(EntityManager.class));
 
         service.startLogin();
         service.startLogin();

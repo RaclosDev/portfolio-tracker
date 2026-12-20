@@ -42,8 +42,10 @@ class PasswordResetServiceTest {
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
     private final EmailSender mail = mock(EmailSender.class);
     // Sin hilo de fondo: el trabajo se hace en el momento.
-    private final PasswordResetService service = new PasswordResetService(users, tokens, sessions, passwordAuth, encoder,
-            mail, mock(PlatformTransactionManager.class), "https://cartera.test/", Runnable::run);
+    private final PasskeyService passkeys = mock(PasskeyService.class);
+    private final AccountNotices notices = mock(AccountNotices.class);
+    private final PasswordResetService service = new PasswordResetService(users, tokens, sessions, passwordAuth, passkeys,
+            notices, encoder, mail, mock(PlatformTransactionManager.class), "https://cartera.test/", Runnable::run);
 
     private User ana(String passwordHash) {
         User ana = User.builder().id(UUID.randomUUID()).email("ana@test.invalid").passwordHash(passwordHash).build();
@@ -116,6 +118,28 @@ class PasswordResetServiceTest {
         verify(sessions).endAll(ana.getId());
         verify(tokens).deleteAllOf(ana.getId());
         verify(passwordAuth).forgetFailures("ana@test.invalid");
+    }
+
+    /**
+     * El registro no comprueba el correo: quien abrió la cuenta con el correo de otro y le añadió su llave o su Google
+     * no puede seguir entrando cuando el dueño del correo la recupera.
+     */
+    @Test
+    void confirmRemovesPasskeysAndTheGoogleLinkAndTellsTheOwner() {
+        User ana = ana("{bcrypt}vieja");
+        ana.setGoogleSubject("google-de-otra-persona");
+        String hash = SessionService.hash("token-del-correo");
+        when(tokens.findByTokenHash(hash)).thenReturn(Optional.of(PasswordResetToken.builder()
+                .userId(ana.getId()).tokenHash(hash).expiresAt(Instant.now().plusSeconds(60)).build()));
+        when(tokens.consume(eq(hash), any())).thenReturn(1);
+        when(encoder.encode(NEW_PASSWORD)).thenReturn("{bcrypt}nueva");
+        when(passkeys.removeAllOf(ana.getId())).thenReturn(2);
+
+        service.confirm("token-del-correo", NEW_PASSWORD);
+
+        assertThat(ana.getGoogleSubject()).isNull();
+        verify(passkeys).removeAllOf(ana.getId());
+        verify(notices).passwordReset(ana, 2, true);
     }
 
     @Test
