@@ -27,6 +27,33 @@ describe('rentabilidad ponderada por tiempo', () => {
     expect(r).toEqual([0, 0, expect.closeTo(0.05)]);
   });
 
+  it('una aportación grande que cierra por debajo de lo pagado pesa sobre todo el dinero del día', () => {
+    // Cartera de 1.000 € que no se mueve; compra de 10.000 € que cierra en 9.890 €: se pierden 110 € con 11.000 €
+    // trabajando, un −1 %. Dividiendo solo entre los 1.000 € de ayer salía un −11 %.
+    const r = timeWeighted([pt('2026-01-01', 1000), pt('2026-01-02', 10_890, 10_000)]);
+    expect(r[0]).toBeCloseTo(0);
+    expect(r[1]).toBeCloseTo(-110 / 11_000);
+  });
+
+  it('una rotación (vender un valor para comprar otro) no dobla la base', () => {
+    // 1.000 € en cartera; se venden por 1.000 € y se compran 1.000 € de otro valor que cierra en 990 €: −1 %.
+    const r = timeWeighted([pt('2026-01-01', 1000), pt('2026-01-02', 990, 1000, 1000)]);
+    expect(r[1]).toBeCloseTo(-0.01);
+  });
+
+  it('la primera compra ya cuenta su propio día', () => {
+    // Sin cartera la víspera: 10.000 € comprados que cierran en 9.890 € son un −1,1 %; luego +1 %.
+    const r = timeWeighted([pt('2026-01-02', 9890, 10_000, 0, 0, 0), pt('2026-01-03', 9988.9, 10_000, 0, 0, 0)]);
+    expect(r[0]).toBeCloseTo(-0.011);
+    expect(r[1]).toBeCloseTo(0.989 * 1.01 - 1);
+  });
+
+  it('comprar y vender lo mismo en el día cuenta sobre lo comprado', () => {
+    // Sin cartera: se compran 1.000 € y se venden por 1.010 € el mismo día.
+    const r = timeWeighted([pt('2026-01-02', 0, 1000, 1010, 0, 0)]);
+    expect(r[0]).toBeCloseTo(0.01);
+  });
+
   it('un día sin precios corta la serie', () => {
     expect(timeWeighted([pt('2026-01-01', 1000), pt('2026-01-02', null), pt('2026-01-03', 1100)])[1]).toBeNull();
   });
