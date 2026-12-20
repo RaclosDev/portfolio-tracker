@@ -313,7 +313,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                           label="Invertido"
                           sub={`${st.buys} ${st.buys === 1 ? 'compra' : 'compras'}`}
                           title={Math.abs(transferredEur) >= 0.005
-                            ? `Lo comprado en este fondo. El % del resultado cuenta además ${money(Math.abs(transferredEur), 'EUR', 2)} de coste ${transferredEur > 0 ? 'recibido' : 'enviado'} por traspaso`
+                            ? `Lo comprado en este fondo. El % del resultado ${transferredEur > 0 ? 'cuenta además' : 'no cuenta'} ${money(Math.abs(transferredEur), 'EUR', 2)} de coste ${transferredEur > 0 ? 'recibido' : 'enviado'} por traspaso`
                             : undefined}
                         >
                           {money(t.boughtEur, 'EUR', 0)}
