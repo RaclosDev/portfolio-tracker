@@ -192,8 +192,10 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const st = stats(t, ops, valueEur);
   const income = t.dividendsEur + t.otherIncomeEur;
   const totalEur = holding ? holding.historicEur : closedTotal;
-  // Sobre todo lo invertido en el valor (también lo ya vendido), como el «Total» de la tabla.
-  const totalPct = totalEur != null && t.boughtEur > 0 ? totalEur / t.boughtEur : null;
+  // Sobre todo lo invertido en el valor (también lo ya vendido y lo recibido por traspaso), como el «Total» de la tabla.
+  const totalPct = holding ? holding.historicPct : row && 'totalPct' in row ? row.totalPct : null;
+  // Coste que entró (+) o salió (−) por traspaso: la base del porcentaje lo cuenta; «comprado» no.
+  const transferredEur = t.investedEur - t.boughtEur;
   const dayPct = holding?.dayChangeEur != null && holding.valueEur != null && holding.valueEur - holding.dayChangeEur > 0
     ? holding.dayChangeEur / (holding.valueEur - holding.dayChangeEur)
     : null;
@@ -355,7 +357,13 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                         <Kpi label="Cobros" sub={t.income.length ? `${t.income.length} ${t.income.length === 1 ? 'cobro' : 'cobros'}` : undefined}>
                           {money(income, 'EUR', 0)}
                         </Kpi>
-                        <Kpi label="Invertido" sub={`${st.buys} ${st.buys === 1 ? 'compra' : 'compras'}`}>
+                        <Kpi
+                          label="Invertido"
+                          sub={`${st.buys} ${st.buys === 1 ? 'compra' : 'compras'}`}
+                          title={Math.abs(transferredEur) >= 0.005
+                            ? `Lo comprado en este fondo. El % del resultado cuenta además ${money(Math.abs(transferredEur), 'EUR', 2)} de coste ${transferredEur > 0 ? 'recibido' : 'enviado'} por traspaso`
+                            : undefined}
+                        >
                           {money(t.boughtEur, 'EUR', 0)}
                         </Kpi>
                         <Kpi label="Recibido" title="Lo cobrado en las ventas, sin comisiones">
@@ -429,7 +437,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                         {t.otherIncomeEur !== 0 && <Row label="Otros cobros">{money(t.otherIncomeEur, 'EUR', 2)}</Row>}
                         <Row label={holding ? 'Total histórico' : 'Total'} tone={signed(totalEur)}>
                           {money(totalEur, 'EUR', 2)}
-                          {totalPct != null && <span className="sheet__sub">{pct(totalPct)} sobre {money(t.boughtEur, 'EUR', 0)} invertidos</span>}
+                          {totalPct != null && <span className="sheet__sub">{pct(totalPct)} sobre {money(t.investedEur, 'EUR', 0)} invertidos</span>}
                         </Row>
                         {st.tir != null && (
                           <Row label={st.tirAnnual ? 'TIR anual' : 'TIR (sin anualizar)'} tone={signed(st.tir)}>

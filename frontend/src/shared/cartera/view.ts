@@ -28,11 +28,15 @@ export interface HoldingRow extends CarteraRowBase {
   unrealizedPct: number | null;
   /** Todo lo ganado con este valor desde la primera compra: ventas + cobros + latente. */
   historicEur: number | null;
+  /** `historicEur` sobre todo lo invertido en el valor (`investedEur`): con ventas por medio, el coste de hoy no sirve de base. */
+  historicPct: number | null;
   weight: number | null;
 }
 
 export interface ClosedRow extends CarteraRowBase {
   totalEur: number;
+  /** `totalEur` sobre todo lo invertido en el valor (`investedEur`); null si no queda base (se fue entero por traspaso). */
+  totalPct: number | null;
 }
 
 export interface CarteraSummary {
@@ -162,6 +166,7 @@ export function valueCartera(args: {
           + boughtToday.reduce((s, l) => s + (l.shares * b.price!) / b.fxRate! - l.costEur, 0))
         : null;
       const unrealizedEur = valueEur != null ? cents(valueEur - t.costEur) : null;
+      const historicEur = unrealizedEur != null ? cents(unrealizedEur + t.realizedEur + t.dividendsEur + t.otherIncomeEur) : null;
       open.push({
         ...b,
         valueNative,
@@ -169,11 +174,13 @@ export function valueCartera(args: {
         dayChangeEur,
         unrealizedEur,
         unrealizedPct: unrealizedEur != null && t.costEur > 0 ? unrealizedEur / t.costEur : null,
-        historicEur: unrealizedEur != null ? cents(unrealizedEur + t.realizedEur + t.dividendsEur + t.otherIncomeEur) : null,
+        historicEur,
+        historicPct: historicEur != null && t.investedEur > 0 ? historicEur / t.investedEur : null,
         weight: null,
       });
     } else {
-      closed.push({ ...b, totalEur: cents(t.realizedEur + t.dividendsEur + t.otherIncomeEur) });
+      const totalEur = cents(t.realizedEur + t.dividendsEur + t.otherIncomeEur);
+      closed.push({ ...b, totalEur, totalPct: t.investedEur > 0 ? totalEur / t.investedEur : null });
     }
   }
 

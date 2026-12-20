@@ -162,6 +162,14 @@ export interface TickerLedger {
   soldShares: number;
   /** Lo invertido en compras en total. */
   boughtEur: number;
+  /**
+   * Base del porcentaje del «Total» de la posición: lo que ha costado todo lo que ha pasado por ella. Son las
+   * compras, más el coste de los lotes recibidos por traspaso, menos el coste de los que salieron por traspaso.
+   * Un fondo que llega por traspaso trae su coste (y con él la plusvalía acumulada en el fondo de origen), así que
+   * dividir solo entre lo comprado aquí daba porcentajes disparatados. El dinero de un traspaso cuenta una vez, en
+   * el fondo donde está: la suma de todas las posiciones sigue siendo la de las compras (menos lo que va en camino).
+   */
+  investedEur: number;
   firstDate: string;
   lastDate: string;
   opCount: number;
@@ -260,6 +268,7 @@ function newTicker(ticker: string, isin: string | null, date: string): TickerLed
     sharesByBroker: {},
     soldShares: 0,
     boughtEur: 0,
+    investedEur: 0,
     firstDate: date,
     lastDate: date,
     opCount: 0,
@@ -414,6 +423,8 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
           }
         }
         transfers.set(op.transferRef, { operation: op, lots: moved, received: false });
+        // El coste se va con los lotes: deja de ser base del porcentaje de este fondo.
+        t.investedEur -= moved.reduce((sum, lot) => sum + lot.costEur, 0);
         t.sharesByBroker[bk] = (t.sharesByBroker[bk] ?? 0) - shares;
         break;
       }
@@ -441,6 +452,7 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
           t.openLots.push({ ...lot, ticker: op.ticker, broker: op.broker, shares: quantity, sharesBought: quantity,
             costNative: op.fxRate !== 1 ? lot.costEur * op.fxRate : null });
         }
+        t.investedEur += transfer.lots.reduce((sum, lot) => sum + lot.costEur, 0);
         // La antigüedad de los lotes traspasados decide el FIFO de futuras ventas.
         t.openLots.sort((a, b) => a.date.localeCompare(b.date));
         t.sharesByBroker[bk] = (t.sharesByBroker[bk] ?? 0) + shares;
@@ -485,6 +497,7 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
         if (room < lot.shares - EPS) washUsed.set(lot, lot.shares - room);
         t.openLots.push(lot);
         t.boughtEur += op.amountEur;
+        t.investedEur += op.amountEur;
         t.sharesByBroker[bk] = (t.sharesByBroker[bk] ?? 0) + shares;
         break;
       }
@@ -678,7 +691,7 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
     t.costEur = cents(t.openLots.reduce((s, l) => s + l.costEur, 0));
     t.taxCostEur = cents(t.openLots.reduce((s, l) => s + l.taxCostEur, 0));
     // Sumas de importes con céntimos: sin el ruido de la coma flotante.
-    for (const k of ['boughtEur', 'realizedEur', 'dividendsEur', 'otherIncomeEur', 'incomeSinceOpenEur'] as const) t[k] = cents(t[k]);
+    for (const k of ['boughtEur', 'investedEur', 'realizedEur', 'dividendsEur', 'otherIncomeEur', 'incomeSinceOpenEur'] as const) t[k] = cents(t[k]);
     for (const k of Object.keys(t.sharesByBroker)) if (Math.abs(t.sharesByBroker[k]!) < EPS) delete t.sharesByBroker[k];
     t.members.sort();
     return t;
