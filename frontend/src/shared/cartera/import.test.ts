@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   detectImportColumns, detectImportHeader, discoverImportInstruments, importDate, importMappingProblems,
-  importNumber, importOptionsSchema, operationFingerprint, previewImport, type ImportOptions,
+  importNumber, importOptionsSchema, importRatio, operationFingerprint, previewImport, type ImportOptions,
 } from './import.ts';
+import { computeLedger } from './ledger.ts';
 import { instrumentInputSchema, operationInputSchema } from './schemas.ts';
 import type { Cell } from './excel.ts';
 
@@ -124,6 +125,59 @@ describe('vista previa de operaciones', () => {
     const opts = options({ columns: { ...options().columns, withholdingEs: 9, withholdingForeign: 10 }, incomeIsNet: true });
     const row = ['2026-03-15', 'FUND', 'Dividend', null, null, 80, 1, 'EUR', 1, 15, 4];
     expect(preview([row], opts)[0]?.operation).toMatchObject({ type: 'dividend', amountEur: 100, withholdingEs: 15, withholdingForeign: 4 });
+  });
+
+  it('redondea a céntimos el importe convertido a euros y reconoce como duplicado el que se guardó sin redondear', () => {
+    // 100 $ a 1,0853 $ por euro son 92,140422… €: se guardan 92,14 €.
+    const row: Cell[] = ['2026-01-15', 'AAA', 'Compra', 10, 10, 100, 0, 'USD', 1.0853];
+    const operation = preview([row])[0]!.operation!;
+    expect(operation.amountEur).toBe(92.14);
+    // Sin columna de importe, el calculado con cantidad, precio y comisiones también.
+    const computed = [...row]; computed[5] = null; computed[6] = 1;
+    expect(preview([computed])[0]!.operation!.amountEur).toBe(93.06);
+    // La misma fila importada antes del redondeo sigue contando como la misma operación.
+    expect(operationFingerprint({ ...operation, amountEur: 100 / 1.0853 })).toBe(operationFingerprint(operation));
+    expect(operationFingerprint({ ...operation, amountEur: 92.15 })).not.toBe(operationFingerprint(operation));
+  });
+
+  it('no convierte en cobro la anulación de un dividendo', () => {
+    const dividend = (date: string, amount: number): Cell[] => [date, 'AAA', 'Dividendo', null, null, amount, 0, 'EUR', 1];
+    // Tres dividendos y la anulación del segundo: el signo contrario al del resto no es otro cobro de 40 €.
+    const rows = preview([dividend('2026-03-15', 100), dividend('2026-06-15', 40), dividend('2026-06-16', -40), dividend('2026-06-17', 45)]);
+    expect(rows.map((r) => r.operation?.amountEur)).toEqual([100, 40, undefined, 45]);
+    expect(rows[2]!.errors.join(' ')).toContain('anulación');
+  });
+
+  it('acepta los extractos que apuntan todos los cobros en negativo', () => {
+    // Como el Excel propio: los cobros van con el signo de la caja vista desde la inversión.
+    const dividend = (date: string, amount: number): Cell[] => [date, 'AAA', 'Dividendo', null, null, amount, 0, 'EUR', 1];
+    const rows = preview([dividend('2026-03-15', -100), dividend('2026-06-15', -40)]);
+    expect(rows.map((r) => r.errors)).toEqual([[], []]);
+    expect(rows.map((r) => r.operation?.amountEur)).toEqual([100, 40]);
+    // En ese archivo, la anulación es la que viene en positivo.
+    const withReversal = preview([dividend('2026-03-15', -100), dividend('2026-06-15', -40), dividend('2026-06-16', 40)]);
+    expect(withReversal.map((r) => r.operation?.amountEur)).toEqual([100, 40, undefined]);
+  });
+
+  it('lee el ratio de un contrasplit como proporción nuevas:antiguas, sin perder acciones por los decimales', () => {
+    const head = ['Fecha', 'Ticker', 'Tipo', 'Cantidad', 'Importe', 'Ratio'];
+    const opts = importOptionsSchema.parse({ columns: detectImportColumns(head), amountCurrency: 'EUR' });
+    const data: Cell[][] = [
+      ['2024-01-10', 'AAA', 'Compra', 300, 3000, null],
+      ['2025-01-10', 'AAA', 'Split', null, null, '1:3'],
+      ['2025-02-10', 'AAA', 'Venta', 100, 3300, null],
+    ];
+    const rows = previewImport([head, ...data], 0, opts, discoverImportInstruments(data, opts, []));
+    expect(rows.map((r) => r.errors)).toEqual([[], [], []]);
+    expect(rows[1]!.operation!.splitRatio).toBe(1 / 3);
+    // Con 0,3333 quedaban 99,99 acciones y la venta de 100 daba un aviso.
+    const ledger = computeLedger(rows.map((r, i) => ({ id: i + 1, ...r.operation! })));
+    expect(ledger.issues).toEqual([]);
+    expect(ledger.byTicker.get('AAA')!.shares).toBe(0);
+    expect(importRatio('3/2', 'auto')).toBe(1.5);
+    expect(importRatio('0,5', 'auto')).toBe(0.5);
+    expect(importRatio(4, 'auto')).toBe(4);
+    expect(() => importRatio('1:0', 'auto')).toThrow('no válido');
   });
 
   it('pide resolver tipos desconocidos una vez o permite excluir esas filas', () => {

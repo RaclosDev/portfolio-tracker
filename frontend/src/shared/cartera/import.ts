@@ -1,6 +1,7 @@
 import { z } from '../zod.ts';
 import type { Cell } from './excel.ts';
-import { OPERATION_TYPES, type OperationType } from './operations.ts';
+import { cents } from './money.ts';
+import { OPERATION_TYPES, isIncome, type OperationType } from './operations.ts';
 import { instrumentInputSchema, operationInputSchema, type Instrument, type OperationData } from './schemas.ts';
 
 export const IMPORT_FIELDS = {
@@ -101,6 +102,19 @@ export function importNumber(value: Cell, format: ImportOptions['numberFormat'])
   return n;
 }
 
+/**
+ * Ratio de un split: acciones nuevas por cada antigua. Además de un número admite la proporción «nuevas:antiguas»
+ * («1:3» o «1/3» en un contrasplit de 3 a 1). Escrito con decimales (0,3333), 300 acciones se quedan en 99,99 y
+ * la venta de las 100 que hay de verdad ya no cuadra.
+ */
+export function importRatio(value: Cell, format: ImportOptions['numberFormat']): number | null {
+  const parts = typeof value === 'string' ? value.trim().match(/^([^:/]+)[:/]([^:/]+)$/) : null;
+  if (!parts) return importNumber(value, format);
+  const fresh = importNumber(parts[1]!.trim(), format), old = importNumber(parts[2]!.trim(), format);
+  if (!fresh || !old || fresh <= 0 || old <= 0) throw new Error(`Ratio «${text(value)}» no válido: escribe nuevas:antiguas, como 1:3.`);
+  return fresh / old;
+}
+
 export function importDate(value: Cell, format: ImportOptions['dateFormat']): string {
   let y: number, m: number, d: number;
   if (typeof value === 'number' && value > 0 && value < 100000) value = new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86400000);
@@ -180,6 +194,16 @@ export interface ImportPreviewRow { line: number; label: string; operation?: Ope
 
 export function previewImport(rows: Cell[][], headerIndex: number, options: ImportOptions, instruments: ImportInstrument[]): ImportPreviewRow[] {
   const byKey = new Map(instruments.map((i) => [i.key, i]));
+  // Signo con el que el archivo apunta los cobros. Unos extractos los traen en positivo y otros en negativo (la caja
+  // vista desde la inversión, como el Excel propio), y por eso el importe se toma sin signo. Pero un cobro con el
+  // signo contrario al de la mayoría es su anulación, no otro cobro.
+  let incomeSign = 0;
+  for (const row of rows.slice(headerIndex + 1)) {
+    const type = importOperationType(getCell(row, options.columns, 'type'), options);
+    if (!type || type === 'skip' || !isIncome(type)) continue;
+    try { incomeSign += Math.sign(importNumber(getCell(row, options.columns, 'amount'), options.numberFormat) ?? 0); }
+    catch { /* El número ilegible se avisa al leer su fila. */ }
+  }
   return rows.slice(headerIndex + 1).flatMap((row, index) => {
     if (row.every((v) => v == null || text(v) === '')) return [];
     const get = (f: ImportField) => getCell(row, options.columns, f);
@@ -203,7 +227,10 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
     };
     const shares = number('shares'), price = number('price'), fees = Math.abs(number('fees') ?? 0);
     const amount = number('amount'), fx = number('fxRate');
-    const withholdingEs = number('withholdingEs'), withholdingForeign = number('withholdingForeign'), splitRatio = number('splitRatio');
+    const withholdingEs = number('withholdingEs'), withholdingForeign = number('withholdingForeign');
+    let splitRatio: number | null = null;
+    try { splitRatio = importRatio(get('splitRatio'), options.numberFormat); }
+    catch (e) { result.errors.push(`${IMPORT_FIELDS.splitRatio}: ${(e as Error).message}`); }
     const fxRate = fx ?? (instrument?.currency === 'EUR' ? 1 : null);
     if (!fxRate || fxRate <= 0) result.errors.push('Falta un cambio histórico válido: unidades de la divisa del valor por 1 € (no el cambio actual).');
     if (instrument?.currency === 'EUR' && fxRate !== 1) result.errors.push('Para un valor en EUR, el tipo de cambio debe ser 1.');
@@ -212,6 +239,8 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
       if (!shares) result.errors.push('Falta la cantidad de títulos o participaciones.');
       if (amount == null && price == null) result.errors.push('Falta el importe o el precio de la operación.');
     } else if (type && type !== 'scrip' && type !== 'split' && amount == null) result.errors.push('Falta el importe del cobro.');
+    if (type && isIncome(type) && amount != null && amount * (incomeSign < 0 ? -1 : 1) < 0)
+      result.errors.push('El importe lleva el signo contrario al de los demás cobros del archivo: parece la anulación de un cobro. Excluye esta fila y la del cobro anulado, o corrige ese cobro a mano.');
     let amountEur = amount == null ? 0 : Math.abs(amount) / (options.amountCurrency === 'EUR' ? 1 : (fxRate ?? 1));
     if (type === 'buy' || type === 'sell') {
       const signedFee = type === 'buy' ? fees : -fees;
@@ -221,6 +250,8 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
       if (amount == null) amountEur = Math.abs(shares ?? 0) * (price ?? 0) / (fxRate ?? 1);
     } else if (type === 'scrip' || type === 'split') amountEur = 0;
     else if (options.incomeIsNet) amountEur += Math.abs(withholdingEs ?? 0) + Math.abs(withholdingForeign ?? 0) + fees / (fxRate ?? 1);
+    // Un importe en euros lleva céntimos: 100 $ a 1,0853 no son 92,140422… €.
+    amountEur = cents(amountEur);
     if (type && instrument && result.errors.length === 0) {
       const parsed = operationInputSchema.safeParse({
         date, ticker: instrument.ticker, type, shares: shares == null ? null : Math.abs(shares), price, fees, fxRate, amountEur,
@@ -235,9 +266,12 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
   });
 }
 
-/** Ignora metadatos de importación: el mismo movimiento puede llegar en archivos distintos. */
+/**
+ * Ignora metadatos de importación: el mismo movimiento puede llegar en archivos distintos. El importe se compara
+ * en céntimos: lo importado antes de redondearlo (92,140422… €) es la misma operación que llega ahora como 92,14 €.
+ */
 export function operationFingerprint(o: OperationData): string {
   const n = (value: number | null) => value == null ? null : Number(value.toPrecision(12));
-  return JSON.stringify([o.date, o.ticker.toUpperCase(), o.type, n(o.shares), n(o.price), n(o.amountEur), n(o.fees), n(o.fxRate),
+  return JSON.stringify([o.date, o.ticker.toUpperCase(), o.type, n(o.shares), n(o.price), cents(o.amountEur), n(o.fees), n(o.fxRate),
     n(o.withholdingEs ?? 0), n(o.withholdingForeign ?? 0), n(o.splitRatio), normalizeImportText(o.broker), o.transferRef ?? null]);
 }
