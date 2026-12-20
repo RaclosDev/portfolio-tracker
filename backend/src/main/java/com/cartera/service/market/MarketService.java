@@ -107,6 +107,8 @@ public class MarketService {
             "ZAc", new MinorUnit("ZAR", 100));
 
     private static final long ALL_INTRADAY_EXT_TTL_MS = 30 * 60_000L;
+    /** La historia intradía completa se guarda media hora: lo antiguo no cambia y lo nuevo llega con las recientes. */
+    private static final long ALL_INTRADAY_TTL_MS = 30 * 60_000L;
 
     private record Entry<T>(T value, long fetchedAt) {
     }
@@ -168,12 +170,11 @@ public class MarketService {
     private final Map<String, CompletableFuture<CandlesResult>> candlesPending = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<CandlesResult>> allCandlesPending = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<CandlesResult>> allIntradayPending = new ConcurrentHashMap<>();
-    /**
-     * Historia intradía completa: hasta 11.000 velas por valor e intervalo, así que va en una caché propia y pequeña
-     * (no en {@code mem}, que cuenta entradas y no tamaño) y solo en memoria.
+    /*
+     * La historia intradía completa (hasta 11.000 velas por valor e intervalo) va en {@code mem}, solo en memoria.
+     * Tuvo una caché propia de 40 entradas porque entonces {@code mem} contaba entradas y no tamaño; desde que se
+     * mide en puntos, aquella era la que quedaba sin tope de tamaño (40 × 11.000 velas, unos 66 MB más).
      */
-    private final Cache<String, Entry<List<Candle>>> intradayHistory = Caffeine.newBuilder()
-            .maximumSize(40).expireAfterWrite(Duration.ofMinutes(30)).build();
     /** Cuándo se guardaron por última vez las velas diarias de cada valor en la base de datos. */
     private final Map<String, Long> candlesPersistedAt = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<DividendsResult>> dividendsPending = new ConcurrentHashMap<>();
@@ -856,21 +857,25 @@ public class MarketService {
      * lo último que se tuvo o, sin nada, las recientes.
      */
     public CandlesResult getAllIntradayCandles(String symbol, IntradayInterval interval) {
-        String key = interval.name() + ":" + symbol;
-        return once(allIntradayPending, key, () -> {
-            Entry<List<Candle>> hit = intradayHistory.getIfPresent(key);
-            if (hit != null) return new CandlesResult(hit.value(), false);
+        String id = interval.name() + ":" + symbol;
+        String key = "candles-intraday-max:" + id;
+        return once(allIntradayPending, id, () -> {
+            Entry<List<Candle>> hit = memGet(key);
+            if (hit != null && System.currentTimeMillis() - hit.fetchedAt() < ALL_INTRADAY_TTL_MS) {
+                return new CandlesResult(hit.value(), false);
+            }
             if (!throttled()) {
                 try {
                     List<Candle> candles = provider.getAllIntradayCandles(symbol, interval);
                     if (candles != null && !candles.isEmpty()) {
-                        intradayHistory.put(key, new Entry<>(candles, System.currentTimeMillis()));
+                        mem.put(key, new Entry<>(candles, System.currentTimeMillis()));
                         return new CandlesResult(candles, false);
                     }
                 } catch (RuntimeException e) {
                     onProviderError(e, "Sin historia intradía de " + symbol);
                 }
             }
+            if (hit != null) return new CandlesResult(hit.value(), true);
             return new CandlesResult(getCandles(symbol, interval).candles(), true);
         });
     }
