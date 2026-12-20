@@ -134,17 +134,32 @@ public class HangWatchdog {
         lastResort.stop();
     }
 
-    private boolean probe() {
+    boolean probe() {
         try {
             HttpRequest req = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/actuator/health/liveness"))
                     .timeout(timeout).GET().build();
             int status = http.send(req, HttpResponse.BodyHandlers.discarding()).statusCode();
-            if (status == 200) return true;
-            say("Vigilante de cuelgues: la comprobación de vida devuelve " + status);
+            if (status != 200) say("Vigilante de cuelgues: la comprobación de vida devuelve " + status);
+            return answered(status);
         } catch (Exception e) {
             say("Vigilante de cuelgues: sin respuesta en " + timeout.toSeconds() + " s (" + e + ")");
         }
         return false;
+    }
+
+    /**
+     * ¿Cuenta esta respuesta como «el servidor contesta»? Un cuelgue es no contestar. Antes cualquier código distinto
+     * de 200 contaba como fallo: si la ruta dejara de dar 200 por otro motivo (un 404 por configuración, un 401, un
+     * 429 de un límite de peticiones), el proceso se reiniciaría cada tres minutos sin estar colgado y sin que el
+     * reinicio arreglara nada. Los 5xx sí cuentan: un 503 es la forma que tiene Spring de decir que la aplicación
+     * está rota ({@code LivenessState.BROKEN}) y hay que reiniciarla.
+     *
+     * <p>Que las peticiones tarden porque todos los hilos de Tomcat esperan a una fuente lenta sí sigue contando (es
+     * un tiempo agotado, no una respuesta): tres minutos así es un servidor que no atiende a nadie, que es justo
+     * para lo que está este vigilante. El remedio de fondo es el tiempo máximo de las llamadas a las fuentes.
+     */
+    static boolean answered(int status) {
+        return status < 500;
     }
 
     /** Al registro, pero desde el hilo de avisos: si el registro está atascado, el vigilante no se queda con él. */
