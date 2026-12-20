@@ -8,8 +8,8 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Estado del vigilante de avisos desde el último arranque, para {@code /api/health}: si está dando vueltas y si las
- * notificaciones llegan a los dispositivos. Sin esto, «no me ha avisado» no se puede distinguir de «no había nada
+ * Estado del vigilante de avisos desde el último arranque, para el detalle de {@code /api/health}: si está dando
+ * vueltas y si las notificaciones llegan a los dispositivos. Sin esto, «no me ha avisado» no se puede distinguir de «no había nada
  * que avisar». No guarda nada que identifique a un usuario: solo horas, contadores y el servicio de push que falló.
  */
 @Component
@@ -59,6 +59,17 @@ public class AlertWatchStatus {
         pushFailed.incrementAndGet();
         lastPushFailedAt = at;
         lastPushFailure = why;
+    }
+
+    /**
+     * ¿Está atascada la vuelta en curso? Lo está si empezó hace más de {@code limit} y no ha terminado. Sin vuelta en
+     * curso (recién arrancado, vigilante apagado, entre dos vueltas) nunca: no se mide cuánto hace del último aviso,
+     * que de noche y en fin de semana puede ser mucho, sino cuánto lleva sin acabar una vuelta que debería durar segundos.
+     */
+    public boolean stalled(Instant now, java.time.Duration limit) {
+        Thread t = roundThread;
+        Instant since = roundStartedAt;
+        return t != null && since != null && now.isAfter(since.plus(limit));
     }
 
     public Map<String, Object> snapshot(boolean schedulerEnabled, boolean pushEnabled) {
