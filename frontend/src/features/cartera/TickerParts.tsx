@@ -1,4 +1,4 @@
-import { OPERATION_LABELS, averageNativePrice, sortOperations, type Operation, type Quote, type TickerLedger } from '@/shared';
+import { OPERATION_LABELS, averageNativePrice, positionOperations, sortOperations, type Operation, type Quote, type TickerLedger } from '@/shared';
 import { useCallback, useState, type FormEvent } from 'react';
 import { useOperationMutations, usePortfolioComposition } from '../../api/hooks.ts';
 import { avgPrice, money, pct, qty, price, share, shortDate } from '../../lib/format.ts';
@@ -17,7 +17,8 @@ export function useTicker(model: CarteraModel, ticker: string) {
   const row = [...model.valuation.open, ...model.valuation.closed].find((r) => r.ticker === ticker);
   const inst = model.view.instruments.find((i) => i.ticker === ticker);
   const composition = usePortfolioComposition(t ? t.shares > 0 : false).data?.[ticker];
-  const ops = sortOperations(model.view.operations.filter((o) => o.ticker === ticker)).reverse();
+  // Las de toda la posición: con el mismo ISIN en dos bolsas, también las del otro ticker.
+  const ops = sortOperations(positionOperations(model.view.operations, t, ticker)).reverse();
   const cur = row?.currency ?? inst?.currency ?? 'EUR';
   const fxRate = row?.fxRate ?? null;
   return {
