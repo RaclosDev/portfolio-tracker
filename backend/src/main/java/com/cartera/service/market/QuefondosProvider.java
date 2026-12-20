@@ -144,7 +144,7 @@ public class QuefondosProvider implements MarketDataProvider {
             String url = ORIGIN + "/es/fondos/ficha/index.html?isin=" + isin;
             HttpResponse<String> res = http.raw(client, url, Map.of());
             int status = res.statusCode();
-            if (status / 100 != 2 && status != 404) throw new MarketSourceException("Quefondos HTTP " + status);
+            if (status / 100 != 2 && status != 404) throw MarketSourceException.http(status, "Quefondos HTTP " + status);
             FundPage value = status == 404 ? null : parsePage(res.body(), isin, url);
             if (status != 404 && value == null) throw new MarketSourceException("Ficha de Quefondos inválida: " + isin);
             cache.put(isin, new Cached(value, System.currentTimeMillis() + HOUR_MS));

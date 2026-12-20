@@ -105,7 +105,7 @@ public class JustEtfProvider implements MarketDataProvider {
     private JsonNode json(String path) {
         HttpResponse<String> res = http.raw(client, API + "/" + path, Map.of("Accept", "application/json"));
         if (res.statusCode() == 404) return null;
-        if (res.statusCode() / 100 != 2) throw new MarketSourceException("justETF HTTP " + res.statusCode());
+        if (res.statusCode() / 100 != 2) throw MarketSourceException.http(res.statusCode(), "justETF HTTP " + res.statusCode());
         return http.readTree(res.body());
     }
 

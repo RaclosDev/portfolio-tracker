@@ -58,7 +58,7 @@ public class EuronextCatalog implements InstrumentCatalog {
         String q = query.trim();
         if (q.length() < 3 || q.length() > 100) return List.of();
         HttpResponse<String> res = http.raw(client, URL + MarketHttp.enc(q), Map.of("Accept", "application/json"));
-        if (res.statusCode() / 100 != 2) throw new MarketSourceException("Euronext HTTP " + res.statusCode());
+        if (res.statusCode() / 100 != 2) throw MarketSourceException.http(res.statusCode(), "Euronext HTTP " + res.statusCode());
         return parse(http.readTree(res.body())).stream().limit(12).toList();
     }
 }
