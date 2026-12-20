@@ -1,8 +1,10 @@
 import { z } from '../zod.ts';
-import type { Cell } from './excel.ts';
 import { cents } from './money.ts';
 import { OPERATION_TYPES, isIncome, type OperationType } from './operations.ts';
 import { instrumentInputSchema, operationInputSchema, type Instrument, type OperationData } from './schemas.ts';
+
+/** Una celda de la hoja de cálculo o del CSV, tal como la entrega el lector del archivo. */
+export type Cell = string | number | boolean | Date | null | undefined;
 
 export const IMPORT_FIELDS = {
   date: 'Fecha', ticker: 'Ticker / símbolo', isin: 'ISIN', name: 'Nombre del valor', type: 'Tipo de operación',

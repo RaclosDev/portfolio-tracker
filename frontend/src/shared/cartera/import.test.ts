@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   detectImportColumns, detectImportHeader, discoverImportInstruments, importDate, importMappingProblems,
-  importNumber, importOptionsSchema, importRatio, operationFingerprint, previewImport, type ImportOptions,
+  importNumber, importOptionsSchema, importRatio, operationFingerprint, previewImport, type Cell, type ImportOptions,
 } from './import.ts';
 import { computeLedger } from './ledger.ts';
 import { instrumentInputSchema, operationInputSchema } from './schemas.ts';
-import type { Cell } from './excel.ts';
 
 const header = ['Fecha', 'Ticker', 'Tipo', 'Cantidad', 'Precio', 'Importe', 'Comisiones', 'Divisa', 'Cambio'];
 const options = (patch: Partial<ImportOptions> = {}) => importOptionsSchema.parse({ columns: detectImportColumns(header), amountCurrency: 'instrument', ...patch });
