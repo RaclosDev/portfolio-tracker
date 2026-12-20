@@ -32,7 +32,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -137,15 +136,15 @@ class AlertServiceTest {
 
     @Test
     void aFailedDailyBackupDoesNotStopTheAlertsAndIsNotRetriedEveryTick() {
-        doThrow(new IllegalStateException("BD caída")).when(backup).snapshot(any(), anyString(), anyBoolean());
+        doThrow(new IllegalStateException("BD caída")).when(backup).dailySnapshot(any());
         rows = List.of(row("REGULAR"));
         tick(NOON);
         tick(NOON.plusSeconds(10));
         // Los precios se siguen mirando (los avisos funcionan) y la copia se intenta una sola vez por ahora.
         verify(watchlist, times(2)).build(any(), any(), any(), anyBoolean(), any());
-        verify(backup, times(1)).snapshot(any(), anyString(), anyBoolean());
+        verify(backup, times(1)).dailySnapshot(any());
         tick(NOON.plus(AlertService.BACKUP_RETRY).plusSeconds(1));
-        verify(backup, times(2)).snapshot(any(), anyString(), anyBoolean());
+        verify(backup, times(2)).dailySnapshot(any());
     }
 
     @Test

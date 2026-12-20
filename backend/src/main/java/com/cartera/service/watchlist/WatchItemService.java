@@ -65,22 +65,30 @@ public class WatchItemService {
     }
 
     /**
-     * Alta de todos los valores de una lista recién creada (restaurar una copia). La lista se lee una vez y las
-     * posiciones se cuentan aquí: con {@link #insert}, cada valor costaba tres consultas en vez de una.
+     * Alta de todos los valores de una lista recién creada (restaurar una copia). La lista se lee una vez, las
+     * posiciones se cuentan aquí y hay un solo flush al final: con {@link #insert}, cada valor costaba tres consultas
+     * y un flush en vez de una consulta.
      */
     @Transactional
     public List<ItemResponse> insertAll(UUID userId, Long listId, List<ItemRequest> requests) {
         WatchList list = lists.owned(userId, listId);
         int position = items.maxPosition(listId);
-        List<ItemResponse> out = new ArrayList<>(requests.size());
-        for (ItemRequest request : requests) {
-            WatchItem item = new WatchItem();
-            item.setList(list);
-            item.setPosition(++position);
-            apply(item, request);
-            out.add(save(item));
+        List<WatchItem> saved = new ArrayList<>(requests.size());
+        try {
+            for (ItemRequest request : requests) {
+                WatchItem item = new WatchItem();
+                item.setList(list);
+                item.setPosition(++position);
+                apply(item, request);
+                // Sin flush por fila: cada flush repasa todo lo que la transacción tiene cargado, y con cientos de
+                // valores el coste crecía con el cuadrado. Un valor repetido salta igual, en el alta o en el flush final.
+                saved.add(items.save(item));
+            }
+            items.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw ApiException.conflict(DUPLICATE);
         }
-        return out;
+        return saved.stream().map(ItemResponse::of).toList();
     }
 
     public ItemResponse update(UUID userId, Long id, JsonNode patch) {

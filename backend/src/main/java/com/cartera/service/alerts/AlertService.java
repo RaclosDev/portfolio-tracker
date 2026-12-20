@@ -445,7 +445,7 @@ public class AlertService {
         // Primero la copia y luego la marca. Si la copia falla no se pierde nada más: los avisos siguen y la copia se
         // reintenta pasado un rato (no en cada vuelta).
         try {
-            backup.snapshot(userId, "diaria", true);
+            backup.dailySnapshot(userId);
             state.setLastBackupOn(today);
             backupRetryAt.remove(userId);
         } catch (RuntimeException e) {
