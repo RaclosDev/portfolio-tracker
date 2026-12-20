@@ -10,6 +10,14 @@ describe('parseDecimal', () => {
     expect(parseDecimal('')).toBeNull();
   });
 
+  it('lo que se teclea: un punto y tres cifras siguen siendo decimales (precios y participaciones los llevan)', () => {
+    // Con el teclado numérico, 2.485 es un precio de 2,485 €, no 2.485 €; por eso «1.500» tecleado es 1,5.
+    expect(parseDecimal('2.485')).toBe(2.485);
+    expect(parseDecimal('1.500')).toBe(1.5);
+    // Con la coma decimal detrás ya no hay duda: el punto es de miles.
+    expect(parseDecimal('1.500,00')).toBe(1500);
+  });
+
   it('en ficheros, «1.500» son mil quinientos y no uno con cinco', () => {
     expect(parseDecimal('1.500', { thousandsDot: true })).toBe(1500);
     expect(parseDecimal('12.500', { thousandsDot: true })).toBe(12500);
