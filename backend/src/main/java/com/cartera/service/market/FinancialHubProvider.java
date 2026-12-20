@@ -239,15 +239,20 @@ public class FinancialHubProvider implements MarketDataProvider {
     /** La serie de Financial Hub de un símbolo, o null si no hay una sola que encaje sin dudas. */
     public FhRef resolve(String symbol) {
         String key = symbol.trim().toUpperCase(Locale.ROOT);
-        Cached<FhRef> cached = refs.get(key);
+        Cached<FhRef> cached = knownRef(key);
+        if (cached != null) return cached.value();
         long now = System.currentTimeMillis();
-        if (cached != null && now - cached.at() < (cached.value() != null ? REF_TTL_MS : NO_REF_TTL_MS)) {
-            return cached.value();
-        }
         Wanted want = wantedFor(key);
         FhRef ref = want != null ? find(want) : null;
         refs.put(key, new Cached<>(ref, now));
         return ref;
+    }
+
+    /** Lo ya resuelto de un símbolo si sigue vigente (su valor es null si no tiene serie); null si hay que buscarlo. */
+    private Cached<FhRef> knownRef(String symbol) {
+        Cached<FhRef> cached = refs.get(symbol.trim().toUpperCase(Locale.ROOT));
+        return cached != null && System.currentTimeMillis() - cached.at() < (cached.value() != null ? REF_TTL_MS : NO_REF_TTL_MS)
+                ? cached : null;
     }
 
     /**
@@ -582,9 +587,9 @@ public class FinancialHubProvider implements MarketDataProvider {
      */
     private Candle lastExtended(FhRef ref, String since) {
         String key = ref.id() + ":" + since;
-        Cached<Candle> cached = extLast.get(key);
+        Cached<Candle> cached = knownExtended(ref, since);
         long now = System.currentTimeMillis();
-        if (cached != null && now - cached.at() < EXT_TTL_MS) return cached.value();
+        if (cached != null) return cached.value();
         Candle last = null;
         try {
             String from = since != null ? since : Instant.ofEpochMilli(now - DAY_MS / 2).toString();
@@ -599,22 +604,36 @@ public class FinancialHubProvider implements MarketDataProvider {
         return last;
     }
 
+    /** La última vela fuera de horario ya consultada, si sigue vigente (su valor es null si no hubo); null si hay que pedirla. */
+    private Cached<Candle> knownExtended(FhRef ref, String since) {
+        Cached<Candle> cached = extLast.get(ref.id() + ":" + since);
+        return cached != null && System.currentTimeMillis() - cached.at() < EXT_TTL_MS ? cached : null;
+    }
+
     private List<PricePoint> series(FhRef ref, String query) {
         return ohlc(ref, query, "1d").stream().map(c -> new PricePoint(c.t(), c.c())).toList();
     }
 
     @Override
     public List<Quote> getQuotes(List<String> symbols) {
-        Map<String, FhRef> resolved = new LinkedHashMap<>();
+        // Lo ya resuelto (casi todo: se guarda una semana) sale de la caché en este hilo. Antes cada símbolo iba en
+        // un hilo aunque no hubiera nada que buscar: una lista de 300 valores eran 300 hilos en cada refresco.
+        Map<String, FhRef> found = new HashMap<>();
+        List<String> unknown = new ArrayList<>();
+        for (String s : symbols) {
+            Cached<FhRef> known = knownRef(s);
+            if (known == null) unknown.add(s);
+            else if (known.value() != null) found.put(s, known.value());
+        }
         // De cuatro en cuatro para no pasarse del límite de la API; un 429 corta y el resto va a las otras fuentes.
         RuntimeException limited = null;
-        for (int i = 0; i < symbols.size() && limited == null; i += RESOLVE_PARALLEL) {
-            List<String> batch = symbols.subList(i, Math.min(i + RESOLVE_PARALLEL, symbols.size()));
+        for (int i = 0; i < unknown.size() && limited == null; i += RESOLVE_PARALLEL) {
+            List<String> batch = unknown.subList(i, Math.min(i + RESOLVE_PARALLEL, unknown.size()));
             List<Future<FhRef>> futures = batch.stream().map(s -> pool.submit(() -> resolve(s))).toList();
             for (int j = 0; j < batch.size(); j++) {
                 try {
                     FhRef ref = futures.get(j).get();
-                    if (ref != null) resolved.put(batch.get(j), ref);
+                    if (ref != null) found.put(batch.get(j), ref);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     throw new MarketSourceException("Consulta interrumpida a " + SOURCE, e);
@@ -624,6 +643,12 @@ public class FinancialHubProvider implements MarketDataProvider {
                     }
                 }
             }
+        }
+        // En el orden en que se pidieron.
+        Map<String, FhRef> resolved = new LinkedHashMap<>();
+        for (String s : symbols) {
+            FhRef ref = found.get(s);
+            if (ref != null) resolved.put(s, ref);
         }
         if (resolved.isEmpty() && limited != null) throw limited;
 
@@ -654,7 +679,10 @@ public class FinancialHubProvider implements MarketDataProvider {
             // Preapertura o después del cierre: el último precio fuera de horario, aparte (el lote no lo trae).
             if (!ref.fund() && ("PRE".equals(quote.marketState()) || "POST".equals(quote.marketState()))) {
                 String since = str(q.get("asOf"));
-                ext.put(out.size(), pool.submit(() -> lastExtended(ref, since)));
+                Cached<Candle> known = knownExtended(ref, since);
+                // Con la consulta del último minuto aún vigente no hace falta un hilo: se pone aquí mismo.
+                if (known == null) ext.put(out.size(), pool.submit(() -> lastExtended(ref, since)));
+                else if (known.value() != null) quote = quote.withExtended(known.value().c(), known.value().t());
             }
             out.add(quote);
         });

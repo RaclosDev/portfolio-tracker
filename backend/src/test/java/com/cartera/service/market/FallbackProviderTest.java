@@ -77,4 +77,24 @@ class FallbackProviderTest {
             verify(source, times(0)).getProfile("MSFT");
         }
     }
+
+    /** La pausa es de cada fuente: solo cuando no atiende ninguna hay una hora que enseñar al usuario. */
+    @Test
+    void itIsOnlyPausedAsAWholeWhenEverySourceIs() {
+        FallbackProvider provider = fallback();
+        when(yahoo.getProfile("AAPL")).thenThrow(MarketSourceException.http(429, "HTTP 429 en yahoo"));
+        when(other.getProfile("AAPL")).thenReturn(new CompanyProfile("Apple", "Tecnología"));
+
+        provider.getProfile("AAPL");
+        assertThat(pausedUntil(provider, "yahoo")).isNotNull();
+        assertThat(provider.pausedUntil()).as("la otra fuente atiende").isNull();
+
+        when(other.getProfile("MSFT")).thenThrow(MarketSourceException.http(503, "HTTP 503 en otra"));
+        try {
+            provider.getProfile("MSFT");
+        } catch (MarketSourceException expected) {
+            // Ninguna fuente lo da.
+        }
+        assertThat(provider.pausedUntil()).isGreaterThan(System.currentTimeMillis());
+    }
 }

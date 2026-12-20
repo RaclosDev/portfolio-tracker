@@ -18,11 +18,11 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Cotización e histórico de justetf.com (la API JSON de su web) por ISIN, siempre en euros y con el precio de Xetra.
@@ -35,6 +35,8 @@ public class JustEtfProvider implements MarketDataProvider {
     public static final String SOURCE = "justETF";
     private static final String API = "https://www.justetf.com/api/etfs";
     private static final long QUOTE_TTL_MS = 60_000L;
+    /** Cotizaciones que se piden a la vez (cada una es una consulta): el resto espera turno en vez de abrir más hilos. */
+    private static final int QUOTES_PARALLEL = 8;
 
     private record Cached(Quote value, long expires) {
     }
@@ -122,22 +124,27 @@ public class JustEtfProvider implements MarketDataProvider {
     public List<Quote> getQuotes(List<String> symbols) {
         List<String> own = symbols.stream().map(s -> s.toUpperCase(Locale.ROOT)).filter(s -> isinOf(s) != null).toList();
         if (own.isEmpty()) return List.of();
-        List<Quote> results = new ArrayList<>();
-        RuntimeException failure = null;
-        try (ExecutorService pool = AppThreads.perTask("justetf")) {
-            List<Future<Quote>> futures = own.stream().map(s -> pool.submit(() -> quote(s, isinOf(s)))).toList();
-            for (Future<Quote> f : futures) {
-                try {
-                    Quote q = f.get();
-                    if (q != null) results.add(q);
-                } catch (Exception e) {
-                    Throwable cause = e.getCause() != null ? e.getCause() : e;
-                    failure = cause instanceof RuntimeException r ? r : new MarketSourceException(cause.getMessage(), cause);
-                }
-            }
+        // Lo que sigue vigente en la caché sale en este hilo; solo lo que hay que pedir se reparte, y con tope.
+        // Antes cada símbolo iba en un hilo, también los que estaban en caché.
+        List<Quote> results = Collections.synchronizedList(new ArrayList<>());
+        List<String> toFetch = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (String s : own) {
+            Cached hit = quotes.get(s);
+            if (hit == null || hit.expires() <= now) toFetch.add(s);
+            else if (hit.value() != null) results.add(hit.value());
         }
-        if (failure != null && results.isEmpty()) throw failure;
-        return results;
+        AtomicReference<RuntimeException> failure = new AtomicReference<>();
+        AppThreads.forEach("justetf", toFetch, QUOTES_PARALLEL, s -> {
+            try {
+                Quote q = quote(s, isinOf(s));
+                if (q != null) results.add(q);
+            } catch (RuntimeException e) {
+                failure.compareAndSet(null, e);
+            }
+        });
+        if (failure.get() != null && results.isEmpty()) throw failure.get();
+        return new ArrayList<>(results);
     }
 
     private List<PricePoint> series(String symbol, LocalDate from) {
