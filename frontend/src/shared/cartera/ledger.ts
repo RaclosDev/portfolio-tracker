@@ -549,6 +549,10 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
       case 'sell': {
         const available = held(t);
         let want = shares;
+        // Se vende más de lo que hay: falta alguna compra en el registro. Se avisa y la venta se casa con las
+        // acciones que hay, pero cuenta todo lo cobrado (el exceso sale a coste cero). Así el resultado cuadra con
+        // la caja y no se declara de menos; repartir el importe solo entre las acciones que hay escondería parte
+        // de lo cobrado. El servidor no deja guardar un registro así: solo se ve en datos antiguos o al previsualizar.
         if (want > available + EPS) {
           issue(`Se venden ${fmt(want)} acciones pero solo hay ${fmt(available)}.`);
           want = available;
