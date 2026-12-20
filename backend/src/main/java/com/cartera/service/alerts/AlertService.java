@@ -71,6 +71,11 @@ public class AlertService {
     static final int MAX_SUMMARY_ATTEMPTS = 3;
     static final Duration SUMMARY_RETRY = Duration.ofMinutes(15);
     static final Duration BACKUP_RETRY = Duration.ofMinutes(30);
+    /** Intentos de un aviso que no llega a ningún dispositivo, contando el primero, y la espera entre ellos. */
+    static final int MAX_PUSH_ATTEMPTS = 3;
+    static final Duration PUSH_RETRY = Duration.ofMinutes(1);
+    /** Avisos pendientes de reintento que se guardan por usuario, como mucho. */
+    private static final int MAX_PENDING_PUSHES = 50;
 
     private final AlertRecordRepository history;
     private final AlertStateRepository states;
@@ -83,6 +88,7 @@ public class AlertService {
     private final TransactionTemplate tx;
     private final AlertWorkset workset;
     private final com.cartera.service.market.MarketService market;
+    private final AlertLease lease;
 
     /** Usuarios con una comprobación en marcha: no se solapan dos del mismo. */
     private final Set<UUID> running = ConcurrentHashMap.newKeySet();
@@ -104,8 +110,18 @@ public class AlertService {
     private final Map<UUID, Instant> backupRetryAt = new ConcurrentHashMap<>();
     /** Usuarios cuyo estado de avisos no se pudo guardar: se conserva el de memoria y se reintenta el guardado. */
     private final Set<UUID> unsaved = ConcurrentHashMap.newKeySet();
+    /** En horas de silencio o fin de semana: hasta cuándo no se vuelven a mirar las órdenes de un usuario. */
+    private final Map<UUID, Instant> silentUntil = new ConcurrentHashMap<>();
+    /** Avisos ya decididos que no llegaron a ningún dispositivo: se reintentan unas pocas veces. */
+    private final Map<UUID, List<PendingPush>> pendingPush = new ConcurrentHashMap<>();
+    /** Usuarios cuya comprobación en curso ha visto que el vigilante lo lleva ya otra instancia. */
+    private final Set<UUID> relieved = ConcurrentHashMap.newKeySet();
 
     private record SummaryTries(LocalDate day, int attempts, Instant next) {
+    }
+
+    /** {@code attempts}: envíos ya hechos. {@code next}: cuándo toca el siguiente. */
+    private record PendingPush(PushPayload payload, int attempts, Instant next) {
     }
 
     /** El usuario ha cambiado algo (ha podido descartar órdenes o borrar la cuenta): se vuelve a leer. */
@@ -118,6 +134,7 @@ public class AlertService {
         // Si el último estado no llegó a la base de datos, el de memoria es el bueno: releerlo repetiría avisos.
         if (!unsaved.contains(userId)) stateCache.remove(userId);
         slowUntil.remove(userId); // ha cambiado algo: la siguiente vuelta mira los precios sin esperar
+        silentUntil.remove(userId);
         touchedCache.remove(userId);
         pendingCache.remove(userId);
         historyCache.remove(userId);
@@ -135,6 +152,7 @@ public class AlertService {
                 unsaved.remove(userId);
                 summaryTries.remove(userId);
                 backupRetryAt.remove(userId);
+                pendingPush.remove(userId);
                 forget(userId);
                 return List.of();
             }
@@ -148,11 +166,16 @@ public class AlertService {
             try {
                 return check(userId, data, now, local, today, state, force, maxAgeMs);
             } finally {
-                boolean changed = state.getLastCheckedAt() == null
+                // Si el vigilante lo lleva ya otra instancia (un despliegue), lo que esta tiene en memoria deja de ser
+                // lo último: no se guarda, para no pisar el estado de la otra, y se olvida para releerlo si vuelve a
+                // tocarle.
+                boolean handedOver = relieved.remove(userId);
+                if (handedOver && !unsaved.contains(userId)) stateCache.remove(userId);
+                boolean changed = !handedOver && (state.getLastCheckedAt() == null
                         || !Objects.equals(state.getMemory(), memoryBefore)
                         || !Objects.equals(state.getLastSummaryOn(), summaryBefore)
                         || !Objects.equals(state.getLastBackupOn(), backupBefore)
-                        || unsaved.contains(userId);
+                        || unsaved.contains(userId));
                 if (changed) {
                     state.setLastCheckedAt(now);
                     try {
@@ -180,14 +203,19 @@ public class AlertService {
         String hhmm = AlertRules.hhmm(local.toLocalTime());
         if (!force) {
             DayOfWeek day = local.getDayOfWeek();
-            if (n.skipWeekends() && (day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY)) return List.of();
-            if (n.quietHours() && AlertRules.inTimeRange(hhmm, n.quietFrom(), n.quietTo())) return List.of();
+            boolean silenced = (n.skipWeekends() && (day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY))
+                    || (n.quietHours() && AlertRules.inTimeRange(hhmm, n.quietFrom(), n.quietTo()));
+            if (silenced) {
+                recordTouchedInSilence(userId, data, now, maxAgeMs);
+                return List.of();
+            }
+            retryPending(userId, now);
             // Sin avisos que dar o con las bolsas cerradas, pedir precios cada vuelta no sirve de nada.
             Instant until = slowUntil.get(userId);
             if (until != null && now.isBefore(until)) return List.of();
         }
 
-        List<Row> rows = rows(data, maxAgeMs);
+        List<Row> rows = rows(data, maxAgeMs, false);
         List<Settings.PriceAlert> priceAlerts = s.priceAlerts() == null ? List.of() : s.priceAlerts();
         Map<String, Quote> priceQuotes = priceAlerts.isEmpty() ? Map.of()
                 : watchlist.quotes(priceAlerts.stream().map(Settings.PriceAlert::symbol).distinct().toList(), maxAgeMs);
@@ -195,7 +223,8 @@ public class AlertService {
                 .anyMatch(q -> q != null && !"CLOSED".equalsIgnoreCase(q.marketState()));
         if (!force && (!n.enabled() || (allClosed(rows) && !priceOpen))) slowUntil.put(userId, now.plus(SLOW_INTERVAL));
         else slowUntil.remove(userId);
-        // Las órdenes tocadas se apuntan siempre, también con los avisos apagados: quedan para revisarlas en la app.
+        // Las órdenes tocadas se apuntan siempre, también con los avisos apagados (y en horas de silencio, ver
+        // recordTouchedInSilence): quedan para revisarlas en la app.
         recordTouched(userId, rows, now);
         if (!force && !n.enabled()) return List.of();
 
@@ -213,6 +242,16 @@ public class AlertService {
                 result.memory(), now);
         alerts.addAll(priced.alerts());
         AlertRules.Memory memory = priced.memory().withBands(bands);
+        // Resumen del día: una vez, a partir de la hora elegida.
+        boolean summaryNow = n.dailySummary() && hhmm.compareTo(n.dailySummaryAt()) >= 0
+                && !today.equals(state.getLastSummaryOn()) && summaryDue(userId, today, now);
+        // Hay algo que avisar o que guardar: antes se confirma que el vigilante sigue siendo de esta instancia (durante
+        // un despliegue conviven dos). Una vuelta sin novedades no pregunta nada y no toca la base de datos.
+        boolean news = !memory.equals(before) || !alerts.isEmpty() || summaryNow;
+        if (!force && news && !lease.confirm()) {
+            relieved.add(userId);
+            return List.of();
+        }
         if (!memory.equals(before)) state.setMemory(json.writeValueAsString(memory));
 
         if (!alerts.isEmpty()) {
@@ -224,14 +263,15 @@ public class AlertService {
             }
             for (Alert a : alerts) {
                 String tag = a.kind() == AlertKind.price ? "precio-" + a.symbol() : a.kind() + "-" + a.itemId();
-                push.sendAll(userId, new PushPayload(a.title(), a.body(), tag, "/"));
+                PushPayload payload = new PushPayload(a.title(), a.body(), tag, urlOf(a, rows));
+                // El aviso ya está decidido y apuntado (no se vuelve a calcular). Si no llega a ningún dispositivo
+                // se reintenta el envío unas pocas veces; antes se daba por enviado y se perdía.
+                if (!deliver(userId, payload)) queue(userId, new PendingPush(payload, 1, now.plus(PUSH_RETRY)));
             }
             log.info("{} aviso(s): {}", alerts.size(), alerts.stream().map(Alert::title).collect(Collectors.joining(" | ")));
         }
 
-        // Resumen del día: una vez, a partir de la hora elegida.
-        if (n.dailySummary() && hhmm.compareTo(n.dailySummaryAt()) >= 0 && !today.equals(state.getLastSummaryOn())
-                && summaryDue(userId, today, now)) {
+        if (summaryNow) {
             AlertRules.Summary summary = AlertRules.dailySummary(rows, today, s.statusNames());
             SendResult res = summary == null ? null
                     : push.sendAll(userId, new PushPayload(summary.title(), summary.body(), "resumen", "/"));
@@ -253,6 +293,89 @@ public class AlertService {
             }
         }
         return alerts;
+    }
+
+    /**
+     * Dirección que abre el aviso al pulsarlo: la lista del valor ({@code /lista/:id}, ruta de la web). Un aviso de
+     * precio no cuelga de ninguna lista: si el valor está en alguna se abre esa y, si no, la última pantalla ({@code /}).
+     */
+    static String urlOf(Alert alert, List<Row> rows) {
+        for (Row row : rows) {
+            ItemResponse item = row.item();
+            boolean same = alert.kind() == AlertKind.price ? item.symbol().equals(alert.symbol())
+                    : item.id() != null && item.id() == alert.itemId();
+            if (same && item.listId() != null && item.listId() > 0) return "/lista/" + item.listId();
+        }
+        return "/";
+    }
+
+    /** ¿Ha llegado a algún dispositivo, o no había a quién mandarlo? Un fallo al enviar cuenta como no entregado. */
+    private boolean deliver(UUID userId, PushPayload payload) {
+        try {
+            SendResult res = push.sendAll(userId, payload);
+            return res == null || res.sent() > 0 || res.failed() == 0;
+        } catch (RuntimeException e) {
+            log.warn("No se pudo enviar un aviso; se reintentará: {}", e.toString());
+            return false;
+        }
+    }
+
+    private void queue(UUID userId, PendingPush pending) {
+        List<PendingPush> queue = pendingPush.computeIfAbsent(userId, id -> new ArrayList<>());
+        if (queue.size() >= MAX_PENDING_PUSHES) queue.removeFirst();
+        queue.add(pending);
+    }
+
+    /**
+     * Reintenta los avisos que no llegaron a ningún dispositivo. Pocas veces y espaciadas: con una suscripción caducada
+     * o las claves VAPID cambiadas todos los envíos fallan siempre, y reintentar cada 10 s no tendría fin.
+     */
+    private void retryPending(UUID userId, Instant now) {
+        List<PendingPush> queue = pendingPush.get(userId);
+        if (queue == null) return;
+        if (queue.stream().noneMatch(p -> !now.isBefore(p.next()))) return;
+        if (!lease.confirm()) {
+            pendingPush.remove(userId); // el vigilante lo lleva otra instancia: estos avisos ya no son de esta
+            return;
+        }
+        List<PendingPush> left = new ArrayList<>();
+        for (PendingPush p : queue) {
+            if (now.isBefore(p.next())) {
+                left.add(p);
+            } else if (!deliver(userId, p.payload())) {
+                if (p.attempts() + 1 >= MAX_PUSH_ATTEMPTS) {
+                    log.warn("Un aviso no llegó a ningún dispositivo tras {} intentos; se deja.", MAX_PUSH_ATTEMPTS);
+                } else {
+                    left.add(new PendingPush(p.payload(), p.attempts() + 1, now.plus(PUSH_RETRY)));
+                }
+            }
+        }
+        if (left.isEmpty()) pendingPush.remove(userId);
+        else pendingPush.put(userId, left);
+    }
+
+    /**
+     * En horas de silencio y en fin de semana no se avisa, pero las órdenes tocadas se apuntan igual: quedan para
+     * revisarlas en la app. Antes no se miraba nada, y una orden tocada a las 09:10 con silencio hasta las 09:30 no
+     * dejaba rastro si el precio se había dado la vuelta para entonces.
+     *
+     * <p>Solo se piden los precios de los valores con una orden activa, y con sus bolsas cerradas (la noche, el fin de
+     * semana) o sin órdenes se vuelve a mirar cada {@link #SLOW_INTERVAL}, no cada vuelta: el silencio no pedía
+     * precios a propósito, y así sigue sin pedirlos casi nunca.
+     */
+    private void recordTouchedInSilence(UUID userId, AlertWorkset.UserData data, Instant now, Long maxAgeMs) {
+        pendingPush.remove(userId); // un aviso que no llegó antes del silencio ya no se manda
+        Instant next = silentUntil.get(userId);
+        if (next != null && now.isBefore(next)) return;
+        List<Row> orders = rows(data, maxAgeMs, true);
+        recordTouched(userId, orders, now);
+        if (allClosed(orders)) silentUntil.put(userId, now.plus(SLOW_INTERVAL));
+        else silentUntil.remove(userId);
+    }
+
+    /** ¿Tiene una orden activa con precio? Son las únicas que pueden quedar tocadas. */
+    private static boolean hasOrder(ItemResponse item) {
+        return item.orderActive() && item.orderPrice() != null && item.orderPrice() != 0;
     }
 
     /** ¿Toca intentar el resumen? Tras un intento fallido se espera un rato antes del siguiente. */
@@ -321,11 +444,13 @@ public class AlertService {
         return out;
     }
 
-    private List<Row> rows(AlertWorkset.UserData data, Long maxAgeMs) {
+    /** {@code onlyOrders}: solo los valores con una orden activa (lo único que se mira en horas de silencio). */
+    private List<Row> rows(AlertWorkset.UserData data, Long maxAgeMs, boolean onlyOrders) {
         List<Row> rows = new ArrayList<>();
         for (AlertWorkset.ListData l : data.lists()) {
-            if (l.items().isEmpty()) continue;
-            WatchlistView view = watchlist.build(l.list(), l.items(), data.settings(), false, maxAgeMs);
+            List<ItemResponse> listed = onlyOrders ? l.items().stream().filter(AlertService::hasOrder).toList() : l.items();
+            if (listed.isEmpty()) continue;
+            WatchlistView view = watchlist.build(l.list(), listed, data.settings(), false, maxAgeMs);
             rows.addAll(view.rows());
         }
         return rows;
@@ -338,7 +463,7 @@ public class AlertService {
             ItemResponse item = row.item();
             Double price = row.quote() == null || row.quote().stale() ? null : row.quote().price();
             Double orderPrice = item.orderPrice();
-            if (!item.orderActive() || orderPrice == null || orderPrice == 0 || price == null || price > orderPrice) continue;
+            if (!hasOrder(item) || price == null || price > orderPrice) continue;
             if (known == null) {
                 known = touched.findByUserIdOrderByTouchedAtAscIdAsc(userId).stream()
                         .map(t -> touchedKey(t.getItemId(), t.getOrderPrice()))
@@ -396,7 +521,7 @@ public class AlertService {
     /** Comprueba ahora las órdenes de todas las listas y devuelve las pendientes. */
     public List<TouchedOrderResponse> checkTouched(UUID userId) {
         AlertWorkset.UserData data = workset.get(userId);
-        if (data != null) recordTouched(userId, rows(data, null), Instant.now());
+        if (data != null) recordTouched(userId, rows(data, null, false), Instant.now());
         return touchedOrders(userId);
     }
 
