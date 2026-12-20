@@ -1,0 +1,102 @@
+import type { ISeriesPrimitive, ISeriesPrimitiveAxisView, SeriesAttachedParameter, SeriesType, Time } from 'lightweight-charts';
+
+/** Alto de la etiqueta del último precio de la librería (letra de 12 px y su relleno): la cuenta atrás va justo debajo. */
+const LABEL_H = 19;
+
+/**
+ * Cuenta atrás hasta el cierre de la vela, en la escala de precios y debajo de la etiqueta del último precio, del
+ * mismo color (como en TradingView). Se refresca cada segundo mientras haya algo que contar.
+ */
+export class CountdownPrimitive implements ISeriesPrimitive<Time> {
+  private param: SeriesAttachedParameter<Time, SeriesType> | null = null;
+  private price: number | null = null;
+  private color = '#089981';
+  private text = '';
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private readonly view: ISeriesPrimitiveAxisView;
+
+  constructor(private readonly remaining: () => number | null) {
+    this.view = {
+      coordinate: () => {
+        const y = this.price == null ? null : this.param?.series.priceToCoordinate(this.price);
+        return y == null ? -100 : y + LABEL_H;
+      },
+      text: () => this.text,
+      textColor: () => '#FFFFFF',
+      backColor: () => this.color,
+      visible: () => !!this.text && this.price != null,
+      tickVisible: () => false,
+    };
+  }
+
+  attached(param: SeriesAttachedParameter<Time, SeriesType>) {
+    this.param = param;
+    this.tick();
+    this.timer = setInterval(() => this.tick(), 1000);
+  }
+
+  detached() {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    this.param = null;
+  }
+
+  priceAxisViews() { return [this.view]; }
+
+  /** Último precio y su color (el de la vela): la etiqueta se pega a la suya. */
+  setLast(price: number | null, color: string) {
+    this.price = price;
+    this.color = color;
+    this.tick();
+  }
+
+  private tick() {
+    const ms = this.remaining();
+    const next = ms == null || ms <= 0 ? '' : formatCountdown(ms);
+    if (next === this.text) return;
+    this.text = next;
+    this.param?.requestUpdate();
+  }
+}
+
+/** 3725000 → «01:02:05»; más de un día → «2d 05h», como TradingView. */
+export function formatCountdown(ms: number): string {
+  const s = Math.floor(ms / 1000);
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (d > 0) return `${d}d ${pad(h)}h`;
+  return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`;
+}
+
+/** Hora de cierre de la sesión según la bolsa (por el sufijo del símbolo de Yahoo). */
+const SESSIONS: [RegExp, string, number, number][] = [
+  [/\.MC$/, 'Europe/Madrid', 17, 30],
+  [/\.(DE|F)$/, 'Europe/Berlin', 17, 30],
+  [/\.PA$/, 'Europe/Paris', 17, 30],
+  [/\.AS$/, 'Europe/Amsterdam', 17, 30],
+  [/\.MI$/, 'Europe/Rome', 17, 30],
+  [/\.BR$/, 'Europe/Brussels', 17, 30],
+  [/\.LS$/, 'Europe/Lisbon', 16, 30],
+  [/\.L$/, 'Europe/London', 16, 30],
+  [/\.SW$/, 'Europe/Zurich', 17, 30],
+  [/\.TO$/, 'America/Toronto', 16, 0],
+  [/\.T$/, 'Asia/Tokyo', 15, 30],
+  [/\.HK$/, 'Asia/Hong_Kong', 16, 0],
+];
+
+export function sessionClose(symbol: string): { tz: string; h: number; m: number } {
+  const hit = SESSIONS.find(([re]) => re.test(symbol));
+  return hit ? { tz: hit[1], h: hit[2], m: hit[3] } : { tz: 'America/New_York', h: 16, m: 0 };
+}
+
+/** Milisegundos que faltan para la hora h:m de hoy en la zona `tz` (negativo si ya pasó). */
+export function msToClose(now: Date, tz: string, h: number, m: number): number {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })
+      .formatToParts(now).map((p) => [p.type, p.value]),
+  );
+  const secs = Number(parts.hour) * 3600 + Number(parts.minute) * 60 + Number(parts.second);
+  return (h * 3600 + m * 60 - secs) * 1000 - now.getMilliseconds();
+}

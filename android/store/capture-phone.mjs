@@ -95,17 +95,28 @@ try {
   await capture('lista');
 
   await page.locator('button.name-btn', { hasText: CHART_VALUE }).first().click();
-  await page.locator('.xp-candles canvas, .sheet canvas, [role="dialog"] canvas').first().waitFor();
+  // En el móvil la ficha abre en «Datos»: el gráfico está en la otra pestaña.
+  const chartTab = page.getByRole('button', { name: 'Gráfico', exact: true });
+  await chartTab.click();
+  await page.locator('.xp-candles canvas').first().waitFor();
   await page.waitForTimeout(1500);
-  // El gráfico de velas, arriba del todo de la ficha (con el precio justo encima).
-  await page.locator('canvas').first().evaluate((canvas) => canvas.closest('.xp-candles, section, div')?.scrollIntoView({ block: 'center' }));
+  // El precio arriba del todo y el gráfico debajo. Se llega bajando, para que la cabecera se esconda como al
+  // desplazarse con el dedo, y el puntero queda fuera del gráfico, sin la cruz.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(500);
+  await chartTab.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 135));
+  await page.mouse.move(2, 2);
   await page.waitForTimeout(800);
   await capture('grafico');
   // En el móvil las secciones de la cartera se eligen en un desplegable: se abre cada una por su ruta.
   for (const [path, name] of [['', 'cartera'], ['/abiertas', 'posiciones'], ['/exposicion', 'exposicion'], ['/renta', 'renta']]) {
     await page.goto(`${origin}/demo/cartera${path}`);
     await page.locator('.content').first().waitFor();
-    await page.waitForLoadState('networkidle');
+    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+    if (name === 'renta') { // el ejercicio en curso, que es el que tiene ventas
+      await page.locator('#renta-year').click();
+      await page.getByRole('menuitemradio', { name: new RegExp(`^${NOW.getFullYear()}`) }).click();
+    }
     await capture(name);
   }
 

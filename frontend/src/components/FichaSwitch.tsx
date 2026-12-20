@@ -1,24 +1,15 @@
-import { useState } from 'react';
+import { useAccountPref } from '../lib/accountPrefs.ts';
 import { LANDSCAPE_PHONE } from '../lib/useMedia.ts';
 
 /** Qué enseña la ficha en el móvil: los datos o el gráfico (se recuerda entre fichas y visitas). */
 export type FichaView = 'datos' | 'grafico';
 const KEY = 'watchlist.ficha.movil';
 
-function stored(): FichaView {
-  try {
-    return localStorage.getItem(KEY) === 'grafico' ? 'grafico' : 'datos';
-  } catch {
-    return 'datos';
-  }
-}
+const isView = (v: unknown) => v === 'datos' || v === 'grafico';
 
-export function useFichaView(): [FichaView, (v: FichaView) => void] {
-  const [view, setView] = useState<FichaView>(stored);
-  return [view, (v) => {
-    setView(v);
-    try { localStorage.setItem(KEY, v); } catch { /* sin almacenamiento: solo esta vez */ }
-  }];
+/** Se guarda en la cuenta: igual en todos los dispositivos. */
+export function useFichaView() {
+  return useAccountPref<FichaView>(KEY, 'datos', isView);
 }
 
 /**

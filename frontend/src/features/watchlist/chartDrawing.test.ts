@@ -87,7 +87,7 @@ describe('intervalos, medias y periodos', () => {
     expect(periodBase(cs, '1y')).toBe(0);
     expect(periodReturn(cs, 'ytd')).toBeCloseTo(0.25);
     expect(periodReturn(cs, 'max')).toBeCloseTo(1);
-    expect(periodBase(cs, '3y')).toBeNull();
+    expect(periodBase(cs, '5y')).toBeNull();
     expect(periodBase([], 'max')).toBeNull();
   });
 });

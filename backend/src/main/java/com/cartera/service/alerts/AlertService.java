@@ -82,6 +82,7 @@ public class AlertService {
     private final JsonMapper json;
     private final TransactionTemplate tx;
     private final AlertWorkset workset;
+    private final com.cartera.service.market.MarketService market;
 
     /** Usuarios con una comprobación en marcha: no se solapan dos del mismo. */
     private final Set<UUID> running = ConcurrentHashMap.newKeySet();
@@ -208,7 +209,8 @@ public class AlertService {
         AlertRules.Evaluation result = AlertRules.evaluate(watched,
                 before, new AlertRules.Prefs(n.reached(), n.near(), n.orders()), now);
         List<Alert> alerts = new ArrayList<>(result.alerts().stream().filter(a -> !(rebase && a.kind() == AlertKind.near)).toList());
-        AlertRules.Evaluation priced = AlertRules.evaluatePrice(priceAlerts, priceQuotes, result.memory(), now);
+        AlertRules.Evaluation priced = AlertRules.evaluatePrice(priceAlerts, priceQuotes, measure(priceAlerts, priceQuotes, now),
+                result.memory(), now);
         alerts.addAll(priced.alerts());
         AlertRules.Memory memory = priced.memory().withBands(bands);
         if (!memory.equals(before)) state.setMemory(json.writeValueAsString(memory));
@@ -269,6 +271,56 @@ public class AlertService {
      * Todas las filas de todas las listas, con los datos en memoria y los precios de la caché de mercado. Un valor
      * puede estar en varias listas con niveles distintos.
      */
+    /**
+     * Lo que comparan los avisos de línea de tendencia e indicador: el precio y la línea en este momento, o el indicador
+     * (con la sesión de hoy al precio en directo) y su nivel. Un valor sin velas o con un fallo no avisa esta vez.
+     */
+    Map<String, double[]> measure(List<Settings.PriceAlert> alerts, Map<String, Quote> quotes, Instant now) {
+        Map<String, double[]> out = new java.util.HashMap<>();
+        Map<String, double[]> closes = new java.util.HashMap<>();
+        for (Settings.PriceAlert pa : alerts) {
+            Quote q = quotes.get(pa.symbol());
+            if (q == null || q.price() == null || q.stale()) continue;
+            double price = q.price();
+            try {
+                if ("line".equals(pa.kindOrPrice()) && pa.line() != null) {
+                    Double at = AlertRules.lineAt(pa.line(), now);
+                    if (at != null) out.put(pa.id(), new double[] {price, at});
+                } else if ("indicator".equals(pa.kindOrPrice()) && pa.ind() != null) {
+                    double[] c = closes.computeIfAbsent(pa.symbol(), sym -> dailyCloses(sym, price, "REGULAR".equalsIgnoreCase(q.marketState()), now));
+                    Double v = IndicatorMath.last(pa.ind().kind(), pa.ind().params(), pa.ind().line(), c);
+                    if (v == null) continue;
+                    if ("line".equals(pa.ind().target())) {
+                        var o = pa.ind().other();
+                        Double w = o == null ? null : IndicatorMath.last(o.kind(), o.params(), o.line(), c);
+                        if (w != null) out.put(pa.id(), new double[] {v, w});
+                    } else {
+                        out.put(pa.id(), "price".equals(pa.ind().target()) ? new double[] {price, v} : new double[] {v, pa.price()});
+                    }
+                }
+            } catch (RuntimeException e) {
+                log.debug("Aviso {} sin medir: {}", pa.id(), e.toString());
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Cierres diarios con la última sesión al precio en directo: con la bolsa abierta y sin la vela de hoy, se añade;
+     * si no, el precio de ahora es el de la última vela.
+     */
+    private double[] dailyCloses(String symbol, double live, boolean open, Instant now) {
+        var res = market.getCandles(symbol, null);
+        List<com.cartera.dto.market.Candle> cs = res == null || res.candles() == null ? List.of() : res.candles();
+        if (cs.isEmpty()) return new double[0];
+        String today = now.atZone(MADRID).toLocalDate().toString();
+        boolean hasToday = !open || cs.get(cs.size() - 1).t().startsWith(today);
+        double[] out = new double[cs.size() + (hasToday ? 0 : 1)];
+        for (int i = 0; i < cs.size(); i++) out[i] = cs.get(i).c();
+        out[out.length - 1] = live;
+        return out;
+    }
+
     private List<Row> rows(AlertWorkset.UserData data, Long maxAgeMs) {
         List<Row> rows = new ArrayList<>();
         for (AlertWorkset.ListData l : data.lists()) {

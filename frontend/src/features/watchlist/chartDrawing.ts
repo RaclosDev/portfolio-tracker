@@ -100,7 +100,7 @@ export function fromLogical(dates: string[], logical: number, step: Step = 'D'):
  * Mete el último precio en directo en las velas diarias o intradía: actualiza la vela en curso o abre la
  * siguiente. Un precio anterior a la última vela no cambia nada; sin hora, solo se toca la vela en curso.
  */
-export function mergeLive(candles: Candle[], price: number, at: string | undefined, step: 'D' | IntradayInterval): Candle[] {
+export function mergeLive(candles: Candle[], price: number, at: string | undefined, step: 'D' | IntradayInterval, session?: Candle['s']): Candle[] {
   const last = candles.at(-1);
   const ms = at ? Date.parse(at) : last ? Date.parse(last.t.length === 10 ? `${last.t}T12:00:00Z` : last.t) : NaN;
   if (!last || !(price > 0) || Number.isNaN(ms)) return candles;
@@ -112,7 +112,7 @@ export function mergeLive(candles: Candle[], price: number, at: string | undefin
     ? new Date(ms).toISOString().slice(0, 10)
     : ms < lastMs ? '' : iso16(lastMs + Math.floor((ms - lastMs) / barMs(step)) * barMs(step));
   if (t < last.t) return candles;
-  if (t > last.t) return [...candles, { t, o: price, h: price, l: price, c: price }];
+  if (t > last.t) return [...candles, { t, o: price, h: price, l: price, c: price, ...(session ? { s: session } : {}) }];
   if (last.c === price && price <= last.h && price >= last.l) return candles;
   return [...candles.slice(0, -1), { ...last, c: price, h: Math.max(last.h, price), l: Math.min(last.l, price) }];
 }
@@ -163,9 +163,10 @@ export function snapPrice(c: Candle, p: number): number {
   return [c.o, c.h, c.l, c.c].reduce((best, v) => (Math.abs(v - p) < Math.abs(best - p) ? v : best));
 }
 
+/** Los rangos de la barra de abajo de TradingView, con sus nombres en español. */
 export const PERIODS = [
   ['1d', '1D'], ['5d', '5D'], ['1m', '1M'], ['3m', '3M'], ['6m', '6M'], ['ytd', 'YTD'],
-  ['1y', '1A'], ['3y', '3A'], ['5y', '5A'], ['max', 'Máx'],
+  ['1y', '1A'], ['5y', '5A'], ['max', 'Todo'],
 ] as const;
 export type PeriodId = (typeof PERIODS)[number][0];
 
@@ -187,7 +188,7 @@ export function periodBase(candles: Candle[], id: PeriodId): number | null {
   }
   const last = candles[n - 1]!.t;
   // El YTD se mide desde el cierre del año anterior; los demás, desde la última sesión hasta esa fecha.
-  const months = { '1m': 1, '3m': 3, '6m': 6, '1y': 12, '3y': 36, '5y': 60 }[id as Exclude<PeriodId, 'max' | '1d' | '5d' | 'ytd'>];
+  const months = { '1m': 1, '3m': 3, '6m': 6, '1y': 12, '5y': 60 }[id as Exclude<PeriodId, 'max' | '1d' | '5d' | 'ytd'>];
   const limit = id === 'ytd' ? `${last.slice(0, 4)}-01-01` : monthsBack(last, months);
   let i = -1;
   for (let k = 0; k < n; k++) {
@@ -263,8 +264,153 @@ export const DEFAULT_DRAWING_COLOR = DRAWING_COLORS[0];
 /** Niveles del retroceso de Fibonacci (0 en el segundo punto, 1 en el primero). */
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1] as const;
 
-export type Tool = 'cursor' | 'measure' | ChartDrawingType;
-/** Clics que necesita cada herramienta: las posiciones se crean con uno (la entrada) y se ajustan después. */
-export const TOOL_CLICKS: Record<ChartDrawingType, number> = { ...DRAWING_POINTS, long: 1, short: 1 };
+/** Extensión de Fibonacci basada en tendencia: niveles sobre el tramo A-B, contados desde C. */
+export const FIB_EXT_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618, 2.618, 3.618, 4.236];
+/** Zonas horarias de Fibonacci: líneas a 0, 1, 2, 3, 5, 8… veces la distancia entre los dos puntos. */
+export const FIB_TIME = [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89];
+/** Rectas del abanico de Gann (nombre y pendiente relativa a la 1x1). */
+export const GANN_RATIOS: [string, number][] = [['8x1', 8], ['4x1', 4], ['3x1', 3], ['2x1', 2], ['1x1', 1], ['1x2', 0.5], ['1x3', 1 / 3], ['1x4', 0.25], ['1x8', 0.125]];
+/** Dibujos que llevan un texto que se escribe. */
+export const TEXT_TYPES = new Set<ChartDrawingType>(['text', 'note', 'callout', 'emoji', 'anchoredtext', 'comment', 'signpost']);
+
+/**
+ * Recta de regresión de los cierres entre las velas `from` y `to` (incluidas): ordenada en `from`, pendiente por
+ * vela y desviación típica de los residuos (el canal va a ±2 desviaciones, como en TradingView).
+ */
+export function regression(closes: number[], from: number, to: number): { a: number; b: number; sd: number } | null {
+  const lo = Math.max(0, from);
+  const hi = Math.min(closes.length - 1, to);
+  const n = hi - lo + 1;
+  if (n < 2) return null;
+  let sx = 0; let sy = 0; let sxy = 0; let sxx = 0;
+  for (let i = lo; i <= hi; i++) {
+    const x = i - from;
+    const y = closes[i]!;
+    sx += x; sy += y; sxy += x * y; sxx += x * x;
+  }
+  const b = (n * sxy - sx * sy) / (n * sxx - sx * sx || 1);
+  const a = (sy - b * sx) / n;
+  let ss = 0;
+  for (let i = lo; i <= hi; i++) ss += (closes[i]! - (a + b * (i - from))) ** 2;
+  return { a, b, sd: Math.sqrt(ss / n) };
+}
+
+/** «0; 0,382; 1,618» → [0, 0.382, 1.618] (con coma o punto decimal); null si algo no es un número. */
+export function parseLevels(text: string): number[] | null {
+  const parts = text.split(/[;\s]+/).map((x) => x.trim()).filter(Boolean);
+  const out = parts.map((x) => Number(x.replace(',', '.')));
+  return out.length && out.length <= 24 && out.every((n) => Number.isFinite(n) && n >= -10 && n <= 10) ? [...new Set(out)].sort((a, b) => a - b) : null;
+}
+
+/**
+ * Ruptura de línea (Line break) de TradingView: una línea nueva solo cuando el cierre supera el máximo (o baja del
+ * mínimo) de las `n` últimas; cada una lleva la fecha de la vela que la provocó, así que nunca hay dos en una fecha.
+ */
+export function lineBreak(bars: Candle[], n = 3): Candle[] {
+  const out: Candle[] = [];
+  for (const b of bars) {
+    const last = out.at(-1);
+    if (!last) {
+      out.push({ ...b, o: b.o, h: Math.max(b.o, b.c), l: Math.min(b.o, b.c) });
+      continue;
+    }
+    const recent = out.slice(-n);
+    const hi = Math.max(...recent.map((x) => Math.max(x.o, x.c)));
+    const lo = Math.min(...recent.map((x) => Math.min(x.o, x.c)));
+    const up = last.c >= last.o;
+    if (b.c > hi) {
+      const o = up ? last.c : last.o;
+      out.push({ ...b, o, h: b.c, l: o });
+    } else if (b.c < lo) {
+      const o = up ? last.o : last.c;
+      out.push({ ...b, o, h: o, l: b.c });
+    }
+  }
+  return out;
+}
+
+export type Tool = 'cursor' | 'measure' | 'zoom' | ChartDrawingType;
+/**
+ * Clics que necesita cada herramienta: las posiciones se crean con uno (la entrada) y se ajustan después; el
+ * pincel y la trayectoria, los que se hagan (Infinity: se terminan aparte).
+ */
+export const TOOL_CLICKS: Record<ChartDrawingType, number> = Object.fromEntries(
+  Object.entries({ ...DRAWING_POINTS, long: 1, short: 1 }).map(([k, v]) => [k, v === 0 ? Infinity : v]),
+) as Record<ChartDrawingType, number>;
 
 export const newDrawingId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+// --- Intervalos personalizados (2h, 3m, 2D…), como TradingView -----------------------------------
+
+export interface CustomInterval { step: Step; n: number }
+const MINUTE_BASES: [IntradayInterval, number][] = [['30m', 30], ['15m', 15], ['5m', 5], ['1m', 1]];
+
+/**
+ * Lee un intervalo escrito como en TradingView: «5» o «5m» son minutos, «2h» horas, «D», «2D», «S»/«W», «M».
+ * Se arma con el intervalo de la fuente más grande que lo divide (45m = 3 × 15m; 2h = 2 × 1h; 8h = 2 × 4h).
+ */
+export function parseInterval(text: string): CustomInterval | null {
+  const m = /^\s*(\d{0,4})\s*([mhdswMHDSW]?)\s*$/.exec(text);
+  if (!m) return null;
+  const n = m[1] ? Number(m[1]) : 1;
+  if (!Number.isInteger(n) || n < 1 || n > 1440) return null;
+  const unit = m[2] === '' ? 'm' : m[2] === 'M' ? 'M' : m[2]!.toLowerCase();
+  if (unit === 'm') {
+    if (!m[1]) return null;
+    if (n % 60 === 0) return parseInterval(`${n / 60}h`);
+    const [base, mins] = MINUTE_BASES.find(([, b]) => n % b === 0)!;
+    return { step: base, n: n / mins };
+  }
+  if (unit === 'h') return n % 4 === 0 ? { step: '4h', n: n / 4 } : { step: '1h', n };
+  if (n > 120) return null;
+  if (unit === 'd') return { step: 'D', n };
+  if (unit === 's' || unit === 'w') return { step: 'W', n };
+  return { step: 'M', n };
+}
+
+/** Cómo se escribe en la barra: 3m, 2h, 2D, 2S, 3M (y los de siempre, 1h, D, S, M). */
+export function intervalLabel(step: Step, n: number): string {
+  if (isIntraday(step)) {
+    const mins = INTRADAY_MINUTES[step] * n;
+    return mins % 60 === 0 ? `${mins / 60}h` : `${mins}m`;
+  }
+  const u = step === 'W' ? 'S' : step;
+  return n === 1 ? u : `${n}${u}`;
+}
+
+/** Nombre largo: «3 minutos», «2 horas», «2 días»… */
+export function intervalTitle(step: Step, n: number): string {
+  const label = intervalLabel(step, n);
+  const k = Number.parseInt(label, 10) || 1;
+  const u = label.replace(/^\d+/, '');
+  const names: Record<string, [string, string]> = { m: ['minuto', 'minutos'], h: ['hora', 'horas'], D: ['día', 'días'], S: ['semana', 'semanas'], M: ['mes', 'meses'] };
+  const [one, many] = names[u] ?? ['', ''];
+  return `${k} ${k === 1 ? one : many}`;
+}
+
+/**
+ * Junta las velas de `n` en `n`. En intradía, sin pasar de un día a otro (cada sesión empieza un grupo nuevo,
+ * como las velas de 2 h de TradingView, que arrancan en la apertura).
+ */
+export function groupBars(bars: readonly Candle[], n: number, intraday: boolean): Candle[] {
+  if (n <= 1) return bars as Candle[];
+  const out: Candle[] = [];
+  let count = 0;
+  let day = '';
+  for (const c of bars) {
+    const d = c.t.slice(0, 10);
+    const bar = out.at(-1);
+    if (bar && count < n && (!intraday || d === day)) {
+      bar.h = Math.max(bar.h, c.h);
+      bar.l = Math.min(bar.l, c.l);
+      bar.c = c.c;
+      if (c.v != null) bar.v = (bar.v ?? 0) + c.v;
+      count++;
+    } else {
+      out.push({ ...c });
+      count = 1;
+      day = d;
+    }
+  }
+  return out;
+}

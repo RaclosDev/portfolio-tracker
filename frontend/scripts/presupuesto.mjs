@@ -9,8 +9,8 @@ const BUDGET = {
   initialJs: 175 * KB,
   /** Las hojas de estilo que enlaza index.html. */
   initialCss: 36 * KB,
-  /** Cualquier trozo que se carga después (el mayor es el gráfico de velas). */
-  lazyChunk: 95 * KB,
+  /** Cualquier trozo que se carga después (el mayor es el gráfico de velas, con todo lo de TradingView: solo se baja al abrirlo). */
+  lazyChunk: 140 * KB,
 };
 
 const dist = new URL('../dist/', import.meta.url);
