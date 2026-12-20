@@ -106,6 +106,8 @@ public class MarketService {
             "ILA", new MinorUnit("ILS", 100),
             "ZAc", new MinorUnit("ZAR", 100));
 
+    private static final long ALL_INTRADAY_EXT_TTL_MS = 30 * 60_000L;
+
     private record Entry<T>(T value, long fetchedAt) {
     }
 
@@ -870,6 +872,33 @@ public class MarketService {
                 }
             }
             return new CandlesResult(getCandles(symbol, interval).candles(), true);
+        });
+    }
+
+    /**
+     * Velas intradía con horario ampliado, para el interruptor de preapertura y después del cierre del gráfico. Si la
+     * fuente no las tiene (bolsas sin horario ampliado, fondos) o falla, las de la sesión normal. Caché como las
+     * normales: lo reciente, unos segundos; toda la historia, media hora.
+     */
+    public CandlesResult getExtendedCandles(String symbol, IntradayInterval interval, boolean all) {
+        String key = "candles-ext" + (all ? "-max" : "") + ":" + interval.name() + ":" + symbol;
+        return once(all ? allIntradayPending : candlesPending, key, () -> {
+            Entry<List<Candle>> hit = memGet(key);
+            long ttl = all ? ALL_INTRADAY_EXT_TTL_MS : Math.max(quoteTtlMs, 30_000);
+            if (hit != null && System.currentTimeMillis() - hit.fetchedAt() < ttl) return new CandlesResult(hit.value(), false);
+            if (!throttled()) {
+                try {
+                    List<Candle> candles = provider.getExtendedIntradayCandles(symbol, interval, all);
+                    if (candles != null && !candles.isEmpty()) {
+                        mem.put(key, new Entry<>(candles, System.currentTimeMillis()));
+                        return new CandlesResult(candles, false);
+                    }
+                } catch (RuntimeException e) {
+                    log.debug("Sin velas con horario ampliado de {}: {}", symbol, e.getMessage());
+                }
+            }
+            if (hit != null) return new CandlesResult(hit.value(), true);
+            return all ? getAllIntradayCandles(symbol, interval) : getCandles(symbol, interval);
         });
     }
 

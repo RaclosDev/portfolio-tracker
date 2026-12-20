@@ -28,6 +28,11 @@ public class UserSettings {
     @Column(nullable = false)
     private String data;
 
+    /** Preferencias de uso de la interfaz (ver {@link com.cartera.service.PrefsService}). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(nullable = false)
+    private String prefs = "{}";
+
     @Column(nullable = false)
     private Instant updatedAt = Instant.now();
 }

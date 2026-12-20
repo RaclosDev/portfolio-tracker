@@ -5,6 +5,7 @@ import { api } from '../../api/client.ts';
 import { toast } from '../../components/feedback.tsx';
 import { canShareFiles, composeImage, shareImage, svgToCanvas } from '../../lib/shareImage.ts';
 import { BENCHMARKS } from '../watchlist/benchmarks.ts';
+import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { candlesQuery } from '../watchlist/candlesQueries.ts';
 import { adjustForDividends } from '../watchlist/dividendAdjust.ts';
 import { timeWeighted } from './twr.ts';
@@ -12,6 +13,7 @@ import { timeWeighted } from './twr.ts';
 const H = 200;
 const M = { left: 52, right: 12, top: 12, bottom: 26 };
 const KEY = 'watchlist.evolucion.indice';
+const isBenchmark = (v: unknown) => BENCHMARKS.some((b) => b.symbol === v);
 const dateLabel = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('es-ES');
 const pct = (v: number | null | undefined) =>
   v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`;
@@ -22,14 +24,7 @@ const NO_DIVIDENDS: { date: string; amount: number }[] = [];
  * tiempo (no la mueven tus compras ni ventas) y el índice, con dividendos: así se pueden comparar.
  */
 export function TwrChart({ points }: { points: PortfolioHistoryPoint[] }) {
-  const [symbol, setSymbol] = useState(() => {
-    const saved = localStorage.getItem(KEY);
-    return BENCHMARKS.some((b) => b.symbol === saved) ? saved! : BENCHMARKS[0]!.symbol;
-  });
-  const pick = (s: string) => {
-    localStorage.setItem(KEY, s);
-    setSymbol(s);
-  };
+  const [symbol, pick] = useAccountPref<string>(KEY, BENCHMARKS[0]!.symbol, isBenchmark);
   const bench = BENCHMARKS.find((b) => b.symbol === symbol)!;
   const candles = useQuery({ ...candlesQuery(symbol), refetchInterval: false });
   const dividends = useQuery({ queryKey: ['dividends', symbol], queryFn: () => api.dividends(symbol), staleTime: 6 * 3_600_000, retry: false });

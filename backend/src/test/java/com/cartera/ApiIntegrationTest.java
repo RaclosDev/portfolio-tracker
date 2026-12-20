@@ -169,6 +169,37 @@ class ApiIntegrationTest {
     }
 
     @Test
+    void prefsAreSharedAcrossDevicesAndPatchedByKey() throws Exception {
+        String token = register("prefs-" + UUID.randomUUID() + "@test.invalid");
+        mvc.perform(auth(get("/api/prefs"), token)).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        mvc.perform(auth(patch("/api/prefs"), token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"watchlist.velas.indicadores\":[{\"id\":\"macd\",\"kind\":\"macd\"}],\"watchlist.velas.tipo\":\"line\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$['watchlist.velas.tipo']").value("line"));
+        // Otra clave no pisa las anteriores; null la borra.
+        mvc.perform(auth(patch("/api/prefs"), token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"watchlist.velas.tipo\":null,\"watchlist.orden.1\":{\"id\":\"name\",\"dir\":\"asc\"}}"))
+                .andExpect(status().isOk());
+        mvc.perform(auth(get("/api/prefs"), token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$['watchlist.velas.indicadores'][0].kind").value("macd"))
+                .andExpect(jsonPath("$['watchlist.velas.tipo']").doesNotExist())
+                .andExpect(jsonPath("$['watchlist.orden.1'].dir").value("asc"));
+        mvc.perform(auth(get("/api/bootstrap"), token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.prefs['watchlist.velas.indicadores'][0].kind").value("macd"));
+        // Los ajustes siguen funcionando y no tocan las preferencias.
+        mvc.perform(auth(patch("/api/settings"), token).contentType(MediaType.APPLICATION_JSON).content("{\"baseCurrency\":\"USD\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(auth(get("/api/prefs"), token)).andExpect(jsonPath("$['watchlist.orden.1'].id").value("name"));
+        mvc.perform(auth(patch("/api/prefs"), token).contentType(MediaType.APPLICATION_JSON).content("{\"mal nombre\":1}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(auth(patch("/api/prefs"), token).contentType(MediaType.APPLICATION_JSON).content("[1]"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(auth(patch("/api/prefs"), token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"grande\":\"" + "x".repeat(70_000) + "\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/prefs")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void importSkipsDuplicatesUnlessAsked() throws Exception {
         String token = register("cartera-" + UUID.randomUUID() + "@test.invalid");
         String req = """
@@ -213,6 +244,42 @@ class ApiIntegrationTest {
         assertThat(second).isNotSameAs(first);
         assertThat(second.lists()).flatMap(AlertWorkset.ListData::items).singleElement()
                 .satisfies(i -> assertThat(i.orderPrice()).isEqualTo(4.2));
+    }
+
+    @Test
+    void drawingsAcceptTheTradingViewTools() throws Exception {
+        String token = register("herramientas-" + UUID.randomUUID() + "@test.invalid");
+        String pt = "{\"t\":\"2026-01-02\",\"p\":10.5}";
+        String fork = "{\"id\":\"f\",\"type\":\"pitchfork\",\"points\":[" + pt + "," + pt + "," + pt + "]}";
+        String brush = "{\"id\":\"b\",\"type\":\"brush\",\"points\":[" + String.join(",", java.util.Collections.nCopies(30, pt)) + "]}";
+        String fib = "{\"id\":\"x\",\"type\":\"fib\",\"points\":[" + pt + "," + pt + "],\"levels\":[0,0.5,1],\"hideOn\":[\"1m\",\"W\"]}";
+        mvc.perform(auth(put("/api/drawings/AMZN"), token).header(HttpHeaders.IF_MATCH, "\"new\"")
+                        .contentType(MediaType.APPLICATION_JSON).content("[" + fork + "," + brush + "," + fib + "]"))
+                .andExpect(status().isOk());
+        mvc.perform(auth(get("/api/drawings/AMZN"), token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[1].points.length()").value(30))
+                .andExpect(jsonPath("$[2].levels[1]").value(0.5))
+                .andExpect(jsonPath("$[2].hideOn[1]").value("W"));
+        // Los patrones y formas nuevos (Cypher, tres impulsos, arco, emoji…), cada uno con sus puntos.
+        String more = String.join(",",
+                "{\"id\":\"c\",\"type\":\"cypher\",\"points\":[" + String.join(",", java.util.Collections.nCopies(5, pt)) + "]}",
+                "{\"id\":\"d\",\"type\":\"threedrives\",\"points\":[" + String.join(",", java.util.Collections.nCopies(7, pt)) + "]}",
+                "{\"id\":\"a\",\"type\":\"arc\",\"points\":[" + pt + "," + pt + "," + pt + "]}",
+                "{\"id\":\"e\",\"type\":\"emoji\",\"points\":[" + pt + "],\"text\":\"🚀\"}",
+                "{\"id\":\"q\",\"type\":\"gannsquare\",\"points\":[" + pt + "," + pt + "]}",
+                "{\"id\":\"t\",\"type\":\"anchoredtext\",\"points\":[" + pt + "],\"text\":\"Fijo\",\"levels\":[0.2,0.3]}",
+                "{\"id\":\"m\",\"type\":\"comment\",\"points\":[" + pt + "],\"text\":\"Ojo\"}",
+                "{\"id\":\"s\",\"type\":\"signpost\",\"points\":[" + pt + "],\"text\":\"Entrada\"}",
+                "{\"id\":\"n\",\"type\":\"pricenote\",\"points\":[" + pt + "," + pt + "]}");
+        mvc.perform(auth(put("/api/drawings/NVDA"), token).header(HttpHeaders.IF_MATCH, "\"new\"")
+                        .contentType(MediaType.APPLICATION_JSON).content("[" + more + "]"))
+                .andExpect(status().isOk());
+        // Una horquilla necesita tres puntos.
+        String bad = "{\"id\":\"g\",\"type\":\"pitchfork\",\"points\":[" + pt + "," + pt + "]}";
+        mvc.perform(auth(put("/api/drawings/MSFT"), token).header(HttpHeaders.IF_MATCH, "\"new\"")
+                        .contentType(MediaType.APPLICATION_JSON).content("[" + bad + "]"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

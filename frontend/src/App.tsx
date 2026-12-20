@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, type Item, type TouchedOrder, type WatchlistRow } from '@/shared';
+import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, type Item, type TouchedOrder, type SymbolSearchResult, type WatchlistRow } from '@/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
@@ -205,6 +205,27 @@ function AppScreen({ route }: { route: AppRoute }) {
     flushSync(() => setSearching(true)); // el foco va en el mismo toque: así el iPhone abre el teclado
     document.getElementById('buscar-cualquier-valor')?.focus();
   };
+  // El gráfico pide el buscador (su caja del símbolo, o empezar a escribir sobre él, como en TradingView).
+  useEffect(() => {
+    const onSearch = (e: Event) => {
+      const q = (e as CustomEvent<{ q?: string }>).detail?.q ?? '';
+      setPeekQ(q);
+      flushSync(() => setSearching(true));
+      document.getElementById('buscar-cualquier-valor')?.focus();
+    };
+    // La búsqueda de símbolos del propio gráfico abre el valor elegido.
+    const onOpen = (e: Event) => {
+      const r = (e as CustomEvent<SymbolSearchResult>).detail;
+      rememberSymbol(r);
+      setPeek({ symbol: r.symbol, name: r.name, isin: r.isin ?? null });
+    };
+    window.addEventListener('chart:search', onSearch);
+    window.addEventListener('chart:open', onOpen);
+    return () => {
+      window.removeEventListener('chart:search', onSearch);
+      window.removeEventListener('chart:open', onOpen);
+    };
+  }, [rememberSymbol]);
   const closeSearch = () => {
     setSearching(false);
     setPeekQ('');

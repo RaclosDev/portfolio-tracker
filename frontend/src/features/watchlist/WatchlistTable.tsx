@@ -3,6 +3,7 @@ import { useSettings } from '../../api/hooks.ts';
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Icon } from '../../components/Icon.tsx';
 import { QuoteAge } from '../../components/QuoteAge.tsx';
+import { ExtQuote, extPhase, extTitle } from '../../components/SessionMark.tsx';
 import { TagName } from '../../components/TagName.tsx';
 import {
   compact,
@@ -16,6 +17,7 @@ import {
   shortDate,
 } from '../../lib/format.ts';
 import { KEY_DATE_LABEL, upcoming } from '../../lib/keyDates.ts';
+import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { PerInfo } from './PerInfo.tsx';
 import { NoteCell } from './NoteCell.tsx';
 import { HoldingInfo, holdingFinder } from './HoldingInfo.tsx';
@@ -154,11 +156,12 @@ function Upside({ value }: { value: number | null }) {
   return <span className={`delta ${value > 0 ? 'up' : value < 0 ? 'down' : ''}`}>{pct(value, 0)}</span>;
 }
 
-/** Fase del mercado que se marca junto al precio. Cerrado (o desconocido) no lleva marca: así no añade ruido. */
+/**
+ * Fase del mercado que se marca junto al precio: punto verde con la sesión abierta; sol o luna en la preapertura y
+ * después del cierre (`ExtQuote`). Cerrado (o desconocido) no lleva marca: así no añade ruido.
+ */
 const MARKET_MARK: Record<string, { cls: string; label: string }> = {
   REGULAR: { cls: 'mkt--open', label: 'Mercado abierto' },
-  PRE: { cls: 'mkt--ext', label: 'Preapertura' },
-  POST: { cls: 'mkt--ext', label: 'Después del cierre' },
 };
 
 /**
@@ -190,6 +193,19 @@ function scrollToRow(id: number) {
       if (Math.abs(delta) < 2) return;
       const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       window.scrollBy({ top: delta, behavior: smooth ? 'smooth' : 'auto' });
+      // Al abrir, la cabecera de la tabla se oculta y todo sube un poco: al acabar se ajusta lo que falte.
+      let done = false;
+      const fix = () => {
+        if (done) return;
+        done = true;
+        window.removeEventListener('scrollend', fix);
+        const again = anchorOf(id);
+        const top = document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0;
+        const rest = again ? again.getBoundingClientRect().top - Math.max(0, top) : 0;
+        if (Math.abs(rest) >= 2) window.scrollBy({ top: rest, behavior: 'auto' });
+      };
+      window.addEventListener('scrollend', fix);
+      window.setTimeout(fix, 1200);
     }),
   );
 }
@@ -228,6 +244,7 @@ export function PriceCell({ row }: { row: WatchlistRow }) {
           {pct(quote.changePct, 2)}
         </span>
       )}
+      <ExtQuote quote={quote} iconAlone />
       <QuoteAge quote={quote} />
     </div>
   );
@@ -635,6 +652,8 @@ const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, fin
 });
 
 const DEFAULT_SORT = { id: 'map', dir: 'desc' as SortDir }; // lo más cercano a un nivel de compra, arriba
+const NO_SORT: { id?: string; dir?: SortDir } = {};
+const isSavedSort = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
 const sortKey = (listId: number) => `watchlist.orden.${listId}`;
 export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumns, extraColumns, sparks, onEdit, onBought, onTag, onSaveLevel, holdings }: Props) {
   const [wrapRef, wrapWidth] = useWidth<HTMLDivElement>();
@@ -644,20 +663,12 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
     [hiddenColumns, extraColumns],
   );
 
-  // El orden elegido se recuerda por lista.
-  const [sort, setSort] = useState<{ id: string; dir: SortDir }>(DEFAULT_SORT);
-  useEffect(() => {
-    try {
-      const saved: { id?: string; dir?: SortDir } = JSON.parse(localStorage.getItem(sortKey(listId)) ?? '{}');
-      setSort({ ...DEFAULT_SORT, ...saved, id: saved.id === 'quotePrice' ? 'price' : saved.id ?? DEFAULT_SORT.id });
-    } catch {
-      setSort(DEFAULT_SORT);
-    }
-  }, [listId]);
-  const changeSort = (next: { id: string; dir: SortDir }) => {
-    setSort(next);
-    localStorage.setItem(sortKey(listId), JSON.stringify(next));
-  };
+  // El orden elegido se recuerda por lista, en la cuenta.
+  const [saved, changeSort] = useAccountPref<{ id?: string; dir?: SortDir }>(sortKey(listId), NO_SORT, isSavedSort);
+  const sort = useMemo(
+    () => ({ ...DEFAULT_SORT, ...saved, id: saved.id === 'quotePrice' ? 'price' : saved.id ?? DEFAULT_SORT.id }),
+    [saved],
+  );
 
   const sorted = useMemo(() => {
     const getValue = columns.find((c) => c.id === sort.id)?.sort;
@@ -738,6 +749,8 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
         price: r.quote?.price ?? null,
         currency: r.quote?.currency ?? null,
         changePct: r.quote?.changePct ?? null,
+        phase: extPhase(r.quote),
+        phaseTitle: extTitle(r.quote),
         signal: r.metrics.status === 'reached' || r.metrics.status === 'near' ? r.metrics.status : null,
       })),
     [sorted],

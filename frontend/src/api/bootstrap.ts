@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { touchedKey } from '../components/TouchedOrders.tsx';
 import { api, LS_SNAPSHOT, type Bootstrap } from './client.ts';
 import { keys } from './hooks.ts';
+import { uploadLocalPrefs } from '../lib/accountPrefs.ts';
 import { LS_LIST, LS_PAGE } from '../routes.ts';
 
 export { LS_LIST, LS_PAGE };
@@ -13,6 +14,7 @@ interface Snapshot { account: string; savedAt: number; data: Bootstrap }
 
 function apply(qc: QueryClient, b: Bootstrap) {
   qc.setQueryData(keys.settings, b.settings);
+  if (b.prefs) qc.setQueryData(keys.prefs, b.prefs);
   qc.setQueryData(keys.lists, b.lists);
   qc.setQueryData(keys.visited, b.visited);
   qc.setQueryData(touchedKey, b.touchedOrders);
@@ -51,6 +53,7 @@ export async function seedFirstScreen(qc: QueryClient, account?: string): Promis
   try {
     const b = await api.bootstrap(saved, page);
     apply(qc, b);
+    if (b.prefs && account && account !== 'anonymous') uploadLocalPrefs(qc, b.prefs);
     if (b.listId != null) localStorage.setItem(LS_LIST, String(b.listId));
     if (account && account !== 'anonymous') {
       try {
@@ -95,6 +98,7 @@ function refreshSnapshot(qc: QueryClient) {
     const data: Bootstrap = {
       ...d,
       settings: qc.getQueryData(keys.settings) ?? d.settings,
+      prefs: qc.getQueryData(keys.prefs) ?? d.prefs,
       lists: qc.getQueryData(keys.lists) ?? d.lists,
       visited: qc.getQueryData(keys.visited) ?? d.visited,
       touchedOrders: qc.getQueryData(touchedKey) ?? d.touchedOrders,
