@@ -51,7 +51,8 @@ public class DataInitializer implements ApplicationRunner {
             String hash = ownerPassword.isBlank() ? null : passwordEncoder.encode(ownerPassword);
             User owner = users.save(User.builder().id(UUID.randomUUID()).email(email).passwordHash(hash).build());
             events.publishEvent(new UserCreatedEvent(owner.getId()));
-            log.info("Creada la cuenta propietaria {}.", email);
+            // El id y no el correo: los registros de nivel info viajan a Sentry como rastro de los errores.
+            log.info("Creada la cuenta propietaria {}.", owner.getId());
         });
     }
 }

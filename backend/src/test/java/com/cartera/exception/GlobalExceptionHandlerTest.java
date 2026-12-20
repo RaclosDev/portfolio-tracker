@@ -1,12 +1,15 @@
 package com.cartera.exception;
 
 import org.apache.catalina.connector.ClientAbortException;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotWritableException;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 
 import java.io.IOException;
+import java.sql.SQLException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,6 +28,23 @@ class GlobalExceptionHandlerTest {
         assertThat(handler.unexpected(whileStreaming)).isNull();
         assertThat(handler.unexpected(whileWritingJson)).isNull();
         assertThat(GlobalExceptionHandler.clientGone(new IOException("Connection reset by peer"))).isTrue();
+    }
+
+    /** El mensaje de PostgreSQL lleva el correo de quien chocó: al registro va la restricción, no la fila. */
+    @Test
+    void unChoqueDeRestriccionNoRegistraLosValoresDeLaFila() {
+        var postgres = new SQLException("ERROR: duplicate key value violates unique constraint \"users_email_key\"\n"
+                + "  Detail: Key (email)=(ana@ejemplo.com) already exists.");
+        var hibernate = new ConstraintViolationException("could not execute statement [" + postgres.getMessage() + "]",
+                postgres, "users_email_key");
+        var spring = new DataIntegrityViolationException(hibernate.getMessage(), hibernate);
+
+        String logged = GlobalExceptionHandler.describeConflict(spring);
+
+        assertThat(logged).doesNotContain("ana@ejemplo.com").contains("users_email_key");
+        assertThat(GlobalExceptionHandler.describeConflict(new DataIntegrityViolationException("Key (email)=(ana@ejemplo.com)")))
+                .isEqualTo("DataIntegrityViolationException");
+        assertThat(handler.conflict(spring).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.cartera.exception;
 import com.cartera.dto.ErrorResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.catalina.connector.ClientAbortException;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -87,9 +88,23 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler({DataIntegrityViolationException.class, OptimisticLockingFailureException.class})
     public ResponseEntity<ErrorResponse> conflict(Exception e) {
-        log.info("Conflicto de concurrencia: {}", e.getMessage());
+        log.info("Conflicto de concurrencia: {}", describeConflict(e));
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(new ErrorResponse("Otra petición ha cambiado estos datos a la vez. Recarga y vuelve a intentarlo."));
+    }
+
+    /**
+     * Qué ha chocado, sin los valores. El mensaje de PostgreSQL trae la fila («Key (email)=(ana@x.com) already
+     * exists») y este registro acaba en Sentry como rastro del siguiente error: se anota solo el tipo de la
+     * excepción y el nombre de la restricción, que es lo que hace falta para saber dónde ha sido.
+     */
+    static String describeConflict(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof ConstraintViolationException violation && violation.getConstraintName() != null) {
+                return e.getClass().getSimpleName() + " (restricción " + violation.getConstraintName() + ")";
+            }
+        }
+        return e.getClass().getSimpleName();
     }
 
     @ExceptionHandler(Exception.class)
