@@ -110,6 +110,7 @@ public class PortfolioService {
         List<Instrument> held = all.stream().filter(i -> open.contains(i.getTicker())).toList();
         heldCache.put(userId, held);
         PortfolioQuotes p = prices(held, force, maxAgeMs);
+        fillKinds(userId, held, p.quotes(), ops);
 
         List<Instrument> profileOrder = new ArrayList<>(held);
         all.stream().filter(i -> !open.contains(i.getTicker())).forEach(profileOrder::add);
@@ -155,20 +156,7 @@ public class PortfolioService {
 
         List<Operation> ops = operations.findAllOrdered(userId);
         List<Instrument> all = instruments.findByUserIdOrderByTicker(userId);
-        List<Operation> before = ops.stream().filter(o -> o.getDate().isBefore(from)).toList();
-        Set<String> relevant = new HashSet<>();
-        Ledger.compute(before, all).positions().stream().filter(p -> p.shares() > 1e-6)
-                .forEach(p -> {
-                    relevant.add(p.ticker());
-                    relevant.addAll(p.members());
-                });
-        for (Operation o : ops) {
-            boolean inRange = !o.getDate().isBefore(from) && !o.getDate().isAfter(to);
-            if (inRange && (o.getType() == OperationType.BUY || o.getType() == OperationType.SCRIP
-                    || o.getType() == OperationType.TRANSFER_IN)) {
-                relevant.add(o.getTicker());
-            }
-        }
+        Set<String> relevant = historyTickers(ops, all, from, to);
         List<Instrument> selected = all.stream().filter(i -> relevant.contains(i.getTicker())).toList();
 
         Map<String, DailyHistoryResult> prices = new ConcurrentHashMap<>();
@@ -226,6 +214,32 @@ public class PortfolioService {
         }
         List<String> missing = points.stream().flatMap(p -> p.missing().stream()).distinct().toList();
         return new PortfolioHistory(from.toString(), to.toString(), points, stale, missing, available);
+    }
+
+    /**
+     * Tickers cuyo precio hace falta para el histórico del periodo: lo que había en cartera al empezar y lo que entra
+     * durante el periodo. De cada uno, también su ticker canónico: el histórico valora cada posición con la cotización
+     * del canónico de su ISIN ({@link PortfolioHistoryCalculator}), y si solo se pedía la del ticker comprado (otro del
+     * mismo ISIN), el canónico se quedaba sin precio y el histórico, en blanco.
+     */
+    static Set<String> historyTickers(List<Operation> ops, List<Instrument> all, LocalDate from, LocalDate to) {
+        Map<String, String> canonical = Ledger.canonicalTickers(all);
+        List<Operation> before = ops.stream().filter(o -> o.getDate().isBefore(from)).toList();
+        Set<String> relevant = new HashSet<>();
+        Ledger.compute(before, all).positions().stream().filter(p -> p.shares() > 1e-6)
+                .forEach(p -> {
+                    relevant.add(p.ticker());
+                    relevant.addAll(p.members());
+                });
+        for (Operation o : ops) {
+            boolean inRange = !o.getDate().isBefore(from) && !o.getDate().isAfter(to);
+            if (inRange && (o.getType() == OperationType.BUY || o.getType() == OperationType.SCRIP
+                    || o.getType() == OperationType.TRANSFER_IN)) {
+                relevant.add(o.getTicker());
+                relevant.add(canonical.getOrDefault(o.getTicker(), o.getTicker()));
+            }
+        }
+        return relevant;
     }
 
     /** Lanza un error 400 si el registro no cuadra (se vende más de lo que hay…). */
@@ -321,6 +335,41 @@ public class PortfolioService {
                 profilesRunning.remove(userId);
             }
         });
+    }
+
+    /**
+     * Guarda el tipo de los valores que aún no lo tienen con el de su cotización (acción, ETF o fondo). Es el mismo dato
+     * con el que el navegador ya decidía; guardado, la Renta deja de depender de que la fuente responda (lo vendido no
+     * tiene cotización). Nunca pisa un tipo ya guardado (lo puede haber elegido el usuario). No se rellena:
+     * <ul>
+     *   <li>un símbolo de Stuttgart ({@code .SG}): Yahoo marca allí como fondo casi todo (ver {@code MarketService.sameKind});</li>
+     *   <li>un tipo que no sea fondo en un valor con traspasos: el servidor empezaría a rechazar un registro que ya
+     *   tiene (y el usuario no podría ni borrar el traspaso); el navegador ya lo marca con la cotización.</li>
+     * </ul>
+     * Un fallo de la base no tumba la cartera: se registra y se intentará en la siguiente carga.
+     */
+    void fillKinds(UUID userId, List<Instrument> held, Map<String, Quote> quotes, List<Operation> ops) {
+        Set<String> transferred = new HashSet<>();
+        ops.stream().filter(o -> o.getTransferRef() != null).forEach(o -> transferred.add(o.getTicker()));
+        for (Instrument i : held) {
+            String kind = kindFromQuote(i, quotes, transferred);
+            if (kind == null) continue;
+            try {
+                instruments.fillKind(userId, i.getTicker(), kind, Instant.now());
+                i.setKind(kind);
+            } catch (RuntimeException e) {
+                log.warn("No se pudo guardar el tipo de {}: {}", i.getTicker(), e.getMessage());
+                return;
+            }
+        }
+    }
+
+    static String kindFromQuote(Instrument i, Map<String, Quote> quotes, Set<String> transferred) {
+        if (i.getKind() != null || i.getSymbol() == null || i.getSymbol().toUpperCase(java.util.Locale.ROOT).endsWith(".SG")) return null;
+        Quote quote = quotes.get(i.getSymbol());
+        String kind = quote == null ? null : Instrument.kindOfQuoteType(quote.quoteType());
+        if (kind == null || (!Instrument.FUND.equals(kind) && transferred.contains(i.getTicker()))) return null;
+        return kind;
     }
 
     private static boolean isBlank(String s) {

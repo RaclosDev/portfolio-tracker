@@ -18,7 +18,9 @@ public record InstrumentRequest(
         @NotNull(message = "La divisa debe tener tres letras, como EUR o USD")
         @Pattern(regexp = "[A-Z]{3}", message = "La divisa debe tener tres letras, como EUR o USD") String currency,
         @Size(max = 12) @Pattern(regexp = Isin.FIELD, message = Isin.FIELD_MESSAGE) String isin,
-        @Size(max = 1000) String notes) {
+        @Size(max = 1000) String notes,
+        /** Acción, ETF, fondo u otro (ver {@code Instrument.kind}); null = sin saber. */
+        @Pattern(regexp = "EQUITY|ETF|FUND|OTHER", message = "El tipo debe ser EQUITY, ETF, FUND u OTHER") String kind) {
 
     public InstrumentRequest {
         ticker = ticker == null ? null : ticker.trim().toUpperCase();
@@ -28,10 +30,11 @@ public record InstrumentRequest(
         // En mayúsculas: «usd» y «USD» deben ser la misma divisa en los cambios y la valoración.
         currency = currency == null ? null : currency.trim().toUpperCase();
         isin = trim(isin);
+        kind = kind == null || kind.isBlank() ? null : kind.trim().toUpperCase();
     }
 
     public static InstrumentRequest empty(String ticker) {
-        return new InstrumentRequest(ticker, null, null, null, "EUR", null, null);
+        return new InstrumentRequest(ticker, null, null, null, "EUR", null, null, null);
     }
 
     private static String trim(String s) {
