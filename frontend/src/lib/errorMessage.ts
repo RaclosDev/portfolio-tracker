@@ -3,16 +3,13 @@
  * propia app («El archivo está vacío») se leen tal cual; los técnicos no dicen nada útil: sin red el navegador da
  * «Failed to fetch» o «Load failed», un tiempo agotado da «signal timed out» y un fallo del servidor llega como
  * «Error 502». Esos se cambian por el texto genérico de quien llama.
- *
- * Sin importar `api/client.ts` (toca `window` al cargarse): un `ApiError` se reconoce por su `status`.
  */
 export function readableError(e: unknown): string | null {
   if (!(e instanceof Error) || !e.message) return null;
   // fetch sin red (Chrome, Firefox y Safari lanzan TypeError) y peticiones cortadas por tiempo.
   if (e.name === 'TypeError' || e.name === 'TimeoutError' || e.name === 'AbortError') return null;
-  const status = (e as { status?: unknown }).status;
-  if (typeof status === 'number' && (status === 0 || status >= 500)) return null;
-  // «Error 404» y similares: el servidor no mandó texto propio.
+  // «Error 502» y similares: no hubo texto del servidor (un proxy con su página de error, una caída). Los textos que
+  // sí escribe el servidor se enseñan aunque sean 5xx («Las notificaciones no están configuradas en el servidor.»).
   if (/^Error \d{3}$/.test(e.message)) return null;
   return e.message;
 }
