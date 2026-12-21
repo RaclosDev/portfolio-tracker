@@ -18,6 +18,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -118,6 +119,40 @@ public class ChartDrawingsService {
         if (value.startsWith("W/")) value = value.substring(2);
         if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) value = value.substring(1, value.length() - 1);
         return value.equals(current);
+    }
+
+    /**
+     * Los dibujos de una copia, listos para guardar: con el mismo formato y las mismas reglas que al dibujarlos. Los que
+     * ya no valen se descartan de uno en uno, en vez de rechazar la copia entera: una copia antigua puede llevar un
+     * dibujo que esta versión no entiende, y eso no puede impedir recuperar listas y cartera. Con la forma
+     * equivocada o demasiados dibujos, sí se rechaza.
+     */
+    public String restorable(String symbol, JsonNode body) {
+        if (body == null || !body.isArray()) throw ApiException.badRequest("Los dibujos de " + symbol + " tienen que ser una lista.");
+        if (body.size() > MAX) throw ApiException.badRequest("Los dibujos de " + symbol + " son demasiados: como mucho " + MAX + " por valor.");
+        List<ChartDrawing> valid = new ArrayList<>();
+        for (JsonNode d : body) {
+            try {
+                valid.addAll(parse(json.createArrayNode().add(d)));
+            } catch (ApiException e) {
+                log.warn("Dibujo de {} descartado al restaurar: {}", symbol, e.getMessage());
+            }
+        }
+        return json.writeValueAsString(valid);
+    }
+
+    /** Los topes de la cuenta ({@link Quotas}) tras restaurar una copia; si no caben, la restauración se deshace. */
+    public void checkRestoredQuotas(UUID userId) {
+        repository.flush();
+        Object[] all = (Object[]) entityManager.createNativeQuery("""
+                        select count(*) filter (where drawings <> cast('[]' as jsonb)),
+                               coalesce(sum(pg_column_size(drawings)), 0)
+                        from {h-schema}chart_drawings where user_id = :userId""")
+                .setParameter("userId", userId).getSingleResult();
+        Quotas.check(((Number) all[0]).longValue(), Quotas.MAX_DRAWING_SYMBOLS, "valores con dibujos");
+        if (((Number) all[1]).longValue() > Quotas.MAX_DRAWINGS_BYTES) {
+            throw ApiException.limit("Los dibujos de la copia ocupan más de lo que admite una cuenta.");
+        }
     }
 
     private List<ChartDrawing> parse(JsonNode body) {

@@ -19,7 +19,10 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Alta o cambio de una operación. Los campos que faltan toman su valor por defecto (comisiones 0, cambio 1…),
@@ -59,6 +62,37 @@ public record OperationRequest(
 
     public LocalDate localDate() {
         return LocalDate.parse(date);
+    }
+
+    /** Una compra anterior a 1900 o de aquí a más de un año es un error al teclear el año. Un cobro anunciado sí cabe. */
+    private static final LocalDate MIN_DATE = LocalDate.of(1900, 1, 1);
+    private static final int MAX_DAYS_AHEAD = 366;
+    /** Un billón: por encima, las sumas de la cartera pierden los céntimos o desbordan. */
+    private static final double MAX_NUMBER = 1e12;
+
+    /**
+     * Lo que se sale de lo razonable, como «campo: mensaje». Va aparte de la validación de la petición a propósito: lo que
+     * ya estaba guardado antes de haber límites se tiene que poder leer, exportar y restaurar, así que lo comprueba
+     * quien apunta algo nuevo (OperationService) o restaura una copia ajena (BackupService).
+     */
+    public List<String> outOfRange() {
+        List<String> issues = new ArrayList<>();
+        LocalDate day = localDate();
+        if (day.isBefore(MIN_DATE)) issues.add("date: La fecha no puede ser anterior a 1900");
+        if (day.isAfter(LocalDate.now(ZoneOffset.UTC).plusDays(MAX_DAYS_AHEAD))) issues.add("date: La fecha no puede ser de aquí a más de un año");
+        tooLarge(issues, "shares", shares);
+        tooLarge(issues, "price", price);
+        tooLarge(issues, "fees", fees);
+        tooLarge(issues, "fxRate", fxRate);
+        tooLarge(issues, "amountEur", amountEur);
+        tooLarge(issues, "withholdingEs", withholdingEs);
+        tooLarge(issues, "withholdingForeign", withholdingForeign);
+        tooLarge(issues, "splitRatio", splitRatio);
+        return issues;
+    }
+
+    private static void tooLarge(List<String> issues, String field, Double value) {
+        if (value != null && !(Math.abs(value) <= MAX_NUMBER)) issues.add(field + ": El número es demasiado grande");
     }
 
     public OperationRequest withSource(String value) {

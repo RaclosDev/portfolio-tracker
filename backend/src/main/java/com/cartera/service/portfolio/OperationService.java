@@ -9,6 +9,7 @@ import com.cartera.dto.portfolio.PortfolioDtos.BulkBrokerResponse;
 import com.cartera.dto.portfolio.PortfolioDtos.ImportRequest;
 import com.cartera.dto.portfolio.PortfolioDtos.ImportResponse;
 import com.cartera.exception.ApiException;
+import com.cartera.exception.InvalidDataException;
 import com.cartera.service.Quotas;
 import com.cartera.model.Instrument;
 import com.cartera.model.Operation;
@@ -60,6 +61,7 @@ public class OperationService {
             throw ApiException.badRequest("La petición no es válida.");
         }
         OperationRequest data = patches.convert(body.path("operation"), OperationRequest.class, "operation");
+        rejectOutOfRange(data.outOfRange());
         JsonNode instrument = instrumentPatch(body);
         UUID clientId = clientId(body);
         operations.lockPortfolio(userId);
@@ -101,8 +103,13 @@ public class OperationService {
         Operation op = operations.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> ApiException.notFound("Operación no encontrada."));
         // Repetir un cambio que ya se guardó (se perdió la respuesta) no es pisar el de otra pestaña.
-        boolean changed = !OperationResponse.of(op).toRequest().equals(data);
+        OperationRequest before = OperationResponse.of(op).toRequest();
+        boolean changed = !before.equals(data);
         if (changed) assertVersion(op, expected);
+        // Lo que ya estaba fuera de los límites (de antes de que los hubiera) no impide corregir el resto.
+        List<String> outOfRange = data.outOfRange();
+        if (!outOfRange.isEmpty()) outOfRange.removeAll(before.outOfRange());
+        rejectOutOfRange(outOfRange);
         assertCurrencyUnchanged(userId, data.ticker(), currencyIn(instrument), id);
         if (changed) {
             PortfolioMapper.apply(op, data);
@@ -171,6 +178,10 @@ public class OperationService {
         return InstrumentResponse.of(current);
     }
 
+    private static void rejectOutOfRange(List<String> issues) {
+        if (!issues.isEmpty()) throw new InvalidDataException(issues);
+    }
+
     /** Añade movimientos con copia previa y valida la cartera completa en una sola transacción. */
     @Transactional
     public ImportResponse importOperations(UUID userId, ImportRequest data) {
@@ -183,6 +194,8 @@ public class OperationService {
         for (OperationRequest op : data.operations()) {
             if (seen.add(fingerprint(op)) || allowDuplicates) additions.add(op);
         }
+        rejectOutOfRange(additions.stream()
+                .flatMap(op -> op.outOfRange().stream().map(w -> op.ticker() + " · " + op.date() + " · " + w)).toList());
         int skipped = data.operations().size() - additions.size();
         if (additions.isEmpty()) return new ImportResponse(0, skipped, null);
         Quotas.check(operations.countByUserId(userId) + additions.size(), Quotas.MAX_OPERATIONS, "operaciones");
@@ -221,7 +234,7 @@ public class OperationService {
     }
 
     /** Huella para no importar dos veces el mismo movimiento (no cuentan el origen, las notas ni la revisión). */
-    static String fingerprint(OperationRequest o) {
+    public static String fingerprint(OperationRequest o) {
         return String.join("|", o.date(), o.ticker().toUpperCase(), o.type().code(), n(o.shares()), n(o.price()),
                 n(o.amountEur()), n(o.fees()), n(o.fxRate()), n(zero(o.withholdingEs())), n(zero(o.withholdingForeign())),
                 n(o.splitRatio()), normalizeText(o.broker()), String.valueOf(o.transferRef()));

@@ -14,6 +14,7 @@ import com.cartera.dto.portfolio.InstrumentResponse;
 import com.cartera.dto.portfolio.OperationRequest;
 import com.cartera.dto.portfolio.OperationResponse;
 import com.cartera.exception.ApiException;
+import com.cartera.exception.InvalidDataException;
 import com.cartera.model.ChartDrawings;
 import com.cartera.model.Instrument;
 import com.cartera.model.Operation;
@@ -25,9 +26,11 @@ import com.cartera.repository.OperationRepository;
 import com.cartera.repository.SnapshotRepository;
 import com.cartera.repository.WatchItemRepository;
 import com.cartera.repository.WatchListRepository;
+import com.cartera.service.ChartDrawingsService;
 import com.cartera.service.PrefsService;
 import com.cartera.service.Quotas;
 import com.cartera.service.SettingsService;
+import com.cartera.service.portfolio.OperationService;
 import com.cartera.service.portfolio.PortfolioMapper;
 import com.cartera.service.portfolio.PortfolioService;
 import com.cartera.service.watchlist.WatchItemService;
@@ -70,9 +73,9 @@ public class BackupService {
     private static final int KEEP_SNAPSHOTS = 40;
     /** Formato de las copias que se escriben. Al restaurar se aceptan este y el 1 (sin preferencias ni dibujos). */
     static final int FORMAT = 2;
-    /** Los mismos topes que al guardar los dibujos de un valor (ChartDrawingsService) y el largo de su símbolo. */
-    private static final int MAX_DRAWINGS_PER_SYMBOL = 200;
     private static final int MAX_SYMBOL_LENGTH = 32;
+    /** El largo de la columna, que es también lo que admite el alta de una lista (ListRequest). */
+    private static final int MAX_LIST_NAME = 60;
     private static final String DEFAULT_LIST = "Vigilar nuevas";
     private static final DateTimeFormatter SAVED_AT = DateTimeFormatter.ofPattern("d/M/yyyy, H:mm:ss")
             .withZone(ZoneId.of("Europe/Madrid"));
@@ -87,6 +90,7 @@ public class BackupService {
     private final SettingsService settings;
     private final PrefsService prefs;
     private final ChartDrawingsRepository drawings;
+    private final ChartDrawingsService drawingsService;
     private final JsonPatches patches;
     private final EntityManager em;
 
@@ -124,6 +128,34 @@ public class BackupService {
     @Transactional
     public RestoreResponse restore(UUID userId, JsonNode raw) {
         Parsed data = parse(raw);
+        checkRange(userId, data.portfolio());
+        return restore(userId, data);
+    }
+
+    /**
+     * Fechas e importes fuera de lo razonable en una copia subida. No se miran las operaciones que la cuenta ya tiene:
+     * son de antes de que hubiera límites, y su copia tiene que poder restaurarse. Las copias guardadas en la base de
+     * datos ({@link #restoreSnapshot}) no pasan por aquí por lo mismo.
+     */
+    private void checkRange(UUID userId, ParsedPortfolio portfolio) {
+        if (portfolio == null) return;
+        List<String> issues = new ArrayList<>();
+        Set<String> known = null;
+        int i = 0;
+        for (OperationRequest o : portfolio.operations()) {
+            String prefix = "portfolio.operations." + i++ + " · ";
+            List<String> wrong = o.outOfRange();
+            if (wrong.isEmpty()) continue;
+            if (known == null) {
+                known = operations.findAllOrdered(userId).stream()
+                        .map(op -> OperationService.fingerprint(OperationResponse.of(op).toRequest())).collect(Collectors.toSet());
+            }
+            if (!known.contains(OperationService.fingerprint(o))) wrong.forEach(w -> issues.add(prefix + w));
+        }
+        if (!issues.isEmpty()) throw new InvalidDataException(issues);
+    }
+
+    private RestoreResponse restore(UUID userId, Parsed data) {
         // Nada se cuela entre la copia previa y el reemplazo (altas de operaciones, valores o listas a la vez).
         operations.lockPortfolio(userId);
         lists.lockAllByUser(userId);
@@ -213,7 +245,7 @@ public class BackupService {
 
     @Transactional
     public RestoreResponse restoreSnapshot(UUID userId, Long id) {
-        return restore(userId, getSnapshot(userId, id));
+        return restore(userId, parse(getSnapshot(userId, id)));
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -252,21 +284,22 @@ public class BackupService {
      * Los dibujos quedan como en la copia: fuera los de los valores que no trae y sustituidos los demás. Los que ya
      * existían suben de versión, así que una pestaña abierta con los dibujos de antes no puede pisar los restaurados.
      */
-    private void restoreDrawings(UUID userId, Map<String, JsonNode> wanted) {
+    private void restoreDrawings(UUID userId, Map<String, String> wanted) {
         if (wanted.isEmpty()) drawings.deleteByUser(userId);
         else drawings.deleteByUserExcept(userId, wanted.keySet());
         Map<String, ChartDrawings> current = new HashMap<>();
         for (ChartDrawings d : drawings.findByUserIdOrderBySymbol(userId)) current.put(d.getSymbol(), d);
-        for (Map.Entry<String, JsonNode> e : wanted.entrySet()) {
+        for (Map.Entry<String, String> e : wanted.entrySet()) {
             ChartDrawings row = current.get(e.getKey());
             if (row == null) {
                 row = new ChartDrawings();
                 row.setUserId(userId);
                 row.setSymbol(e.getKey());
             }
-            row.setDrawings(patches.write(e.getValue()));
+            row.setDrawings(e.getValue());
             drawings.save(row);
         }
+        drawingsService.checkRestoredQuotas(userId);
     }
 
     private Snapshot save(UUID userId, String reason, boolean skipIfEmpty, boolean skipIfUnchanged) {
@@ -289,7 +322,7 @@ public class BackupService {
 
     /** {@code prefs} y {@code drawings}: null si la copia no los trae (formato 1), y entonces no se tocan. */
     private record Parsed(JsonNode settings, List<ParsedList> lists, ParsedPortfolio portfolio, ObjectNode prefs,
-                          Map<String, JsonNode> drawings) {
+                          Map<String, String> drawings) {
     }
 
     /** Valida la copia entera antes de borrar nada: una copia a medias no deja los datos a medias. */
@@ -302,11 +335,18 @@ public class BackupService {
         JsonNode rawLists = raw.get("lists");
         if (rawLists == null || !rawLists.isArray()) throw ApiException.badRequest("lists: falta la lista de listas");
         List<ParsedList> parsedLists = new ArrayList<>();
+        Set<String> names = new HashSet<>();
         int li = 0;
         for (JsonNode l : rawLists) {
             String prefix = "lists." + li++;
             String name = l.path("name").asString("").trim();
             if (name.isEmpty()) throw ApiException.badRequest(prefix + ".name: falta el nombre");
+            // Sin comprobarlo aquí fallaba al guardar, con «Ya tienes una lista con ese nombre».
+            if (name.codePointCount(0, name.length()) > MAX_LIST_NAME) {
+                throw ApiException.badRequest("El nombre de la lista «" + name.substring(0, name.offsetByCodePoints(0, 20))
+                        + "…» es demasiado largo: como mucho " + MAX_LIST_NAME + " caracteres.");
+            }
+            if (!names.add(name)) throw ApiException.badRequest("La copia tiene dos listas con el mismo nombre: «" + name + "».");
             List<ObjectNode> rows = new ArrayList<>();
             int ii = 0;
             for (JsonNode it : l.path("items")) {
@@ -347,23 +387,17 @@ public class BackupService {
         return new Parsed(settingsNode, parsedLists, portfolio, prefsNode, parseDrawings(raw.get("drawings")));
     }
 
-    /** Dibujos por símbolo. Aquí solo la forma y los topes: el contenido de cada dibujo lo valida quien los lee. */
-    private static Map<String, JsonNode> parseDrawings(JsonNode node) {
+    /** Dibujos por símbolo, ya comprobados y listos para guardar (ver {@link ChartDrawingsService#restorable}). */
+    private Map<String, String> parseDrawings(JsonNode node) {
         if (node == null || node.isNull()) return null;
         if (!node.isObject()) throw ApiException.badRequest("drawings: deben ir por símbolo");
-        Map<String, JsonNode> out = new LinkedHashMap<>();
+        Map<String, String> out = new LinkedHashMap<>();
         for (Map.Entry<String, JsonNode> e : node.properties()) {
             String symbol = e.getKey().trim().toUpperCase(Locale.ROOT);
-            String prefix = "drawings." + e.getKey();
-            if (symbol.isEmpty() || symbol.length() > MAX_SYMBOL_LENGTH) throw ApiException.badRequest(prefix + ": símbolo no válido");
-            if (!e.getValue().isArray()) throw ApiException.badRequest(prefix + ": tiene que ser una lista");
-            if (e.getValue().size() > MAX_DRAWINGS_PER_SYMBOL) {
-                throw ApiException.badRequest(prefix + ": como mucho " + MAX_DRAWINGS_PER_SYMBOL + " dibujos por valor");
+            if (symbol.isEmpty() || symbol.length() > MAX_SYMBOL_LENGTH) {
+                throw ApiException.badRequest("drawings." + e.getKey() + ": símbolo no válido");
             }
-            for (JsonNode d : e.getValue()) {
-                if (!d.isObject()) throw ApiException.badRequest(prefix + ": dibujo no válido");
-            }
-            out.put(symbol, e.getValue());
+            out.put(symbol, drawingsService.restorable(symbol, e.getValue()));
         }
         return out;
     }
