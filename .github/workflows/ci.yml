@@ -178,7 +178,9 @@ jobs:
           rm -rf src/main/resources/static
           cp -r ../frontend/dist src/main/resources/static
           for intento in 1 2 3; do ./mvnw -B -v > /dev/null && break; sleep 15; done
-          ./mvnw -B -q package -DskipTests -Djacoco.skip=true
+          # Sin tests, repetir es seguro: Maven Central a veces contesta 429 cuando la caché de ~/.m2 no tiene aún
+          # lo de un pom.xml nuevo y backend y e2e-api descargan a la vez (pasó al fusionar #301).
+          for intento in 1 2 3; do ./mvnw -B -q package -DskipTests -Djacoco.skip=true && break; [ $intento = 3 ] && exit 1; sleep 30; done
       # Arranca en segundo plano mientras se instala el navegador; se espera a que esté lista justo antes de probar.
       - name: Arrancar la API
         working-directory: backend
