@@ -9,7 +9,8 @@ export interface Column<T> {
   title?: string;
   align?: 'right';
   sort?: (r: T) => number | string | null;
-  cell: (r: T) => ReactNode;
+  /** `open`: si su detalle está desplegado (sin definir si la tabla no despliega nada). */
+  cell: (r: T, open?: boolean) => ReactNode;
   /** Celda de la fila de totales. */
   total?: ReactNode;
 }
@@ -142,11 +143,10 @@ export function SortTable<T>({
                   data-row-key={rowKey(r)}
                   className={`row${onRowClick ? ' row--click' : ''}${open ? ' row--open' : ''} ${rowClass?.(r) ?? ''}`}
                   onClick={onRowClick ? () => onRowClick(r) : undefined}
-                  aria-expanded={expanded ? !!open : undefined}
                 >
                   {columns.map((c) => (
                     <td key={c.id} className={`${c.align ? `al-${c.align}` : ''} col-${c.id}`} data-label={c.label}>
-                      {c.cell(r)}
+                      {c.cell(r, expanded ? !!open : undefined)}
                     </td>
                   ))}
                 </tr>

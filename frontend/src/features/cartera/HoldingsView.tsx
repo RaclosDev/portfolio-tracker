@@ -42,7 +42,7 @@ function Tag({ tag, className, title, label, onTag }: { tag: CarteraTag; classNa
   );
 }
 
-function NameCell({ r, onOpen, onTag, quote, status }: { r: HoldingRow | ClosedRow; onOpen: (ticker: string) => void; onTag?: OnTag; quote?: ReactNode; status?: ReactNode }) {
+function NameCell({ r, open, onOpen, onTag, quote, status }: { r: HoldingRow | ClosedRow; open?: boolean; onOpen: (ticker: string) => void; onTag?: OnTag; quote?: ReactNode; status?: ReactNode }) {
   const names = useSettings().data?.tagNames ?? DEFAULT_TAG_NAMES;
   const kind = instrumentKind(r.instrument ?? { ticker: r.ticker, name: r.name }, r.quote?.quoteType);
   const kindLabel = kind === 'ETF' ? names.etf : kind === 'EQUITY' ? names.equity : kind === 'FUND' ? 'Fondo' : null;
@@ -50,7 +50,7 @@ function NameCell({ r, onOpen, onTag, quote, status }: { r: HoldingRow | ClosedR
     <div className="with-logo">
     <CompanyLogo isin={r.instrument?.isin ?? r.quote?.isin} symbol={r.quote?.symbol} name={r.name} />
     <div className="stack">
-      <button type="button" className="name name-btn" onClick={(event) => {
+      <button type="button" className="name name-btn" aria-expanded={open} onClick={(event) => {
         event.stopPropagation();
         onOpen(r.ticker);
       }}>{r.name}</button>
@@ -130,7 +130,7 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
       label: 'Valor',
       sort: (r) => r.name.toLowerCase(),
       // En el móvil no cabe la columna Precio: el precio de hoy va bajo el nombre (en escritorio se oculta).
-      cell: (r) => <NameCell r={r} onOpen={onOpen} onTag={onTag} status={sellPill(r)} quote={r.price != null && (
+      cell: (r, open) => <NameCell r={r} open={open} onOpen={onOpen} onTag={onTag} status={sellPill(r)} quote={r.price != null && (
         <span className="name-price num" title={r.quote?.source}>
           {price(r.price, r.currency)}
           {r.quote?.stale && (
@@ -303,7 +303,7 @@ export function ClosedView({ model, onOpen, onTag, expanded }: { model: CarteraM
   const max = Math.max(0, ...closed.map((r) => Math.abs(r.totalEur)));
   const sum = (f: (r: ClosedRow) => number) => closed.reduce((s, r) => s + f(r), 0);
   const columns: Column<ClosedRow>[] = [
-    { id: 'name', label: 'Valor', sort: (r) => r.name.toLowerCase(), cell: (r) => <NameCell r={r} onOpen={onOpen} onTag={onTag} />, total: `Total · ${closed.length} valores` },
+    { id: 'name', label: 'Valor', sort: (r) => r.name.toLowerCase(), cell: (r, open) => <NameCell r={r} open={open} onOpen={onOpen} onTag={onTag} />, total: `Total · ${closed.length} valores` },
     {
       id: 'dates',
       label: 'Periodo',
