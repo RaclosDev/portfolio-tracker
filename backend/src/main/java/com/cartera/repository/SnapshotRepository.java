@@ -37,6 +37,16 @@ public interface SnapshotRepository extends JpaRepository<Snapshot, Long> {
     Optional<Snapshot> findByIdAndUserId(Long id, UUID userId);
 
     /**
+     * ¿La copia más reciente del usuario dice lo mismo que {@code data}? Se compara en la base de datos (jsonb compara
+     * el contenido, no el texto) y sin la hora de la copia, que cambia siempre. null si aún no hay ninguna.
+     */
+    @Query(value = """
+            select (s.data - 'exportedAt') = (cast(:data as jsonb) - 'exportedAt')
+            from {h-schema}snapshots s where s.user_id = :userId order by s.created_at desc, s.id desc limit 1""",
+            nativeQuery = true)
+    Boolean latestEquals(@Param("userId") UUID userId, @Param("data") String data);
+
+    /**
      * Borra las copias más antiguas cuando todas juntas pasan de {@code budget} bytes (la más reciente se conserva
      * siempre). Sin esto, 40 copias de una cuenta enorme ocuparían cientos de megas.
      */

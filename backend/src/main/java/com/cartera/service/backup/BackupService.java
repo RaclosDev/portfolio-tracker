@@ -14,15 +14,18 @@ import com.cartera.dto.portfolio.InstrumentResponse;
 import com.cartera.dto.portfolio.OperationRequest;
 import com.cartera.dto.portfolio.OperationResponse;
 import com.cartera.exception.ApiException;
+import com.cartera.model.ChartDrawings;
 import com.cartera.model.Instrument;
 import com.cartera.model.Operation;
 import com.cartera.model.Snapshot;
 import com.cartera.model.WatchItem;
+import com.cartera.repository.ChartDrawingsRepository;
 import com.cartera.repository.InstrumentRepository;
 import com.cartera.repository.OperationRepository;
 import com.cartera.repository.SnapshotRepository;
 import com.cartera.repository.WatchItemRepository;
 import com.cartera.repository.WatchListRepository;
+import com.cartera.service.PrefsService;
 import com.cartera.service.Quotas;
 import com.cartera.service.SettingsService;
 import com.cartera.service.portfolio.PortfolioMapper;
@@ -30,6 +33,7 @@ import com.cartera.service.portfolio.PortfolioService;
 import com.cartera.service.watchlist.WatchItemService;
 import com.cartera.service.watchlist.WatchListService;
 import com.cartera.util.JsonPatches;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -43,14 +47,19 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * Copias de seguridad: exportar e importar todos los datos de un usuario (listas, ajustes y cartera) y las copias que
- * se guardan en la base de datos antes de cada importación.
+ * Copias de seguridad: exportar e importar todos los datos de un usuario (listas, ajustes, cartera, preferencias y
+ * dibujos del gráfico) y las copias que se guardan en la base de datos cada día y antes de cada importación.
  */
 @Slf4j
 @Service
@@ -59,6 +68,11 @@ public class BackupService {
 
     /** Copias guardadas en la base de datos que se conservan (las más recientes). */
     private static final int KEEP_SNAPSHOTS = 40;
+    /** Formato de las copias que se escriben. Al restaurar se aceptan este y el 1 (sin preferencias ni dibujos). */
+    static final int FORMAT = 2;
+    /** Los mismos topes que al guardar los dibujos de un valor (ChartDrawingsService) y el largo de su símbolo. */
+    private static final int MAX_DRAWINGS_PER_SYMBOL = 200;
+    private static final int MAX_SYMBOL_LENGTH = 32;
     private static final String DEFAULT_LIST = "Vigilar nuevas";
     private static final DateTimeFormatter SAVED_AT = DateTimeFormatter.ofPattern("d/M/yyyy, H:mm:ss")
             .withZone(ZoneId.of("Europe/Madrid"));
@@ -71,7 +85,10 @@ public class BackupService {
     private final OperationRepository operations;
     private final InstrumentRepository instruments;
     private final SettingsService settings;
+    private final PrefsService prefs;
+    private final ChartDrawingsRepository drawings;
     private final JsonPatches patches;
+    private final EntityManager em;
 
     @Transactional(readOnly = true)
     public Backup export(UUID userId) {
@@ -90,13 +107,17 @@ public class BackupService {
         BackupPortfolio portfolio = new BackupPortfolio(
                 instruments.findByUserIdOrderByTicker(userId).stream().map(InstrumentResponse::of).toList(),
                 operations.findAllOrdered(userId).stream().map(o -> OperationResponse.of(o).toRequest()).toList());
-        return new Backup(1, Instant.now().toString(), patches.tree(settings.get(userId)), out, portfolio);
+        Map<String, JsonNode> drawn = new LinkedHashMap<>();
+        for (ChartDrawings d : drawings.findByUserIdOrderBySymbol(userId)) drawn.put(d.getSymbol(), patches.readTree(d.getDrawings()));
+        return new Backup(FORMAT, Instant.now().toString(), patches.tree(settings.get(userId)), out, portfolio,
+                prefs.get(userId), drawn);
     }
 
     /**
-     * Reemplaza todas las listas y valores por el contenido de la copia (y la cartera, si la copia la trae: las copias
-     * antiguas no la tienen y no deben borrarla; sus «positions» del formato viejo se ignoran). Antes guarda lo que
-     * había como copia.
+     * Reemplaza todas las listas y valores por el contenido de la copia (y la cartera, las preferencias y los dibujos,
+     * si la copia los trae: las copias antiguas no los tienen y no deben borrarlos; sus «positions» del formato viejo
+     * se ignoran). Antes guarda lo que había como copia.
+     * <p>Todo va en una transacción y la copia se valida entera antes de tocar nada: o se restaura todo o no cambia nada.
      * <p>Los valores restaurados tienen ids nuevos: la memoria de avisos de los anteriores deja de valer, así que
      * puede repetirse algún aviso ya enviado, y las órdenes tocadas se borran con sus valores.
      */
@@ -106,11 +127,18 @@ public class BackupService {
         // Nada se cuela entre la copia previa y el reemplazo (altas de operaciones, valores o listas a la vez).
         operations.lockPortfolio(userId);
         lists.lockAllByUser(userId);
-        Snapshot saved = save(userId, "antes de importar", true);
+        Snapshot saved = save(userId, "antes de importar", true, false);
+        // La copia previa ha cargado la cuenta entera (valores, operaciones, dibujos…). Si se quedara en el contexto
+        // de persistencia, cada flush de después repasaría todas esas entidades buscando cambios: con una cuenta
+        // grande, restaurar tardaba minutos. Se vuelca lo pendiente y se vacía; la transacción sigue siendo la misma.
+        em.flush();
+        em.clear();
 
         lists.deleteByUser(userId);
         lists.flush();
         if (data.settings() != null) settings.update(userId, data.settings());
+        if (data.prefs() != null) restorePrefs(userId, data.prefs());
+        if (data.drawings() != null) restoreDrawings(userId, data.drawings());
         int count = 0;
         List<ItemResponse> created = new ArrayList<>();
         for (ParsedList l : data.lists()) {
@@ -130,12 +158,21 @@ public class BackupService {
         if (data.portfolio() != null) {
             operations.deleteByUser(userId);
             instruments.deleteByUser(userId);
+            Set<String> tickers = new HashSet<>();
             for (InstrumentRequest i : data.portfolio().instruments()) {
                 Instrument row = new Instrument(userId, i.ticker());
                 PortfolioMapper.apply(row, i);
                 instruments.save(row);
+                tickers.add(i.ticker());
             }
-            for (OperationRequest o : data.portfolio().operations()) operations.save(toOperation(userId, o));
+            for (OperationRequest o : data.portfolio().operations()) {
+                // Toda operación es de un valor de la cartera (lo exige la base de datos desde V12). Una copia antigua
+                // o retocada a mano puede traer operaciones de un valor que no está en su lista: se crea con lo de
+                // serie, como hace el alta de una operación.
+                if (tickers.add(o.ticker())) instruments.save(new Instrument(userId, o.ticker()));
+                operations.save(toOperation(userId, o));
+            }
+            Quotas.check(tickers.size(), Quotas.MAX_INSTRUMENTS, "valores de la cartera");
             PortfolioService.assertValid(operations.findAllOrdered(userId), instruments.findByUserIdOrderByTicker(userId));
         }
         return new RestoreResponse(data.lists().size(), count,
@@ -146,7 +183,18 @@ public class BackupService {
     /** Guarda una copia completa en la base de datos y borra las más antiguas. Devuelve su id (o null si no hizo falta). */
     @Transactional
     public Long snapshot(UUID userId, String reason, boolean skipIfEmpty) {
-        Snapshot s = save(userId, reason, skipIfEmpty);
+        Snapshot s = save(userId, reason, skipIfEmpty, false);
+        return s == null ? null : s.getId();
+    }
+
+    /**
+     * La copia de cada día. No se guarda si la cuenta está vacía ni si no ha cambiado nada desde la última copia: una
+     * cuenta que no se toca llenaba las 40 copias de repeticiones y acababa expulsando la de «antes de importar», que
+     * es la que de verdad permite deshacer algo.
+     */
+    @Transactional
+    public Long dailySnapshot(UUID userId) {
+        Snapshot s = save(userId, "diaria", true, true);
         return s == null ? null : s.getId();
     }
 
@@ -190,11 +238,44 @@ public class BackupService {
         });
     }
 
-    private Snapshot save(UUID userId, String reason, boolean skipIfEmpty) {
+    /** Las preferencias quedan como en la copia: las claves que no trae se borran y las demás se sustituyen. */
+    private void restorePrefs(UUID userId, ObjectNode wanted) {
+        ObjectNode patch = wanted.deepCopy();
+        for (String key : prefs.get(userId).propertyNames()) {
+            if (!wanted.has(key)) patch.putNull(key);
+        }
+        // Valida nombres y tamaño como cualquier cambio de preferencias; si no caben, la restauración entera se deshace.
+        prefs.update(userId, patch);
+    }
+
+    /**
+     * Los dibujos quedan como en la copia: fuera los de los valores que no trae y sustituidos los demás. Los que ya
+     * existían suben de versión, así que una pestaña abierta con los dibujos de antes no puede pisar los restaurados.
+     */
+    private void restoreDrawings(UUID userId, Map<String, JsonNode> wanted) {
+        if (wanted.isEmpty()) drawings.deleteByUser(userId);
+        else drawings.deleteByUserExcept(userId, wanted.keySet());
+        Map<String, ChartDrawings> current = new HashMap<>();
+        for (ChartDrawings d : drawings.findByUserIdOrderBySymbol(userId)) current.put(d.getSymbol(), d);
+        for (Map.Entry<String, JsonNode> e : wanted.entrySet()) {
+            ChartDrawings row = current.get(e.getKey());
+            if (row == null) {
+                row = new ChartDrawings();
+                row.setUserId(userId);
+                row.setSymbol(e.getKey());
+            }
+            row.setDrawings(patches.write(e.getValue()));
+            drawings.save(row);
+        }
+    }
+
+    private Snapshot save(UUID userId, String reason, boolean skipIfEmpty, boolean skipIfUnchanged) {
         Backup data = export(userId);
         int itemCount = data.lists().stream().mapToInt(l -> l.items().size()).sum();
         if (skipIfEmpty && itemCount == 0 && data.portfolio().operations().isEmpty()) return null;
-        Snapshot s = snapshots.saveAndFlush(new Snapshot(userId, reason, patches.write(data)));
+        String text = patches.write(data);
+        if (skipIfUnchanged && Boolean.TRUE.equals(snapshots.latestEquals(userId, text))) return null;
+        Snapshot s = snapshots.saveAndFlush(new Snapshot(userId, reason, text));
         snapshots.prune(userId, KEEP_SNAPSHOTS);
         snapshots.pruneBySize(userId, Quotas.MAX_SNAPSHOT_BYTES);
         return s;
@@ -206,13 +287,18 @@ public class BackupService {
     private record ParsedPortfolio(List<InstrumentRequest> instruments, List<OperationRequest> operations) {
     }
 
-    private record Parsed(JsonNode settings, List<ParsedList> lists, ParsedPortfolio portfolio) {
+    /** {@code prefs} y {@code drawings}: null si la copia no los trae (formato 1), y entonces no se tocan. */
+    private record Parsed(JsonNode settings, List<ParsedList> lists, ParsedPortfolio portfolio, ObjectNode prefs,
+                          Map<String, JsonNode> drawings) {
     }
 
     /** Valida la copia entera antes de borrar nada: una copia a medias no deja los datos a medias. */
     private Parsed parse(JsonNode raw) {
         if (raw == null || !raw.isObject()) throw ApiException.badRequest("La copia no es válida.");
-        if (raw.path("version").asInt(0) != 1) throw ApiException.badRequest("version: la copia debe ser de la versión 1");
+        int version = raw.path("version").asInt(0);
+        if (version < 1 || version > FORMAT) {
+            throw ApiException.badRequest("version: la copia debe ser de la versión 1 o " + FORMAT);
+        }
         JsonNode rawLists = raw.get("lists");
         if (rawLists == null || !rawLists.isArray()) throw ApiException.badRequest("lists: falta la lista de listas");
         List<ParsedList> parsedLists = new ArrayList<>();
@@ -257,7 +343,29 @@ public class BackupService {
             Quotas.check(ops.size(), Quotas.MAX_OPERATIONS, "operaciones");
             portfolio = new ParsedPortfolio(ins, ops);
         }
-        return new Parsed(settingsNode, parsedLists, portfolio);
+        ObjectNode prefsNode = raw.get("prefs") instanceof ObjectNode o ? o : null;
+        return new Parsed(settingsNode, parsedLists, portfolio, prefsNode, parseDrawings(raw.get("drawings")));
+    }
+
+    /** Dibujos por símbolo. Aquí solo la forma y los topes: el contenido de cada dibujo lo valida quien los lee. */
+    private static Map<String, JsonNode> parseDrawings(JsonNode node) {
+        if (node == null || node.isNull()) return null;
+        if (!node.isObject()) throw ApiException.badRequest("drawings: deben ir por símbolo");
+        Map<String, JsonNode> out = new LinkedHashMap<>();
+        for (Map.Entry<String, JsonNode> e : node.properties()) {
+            String symbol = e.getKey().trim().toUpperCase(Locale.ROOT);
+            String prefix = "drawings." + e.getKey();
+            if (symbol.isEmpty() || symbol.length() > MAX_SYMBOL_LENGTH) throw ApiException.badRequest(prefix + ": símbolo no válido");
+            if (!e.getValue().isArray()) throw ApiException.badRequest(prefix + ": tiene que ser una lista");
+            if (e.getValue().size() > MAX_DRAWINGS_PER_SYMBOL) {
+                throw ApiException.badRequest(prefix + ": como mucho " + MAX_DRAWINGS_PER_SYMBOL + " dibujos por valor");
+            }
+            for (JsonNode d : e.getValue()) {
+                if (!d.isObject()) throw ApiException.badRequest(prefix + ": dibujo no válido");
+            }
+            out.put(symbol, e.getValue());
+        }
+        return out;
     }
 
     private static Operation toOperation(UUID userId, OperationRequest r) {

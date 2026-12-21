@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import { api } from '../api/client.ts';
+import { healthQuery } from './healthQuery.ts';
 
 /** Hay algo a medio hacer (un diálogo abierto o un campo con el cursor dentro): no se recarga sola. */
 function busy() {
@@ -19,8 +19,7 @@ function busy() {
  */
 export function UpdateBanner() {
   const health = useQuery({
-    queryKey: ['health'],
-    queryFn: api.health,
+    ...healthQuery,
     refetchInterval: 5 * 60_000,
     refetchIntervalInBackground: true,
     refetchOnWindowFocus: 'always',

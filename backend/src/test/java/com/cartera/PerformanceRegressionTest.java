@@ -34,6 +34,7 @@ import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Lo que arregló la auditoría de rendimiento de diciembre de 2026: cada test protege un arreglo. */
@@ -124,12 +125,41 @@ class PerformanceRegressionTest {
         assertThat(refs).hasSize(total).isSorted();
     }
 
+    /**
+     * Restaurar una copia con muchos valores hace unos pocos flush, no uno por valor: cada flush repasa todo lo que la
+     * transacción tiene cargado, y con uno por fila el coste crecía con el cuadrado del tamaño de la cuenta.
+     */
+    @Test
+    void restoreDoesNotFlushOncePerRow() throws Exception {
+        String token = register("flush-" + UUID.randomUUID() + "@test.invalid");
+        int total = 150;
+        StringBuilder items = new StringBuilder();
+        for (int i = 0; i < total; i++) {
+            if (i > 0) items.append(',');
+            items.append("{\"symbol\":\"FLUSH").append(i).append(".MC\"}");
+        }
+        String body = "{\"version\":1,\"lists\":[{\"name\":\"Grande\",\"items\":[" + items + "]}]}";
+        // Dos veces: la segunda, además, carga los 150 valores de la primera para la copia previa.
+        mvc.perform(auth(post("/api/backup"), token).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk());
+        Statistics stats = emf.unwrap(SessionFactory.class).getStatistics();
+        stats.clear();
+        mvc.perform(auth(post("/api/backup"), token).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items").value(total));
+        assertThat(stats.getFlushCount()).isLessThan(20);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM cartera.watch_items i JOIN cartera.watch_lists l "
+                + "ON l.id = i.list_id WHERE l.name = 'Grande' AND i.symbol LIKE 'FLUSH%'", Integer.class))
+                .isGreaterThanOrEqualTo(total);
+    }
+
     /** Un INSERT sin id (como los de las migraciones) sigue recibiendo uno de la secuencia. */
     @Test
     void operationsStillGetAnIdWithoutHibernate() throws Exception {
         String email = "sql-" + UUID.randomUUID() + "@test.invalid";
         register(email);
         UUID user = jdbc.queryForObject("SELECT id FROM cartera.users WHERE email = ?", UUID.class, email);
+        // Desde V12 toda operación es de un valor de la cartera del usuario.
+        jdbc.update("INSERT INTO cartera.instruments (user_id, ticker) VALUES (?, 'SQL')", user);
         Long id = jdbc.queryForObject("INSERT INTO cartera.operations (user_id, date, ticker, type, amount_eur) "
                 + "VALUES (?, DATE '2026-01-05', 'SQL', 'buy', 10) RETURNING id", Long.class, user);
         assertThat(id).isPositive();

@@ -56,4 +56,23 @@ class WatchlistViewServiceTest {
         }
         verify(items, times(1)).fillIsin(7L, "SAN.MC", "ES0113900J37");
     }
+
+    /** Guardar el ISIN es un extra: si la base de datos no responde, la lista se monta igual y no se insiste cada vez. */
+    @Test
+    void aFailedIsinWriteDoesNotBreakTheListAndIsNotRetriedOnEveryRefresh() {
+        org.mockito.Mockito.doThrow(new IllegalStateException("BD caída")).when(tx).executeWithoutResult(any());
+        Quote quote = new Quote("SAN.MC", "Santander", "EUR", 10d, 0d, 10d, null, null, null, null, "REGULAR", null,
+                null, null, null, null, "ES0113900J37", false, false);
+        when(market.getQuotes(anyList(), anyBoolean(), anyLong())).thenReturn(Map.of("SAN.MC", quote));
+        ItemResponse item = new ItemResponse(7L, 1L, "SAN.MC", "SAN", null, "Santander", List.of(), null, null, null,
+                null, false, null, null, null, null, null, null);
+        ListResponse list = new ListResponse(1L, "Lista", 1);
+
+        for (int i = 0; i < 3; i++) {
+            var view = service.build(list, List.of(item), Settings.DEFAULTS, false, 9_500L);
+            assertThat(view.rows()).hasSize(1);
+            assertThat(view.rows().getFirst().item().isin()).isEqualTo("ES0113900J37");
+        }
+        verify(tx, times(1)).executeWithoutResult(any());
+    }
 }

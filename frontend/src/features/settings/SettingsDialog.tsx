@@ -21,6 +21,7 @@ import { GoogleSignInButton } from '../auth/GoogleSignInButton.tsx';
 import { buildModel } from '../cartera/model.ts';
 import { useImportBackup, useListMutations, useUpdateSettings } from '../../api/hooks.ts';
 import { Dialog } from '../../components/Dialog.tsx';
+import { fetchHealthDetail, healthQuery } from '../../components/healthQuery.ts';
 import { confirmAction, toast, toastError } from '../../components/feedback.tsx';
 import { usePrompt } from '../../components/usePrompt.tsx';
 import { exportExcel, readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
@@ -175,11 +176,10 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
     setError(null);
     if (await confirmAction({ title: 'Cerrar sesión', message: 'Tendrás que volver a entrar para ver tu lista y tu cartera en este dispositivo. Tus datos se quedan guardados.', confirmLabel: 'Cerrar sesión' })) logout.mutate();
   };
-  const health = useQuery({
-    queryKey: ['health'],
-    queryFn: () => fetch('/api/health').then((r) => r.json() as Promise<{ version?: string }>),
-    staleTime: Infinity,
-  });
+  const health = useQuery({ ...healthQuery, staleTime: Infinity });
+  // El detalle del servidor (memoria, fuentes, vigilante de avisos) solo lo ve la cuenta propietaria, y solo al abrirlo.
+  const [statusOpen, setStatusOpen] = useState(false);
+  const serverStatus = useQuery({ queryKey: ['health-detail'], queryFn: fetchHealthDetail, enabled: statusOpen, staleTime: 0 });
 
   // --- Borrador de los ajustes guardados en la base de datos (compartidos entre PCs)
   const [invest, setInvest] = useState(str(settings.defaultInvest));
@@ -305,7 +305,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
     const ok = await confirmAction({
       title: 'Importar copia completa',
       message:
-        'Importar REEMPLAZA todas las listas y valores actuales por los del fichero.\n\n' +
+        'Importar REEMPLAZA todas las listas y valores actuales por los del fichero, y también la cartera, los dibujos del gráfico y las preferencias si el fichero los trae.\n\n' +
         'Antes se guarda automáticamente una copia de lo actual en «Copias».',
       confirmLabel: 'Importar y reemplazar',
       danger: true,
@@ -662,8 +662,9 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
       <>
         <h3>Copias de seguridad y Excel</h3>
         <p className="intro">
-          Cada día se guarda una copia completa en el servidor, y otra antes de cada importación. También puedes descargar
-          tus datos a un fichero o cargar uno.
+          Cada día en que cambia algo se guarda una copia completa en el servidor (listas, cartera, ajustes, dibujos del
+          gráfico y preferencias), y otra antes de cada importación. También puedes descargar tus datos a un fichero o
+          cargar uno.
         </p>
         <div className="info-head">
           <h4 className="settings-sub">Excel</h4>
@@ -716,7 +717,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
                     onClick={async () => {
                       const ok = await confirmAction({
                         title: 'Restaurar copia',
-                        message: 'Restaurar esta copia REEMPLAZA las listas, valores y cartera actuales. Antes se guarda una copia de lo actual.',
+                        message: 'Restaurar esta copia REEMPLAZA las listas, valores y cartera actuales, y también los dibujos del gráfico y las preferencias si la copia los trae (las copias antiguas no los llevan). Antes se guarda una copia de lo actual.',
                         confirmLabel: 'Restaurar',
                         danger: true,
                       });
@@ -766,6 +767,16 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
         <p className="muted small" style={{ marginTop: 18 }}>
           Versión: {health.data?.version ?? '–'}
         </p>
+        {health.data?.detailAvailable && (
+          <details className="muted small" onToggle={(e) => setStatusOpen(e.currentTarget.open)}>
+            <summary>Estado del servidor</summary>
+            <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+              {serverStatus.data
+                ? JSON.stringify(serverStatus.data, null, 2)
+                : serverStatus.isError ? 'No se pudo leer el estado del servidor.' : 'Cargando…'}
+            </pre>
+          </details>
+        )}
       </>
     ),
   };

@@ -24,6 +24,7 @@ public class AlertScheduler {
     private final AlertService alerts;
     private final AlertWorkset workset;
     private final AlertWatchStatus status;
+    private final AlertLease lease;
 
     @Value("${app.alerts.interval-seconds:10}")
     private long intervalSeconds;
@@ -32,6 +33,10 @@ public class AlertScheduler {
     // sin vigilar tras cada despliegue).
     @Scheduled(initialDelay = 5, fixedDelayString = "${app.alerts.interval-seconds:10}", timeUnit = java.util.concurrent.TimeUnit.SECONDS)
     public void run() {
+        // Recién arrancada, esta instancia se queda el relevo del vigilante (durante un despliegue la anterior sigue
+        // unos segundos en marcha, ver AlertLease) y deja pasar esta vuelta: así la anterior termina la suya y guarda
+        // lo que ya ha avisado antes de que esta empiece a mirar. Si no se puede escribir, se vigila igual.
+        if (!lease.claimed() && lease.claim()) return;
         // Los precios pueden tener como mucho lo que dura una vuelta: así cada vuelta trae precios nuevos.
         long maxAgeMs = Math.max(1, intervalSeconds) * 1000 - 500;
         long start = System.nanoTime();

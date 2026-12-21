@@ -2,6 +2,7 @@ package com.cartera;
 
 import com.cartera.repository.CompanyLogoRepository;
 import com.cartera.repository.MarketCacheRepository;
+import com.cartera.service.alerts.AlertLease;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -39,6 +40,8 @@ class SchemaIndependenceTest {
     @Autowired private CompanyLogoRepository logos;
     @Autowired private MarketCacheRepository cache;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private jakarta.persistence.EntityManager em;
+    @Autowired private org.springframework.transaction.support.TransactionTemplate tx;
 
     @Test
     void lasConexionesNoEstanEnElEsquemaDeLaAplicacion() {
@@ -66,5 +69,28 @@ class SchemaIndependenceTest {
         assertThat(cache.findAll("quote", List.of(symbol))).containsKey(symbol);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM cartera.market_cache WHERE symbol = ?", Integer.class, symbol))
                 .isEqualTo(1);
+    }
+
+    /**
+     * Relevo del vigilante de avisos (dos instancias durante un despliegue): la que arranca se lo queda, la anterior
+     * deja de avisar, y si la nueva muere sin dar señales la anterior lo recupera.
+     */
+    @Test
+    void elRelevoDelVigilanteLoTieneUnaSolaInstancia() {
+        AlertLease old = new AlertLease(em, tx);
+        AlertLease fresh = new AlertLease(em, tx);
+        assertThat(old.confirm()).as("sin vigilante en marcha no se pregunta nada").isTrue();
+
+        assertThat(old.claim()).isTrue();
+        assertThat(old.confirm()).isTrue();
+        assertThat(fresh.claim()).as("la instancia nueva se queda el relevo").isTrue();
+        assertThat(old.confirm()).as("la anterior ya no avisa").isFalse();
+        assertThat(fresh.confirm()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM cartera.alert_lease", Integer.class)).isEqualTo(1);
+
+        // La nueva murió nada más arrancar (despliegue fallido): pasado el plazo, la anterior vuelve a avisar.
+        jdbc.update("UPDATE cartera.alert_lease SET seen_at = now() - interval '11 minutes'");
+        assertThat(old.confirm()).isTrue();
+        assertThat(fresh.confirm()).isFalse();
     }
 }

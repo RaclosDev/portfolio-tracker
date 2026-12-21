@@ -15,6 +15,7 @@ import com.cartera.service.market.MarketService;
 import com.cartera.service.market.YahooProvider;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -30,6 +31,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /** Monta una lista en pantalla: cotizaciones, consenso de analistas, tipos de cambio y cálculos de cada fila. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class WatchlistViewService {
@@ -37,6 +39,8 @@ public class WatchlistViewService {
     public static final long VISITED_LIST_ID = -1;
     public static final String VISITED_LIST_NAME = "Visitados";
     private static final ZoneId MADRID = ZoneId.of("Europe/Madrid");
+    /** Tras un fallo al guardar un ISIN no se intenta guardar ninguno durante este rato. */
+    static final java.time.Duration ISIN_RETRY = java.time.Duration.ofMinutes(5);
 
     private final WatchListService lists;
     private final WatchItemRepository items;
@@ -50,6 +54,8 @@ public class WatchlistViewService {
      */
     private final Set<String> isinsSaved = java.util.Collections.newSetFromMap(
             Caffeine.newBuilder().maximumSize(20_000).<String, Boolean>build().asMap());
+    /** Hasta cuándo no se guardan ISIN porque el último intento falló (la base de datos no contesta). */
+    private volatile Instant isinWritesPausedUntil = Instant.MIN;
 
     /**
      * {@code maxAgeMs}: antigüedad máxima de los precios (más corta con la lista en pantalla), o null para la normal.
@@ -59,6 +65,24 @@ public class WatchlistViewService {
         WatchList list = lists.owned(userId, listId);
         List<ItemResponse> rows = items.findByListIdOrderByPositionAscIdAsc(listId).stream().map(ItemResponse::of).toList();
         return build(userId, new ListResponse(list.getId(), list.getName(), rows.size()), rows, force, maxAgeMs);
+    }
+
+    /**
+     * Guarda en el valor el ISIN que trae la cotización. Es un extra (el logo no depende de qué fuente conteste la
+     * próxima vez): si la base de datos no responde, la lista y los avisos siguen con el ISIN de la cotización. Antes un
+     * fallo aquí tumbaba la lista entera y la comprobación de avisos del usuario. Tras un fallo no se insiste durante
+     * unos minutos: cada intento espera una conexión, y el vigilante pasa por aquí cada 10 s.
+     */
+    private void saveIsin(String key, ItemResponse item, String isin) {
+        Instant now = Instant.now();
+        if (now.isBefore(isinWritesPausedUntil)) return;
+        try {
+            tx.executeWithoutResult(st -> items.fillIsin(item.id(), item.symbol(), isin));
+            isinsSaved.add(key);
+        } catch (RuntimeException e) {
+            isinWritesPausedUntil = now.plus(ISIN_RETRY);
+            log.warn("No se pudo guardar el ISIN de {}; se reintentará más tarde: {}", item.symbol(), e.toString());
+        }
     }
 
     /** La lista «Visitados»: filas sin precios de compra montadas con lo abierto desde el buscador. */
@@ -114,10 +138,7 @@ public class WatchlistViewService {
             // conteste la próxima vez (Yahoo no lo trae).
             if (item.isin() == null && quote != null && quote.isin() != null) {
                 String saved = item.id() + "@" + quote.isin();
-                if (item.id() > 0 && !isinsSaved.contains(saved)) {
-                    tx.executeWithoutResult(st -> items.fillIsin(item.id(), item.symbol(), quote.isin()));
-                    isinsSaved.add(saved);
-                }
+                if (item.id() > 0 && !isinsSaved.contains(saved)) saveIsin(saved, item, quote.isin());
                 shown = shown.withIsin(quote.isin());
             }
             out.add(new WatchlistView.Row(shown, quote, t, Metrics.compute(item, quote, t, fxRate, s, today)));
