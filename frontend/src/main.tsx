@@ -44,11 +44,12 @@ if (typeof window !== "undefined") {
       if (document.activeElement !== el) return;
       const h = window.visualViewport?.height ?? window.innerHeight;
       if (el.getBoundingClientRect().bottom > h - 140)
-        el.scrollIntoView({ block: "center", behavior: "smooth" });
+        el.scrollIntoView({ block: "center", behavior: scrollBehavior() });
     }, 350);
   });
 }
 import { installTooltips } from "./components/tooltips.ts";
+import { scrollBehavior } from "./lib/motion.ts";
 import { installErrorReporting } from "./lib/errorReporting.ts";
 import { registerServiceWorker } from "./lib/push.ts";
 import { rememberAndroidApp } from "./lib/androidApp.ts";

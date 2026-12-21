@@ -30,6 +30,7 @@ import { splitRatio, understood } from '../../lib/typedNumber.ts';
 import { QuoteSymbolField } from './QuoteSymbolField.tsx';
 import { proposeTicker } from './proposeTicker.ts';
 import { tradeTotal } from './tradeTotal.ts';
+import { scrollBehavior } from '../../lib/motion.ts';
 
 /** Datos con los que abrir el alta (p. ej. «Lo he comprado» desde la lista de vigilancia). */
 export interface OperationDraft {
@@ -125,7 +126,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const [livePrice, setLivePrice] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
-  useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [error]);
+  useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() }); }, [error]);
   // Cambios sin guardar: solo lo que escribe el usuario (el símbolo y la divisa también los rellena la búsqueda de cotización).
   const formState = JSON.stringify([type, date, ticker, shares, priceRaw, fees, fx, amount, whEs, whForeign, ratio, broker, notes, dayOrder, transferRef, review]);
   const [initialForm] = useState(formState);

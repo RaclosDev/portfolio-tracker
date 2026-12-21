@@ -2439,6 +2439,8 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 @media (max-width: 700px), (pointer: coarse) {
   .topbar { transition: transform 200ms ease-out; }
   html.topbar-hidden .topbar { transform: translateY(-100%); }
+  /* Con el teclado se puede llegar a un botón de la cabecera escondida: vuelve a la vista mientras tenga el foco. */
+  html.topbar-hidden .topbar:focus-within { transform: none; }
   html.topbar-hidden .xp__switch { top: 4px; }
 }
 @media (prefers-reduced-motion: reduce) { .topbar, .bottombar__pill, .bottombar .icon { transition: none; } }
