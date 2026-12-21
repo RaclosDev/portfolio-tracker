@@ -49,12 +49,29 @@ public class PublicMarketController {
         return encoded(payload.quotes(), encoding);
     }
 
-    /** Velas intradía reales para la ficha de la demo; solo valores de su catálogo. */
+    /**
+     * Cotizaciones y cierres diarios de cinco años (unas diez veces menos que {@code /demo}): con esto arrancan la
+     * lista, la cartera y su histórico. Las velas enteras las pide el gráfico al abrirse.
+     */
+    @GetMapping("/demo/closes")
+    public ResponseEntity<byte[]> demoCloses(@RequestHeader(value = HttpHeaders.ACCEPT_ENCODING, required = false) String encoding) {
+        return encoded(payload.closes(), encoding);
+    }
+
+    /**
+     * Velas reales para el gráfico de la demo; solo valores de su catálogo. {@code 1d}: las diarias de cinco años de
+     * la copia de la demo (ya en memoria, sin ir a la fuente); el resto, intradía.
+     */
     @GetMapping("/demo/candles/{symbol}")
     public ResponseEntity<List<Candle>> demoCandles(@PathVariable @Size(min = 1, max = 32) String symbol,
-                                                    @RequestParam @Pattern(regexp = "1m|5m|15m|30m|1h|4h") String interval) {
+                                                    @RequestParam @Pattern(regexp = "1d|1m|5m|15m|30m|1h|4h") String interval) {
         String sym = symbol.toUpperCase(Locale.ROOT);
         if (!PublicMarketService.DEMO.contains(sym)) return ResponseEntity.notFound().build();
+        if ("1d".equals(interval)) {
+            List<Candle> daily = market.demo().candles().get(sym);
+            if (daily == null || daily.isEmpty()) return ResponseEntity.noContent().build();
+            return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofMinutes(5)).cachePublic()).body(daily);
+        }
         List<Candle> candles = market.demoIntraday(sym, IntradayInterval.of(interval));
         if (candles.isEmpty()) return ResponseEntity.noContent().build();
         return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofMinutes(1)).cachePublic()).body(candles);
