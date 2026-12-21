@@ -36,6 +36,10 @@ public class RefreshToken {
     @Column(nullable = false)
     private UUID familyId;
 
+    /** El token al que sustituye; null en el primero de la sesión y en los emitidos antes de la migración V16. */
+    @Column(updatable = false)
+    private Long parentId;
+
     @Column(nullable = false, unique = true, length = 64)
     private String tokenHash;
 
