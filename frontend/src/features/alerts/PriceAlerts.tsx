@@ -169,10 +169,17 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
   );
 }
 
-export function PriceAlertList({ alerts, currency, onRemove, showName }: { alerts: PriceAlert[]; currency?: string | null; onRemove: (id: string) => void; showName?: boolean }) {
+export function PriceAlertList({ alerts, currency, currencyOf, onRemove, showName }: {
+  alerts: PriceAlert[];
+  currency?: string | null;
+  /** En la lista de todos los avisos, la divisa de cada valor (el aviso no la guarda). */
+  currencyOf?: (symbol: string) => string | null | undefined;
+  onRemove: (id: string) => void;
+  showName?: boolean;
+}) {
   return (
     <ul className="price-alert__list">
-      {alerts.map((a) => (
+      {alerts.map((a) => ({ a, currency: currencyOf?.(a.symbol) ?? currency })).map(({ a, currency }) => (
         <li key={a.id}>
           <span className={`delta ${a.op === 'above' ? 'up' : 'down'}`} aria-hidden="true">{a.op === 'above' ? '▲' : '▼'}</span>
           <div className="alert-list__text">

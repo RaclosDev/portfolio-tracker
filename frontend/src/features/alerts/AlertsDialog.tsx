@@ -33,13 +33,24 @@ function when(iso: string) {
 export function AlertsDialog({ itemIds, onClose }: { itemIds: Map<string, number>; onClose: () => void }) {
   const q = useQuery({ queryKey: ['alerts'], queryFn: api.alerts, refetchInterval: 30_000 });
   const pa = usePriceAlerts();
+  // El aviso no guarda la divisa: se toma de la cotización de cada valor («Baja de 16,30 €», no «Baja de 16,30»).
+  // La misma consulta y caché que el resto de la app; si no responde, el precio sale sin divisa como antes.
+  const symbols = [...new Set(pa.alerts.map((a) => a.symbol))].sort();
+  const quotes = useQuery({
+    queryKey: ['alert-currencies', symbols],
+    queryFn: () => api.quotes(symbols),
+    enabled: symbols.length > 0,
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
+  const currencyOf = (symbol: string) => quotes.data?.find((q) => q.symbol === symbol)?.currency;
 
   return (
     <Dialog title="Avisos" onClose={onClose} wide>
       <section className="price-alert__section">
         <h3 className="price-alert__h">Avisos de precio</h3>
         {pa.alerts.length ? (
-          <PriceAlertList alerts={pa.alerts} onRemove={(id) => void pa.remove(id)} showName />
+          <PriceAlertList alerts={pa.alerts} currencyOf={currencyOf} onRemove={(id) => void pa.remove(id)} showName />
         ) : (
           <p className="muted small">Ninguno. Créalos desde la ficha de un valor (botón «Aviso») o manteniendo pulsado el gráfico en un precio.</p>
         )}
