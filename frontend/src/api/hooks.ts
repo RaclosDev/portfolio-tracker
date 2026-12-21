@@ -2,6 +2,7 @@ import type { InstrumentInput, InstrumentPatch, ItemInput, ItemPatch, OperationI
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { invalidateUserData } from './bootstrap.ts';
+import { USER_DATA } from './userData.ts';
 import { api } from './client.ts';
 import { pollInterval } from './marketPoll.ts';
 
@@ -34,10 +35,13 @@ export function useWatchlist(listId: number | null, refreshSeconds: number, live
   });
 }
 
-/** Invalida lo que depende de los datos guardados del usuario (no la sesión ni los datos de mercado). */
-function useInvalidateAll() {
+/**
+ * Invalida lo que depende de los datos guardados del usuario (no la sesión ni los datos de mercado); con `only`,
+ * solo lo que cambia ese guardado (ver `api/userData.ts`).
+ */
+function useInvalidateAll(only?: readonly string[]) {
   const qc = useQueryClient();
-  return () => invalidateUserData(qc);
+  return () => invalidateUserData(qc, only);
 }
 
 export function useForceRefresh() {
@@ -49,7 +53,7 @@ export function useForceRefresh() {
 }
 
 export function useSaveItem() {
-  const invalidate = useInvalidateAll();
+  const invalidate = useInvalidateAll(USER_DATA.items);
   return useMutation({
     mutationFn: ({ id, data }: { id?: number; data: ItemInput | ItemPatch }) =>
       id ? api.updateItem(id, data) : api.createItem(data as ItemInput),
@@ -58,7 +62,7 @@ export function useSaveItem() {
 }
 
 export function useDeleteItem() {
-  const invalidate = useInvalidateAll();
+  const invalidate = useInvalidateAll(USER_DATA.items);
   return useMutation({ mutationFn: api.deleteItem, onSuccess: invalidate });
 }
 
@@ -68,7 +72,7 @@ export function useUpdateSettings() {
 }
 
 export function useListMutations() {
-  const invalidate = useInvalidateAll();
+  const invalidate = useInvalidateAll(USER_DATA.lists);
   return {
     create: useMutation({ mutationFn: api.createList, onSuccess: invalidate }),
     rename: useMutation({
@@ -111,7 +115,7 @@ export function usePortfolio(refreshSeconds: number, enabled = true, live = fals
 }
 
 export function useOperationMutations() {
-  const invalidate = useInvalidateAll();
+  const invalidate = useInvalidateAll(USER_DATA.operations);
   return {
     save: useMutation({
       mutationFn: ({ id, data, instrument }: { id?: number; data: OperationInput; instrument?: Partial<InstrumentInput> }) =>

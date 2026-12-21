@@ -3,6 +3,7 @@ import { touchedKey } from '../components/TouchedOrders.tsx';
 import { api, LS_SNAPSHOT, type Bootstrap } from './client.ts';
 import { keys } from './hooks.ts';
 import { uploadLocalPrefs } from '../lib/accountPrefs.ts';
+import { isAffected } from './userData.ts';
 import { LS_LIST, LS_PAGE } from '../routes.ts';
 
 export { LS_LIST, LS_PAGE };
@@ -69,22 +70,15 @@ export async function seedFirstScreen(qc: QueryClient, account?: string): Promis
 }
 
 /**
- * Claves que un cambio del usuario (guardar un valor, una operación, restaurar una copia…) no puede dejar viejas:
- * la sesión, el arranque conjunto (sus datos ya se piden cada uno por su clave) y lo que viene del mercado, que
- * tiene su propio ritmo de refresco.
+ * Vuelve a pedir lo que depende de los datos guardados del usuario, y nada más (ver `api/userData.ts`). Con `only`,
+ * solo esas claves: guardar un valor no tiene por qué esperar a la cartera. Antes cada guardado invalidaba la caché
+ * entera: una nota cambiada repetía la primera pantalla, la sesión, la versión, las velas… (17 peticiones).
+ *
+ * Se espera a que lleguen los datos nuevos a propósito: así el diálogo se cierra con la pantalla ya al día y no se
+ * ven un momento los datos de antes del guardado.
  */
-const NOT_USER_DATA = new Set([
-  'session', 'bootstrap', 'health', 'push-key', 'push-devices', 'passkeys',
-  'candles', 'dividends', 'fx', 'history', 'live', 'quote', 'quotes', 'import-quotes',
-  'search', 'market-search', 'instruments', 'listings', 'targets', 'composition', 'sparks',
-]);
-
-/**
- * Vuelve a pedir lo que depende de los datos guardados del usuario, y nada más. Antes cada guardado invalidaba la
- * caché entera: una nota cambiada repetía la primera pantalla, la sesión, la versión, las velas… (17 peticiones).
- */
-export async function invalidateUserData(qc: QueryClient): Promise<void> {
-  await qc.invalidateQueries({ predicate: (query) => !NOT_USER_DATA.has(String(query.queryKey[0])) });
+export async function invalidateUserData(qc: QueryClient, only?: readonly string[]): Promise<void> {
+  await qc.invalidateQueries({ predicate: (query) => isAffected(query.queryKey[0], only) });
   refreshSnapshot(qc);
 }
 

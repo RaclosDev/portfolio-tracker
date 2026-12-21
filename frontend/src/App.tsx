@@ -6,6 +6,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, DEMO } from './api/client.ts';
 import { EMBED } from './demo/embed.ts';
 import { invalidateUserData, LS_LIST, LS_PAGE } from './api/bootstrap.ts';
+import { USER_DATA } from './api/userData.ts';
 import { lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
 import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
@@ -24,7 +25,7 @@ import { PushBanner } from './components/PushBanner.tsx';
 import { QuoteSources } from './components/QuoteSources.tsx';
 import { PortfolioSkeleton } from './components/Skeleton.tsx';
 import { SyncStatus } from './components/SyncStatus.tsx';
-import { LevelsAfterBuy, TouchedOrdersButton, touchedDraft, touchedKey } from './components/TouchedOrders.tsx';
+import { LevelsAfterBuy, TouchedOrdersButton, touchedDraft } from './components/TouchedOrders.tsx';
 import { UpdateBanner } from './components/UpdateBanner.tsx';
 import { AndroidAppBanner } from './components/AndroidAppBanner.tsx';
 import { SymbolPicker } from './features/items/SymbolPicker.tsx';
@@ -162,8 +163,7 @@ function AppScreen({ route }: { route: AppRoute }) {
           try {
             const item = await api.updateItem(o.itemId, { orderActive: false, orderPrice: null, orderUntil: null });
             await api.dismissTouchedOrder(o.itemId).catch(() => undefined);
-            void invalidateUserData(qc);
-            void qc.invalidateQueries({ queryKey: touchedKey });
+            void invalidateUserData(qc, USER_DATA.items);
             setLevelsAfter({ item, bought: o.orderPrice, currency: o.currency });
           } catch (e) {
             toastError('La compra se ha guardado, pero no se pudo cerrar la orden de la ficha.')(e);

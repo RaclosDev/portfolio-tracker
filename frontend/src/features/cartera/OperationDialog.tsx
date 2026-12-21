@@ -1,4 +1,5 @@
 import { invalidateUserData } from '@/api/bootstrap.ts';
+import { USER_DATA } from '@/api/userData.ts';
 import { HIDDEN, isPrivate } from '../../lib/privacy.ts';
 import {
   isinInSymbol,
@@ -278,7 +279,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
         label: 'Deshacer',
         onClick: async () => {
           await api.createOperation(operationInputSchema.parse(op));
-          await invalidateUserData(qc);
+          await invalidateUserData(qc, USER_DATA.operations);
           toast('Operación recuperada.');
         },
       },
