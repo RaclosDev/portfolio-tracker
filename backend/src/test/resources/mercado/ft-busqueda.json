@@ -1,0 +1,7 @@
+{"data": {"security": [
+  {"symbol": "GZUR:GER:EUR", "name": "Grupo Zurich AG", "xid": "123456", "assetClass": "Equities"},
+  {"symbol": "RARE:MIL:EUR", "name": "Rare Spa", "xid": "777001", "assetClass": "Equities"},
+  {"symbol": "IE00B03HCZ61:EUR", "name": "Vanguard Global Stock Index Fund EUR Acc", "xid": "888002", "assetClass": "Funds"},
+  {"symbol": "ZURI:GER:EUR", "name": "Zurich Indexzertifikat", "xid": "555003", "assetClass": "Certificates"},
+  {"symbol": "ROTO:GER:EUR", "name": "Sin identificador", "xid": "abc", "assetClass": "Equities"}
+]}}
