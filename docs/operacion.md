@@ -60,3 +60,15 @@ El flujo [Comprobar despliegue](../.github/workflows/comprobar-despliegue.yml) c
 - **`security.txt`** (`frontend/public/.well-known/security.txt`) caduca el **21-12-2027** (`Expires`). Antes de esa fecha, pon una nueva (como mucho un año después, como recomienda el RFC 9116) en un pull request.
 - **Secreto de la copia de la base**: actualízalo si se rota la contraseña de Neon (arriba).
 - **Contacto de alerta de UptimeRobot**: sin él, el monitor marca la caída pero no avisa a nadie.
+
+## Tiempos de las visitas y errores del navegador
+
+**Tiempos reales.** Cada visita manda al salir su LCP, INP y CLS, sin cuenta ni ruta completa. El servidor los suma en memoria y deja una línea en el registro cada 6 horas y al apagarse:
+
+```bash
+render logs -r <servicio> --text "Tiempos de las visitas" --limit 20
+```
+
+Da el percentil 75 por dispositivo y pantalla, con el número de visitas entre paréntesis. Objetivos: LCP ≤ 2500 ms, INP ≤ 200 ms y CLS ≤ 0.1. Con pocas visitas el dato no significa nada.
+
+**Traza de un error del navegador.** Sentry la enseña con el código compilado. Para verla con archivo y línea: `git checkout` de la versión que daba el error, `npm ci` y `node scripts/traza.mjs traza.txt` desde `frontend/`, con la traza copiada en ese fichero.

@@ -46,6 +46,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     /** Logos por IP y minuto: una lista larga pide decenas a la vez, pero no cientos. */
     static final int MAX_LOGOS_PER_MINUTE = 240;
     private static final String CLIENT_ERRORS = "/api/client-errors";
+    private static final String CLIENT_VITALS = "/api/client-errors/vitals";
     /** Informes de errores del navegador por IP y minuto: cada página manda como mucho 5. */
     static final int MAX_CLIENT_ERRORS_PER_MINUTE = 20;
     /** Recuperar la contraseña manda un correo (pedir el enlace) o prueba un token (usarlo): topes por IP y hora. */
@@ -121,7 +122,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     private static boolean limitedByIp(String method, String path) {
         if ("GET".equalsIgnoreCase(method)) return path.startsWith(LOGO_PREFIX);
         if (!"POST".equalsIgnoreCase(method)) return false;
-        if (path.equals(CLIENT_ERRORS)) return true;
+        if (isClientReport(path)) return true;
         return path.startsWith(AUTH_PREFIX) && !path.startsWith("/api/auth/session/");
     }
 
@@ -187,7 +188,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         if (path.startsWith(LOGO_PREFIX)) {
             // Logos públicos (cada ISIN desconocido cuesta una búsqueda a una API externa): tope por IP.
             allowed = take(logoRequests, ip, MAX_LOGOS_PER_MINUTE);
-        } else if (path.equals(CLIENT_ERRORS)) {
+        } else if (isClientReport(path)) {
             // Anónimo: sin tope, cualquiera llenaría el log y la cuota de Sentry.
             allowed = take(clientErrors, ip, MAX_CLIENT_ERRORS_PER_MINUTE) && take(clientErrors, GLOBAL, 300);
         } else {
@@ -225,6 +226,11 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             if (!hops.isEmpty()) return hops.get(Math.max(0, hops.size() - trustedProxyHops));
         }
         return raw.getRemoteAddr();
+    }
+
+    /** Lo que manda el navegador sin sesión: errores y tiempos de carga comparten tope. */
+    private static boolean isClientReport(String path) {
+        return path.equals(CLIENT_ERRORS) || path.equals(CLIENT_VITALS);
     }
 
     private static boolean take(Cache<String, AtomicInteger> counters, String key, int max) {
