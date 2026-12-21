@@ -1,0 +1,5 @@
+{"data": [
+  {"type": "stock", "id": 11, "primary": {"isin": "IE00B4L5Y983"}},
+  {"type": "etf", "id": 4321, "primary": {"isin": "IE00B4L5Y983", "symbol": "IWDA"},
+   "matchedChild": {"isin": "IE00B4L5Y983", "symbol": "SWDA", "exchange": "XLON", "currency": "GBP"}}
+]}
