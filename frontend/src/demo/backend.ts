@@ -5,6 +5,7 @@
  * compartido que el servidor (`@watchlist/shared`), así que las pantallas se comportan igual.
  */
 import { price } from '../lib/format.ts';
+import { LOCALE } from '../lib/locale.ts';
 import { EMBED_THEME } from './embed.ts';
 import {
   bulkBrokerSchema,
@@ -217,7 +218,7 @@ function demoAlerts(): AlertRecord[] {
     } else if (q.price <= level) {
       out.push({ ...base, kind: 'reached', title: `${name}: en zona de compra`, body: `Cotiza a ${price(q.price, q.currency)}, por debajo de tu compra 1 (${price(level, q.currency)}).` });
     } else if (q.price / level - 1 <= 0.02) {
-      const gap = (1 - level / q.price).toLocaleString('es-ES', { style: 'percent', maximumFractionDigits: 1 });
+      const gap = (1 - level / q.price).toLocaleString(LOCALE, { style: 'percent', maximumFractionDigits: 1 });
       out.push({ ...base, kind: 'near', title: `${name}: muy cerca de tu compra 1`, body: `Cotiza a ${price(q.price, q.currency)}; le falta caer un ${gap} hasta ${price(level, q.currency)}.` });
     }
   }

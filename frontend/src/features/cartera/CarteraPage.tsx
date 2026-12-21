@@ -1,4 +1,6 @@
 import { DEFAULT_TAG_NAMES, instrumentKind, type CarteraRowBase, type Operation } from '@/shared';
+import { LOCALE } from '../../lib/locale.ts';
+import { fold } from '../../lib/fold.ts';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { flushSync } from 'react-dom';
@@ -227,7 +229,7 @@ const FILTERS_KEY = 'cartera.filtros';
 const NO_FILTERS: { type: TypeFilter; currency: string } = { type: 'all', currency: 'all' };
 const isSavedFilters = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
 /** Sin tildes ni mayúsculas, para buscar «telefonica» y encontrar «Telefónica». */
-const norm = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const norm = fold;
 
 /** Cartera real a partir del registro de operaciones (FIFO), con resumen, cerradas, registro y Renta. */
 
@@ -486,7 +488,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
       {/* Solo en el PDF: qué es, de cuándo y el aviso legal. */}
       <div className="print-only print-head">
         <strong>Portfolio Tracker · {tab === 'abiertas' ? 'Posiciones en cartera' : 'Resumen de la cartera'}</strong>
-        <span>{printedAt.toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' })}</span>
+        <span>{printedAt.toLocaleString(LOCALE, { dateStyle: 'long', timeStyle: 'short' })}</span>
       </div>
       <div role="tabpanel" id="cartera-panel" aria-labelledby={`cartera-tab-${tab}`}>
       {empty ? (

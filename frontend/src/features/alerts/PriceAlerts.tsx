@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { LOCALE } from '../../lib/locale.ts';
 import { useState } from 'react';
 import type { Settings } from '@/shared';
 import { api } from '../../api/client.ts';
@@ -18,7 +19,7 @@ const parse = (s: string) => {
 };
 /** Al tick de la bolsa: 2 decimales desde 10, 3 desde 1 y 4 por debajo. */
 export const tickRound = (v: number) => { const d = v < 1 ? 4 : v < 10 ? 3 : 2; return Math.round(v * 10 ** d) / 10 ** d; };
-const es = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 4 });
+const es = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 4 });
 
 const ALERTS_MUTATION = ['settings', 'priceAlerts'] as const;
 
@@ -81,7 +82,7 @@ export const alertText = (a: Pick<PriceAlert, 'op' | 'price'> & Partial<Pick<Pri
     }
     return a.ind.target === 'price'
       ? `Cruza ${up ? 'al alza' : 'a la baja'} ${label}`
-      : `${label} ${up ? 'sube de' : 'baja de'} ${a.price.toLocaleString('es-ES', { maximumFractionDigits: 4 })}`;
+      : `${label} ${up ? 'sube de' : 'baja de'} ${a.price.toLocaleString(LOCALE, { maximumFractionDigits: 4 })}`;
   }
   return `${up ? 'Sube de' : 'Baja de'} ${fmtPrice(a.price, currency ?? undefined)}`;
 };
@@ -141,7 +142,7 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
         <div className="field">
           <label htmlFor="price-alert-price">Avisarme cuando el precio {value == null ? 'llegue a' : op === 'above' ? 'suba de' : 'baje de'}</label>
           <input id="price-alert-price" className="input num" inputMode="decimal" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} placeholder="Precio" autoFocus={!initial} />
-          {diff != null && <span className="field__help">{diff >= 0 ? '+' : ''}{(diff * 100).toLocaleString('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} % desde ahora</span>}
+          {diff != null && <span className="field__help">{diff >= 0 ? '+' : ''}{(diff * 100).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} % desde ahora</span>}
         </div>
         {quick.length > 0 && (
           <div className="price-alert__quick" role="group" aria-label="Cifras rápidas">

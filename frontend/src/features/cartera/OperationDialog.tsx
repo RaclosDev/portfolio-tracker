@@ -1,4 +1,5 @@
 import { invalidateUserData } from '@/api/bootstrap.ts';
+import { LOCALE } from '../../lib/locale.ts';
 import { USER_DATA } from '@/api/userData.ts';
 import { HIDDEN, isPrivate } from '../../lib/privacy.ts';
 import {
@@ -69,7 +70,7 @@ export interface Holding {
 
 const MAIN_TYPES: OperationType[] = ['buy', 'sell', 'dividend'];
 // En modo privado tampoco se ve cuántas acciones tienes.
-const fmtShares = (v: number) => (isPrivate() ? HIDDEN : v.toLocaleString('es-ES', { maximumFractionDigits: 6 }));
+const fmtShares = (v: number) => (isPrivate() ? HIDDEN : v.toLocaleString(LOCALE, { maximumFractionDigits: 6 }));
 
 const str = (v: number | null | undefined) => (v == null ? '' : String(v).replace('.', ','));
 const round2 = (n: number) => Math.round(n * 100) / 100;
