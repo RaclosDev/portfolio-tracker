@@ -243,7 +243,28 @@
                     </annotationProcessorPaths>
                 </configuration>
             </plugin>
-            <!-- Cobertura de los tests: informe en target/site/jacoco y un suelo para que no baje sin querer. -->
+            <!-- Análisis estático (SpotBugs) en `verify`: un aviso nuevo rompe la construcción. Los que no se aplican
+                 están en spotbugs-exclude.xml con su porqué. No corre al empaquetar (la imagen de Docker). -->
+            <plugin>
+                <groupId>com.github.spotbugs</groupId>
+                <artifactId>spotbugs-maven-plugin</artifactId>
+                <version>4.10.5.0</version>
+                <configuration>
+                    <effort>Max</effort>
+                    <threshold>Medium</threshold>
+                    <excludeFilterFile>spotbugs-exclude.xml</excludeFilterFile>
+                </configuration>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <!-- Cobertura de los tests: informe en target/site/jacoco y un suelo para que no baje sin querer. El suelo va
+                 unos puntos por debajo de lo medido (21-dic-2026: 63,7 % de líneas y 40,7 % de ramas, con Docker para
+                 los tests de PostgreSQL); cuando suba la cobertura, se sube aquí en el mismo PR. -->
             <plugin>
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
@@ -275,7 +296,12 @@
                                         <limit>
                                             <counter>LINE</counter>
                                             <value>COVEREDRATIO</value>
-                                            <minimum>0.20</minimum>
+                                            <minimum>0.60</minimum>
+                                        </limit>
+                                        <limit>
+                                            <counter>BRANCH</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.37</minimum>
                                         </limit>
                                     </limits>
                                 </rule>
