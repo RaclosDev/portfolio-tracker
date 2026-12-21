@@ -2,7 +2,7 @@
  * Exportar a Excel (.xlsx) con el aspecto del Excel de siempre: filas amarillas con orden puesta y
  * en azul los valores en otra divisa. Las librerías se cargan solo al usarlas.
  */
-import { OPERATION_LABELS, type CarteraValuation, type Operation, type TaxYear, type WatchlistView } from '@/shared';
+import { OPERATION_LABELS, sortOperations, type CarteraValuation, type Operation, type TaxYear, type WatchlistView } from '@/shared';
 import type { Cell, Row, Sheet } from 'write-excel-file/browser';
 import { decodeCsv, parseCsv, type Cell as InCell } from './importTable.ts';
 
@@ -128,9 +128,24 @@ function carteraSheets(v: CarteraValuation, operations: Operation[], used: Set<s
     num(r.ledger.dividendsEur + r.ledger.otherIncomeEur, EUR),
     num(r.totalEur, EUR),
   ]);
-  const ops: Row[] = [...operations]
-    .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
-    .map((o) => [
+  return [
+    sheet(
+      sheetName('Cartera', used),
+      [head(['Nombre', 'Ticker', 'Sector', 'Acciones', 'Precio', 'Divisa', 'Valor', 'Coste', 'Latente', 'Latente %', 'Realizado', 'Cobros', 'Total histórico', 'Peso', 'Desde']), ...open],
+      [30, 10, 16, 10, 10, 7, 13, 13, 13, 10, 13, 12, 14, 8, 11],
+    ),
+    sheet(
+      sheetName('Cerradas', used),
+      [head(['Nombre', 'Ticker', 'Primera', 'Última', 'Invertido', 'Realizado', 'Cobros', 'Total']), ...closed],
+      [30, 10, 11, 11, 13, 13, 12, 13],
+    ),
+    registroSheet(operations, sheetName('Registro', used)),
+  ];
+}
+
+/** Hoja del registro de operaciones, de la más antigua a la más reciente (el orden en que se procesan). */
+export function registroSheet(operations: Operation[], name = 'Registro'): Sheet<never> {
+  const ops: Row[] = sortOperations(operations).map((o) => [
       date(o.date),
       str(o.ticker),
       str(OPERATION_LABELS[o.type]),
@@ -146,23 +161,17 @@ function carteraSheets(v: CarteraValuation, operations: Operation[], used: Set<s
       str(o.notes),
       str(o.transferRef ?? null),
     ]);
-  return [
-    sheet(
-      sheetName('Cartera', used),
-      [head(['Nombre', 'Ticker', 'Sector', 'Acciones', 'Precio', 'Divisa', 'Valor', 'Coste', 'Latente', 'Latente %', 'Realizado', 'Cobros', 'Total histórico', 'Peso', 'Desde']), ...open],
-      [30, 10, 16, 10, 10, 7, 13, 13, 13, 10, 13, 12, 14, 8, 11],
-    ),
-    sheet(
-      sheetName('Cerradas', used),
-      [head(['Nombre', 'Ticker', 'Primera', 'Última', 'Invertido', 'Realizado', 'Cobros', 'Total']), ...closed],
-      [30, 10, 11, 11, 13, 13, 12, 13],
-    ),
-    sheet(
-      sheetName('Registro', used),
-      [head(['Fecha', 'Ticker', 'Tipo', 'Acciones', 'Precio', 'Comisiones', 'Cambio', 'Importe €', 'Ret. España', 'Ret. origen', 'Split', 'Bróker', 'Notas', 'Referencia del traspaso']), ...ops],
-      [11, 10, 22, 10, 10, 11, 9, 13, 11, 11, 7, 12, 40, 28],
-    ),
-  ];
+  return sheet(
+    name,
+    [head(['Fecha', 'Ticker', 'Tipo', 'Acciones', 'Precio', 'Comisiones', 'Cambio', 'Importe €', 'Ret. España', 'Ret. origen', 'Split', 'Bróker', 'Notas', 'Referencia del traspaso']), ...ops],
+    [11, 10, 22, 10, 10, 11, 9, 13, 11, 11, 7, 12, 40, 28],
+  );
+}
+
+/** Descarga el registro (las operaciones que se ven, con los filtros puestos) en un .xlsx de una hoja. */
+export async function exportRegistro(operations: Operation[]) {
+  const { default: writeXlsxFile } = await import('write-excel-file/browser');
+  await writeXlsxFile([registroSheet(operations)]).toFile(`registro-${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 
 /** Descarga un .xlsx con una hoja por lista y las de la cartera. */

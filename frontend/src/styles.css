@@ -1934,6 +1934,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .exposure__count { margin: 0 0 6px; }
   .registro__count { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 6px; }
   .registro__count .btn { flex: none; min-height: 36px; }
+  .registro__count-actions { display: flex; flex: none; gap: 6px; }
   /* Escalera de precios del detalle: nombre, precio y distancia sin pisarse; la barra no cabe. */
   .pmx-ladder { grid-template-columns: minmax(0, 1fr) max-content max-content; }
   .pmx-ladder > div > span { padding-inline: 6px; }
