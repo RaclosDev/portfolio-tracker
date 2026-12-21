@@ -105,6 +105,8 @@ interface Props {
   onClose: () => void;
   /** Cierra los ajustes y abre la guía de la sección que se está viendo. */
   onStartTour: () => void;
+  /** Apartado con el que se abre (por defecto, General). */
+  initialSection?: Section;
 }
 
 const APP_ICONS: { id: Settings['appIcon']; label: string }[] = [
@@ -145,8 +147,8 @@ function NumberInput({ value, onChange, suffix, label }: { value: string; onChan
 
 const str = (n: number) => String(n).replace('.', ',');
 
-export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props) {
-  const [section, setSection] = useState<Section>('general');
+export function SettingsDialog({ settings, lists, onClose, onStartTour, initialSection = 'general' }: Props) {
+  const [section, setSection] = useState<Section>(initialSection);
   const update = useUpdateSettings();
   const qc = useQueryClient();
   const listsM = useListMutations();

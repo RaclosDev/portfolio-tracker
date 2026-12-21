@@ -600,6 +600,9 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 
 .empty, .error-box { margin: 24px 0; }
 .empty { text-align: center; padding: 40px; background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); }
+.empty--start p { max-width: 52ch; margin-inline: auto; }
+.empty__title { font-size: var(--fs-lg); font-weight: 650; }
+.empty__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .error-box { padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
 .error-text { color: var(--danger); }
 .footnote { margin-top: 14px; font-size: var(--fs-xs); color: var(--text-2); }

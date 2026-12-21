@@ -195,7 +195,8 @@ function AppScreen({ route }: { route: AppRoute }) {
   const [prefill, setPrefill] = useState<PreviewPick | undefined>();
   /** Lista a la que se añade desde la ficha (puede no ser la abierta). */
   const [addTo, setAddTo] = useState<number | null>(null);
-  const [showSettings, setShowSettings] = useState(false);
+  /** Ajustes abiertos; con un apartado, abiertos en él (la lista vacía lleva a «Copias y Excel» para importar). */
+  const [showSettings, setShowSettings] = useState<boolean | 'copias'>(false);
   const [showAlerts, setShowAlerts] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [ask, promptEl] = usePrompt();
@@ -566,6 +567,7 @@ function AppScreen({ route }: { route: AppRoute }) {
               setBuyDraft(boughtDraft(row));
               goCartera();
             }}
+            onImport={() => setShowSettings('copias')}
           />
         )}
       </main>
@@ -618,6 +620,7 @@ function AppScreen({ route }: { route: AppRoute }) {
           <SettingsDialog
             settings={settings}
             lists={lists}
+            initialSection={showSettings === 'copias' ? 'copias' : undefined}
             onClose={() => setShowSettings(false)}
             onStartTour={() => {
               setShowSettings(false);
