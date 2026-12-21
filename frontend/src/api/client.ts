@@ -1,5 +1,6 @@
 import { VISITED_LIST_ID } from '@/shared';
 import { forgetPushAccount, rememberPushAccount } from '../lib/pushAccount.ts';
+import { createDrawingsVersions } from './drawingsVersion.ts';
 import { parseBody, shapes } from './responseBody.ts';
 import type {
   TouchedOrder,
@@ -203,13 +204,8 @@ export interface Bootstrap {
 /** Preferencias de uso de la interfaz guardadas en la cuenta: clave → valor (cada pantalla valida lo suyo). */
 export type Prefs = Record<string, unknown>;
 
-/** Versión (ETag) con la que se leyeron o guardaron por última vez los dibujos de cada valor. */
-const drawingsVersion = new Map<string, string>();
-function rememberDrawingsVersion(symbol: string, headers: Headers) {
-  const version = headers.get('ETag');
-  if (version) drawingsVersion.set(symbol, version);
-  else drawingsVersion.delete(symbol);
-}
+/** Versión (ETag) de los dibujos de cada valor (ver `api/drawingsVersion.ts`). */
+const drawingsVersion = createDrawingsVersions();
 
 async function loadSession(): Promise<Session> {
   // A la vez: la configuración no depende de la sesión.
@@ -373,17 +369,19 @@ export const api = {
   dividends: (symbol: string) =>
     request<{ dividends: { date: string; amount: number }[]; stale: boolean }>('GET', `/api/market/dividends/${encodeURIComponent(symbol)}`),
   drawings: async (symbol: string) => {
+    const startedAt = drawingsVersion.readStart(symbol);
     const { data, headers } = await requestWithHeaders<ChartDrawing[]>('GET', `/api/drawings/${encodeURIComponent(symbol)}`, undefined, undefined, shapes.drawings);
-    rememberDrawingsVersion(symbol, headers);
+    drawingsVersion.readDone(symbol, startedAt, headers.get('ETag'));
     return data;
   },
   /** Sustituye todos los dibujos; el servidor responde 409 si desde que se leyeron los ha cambiado otro dispositivo. */
   saveDrawings: async (symbol: string, drawings: ChartDrawing[]) => {
+    drawingsVersion.writeStart(symbol);
     const version = drawingsVersion.get(symbol);
     const { data, headers } = await requestWithHeaders<ChartDrawing[]>(
       'PUT', `/api/drawings/${encodeURIComponent(symbol)}`, drawings, version ? { 'If-Match': version } : undefined, shapes.drawings,
     );
-    rememberDrawingsVersion(symbol, headers);
+    drawingsVersion.writeDone(symbol, headers.get('ETag'));
     return data;
   },
   sparklines: (symbols: string[], range: '3m' | '1y' = '3m') =>

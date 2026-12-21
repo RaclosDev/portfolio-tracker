@@ -20,11 +20,19 @@ export const NOT_LOADED = 'Los dibujos de este valor aún no se han cargado: no 
  * valor van de uno en uno porque cada uno necesita la versión que dejó el anterior (ver `api.saveDrawings`).
  */
 export const drawingsSave = (qc: QueryClient, symbol: string) => ({
+  mutationKey: drawingsKey(symbol),
   scope: { id: `drawings:${symbol}` },
   mutationFn: (next: ChartDrawing[]) => api.saveDrawings(symbol, next),
-  onMutate: (next: ChartDrawing[]) => {
+  onMutate: async (next: ChartDrawing[]) => {
     if (qc.getQueryState(drawingsKey(symbol))?.status !== 'success') throw new Error(NOT_LOADED);
+    // Una lectura en vuelo (tras guardar otra cosa se vuelven a pedir) traería la lista de antes de este dibujo y,
+    // al llegar, lo borraría de la pantalla; el guardado siguiente partiría de ella y lo borraría en el servidor.
+    await qc.cancelQueries({ queryKey: drawingsKey(symbol) });
     qc.setQueryData(drawingsKey(symbol), next);
+  },
+  // Lo que ha quedado en el servidor manda, salvo que haya otro guardado detrás: ese ya pintó lo suyo.
+  onSuccess: (saved: ChartDrawing[]) => {
+    if (Array.isArray(saved) && qc.isMutating({ mutationKey: drawingsKey(symbol) }) <= 1) qc.setQueryData(drawingsKey(symbol), saved);
   },
   // Si falla (también por un 409 de otro dispositivo), se vuelve a leer la lista del servidor.
   onError: () => qc.invalidateQueries({ queryKey: drawingsKey(symbol) }),

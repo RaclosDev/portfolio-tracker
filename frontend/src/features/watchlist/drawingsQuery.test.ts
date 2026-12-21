@@ -45,4 +45,34 @@ describe('guardado de los dibujos del gráfico', () => {
     expect(saveDrawings).toHaveBeenCalledExactlyOnceWith('SAN.MC', [a, b]);
     expect(qc.getQueryData(drawingsKey('SAN.MC'))).toEqual([a, b]);
   });
+
+  it('una lectura en vuelo no borra el dibujo recién hecho al llegar', async () => {
+    qc.setQueryData(drawingsKey('SAN.MC'), [a]);
+    let answer!: (list: ChartDrawing[]) => void;
+    // Tras guardar otra cosa se vuelve a pedir la lista; llega la de antes del dibujo.
+    const reading = qc.fetchQuery({ queryKey: drawingsKey('SAN.MC'), queryFn: () => new Promise<ChartDrawing[]>((r) => { answer = r; }) });
+    expect(await draw(qc, [a, b])).toBe('guardado');
+    answer([a]);
+    await reading.catch(() => {});
+    expect(qc.getQueryData(drawingsKey('SAN.MC'))).toEqual([a, b]);
+  });
+
+  it('se queda con lo que devuelve el servidor', async () => {
+    qc.setQueryData(drawingsKey('SAN.MC'), [a]);
+    const fromServer = { ...b, points: [{ t: '2026-11-17', p: 12.5 }], color: '#f00' } as ChartDrawing;
+    saveDrawings.mockResolvedValueOnce([a, fromServer]);
+    expect(await draw(qc, [a, b])).toBe('guardado');
+    expect(qc.getQueryData(drawingsKey('SAN.MC'))).toEqual([a, fromServer]);
+  });
+
+  it('con otro guardado detrás, la respuesta del primero no tapa el segundo dibujo', async () => {
+    qc.setQueryData(drawingsKey('SAN.MC'), [a]);
+    const c = hline('c', 14.5);
+    const first = draw(qc, [a, b]);
+    const second = draw(qc, [a, b, c]);
+    expect(await first).toBe('guardado');
+    expect(qc.getQueryData(drawingsKey('SAN.MC'))).toEqual([a, b, c]);
+    expect(await second).toBe('guardado');
+    expect(qc.getQueryData(drawingsKey('SAN.MC'))).toEqual([a, b, c]);
+  });
 });
