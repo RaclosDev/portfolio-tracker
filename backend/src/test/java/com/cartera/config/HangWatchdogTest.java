@@ -66,6 +66,43 @@ class HangWatchdogTest {
         }
     }
 
+    /**
+     * Un cuelgue es no contestar. Una respuesta que no sea 200 (un 404, un 401, un 429) no reinicia el proceso; un 5xx
+     * (Spring dice que la aplicación está rota) y el silencio, sí.
+     */
+    @Test
+    void soloElSilencioYLos5xxCuentanComoCuelgue() throws Exception {
+        var status = new AtomicInteger(200);
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/actuator/health/liveness", exchange -> {
+            exchange.sendResponseHeaders(status.get(), -1);
+            exchange.close();
+        });
+        server.start();
+        var webServer = org.mockito.Mockito.mock(org.springframework.boot.web.server.WebServer.class);
+        org.mockito.Mockito.when(webServer.getPort()).thenReturn(server.getAddress().getPort());
+        var event = org.mockito.Mockito.mock(org.springframework.boot.web.server.context.WebServerInitializedEvent.class);
+        org.mockito.Mockito.when(event.getWebServer()).thenReturn(webServer);
+        HangWatchdog w = new HangWatchdog(Duration.ofSeconds(30), Duration.ofSeconds(2), 4, Duration.ofSeconds(1),
+                halts::incrementAndGet, (summary, dump) -> { }, new PrintStream(rawBytes, true, StandardCharsets.UTF_8));
+        w.onWebServer(event);
+        try {
+            assertThat(w.probe()).isTrue();
+            for (int code : new int[] {401, 404, 429}) {
+                status.set(code);
+                assertThat(w.probe()).as("HTTP " + code + ": el servidor contesta").isTrue();
+            }
+            for (int code : new int[] {500, 503}) {
+                status.set(code);
+                assertThat(w.probe()).as("HTTP " + code + ": la aplicación dice que está rota").isFalse();
+            }
+        } finally {
+            server.stop(0);
+        }
+        assertThat(w.probe()).as("sin respuesta").isFalse();
+        assertThat(halts.get()).isZero();
+    }
+
     private final AtomicInteger halts = new AtomicInteger();
     private final ByteArrayOutputStream rawBytes = new ByteArrayOutputStream();
 

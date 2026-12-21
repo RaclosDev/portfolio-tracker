@@ -44,8 +44,16 @@ export function brokerWithholdsInSpain(broker: string | null | undefined): boole
  * Fuente: convenios para evitar la doble imposición suscritos por España (BOE) y su tipo para dividendos de cartera.
  *  - FR: el convenio fija el 15 %; el 12,8 % es la retención interna francesa para particulares, que es lo que
  *    se retiene en la práctica y, por ser menor, es lo que acaba deduciéndose.
- *  - GB e IE: sin retención en origen sobre dividendos de cartera (Reino Unido no retiene; los ETF irlandeses
- *    no retienen a no residentes), así que no hay nada que deducir.
+ *  - GB: sin retención en origen sobre dividendos de cartera (Reino Unido no retiene), así que no hay nada que deducir.
+ *  - IE: el convenio (BOE 27-12-1994, art. 10.1.c) deja exentos del impuesto irlandés los dividendos que cobra un
+ *    residente en España, así que Irlanda no puede retener nada: 0 %. (El 10.1.b permite un 15 % solo a quien tenga
+ *    derecho al crédito fiscal irlandés sobre dividendos, que ya no existe.) Los ETF irlandeses no retienen. Las
+ *    acciones irlandesas (Accenture, Medtronic, Linde) retienen si no se ha pedido la exención; esa retención no se
+ *    deduce en España, se reclama a la Hacienda irlandesa. El 15 % del art. 10.4 es el del sentido contrario
+ *    (dividendos españoles cobrados por un residente en Irlanda).
+ *  - JP: convenio de 2018 (BOE 26-2-2021, art. 10.2), con efecto desde el 1-1-2022: 5 %. Antes regía el de 1974
+ *    (ver `FORMER_TREATY_RATES`). No se modela el 10 % de los dividendos deducibles para quien los paga (art. 10.4,
+ *    típicamente los J-REIT).
  *  - ES: es retención española, no de origen.
  * Es una orientación para la estimación, no un cálculo oficial.
  */
@@ -66,19 +74,32 @@ export const TREATY_RATES: Readonly<Record<string, number>> = {
   LU: 0.15,
   CA: 0.15,
   AU: 0.15,
-  JP: 0.1,
+  JP: 0.05,
   GB: 0,
   IE: 0,
   ES: 0,
 };
+/**
+ * Convenios sustituidos por otro con distinto tipo: el anterior vale para los dividendos cobrados hasta el año
+ * `until` incluido.
+ *  - JP: convenio de 1974 (BOE 2-12-1974, art. 10.2.b), 15 % para el inversor particular (el 10 % era solo para
+ *    sociedades con al menos el 25 % del capital). El de 2018 surte efecto para las retenciones desde el 1-1-2022.
+ */
+export const FORMER_TREATY_RATES: Readonly<Record<string, { until: number; rate: number }>> = {
+  JP: { until: 2021, rate: 0.15 },
+};
 /** Tipo de convenio para un país que no está en la tabla (o un valor sin ISIN). */
 export const DEFAULT_TREATY_RATE = 0.15;
 
-/** Tipo máximo del convenio para un valor, a partir del prefijo de su ISIN. */
-export function treatyRate(isin: string | null | undefined): number {
+/**
+ * Tipo máximo del convenio para un valor, a partir del prefijo de su ISIN. Con `year` (el del cobro) se aplica el
+ * convenio que regía ese año; sin él, el vigente.
+ */
+export function treatyRate(isin: string | null | undefined, year?: number): number {
   const country = isin?.trim().slice(0, 2).toUpperCase();
-  if (country && Object.hasOwn(TREATY_RATES, country)) return TREATY_RATES[country]!;
-  return DEFAULT_TREATY_RATE;
+  if (!country || !Object.hasOwn(TREATY_RATES, country)) return DEFAULT_TREATY_RATE;
+  const former = Object.hasOwn(FORMER_TREATY_RATES, country) ? FORMER_TREATY_RATES[country]! : null;
+  return former && year != null && year <= former.until ? former.rate : TREATY_RATES[country]!;
 }
 
 export interface SavingsBracket {
@@ -349,7 +370,7 @@ export function computeTaxYears(ledger: Ledger, lastYear = new Date().getFullYea
           s +
           Math.min(
             i.withholdingForeign ?? 0,
-            Math.max(0, i.grossEur) * treatyRate(i.isin),
+            Math.max(0, i.grossEur) * treatyRate(i.isin, year),
             Math.max(0, i.rcmEur) * averageRate,
           ),
         0,

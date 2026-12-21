@@ -104,11 +104,11 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
   const income = (r: HoldingRow) => r.ledger.dividendsEur + r.ledger.otherIncomeEur;
   // % del día sobre el valor de ayer (valor − variación), como el del resumen.
   const dayPct = (r: HoldingRow) => (r.dayChangeEur != null && r.valueEur != null && r.valueEur - r.dayChangeEur > 0 ? r.dayChangeEur / (r.valueEur - r.dayChangeEur) : null);
-  // Total sobre todo lo invertido en el valor (también lo ya vendido): con ventas por medio, el coste de hoy no sirve de base.
-  const histPct = (r: HoldingRow) => (r.historicEur != null && r.ledger.boughtEur > 0 ? r.historicEur / r.ledger.boughtEur : null);
+  // El % del total va sobre todo lo invertido en el valor (`historicPct`): lo ya vendido y lo recibido por traspaso
+  // también. En la fila de totales, la suma de esas bases: el dinero de un traspaso cuenta solo en el fondo de destino.
   const priced = open.filter((r) => r.historicEur != null);
   const histSum = priced.reduce((t, r) => t + r.historicEur!, 0);
-  const boughtSum = priced.reduce((t, r) => t + r.ledger.boughtEur, 0);
+  const investedSum = priced.reduce((t, r) => t + r.ledger.investedEur, 0);
   const incomeSum = open.reduce((t, r) => t + income(r), 0);
   const cobros = (v: number) => (v ? <span className="sub num">{money(v, 'EUR', 2)} cobros</span> : null);
 
@@ -232,12 +232,12 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
         return (
           <span title={detail}>
             <DataBar value={r.historicEur} max={maxHist}>
-              <Delta v={r.historicEur} sub={histPct(r)} note={cobros(inc)} />
+              <Delta v={r.historicEur} sub={r.historicPct} note={cobros(inc)} />
             </DataBar>
           </span>
         );
       },
-      total: <Delta v={histSum} sub={boughtSum ? histSum / boughtSum : null} note={cobros(incomeSum)} />,
+      total: <Delta v={histSum} sub={investedSum > 0 ? histSum / investedSum : null} note={cobros(incomeSum)} />,
     },
   ];
 
@@ -291,7 +291,20 @@ export function ClosedView({ model, onOpen, onTag, expanded }: { model: CarteraM
       label: 'Invertido',
       align: 'right',
       sort: (r) => r.ledger.boughtEur,
-      cell: (r) => <span className="num">{money(r.ledger.boughtEur, 'EUR', 2)}</span>,
+      cell: (r) => {
+        // Coste que entró (+) o salió (−) por traspaso: no es una compra, pero sí base del % de la columna siguiente.
+        const transferred = r.ledger.investedEur - r.ledger.boughtEur;
+        return (
+          <div className="stack stack--right">
+            <span className="num">{money(r.ledger.boughtEur, 'EUR', 2)}</span>
+            {Math.abs(transferred) >= 0.005 && (
+              <span className="sub num" title="Coste de las participaciones que llegaron o se fueron por traspaso: cuenta en el porcentaje">
+                {transferred > 0 ? '+' : '−'}{money(Math.abs(transferred), 'EUR', 2)} por traspaso
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
       id: 'realized',
@@ -299,7 +312,7 @@ export function ClosedView({ model, onOpen, onTag, expanded }: { model: CarteraM
       align: 'right',
       title: 'Resultado de las ventas (precio de venta − coste FIFO)',
       sort: (r) => r.ledger.realizedEur,
-      cell: (r) => <Delta v={r.ledger.realizedEur} sub={r.ledger.boughtEur ? r.ledger.realizedEur / r.ledger.boughtEur : null} />,
+      cell: (r) => <Delta v={r.ledger.realizedEur} sub={r.ledger.investedEur > 0 ? r.ledger.realizedEur / r.ledger.investedEur : null} />,
       total: <Delta v={sum((r) => r.ledger.realizedEur)} />,
     },
     {

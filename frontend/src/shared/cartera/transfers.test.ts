@@ -4,6 +4,7 @@ import { computePortfolioHistory } from './history.ts';
 import { instrumentInputSchema, operationInputSchema, type Operation, type OperationInput } from './schemas.ts';
 import { valueCartera } from './view.ts';
 import { detectImportColumns, discoverImportInstruments, importOptionsSchema, previewImport } from './import.ts';
+import type { Quote } from '../types.ts';
 
 const ops = (inputs: OperationInput[]): Operation[] => inputs.map((input, index) => ({ id: index + 1, ...operationInputSchema.parse(input) }));
 // El diferimiento solo vale entre fondos de inversión: se declaran como tales.
@@ -44,6 +45,42 @@ describe('traspasos de fondos con diferimiento', () => {
     expect(valuation.summary).toMatchObject({ valueEur: 110, costEur: 100, totalEur: 10, boughtEur: 100 });
     expect(valuation.summary.xirr).toBeCloseTo(0.1, 6);
     expect(valuation.open).toHaveLength(0);
+  });
+
+  it('el % del total cuenta el coste recibido por traspaso, y el dinero del traspaso una sola vez', () => {
+    // Fondo A comprado por 10.000 €, traspasado a B cuando valía 12.000 €; 100 € más comprados en B; hoy vale 12.705 €.
+    const operations = ops([
+      { date: '2020-01-01', ticker: 'A', type: 'buy', shares: 100, amountEur: 10_000 },
+      { date: '2024-01-01', ticker: 'A', type: 'transfer_out', shares: 100, amountEur: 12_000, transferRef: 'A-B' },
+      { date: '2024-01-02', ticker: 'B', type: 'transfer_in', shares: 60, amountEur: 12_000, transferRef: 'A-B' },
+      { date: '2024-02-01', ticker: 'B', type: 'buy', shares: 0.5, amountEur: 100 },
+    ]);
+    const ledger = ledgerOf(operations);
+    const [a, b] = [ledger.byTicker.get('A')!, ledger.byTicker.get('B')!];
+    // «Comprado» sigue siendo lo comprado en cada fondo; la base del % sigue al coste que se llevó el traspaso.
+    expect([a.boughtEur, a.investedEur]).toEqual([10_000, 0]);
+    expect([b.boughtEur, b.investedEur]).toEqual([100, 10_100]);
+    expect(a.investedEur + b.investedEur).toBe(a.boughtEur + b.boughtEur);
+    const instruments = ['A', 'B'].map((ticker) => instrumentInputSchema.parse({ ticker, symbol: ticker }));
+    const quote = { symbol: 'B', price: 210, currency: 'EUR' } as Quote;
+    const valuation = valueCartera({ ledger, instruments, quotes: { B: quote }, fx: {}, today: '2024-03-01' });
+    const row = valuation.open[0]!;
+    expect(row).toMatchObject({ ticker: 'B', valueEur: 12_705, historicEur: 2_605 });
+    // 2.605 € sobre 10.100 €: 25,8 % (antes, sobre los 100 € comprados en B: 2.605 %).
+    expect(row.historicPct).toBeCloseTo(0.2579, 4);
+    // El fondo de origen, ya vacío, no tiene base: sin porcentaje, no un 0 % sobre un dinero que ya no está en él.
+    expect(valuation.closed[0]).toMatchObject({ ticker: 'A', totalEur: 0, totalPct: null });
+    expect(valuation.summary.boughtEur).toBe(10_100);
+  });
+
+  it('un traspaso parcial reparte la base entre el fondo de origen y el de destino', () => {
+    const ledger = ledgerOf(ops(movements));
+    // A: 300 € comprados, salen lotes con 200 € de coste; B: 150 € comprados más esos 200 €.
+    expect(ledger.byTicker.get('A')).toMatchObject({ boughtEur: 300, investedEur: 100, costEur: 100 });
+    expect(ledger.byTicker.get('B')).toMatchObject({ boughtEur: 150, investedEur: 350, costEur: 350 });
+    // Con el traspaso todavía en camino, el coste que salió no está en ningún fondo (va en `inTransitCostEur`).
+    const inTransit = ledgerOf(ops(movements.slice(0, 4)));
+    expect(inTransit.byTicker.get('A')!.investedEur + inTransit.byTicker.get('B')!.investedEur + inTransit.inTransitCostEur).toBe(450);
   });
 
   it('rechaza referencias ausentes, duplicadas, cantidades imposibles y parejas incompatibles', () => {

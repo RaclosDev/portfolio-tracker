@@ -46,6 +46,16 @@ describe('FIFO', () => {
     expect(l.issues[0]!.message).toMatch(/solo hay 10/);
   });
 
+  it('al vender más de lo que hay cuenta todo lo cobrado, y el resultado cuadra con la caja', () => {
+    // 10 acciones compradas por 100 € y 20 vendidas por 300 €: falta una compra. Mientras se corrige, las 10 que
+    // sobran salen a coste cero: 300 € − 100 € = 200 €, lo mismo que ha entrado menos lo que ha salido.
+    const l = computeLedger([buy('2020-01-10', 'AAA', 10, 100), sell('2020-02-10', 'AAA', 20, 300)]);
+    const t = l.byTicker.get('AAA')!;
+    expect(t.sales[0]).toMatchObject({ shares: 20, proceedsEur: 300, costEur: 100, gainEur: 200 });
+    expect(t.realizedEur).toBe(l.cashFlows.reduce((sum, f) => sum + f.amount, 0));
+    expect(t.soldShares).toBe(10);
+  });
+
   it('el mismo día procesa la compra antes que la venta', () => {
     const s = sell('2024-03-01', 'AAA', 10, 120);
     const b = buy('2024-03-01', 'AAA', 10, 100);

@@ -28,11 +28,15 @@ export interface HoldingRow extends CarteraRowBase {
   unrealizedPct: number | null;
   /** Todo lo ganado con este valor desde la primera compra: ventas + cobros + latente. */
   historicEur: number | null;
+  /** `historicEur` sobre todo lo invertido en el valor (`investedEur`): con ventas por medio, el coste de hoy no sirve de base. */
+  historicPct: number | null;
   weight: number | null;
 }
 
 export interface ClosedRow extends CarteraRowBase {
   totalEur: number;
+  /** `totalEur` sobre todo lo invertido en el valor (`investedEur`); null si no queda base (se fue entero por traspaso). */
+  totalPct: number | null;
 }
 
 export interface CarteraSummary {
@@ -67,20 +71,23 @@ export interface CarteraValuation {
 
 const DAY = 86_400_000;
 
-/** TIR anual de flujos con fecha (negativo = sale dinero). null si no converge o no hay signos distintos. */
-export function xirr(flows: { date: string; amount: number }[]): number | null {
-  const fl = flows.filter((f) => Math.abs(f.amount) > 0.005);
-  if (!fl.some((f) => f.amount < 0) || !fl.some((f) => f.amount > 0)) return null;
-  const t0 = Date.parse(fl.reduce((a, f) => (f.date < a ? f.date : a), fl[0]!.date));
-  const years = fl.map((f) => (Date.parse(f.date) - t0) / DAY / 365);
-  const npv = (r: number) => fl.reduce((s, f, i) => s + f.amount / (1 + r) ** years[i]!, 0);
-  let lo = -0.99;
-  let hi = 10;
-  let fLo = npv(lo);
-  if (fLo * npv(hi) > 0) return null;
+/**
+ * Fuera de este intervalo una rentabilidad no se enseña (−99 %…+1000 %): pasa cuando casi todo el dinero entró
+ * hace unos días y un movimiento normal, llevado a un año, da una cifra que no dice nada.
+ */
+export const RETURN_SHOWN_MIN = -0.99;
+export const RETURN_SHOWN_MAX = 10;
+/** Tope del exponente al buscar la TIR: e^600 todavía cabe en un número. */
+const MAX_LOG = 600;
+
+/** Raíz de `f` entre `lo` y `hi` por bisección, o null si no cambia de signo en el intervalo. */
+function bisect(f: (x: number) => number, lo: number, hi: number): number | null {
+  let fLo = f(lo);
+  const fHi = f(hi);
+  if (!Number.isFinite(fLo) || !Number.isFinite(fHi) || fLo * fHi > 0) return null;
   for (let i = 0; i < 200; i++) {
     const mid = (lo + hi) / 2;
-    const fMid = npv(mid);
+    const fMid = f(mid);
     if (Math.abs(fMid) < 1e-7) return mid;
     if (fLo * fMid < 0) hi = mid;
     else {
@@ -89,6 +96,51 @@ export function xirr(flows: { date: string; amount: number }[]): number | null {
     }
   }
   return (lo + hi) / 2;
+}
+
+/**
+ * TIR anual de flujos con fecha (negativo = sale dinero). null si no hay signos distintos o no tiene solución.
+ *
+ * Primero se busca entre −99 % y +1000 % anual, como siempre. Si ahí no está, se sigue buscando fuera: en
+ * periodos cortos la TIR anualizada es enorme aunque la ganancia sea normal (+7 % en 10 días es un +1.081 % anual)
+ * y con el intervalo fijo la rentabilidad salía vacía. Esa cifra anual no se enseña tal cual: ver `shownReturn`.
+ */
+export function xirr(flows: { date: string; amount: number }[]): number | null {
+  const fl = flows.filter((f) => Math.abs(f.amount) > 0.005);
+  if (!fl.some((f) => f.amount < 0) || !fl.some((f) => f.amount > 0)) return null;
+  const t0 = Date.parse(fl.reduce((a, f) => (f.date < a ? f.date : a), fl[0]!.date));
+  const years = fl.map((f) => (Date.parse(f.date) - t0) / DAY / 365);
+  const npv = (r: number) => fl.reduce((s, f, i) => s + f.amount / (1 + r) ** years[i]!, 0);
+  const inRange = bisect(npv, RETURN_SHOWN_MIN, RETURN_SHOWN_MAX);
+  if (inRange != null) return inRange;
+  // Fuera del intervalo, sobre x = ln(1 + TIR): cada paso dobla la distancia, primero hacia arriba y luego hacia abajo.
+  const span = Math.max(...years);
+  if (!(span > 0)) return null;
+  const npvLog = (x: number) => fl.reduce((s, f, i) => s + f.amount * Math.exp(-x * years[i]!), 0);
+  const limit = Math.min(MAX_LOG, MAX_LOG / span);
+  let up = Math.log(1 + RETURN_SHOWN_MAX);
+  let down = Math.log(1 + RETURN_SHOWN_MIN);
+  while (up < limit || down > -limit) {
+    const nextUp = Math.min(up * 2, limit);
+    const nextDown = Math.max(down * 2, -limit);
+    const x = (nextUp > up ? bisect(npvLog, up, nextUp) : null) ?? (nextDown < down ? bisect(npvLog, nextDown, down) : null);
+    if (x != null) return Math.expm1(x);
+    up = nextUp;
+    down = nextDown;
+  }
+  return null;
+}
+
+/**
+ * Lo que se enseña de una TIR anual según los días que abarcan sus flujos: con un año o más, la propia TIR; con
+ * menos, la rentabilidad del periodo sin anualizar (llevar a un año lo ganado en unas semanas exagera). Si la cifra
+ * se sale de −99 %…+1000 % no se enseña (null), como cuando la búsqueda se quedaba en ese intervalo.
+ */
+export function shownReturn(rate: number | null, days: number): { value: number | null; annual: boolean } {
+  const annual = days >= 365;
+  if (rate == null) return { value: null, annual };
+  const value = annual ? rate : (1 + rate) ** (Math.max(days, 1) / 365) - 1;
+  return { value: value >= RETURN_SHOWN_MIN && value <= RETURN_SHOWN_MAX ? value : null, annual };
 }
 
 /** Momento del precio de una cotización (el más fiable que traiga). */
@@ -162,6 +214,7 @@ export function valueCartera(args: {
           + boughtToday.reduce((s, l) => s + (l.shares * b.price!) / b.fxRate! - l.costEur, 0))
         : null;
       const unrealizedEur = valueEur != null ? cents(valueEur - t.costEur) : null;
+      const historicEur = unrealizedEur != null ? cents(unrealizedEur + t.realizedEur + t.dividendsEur + t.otherIncomeEur) : null;
       open.push({
         ...b,
         valueNative,
@@ -169,11 +222,13 @@ export function valueCartera(args: {
         dayChangeEur,
         unrealizedEur,
         unrealizedPct: unrealizedEur != null && t.costEur > 0 ? unrealizedEur / t.costEur : null,
-        historicEur: unrealizedEur != null ? cents(unrealizedEur + t.realizedEur + t.dividendsEur + t.otherIncomeEur) : null,
+        historicEur,
+        historicPct: historicEur != null && t.investedEur > 0 ? historicEur / t.investedEur : null,
         weight: null,
       });
     } else {
-      closed.push({ ...b, totalEur: cents(t.realizedEur + t.dividendsEur + t.otherIncomeEur) });
+      const totalEur = cents(t.realizedEur + t.dividendsEur + t.otherIncomeEur);
+      closed.push({ ...b, totalEur, totalPct: t.investedEur > 0 ? totalEur / t.investedEur : null });
     }
   }
 
@@ -195,6 +250,8 @@ export function valueCartera(args: {
   // TIR: compras (sale dinero), ventas y cobros (entra) y el valor de hoy.
   const flows = [...ledger.cashFlows];
   flows.push({ date: today, amount: valueEur });
+  const rate = missing.length ? null : xirr(flows);
+  const flowDays = flows.length > 1 ? Math.round((Date.parse(today) - Math.min(...flows.map((f) => Date.parse(f.date)))) / DAY) : null;
 
   const sectors = new Map<string, number>();
   for (const r of priced) sectors.set(r.sector ?? 'Sin sector', (sectors.get(r.sector ?? 'Sin sector') ?? 0) + r.valueEur!);
@@ -214,8 +271,9 @@ export function valueCartera(args: {
       incomeEur: cents(dividendsEur + otherIncomeEur),
       totalEur: cents(unrealizedEur + realizedEur + dividendsEur + otherIncomeEur),
       missing,
-      xirr: missing.length ? null : xirr(flows),
-      flowDays: flows.length > 1 ? Math.round((Date.parse(today) - Math.min(...flows.map((f) => Date.parse(f.date)))) / DAY) : null,
+      // La TIR anual solo viaja si lo que se va a enseñar con ella (anual, o del periodo con menos de un año) tiene sentido.
+      xirr: rate != null && shownReturn(rate, flowDays ?? 0).value != null ? rate : null,
+      flowDays,
       boughtEur: cents(all.reduce((s, t) => s + t.boughtEur, 0)),
       sameIsin: all.filter((t) => t.isin && t.members.length > 1).map((t) => ({ isin: t.isin!, ticker: t.ticker, tickers: t.members })),
     },
