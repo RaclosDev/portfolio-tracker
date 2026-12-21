@@ -5,7 +5,7 @@
 | Columna Excel | Significado | En la app |
 |---|---|---|
 | Acción / Ticker | Nombre y símbolo (tipo de dato "Acciones" de Excel) | `name`, `symbol` (símbolo Yahoo: `ALM.MC`, `MCD`, `4COP.DE`…) |
-| Variación día / P Actual | Cotización en vivo | Automático (Yahoo Finance) |
+| Variación día / P Actual | Cotización en vivo | Automático (fuentes de mercado: Financial Hub, Yahoo Finance…) |
 | P Com 1 / P Com 2 + Diferencia | Precios de compra y distancia % al precio actual | Hasta **3 niveles** (`buyPrices[]`), distancia = (nivel − actual) / actual |
 | P.O. R4 | Precio objetivo de un bróker (Renta 4) | `brokerTarget` + `brokerName` (manual) |
 | — (nuevo) | Precio objetivo de consenso | Automático: media/mediana/máx/mín, nº analistas y recomendación |

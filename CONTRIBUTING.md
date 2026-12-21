@@ -10,7 +10,7 @@ Gracias por el interés. Es un proyecto personal, pero las correcciones y las pr
 
 ## Entorno local
 
-Requiere Java 21, Node.js 22 y Docker.
+Requiere Java 21 o posterior, Node.js 22.13 o posterior y Docker. La CI y la imagen de producción usan Java 25 y Node 26; el backend se compila con `--release 21`, así que no se pueden usar APIs de Java posteriores a la 21.
 
 ```bash
 docker compose up -d                    # PostgreSQL en localhost:5434
@@ -24,11 +24,19 @@ La [guía de configuración](docs/guia.md) detalla autenticación, notificacione
 
 ```bash
 cd backend && ./mvnw verify
-cd frontend && npm run lint && npm test && npm run build
+cd frontend && npm ci && npm run lint && npm run test:coverage && npm run build && npm run presupuesto && npm run e2e
 ```
 
-Son las mismas comprobaciones que ejecuta la CI; `main` solo admite cambios por pull request con la CI y CodeQL en verde.
+`npm run e2e` necesita Chromium de Playwright (`npx playwright install chromium`) y, como `./mvnw verify`, se puede dejar a la CI si no lo tienes. La [CI](.github/workflows/ci.yml) pasa en cada pull request:
+
+- **frontend**: `npm audit` de producción (falla con vulnerabilidades altas; las de desarrollo solo avisan, salvo en la ejecución semanal), lint sin avisos, tests con cobertura mínima (`vite.config.ts`), tipos y compilación, presupuesto de peso (`scripts/presupuesto.mjs`) y pruebas de extremo a extremo con Playwright en escritorio y móvil, contra la web compilada sin backend (la demo y pantallas con la API simulada).
+- **backend**: `./mvnw verify` con PostgreSQL en Testcontainers, suelo de cobertura de JaCoCo (`backend/pom.xml`) y SpotBugs.
+- **docker-build**: la imagen de producción y Trivy sobre ella (falla con vulnerabilidades críticas o altas que tengan arreglo).
+- **comprobar**: la puerta que exige la regla de `main`; pasa si pasan las tres anteriores.
+
+CodeQL analiza el TypeScript y el Java aparte. `main` solo admite cambios por pull request con `comprobar` y los dos análisis de CodeQL en verde, y Render solo despliega un commit de `main` cuando han pasado todas sus comprobaciones.
 
 - Un pull request por cambio, con un título en formato [Conventional Commits](https://www.conventionalcommits.org/es/) en español (`feat(web): …`, `fix(api): …`).
-- Acompaña los cambios de comportamiento con sus tests.
+- Acompaña los cambios de comportamiento con sus tests. Si la cobertura sube, sube también el suelo en el mismo PR.
+- Si el cambio se nota para quien usa la app o para quien la despliega, añádelo al [registro de cambios](CHANGELOG.md).
 - No subas datos reales de carteras, claves ni archivos `.env`.
