@@ -12,7 +12,8 @@
  * - El token solo se acepta si la carga la ha hecho la app (referrer `android-app://…`); la app
  *   borra los valores que traiga un enlace antes de poner los suyos. Así nadie puede colar su token
  *   en la cuenta de otro con un enlace.
- * - Con la sesión iniciada, el token se registra en el servidor (`/api/push/native-devices`) y se da
+ * - Con la sesión iniciada, el token se registra en el servidor (`/api/push/native-devices`), a nombre de la
+ *   cuenta abierta y en cada carga de la web: es el servidor quien sabe si sigue apuntado. Y se da
  *   de baja la suscripción web de Chrome de este móvil, para no recibir cada aviso dos veces.
  * - Para activarlos, la web abre la pantalla nativa `NativePushActivity`, que muestra el diálogo de
  *   Android o los ajustes y vuelve a la web por la app, con el estado nuevo en la URL.
@@ -115,10 +116,19 @@ export function nativeToken(): string | null {
   return token && TOKEN_RE.test(token) ? token : null;
 }
 
-/** Si este móvil está registrado en el servidor con su token actual. */
+/**
+ * Lo último que se registró en el servidor: «cuenta token». Las versiones anteriores guardaban solo el token, y con él
+ * no se sabía de qué cuenta era: al entrar con otra se daba por hecho y los avisos seguían siendo de la primera.
+ */
+const registration = (accountId: string, token: string) => `${accountId} ${token}`;
+
+/** Lo registrado en esta carga de la web. El dispositivo se puede quitar desde otro sitio, así que lo guardado no basta. */
+let confirmed: string | null = null;
+
+/** Si este móvil está registrado en el servidor, con su token actual, en la cuenta abierta. */
 export function nativeRegistered(): boolean {
   const token = nativeToken();
-  return !!token && read(REGISTERED_KEY) === token;
+  return !!token && confirmed !== null && confirmed === read(REGISTERED_KEY) && confirmed.endsWith(` ${token}`);
 }
 
 /**
@@ -141,16 +151,22 @@ export function startNativePush(): void {
 }
 
 /**
- * Con los avisos activados en el móvil, registra su token en el servidor (si no lo estaba ya) y da de
- * baja la suscripción web de Chrome, que repetiría cada aviso. Requiere sesión.
+ * Con los avisos activados en el móvil, registra su token en la cuenta abierta (una vez por carga: repetirlo no
+ * cambia nada en el servidor, y así vuelve si se había quitado) y da de baja la suscripción web de Chrome, que
+ * repetiría cada aviso. Requiere sesión.
  * @return si este móvil queda registrado
  */
-export async function syncNativeDevice(): Promise<boolean> {
+export async function syncNativeDevice(accountId: string): Promise<boolean> {
   const token = nativeToken();
   if (nativeState() !== 'si' || !token) return false;
-  if (read(REGISTERED_KEY) !== token) {
+  const wanted = registration(accountId, token);
+  if (confirmed !== wanted) {
+    const isNew = read(REGISTERED_KEY) !== wanted;
     await api.nativeSubscribe(token);
-    write(REGISTERED_KEY, token);
+    write(REGISTERED_KEY, wanted);
+    confirmed = wanted;
+    // La consulta le dice también a la app qué cuenta hay abierta (CarteraMessagingService.java).
+    if (isNew) void recheckNativeState().catch(() => undefined);
   }
   await disablePush().catch(() => undefined);
   return true;
@@ -171,7 +187,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 export async function recheckNativeState(): Promise<void> {
   const token = nativeToken();
-  if (!isAndroidApp() || !token || read(REGISTERED_KEY) !== token) return;
+  if (!isAndroidApp() || !token || !nativeRegistered()) return;
   if (Date.now() - lastProbe < PROBE_MIN_GAP_MS) return;
   lastProbe = Date.now();
   const { probe } = await api.nativeProbe(token);
@@ -207,7 +223,9 @@ export function installNativePushRecheck(): () => void {
  * sesión, que la petición necesita.
  */
 export async function forgetNativeDevice(): Promise<void> {
-  const token = read(REGISTERED_KEY);
+  // El token es lo último, también en lo que guardaban las versiones anteriores (solo el token).
+  const token = read(REGISTERED_KEY)?.split(' ').pop();
   write(REGISTERED_KEY, null);
+  confirmed = null;
   if (token) await api.nativeUnsubscribe(token).catch(() => undefined);
 }

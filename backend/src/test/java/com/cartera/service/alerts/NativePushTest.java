@@ -88,7 +88,7 @@ class NativePushTest {
         probes.answer(probe, true);
         assertThat(probes.result(user, probe)).isTrue();
         assertThat(probes.result(UUID.randomUUID(), probe)).isNull();
-        verify(fcm).sendData(FcmSender.endpointFor(TOKEN), Map.of("estado", probe.toString()), 60);
+        verify(fcm).sendData(FcmSender.endpointFor(TOKEN), Map.of("estado", probe.toString(), "cuenta", user.toString()), 60);
         // El móvil de otra cuenta no se puede consultar.
         assertThatThrownBy(() -> probes.start(UUID.randomUUID(), TOKEN)).isInstanceOf(ApiException.class);
     }

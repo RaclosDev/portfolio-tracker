@@ -43,11 +43,11 @@ export function AndroidAppBanner() {
   }, [userId]);
 
   useEffect(() => {
-    if (native !== 'granted') return;
-    void syncNativeDevice()
+    if (native !== 'granted' || !userId) return;
+    void syncNativeDevice(userId)
       .then(async (registered) => { if (registered) await qc.invalidateQueries({ queryKey: ['push-devices'] }); })
       .catch(() => undefined);
-  }, [native, qc]);
+  }, [native, userId, qc]);
 
   const active = native !== null;
   useEffect(() => (active ? installNativePushRecheck() : undefined), [active]);

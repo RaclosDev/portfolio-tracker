@@ -69,7 +69,9 @@ public class NativePushProbeService {
         if (probes.size() >= MAX_PENDING) throw ApiException.busy("Inténtalo de nuevo en un momento.");
         UUID id = UUID.randomUUID();
         probes.put(id, new Probe(userId, clock.instant()));
-        FcmSender.Result result = fcm.sendData(device.getEndpoint(), Map.of("estado", id.toString()), 60);
+        // «cuenta»: así la app sabe de quién es la sesión y descarta los avisos atrasados de la cuenta anterior.
+        FcmSender.Result result = fcm.sendData(device.getEndpoint(),
+                Map.of("estado", id.toString(), "cuenta", userId.toString()), 60);
         if (result == FcmSender.Result.GONE) subscriptions.deleteByEndpoint(userId, device.getEndpoint());
         return id;
     }
