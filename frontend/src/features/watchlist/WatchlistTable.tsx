@@ -253,6 +253,26 @@ export function MobileLevel({ row, index }: { row: WatchlistRow; index: number }
   );
 }
 
+/** Precio de venta en la fila del móvil y la tableta, para los valores que no tienen ninguno de compra. */
+function MobileSell({ row, index }: { row: WatchlistRow; index: number }) {
+  const level = row.metrics.sellLevels?.[index];
+  if (!level) return <span className="muted">–</span>;
+  return (
+    <span className="stack stack--right">
+      <span className="num">{price(level.price, row.quote?.currency)}</span>
+      <span className={level.status === 'reached' ? 'pill pill--sell' : level.status === 'veryNear' ? 'pill pill--sell-near' : 'num sub'}>
+        <span className="sr-only">Venta {index + 1}: </span>
+        <span aria-hidden>V{index + 1} </span>
+        {level.status === 'reached' ? '✓ ' : ''}
+        {pct(level.distancePct)}
+      </span>
+    </span>
+  );
+}
+
+/** Solo tiene precios de venta (lo normal en lo que ya está en cartera): en pantallas estrechas ocupan el sitio de la compra. */
+const onlySells = (r: WatchlistRow) => !r.metrics.levels.length && !!r.metrics.sellLevels?.length;
+
 export function PriceCell({ row }: { row: WatchlistRow }) {
   const { quote } = row;
   const mkt = quote && !quote.stale && quote.marketState ? MARKET_MARK[quote.marketState] : undefined;
@@ -565,6 +585,14 @@ export const columns: Column[] = [
   },
 ];
 
+/** Punto del carril: primero lo que ya está en zona, luego lo que está muy cerca o cerca. */
+function railSignal({ metrics: { status, sellStatus } }: WatchlistRow): RailItem['signal'] {
+  if (sellStatus === 'reached') return 'sell';
+  if (status === 'reached' || status === 'veryNear') return status;
+  if (sellStatus === 'veryNear') return 'sellNear';
+  return status === 'near' ? 'near' : null;
+}
+
 /** Nombre completo de cada columna (para Ajustes y para la vista en tarjetas). */
 const fullLabel = (c: Column) =>
   c.group === 'Precios de compra' ? `Compra ${c.label}`
@@ -590,6 +618,9 @@ interface Props {
   onEdit: (row: WatchlistRow) => void;
   /** «Lo he comprado» desde el detalle abierto; sin él (lista ajena) no sale el botón. */
   onBought?: (row: WatchlistRow) => void;
+  /** «Lo he vendido» y «Cobro» de un valor que está en la cartera. */
+  onSold?: (row: WatchlistRow, holding: HoldingRow) => void;
+  onIncome?: (row: WatchlistRow, holding: HoldingRow) => void;
   onTag: (tag: Tag) => void;
   onSaveLevel: CellCtx['onSaveLevel'];
   /** Valores en cartera, para marcarlos en la tabla. */
@@ -666,27 +697,29 @@ const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, fin
       <td className="col-mobile-price al-right"><PriceCell row={r} /></td>
       <td className="col-mobile-signal al-right">
         <span className="stack stack--right">
-          {r.metrics.status === 'unknown' ? (
+          {onlySells(r) ? (
+            <MobileSell row={r} index={0} />
+          ) : r.metrics.status === 'unknown' ? (
             <span className="muted">{r.metrics.levels.length ? 'Sin datos' : 'Sin nivel'}</span>
           ) : (
             <span className={`pill pill--${r.metrics.status}`}>{statusNames[r.metrics.status]}</span>
           )}
           {r.metrics.nearestDistancePct != null && <span className="num sub">{pct(r.metrics.nearestDistancePct)}</span>}
-          {r.metrics.sellStatus === 'reached' && <span className="pill pill--sell">Zona de venta</span>}
-          {r.metrics.sellStatus === 'veryNear' && <span className="pill pill--sell-near">Cerca de venta</span>}
+          {!onlySells(r) && r.metrics.sellStatus === 'reached' && <span className="pill pill--sell">Zona de venta</span>}
+          {!onlySells(r) && r.metrics.sellStatus === 'veryNear' && <span className="pill pill--sell-near">Cerca de venta</span>}
           {(r.item.orderActive || r.item.sellOrderActive) && <span className="pill watchlist-order-pill">Con orden</span>}
         </span>
       </td>
       <td className="col-mobile-buy al-right">
         <span className="stack stack--right">
-          <MobileLevel row={r} index={0} />
+          {onlySells(r) ? <MobileSell row={r} index={0} /> : <MobileLevel row={r} index={0} />}
           {/* En el móvil no caben las columnas de venta: si está en zona de venta o muy cerca, se dice aquí (corto). */}
-          {r.metrics.sellStatus === 'reached' && <span className="pill pill--sell" title="En zona de venta">Vender</span>}
-          {r.metrics.sellStatus === 'veryNear' && <span className="pill pill--sell-near" title="Muy cerca de un precio de venta">Casi venta</span>}
+          {!onlySells(r) && r.metrics.sellStatus === 'reached' && <span className="pill pill--sell" title="En zona de venta">Vender</span>}
+          {!onlySells(r) && r.metrics.sellStatus === 'veryNear' && <span className="pill pill--sell-near" title="Muy cerca de un precio de venta">Casi venta</span>}
           {(r.item.orderActive || r.item.sellOrderActive) && <span className="pill watchlist-order-pill">Con orden</span>}
         </span>
       </td>
-      <td className="col-mobile-buy al-right"><MobileLevel row={r} index={1} /></td>
+      <td className="col-mobile-buy al-right">{onlySells(r) ? <MobileSell row={r} index={1} /> : <MobileLevel row={r} index={1} />}</td>
       <td className="col-actions">
         <button
           type="button"
@@ -705,7 +738,7 @@ const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, fin
 const NO_SORT: { id?: string; dir?: SortDir } = {};
 const isSavedSort = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
 const sortKey = (listId: number) => `watchlist.orden.${listId}`;
-export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumns, extraColumns, sparks, onEdit, onBought, onTag, onSaveLevel, holdings }: Props) {
+export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumns, extraColumns, sparks, onEdit, onBought, onSold, onIncome, onTag, onSaveLevel, holdings }: Props) {
   const [wrapRef, wrapWidth] = useWidth<HTMLDivElement>();
   const statusNames = useSettings().data?.statusNames ?? DEFAULT_STATUS_NAMES;
   const visible = useMemo(
@@ -798,7 +831,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
         changePct: r.quote?.changePct ?? null,
         phase: extPhase(r.quote),
         phaseTitle: extTitle(r.quote),
-        signal: r.metrics.status === 'reached' || r.metrics.status === 'near' ? r.metrics.status : null,
+        signal: railSignal(r),
       })),
     [sorted],
   );
@@ -810,13 +843,17 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
     handlers.current = { onToggle, onEdit, onTag, onSaveLevel };
   });
 
-  const detailOf = (r: WatchlistRow) => (
+  const detailOf = (r: WatchlistRow) => {
+    const h = findHolding(r.item.symbol, r.item.isin ?? r.quote?.isin);
+    return (
     <ValueExpanded
       row={r}
       base={baseCurrency}
       width={wrapWidth || undefined}
       onEdit={() => onEdit(r)}
       onBought={onBought && (() => onBought(r))}
+      onSold={onSold && h && (() => onSold(r, h))}
+      onIncome={onIncome && h && (() => onIncome(r, h))}
       onClose={() => onToggle(r)}
       onRecenter={() => scrollToRow(r.item.id)}
       active={r.item.id === activeId}
@@ -831,7 +868,8 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
         />
       ) : undefined}
     />
-  );
+    );
+  };
 
   return (
     <div className="table-wrap table-wrap--watchlist" ref={wrapRef}>

@@ -1,5 +1,5 @@
 import { invalidateUserData } from '@/api/bootstrap.ts';
-import { displayTicker, isinInSymbol, itemInputSchema, localToday, tickerFromSymbol, MAX_BUY_LEVELS, roundUpShares, type ItemInput, type Settings, type WatchlistRow } from '@/shared';
+import { displayTicker, isinInSymbol, itemInputSchema, localToday, tickerFromSymbol, MAX_BUY_LEVELS, roundUpShares, type HoldingRow, type ItemInput, type Settings, type WatchlistRow } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../api/client.ts';
@@ -10,7 +10,7 @@ import { DateField } from '../../components/DateField.tsx';
 import { MINOR_CURRENCY, firstInvalidNumber, money, num, parseDecimal, pct, price, shortDate } from '../../lib/format.ts';
 import type { OperationDraft } from '../cartera/OperationDialog.tsx';
 import { SymbolPicker } from './SymbolPicker.tsx';
-import { boughtDraft } from './boughtDraft.ts';
+import { boughtDraft, soldDraft } from './boughtDraft.ts';
 
 interface Props {
   listId: number;
@@ -18,8 +18,10 @@ interface Props {
   settings: Settings;
   fx: Record<string, number>;
   onClose: () => void;
-  /** «Lo he comprado»: abre el alta en la cartera con los datos de la compra prevista. */
-  onBought?: (draft: OperationDraft) => void;
+  /** «Lo he comprado» y «Lo he vendido»: abre el alta en la cartera con los datos ya rellenos. */
+  onOperation?: (draft: OperationDraft) => void;
+  /** Su posición en la cartera, si lo tienes: sin ella no se puede vender. */
+  holding?: HoldingRow;
   /** Alta desde el buscador de la cabecera: el valor ya viene elegido. */
   prefill?: { symbol: string; name?: string | null; isin?: string | null };
 }
@@ -39,7 +41,7 @@ function understood(raw: string, n: number | null) {
 
 const joinHelp = (...parts: string[]) => parts.filter(Boolean).join(' · ') || ' ';
 
-export function ItemDialog({ listId, row, settings, fx, onClose, onBought, prefill }: Props) {
+export function ItemDialog({ listId, row, settings, fx, onClose, onOperation, holding, prefill }: Props) {
   const item = row?.item;
   const [symbol, setSymbol] = useState(item?.symbol ?? prefill?.symbol ?? '');
   const [checkedSymbol, setCheckedSymbol] = useState(item?.symbol ?? prefill?.symbol ?? '');
@@ -191,14 +193,19 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onBought, prefi
               Quitar de la lista
             </button>
           )}
-          {item && onBought && (
+          {item && onOperation && (
             <button
               type="button"
               className="btn"
               title="Pasar este valor a la cartera con la compra prevista"
-              onClick={() => row && onBought(boughtDraft(row, quote?.isin))}
+              onClick={() => row && onOperation(boughtDraft(row, quote?.isin))}
             >
               Lo he comprado
+            </button>
+          )}
+          {row && holding && onOperation && (
+            <button type="button" className="btn item-sold" title="Apuntar en la cartera la venta de lo que tienes" onClick={() => onOperation(soldDraft(row, holding))}>
+              Lo he vendido
             </button>
           )}
           <span className="spacer" />

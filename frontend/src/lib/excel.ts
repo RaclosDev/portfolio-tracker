@@ -31,7 +31,8 @@ function sheetName(name: string, used: Set<string>) {
   return out;
 }
 
-function watchlistSheet(v: WatchlistView, name: string): Sheet<never> {
+/** Hoja de una lista (exportada para comprobar que lo que se exporta se puede volver a importar). */
+export function watchlistSheet(v: WatchlistView, name: string): Sheet<never> {
   const base = v.settings.baseCurrency;
   const header: Row = [
     'Nombre', 'Ticker', 'Bolsa', 'Divisa', 'Precio', 'Var. día',

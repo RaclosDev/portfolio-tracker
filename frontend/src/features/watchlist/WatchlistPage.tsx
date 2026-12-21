@@ -35,6 +35,11 @@ interface Props {
   onEdit: (row: WatchlistRow | 'new') => void;
   onPeek: (row: WatchlistRow) => void;
   onBought: (row: WatchlistRow) => void;
+  onSold: (row: WatchlistRow, holding: HoldingRow) => void;
+  onIncome: (row: WatchlistRow, holding: HoldingRow) => void;
+  /** Valor al que ir en cuanto se vea su lista («Ver en Vigilar» desde la cartera). */
+  locate: number | null;
+  onLocated: () => void;
   /** Abre Ajustes → Copias y Excel, donde se importa una lista desde Excel o CSV. */
   onImport: () => void;
 }
@@ -44,7 +49,7 @@ const NO_FILTERS: SavedFilters = {};
 const isSavedFilters = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
 
 /** Una lista de vigilancia: destacados, filtros (recordados por lista), búsqueda y la tabla. */
-export function WatchlistPage({ view, listId, isVisited, settings, baseCurrency: base, loading, error, onRetry, quoteInfo, holdings, touring, onEdit, onPeek, onBought, onImport }: Props) {
+export function WatchlistPage({ view, listId, isVisited, settings, baseCurrency: base, loading, error, onRetry, quoteInfo, holdings, touring, onEdit, onPeek, onBought, onSold, onIncome, locate, onLocated, onImport }: Props) {
   const qc = useQueryClient();
   // Los filtros se recuerdan por lista, en la cuenta (se restauran al volver a ella, en cualquier dispositivo).
   const [saved, saveFilters] = useAccountPref<SavedFilters>(`watchlist.filtros.${listId ?? 0}`, NO_FILTERS, isSavedFilters);
@@ -161,6 +166,13 @@ export function WatchlistPage({ view, listId, isVisited, settings, baseCurrency:
     setLocateId(null);
   }, [locateId, rows]);
 
+  useEffect(() => {
+    if (locate === null || !view?.rows.some((row) => row.item.id === locate)) return;
+    onLocated();
+    locateRow(locate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locate, view]);
+
   const filterControls = (
     <>
       {view && <StatusFilter rows={tagged} bands={settings.bands} names={settings.statusNames} value={filter} onChange={setFilter} />}
@@ -227,10 +239,10 @@ export function WatchlistPage({ view, listId, isVisited, settings, baseCurrency:
         // La primera vez que se entra la cuenta está vacía: se cuenta para qué sirve la lista y se ofrece traer la de
         // siempre desde un Excel o ver la demo con datos antes de empezar.
         <div className="empty empty--start">
-          <p className="empty__title">Apunta a qué precio quieres comprar</p>
+          <p className="empty__title">Apunta a qué precio quieres comprar o vender</p>
           <p className="muted">
-            Añade un valor con hasta tres precios de compra: la lista te dice cuánto le falta a cada uno para llegar y te avisa
-            cuando llega. Lo que ya tienes comprado va en Cartera.
+            Añade un valor con hasta tres precios de compra y tres de venta: la lista te dice cuánto le falta a cada uno para
+            llegar y te avisa cuando llega. Lo que ya tienes comprado va en Cartera.
           </p>
           <div className="empty__actions">
             <button type="button" className="btn btn--primary" onClick={() => onEdit('new')}>
@@ -253,6 +265,8 @@ export function WatchlistPage({ view, listId, isVisited, settings, baseCurrency:
             sparks={sparks.data}
             onEdit={isVisited ? onPeek : onEdit}
             onBought={isVisited ? undefined : onBought}
+            onSold={isVisited ? undefined : onSold}
+            onIncome={isVisited ? undefined : onIncome}
             onTag={onTag}
             onSaveLevel={isVisited ? onPeek : onSaveLevel}
             holdings={isVisited ? undefined : holdings}

@@ -54,6 +54,9 @@ interface Props {
   onEdit?: () => void;
   /** «Lo he comprado»: pasa el valor a la cartera con la compra prevista, como desde el lápiz. */
   onBought?: () => void;
+  /** «Lo he vendido» y «Cobro», solo si lo tienes en cartera. */
+  onSold?: () => void;
+  onIncome?: () => void;
   /** Botones de la cabecera junto a cerrar (p. ej. «Añadir a Vigilar»). */
   actions?: ReactNode;
   onClose: () => void;
@@ -88,7 +91,7 @@ function useFillScreen(box: React.RefObject<HTMLDivElement | null>) {
  * Detalle de un valor bajo su fila. A la izquierda, el gráfico (con el nombre y el precio en su barra) y, en los
  * fondos, lo que llevan dentro; a la derecha, los botones y la ficha con todos sus datos.
  */
-export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onRecenter, rail, active, actions }: Props) {
+export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIncome, onClose, onRecenter, rail, active, actions }: Props) {
   const settings = useSettings().data;
   const names = settings?.statusNames ?? DEFAULT_STATUS_NAMES;
   /** La ficha de la derecha en edición: todo (lápiz) o el campo pulsado (clic para editar). */
@@ -157,6 +160,16 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
       {onBought && (
         <button type="button" className="btn btn--small" onClick={onBought} title="Pasar este valor a la cartera con la compra prevista">
           <Icon name="check" size={14} /> Lo he comprado
+        </button>
+      )}
+      {onSold && (
+        <button type="button" className="btn btn--small" onClick={onSold} title="Apuntar en la cartera la venta de lo que tienes">
+          Lo he vendido
+        </button>
+      )}
+      {onIncome && (
+        <button type="button" className="btn btn--small" onClick={onIncome} title="Apuntar en la cartera un dividendo de este valor">
+          Cobro
         </button>
       )}
       {actions}

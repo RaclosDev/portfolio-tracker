@@ -1,7 +1,8 @@
-import { averageNativePrice, DEFAULT_TAG_NAMES, instrumentKind, type CarteraRowBase, type ClosedRow, type HoldingRow } from '@/shared';
+import { averageNativePrice, DEFAULT_SETTINGS, DEFAULT_TAG_NAMES, instrumentKind, localToday, sellMetrics, type CarteraRowBase, type ClosedRow, type HoldingRow } from '@/shared';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import type { ReactNode } from 'react';
-import { useSettings, useSparklines1y } from '../../api/hooks.ts';
+import { useItems, useSettings, useSparklines1y } from '../../api/hooks.ts';
+import { sellListing } from './watchItem.ts';
 import type { TypeFilter } from '../watchlist/TagFilters.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
@@ -41,7 +42,7 @@ function Tag({ tag, className, title, label, onTag }: { tag: CarteraTag; classNa
   );
 }
 
-function NameCell({ r, onOpen, onTag, quote }: { r: HoldingRow | ClosedRow; onOpen: (ticker: string) => void; onTag?: OnTag; quote?: ReactNode }) {
+function NameCell({ r, onOpen, onTag, quote, status }: { r: HoldingRow | ClosedRow; onOpen: (ticker: string) => void; onTag?: OnTag; quote?: ReactNode; status?: ReactNode }) {
   const names = useSettings().data?.tagNames ?? DEFAULT_TAG_NAMES;
   const kind = instrumentKind(r.instrument ?? { ticker: r.ticker, name: r.name }, r.quote?.quoteType);
   const kindLabel = kind === 'ETF' ? names.etf : kind === 'EQUITY' ? names.equity : kind === 'FUND' ? 'Fondo' : null;
@@ -75,6 +76,7 @@ function NameCell({ r, onOpen, onTag, quote }: { r: HoldingRow | ClosedRow; onOp
           />
         )}
         {r.sector && <span className="muted">{r.sector}</span>}
+        {status}
       </span>
     </div>
     </div>
@@ -98,6 +100,15 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
   const tags = tagsPref !== false && tagsPref !== 0;
   const toggleTags = () => setTagsPref(!tags);
   const { open, summary: s } = model.valuation;
+  // Los precios de venta que tienes puestos en Vigilar: la fila avisa si ya ha llegado o le falta poco.
+  const items = useItems().data;
+  const bands = (useSettings().data ?? DEFAULT_SETTINGS).bands;
+  const sellPill = (r: HoldingRow) => {
+    const at = sellListing(r.listings, items, model.view.quotes);
+    const st = at?.item ? sellMetrics(at.item, at.price, bands, localToday()).sellStatus : null;
+    return st === 'reached' ? <span className="pill pill--sell">Zona de venta</span>
+      : st === 'veryNear' ? <span className="pill pill--sell-near">Cerca de venta</span> : null;
+  };
   const symbols = open.map((r) => r.instrument?.symbol).filter((x): x is string => !!x);
   const sparks = useSparklines1y(symbols);
   const maxValue = Math.max(0, ...open.map((r) => r.valueEur ?? 0));
@@ -119,7 +130,7 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
       label: 'Valor',
       sort: (r) => r.name.toLowerCase(),
       // En el móvil no cabe la columna Precio: el precio de hoy va bajo el nombre (en escritorio se oculta).
-      cell: (r) => <NameCell r={r} onOpen={onOpen} onTag={onTag} quote={r.price != null && (
+      cell: (r) => <NameCell r={r} onOpen={onOpen} onTag={onTag} status={sellPill(r)} quote={r.price != null && (
         <span className="name-price num" title={r.quote?.source}>
           {price(r.price, r.currency)}
           {r.quote?.stale && (

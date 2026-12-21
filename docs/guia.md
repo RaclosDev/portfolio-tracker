@@ -2,16 +2,17 @@
 
 Web para vigilar acciones y ETF en los que quieres entrar y para llevar la cartera: hasta 3 precios de compra y la distancia a cada uno, objetivo de tu bróker y consenso de analistas, tamaño de la compra con conversión de divisa, órdenes puestas en el banco y la cartera real a partir del registro de operaciones (FIFO), con lo cobrado y el informe para la Renta.
 
-Está en **https://cartera.raclos.es**, protegida con contraseña. Funciona en el PC, el móvil y la tablet. El servidor vigila los precios todo el día y avisa con **notificaciones** (zona de compra, cerca de un nivel, órdenes y un resumen diario). Las cotizaciones vienen de Financial Hub y Yahoo Finance, con otras fuentes de reserva para fondos y bolsas alemanas (ver el [README](../README.md#fuentes-de-cotización)).
+Está en **https://cartera.raclos.es**, protegida con contraseña. Funciona en el PC, el móvil y la tablet. El servidor vigila los precios todo el día y avisa con **notificaciones** (zona de compra o de venta, cerca de un precio tuyo, órdenes y un resumen diario). Las cotizaciones vienen de Financial Hub y Yahoo Finance, con otras fuentes de reserva para fondos y bolsas alemanas (ver el [README](../README.md#fuentes-de-cotización)).
 
 ## Uso
 
-La primera vez se abre una **guía** que explica cada parte (botón **Guía** para repetirla).
+La primera vez se abre una **guía** que explica cada parte (para repetirla: **Ajustes → General → Ver la guía**).
 
-- **Listas** en pestañas para vigilar lo que quieres comprar.
+- **Listas**, en el menú de arriba, para vigilar lo que quieres comprar o vender.
 - **Cartera**: se calcula del **registro de operaciones** (compras, ventas, dividendos, scrip, derechos, splits…), por lotes FIFO de cada valor y con el bróker de cada operación. Pestañas *Resumen* (reparto por valor, sector y bróker; resultado por año), *En cartera*, *Exposición* (lo que tienes de cada empresa sumando las acciones directas y las que llevan dentro tus fondos y ETF), *Cerradas*, *Registro* (filtros y cambio de bróker de varias a la vez) y *Renta* (ganancias y pérdidas por año con la regla de los dos meses, compensación y pérdidas pendientes; se descarga en Excel o PDF). Pulsando un valor se abre su ficha con gráfico, lotes y operaciones; si es un fondo o ETF, también su composición (las mayores posiciones y, con «Ver las N posiciones», todas) con el peso de cada una y la parte que te toca.
 - **Importar operaciones** (en la Cartera): adjunta un Excel `.xlsx`, CSV o TSV de tu bróker. El asistente reconoce los títulos, permite elegir hoja y fila de cabecera, y pide aclarar columnas y tipos desconocidos. La vista previa muestra las operaciones, posibles duplicados y errores antes de añadirlas. Conserva toda la cartera anterior y guarda una copia; puedes recordar la correspondencia de columnas en este navegador.
-- **Compra 1/2/3**: precio y distancia (%); se editan pulsando en la celda.
+- **Compra 1/2/3** y **Venta 1/2/3**: precio y distancia (%); se editan pulsando en la celda. Los de venta se ponen también desde la ficha de lo que tienes en Cartera.
+- **Orden de compra y de venta**: precio y caducidad de lo que tienes puesto en el banco; al tocarse, se propone apuntar la operación.
 - **Acciones / Importe / Ahorro**: en euros aunque el valor cotice en otra divisa. Las acciones se redondean siempre hacia arriba.
 - **Ajustes**: umbrales, colores y columnas, notificaciones, listas, copias de seguridad y Excel.
 
@@ -71,7 +72,7 @@ Todo en planes gratuitos: **Neon** (base de datos), **Render** (servidor), **Upt
    Dentro del servidor, el vigilante de cuelgues (`HangWatchdog`) se comprueba a sí mismo cada 30 s contra `/actuator/health/liveness`; si lleva ~3 min sin contestar (4 fallos seguidos), deja el volcado de hilos en el registro y en Sentry (que avisa por correo) y termina el proceso para que Render lo arranque de nuevo. El aviso tiene 20 s: si el registro o Sentry también están atascados, el proceso se termina igual, y un segundo hilo de último recurso lo termina a los ~5 min aunque el propio vigilante se haya quedado colgado. Se apaga con `APP_WATCHDOG=false`. Qué hacer si producción cae: [operación](operacion.md#si-producción-cae).
 7. **Datos**: entra en la web, *Ajustes → Copias y Excel → Importar JSON…* con una copia exportada antes (o importa el Excel con *Importar desde Excel o CSV…*).
 
-En producción se necesitan `APP_OWNER_EMAIL`, `APP_PASSWORD` y `JWT_SECRET` (Render lo genera). Al primer arranque, Flyway aplica las migraciones (V1-V13) en el esquema `cartera`; la V2 copió en su día los datos de la versión anterior (un esquema por cuenta) y dejó esos esquemas aparte, sin uso; en una base de datos vacía no hace nada. Las contraseñas anteriores (scrypt) siguen valiendo; posteriores cambios de `APP_PASSWORD` no las sustituyen. La sesión es un JWT de 15 minutos con un token de refresco rotatorio en cookie, guardado en la base de datos y revocado al cerrar sesión.
+En producción se necesitan `APP_OWNER_EMAIL`, `APP_PASSWORD` y `JWT_SECRET` (Render lo genera). Al primer arranque, Flyway aplica las migraciones (V1-V14) en el esquema `cartera`; la V2 copió en su día los datos de la versión anterior (un esquema por cuenta) y dejó esos esquemas aparte, sin uso; en una base de datos vacía no hace nada. Las contraseñas anteriores (scrypt) siguen valiendo; posteriores cambios de `APP_PASSWORD` no las sustituyen. La sesión es un JWT de 15 minutos con un token de refresco rotatorio en cookie, guardado en la base de datos y revocado al cerrar sesión.
 
 Para habilitar Google, crea un cliente OAuth de tipo **Aplicación web** en Google Auth Platform. Añade `https://cartera.raclos.es` como origen de JavaScript autorizado y configura `GOOGLE_CLIENT_ID` en Render (el inicio de sesión usa Google Identity Services: no hace falta secreto). La app pide los permisos `openid email`. Configura la audiencia externa y el estado de publicación en producción para admitir a cualquier usuario.
 

@@ -73,6 +73,33 @@ export function roundUpShares(exact: number): number {
   return Math.ceil(exact - 1e-9);
 }
 
+type SellMetrics = Pick<RowMetrics, 'sellLevels' | 'sellStatus' | 'sellNearestDistancePct' | 'sellOrderDaysLeft' | 'sellOrderExpired'>;
+
+/** La parte de venta de un valor: estado y distancia de cada precio de venta y lo que le queda a la orden. */
+export function sellMetrics(
+  item: Pick<Item, 'sellPrices' | 'sellOrderActive' | 'sellOrderUntil'>,
+  price: number | null,
+  bands: Bands,
+  today: string,
+): SellMetrics {
+  // Los valores guardados antes de la venta llegan sin estos campos.
+  const sellLevels: LevelView[] = (item.sellPrices ?? []).map((lp) => ({
+    price: lp,
+    distancePct: price ? pct(lp, price) : null,
+    status: sellLevelStatus(lp, price, bands),
+  }));
+  const sellStatus = bestStatus(sellLevels.map((l) => l.status));
+  const pending = sellLevels.filter((l) => l.distancePct != null && l.status !== 'reached');
+  const sellOrderDaysLeft = item.sellOrderActive && item.sellOrderUntil ? daysBetween(today, item.sellOrderUntil) : null;
+  return {
+    sellLevels,
+    sellStatus,
+    sellNearestDistancePct: sellStatus === 'reached' ? 0 : pending.length ? Math.min(...pending.map((l) => l.distancePct!)) : null,
+    sellOrderDaysLeft,
+    sellOrderExpired: sellOrderDaysLeft != null && sellOrderDaysLeft < 0,
+  };
+}
+
 export interface MetricsInput {
   item: Item;
   quote: Quote | null;
@@ -109,18 +136,6 @@ export function computeMetrics({ item, quote, targets, fxRate, settings, today }
 
   const orderDaysLeft = item.orderActive && item.orderUntil ? daysBetween(today, item.orderUntil) : null;
 
-  // Venta (los valores guardados antes de la venta llegan sin estos campos).
-  const sellLevels: LevelView[] = (item.sellPrices ?? []).map((lp) => ({
-    price: lp,
-    distancePct: price ? pct(lp, price) : null,
-    status: sellLevelStatus(lp, price, settings.bands),
-  }));
-  const sellStatus = bestStatus(sellLevels.map((l) => l.status));
-  const sellPending = sellLevels.filter((l) => l.distancePct != null && l.status !== 'reached');
-  const sellNearestDistancePct =
-    sellStatus === 'reached' ? 0 : sellPending.length ? Math.min(...sellPending.map((l) => l.distancePct!)) : null;
-  const sellOrderDaysLeft = item.sellOrderActive && item.sellOrderUntil ? daysBetween(today, item.sellOrderUntil) : null;
-
   return {
     levels,
     status,
@@ -137,10 +152,6 @@ export function computeMetrics({ item, quote, targets, fxRate, settings, today }
     upsideConsensusPct,
     orderDaysLeft,
     orderExpired: orderDaysLeft != null && orderDaysLeft < 0,
-    sellLevels,
-    sellStatus,
-    sellNearestDistancePct,
-    sellOrderDaysLeft,
-    sellOrderExpired: sellOrderDaysLeft != null && sellOrderDaysLeft < 0,
+    ...sellMetrics(item, price, settings.bands, today),
   };
 }

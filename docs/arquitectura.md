@@ -30,11 +30,11 @@ Problemas del Excel que la app resuelve:
 1. Varias listas (p. ej. "Vigilar nuevas", "Dividendos"…), cada una con sus valores.
 2. Alta/edición/baja de valores con buscador por nombre o ticker (acciones y ETF de cualquier bolsa).
 3. Cotización, variación diaria y rango de 52 semanas actualizados automáticamente.
-4. Hasta 3 precios de compra; distancia % a cada uno y estado visual: *alcanzado*, *cerca* (umbral configurable, 5 % por defecto) o *lejos*.
-5. Barra visual por fila con rango 52 semanas, precio actual, niveles de compra y objetivos.
+4. Hasta 3 precios de compra y 3 de venta; distancia % a cada uno y estado visual: *alcanzado*, *cerca* (umbral configurable, 5 % por defecto) o *lejos*.
+5. Aviso y resumen de lo que está en zona de compra o de venta, o muy cerca.
 6. Precio objetivo del bróker (manual) y de consenso (automático) con su potencial %.
 7. Cálculo de acciones, neto y diferencia en € con conversión de divisa automática.
-8. Órdenes activas con fecha de vencimiento y aviso de caducidad.
+8. Órdenes de compra y de venta activas con fecha de vencimiento y aviso de caducidad.
 9. Ordenar por cualquier columna, filtrar por texto.
 10. Copia de seguridad: exportar / importar JSON.
 
@@ -73,7 +73,7 @@ portfolio-tracker/
 │  │  ├─ repository/       Acceso a datos (JPA y consultas SQL)
 │  │  ├─ model/ · dto/     Tablas y contratos de la API
 │  │  └─ config/           Seguridad, JWT, CORS, límites de peticiones y la web estática
-│  ├─ src/main/resources/db/migration/   13 migraciones Flyway (V1 esquema, V2 datos de la versión anterior … V13)
+│  ├─ src/main/resources/db/migration/   14 migraciones Flyway (V1 esquema, V2 datos de la versión anterior … V14)
 │  └─ src/test/            Tests con PostgreSQL en Testcontainers
 ├─ frontend/               React + Vite (PWA: manifest y service worker en public/)
 │  └─ src/

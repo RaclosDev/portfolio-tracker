@@ -1,4 +1,5 @@
-import { DEFAULT_TAG_NAMES, instrumentKind, type CarteraRowBase, type Operation } from '@/shared';
+import { DEFAULT_TAG_NAMES, instrumentKind, type CarteraRowBase, type Item, type Operation, type OperationInput } from '@/shared';
+import type { PreviewPick } from '../search/SymbolPreview.tsx';
 import { LOCALE } from '../../lib/locale.ts';
 import { fold } from '../../lib/fold.ts';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
@@ -223,6 +224,10 @@ interface Props {
   /** Alta que llega desde fuera («Lo he comprado» en la lista de vigilancia). */
   draft?: OperationDraft | null;
   onDraftUsed?: () => void;
+  /** Ir a un valor en Vigilar o elegir en qué lista ponerlo. */
+  onWatch?: (value: PreviewPick, item: Item | undefined) => void;
+  /** Se ha apuntado una operación nueva (para poner al día los precios y la orden de ese valor en Vigilar). */
+  onOperationSaved?: (op: OperationInput, symbol: string | null, currency: string, quoteCurrency: string | null) => void;
 }
 
 const FILTERS_KEY = 'cartera.filtros';
@@ -238,7 +243,7 @@ const SEARCH_HINT: Partial<Record<string, string>> = {
   registro: 'Buscar ticker, nombre o nota',
 };
 
-export function CarteraPage({ model: full, isPending, error, onRetry, draft, onDraftUsed }: Props) {
+export function CarteraPage({ model: full, isPending, error, onRetry, draft, onDraftUsed, onWatch, onOperationSaved }: Props) {
   // Filtros de tipo y divisa: valen para todas las pestañas menos Renta (se declara todo) y se recuerdan.
   const [savedFilters, setFilters] = useAccountPref<{ type: TypeFilter; currency: string }>(FILTERS_KEY, NO_FILTERS, isSavedFilters);
   const filters = useMemo(() => ({ ...NO_FILTERS, ...savedFilters }), [savedFilters]);
@@ -361,6 +366,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
           />
         ) : undefined}
         onClose={() => setOpenTicker(null)}
+        onWatch={onWatch}
         onEditOperation={(op) => setEditing({ op })}
         onAddOperation={(draft) => setEditing({ op: null, draft })}
       />
@@ -543,6 +549,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
             broker: [...full.view.operations].reverse().find((o) => r.ledger.members.includes(o.ticker) && o.broker)?.broker ?? null,
           }))}
           onClose={() => setEditing(null)}
+          onCreated={onOperationSaved}
         />
       )}
       {importing && (

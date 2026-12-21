@@ -4,18 +4,15 @@ import { ApiError } from '../../api/client.ts';
 import { useSaveItem } from '../../api/hooks.ts';
 import { toast } from '../../components/feedback.tsx';
 import { firstInvalidNumber, parseDecimal } from '../../lib/format.ts';
+import { sellDataOf, sellDraftOf, type SellDraft } from './sell.ts';
 
 const str = (v: number | null | undefined) => (v == null ? '' : String(v).replace('.', ','));
 
-export interface SheetDraft {
+export interface SheetDraft extends SellDraft {
   levels: string[];
   orderActive: boolean;
   orderPrice: string;
   orderUntil: string;
-  sellLevels: string[];
-  sellOrderActive: boolean;
-  sellOrderPrice: string;
-  sellOrderUntil: string;
   brokerTarget: string;
   brokerName: string;
   invest: string;
@@ -34,10 +31,7 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
     orderActive: item.orderActive,
     orderPrice: str(item.orderPrice),
     orderUntil: item.orderUntil ?? '',
-    sellLevels: Array.from({ length: MAX_BUY_LEVELS }, (_, i) => str(item.sellPrices?.[i])),
-    sellOrderActive: item.sellOrderActive ?? false,
-    sellOrderPrice: str(item.sellOrderPrice),
-    sellOrderUntil: item.sellOrderUntil ?? '',
+    ...sellDraftOf(item),
     brokerTarget: str(item.brokerTarget),
     brokerName: item.brokerName ?? '',
     invest: str(item.investAmount),
@@ -49,8 +43,7 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
 
   const set = <K extends keyof SheetDraft>(k: K, v: SheetDraft[K]) => setD((p) => ({ ...p, [k]: v }));
   const setLevel = (i: number, v: string) => setD((p) => ({ ...p, levels: p.levels.map((x, j) => (j === i ? v : x)) }));
-  const setSellLevel = (i: number, v: string) =>
-    setD((p) => ({ ...p, sellLevels: p.sellLevels.map((x, j) => (j === i ? v : x)) }));
+  const setSell = (patch: Partial<SellDraft>) => setD((p) => ({ ...p, ...patch }));
 
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -58,16 +51,12 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
     const bad = firstInvalidNumber([...d.levels, d.orderPrice, ...d.sellLevels, d.sellOrderPrice, d.brokerTarget, d.invest, d.shares]);
     if (bad != null) return setError(`«${bad}» no es un número válido.`);
     const buyPrices = d.levels.map((v) => parseDecimal(v)).filter((v): v is number => v != null && v > 0);
-    const sellPrices = d.sellLevels.map((v) => parseDecimal(v)).filter((v): v is number => v != null && v > 0);
     const data: ItemPatch = {
       buyPrices,
       orderActive: d.orderActive,
       orderPrice: d.orderActive ? (parseDecimal(d.orderPrice) ?? buyPrices[0] ?? null) : null,
       orderUntil: d.orderActive && d.orderUntil ? d.orderUntil : null,
-      sellPrices,
-      sellOrderActive: d.sellOrderActive,
-      sellOrderPrice: d.sellOrderActive ? (parseDecimal(d.sellOrderPrice) ?? sellPrices[0] ?? null) : null,
-      sellOrderUntil: d.sellOrderActive && d.sellOrderUntil ? d.sellOrderUntil : null,
+      ...sellDataOf(d),
       brokerTarget: parseDecimal(d.brokerTarget),
       brokerName: d.brokerTarget.trim() ? d.brokerName.trim() || null : null,
       investAmount: parseDecimal(d.invest),
@@ -102,5 +91,5 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
     }
   };
 
-  return { d, set, setLevel, setSellLevel, submit, keys, error, pending: save.isPending };
+  return { d, set, setLevel, setSell, submit, keys, error, pending: save.isPending };
 }

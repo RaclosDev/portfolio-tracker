@@ -28,6 +28,10 @@ export const CARTERA_TOUR_STEPS: TourStep[] = [
     body: <p>Pulsa el nombre del valor para consultar sus operaciones y editar su ficha, incluidos su ticker, su ISIN y la cotización con la que se sigue su precio.</p>,
   },
   {
+    title: 'Tus precios de venta',
+    body: <p>En el resumen de esa ficha puedes poner hasta tres precios a los que quieres vender y la orden que tengas en el banco. Te avisamos cuando la cotización llegue, y son los mismos que ves en Vigilar.</p>,
+  },
+  {
     title: 'Precios y valoración',
     body: <p>Para mostrar el precio, cada valor necesita una cotización: se busca por nombre, ISIN o ticker y se elige la bolsa. En los fondos debe corresponder a la misma clase y divisa. Si falta el precio, las operaciones se conservan y la valoración se indica como incompleta.</p>,
   },

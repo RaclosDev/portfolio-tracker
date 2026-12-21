@@ -10,10 +10,15 @@ Arreglos de la auditoría general del 20 de diciembre de 2026.
 
 ### Vigilar
 
-- Venta en espejo de la compra: hasta tres precios de venta por valor (en zona cuando la cotización sube hasta ellos), orden de venta propia en el banco y avisos de zona de venta, muy cerca, orden de venta tocada y por caducar. Se ve en la ficha, la hoja del móvil, la tabla, el filtro «Zona de venta», el mapa de precios, el gráfico y el Excel; la orden de venta tocada abre una venta en la cartera (#305).
+- Venta en espejo de la compra: hasta tres precios de venta por valor (en zona cuando la cotización sube hasta ellos), orden de venta propia en el banco y avisos de zona de venta, muy cerca, orden de venta tocada y por caducar. Se ve en la ficha, la hoja del móvil, la tabla, el filtro de venta, el gráfico y el Excel; la orden de venta tocada abre una venta en la cartera (#305).
 - «En cartera» enseña el precio de hoy bajo el nombre en el móvil (#304).
 - Fuera el mapa de precios: la columna de Vigilar y el grande que quedaba en la portada, con sus textos en la guía y en Ajustes. La lista se ordena por lo más cercano a uno de tus precios, de compra o de venta, y la tercera pulsación en una columna vuelve a ese orden (#307).
 - Arreglos de la venta: el precio de venta escrito en la tabla se guardaba como precio de compra (y el siguiente daba «Revisa los datos enviados»); las columnas de venta ordenan con lo que está en zona arriba y se llaman «Venta 1/2/3» en Ajustes; al cambiar los tramos ya no llega un falso «muy cerca de tu venta»; tras apuntar una orden de venta se proponen los precios de venta siguientes; los avisos de Ajustes dicen que cubren compra y venta; el Excel marca también las filas con orden de venta (#306).
+- Los precios y la orden de venta se ponen también desde Cartera, en la ficha de cada valor: son los mismos que en Vigilar y, si el valor no estaba en ninguna lista, se añade a «En cartera». La fila avisa si está en zona de venta o cerca, y cada ficha lleva a la otra (#308).
+- «Lo he vendido» y «Cobro» en la ficha de Vigilar abren la operación ya rellenada. Tras apuntar una compra o una venta que cumple un precio o una orden, la app propone ponerlos al día en todas las listas donde esté el valor (#308).
+- Avisos de venta con sus propios interruptores (zona, muy cerca y órdenes); hasta que se toquen, siguen a los de compra. El resumen diario incluye lo que está cerca de tu precio de venta y los avisos dicen si la orden es de compra o de venta (#308).
+- Un valor que solo tiene precios de venta ya no sale vacío en la tabla del móvil y la tableta; el resumen y el filtro «Venta» cuentan también lo que está muy cerca; el color de venta se puede cambiar en Estados y umbrales; «Orden» empieza por la que caduca antes; y en un portátil la tabla cabe entera, con el lápiz siempre a la vista (#308).
+- Móvil: la ficha abierta desde el buscador recupera el selector Datos · Gráfico (quedaba aplastado y no se podía ver el gráfico), los botones de la ficha ya no se salen y la tabla de la portada no sale cortada (#308).
 
 **Al desplegar:** migración V14 (columnas de venta en `watch_items` y `touched_orders.side`), automática y compatible con la versión anterior.
 

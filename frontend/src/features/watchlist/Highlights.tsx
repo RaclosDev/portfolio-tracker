@@ -50,7 +50,7 @@ function Group({ label, tone, items, max = 4 }: { label: ReactNode; tone?: strin
 const ORDER_WARN_DAYS = 3;
 
 /**
- * Franja de avisos encima de la tabla: solo lo que pide hacer algo. Valores en zona de compra o muy cerca
+ * Franja de avisos encima de la tabla: solo lo que pide hacer algo. Valores en zona de compra o de venta, o muy cerca
  * (según las bandas del usuario), órdenes a punto de caducar y resultados de la semana (días en que el
  * precio suele moverse mucho). Si no hay nada, no ocupa sitio: lo demás ya está en la tabla.
  */
@@ -64,6 +64,9 @@ export function Highlights({ rows, base, onLocate, quoteInfo }: {
   if (!rows.length) return null;
   const reached = rows.filter((r) => r.metrics.status === 'reached');
   const sellReached = rows.filter((r) => r.metrics.sellStatus === 'reached');
+  const sellNear = rows
+    .filter((r) => r.metrics.sellStatus === 'veryNear' && r.metrics.sellNearestDistancePct != null)
+    .sort((a, b) => a.metrics.sellNearestDistancePct! - b.metrics.sellNearestDistancePct!);
   const orders = rows.filter((r) => r.item.orderActive);
   const sellOrders = rows.filter((r) => r.item.sellOrderActive);
   const committed = orders.reduce((s, r) => s + (r.metrics.netBase ?? 0), 0);
@@ -117,6 +120,17 @@ export function Highlights({ rows, base, onLocate, quoteInfo }: {
       </li>
     );
   });
+  const sellNearItems = sellNear.map((r) => {
+    const i = r.metrics.sellLevels.findIndex((l) => l.distancePct === r.metrics.sellNearestDistancePct);
+    const lvl = r.metrics.sellLevels[i];
+    const d = pct(r.metrics.sellNearestDistancePct!);
+    return (
+      <li key={r.item.id} title={lvl ? `Venta ${i + 1} · ${price(lvl.price, r.quote?.currency)} · le falta subir un ${d.replace('+', '')}` : undefined}>
+        <RowLink row={r} onLocate={onLocate}>{shortName(r)}</RowLink>
+        <span className="hl-items__fig num hl-dist--sell">{d}</span>
+      </li>
+    );
+  });
   const orderItems = urgentOrders.map(({ r, side, d, p }) => {
     const text = `${side === 'sell' ? 'venta · ' : ''}${d < 0 ? 'caducada' : d === 0 ? 'caduca hoy' : d === 1 ? 'caduca mañana' : `caduca en ${d} d`}`;
     return (
@@ -132,11 +146,11 @@ export function Highlights({ rows, base, onLocate, quoteInfo }: {
       <span className={`hl-chip${d!.days <= 1 ? ' hl-chip--info' : ''}`}>{when(d!.days)}</span>
     </li>
   ));
-  const empty = !reachedItems.length && !nearItems.length && !sellItems.length && !orderItems.length && !earningItems.length;
+  const empty = !reachedItems.length && !nearItems.length && !sellItems.length && !sellNearItems.length && !orderItems.length && !earningItems.length;
 
   const summary = [
-    reached.length ? `${reached.length} en zona de compra` : nearItems.length ? `${nearItems.length} muy cerca` : null,
-    sellReached.length ? `${sellReached.length} en zona de venta` : null,
+    reached.length ? `${reached.length} en zona de compra` : nearItems.length ? `${nearItems.length} muy cerca${sellNearItems.length ? ' de compra' : ''}` : null,
+    sellReached.length ? `${sellReached.length} en zona de venta` : sellNearItems.length ? `${sellNearItems.length} muy cerca de venta` : null,
     orderItems.length ? `${orderItems.length} ${orderItems.length === 1 ? 'orden caduca' : 'órdenes caducan'} pronto` : null,
     earningItems.length ? `${earningItems.length} con resultados` : null,
   ].filter(Boolean).join(' · ') || 'Nada que vigilar ahora';
@@ -157,6 +171,7 @@ export function Highlights({ rows, base, onLocate, quoteInfo }: {
         <Group label={`En zona de compra · ${reached.length}`} tone="reached" items={reachedItems} />
         <Group label="Muy cerca" items={nearItems} />
         <Group label={`En zona de venta · ${sellReached.length}`} tone="sell" items={sellItems} />
+        <Group label="Muy cerca de venta" items={sellNearItems} />
         <Group
           label={<>Órdenes <span className="num" title={`${orders.length} de compra (${money(committed, base)}) · ${sellOrders.length} de venta`}>({orders.length + sellOrders.length})</span></>}
           items={orderItems}

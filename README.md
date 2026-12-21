@@ -1,8 +1,8 @@
 # Portfolio Tracker
 
-**Seguimiento de inversiones, desde una lista de vigilancia hasta el registro de operaciones.** Una aplicación personal para ver niveles de compra, ordenar una cartera y consultar cómo se calcula cada posición.
+**Seguimiento de inversiones, desde una lista de vigilancia hasta el registro de operaciones.** Una aplicación personal para vigilar precios de compra y de venta, ordenar una cartera y consultar cómo se calcula cada posición.
 
-![Portfolio Tracker: lista de vigilancia con niveles de compra y gráfico de velas de NVIDIA](docs/screenshots/hero.jpg)
+![Portfolio Tracker: lista de vigilancia con precios de compra y de venta y gráfico de velas de BBVA](docs/screenshots/hero.jpg)
 
 [![CI](https://github.com/RaclosDev/portfolio-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/RaclosDev/portfolio-tracker/actions/workflows/ci.yml) [![CodeQL](https://github.com/RaclosDev/portfolio-tracker/actions/workflows/codeql.yml/badge.svg)](https://github.com/RaclosDev/portfolio-tracker/actions/workflows/codeql.yml) [![Licencia MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -12,7 +12,7 @@
 
 - **Gráficos con análisis técnico:** nueve intervalos, de 1 minuto a mensual, y once tipos de gráfico (velas, velas huecas, Heikin Ashi, barras, línea, área…). Incluye 60 indicadores: medias (SMA, EMA, WMA, HMA, DEMA, TEMA, ALMA…), bandas y canales (Bollinger, Donchian, Keltner, Ichimoku, SAR parabólico, SuperTrend, VWAP…), osciladores (RSI, MACD, estocástico, CCI, ADX y DMI, Aroon, TRIX…), volatilidad (ATR, desviación típica, volatilidad histórica…) y volumen (OBV, MFI, Chaikin Money Flow, perfil de volumen…). Tiene 52 herramientas de dibujo (tendencias, canales, Fibonacci y Gann, patrones armónicos y de Elliott, previsiones de operación larga o corta, texto, formas y pincel) y una regla para medir. Tus niveles de compra y los precios objetivo del bróker y del consenso se ven sobre el propio gráfico.
 - **Calculadora de la renta:** ganancias y pérdidas por ejercicio con FIFO por valor (todos los brókers juntos), regla de recompra lote a lote (dos meses; un año en fondos de inversión), compensación del 25 % entre saldos, arrastre de pérdidas cuatro años y cuota estimada con la escala del ahorro. Dividendos y primas con sus retenciones, retención de los reembolsos de fondos y un informe listo para imprimir. El tipo de cada valor (acción, ETF o fondo), que decide los plazos y los traspasos, se guarda en el valor y se puede corregir en su ficha.
-- **Lista de vigilancia con niveles de compra:** acciones, ETF y fondos buscados por nombre, ticker o ISIN, hasta tres niveles de compra por valor, distancia al precio actual y órdenes registradas. Los importes contemplan la conversión de divisa.
+- **Lista de vigilancia con precios de compra y de venta:** acciones, ETF y fondos buscados por nombre, ticker o ISIN, hasta tres precios de compra y tres de venta por valor, distancia al precio actual y órdenes registradas. Los importes contemplan la conversión de divisa.
 - **Exposición real, empresa a empresa:** los fondos y ETF se desglosan con su composición completa (hasta 2.000 posiciones por fondo) para ver cuánto pesa de verdad cada empresa en el conjunto de la cartera, la tengas directamente o a través de varios fondos.
 - **Registro con diez tipos de operación:** compras, ventas, dividendos, acciones liberadas (scrip), venta de derechos, primas de emisión y de asistencia, splits y traspasos entre fondos que conservan el coste y la antigüedad.
 - **Cartera y evolución:** posiciones abiertas y cerradas, reparto por valor, sector y bróker, rentabilidad y curva histórica reconstruida a partir de las operaciones.

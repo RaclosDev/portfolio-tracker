@@ -8,13 +8,13 @@ import { PriceAlertList, usePriceAlerts } from './PriceAlerts.tsx';
 const KIND_LABEL = {
   reached: 'En zona',
   near: 'Muy cerca',
-  orderTouched: 'Orden',
-  orderExpiring: 'Caducidad',
+  orderTouched: 'Orden de compra',
+  orderExpiring: 'Caduca compra',
   price: 'Precio',
   sellReached: 'Zona de venta',
   sellNear: 'Cerca de venta',
   sellOrderTouched: 'Orden de venta',
-  sellOrderExpiring: 'Caducidad',
+  sellOrderExpiring: 'Caduca venta',
 } as const;
 
 const PILL = {
@@ -69,8 +69,8 @@ export function AlertsDialog({ itemIds, onClose }: { itemIds: Map<string, number
       {q.data && q.data.length === 0 && (
         <p className="muted">
           Todavía no hay avisos.{' '}
-Aparecerán aquí cuando un valor entre en zona de compra, se acerque a un nivel, toque una orden o llegue a
-          su objetivo de venta. Para recibirlos también como notificación, actívalas en Ajustes → Notificaciones.
+Aparecerán aquí cuando un valor llegue a uno de tus precios de compra o de venta, se quede muy cerca o toque una
+          orden. Para recibirlos también como notificación, actívalas en Ajustes → Notificaciones.
         </p>
       )}
       {q.data && q.data.length > 0 && (

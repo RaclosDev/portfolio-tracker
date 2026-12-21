@@ -56,7 +56,7 @@ interface Props {
   onBands: (b: Bands) => void;
   onNames: (n: StatusNames) => void;
   colors: Colors;
-  onColor: (key: StatusKey, value: string) => void;
+  onColor: (key: StatusKey | 'sell', value: string) => void;
 }
 
 /**
@@ -109,14 +109,14 @@ export function BandsEditor({ bands, names, onBands, onNames, colors, onColor }:
   const range = (key: StatusKey) => {
     switch (key) {
       case 'reached':
-        return <span className="bands__range-text">El precio ya está en tu nivel o por debajo</span>;
+        return <span className="bands__range-text">El precio ya ha llegado al tuyo</span>;
       case 'veryFar':
-        return <span className="bands__range-text">Le falta caer más de un {fmt(bands.far)} %</span>;
+        return <span className="bands__range-text">Le falta más de un {fmt(bands.far)} %</span>;
       default: {
         const from = key === 'veryNear' ? 0 : key === 'near' ? bands.veryNear : bands.near;
         return (
           <>
-            <span className="bands__range-text">Le falta caer de {fmt(from)} % a</span>
+            <span className="bands__range-text">Le falta de {fmt(from)} % a</span>
             <PctField label={`Hasta qué % es «${name(key)}»`} value={bands[key]} onChange={(v) => set(key, v)} />
           </>
         );
@@ -173,9 +173,9 @@ export function BandsEditor({ bands, names, onBands, onNames, colors, onColor }:
             ))}
           </div>
         </div>
-        <p className="bands__hint">Arrastra los círculos o escribe los % abajo. El % es lo que le falta caer al precio para llegar a tu nivel de compra.</p>
+        <p className="bands__hint">Arrastra los círculos o escribe los % abajo. El % es lo que le falta al precio para llegar al tuyo: caer hasta el de compra o subir hasta el de venta.</p>
         <p className="bands__example">
-          <strong>Ejemplo.</strong> Cotiza a 100 € y tu nivel está en {money(sampleLevel)} €: le falta caer un {fmt(sampleDist)} %, así que se
+          <strong>Ejemplo.</strong> Cotiza a 100 € y tu precio de compra es {money(sampleLevel)} €: le falta caer un {fmt(sampleDist)} %, así que se
           marca como <span className={`bands__chip bands__chip--${sampleStatus}`}>{name(sampleStatus)}</span>.
         </p>
       </div>
@@ -199,6 +199,13 @@ export function BandsEditor({ bands, names, onBands, onNames, colors, onColor }:
             <span className="bands__range">{range(key)}</span>
           </li>
         ))}
+        <li className="bands__row">
+          <label className="bands__swatch bands__swatch--sell" title="Cambiar el color">
+            <input type="color" aria-label="Color de «En zona de venta»" value={colors.sell} onChange={(e) => onColor('sell', e.target.value)} />
+          </label>
+          <span className="bands__name bands__name--fixed">En zona de venta</span>
+          <span className="bands__range"><span className="bands__range-text">El precio ha subido hasta el tuyo de venta</span></span>
+        </li>
       </ul>
     </div>
   );

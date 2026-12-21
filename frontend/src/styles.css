@@ -470,6 +470,17 @@ button.chip { border: 0; cursor: help; }
 .col-name { position: sticky; left: 0; z-index: 1; background: var(--surface); min-width: 210px; max-width: 260px; }
 /* Pantallas medianas: menos hueco entre el nombre y el precio para que la tabla quepa sin scroll lateral. */
 @media (max-width: 1599px) { .col-name { min-width: 160px; max-width: 220px; } }
+/* Con las columnas de compra y de venta, en un portátil la tabla se salía y el lápiz quedaba fuera: celdas más juntas
+   y, si aun así hay que deslizar, el lápiz siempre a la vista. */
+@media (min-width: 1024px) {
+  .wl-table--watchlist > tbody > tr.row > td.col-actions { position: sticky; right: 0; }
+  /* Con :where, para que el tinte de la fila (en zona, con orden, bajo el ratón) mande sobre este fondo. */
+  :where(.wl-table--watchlist > tbody > tr.row) > td.col-actions { background: var(--surface); }
+}
+@media (min-width: 1024px) and (max-width: 1599px) {
+  .wl-table--watchlist > thead > tr > th, .wl-table--watchlist > tbody > tr.row > td { padding-inline: 6px; }
+  .wl-table--watchlist :is(th, td).col-name { padding-left: 10px; }
+}
 th.col-name { z-index: 2; background: var(--surface-2); }
 .row td.col-name { box-shadow: inset 4px 0 0 transparent; }
 .row--reached td.col-name { box-shadow: inset 4px 0 0 var(--reached-fg); }
@@ -618,6 +629,8 @@ th.col-name { z-index: 2; background: var(--surface-2); }
   .dialog__footer > .btn { flex: 1 1 auto; min-height: 44px; }
   .dialog__footer > .spacer { flex: 0 0 100%; height: 0; }
   .dialog__footer > .spacer:first-child { display: none; }
+  /* En el móvil «Lo he vendido» ya está en la ficha: aquí añadía una tercera fila de botones. */
+  .dialog__footer > .item-sold { display: none; }
 }
 
 .form { display: grid; gap: 4px; }
@@ -949,11 +962,13 @@ fieldset.form__section { min-inline-size: 0; }
 .bands__swatch--near { background: var(--near-fg); }
 .bands__swatch--far { background: var(--far-fg); }
 .bands__swatch--veryFar { background: var(--veryFar-fg); }
+.bands__swatch--sell { background: var(--sell-fg); }
 .bands__name {
   width: 100%; height: 34px; padding: 0 8px; margin-left: -8px; font: inherit; font-weight: 600; color: var(--text);
   background: transparent; border: 1px solid transparent; border-radius: 8px;
 }
-.bands__name:hover { border-color: var(--border); }
+.bands__name:not(.bands__name--fixed):hover { border-color: var(--border); }
+.bands__name--fixed { line-height: 32px; }
 .bands__name:focus { outline: none; border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent); }
 .bands__range { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; font-size: var(--fs-sm); color: var(--text-2); text-align: right; }
 .bands__pct { display: inline-flex; align-items: center; height: 34px; border: 1px solid var(--field-edge); border-radius: 8px; background: var(--surface); padding-right: 10px; color: var(--text-2); }
@@ -1334,6 +1349,14 @@ fieldset.form__section { min-inline-size: 0; }
 .xp__status .pill { flex: none; white-space: nowrap; }
 .xp__tools { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 .xp__tools .icon-btn { font-size: var(--fs-2xl); line-height: 1; }
+/* En el móvil, los botones que no caben pasan a la línea de abajo (antes se salían de la pantalla) y la × va en la
+   esquina, sin gastar una fila. */
+@media (max-width: 700px) {
+  .xp__head { position: relative; }
+  .xp__head > .xp__tools { flex-wrap: wrap; flex: 1 1 100%; margin-left: 0; }
+  .xp__head > .xp__tools > .icon-btn:last-child { position: absolute; top: -8px; right: -8px; }
+  .xp__head > .xp__quote, .xp__head > .xp__id { padding-right: 40px; }
+}
 
 /* Columna principal del detalle. Con carril, el detalle es una rejilla: carril a la izquierda y esto a la derecha. */
 .xp__main { display: flex; flex-direction: column; gap: 12px; flex: 1; min-width: 0; min-height: 0; }
@@ -1371,7 +1394,10 @@ fieldset.form__section { min-inline-size: 0; }
 .xp-rail__chg { font-size: var(--fs-xs); white-space: nowrap; }
 .xp-rail__dot { flex: none; width: 6px; height: 6px; border-radius: 50%; }
 .xp-rail__dot--reached { background: var(--c-reached); }
+.xp-rail__dot--veryNear { box-shadow: inset 0 0 0 1.5px var(--c-veryNear); }
 .xp-rail__dot--near { background: var(--c-near); }
+.xp-rail__dot--sell { background: var(--c-sell); }
+.xp-rail__dot--sellNear { box-shadow: inset 0 0 0 1.5px var(--c-sell); }
 
 /* Salto entre valores desde el carril (View Transitions). La página se recoloca al instante, así que el carril
    se queda quieto; el marcador viaja hasta el nuevo valor y el detalle entra desde el lado hacia el que se va. */
@@ -1523,6 +1549,10 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 }
 .sheet-level--order .sheet-level__price { color: var(--text); }
 .sheet-level__order { grid-column: 2 / -1; margin-top: 2px; font-size: var(--fs-xs); color: var(--text-2); }
+/* Los precios de venta en la ficha de Cartera, entre las cifras del resumen y sus apartados. */
+.sell-plan { margin: 14px 0; }
+.xp--cartera .xp-tab--wide .sell-plan { column-span: all; }
+.sell-plan__where { margin: 6px 0 0; }
 
 /* Horquilla del consenso: banda mín.–máx., media discontinua y precio de hoy. */
 .sheet__range { margin-top: 6px; }
@@ -2220,7 +2250,12 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .dialog--preview .xp__id { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 340px; }
 .dialog--preview .xp__name { font-size: var(--fs-lg); font-weight: 650; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 1024px) { .dialog--preview .xp__body { flex: 1; min-height: 0; } }
-@media (max-width: 1023px) { .dialog--preview .xp { height: auto; max-height: calc(100vh - 48px); overflow-y: auto; } }
+@media (max-width: 1023px) {
+  .dialog--preview .xp { height: auto; max-height: calc(100vh - 48px); overflow-y: auto; }
+  /* Se desliza la ficha entera: si su columna encoge, el selector Datos · Gráfico se queda en una raya. */
+  .dialog--preview .xp__main { flex: none; }
+  .dialog--preview .xp .xp__switch { flex: none; top: -8px; }
+}
 .preview__add { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .preview__split { display: inline-flex; }
 .preview__split .preview__add { border-top-right-radius: 0; border-bottom-right-radius: 0; }

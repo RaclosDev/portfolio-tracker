@@ -237,7 +237,7 @@ function demoAlerts(): AlertRecord[] {
     const base = { itemId: item.id, symbol: item.symbol, host: 'Demo', at: at(25 + out.length * 340) };
     if (item.orderActive && item.orderPrice != null && item.orderUntil) {
       const days = dayDiff(today(), item.orderUntil);
-      out.push({ ...base, kind: 'orderExpiring', title: `${name}: la orden caduca en ${days} días`, body: 'Renuévala en el banco si quieres mantenerla.' });
+      out.push({ ...base, kind: 'orderExpiring', title: `${name}: la orden de compra caduca en ${days} días`, body: 'Renuévala en el banco si quieres mantenerla.' });
     } else if (q.price <= level) {
       out.push({ ...base, kind: 'reached', title: `${name}: en zona de compra`, body: `Cotiza a ${price(q.price, q.currency)}, por debajo de tu compra 1 (${price(level, q.currency)}).` });
     } else if (q.price / level - 1 <= 0.02) {
@@ -278,8 +278,8 @@ function seedItem(listId: number, s: Security, index: number) {
       listId, symbol: s.symbol, name: s.name, buyPrices: [first, round(first * 0.94)],
       brokerTarget: round(s.price * 1.18), brokerName: index % 2 ? 'MyInvestor' : 'ING', investAmount: 1500,
       orderActive: order, orderPrice: order ? first : null, orderUntil: order ? shiftDate(today(), 21) : null,
-      // Uno de cada tres con precios de venta (y uno con orden de venta) para que se vea la venta en la demo.
-      sellPrices: index % 3 === 0 ? [round(s.price * (index === 0 ? 0.995 : 1.06)), round(s.price * 1.15)] : [],
+      // Uno de cada tres con precios de venta, uno con orden de venta y otro, lejos de su compra, ya en zona de venta.
+      sellPrices: index % 3 === 0 || index === 8 ? [round(s.price * (index === 8 ? 0.995 : 1.06)), round(s.price * 1.15)] : [],
       sellOrderActive: index === 3, sellOrderPrice: index === 3 ? round(s.price * 1.06) : null,
       sellOrderUntil: index === 3 ? shiftDate(today(), 30) : null,
       notes: index === 1 ? 'Esperar a los resultados del trimestre antes de ampliar.' : index === 6 ? 'Segunda compra solo si pierde el soporte.' : null,
@@ -653,6 +653,7 @@ function handle(method: string, url: URL, body: unknown): unknown {
       lists = [...lists, list];
       return listView(list);
     }
+    case 'GET /api/items': return items;
     case 'POST /api/items': {
       const data = itemInputSchema.parse(body);
       if (!lists.some((l) => l.id === data.listId)) throw new DemoError(404, 'Lista no encontrada');

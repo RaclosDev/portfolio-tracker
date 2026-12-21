@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../api/client.ts';
 import { parseDecimal, price, timeAgo } from '../lib/format.ts';
-import { shiftLevels } from '../lib/levels.ts';
+import { levelDone, shiftLevels } from '../lib/levels.ts';
 import { Dialog } from './Dialog.tsx';
 import { toastError } from './feedback.tsx';
 import { Icon } from './Icon.tsx';
@@ -110,12 +110,17 @@ export function touchedDraft(o: TouchedOrder) {
  * Tras apuntar la operación de una orden tocada: arrastrar los precios (el 2 pasa a 1, el 3 a 2) o poner otros. En la
  * compra, los de compra; en la venta, los de venta (si no, el valor seguiría «en zona de venta» con lo ya vendido).
  */
-export function LevelsAfterBuy({ item, bought, currency, side = 'buy', onClose }: { item: Item; bought: number; currency?: string; side?: 'buy' | 'sell'; onClose: () => void }) {
+export function LevelsAfterBuy({ items, lists, bought, currency, side = 'buy', onClose }: { items: Item[]; lists?: string; bought: number; currency?: string; side?: 'buy' | 'sell'; onClose: () => void }) {
   const qc = useQueryClient();
+  const item = items[0]!;
   const sell = side === 'sell';
   const current = sell ? (item.sellPrices ?? []) : item.buyPrices;
   const what = sell ? 'venta' : 'compra';
-  const shifted = shiftLevels(current, bought);
+  const shifted = shiftLevels(current, bought, side);
+  /** La orden que seguía puesta a ese lado. Si la operación ha llegado a su precio, lo normal es que ya no exista. */
+  const orderPrice = sell ? (item.sellOrderActive ? item.sellOrderPrice : null) : (item.orderActive ? item.orderPrice : null);
+  const orderDone = orderPrice != null && levelDone(orderPrice, bought, side);
+  const [closeOrder, setCloseOrder] = useState(orderDone);
   const fmt = (v: number) => String(v).replace('.', ',');
   const [values, setValues] = useState(() => Array.from({ length: MAX_BUY_LEVELS }, (_, i) => (shifted[i] != null ? fmt(shifted[i]!) : '')));
   const [saving, setSaving] = useState(false);
@@ -126,7 +131,9 @@ export function LevelsAfterBuy({ item, bought, currency, side = 'buy', onClose }
     setSaving(true);
     try {
       const next = parsed.filter((p): p is number => p != null);
-      await api.updateItem(item.id, sell ? { sellPrices: next } : { buyPrices: next });
+      const order = orderPrice == null || !closeOrder ? {}
+        : sell ? { sellOrderActive: false, sellOrderPrice: null, sellOrderUntil: null } : { orderActive: false, orderPrice: null, orderUntil: null };
+      for (const i of items) await api.updateItem(i.id, { ...(sell ? { sellPrices: next } : { buyPrices: next }), ...order });
       await invalidateUserData(qc);
       onClose();
     } catch (e) {
@@ -143,15 +150,16 @@ export function LevelsAfterBuy({ item, bought, currency, side = 'buy', onClose }
         <>
           <button type="button" className="btn btn--ghost" onClick={onClose}>Dejar como estaban</button>
           <button type="button" className="btn btn--primary" disabled={invalid || saving} onClick={() => void save()}>
-            Guardar niveles
+            Guardar
           </button>
         </>
       }
     >
       <p className="muted">
-        {sell ? 'Venta' : 'Compra'} de {item.name ?? displayTicker(item)} apuntada. Antes tenías{' '}
+        {sell ? 'Venta' : 'Compra'} de {item.name ?? displayTicker(item)} apuntada. {lists ? `En ${lists} tenías` : 'Antes tenías'}{' '}
         {current.length ? current.map((l) => price(l, currency)).join(' · ') : 'ningún nivel'}.
-        {shifted.length ? ` Te proponemos quitar el que se ha ${sell ? 'vendido' : 'comprado'} y subir los demás; puedes cambiar cualquiera.` : ' Puedes poner niveles nuevos.'}
+        {current.length && shifted.length === current.length ? ' La operación no ha llegado a ninguno: se quedan igual, salvo que quieras cambiarlos.'
+          : shifted.length ? ` Te proponemos quitar el que se ha cumplido y subir los demás; puedes cambiar cualquiera.` : ' Puedes poner niveles nuevos.'}
       </p>
       <div className="form">
         {values.map((v, i) => (
@@ -167,6 +175,12 @@ export function LevelsAfterBuy({ item, bought, currency, side = 'buy', onClose }
             />
           </div>
         ))}
+        {orderPrice != null && (
+          <label className="check">
+            <input type="checkbox" checked={closeOrder} onChange={(e) => setCloseOrder(e.target.checked)} />
+            Quitar la orden de {what} a {price(orderPrice, currency)}{orderDone ? ': ya se ha ejecutado' : ''}
+          </label>
+        )}
       </div>
     </Dialog>
   );

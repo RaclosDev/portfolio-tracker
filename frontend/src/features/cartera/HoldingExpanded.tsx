@@ -1,5 +1,5 @@
 import { PriceAlertButton } from '../alerts/PriceAlerts.tsx';
-import { OPERATION_LABELS, instrumentKind, positionStats, tradingViewSymbol, type Operation } from '@/shared';
+import { DEFAULT_SETTINGS, OPERATION_LABELS, instrumentKind, localToday, positionStats, sellMetrics, tradingViewSymbol, type Item, type Operation } from '@/shared';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { avgPrice, money, num, pct, price, qty, share, shortDate } from '../../lib/format.ts';
@@ -10,7 +10,13 @@ import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { FichaSwitch, useFichaView } from '../../components/FichaSwitch.tsx';
 import { BackClose } from '../../components/backClose.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
+import { useItems, useSettings } from '../../api/hooks.ts';
+import { Icon } from '../../components/Icon.tsx';
+import { sellLines } from '../watchlist/chartLines.ts';
+import type { PreviewPick } from '../search/SymbolPreview.tsx';
 import { signed, type CarteraModel } from './model.ts';
+import { SellPlan } from './SellPlan.tsx';
+import { sellListing } from './watchItem.ts';
 import { FundHoldings, InstrumentForm, LotsTable, OperationActions, OperationsTable, compositionSource, heldFor, useTicker } from './TickerParts.tsx';
 import type { OperationDraft } from './OperationDialog.tsx';
 
@@ -26,6 +32,8 @@ interface Props {
   onClose: () => void;
   onEditOperation: (op: Operation) => void;
   onAddOperation: (draft: OperationDraft) => void;
+  /** Ir al valor en Vigilar (`item`) o, si no está en ninguna lista, elegir en cuál ponerlo. */
+  onWatch?: (value: PreviewPick, item: Item | undefined) => void;
   /** Carril con los demás valores de la tabla, como en Vigilar. */
   rail?: ReactNode;
 }
@@ -100,8 +108,10 @@ function useScrollIntoPlace(box: React.RefObject<HTMLDivElement | null>, ticker:
  * Detalle de un valor de la cartera bajo su fila, con el mismo visor que Vigilar: velas a la izquierda
  * (con el coste medio marcado) y, a la derecha, el resumen, los lotes, las operaciones y sus datos.
  */
-export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAddOperation, rail }: Props) {
+export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAddOperation, onWatch, rail }: Props) {
   const d = useTicker(model, ticker);
+  const itemsQ = useItems();
+  const bands = (useSettings().data ?? DEFAULT_SETTINGS).bands;
   const { t, row, inst, composition, ops, cur, fxRate, lastBroker, valueEur, avgNative } = d;
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -133,6 +143,12 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const name = row?.name ?? inst?.name ?? ticker;
   const quote = row?.quote ?? null;
   const symbol = inst?.symbol ?? null;
+  const quotes = model.view.quotes;
+  const sellAt = sellListing(row?.listings ?? (inst ? [inst] : []), itemsQ.data, quotes);
+  const item = sellAt?.item;
+  const sell = item && t.shares > 0 ? sellMetrics(item, sellAt.price, bands, localToday()) : null;
+  /** El gráfico es del ticker principal: solo lleva lo que está en su divisa y su bolsa. */
+  const chartCur = (symbol && quotes[symbol]?.currency) || inst?.currency || cur;
   const isFund = composition != null && composition.holdings.length > 0;
   const kind = instrumentKind(inst ?? { ticker, name }, quote?.quoteType);
   const holding = row && 'valueEur' in row ? row : null;
@@ -213,7 +229,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
             </span>
           </div>
           <div className="xp__quote">
-            <span className="xp__price num">{price(last, cur)}</span>
+            {(last != null || t.shares > 0) && <span className="xp__price num">{price(last, cur)}</span>}
             {change != null && <span className={`delta ${change >= 0 ? 'up' : 'down'}`}>{pct(change, 2)} hoy</span>}
           </div>
           <p className="xp__status">
@@ -224,8 +240,21 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
             ) : (
               <span className="pill">Cerrada</span>
             )}
+            {sell?.sellStatus === 'reached' && <span className="pill pill--sell">Zona de venta</span>}
+            {sell?.sellStatus === 'veryNear' && <span className="pill pill--sell-near">Cerca de venta</span>}
+            {sell && item?.sellOrderActive && <span className="pill watchlist-order-pill">Orden de venta</span>}
           </p>
           <div className="xp__tools">
+            {onWatch && sellAt && itemsQ.data && (
+              <button
+                type="button"
+                className="btn btn--small"
+                title={item ? 'Abrir la lista de Vigilar donde lo tienes' : 'Añadirlo a una lista para seguir su precio'}
+                onClick={() => onWatch({ symbol: sellAt.symbol, name, isin: sellAt.isin }, item)}
+              >
+                <Icon name="eye" size={14} /> {item ? 'Ver en Vigilar' : 'Vigilar'}
+              </button>
+            )}
             <PriceAlertButton symbol={quote?.symbol ?? ticker} name={name} current={last} currency={quote?.currency} />
             <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar el detalle" title="Cerrar (Esc)">
               ×
@@ -243,7 +272,10 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                 symbol={symbol}
                 name={name}
                 price={last}
-                lines={avgNative && t.shares > 0 ? [{ price: avgNative, title: 'Coste medio' }] : []}
+                lines={t.shares > 0 ? [
+                  ...(avgNative && chartCur === cur ? [{ price: avgNative, title: 'Coste medio' }] : []),
+                  ...(item && sellAt.symbol === symbol ? sellLines(item) : []),
+                ] : []}
                 marks={marks}
                 tvSymbol={tradingViewSymbol(symbol, quote?.quoteType)}
               />
@@ -325,6 +357,20 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                       </>
                     )}
                   </dl>
+
+                  {/* Con la lista de valores ya cargada: si no, parecería que no hay precios puestos. */}
+                  {holding && sellAt && itemsQ.data && (
+                    <SellPlan
+                      key={sellAt.symbol}
+                      symbol={sellAt.symbol}
+                      isin={sellAt.isin}
+                      name={name}
+                      price={sellAt.price}
+                      average={sellAt.currency === cur ? avgNative : null}
+                      currency={sellAt.currency}
+                      item={item}
+                    />
+                  )}
 
                   <div className="segmented segmented--small xp-tab__filter sheet__nav" role="group" aria-label="Apartado del resumen">
                     {subs.map(([v, label]) => (

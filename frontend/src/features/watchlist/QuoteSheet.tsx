@@ -1,11 +1,11 @@
-import { DEFAULT_STATUS_NAMES, isMuted, levelStatus, localToday, sellLevelStatus, type WatchlistRow } from '@/shared';
+import { DEFAULT_STATUS_NAMES, isMuted, levelStatus, localToday, type WatchlistRow } from '@/shared';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useSettings } from '../../api/hooks.ts';
 import { DateField } from '../../components/DateField.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { compact, money, num, parseDecimal, pct, price, RECOMMENDATION_ES, shortDate } from '../../lib/format.ts';
 import { KEY_DATE_LABEL, upcoming } from '../../lib/keyDates.ts';
-import { sellStatusName } from './sell.ts';
+import { SellLevelsFields, SellLevelsView } from './SellLevels.tsx';
 import { useSheetDraft } from './useSheetDraft.ts';
 
 /** `edit`: campo que se abre al pulsar la fila (clic para editar). */
@@ -146,12 +146,6 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
   const orderTerm = item.orderUntil
     ? `hasta el ${shortDate(item.orderUntil)}${metrics.orderExpired ? ' · caducada' : metrics.orderDaysLeft != null ? ` · ${metrics.orderDaysLeft} d` : ''}`
     : '';
-  /** Lo mismo para la venta: orden de venta y el nivel de venta que coincide con ella. */
-  const sellOrder = item.sellOrderActive && item.sellOrderPrice != null ? item.sellOrderPrice : null;
-  const sellOrderLevel = sellOrder == null ? -1 : (metrics.sellLevels ?? []).findIndex((l) => Math.abs(l.price - sellOrder) < 1e-9);
-  const sellOrderTerm = item.sellOrderUntil
-    ? `hasta el ${shortDate(item.sellOrderUntil)}${metrics.sellOrderExpired ? ' · caducada' : metrics.sellOrderDaysLeft != null ? ` · ${metrics.sellOrderDaysLeft} d` : ''}`
-    : '';
   /** El consenso es una media: más de dos decimales es ruido (98,232 → 98,23). */
   const round2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -206,63 +200,6 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
           <label className="sheet-level__order sheet-level__until">
             Válida hasta
             <DateField clearable className="sheet-date" value={d.orderUntil} onChange={(v) => ed.set('orderUntil', v)} />
-          </label>
-        )}
-      </li>
-    </ol>
-  );
-
-  /** Las tres ventas y la orden de venta como campos (en zona cuando la cotización sube hasta ellas). */
-  const editSellLevels = (
-    <ol className="sheet-levels sheet-levels--sell">
-      {d.sellLevels.map((v, i) => {
-        const p = parseDecimal(v);
-        const st = p != null && p > 0 && settings ? sellLevelStatus(p, now, settings.bands) : 'unknown';
-        const dist = distTo(v);
-        return (
-          <li key={i} className={`sheet-level sheet-level--${st}`}>
-            <span className="sheet-level__dot" />
-            <label className="sheet-level__name" htmlFor={`${uid}-s${i}`}>
-              Venta {i + 1}
-              {st !== 'unknown' && <small>{sellStatusName(st, names)}</small>}
-            </label>
-            <input
-              id={`${uid}-s${i}`}
-              data-field={`s${i}`}
-              className="sheet-input num"
-              inputMode="decimal"
-              autoComplete="off"
-              value={v}
-              placeholder="–"
-              onChange={(e) => ed.setSellLevel(i, e.target.value)}
-            />
-            <span className="sheet-level__dist num">{dist != null ? pct(dist, 1) : ''}</span>
-          </li>
-        );
-      })}
-      <li className={`sheet-level sheet-level--unknown${d.sellOrderActive ? ' sheet-level--order' : ''}`}>
-        <span className="sheet-level__dot" />
-        <label className={`sheet-level__name sheet-check${d.sellOrderActive ? '' : ' sheet-level__name--wide'}`}>
-          <input type="checkbox" data-field="sellOrder" checked={d.sellOrderActive} onChange={(e) => ed.set('sellOrderActive', e.target.checked)} />
-          Orden de venta
-        </label>
-        {d.sellOrderActive ? (
-          <input
-            className="sheet-input num"
-            inputMode="decimal"
-            autoComplete="off"
-            aria-label="Precio de la orden de venta"
-            data-field="sellOrderPrice"
-            value={d.sellOrderPrice}
-            placeholder={d.sellLevels[0] || cur}
-            onChange={(e) => ed.set('sellOrderPrice', e.target.value)}
-          />
-        ) : null}
-        <span className="sheet-level__dist num">{d.sellOrderActive ? pct(distTo(d.sellOrderPrice || d.sellLevels[0] || ''), 1) : ''}</span>
-        {d.sellOrderActive && (
-          <label className="sheet-level__order sheet-level__until">
-            Válida hasta
-            <DateField clearable className="sheet-date" value={d.sellOrderUntil} onChange={(v) => ed.set('sellOrderUntil', v)} />
           </label>
         )}
       </li>
@@ -342,36 +279,10 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
       </Section>
 
       <Section title="Tus precios de venta" bare>
-        {editing ? editSellLevels : (
-          <ol className="sheet-levels sheet-levels--sell">
-            {[0, 1, 2].map((i) => {
-              const l = metrics.sellLevels?.[i];
-              const st = l?.status ?? 'unknown';
-              return (
-                <li key={i} data-edit={tap(`s${i}`)} className={`sheet-level sheet-level--${st}${l && i === sellOrderLevel ? ' sheet-level--order' : ''}`}>
-                  <span className="sheet-level__dot" />
-                  <span className="sheet-level__name">
-                    Venta {i + 1}
-                    {st !== 'unknown' && <small>{sellStatusName(st, names)}</small>}
-                  </span>
-                  <span className={`sheet-level__price num${l ? '' : ' muted'}`}>{l ? pr(l.price) : '–'}</span>
-                  <span className="sheet-level__dist num">{l ? pct(l.distancePct, 1) : ''}</span>
-                  {l && i === sellOrderLevel && <span className="sheet-level__order">Orden de venta {sellOrderTerm}</span>}
-                </li>
-              );
-            })}
-            {(!item.sellOrderActive || sellOrderLevel < 0) && (
-              <li data-edit={tap(item.sellOrderActive ? 'sellOrderPrice' : 'sellOrder')} className={`sheet-level sheet-level--unknown${item.sellOrderActive ? ' sheet-level--order' : ''}`}>
-                <span className="sheet-level__dot" />
-                <span className={`sheet-level__name${item.sellOrderActive ? '' : ' sheet-level__name--wide'}`}>Orden de venta</span>
-                {item.sellOrderActive && <span className="sheet-level__price num">{sellOrder != null ? pr(sellOrder) : 'Sin precio'}</span>}
-                <span className={`sheet-level__dist num${item.sellOrderActive ? '' : ' muted'}`}>
-                  {!item.sellOrderActive ? 'No' : sellOrder != null && quote?.price ? pct(sellOrder / quote.price - 1, 1) : ''}
-                </span>
-                {item.sellOrderActive && sellOrderTerm && <span className="sheet-level__order">{sellOrderTerm.replace(/^h/, 'H')}</span>}
-              </li>
-            )}
-          </ol>
+        {editing ? (
+          <SellLevelsFields draft={d} onChange={ed.setSell} now={now} currency={cur} bands={settings?.bands} names={names} />
+        ) : (
+          <SellLevelsView item={item} metrics={metrics} now={now} currency={quote?.currency} names={names} tap={tap} />
         )}
       </Section>
 

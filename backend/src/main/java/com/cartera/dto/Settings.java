@@ -143,7 +143,33 @@ public record Settings(
             @NotNull @Pattern(regexp = HHMM) String quietFrom,
             @NotNull @Pattern(regexp = HHMM) String quietTo,
             boolean dailySummary,
-            @NotNull @Pattern(regexp = HHMM) String dailySummaryAt) {
+            @NotNull @Pattern(regexp = HHMM) String dailySummaryAt,
+            /** Los tres de antes, para la venta. Sin guardar (ajustes de antes de separarlos), lo mismo que en la compra. */
+            Boolean sellReached,
+            Boolean sellNear,
+            Boolean sellOrders) {
+
+        /** Sin los de venta: valen los mismos que en la compra. */
+        public Notifications(boolean enabled, boolean reached, boolean near, boolean orders, boolean skipWeekends,
+                             boolean quietHours, String quietFrom, String quietTo, boolean dailySummary,
+                             String dailySummaryAt) {
+            this(enabled, reached, near, orders, skipWeekends, quietHours, quietFrom, quietTo, dailySummary,
+                    dailySummaryAt, null, null, null);
+        }
+
+        // Con métodos propios y no en el constructor: así lo guardado sigue diciendo «sin elegir» y, si después se
+        // apaga la compra desde una versión antigua de la app, la venta la sigue como hasta ahora.
+        public boolean sellReachedOn() {
+            return sellReached == null ? reached : sellReached;
+        }
+
+        public boolean sellNearOn() {
+            return sellNear == null ? near : sellNear;
+        }
+
+        public boolean sellOrdersOn() {
+            return sellOrders == null ? orders : sellOrders;
+        }
     }
 
     public static final Settings DEFAULTS = new Settings(
