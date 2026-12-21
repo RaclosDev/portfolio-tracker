@@ -414,7 +414,17 @@ public class MarketService {
             put(out, nulls, sym, cached.value());
             if (now - cached.fetchedAt() >= targetsTtlMs) queueTargetsRefresh(sym);
         }
-        forEach(toFetch, 4, sym -> put(out, nulls, sym, once(targetsPending, sym, () -> fetchTargets(sym))));
+        forEach(toFetch, 4, sym -> {
+            AnalystTargets value;
+            try {
+                value = once(targetsPending, sym, () -> fetchTargets(sym));
+            } catch (MarketSourceException e) {
+                // Lo está trayendo otra petición y no acaba: la lista sale con lo que hubiera, no falla entera.
+                Entry<AnalystTargets> last = memGet(TARGETS_KIND + ":" + sym);
+                value = last != null ? last.value() : null;
+            }
+            put(out, nulls, sym, value);
+        });
         // El mapa admite null: «la fuente no tiene consenso» para ese valor.
         Map<String, AnalystTargets> result = new LinkedHashMap<>();
         for (String sym : new LinkedHashSet<>(symbols)) result.put(sym, nulls.contains(sym) ? null : out.get(sym));
