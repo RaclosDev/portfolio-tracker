@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstInvalidNumber, parseDecimal } from './format.ts';
+import { consensusDate, firstInvalidNumber, parseDecimal } from './format.ts';
 
 describe('parseDecimal', () => {
   it('lo que se teclea: el punto es decimal y la coma también', () => {
@@ -39,5 +39,14 @@ describe('firstInvalidNumber', () => {
     expect(firstInvalidNumber(['45,2', '45,2 USD'])).toBe('45,2 USD');
     expect(firstInvalidNumber(['abc', '0'])).toBe('abc');
     expect(firstInvalidNumber(['0'])).toBe('0');
+  });
+});
+
+describe('consensusDate', () => {
+  const now = Date.parse('2026-12-22T10:00:00Z');
+  it('solo dice la fecha si el consenso lleva más de dos días sin renovarse', () => {
+    expect(consensusDate('2026-12-21T10:00:00.000Z', now)).toBeNull();
+    expect(consensusDate('2026-12-14T08:00:00.000Z', now)).toBe('dato del 14/12/26');
+    expect(consensusDate(null, now)).toBeNull();
   });
 });
