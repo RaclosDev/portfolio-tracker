@@ -31,6 +31,7 @@ import { QuoteSymbolField } from './QuoteSymbolField.tsx';
 import { proposeTicker } from './proposeTicker.ts';
 import { tradeTotal } from './tradeTotal.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
+import { checkOperation, type OperationField, type OperationProblem } from './operationCheck.ts';
 
 /** Datos con los que abrir el alta (p. ej. «Lo he comprado» desde la lista de vigilancia). */
 export interface OperationDraft {
@@ -127,6 +128,19 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const [error, setError] = useState<string | null>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() }); }, [error]);
+  // Error de un campo: se dice a su lado (aria-invalid y aria-describedby) y el foco va a él, que el resumen al pie no
+  // decía cuál era ni lo leía el lector de pantalla al llegar al campo.
+  const [fieldError, setFieldError] = useState<(OperationProblem & { field: OperationField }) | null>(null);
+  useEffect(() => {
+    const el = fieldError && document.getElementById(fieldError.field);
+    if (!el) return;
+    const details = el.closest('details');
+    if (details) details.open = true; // la divisa y el orden en el día van en desplegables
+    el.focus();
+  }, [fieldError]);
+  const invalid = (id: OperationField) => (fieldError?.field === id ? { 'aria-invalid': true, 'aria-describedby': `${id}-error` } as const : {});
+  const fieldMessage = (id: OperationField) =>
+    fieldError?.field === id ? <span id={`${id}-error`} className="field__error">{fieldError.message}</span> : null;
   // Cambios sin guardar: solo lo que escribe el usuario (el símbolo y la divisa también los rellena la búsqueda de cotización).
   const formState = JSON.stringify([type, date, ticker, shares, priceRaw, fees, fx, amount, whEs, whForeign, ratio, broker, notes, dayOrder, transferRef, review]);
   const [initialForm] = useState(formState);
@@ -235,17 +249,16 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (!t) return setError('Busca el valor por nombre, ISIN o ticker, o escribe su ticker.');
-    // Cada cifra con su propio aviso: un «16,4217,10» tecleado detrás del precio que ya había acababa en un error
-    // del importe que no decía qué campo estaba mal.
-    const bad = (raw: string, label: string) => (raw.trim() && n(raw) == null ? `${label}: «${raw.trim()}» no es un número válido.` : null);
-    const badField = ((trade || type === 'scrip') && bad(shares, 'Acciones')) || (trade && bad(priceRaw, 'Precio')) || bad(fees, 'Comisiones');
-    if (badField) return setError(badField);
-    if (type === 'split' && ratioParsed.value == null) return setError(`Proporción del split: ${ratioParsed.error ?? 'escribe acciones nuevas por cada antigua (2, 0,5 o 1:3).'}`);
-    if ((trade || type === 'scrip') && !/^[A-Za-z]{3}$/.test(currency)) return setError('Indica la divisa del precio (EUR, USD, GBP…).');
-    if (!quoteVerified && !withoutQuote) return setError('Comprueba la cotización o marca que quieres guardar sin precio actualizado.');
-    if (trade && foreign && (fxN == null || fxN <= 0)) return setError(`Indica el cambio de la operación: cuántos ${currency} equivalían a 1 €.`);
-    if (dayOrder.trim() && !/^[1-9]\d?$/.test(dayOrder.trim())) return setError('El orden en el día debe ser un número del 1 al 99.');
+    setFieldError(null);
+    const problem = checkOperation({
+      type, ticker: t, shares, price: priceRaw, fees, ratio, currency, quoteVerified, withoutQuote, fx: fxN, dayOrder,
+    });
+    if (problem) {
+      // Si el campo no está a la vista (p. ej. comisiones en un split), el aviso va abajo como siempre.
+      const { field } = problem;
+      if (field && document.getElementById(field)) return setFieldError({ ...problem, field });
+      return setError(problem.message);
+    }
     const data: OperationInput = {
       date,
       ticker: t,
@@ -371,11 +384,13 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                   label="Valor"
                   autoFocus={!op && !draft}
                   value={quoteSymbol}
+                  errorId={fieldError?.field === 'op-symbol' ? 'op-symbol-error' : undefined}
                   help=""
                   onChange={(value) => { setSymbol(value); setName(null); setVerifiedSymbol(null); setWithoutQuote(false); }}
                   onPick={pickValue}
                   onQuote={acceptQuote}
                 />
+                {fieldMessage('op-symbol')}
               </div>
               {holdings.length > 0 && (
                 <div className="op-quick">
@@ -411,7 +426,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
               </div>
               {(trade || type === 'scrip') && <div className="field">
                 <label htmlFor="op-currency">Divisa del precio</label>
-                <input id="op-currency" list="op-currencies" maxLength={3} value={currency} onChange={(e) => { setCurrency(e.target.value.toUpperCase()); setFx(''); }} />
+                <input id="op-currency" list="op-currencies" maxLength={3} value={currency} onChange={(e) => { setCurrency(e.target.value.toUpperCase()); setFx(''); }} {...invalid('op-currency')} />
+                {fieldMessage('op-currency')}
                 <datalist id="op-currencies">{['EUR', 'USD', 'GBP', 'CHF', 'JPY', 'CAD'].map((c) => <option key={c} value={c} />)}</datalist>
                 <span className="field__help">La de la cotización. Comprueba que es la de tu compra.</span>
               </div>}
@@ -444,7 +460,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
             <div className="grid-3">
               <div className="field">
                 <label htmlFor="op-shares">{type === 'scrip' ? 'Acciones recibidas' : 'Acciones / participaciones'}</label>
-                <input id="op-shares" inputMode="decimal" value={shares} onChange={(e) => setShares(e.target.value)} />
+                <input id="op-shares" inputMode="decimal" value={shares} onChange={(e) => setShares(e.target.value)} {...invalid('op-shares')} />
+                {fieldMessage('op-shares')}
                 <Seen raw={shares} />
                 {held && (type === 'sell' || type === 'transfer_out') ? (
                   <span className="field__help">
@@ -457,7 +474,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                 <>
                   <div className="field">
                     <label htmlFor="op-price">Precio por unidad ({currency})</label>
-                    <input id="op-price" inputMode="decimal" value={priceRaw} onChange={(e) => setPrice(e.target.value)} />
+                    <input id="op-price" inputMode="decimal" value={priceRaw} onChange={(e) => setPrice(e.target.value)} {...invalid('op-price')} />
+                    {fieldMessage('op-price')}
                     <Seen raw={priceRaw} />
                     {livePrice != null && n(priceRaw) !== livePrice && (
                       <span className="field__help">
@@ -467,7 +485,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                   </div>
                   <div className="field">
                     <label htmlFor="op-fees">Comisiones {currency !== 'EUR' ? `(${currency})` : ''}</label>
-                    <input id="op-fees" inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} />
+                    <input id="op-fees" inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} {...invalid('op-fees')} />
+                    {fieldMessage('op-fees')}
                     <Seen raw={fees} />
                   </div>
                 </>
@@ -478,7 +497,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                 {foreign && (
                   <div className="field">
                     <label htmlFor="op-fx">Cambio ({currency} por 1 €)</label>
-                    <input id="op-fx" inputMode="decimal" value={fxShown} onChange={(e) => setFx(e.target.value)} />
+                    <input id="op-fx" inputMode="decimal" value={fxShown} onChange={(e) => setFx(e.target.value)} {...invalid('op-fx')} />
+                    {fieldMessage('op-fx')}
                     {fxTouched && <Seen raw={fx} />}
                     <span className="field__help">
                       {fxTouched
@@ -565,7 +585,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
             <div className="grid-3">
               <div className="field">
                 <label htmlFor="op-fees2">Comisiones (€)</label>
-                <input id="op-fees2" inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} />
+                <input id="op-fees2" inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} {...invalid('op-fees2')} />
+                {fieldMessage('op-fees2')}
                 <Seen raw={fees} />
               </div>
               <div className="field">
@@ -584,7 +605,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
             <div className="field">
               <label htmlFor="op-ratio">Acciones nuevas por cada antigua</label>
               {/* Texto, no decimal: el teclado numérico del móvil no tiene «:» ni «/». */}
-              <input id="op-ratio" value={ratio} onChange={(e) => setRatio(e.target.value)} />
+              <input id="op-ratio" value={ratio} onChange={(e) => setRatio(e.target.value)} {...invalid('op-ratio')} />
+              {fieldMessage('op-ratio')}
               <span className="field__help">
                 {ratioParsed.error ?? (ratioParsed.value != null && /[:/]/.test(ratio)
                   ? `= ${ratioParsed.value.toLocaleString(LOCALE, { maximumFractionDigits: 6 })} por cada antigua`
@@ -599,7 +621,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
           <div className="grid-3">
             <div className="field">
               <label htmlFor="op-dayorder">Orden en el día</label>
-              <input id="op-dayorder" inputMode="numeric" value={dayOrder} onChange={(e) => setDayOrder(e.target.value)} placeholder="Opcional" />
+              <input id="op-dayorder" inputMode="numeric" value={dayOrder} onChange={(e) => setDayOrder(e.target.value)} placeholder="Opcional" {...invalid('op-dayorder')} />
+              {fieldMessage('op-dayorder')}
               <span className="field__help">1, 2, 3… si ese día hubo varias del mismo valor</span>
             </div>
           </div>

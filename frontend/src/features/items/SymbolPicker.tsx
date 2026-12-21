@@ -19,6 +19,8 @@ interface Props {
   className?: string;
   /** Valores buscados antes: se ofrecen al entrar en el campo vacío. */
   recent?: SymbolSearchResult[];
+  /** Id del mensaje de error del campo, si lo hay: lo marca como no válido y lo lee como su descripción. */
+  errorId?: string;
 }
 
 const TYPE_LABEL: Record<string, string> = {
@@ -38,7 +40,7 @@ type Option =
  * Campo de símbolo en dos pasos, como en los brókers: se busca el producto por nombre, ISIN o WKN y después
  * se elige en qué bolsa seguirlo, cada una con su precio y divisa. Los tickers directos siguen debajo.
  */
-export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'symbol', placeholder, className, recent }: Props) {
+export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'symbol', placeholder, className, recent, errorId }: Props) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [product, setProduct] = useState<InstrumentHit | null>(null);
@@ -120,6 +122,8 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
         aria-expanded={showList}
         aria-controls={listId}
         aria-autocomplete="list"
+        aria-invalid={errorId ? true : undefined}
+        aria-describedby={errorId}
         aria-activedescendant={showList && options[active] ? `${listId}-${active}` : undefined}
         autoComplete="off"
         data-autofocus={autoFocus || undefined}
