@@ -86,7 +86,12 @@ jobs:
           java-version: '25'
           distribution: 'temurin'
           cache: 'maven'
-          cache-dependency-path: backend/pom.xml
+          # Con su propia caché (la clave sale de estos ficheros): si la comparte con e2e-api, que compila sin tests y
+          # acaba antes, se guarda sin lo que piden los tests y hay que descargarlo cada vez, hasta que Maven Central
+          # contesta 429.
+          cache-dependency-path: |
+            backend/pom.xml
+            backend/.mvn/maven.config
       - name: Docker para los tests con PostgreSQL
         run: docker info > /dev/null
       - name: Tests, cobertura y SpotBugs

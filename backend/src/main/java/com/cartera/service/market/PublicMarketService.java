@@ -28,7 +28,7 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 public class PublicMarketService {
 
-    /** Los de la portada (el mapa de precios). */
+    /** Los de la portada. */
     public static final List<String> LANDING = List.of("IBE.MC", "MSFT", "VWCE.DE");
     /** Los de la demo: el mismo catálogo que frontend/src/demo/backend.ts. */
     public static final List<String> DEMO = List.of(

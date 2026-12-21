@@ -44,7 +44,7 @@ test('las pestañas de «Pruébalo» abren la demo de verdad', async ({ page }) 
 test('las funciones enseñan las piezas de la app con datos de la demo', async ({ page }) => {
   const features = page.locator('#funciones');
   await features.scrollIntoViewIfNeeded();
-  await expect(features.getByText('Precio actual')).toBeVisible({ timeout: 15_000 });
+  await expect(features.locator('.pd-targets').getByText('Compra 1')).toBeVisible({ timeout: 15_000 });
   await expect(features.getByText(/Ejercicio \d{4}/)).toBeVisible();
   await expect(features.locator('.pd-expo li').first()).toBeVisible();
 });

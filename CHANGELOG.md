@@ -12,6 +12,7 @@ Arreglos de la auditoría general del 20 de diciembre de 2026.
 
 - Venta en espejo de la compra: hasta tres precios de venta por valor (en zona cuando la cotización sube hasta ellos), orden de venta propia en el banco y avisos de zona de venta, muy cerca, orden de venta tocada y por caducar. Se ve en la ficha, la hoja del móvil, la tabla, el filtro «Zona de venta», el mapa de precios, el gráfico y el Excel; la orden de venta tocada abre una venta en la cartera (#305).
 - «En cartera» enseña el precio de hoy bajo el nombre en el móvil (#304).
+- Fuera el mapa de precios: la columna de Vigilar y el grande que quedaba en la portada, con sus textos en la guía y en Ajustes. La lista se ordena por lo más cercano a uno de tus precios, de compra o de venta, y la tercera pulsación en una columna vuelve a ese orden (#307).
 - Arreglos de la venta: el precio de venta escrito en la tabla se guardaba como precio de compra (y el siguiente daba «Revisa los datos enviados»); las columnas de venta ordenan con lo que está en zona arriba y se llaman «Venta 1/2/3» en Ajustes; al cambiar los tramos ya no llega un falso «muy cerca de tu venta»; tras apuntar una orden de venta se proponen los precios de venta siguientes; los avisos de Ajustes dicen que cubren compra y venta; el Excel marca también las filas con orden de venta (#306).
 
 **Al desplegar:** migración V14 (columnas de venta en `watch_items` y `touched_orders.side`), automática y compatible con la versión anterior.

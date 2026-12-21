@@ -25,8 +25,8 @@ export const COLOR_DEFS = [
   { key: 'muted', label: 'Sin avisos', group: 'Etiquetas', default: '#a1a1aa' },
   { key: 'up', label: 'Sube en el día / potencial', group: 'Tabla', default: '#00ff1e' },
   { key: 'down', label: 'Baja en el día', group: 'Tabla', default: '#ff0000' },
-  { key: 'broker', label: 'Objetivo bróker', group: 'Mapa de precios', default: '#7c3aed' },
-  { key: 'consensus', label: 'Consenso analistas', group: 'Mapa de precios', default: '#2563eb' },
+  { key: 'broker', label: 'Objetivo bróker', group: 'Objetivos', default: '#7c3aed' },
+  { key: 'consensus', label: 'Consenso analistas', group: 'Objetivos', default: '#2563eb' },
 ] as const;
 
 export type ColorKey = (typeof COLOR_DEFS)[number]['key'];

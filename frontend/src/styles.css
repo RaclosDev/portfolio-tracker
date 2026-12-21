@@ -555,34 +555,6 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 .event--soon { color: var(--near-fg); font-weight: 600; }
 .badge--danger { background: var(--expired-bg); color: var(--expired-fg); }
 
-/* Mapa de precios. Se lee de izquierda (barato) a derecha (caro). La zona de compra es el único
-   relleno de color porque es la pregunta que responde el gráfico ("¿está ya en mi precio?");
-   todo lo demás son marcas finas para no competir con ella. */
-.price-map { display: block; overflow: visible; }
-.pm-axis { stroke: var(--border); stroke-width: 1; }
-.pm-range { stroke: var(--pm-track); stroke-width: 6; stroke-linecap: round; }
-.pm-zone { fill: var(--reached-bg); }
-.price-map--in-zone .pm-zone { fill: color-mix(in oklab, var(--c-reached) 38%, var(--surface)); }
-.pm-label { font-size: var(--fs-3xs); fill: var(--text-2); font-variant-numeric: tabular-nums; }
-.pm-level line { stroke-width: 2; stroke-linecap: round; }
-.pm-level text { font-size: var(--fs-3xs); font-weight: 700; font-variant-numeric: tabular-nums; }
-.pm-level--reached line { stroke: var(--reached-fg); }
-.pm-level--reached text { fill: var(--reached-fg); }
-.pm-sell-zone { fill: var(--sell-bg); }
-.pm-level--sell line { stroke: var(--sell-fg); }
-.pm-level--sell text { fill: var(--sell-fg); }
-.pm-level--veryNear line { stroke: var(--veryNear-fg); }
-.pm-level--veryNear text { fill: var(--veryNear-fg); }
-.pm-level--near line { stroke: var(--near-fg); }
-.pm-level--near text { fill: var(--near-fg); }
-.pm-level--far line { stroke: var(--far-fg); }
-.pm-level--far text { fill: var(--far-fg); }
-.pm-level--veryFar line, .pm-level--unknown line { stroke: var(--veryFar-fg); }
-.pm-level--veryFar text, .pm-level--unknown text { fill: var(--veryFar-fg); }
-.pm-broker { stroke: var(--pm-broker); stroke-width: 2.5; stroke-linecap: round; }
-.pm-consensus { stroke: var(--pm-consensus); stroke-width: 2; stroke-dasharray: 3 2; }
-.pm-price { stroke: var(--pm-price); stroke-width: 3; stroke-linecap: round; }
-
 .empty, .error-box { margin: 24px 0; }
 .empty { text-align: center; padding: 40px; background: var(--surface); border: 1px dashed var(--border); border-radius: var(--radius); }
 .empty--start p { max-width: 52ch; margin-inline: auto; }
@@ -1149,7 +1121,7 @@ fieldset.form__section { min-inline-size: 0; }
   .wl-table tr.row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; padding: 12px; border-bottom: 1px solid var(--border); }
   .wl-table tr.row td { display: flex; flex-direction: column; align-items: flex-start; padding: 0; border: 0; white-space: normal; background: none; box-shadow: none !important; }
   .wl-table tr.row td::before { content: attr(data-label); font-size: var(--fs-2xs); color: var(--text-2); }
-  .wl-table td.col-name, .wl-table td.col-map, .wl-table td.col-notes { grid-column: 1 / -1; position: static; }
+  .wl-table td.col-name, .wl-table td.col-notes { grid-column: 1 / -1; position: static; }
   .wl-table td .stack--right { align-items: flex-start; }
   /* Solo en las tarjetas de la lista: en las tablas de verdad (Renta, Lotes…) quitar una celda vacía corre las
      demás a la columna de al lado. */
@@ -1188,9 +1160,6 @@ fieldset.form__section { min-inline-size: 0; }
   .wl-table td.col-price .num.strong { font-size: var(--fs-xl); }
   .wl-table td.col-trend .spark { margin-top: 4px; }
 
-  /* Mapa de precios a todo el ancho de la tarjeta, separado de las cifras por una línea. */
-  .wl-table tr.row td.col-map { padding-bottom: 10px; border-bottom: 1px solid var(--border); margin-bottom: 2px; }
-  .wl-table td.col-map .price-map { width: 100%; max-width: 420px; height: auto; }
   .wl-table td.col-notes .notes { white-space: normal; max-width: none; font-size: var(--fs-sm); }
   .wl-table td.col-notes .notes--inline { display: block; }
   .wl-table td.col-notes .note-btn { display: none; }
@@ -1504,57 +1473,6 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .segmented--small button { padding: 4px 10px; font-size: var(--fs-xs); }
 /* En el móvil caben enteros: los intervalos en una fila (antes el «M» quedaba oculto a la derecha)
    y los periodos en dos filas de cinco, sin tener que deslizar para descubrir los que faltan. */
-
-/* Mapa de precios del detalle: etiquetas sobre un eje con cifras y, debajo, la escalera de distancias. */
-.pmx { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 18px; padding-top: 6px; }
-.pmx-map { width: 100%; min-width: 0; }
-.pmx-map svg { display: block; overflow: visible; font-variant-numeric: tabular-nums; }
-.pmx-k { --k: var(--veryFar-fg); --kb: var(--veryFar-bg); }
-.pmx-k--reached { --k: var(--reached-fg); --kb: var(--reached-bg); }
-.pmx-k--veryNear { --k: var(--veryNear-fg); --kb: var(--veryNear-bg); }
-.pmx-k--near { --k: var(--near-fg); --kb: var(--near-bg); }
-.pmx-k--far { --k: var(--far-fg); --kb: var(--far-bg); }
-.pmx-k--order { --k: var(--order-fg); --kb: var(--order-bg); }
-.pmx-k--sell { --k: var(--sell-fg); --kb: var(--sell-bg); }
-.pmx-k--broker { --k: color-mix(in oklab, var(--pm-broker), var(--text) 25%); --kb: color-mix(in oklab, var(--pm-broker) 12%, var(--surface)); }
-.pmx-k--consensus { --k: color-mix(in oklab, var(--pm-consensus), var(--text) 25%); --kb: color-mix(in oklab, var(--pm-consensus) 12%, var(--surface)); }
-.pmx-k--price { --k: var(--pm-price); --kb: var(--pm-price); }
-.pmx-k--range { --k: var(--text-2); --kb: var(--surface-2); }
-.pmx-band { fill: var(--surface-2); }
-.pmx-grid line { stroke: var(--border); stroke-width: 1; stroke-dasharray: 2 4; }
-.pmx-grid text { font-size: var(--fs-2xs); fill: var(--text-2); }
-.pmx-zone rect { fill: color-mix(in oklab, var(--c-reached) 16%, var(--surface-2)); }
-.pmx-zone--in rect { fill: color-mix(in oklab, var(--c-reached) 32%, var(--surface)); }
-.pmx-zone text { font-size: var(--fs-3xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; fill: var(--reached-fg); }
-.pmx-sell-zone rect { fill: color-mix(in oklab, var(--c-sell) 14%, var(--surface-2)); }
-.pmx-sell-zone--in rect { fill: color-mix(in oklab, var(--c-sell) 30%, var(--surface)); }
-.pmx-sell-zone text { font-size: var(--fs-3xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; fill: var(--sell-fg); }
-.pmx-track { stroke: var(--pm-track); stroke-width: 6; stroke-linecap: round; }
-.pmx-range line { stroke: color-mix(in oklab, var(--text-2) 70%, transparent); stroke-width: 6; stroke-linecap: round; }
-.pmx-range-labels text { font-size: var(--fs-3xs); fill: var(--text-2); paint-order: stroke; stroke: var(--surface-2); stroke-width: 4px; stroke-linejoin: round; }
-.pmx-lead { stroke: var(--k); stroke-width: 1; stroke-dasharray: 2 3; opacity: 0.7; }
-.pmx-mark { stroke: var(--k); stroke-width: 3; stroke-linecap: round; }
-.pmx-k--order .pmx-mark { stroke-dasharray: 4 3; stroke-linecap: butt; }
-.pmx-chip rect { fill: var(--kb); stroke: var(--k); stroke-width: 1; }
-.pmx-chip text { font-size: var(--fs-xs); font-weight: 650; fill: var(--k); }
-.pmx-k--price.pmx-chip text { fill: var(--surface); font-weight: 700; }
-.pmx-now line { stroke: var(--pm-price); stroke-width: 2.5; }
-.pmx-now circle { fill: var(--pm-price); stroke: var(--surface); stroke-width: 2; }
-
-.pmx-ladder { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(150px, 30%); align-content: start; font-variant-numeric: tabular-nums; overflow-y: auto; min-height: 0; }
-.pmx-ladder > div { display: contents; }
-.pmx-ladder > div > span { padding: 7px 10px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 8px; min-width: 0; }
-.pmx-ladder__head > span { font-size: var(--fs-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-2); padding-block: 4px 6px !important; }
-.pmx-ladder__head > span:nth-child(2), .pmx-ladder__price { justify-content: flex-end; }
-.pmx-ladder__name { font-weight: 550; }
-.pmx-ladder__name small { color: var(--text-2); font-weight: 400; font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pmx-ladder__price { font-weight: 600; }
-.pmx-swatch { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--k); }
-.pmx-ladder__row--now > span { background: color-mix(in oklab, var(--pm-price) 7%, var(--surface)); font-weight: 700; }
-.pmx-ladder__dist { justify-content: flex-end; }
-.pmx-ladder__dist > span:last-child { min-width: 58px; text-align: right; }
-.pmx-dist-bar { flex: 1; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; display: flex; justify-content: flex-end; }
-.pmx-dist-bar i { display: block; height: 100%; border-radius: 3px; background: var(--k); opacity: 0.8; }
 
 /* Ficha de datos: etiqueta a la izquierda, cifra a la derecha, en una o dos columnas según el ancho. */
 .sheet { columns: 2 260px; column-gap: 28px; }
@@ -1917,14 +1835,6 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .registro__count { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 6px; }
   .registro__count .btn { flex: none; min-height: 36px; }
   .registro__count-actions { display: flex; flex: none; gap: 6px; }
-  /* Escalera de precios del detalle: nombre, precio y distancia sin pisarse; la barra no cabe. */
-  .pmx-ladder { grid-template-columns: minmax(0, 1fr) max-content max-content; }
-  .pmx-ladder > div > span { padding-inline: 6px; }
-  .pmx-ladder__price, .pmx-ladder__dist { white-space: nowrap; min-width: max-content; }
-  .pmx-ladder > div > .pmx-ladder__name { display: block; }
-  .pmx-ladder__name .pmx-swatch { display: inline-block; margin-right: 6px; }
-  .pmx-ladder__name small { display: block; }
-  .pmx-dist-bar { display: none; }
   .renta-toolbar { flex-wrap: nowrap; gap: 6px; }
   .renta-toolbar > label { display: none; }
   .renta-toolbar .select-menu { flex: 1; min-width: 0; height: 44px; }
@@ -2026,7 +1936,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .fund-holdings td:not(:first-child), .fund-holdings th { white-space: nowrap; }
 
 .databar { position: relative; display: inline-flex; justify-content: flex-end; min-width: 110px; padding: 2px 0 6px; }
-/* Peso de la fila: una raya fina bajo la cifra, como el rango del mapa de precios de Vigilar. */
+/* Peso de la fila: una raya fina bajo la cifra. */
 .databar__fill {
   position: absolute; right: 0; bottom: 0; height: 3px; border-radius: 2px;
   background: color-mix(in oklab, var(--up) 55%, transparent);

@@ -6,7 +6,7 @@ Se capturan siete pantallas en escritorio, a 1440 × 900 píxeles CSS con densid
 
 | Pantalla | Qué muestra |
 | --- | --- |
-| `watchlist` | Lista de vigilancia con el mapa de precios y los niveles de compra |
+| `watchlist` | Lista de vigilancia con la tendencia y los precios de compra |
 | `chart` | Detalle de un valor (`CHART_VALUE`, BBVA por defecto): velas de un año con EMA 50 y 200, volumen, RSI y los niveles sobre el gráfico |
 | `portfolio` | Resumen de la cartera: ganancia total, TIR y evolución |
 | `positions` | Posiciones abiertas con precio medio, valoración y resultado |

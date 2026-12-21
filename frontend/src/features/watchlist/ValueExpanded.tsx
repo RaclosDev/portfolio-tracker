@@ -116,7 +116,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
     staleTime: 12 * 60 * 60_000,
   });
   const views = fund ? FUND_VIEWS : VIEWS;
-  // En el móvil no hay mapa de precios: la ficha con los datos y, debajo, la gráfica.
+  // En el móvil, la ficha con los datos y, debajo, la gráfica.
   const phone = useMedia(MOBILE);
   const [fichaView, setFichaView] = useFichaView();
   const view = phone ? 'velas' : views.some(([v]) => v === chosen) ? chosen : 'velas';

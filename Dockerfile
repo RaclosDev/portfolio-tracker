@@ -20,7 +20,11 @@ COPY backend/mvnw backend/pom.xml ./
 COPY backend/.mvn ./.mvn
 # Todas las dependencias y plugins en una capa que solo se rehace si cambia el pom.xml. La compilación de abajo va
 # sin red (-o): Maven Central respondía a veces 429 y la imagen fallaba al azar (también en Render).
-RUN sh ./mvnw dependency:go-offline -B
+# La primera vez, el 429 llega ya al bajar el propio Maven, que el wrapper no reintenta: se repite el paso entero.
+RUN for i in 1 2 3 4 5 6; do \
+      sh ./mvnw dependency:go-offline -B && exit 0; \
+      echo "Intento $i fallido"; sleep $((i * 15)); \
+    done; exit 1
 
 COPY backend/src ./src
 

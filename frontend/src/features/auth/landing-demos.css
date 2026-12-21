@@ -69,7 +69,6 @@
 .pd-feature__demo { display: grid; gap: 12px; margin: 12px 0 0; padding: 14px; overflow: hidden; border-radius: 12px; background: var(--bg); border: 1px solid var(--border); }
 .pd-feature .pd-loading { margin-top: 12px; }
 .pd-feature__who .name { font-weight: 700; }
-.pd-feature__demo--map { overflow-x: auto; }
 
 .pd-expo { margin-top: 12px; padding: 6px 14px; list-style: none; }
 .pd-expo li { display: grid; grid-template-columns: 28px minmax(0, 1fr) minmax(60px, 120px) 52px; align-items: center; gap: 12px; padding: 8px 0; }

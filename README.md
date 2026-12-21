@@ -24,7 +24,7 @@
 
 <table>
   <tr>
-    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/watchlist-dark.png"><img src="docs/screenshots/watchlist-light.png" alt="Lista de vigilancia con logos, precio, tendencia de tres meses, mapa de precios, niveles de compra con su distancia y la compra prevista" width="440"></picture><br><sub><b>Lista de vigilancia</b> · niveles de compra y distancia</sub></td>
+    <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/watchlist-dark.png"><img src="docs/screenshots/watchlist-light.png" alt="Lista de vigilancia con logos, precio, tendencia de tres meses, niveles de compra con su distancia y la compra prevista" width="440"></picture><br><sub><b>Lista de vigilancia</b> · niveles de compra y distancia</sub></td>
     <td align="center" width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/chart-dark.png"><img src="docs/screenshots/chart-light.png" alt="Detalle de BBVA con gráfico de velas de un año, EMA 50 y 200, volumen, RSI, los niveles de compra y los objetivos del bróker y del consenso sobre el gráfico, y al lado los precios de compra y los datos de la empresa" width="440"></picture><br><sub><b>Gráfico de velas</b> · indicadores, tus niveles y objetivos</sub></td>
   </tr>
   <tr>
