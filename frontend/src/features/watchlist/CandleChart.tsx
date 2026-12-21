@@ -89,6 +89,7 @@ import { pricePrecision } from './pricePrecision.ts';
 import { indexAtOrBefore, type ChartSync } from './chartSync.ts';
 import { linePoints, tailUpdate, type Point } from './chart/seriesUpdate.ts';
 import { withMoves } from './chart/alertMoves.ts';
+import { useModalFocus } from './chart/useModalFocus.ts';
 import {
   defaultParams,
   IND_COLORS,
@@ -4248,6 +4249,8 @@ interface SettingsPanelProps {
 /** Ajustes del gráfico, con las pestañas de la ventana de TradingView. */
 function SettingsPanel({ cfg, onPatch, onReset, onClose, extra }: SettingsPanelProps) {
   const [tab, setTab] = useState<(typeof SETTINGS_TABS)[number][0]>('symbol');
+  const boxRef = useRef<HTMLDivElement>(null);
+  useModalFocus(boxRef, onClose);
   const check = (label: string, on: boolean, set: (v: boolean) => void) => (
     <label className="xp-set__row"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /> {label}</label>
   );
@@ -4265,7 +4268,7 @@ function SettingsPanel({ cfg, onPatch, onReset, onClose, extra }: SettingsPanelP
   // Ventana centrada como la de TradingView (antes, un panel encajado en el gráfico).
   return createPortal(
     <div className="xp-indmodal__backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-    <div className="xp-set" role="dialog" aria-modal="true" aria-label="Ajustes del gráfico" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
+    <div className="xp-set" ref={boxRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Ajustes del gráfico" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
       <div className="xp-set__head">
         <strong>Ajustes del gráfico</strong>
         <button type="button" className="xp-cmp__close" aria-label="Cerrar" onClick={onClose}><ChartIcon name="close" /></button>
@@ -4450,6 +4453,8 @@ function IndicatorsModal({ query, onQuery, indicators, catalog, onAdd, onTemplat
   onClose: () => void;
 }) {
   const [nav, setNav] = useState<string>('all');
+  const boxRef = useRef<HTMLDivElement>(null);
+  useModalFocus(boxRef, onClose);
   const searching = query.trim().length > 0;
   const view = searching ? 'all' : nav;
   const groups = view === 'all' ? catalog : catalog.filter((c) => c.g === view);
@@ -4464,6 +4469,8 @@ function IndicatorsModal({ query, onQuery, indicators, catalog, onAdd, onTemplat
     <div className="xp-indmodal__backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div
         className="xp-indmodal"
+        ref={boxRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Indicadores"
@@ -4570,6 +4577,8 @@ function IndicatorsModal({ query, onQuery, indicators, catalog, onAdd, onTemplat
 function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onClose }: { ind: Indicator; bases: Indicator[]; peers: AlertPeer[]; symbol: string; name: string; onApply: (next: Indicator) => void; onClose: () => void }) {
   const def = INDICATOR_DEFS[ind.kind];
   const [tab, setTab] = useState<'inputs' | 'style' | 'alert'>('inputs');
+  const boxRef = useRef<HTMLDivElement>(null);
+  useModalFocus(boxRef, onClose);
   // Avisos solo de los indicadores que vigila el servidor, sobre el cierre y no sobre otro indicador.
   const alertable = !!ALERT_INDICATORS[ind.kind] && !ind.on && !ind.params.src;
   const [draft, setDraft] = useState<Indicator>(ind);
@@ -4579,7 +4588,7 @@ function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onClose }: 
   // En el cuerpo de la página: dentro del gráfico el fondo oscuro solo taparía el gráfico.
   return createPortal(
     <div className="xp-inddlg__backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="xp-inddlg" role="dialog" aria-modal="true" aria-label={`Ajustes de ${def.name}`} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
+      <div className="xp-inddlg" ref={boxRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Ajustes de ${def.name}`} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
         <header className="xp-inddlg__head">
           <strong>{def.short}</strong>
           <span className="xp-inddlg__full">{def.name}</span>
