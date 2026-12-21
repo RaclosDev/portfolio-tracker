@@ -231,13 +231,13 @@ public class AlertService {
         List<Row> watched = rows.stream().filter(r -> !AlertRules.isMuted(r.item().mutedUntil(), today)).toList();
         AlertRules.Memory before = memory(state);
         // Si han cambiado los tramos, el primer repaso solo recoloca los estados: mover un umbral no es que el precio
-        // se haya acercado, así que no se avisa de «muy cerca» (sí de «en zona»).
+        // se haya acercado, así que no se avisa de «muy cerca», ni de compra ni de venta (sí de «en zona»).
         String bands = AlertRules.num(s.bands().veryNear()) + "/" + AlertRules.num(s.bands().near()) + "/"
                 + AlertRules.num(s.bands().far());
         boolean rebase = !bands.equals(before.bands());
         AlertRules.Evaluation result = AlertRules.evaluate(watched,
                 before, new AlertRules.Prefs(n.reached(), n.near(), n.orders()), now);
-        List<Alert> alerts = new ArrayList<>(result.alerts().stream().filter(a -> !(rebase && a.kind() == AlertKind.near)).toList());
+        List<Alert> alerts = new ArrayList<>(result.alerts().stream().filter(a -> !(rebase && (a.kind() == AlertKind.near || a.kind() == AlertKind.sellNear))).toList());
         AlertRules.Evaluation priced = AlertRules.evaluatePrice(priceAlerts, priceQuotes, measure(priceAlerts, priceQuotes, now),
                 result.memory(), now);
         alerts.addAll(priced.alerts());

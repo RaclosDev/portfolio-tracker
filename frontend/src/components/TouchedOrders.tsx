@@ -106,10 +106,16 @@ export function touchedDraft(o: TouchedOrder) {
   };
 }
 
-/** Tras apuntar la compra: arrastrar los precios de compra (el 2 pasa a 1, el 3 a 2) o poner otros. */
-export function LevelsAfterBuy({ item, bought, currency, onClose }: { item: Item; bought: number; currency?: string; onClose: () => void }) {
+/**
+ * Tras apuntar la operación de una orden tocada: arrastrar los precios (el 2 pasa a 1, el 3 a 2) o poner otros. En la
+ * compra, los de compra; en la venta, los de venta (si no, el valor seguiría «en zona de venta» con lo ya vendido).
+ */
+export function LevelsAfterBuy({ item, bought, currency, side = 'buy', onClose }: { item: Item; bought: number; currency?: string; side?: 'buy' | 'sell'; onClose: () => void }) {
   const qc = useQueryClient();
-  const shifted = shiftLevels(item.buyPrices, bought);
+  const sell = side === 'sell';
+  const current = sell ? (item.sellPrices ?? []) : item.buyPrices;
+  const what = sell ? 'venta' : 'compra';
+  const shifted = shiftLevels(current, bought);
   const fmt = (v: number) => String(v).replace('.', ',');
   const [values, setValues] = useState(() => Array.from({ length: MAX_BUY_LEVELS }, (_, i) => (shifted[i] != null ? fmt(shifted[i]!) : '')));
   const [saving, setSaving] = useState(false);
@@ -119,18 +125,19 @@ export function LevelsAfterBuy({ item, bought, currency, onClose }: { item: Item
   const save = async () => {
     setSaving(true);
     try {
-      await api.updateItem(item.id, { buyPrices: parsed.filter((p): p is number => p != null) });
+      const next = parsed.filter((p): p is number => p != null);
+      await api.updateItem(item.id, sell ? { sellPrices: next } : { buyPrices: next });
       await invalidateUserData(qc);
       onClose();
     } catch (e) {
-      toastError('No se pudieron guardar los precios de compra.')(e);
+      toastError(`No se pudieron guardar los precios de ${what}.`)(e);
       setSaving(false);
     }
   };
 
   return (
     <Dialog
-      title="Precios de compra"
+      title={sell ? 'Precios de venta' : 'Precios de compra'}
       onClose={onClose}
       footer={
         <>
@@ -142,14 +149,14 @@ export function LevelsAfterBuy({ item, bought, currency, onClose }: { item: Item
       }
     >
       <p className="muted">
-        Compra de {item.name ?? displayTicker(item)} apuntada. Antes tenías{' '}
-        {item.buyPrices.length ? item.buyPrices.map((l) => price(l, currency)).join(' · ') : 'ningún nivel'}.
-        {shifted.length ? ' Te proponemos quitar el que se ha comprado y subir los demás; puedes cambiar cualquiera.' : ' Puedes poner niveles nuevos.'}
+        {sell ? 'Venta' : 'Compra'} de {item.name ?? displayTicker(item)} apuntada. Antes tenías{' '}
+        {current.length ? current.map((l) => price(l, currency)).join(' · ') : 'ningún nivel'}.
+        {shifted.length ? ` Te proponemos quitar el que se ha ${sell ? 'vendido' : 'comprado'} y subir los demás; puedes cambiar cualquiera.` : ' Puedes poner niveles nuevos.'}
       </p>
       <div className="form">
         {values.map((v, i) => (
           <div key={i} className="field">
-            <label htmlFor={`lvl-${i}`}>Compra {i + 1}{currency ? ` (${currency})` : ''}</label>
+            <label htmlFor={`lvl-${i}`}>{sell ? 'Venta' : 'Compra'} {i + 1}{currency ? ` (${currency})` : ''}</label>
             <input
               id={`lvl-${i}`}
               inputMode="decimal"

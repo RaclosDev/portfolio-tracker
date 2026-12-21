@@ -157,7 +157,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   const [buyDraft, setBuyDraft] = useState<OperationDraft | null>(null);
   const clearDraft = useCallback(() => setBuyDraft(null), []);
   /** Tras apuntar la compra de una orden tocada: proponer cómo quedan los precios de compra. */
-  const [levelsAfter, setLevelsAfter] = useState<{ item: Item; bought: number; currency: string } | null>(null);
+  const [levelsAfter, setLevelsAfter] = useState<{ item: Item; bought: number; currency: string; side: 'buy' | 'sell' } | null>(null);
   const reviewTouched = (o: TouchedOrder) => {
     setBuyDraft({
       ...touchedDraft(o),
@@ -171,8 +171,8 @@ function AppScreen({ route }: { route: AppRoute }) {
               : { orderActive: false, orderPrice: null, orderUntil: null });
             await api.dismissTouchedOrder(o.itemId, sell ? 'sell' : 'buy').catch(() => undefined);
             void invalidateUserData(qc, USER_DATA.items);
-            // Tras una compra se proponen los precios de compra siguientes; tras una venta no hay nada que arrastrar.
-            if (!sell) setLevelsAfter({ item, bought: o.orderPrice, currency: o.currency });
+            // Se proponen los precios siguientes: de compra tras una compra, de venta tras una venta (si hay alguno).
+            if (!sell || item.sellPrices?.length) setLevelsAfter({ item, bought: o.orderPrice, currency: o.currency, side: sell ? 'sell' : 'buy' });
           } catch (e) {
             toastError(`La ${sell ? 'venta' : 'compra'} se ha guardado, pero no se pudo cerrar la orden de la ficha.`)(e);
           }
