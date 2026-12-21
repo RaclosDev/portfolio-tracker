@@ -54,7 +54,7 @@ export function TickerRail({ items, currentId, onPick, label = 'Otros valores de
       refocus = false;
       on.focus({ preventScroll: true });
     }
-  }, []);
+  }, [label]);
 
   const pick = (id: string | number) => {
     if (id === currentId) return;
