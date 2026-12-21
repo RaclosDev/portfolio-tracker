@@ -1717,7 +1717,8 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .col-name .sub-exchange { display: none; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .col-name .with-logo { gap: 6px; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .col-name .logo { width: 28px; height: 28px; flex: none; }
-  table.wl-table.wl-table--watchlist.wl-table--watchlist .name-btn { font-size: var(--fs-md); line-height: 1.15; }
+  /* 4 px de relleno invisible arriba y abajo: con el interlineado de 1,15 el toque se quedaba en 22 px (WCAG 2.5.8). */
+  table.wl-table.wl-table--watchlist.wl-table--watchlist .name-btn { font-size: var(--fs-md); line-height: 1.15; padding-block: 4px; margin-block: -4px; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .col-mobile-price .stack--right > :nth-child(n + 3) { display: none; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .col-mobile-price .num.strong { font-size: var(--fs-sm); }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .col-mobile-price .mkt { display: none; }
@@ -2276,6 +2277,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .combo--topbar input { height: 40px; font-size: var(--fs-lg); }
   .combo--topbar .combo__list { width: 100%; }
   .demo-banner { padding: 3px 10px; font-size: var(--fs-xs); }
+  .demo-banner a { display: inline-block; padding-block: 4px; margin-block: -4px; }
   .demo-banner__detail { display: none; }
 }
 
