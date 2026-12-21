@@ -12,6 +12,7 @@ import { PortfolioHistoryChart, type HistoryMode } from './PortfolioHistoryChart
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { TwrChart } from './TwrChart.tsx';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
+import { mixByCurrency } from './mixByCurrency.ts';
 
 const VIEWS: { label: string; title: string; mode: HistoryMode | 'twr' }[] = [
   { label: 'Resultado', title: 'Resultado del periodo', mode: 'result' },
@@ -23,6 +24,7 @@ const MIXES = [
   { id: 'valor', title: 'Por valor' },
   { id: 'sector', title: 'Por sector' },
   { id: 'broker', title: 'Por bróker' },
+  { id: 'divisa', title: 'Por divisa' },
 ] as const;
 const MIX_KEY = 'watchlist.cartera.reparto';
 const isMixId = (v: unknown) => typeof v === 'string';
@@ -121,7 +123,8 @@ export function PortfolioMix({ model, byBroker }: { model: CarteraModel; byBroke
   const prev = MIXES[(i + MIXES.length - 1) % MIXES.length]!;
   const next = MIXES[(i + 1) % MIXES.length]!;
   const slices = mix.id === 'valor' ? model.valuation.open.map((r) => ({ label: r.name, value: r.valueEur ?? 0 }))
-    : mix.id === 'sector' ? model.valuation.bySector.map((s) => ({ label: s.sector, value: s.valueEur })) : byBroker;
+    : mix.id === 'sector' ? model.valuation.bySector.map((s) => ({ label: s.sector, value: s.valueEur }))
+    : mix.id === 'divisa' ? mixByCurrency(model.valuation.open) : byBroker;
   return <section className="pcard portfolio-mix" aria-labelledby="portfolio-mix-title">
     <div className="pcard__head">
       <h2 id="portfolio-mix-title">Reparto <span className="pcard__sub">· {mix.title.toLowerCase()}</span></h2>
@@ -138,6 +141,7 @@ export function PortfolioMix({ model, byBroker }: { model: CarteraModel; byBroke
       </div>
     </div>
     <Donut title={`Reparto ${mix.title.toLowerCase()}`} slices={slices} />
+    {mix.id === 'divisa' && <p className="pcard__note">La divisa en la que cotiza cada valor: un fondo en euros puede invertir en dólares.</p>}
     {model.valuation.summary.missing.length > 0 && <p className="pcard__note">Reparto parcial: faltan precios de {model.valuation.summary.missing.join(', ')}.</p>}
   </section>;
 }
