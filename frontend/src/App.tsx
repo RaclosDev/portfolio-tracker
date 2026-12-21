@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, type Item, type TouchedOrder, type SymbolSearchResult, type WatchlistRow } from '@/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, DEMO } from './api/client.ts';
@@ -34,15 +34,18 @@ import type { PreviewPick } from './features/search/SymbolPreview.tsx';
 import { useRecentSymbols, useRememberSymbol } from './lib/recentSymbols.ts';
 import { preloadCandleChart } from './features/watchlist/LazyCandleChart.tsx';
 import { slowConnection } from './lib/connection.ts';
+import { retryableLazy, SectionBoundary } from './lib/sectionBoundary.tsx';
 
-// Lo que no hace falta para pintar la lista va en trozos aparte, que se descargan al usarlos.
+// Lo que no hace falta para pintar la lista va en trozos aparte, que se descargan al usarlos. Si una descarga falla
+// (sin conexión), el siguiente intento la vuelve a pedir (ver `lib/sectionBoundary.tsx`).
 const loadCartera = () => import('./features/cartera/CarteraPage.tsx').then((m) => ({ default: m.CarteraPage }));
-const CarteraPage = lazy(loadCartera);
-const ItemDialog = lazy(() => import('./features/items/ItemDialog.tsx').then((m) => ({ default: m.ItemDialog })));
-const SettingsDialog = lazy(() => import('./features/settings/SettingsDialog.tsx').then((m) => ({ default: m.SettingsDialog })));
-const AlertsDialog = lazy(() => import('./features/alerts/AlertsDialog.tsx').then((m) => ({ default: m.AlertsDialog })));
-const SymbolPreview = lazy(() => import('./features/search/SymbolPreview.tsx').then((m) => ({ default: m.SymbolPreview })));
-const AppTour = lazy(() => import('./features/tour/AppTour.tsx'));
+const CarteraPage = retryableLazy(loadCartera);
+const ItemDialog = retryableLazy(() => import('./features/items/ItemDialog.tsx').then((m) => ({ default: m.ItemDialog })));
+const SettingsDialog = retryableLazy(() => import('./features/settings/SettingsDialog.tsx').then((m) => ({ default: m.SettingsDialog })));
+const AlertsDialog = retryableLazy(() => import('./features/alerts/AlertsDialog.tsx').then((m) => ({ default: m.AlertsDialog })));
+const SymbolPreview = retryableLazy(() => import('./features/search/SymbolPreview.tsx').then((m) => ({ default: m.SymbolPreview })));
+const AppTour = retryableLazy(() => import('./features/tour/AppTour.tsx'));
+const DIALOGS = [ItemDialog, SettingsDialog, AlertsDialog, SymbolPreview, AppTour];
 
 const LS_TOUR = 'watchlist.tourSeen';
 const LS_CARTERA_TOUR = 'watchlist.cartera.tourSeen';
@@ -356,6 +359,19 @@ function AppScreen({ route }: { route: AppRoute }) {
     };
   }, []);
 
+  /** Tras un diálogo que no se pudo abrir: se cierran todos y el siguiente intento vuelve a pedir su trozo. */
+  const closeDialogs = () => {
+    DIALOGS.forEach((d) => d.retry());
+    setEditing(null);
+    setPrefill(undefined);
+    setAddTo(null);
+    setPeek(null);
+    setShowSettings(false);
+    setShowAlerts(false);
+    setTourOpen(false);
+    setLevelsAfter(null);
+  };
+
   // Al cambiar el modo privado se vuelve a pintar todo: los importes se formatean con él.
   const privateMode = usePrivate();
 
@@ -519,6 +535,7 @@ function AppScreen({ route }: { route: AppRoute }) {
           </p>
         )}
         {onPortfolio ? (
+          <SectionBoundary label="la cartera" onReset={CarteraPage.retry}>
           <Suspense fallback={<PortfolioSkeleton />}>
             <CarteraPage
               model={carteraModel}
@@ -529,6 +546,7 @@ function AppScreen({ route }: { route: AppRoute }) {
               onDraftUsed={clearDraft}
             />
           </Suspense>
+          </SectionBoundary>
         ) : (
           <WatchlistPage
             view={view}
@@ -553,6 +571,8 @@ function AppScreen({ route }: { route: AppRoute }) {
       </main>
 
       {promptEl}
+      {/* Si un diálogo no se puede abrir (su trozo no baja), se avisa y se cierra; el resto de la app sigue. */}
+      <SectionBoundary label="esta ventana" asToast onReset={closeDialogs}>
       <Suspense fallback={null}>
         {editing && (addTo ?? ownListId) && (
           <ItemDialog
@@ -612,6 +632,7 @@ function AppScreen({ route }: { route: AppRoute }) {
           />
         )}
       </Suspense>
+      </SectionBoundary>
     </div>
   );
 }
