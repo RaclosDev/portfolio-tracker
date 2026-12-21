@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo } from 'react';
-import { api, type Prefs } from '../api/client.ts';
+import { api, DEMO, type Prefs } from '../api/client.ts';
 import { keys } from '../api/hooks.ts';
 
 /**
@@ -77,6 +77,8 @@ function readLocal(key: string): unknown {
 function writeLocal(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    // Lo tocado en la demo no es de ninguna cuenta: al entrar no se sube (ver `claimLocalPrefs`).
+    if (DEMO) localStorage.setItem(LOCAL_OWNER, DEMO_OWNER);
   } catch {
     /* sin almacenamiento: queda en la cuenta */
   }
@@ -100,9 +102,37 @@ const SYNCED_KEYS = new Set([
 ]);
 export const isSyncedKey = (key: string) => SYNCED_KEYS.has(key) || SYNCED_PREFIXES.some((p) => key.startsWith(p));
 
+/** De quién son las copias locales: el id de la cuenta que las dejó, o `demo`. */
+export const LOCAL_OWNER = 'watchlist.preferencias.cuenta';
+const DEMO_OWNER = 'demo';
+
+/**
+ * Antes de usar las copias locales con una cuenta. Si son de otra cuenta (quien entró antes en este navegador) o de
+ * la demo, se tiran: si no, al entrar subían a la cuenta nueva como si fueran suyas. Si son de la misma, se quedan y
+ * suben como siempre (así el móvil ve los indicadores del ordenador). Las que se guardaron antes de anotar de quién
+ * son se dan por de esta cuenta: es lo normal (un navegador, una persona) y es lo que se hacía.
+ */
+export function claimLocalPrefs(account: string) {
+  try {
+    const owner = localStorage.getItem(LOCAL_OWNER);
+    if (owner !== null && owner !== account) {
+      const keys: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && isSyncedKey(key)) keys.push(key);
+      }
+      keys.forEach((key) => localStorage.removeItem(key));
+    }
+    localStorage.setItem(LOCAL_OWNER, account);
+  } catch {
+    /* sin almacenamiento: no hay copias */
+  }
+}
+
 /**
  * Al entrar: lo que este navegador tenía guardado de antes y la cuenta aún no tiene, sube de una vez. Así el
- * móvil ve los indicadores del ordenador sin tener que abrir antes un gráfico en el ordenador.
+ * móvil ve los indicadores del ordenador sin tener que abrir antes un gráfico en el ordenador. Solo después de
+ * `claimLocalPrefs`: lo que quede en el navegador es de esta cuenta.
  */
 export function uploadLocalPrefs(qc: QueryClient, server: Prefs) {
   try {
@@ -133,10 +163,12 @@ export function useAccountPref<T>(key: string, fallback: T, valid: (v: unknown) 
 
   const value = pick(server, isSuccess, local, key, fallback, valid);
 
-  // Lo de este navegador sube a la cuenta si la cuenta aún no tiene nada para esta clave.
+  // Lo de este navegador sube a la cuenta si la cuenta aún no tiene nada para esta clave. Se vuelve a leer ahora:
+  // si era de otra cuenta, `claimLocalPrefs` lo ha borrado después de pintar.
   useEffect(() => {
-    if (isSuccess && server != null && !(key in server) && !(key in pending) && local !== undefined && valid(local)) {
-      queue(qc, key, local);
+    const now = readLocal(key);
+    if (isSuccess && server != null && !(key in server) && !(key in pending) && now !== undefined && valid(now)) {
+      queue(qc, key, now);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSuccess, key]);

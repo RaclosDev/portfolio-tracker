@@ -2,7 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { touchedKey } from '../components/TouchedOrders.tsx';
 import { api, LS_SNAPSHOT, type Bootstrap } from './client.ts';
 import { keys } from './hooks.ts';
-import { uploadLocalPrefs } from '../lib/accountPrefs.ts';
+import { claimLocalPrefs, uploadLocalPrefs } from '../lib/accountPrefs.ts';
 import { isAffected } from './userData.ts';
 import { LS_LIST, LS_PAGE } from '../routes.ts';
 
@@ -36,6 +36,7 @@ export function seedFromSnapshot(qc: QueryClient, account: string | null): boole
     const saved = Number(localStorage.getItem(LS_LIST)) || null;
     if (snap.account !== account || Date.now() - snap.savedAt > SNAPSHOT_MAX_AGE_MS) return false;
     if (saved != null && snap.data.listId !== saved) return false;
+    claimLocalPrefs(account);
     apply(qc, snap.data);
     return true;
   } catch {
@@ -51,6 +52,8 @@ export function seedFromSnapshot(qc: QueryClient, account: string | null): boole
 export async function seedFirstScreen(qc: QueryClient, account?: string): Promise<true> {
   const page = localStorage.getItem(LS_PAGE) === 'cartera' ? 'cartera' : 'lista';
   const saved = Number(localStorage.getItem(LS_LIST)) || null;
+  // Antes de pintar nada con esta cuenta: las preferencias que dejó otra cuenta (o la demo) no son suyas.
+  if (account && account !== 'anonymous') claimLocalPrefs(account);
   try {
     const b = await api.bootstrap(saved, page);
     apply(qc, b);
