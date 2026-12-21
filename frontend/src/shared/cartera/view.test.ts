@@ -108,3 +108,39 @@ describe('TIR del resumen de la cartera', () => {
     expect(s.xirr).toBeNull();
   });
 });
+
+describe('P2-7: última sesión', () => {
+  const FRI = '2026-12-18T16:35:00Z';
+  const day = (inputs: OperationInput[], quote: object, today: string) => {
+    const r = valueCartera({
+      ledger: computeLedger(ops(inputs)),
+      instruments: [{ ticker: 'AAA', symbol: 'AAA', name: null, sector: null, currency: 'EUR', isin: null, notes: null, kind: null }],
+      quotes: { AAA: { symbol: 'AAA', price: 10.1, previousClose: 9, currency: 'EUR', stale: false, ...quote } as never },
+      fx: {},
+      today,
+    });
+    return r.summary.dayChangeEur;
+  };
+  const bought = (date: string, shares = 100, amountEur = 1000): OperationInput => ({ date, ticker: 'AAA', type: 'buy', shares, amountEur });
+
+  it('comprado el viernes a 10 y cerrado a 10,10: +10 € el viernes, el fin de semana, un festivo y el lunes antes de abrir', () => {
+    // Antes, desde el sábado: 100 × (10,10 − 9) = +110 €.
+    for (const today of ['2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21'])
+      expect(day([bought('2026-12-18')], { priceTime: FRI, marketState: 'CLOSED' }, today), today).toBe(10);
+    expect(day([bought('2026-12-18')], { priceTime: FRI, marketState: 'PRE', extPrice: 11 }, '2026-12-21')).toBe(10);
+  });
+
+  it('con la bolsa abierta el lunes, la compra del viernes ya cuenta desde el cierre anterior', () => {
+    expect(day([bought('2026-12-18')], { price: 10.3, previousClose: 10.1, priceTime: '2026-12-21T09:00:00Z', marketState: 'REGULAR' }, '2026-12-21')).toBe(20);
+  });
+
+  it('lo comprado después de la sesión del precio no suma nada de esa sesión', () => {
+    // 50 de antes (+55 €) y 100 apuntadas el lunes con el precio aún del viernes.
+    expect(day([bought('2026-01-05', 50, 400), bought('2026-12-21')], { priceTime: FRI }, '2026-12-21')).toBe(55);
+  });
+
+  it('un fondo usa la fecha de su valor liquidativo, y sin fecha del precio se toma hoy', () => {
+    expect(day([bought('2026-12-17')], { asOf: '2026-12-17' }, '2026-12-21')).toBe(10);
+    expect(day([bought('2026-12-21')], {}, '2026-12-21')).toBe(10);
+  });
+});
