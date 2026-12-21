@@ -32,7 +32,7 @@ import { PriceAlertDialog, TrendAlertDialog, usePriceAlerts, type PriceAlert } f
 import { BENCHMARKS } from './benchmarks.ts';
 import { canShareFiles, composeImage, downloadImage, shareImage } from '../../lib/shareImage.ts';
 import { drawingsQuery, drawingsSave } from './drawingsQuery.ts';
-import { candlesQuery, EXT_KEY, intradayQuery, isIntradayInterval, STEP_KEY } from './candlesQueries.ts';
+import { candlesQuery, intradayQuery, isIntradayInterval } from './candlesQueries.ts';
 import { ExtendedHoursPrimitive } from './ExtendedHoursPrimitive.ts';
 import { extTitle as quoteExtTitle } from '../../components/SessionMark.tsx';
 import { Icon } from '../../components/Icon.tsx';
@@ -111,7 +111,6 @@ import {
   type CompareEntry,
   MAX_COMPARE,
   COMPARE_COLORS,
-  validCompare,
   compareList,
   type DrawTool,
   NO_DRAWINGS,
@@ -127,8 +126,6 @@ import {
   STEPS,
   STEP_SHORT,
   STEP_GROUPS,
-  DEFAULT_FAV_STEPS,
-  isStepList,
   STEP_LABEL,
   validZone,
   CHART_TYPES,
@@ -136,24 +133,15 @@ import {
   TOOL_INFO,
   GROUPS,
   ALERT_LINES,
-  type CursorKind,
   CURSORS,
   SHORTCUTS,
   VOLUME_INDICATOR,
-  DEFAULT_INDICATORS,
-  VOLUME_ADDED_KEY,
   IND_LIST,
   LEVEL_COLOR,
   INTRADAY_MINUTES,
-  type SavedTemplate,
-  NO_TEMPLATES,
-  isTemplates,
-  NO_HEIGHTS,
-  isHeights,
   subStretch,
   fold,
   alpha,
-  isIndicators,
   type ChartLayout,
   CHART_LAYOUTS,
   fmtPct,
@@ -166,7 +154,6 @@ import {
   TV,
   type ChartSettings,
   DEFAULT_CHART_SETTINGS,
-  isSettings,
   CUSTOM,
   themeColors,
   chartFont,
@@ -179,14 +166,12 @@ import {
 import { heikinAshi, prependOlder, useStableDates, sameBar } from './chart/bars.ts';
 import { ChartError, GoToDate, Clock, Check } from './chart/controls.tsx';
 import { Legend } from './chart/Legend.tsx';
-import { type DrawTpl, isDrawTpl, tplStyle, EditBar } from './chart/EditBar.tsx';
+import { tplStyle, EditBar } from './chart/EditBar.tsx';
 import { SidePanel } from './chart/SidePanel.tsx';
 import { SettingsPanel } from './chart/SettingsPanel.tsx';
 import { IndicatorsModal } from './chart/IndicatorsModal.tsx';
 import { IndicatorDialog } from './chart/IndicatorDialog.tsx';
-
-/** Vista e indicadores del gráfico: valen para todos los valores y se guardan en la cuenta (iguales en todos los dispositivos). */
-const usePersisted = useAccountPref;
+import { useChartPrefs } from './chart/useChartPrefs.ts';
 
 interface Props {
   symbol: string;
@@ -225,8 +210,16 @@ export function CandleChart(props: Props) {
 }
 
 function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, layout, onPickSymbol, sync, head, tz }: Props & { tz?: string }) {
+  const {
+    zone, setZone, step, setStep, extHours, setExtHours, chartType, setChartType, scale, setScale,
+    period, setPeriod, storedInd, setIndicators, volumeAdded, setVolumeAdded, magnet, setMagnet,
+    magnetMode, setMagnetMode, fitLines, setFitLines, cursorKind, setCursorKind, drawTpls, setDrawTpls,
+    inverted, setInverted, side, setSide, indLabels, setIndLabels, countdown, setCountdown, settings,
+    setSettings, favSteps, setFavSteps, mult, setMult, customSteps, setCustomSteps, barFolded,
+    setBarFolded, favTools, setFavTools, adjustDiv, setAdjustDiv, compareRaw, setCompareRaw, paneHeights,
+    setPaneHeights, myTemplates, setMyTemplates,
+  } = useChartPrefs();
   const tzRef = useRef(tz);
-  const [zone, setZone] = usePersisted<string>('watchlist.velas.zonaHoraria', 'local', validZone);
   const linesKey = JSON.stringify(lines);
   const qc = useQueryClient();
   const candlesQ = useQuery({ ...candlesQuery(symbol), refetchInterval: 60_000 });
@@ -253,15 +246,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   // Lo antiguo se antepone a las velas recientes, que son las que se actualizan en directo.
   const candles = useMemo(() => prependOlder(older, recent), [older, recent]);
   const flat = candles.length > 0 && candles.every((c) => c.o === c.c && c.h === c.c && c.l === c.c);
-
-  const [step, setStep] = usePersisted<Step>(STEP_KEY, 'D', (v) => STEPS.some(([s]) => s === v));
   // Los fondos solo tienen valor liquidativo diario: sin intradía.
   const intraday = isIntraday(step) && !flat;
-  /**
-   * Horario ampliado de TradingView: en intradía se piden también las velas de la preapertura, de después del
-   * cierre y de la sesión nocturna (EE. UU.), con su fondo sombreado. Sin ese horario en la bolsa, las de siempre.
-   */
-  const [extHours, setExtHours] = usePersisted<boolean>(EXT_KEY, false, (v) => typeof v === 'boolean');
   const intradayQ = useQuery({
     ...intradayQuery(symbol, isIntradayInterval(step) ? step : '1h', extHours),
     enabled: intraday,
@@ -300,15 +286,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       put(['candles', symbol, step, 'ext'], iv, liveQuote.extPrice, liveQuote.extTime, phase === 'PRE' ? 'pre' : 'post');
     } else put(extHours ? ['candles', symbol, step, 'ext'] : ['candles', symbol, step], iv, price, priceTime);
   }, [liveQuote, qc, symbol, intraday, step, extHours]);
-  const [chartType, setChartType] = usePersisted<ChartType>('watchlist.velas.tipo', 'candles', (v) => CHART_TYPES.some(([t]) => t === v));
-  const [scale, setScale] = usePersisted<ScaleMode>('watchlist.velas.escala', 'normal', (v) => SCALES.some(([s]) => s === v));
-  const [period, setPeriod] = usePersisted<PeriodId>('watchlist.velas.periodo', '1y', (v) => PERIODS.some(([p]) => p === v));
-  const [storedInd, setIndicators] = usePersisted<Indicator[]>('watchlist.velas.indicadores', DEFAULT_INDICATORS, isIndicators);
   // Lo guardado puede venir en el formato antiguo de las medias: se lee ya normalizado.
   const indicators = useMemo(() => storedInd.map((i) => normalizeIndicator(i)!), [storedInd]);
   // Quien ya tenía indicadores guardados de antes del volumen lo recibe una vez, como los nuevos.
   const prefsReady = usePrefs().isSuccess;
-  const [volumeAdded, setVolumeAdded] = usePersisted<boolean>(VOLUME_ADDED_KEY, false, (v) => v === true || v === 1 || v === '1');
   useEffect(() => {
     if (!prefsReady || volumeAdded) return;
     setVolumeAdded(true);
@@ -316,17 +297,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefsReady, volumeAdded]);
   const [indQuery, setIndQuery] = useState('');
-  const [magnet, setMagnet] = usePersisted<boolean>('watchlist.velas.iman', false, (v) => typeof v === 'boolean');
-  // Imán débil (solo pega si el punto está cerca del precio de la vela) o fuerte (siempre), como en TradingView.
-  const [magnetMode, setMagnetMode] = usePersisted<'weak' | 'strong'>('watchlist.velas.imanModo', 'weak', (v) => v === 'weak' || v === 'strong');
-  /** La escala de precios se abre hasta que se ven todas las líneas: compras, orden, objetivos y horizontales dibujadas. */
-  const [fitLines, setFitLines] = usePersisted<boolean>('watchlist.velas.todasLineas', false, (v) => typeof v === 'boolean');
   const [stay, setStay] = useState(false);
   const [lockAll, setLockAll] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [pickedTool, setTool] = useState<Tool>('cursor');
-  // Cursores de TradingView: cruz, punto, flecha y goma de borrar (un clic quita el dibujo).
-  const [cursorKind, setCursorKind] = usePersisted<CursorKind>('watchlist.velas.cursor', 'cross', (v) => CURSORS.some(([k]) => k === v));
   const cursorKindRef = useRef(cursorKind);
   cursorKindRef.current = cursorKind;
   // Sin los dibujos cargados solo valen el cursor y la regla (que no guarda nada).
@@ -351,17 +325,11 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const [flyout, setFlyout] = useState<{ group: string; top: number } | null>(null);
   /** Menú del clic derecho: posición dentro del gráfico y precio bajo el cursor. */
   const [menu, setMenu] = useState<{ x: number; y: number; price: number | null; scale?: boolean; plus?: boolean } | null>(null);
-  const [drawTpls, setDrawTpls] = usePersisted<DrawTpl[]>('watchlist.velas.plantillasDibujo', [], (v) => Array.isArray(v) && v.every(isDrawTpl));
   /** «+» que sigue al cursor junto a la escala de precios (aviso o línea horizontal a ese precio). */
   const plusRef = useRef<HTMLButtonElement>(null);
-  const [inverted, setInverted] = usePersisted<boolean>('watchlist.velas.invertida', false, (v) => typeof v === 'boolean');
-  // «Mover la escala a la izquierda» de TradingView: la escala de precios (y la de cada panel) a un lado u otro.
-  const [side, setSide] = usePersisted<'right' | 'left'>('watchlist.velas.escalaLado', 'right', (v) => v === 'right' || v === 'left');
   const sideRef = useRef(side);
   const [scaleLeftW, setScaleLeftW] = useState(0);
   sideRef.current = side;
-  const [indLabels, setIndLabels] = usePersisted<boolean>('watchlist.velas.etiquetasIndicadores', true, (v) => typeof v === 'boolean');
-  const [countdown, setCountdown] = usePersisted<boolean>('watchlist.velas.cuentaAtras', true, (v) => typeof v === 'boolean');
   const menuRef = useRef<HTMLDivElement>(null);
   const [indOpen, setIndOpen] = useState(false);
   /** Desplegable abierto de la barra de arriba (intervalos, tipo de gráfico, plantillas, captura). */
@@ -369,7 +337,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const syncRef = useRef(sync);
   syncRef.current = sync;
   const selfRef = useRef({});
-  const [settings, setSettings] = usePersisted<ChartSettings>('watchlist.velas.ajustes', DEFAULT_CHART_SETTINGS, isSettings);
   const cfg = useMemo(() => ({ ...DEFAULT_CHART_SETTINGS, ...settings }), [settings]);
   const sessionBreaksRef = useRef(cfg.sessionBreaks);
   sessionBreaksRef.current = cfg.sessionBreaks;
@@ -382,11 +349,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const ink = (color: string) => legible(color, cfg.bg || surface);
   const patchSettings = (patch: Partial<ChartSettings>) => setSettings((prev) => ({ ...DEFAULT_CHART_SETTINGS, ...prev, ...patch }));
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [favSteps, setFavSteps] = usePersisted<Step[]>('watchlist.velas.intervalosFavoritos', DEFAULT_FAV_STEPS, isStepList);
-  /** Intervalo personalizado: el de la fuente (`step`) por `mult` (2h = 2 × 1h). Con 1, el intervalo tal cual. */
-  const [mult, setMult] = usePersisted<number>('watchlist.velas.multiplo', 1, (v) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 1440);
-  const [customSteps, setCustomSteps] = usePersisted<string[]>('watchlist.velas.intervalosPropios', [], (v) =>
-    Array.isArray(v) && v.length <= 20 && v.every((x) => typeof x === 'string' && parseInterval(x) != null));
   const [customText, setCustomText] = useState('');
   /** Lo que se escribe con números sobre el gráfico para cambiar de intervalo («5», «2h»…), como en TradingView. */
   const [typedInterval, setTypedInterval] = useState<string | null>(null);
@@ -408,14 +370,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const stepSelect = phone && !row;
   /** Con el dedo la barra de dibujo va plegada tras el lápiz hasta que se pide: quita ancho y forzaba el alto. */
   const [toolsOpen, setToolsOpen] = useState(false);
-  // En escritorio la barra de dibujo se pliega con su flecha de abajo (y se recuerda), como en TradingView.
-  const [barFolded, setBarFolded] = usePersisted<boolean>('watchlist.velas.barraPlegada', false, (v) => typeof v === 'boolean');
   const toolsFolded = touch ? !toolsOpen && tool === 'cursor' : barFolded;
-  // Herramientas favoritas: estrella en cada submenú y barra flotante con ellas.
-  const [favTools, setFavTools] = usePersisted<DrawTool[]>(
-    'watchlist.velas.favDibujo', [],
-    (v) => Array.isArray(v) && v.every((t) => typeof t === 'string' && t in TOOL_INFO),
-  );
   const toggleFav = (t: DrawTool) => setFavTools((f) => (f.includes(t) ? f.filter((x) => x !== t) : [...f, t]));
   // Con el dedo y fuera de pantalla completa, el gesto vertical es de la página (antes el gráfico se lo quedaba y
   // no se podía bajar); el horizontal desplaza el gráfico y pellizcar amplía. A pantalla completa, todo es del gráfico.
@@ -433,10 +388,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   /** Qué parte del gráfico se veía en vertical: solo se abre solo si se veía al menos la mitad. */
   const visibleRef = useRef(0);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
-  /** Pantalla baja (móvil en horizontal): el panel de indicadores pliega lo que ya está en el gráfico. */
-
-  /** Precios ajustados por dividendos (hacia atrás, como Yahoo o TradingView): lo de hoy no cambia. */
-  const [adjustDiv, setAdjustDiv] = usePersisted<boolean>('watchlist.velas.dividendos', false, (v) => typeof v === 'boolean');
   const dividendsQ = useQuery({
     queryKey: ['dividends', symbol],
     queryFn: () => api.dividends(symbol),
@@ -445,12 +396,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     retry: false,
   });
   const dividends = adjustDiv && !flat ? dividendsQ.data?.dividends ?? NO_DIVIDENDS : NO_DIVIDENDS;
-  /**
-   * Comparar con un índice u otro valor: se recuerda para todos los valores. Se dibuja en % desde el primer día
-   * visible (la escala en % de la librería vuelve a tomar esa base al mover o acercar el gráfico) y siempre con
-   * dividendos, que es lo justo frente a un fondo de acumulación.
-   */
-  const [compareRaw, setCompareRaw] = usePersisted<CompareEntry[] | CompareEntry | null>('watchlist.velas.comparar', null, validCompare);
   const compares = useMemo(() => compareList(compareRaw).filter((c) => c.symbol !== symbol), [compareRaw, symbol]);
   const setCompares = (fn: (l: CompareEntry[]) => CompareEntry[]) =>
     setCompareRaw((prev) => { const l = fn(compareList(prev)); return l.length ? l : null; });
@@ -640,7 +585,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   /** Clave de cada panel del gráfico, de arriba abajo (la del precio primero). */
   const paneKeysRef = useRef<string[]>([MAIN_PANE]);
   const applyStretchRef = useRef<() => void>(() => {});
-  const [paneHeights, setPaneHeights] = usePersisted<Record<string, number>>('watchlist.velas.alturas', NO_HEIGHTS, isHeights);
   const [maxPane, setMaxPane] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const live2 = useRef({ maxPane, collapsed, paneHeights });
@@ -2274,8 +2218,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     }
     setIndicators(next);
   };
-  // Plantillas propias: guardan los indicadores tal cual (con sus paneles) y al cargarlas los sustituyen, como en TradingView.
-  const [myTemplates, setMyTemplates] = usePersisted<SavedTemplate[]>('watchlist.velas.plantillas', NO_TEMPLATES, isTemplates);
   const [tplName, setTplName] = useState('');
   const saveTemplate = () => {
     const name = tplName.trim().slice(0, 60);
