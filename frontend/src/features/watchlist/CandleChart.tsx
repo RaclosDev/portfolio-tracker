@@ -2407,6 +2407,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     setAutoOn(true);
     showPeriod(period);
   };
+  // El doble clic en el eje de tiempo se suscribe una vez por gráfico: llama a la última versión (con el periodo y el
+  // intervalo de ahora, no los de cuando se creó el gráfico), como fitRef.
+  const resetViewRef = useRef(resetView);
+  resetViewRef.current = resetView;
   const priceText = (p: number) => esFixed(p, precision);
   const openMenuAt = (clientX: number, clientY: number) => {
     const stage = stageRef.current?.getBoundingClientRect();
@@ -2486,14 +2490,13 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     ts.subscribeVisibleLogicalRangeChange(check);
     const onDbl = (e: MouseEvent) => {
       const b = box.getBoundingClientRect();
-      if (e.clientY > b.bottom - ts.height()) resetView();
+      if (e.clientY > b.bottom - ts.height()) resetViewRef.current();
     };
     box.addEventListener('dblclick', onDbl);
     return () => {
       ts.unsubscribeVisibleLogicalRangeChange(check);
       box.removeEventListener('dblclick', onDbl);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasData, kind, symbol]);
   // Dónde está cada panel (para sus botones): se mide tras crearlos y cuando cambian de alto.
   const [paneBoxes, setPaneBoxes] = useState<{ key: string; top: number; right: number }[]>([]);
