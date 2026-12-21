@@ -182,7 +182,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     if (await confirmAction({ title: 'Cerrar sesión', message: 'Tendrás que volver a entrar para ver tu lista y tu cartera en este dispositivo. Tus datos se quedan guardados.', confirmLabel: 'Cerrar sesión' })) logout.mutate();
   };
   // «Cerrar sesión» no va en el pie, junto a Cancelar y Guardar (los testers del móvil lo tocaban sin querer): en el
-  // escritorio, bajo la cuenta en la columna de apartados, siempre a la vista; en todos, el primero de Cuenta.
+  // escritorio, bajo la cuenta en la columna de apartados, siempre a la vista; en todos, en Cuenta, bajo el correo.
   const logoutButton = (className: string) => (
     <button type="button" className={className} onClick={() => void signOut()} disabled={logout.isPending}>
       <Icon name="logout" size={16} />
@@ -362,9 +362,6 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       <>
         <h3>Cuenta</h3>
         {!session?.user && <p className="intro">No has iniciado sesión.</p>}
-        {session?.authenticated && <Row label="Cerrar sesión" hint="En este dispositivo. Tus datos se quedan guardados.">
-          {logoutButton('btn settings__logout')}
-        </Row>}
         {session?.user && <Row label="Tu cuenta" hint={session.user.email}>
           {session.user.googleLinked ? <span className="muted small">Google vinculado</span>
             : session.googleClientId && <GoogleSignInButton clientId={session.googleClientId} text="signin_with"
@@ -387,6 +384,9 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
               onClose={() => setGoogleToLink(null)}
             />
           )}
+        </Row>}
+        {session?.authenticated && <Row label="Cerrar sesión" hint="En este dispositivo. Tus datos se quedan guardados.">
+          {logoutButton('btn settings__logout')}
         </Row>}
         {session?.user && !DEMO && <Row label="Llaves de acceso" hint="Entra con Face ID, Touch ID, la huella o Windows Hello, sin escribir la contraseña.">
           <PasskeySettings session={session} />

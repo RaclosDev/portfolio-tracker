@@ -997,7 +997,8 @@ fieldset.form__section { min-inline-size: 0; }
 }
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   .dialog--settings .dialog__footer { padding-inline: 10px; }
-  .settings { grid-template-columns: 1fr; }
+  /* La fila de pestañas mide lo suyo: con un apartado corto (Cuenta) el reparto a partes iguales la estiraba. */
+  .settings { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .settings__nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); scrollbar-width: none; }
   /* Una fila de pestañas que se desliza: partidas en tres líneas («Estados / y / umbrales») no se leían. */
   .settings__nav button { flex: none; white-space: nowrap; }
