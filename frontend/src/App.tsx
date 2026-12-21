@@ -268,6 +268,10 @@ function AppScreen({ route }: { route: AppRoute }) {
     : refetchFailed ? `Sin conexión con el servidor · precios de ${timeAgo(generatedAt, now)}`
     : anyStale ? 'Sin conexión: datos guardados'
     : `Actualizado ${timeAgo(generatedAt, now)}`;
+  // Lo que se anuncia al perder la conexión, sin el «hace 20 s»: dentro de la región viva, el tiempo relativo (que
+  // cambia cada 10 s) hacía que el lector de pantalla repitiera el aviso entero una y otra vez.
+  const offlineAnnouncement = manualRefreshing ? '' : refetchFailed ? 'Sin conexión con el servidor: precios guardados'
+    : anyStale ? 'Sin conexión: datos guardados' : '';
   // Un cambio caducado lo explica una ayuda que también se abre con el teclado o con un toque: con solo `title`, quien
   // no usa ratón no sabía por qué salía el aviso.
   const fxBadges = fxChips.map(([currency, rate]) => fxStale.has(currency) ? (
@@ -457,7 +461,8 @@ function AppScreen({ route }: { route: AppRoute }) {
             </span>
           </button>
           {fxBadges}
-          {(anyStale || refetchFailed) && <span className="updated updated--stale" aria-live="polite">{updateLabel}</span>}
+          {(anyStale || refetchFailed) && <span className="updated updated--stale">{updateLabel}</span>}
+          <span className="sr-only" role="status">{offlineAnnouncement}</span>
           <SyncStatus
             label={updateLabel}
             tone={anyStale || refetchFailed ? 'stale' : 'ok'}
