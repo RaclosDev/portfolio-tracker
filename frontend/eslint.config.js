@@ -8,7 +8,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'node_modules/**', 'playwright-report/**', 'test-results/**'] },
+  { ignores: ['dist/**', 'node_modules/**', 'playwright-report/**', 'playwright-report-api/**', 'test-results/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -21,6 +21,6 @@ export default tseslint.config(
       'react-hooks/exhaustive-deps': 'warn',
     },
   },
-  { files: ['vite.config.ts', 'playwright.config.ts', 'e2e/**', 'scripts/**'], languageOptions: { globals: { ...globals.node } } },
+  { files: ['vite.config.ts', 'playwright.config.ts', 'playwright.api.config.ts', 'e2e/**', 'e2e-api/**', 'scripts/**'], languageOptions: { globals: { ...globals.node } } },
   { files: ['public/sw.js'], languageOptions: { globals: { ...globals.serviceworker } } },
 );
