@@ -2,14 +2,14 @@
 
 Web para vigilar acciones y ETF en los que quieres entrar y para llevar la cartera: hasta 3 precios de compra y la distancia a cada uno, objetivo de tu bróker y consenso de analistas, tamaño de la compra con conversión de divisa, órdenes puestas en el banco y la cartera real a partir del registro de operaciones (FIFO), con lo cobrado y el informe para la Renta.
 
-Está en **https://cartera.raclos.es**, protegida con contraseña. Funciona en el PC, el móvil y la tablet. El servidor vigila los precios todo el día y avisa con **notificaciones** (zona de compra, cerca de un nivel, órdenes y un resumen diario). Las cotizaciones vienen de Yahoo Finance.
+Está en **https://cartera.raclos.es**, protegida con contraseña. Funciona en el PC, el móvil y la tablet. El servidor vigila los precios todo el día y avisa con **notificaciones** (zona de compra, cerca de un nivel, órdenes y un resumen diario). Las cotizaciones vienen de Financial Hub y Yahoo Finance, con otras fuentes de reserva para fondos y bolsas alemanas (ver el [README](../README.md#fuentes-de-cotización)).
 
 ## Uso
 
 La primera vez se abre una **guía** que explica cada parte (botón **Guía** para repetirla).
 
 - **Listas** en pestañas para vigilar lo que quieres comprar.
-- **Cartera**: se calcula del **registro de operaciones** (compras, ventas, dividendos, scrip, derechos, splits…), por lotes FIFO de cada valor y con el bróker de cada operación. Pestañas *Resumen* (reparto por valor, sector y bróker; resultado por año), *En cartera*, *Exposición* (lo que tienes de cada empresa sumando las acciones directas y las que llevan dentro tus fondos y ETF), *Cerradas*, *Registro* (filtros y cambio de bróker de varias a la vez) y *Renta* (ganancias y pérdidas por año con la regla de los dos meses, compensación y pérdidas pendientes; se descarga en Excel o PDF). Pulsando un valor se abre su ficha con gráfico, lotes y operaciones; si es un fondo o ETF, también sus 10 mayores posiciones con el peso de cada una y la parte que te toca.
+- **Cartera**: se calcula del **registro de operaciones** (compras, ventas, dividendos, scrip, derechos, splits…), por lotes FIFO de cada valor y con el bróker de cada operación. Pestañas *Resumen* (reparto por valor, sector y bróker; resultado por año), *En cartera*, *Exposición* (lo que tienes de cada empresa sumando las acciones directas y las que llevan dentro tus fondos y ETF), *Cerradas*, *Registro* (filtros y cambio de bróker de varias a la vez) y *Renta* (ganancias y pérdidas por año con la regla de los dos meses, compensación y pérdidas pendientes; se descarga en Excel o PDF). Pulsando un valor se abre su ficha con gráfico, lotes y operaciones; si es un fondo o ETF, también su composición (las mayores posiciones y, con «Ver las N posiciones», todas) con el peso de cada una y la parte que te toca.
 - **Importar operaciones** (en la Cartera): adjunta un Excel `.xlsx`, CSV o TSV de tu bróker. El asistente reconoce los títulos, permite elegir hoja y fila de cabecera, y pide aclarar columnas y tipos desconocidos. La vista previa muestra las operaciones, posibles duplicados y errores antes de añadirlas. Conserva toda la cartera anterior y guarda una copia; puedes recordar la correspondencia de columnas en este navegador.
 - **Mapa de precios**: rango de 52 semanas, precio actual, tus niveles de compra, el objetivo del bróker y el consenso.
 - **Compra 1/2/3**: precio y distancia (%); se editan pulsando en la celda.
@@ -65,13 +65,14 @@ Todo en planes gratuitos: **Neon** (base de datos), **Render** (servidor), **Upt
    - `APP_PASSWORD`: la contraseña inicial de la cuenta propietaria (conserva la contraseña anterior al habilitar el registro).
    - `APP_OWNER_EMAIL`: el correo de la cuenta propietaria. Los datos existentes se conservan en la misma base de datos.
    - `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`: las del paso 2.
-4. **Despliegue automático**: en Render, *Settings → Deploy Hook*, copia la URL y guárdala en GitHub como secreto del repositorio `RENDER_DEPLOY_HOOK` (*Settings → Secrets and variables → Actions*). Desde entonces, cada push a `main` se despliega solo si pasan los tests.
+   - Opcionales: `RESEND_API_KEY` (correo de recuperar la contraseña), `FCM_SERVICE_ACCOUNT` (avisos de la app de Android) y `HEALTH_DETAIL_KEY` (detalle de `/api/health` con curl). Todas las variables están en [Variables de entorno](#variables-de-entorno).
+4. **Despliegue automático**: no hay que configurar nada. `render.yaml` lleva `autoDeployTrigger: checksPass`: Render despliega cada commit de `main` cuando han pasado todas sus comprobaciones de GitHub (la CI en rojo no llega a producción). El flujo [Comprobar despliegue](../.github/workflows/comprobar-despliegue.yml) mira, tras la CI de `main`, cada 6 horas o a mano, que `/api/health` sirva el último commit de `main` que pasó la CI hace más de 30 minutos, y falla si producción va por detrás. Desplegar y volver atrás: [operación](operacion.md#desplegar-y-volver-atrás).
 5. **Dominio**: en el DNS de `raclos.es` crea un `CNAME` `cartera` → `<servicio>.onrender.com` (el que muestra Render en *Settings → Custom Domains*). Render pone el certificado HTTPS solo.
-6. **UptimeRobot** → monitor HTTP(s) a `https://cartera.raclos.es/api/health` cada 5 minutos. Así no se duerme y los avisos funcionan siempre. Ponle un **contacto de alerta** (tu correo o la app de UptimeRobot): sin él marca la caída pero no avisa a nadie.
-   Dentro del servidor, el vigilante de cuelgues (`HangWatchdog`) se comprueba a sí mismo cada 30 s; si lleva ~3 min sin contestar, deja el volcado de hilos en el registro y en Sentry (que avisa por correo) y termina el proceso para que Render lo arranque de nuevo. El aviso tiene 20 s: si el registro o Sentry también están atascados, el proceso se termina igual, y un segundo hilo de último recurso lo termina a los ~5 min aunque el propio vigilante se haya quedado colgado. Se apaga con `APP_WATCHDOG=false`.
+6. **UptimeRobot** → monitor HTTP(s) a `https://cartera.raclos.es/api/health` cada 5 minutos. Así no se duerme y los avisos funcionan siempre. Ponle un **contacto de alerta** (tu correo o la app de UptimeRobot): sin él marca la caída pero no avisa a nadie. La ruta responde 503 con `"problem":"avisos-atascados"` si la vuelta de avisos lleva más de `ALERTS_STALLED_MINUTES` sin terminar, así que el monitor avisa también de eso.
+   Dentro del servidor, el vigilante de cuelgues (`HangWatchdog`) se comprueba a sí mismo cada 30 s contra `/actuator/health/liveness`; si lleva ~3 min sin contestar (4 fallos seguidos), deja el volcado de hilos en el registro y en Sentry (que avisa por correo) y termina el proceso para que Render lo arranque de nuevo. El aviso tiene 20 s: si el registro o Sentry también están atascados, el proceso se termina igual, y un segundo hilo de último recurso lo termina a los ~5 min aunque el propio vigilante se haya quedado colgado. Se apaga con `APP_WATCHDOG=false`. Qué hacer si producción cae: [operación](operacion.md#si-producción-cae).
 7. **Datos**: entra en la web, *Ajustes → Copias y Excel → Importar JSON…* con una copia exportada antes (o importa el Excel con *Importar desde Excel o CSV…*).
 
-En producción se necesitan `APP_OWNER_EMAIL`, `APP_PASSWORD` y `JWT_SECRET` (Render lo genera). Al primer arranque, la migración V2 copia los datos de la versión anterior (un esquema por cuenta) a las tablas nuevas y deja los esquemas antiguos como copia; en una base de datos vacía no hace nada. Las contraseñas anteriores (scrypt) siguen valiendo; posteriores cambios de `APP_PASSWORD` no las sustituyen. La sesión es un JWT de 15 minutos con un token de refresco rotatorio en cookie, guardado en la base de datos y revocado al cerrar sesión.
+En producción se necesitan `APP_OWNER_EMAIL`, `APP_PASSWORD` y `JWT_SECRET` (Render lo genera). Al primer arranque, Flyway aplica las migraciones (V1-V13) en el esquema `cartera`; la V2 copió en su día los datos de la versión anterior (un esquema por cuenta) y dejó esos esquemas aparte, sin uso; en una base de datos vacía no hace nada. Las contraseñas anteriores (scrypt) siguen valiendo; posteriores cambios de `APP_PASSWORD` no las sustituyen. La sesión es un JWT de 15 minutos con un token de refresco rotatorio en cookie, guardado en la base de datos y revocado al cerrar sesión.
 
 Para habilitar Google, crea un cliente OAuth de tipo **Aplicación web** en Google Auth Platform. Añade `https://cartera.raclos.es` como origen de JavaScript autorizado y configura `GOOGLE_CLIENT_ID` en Render (el inicio de sesión usa Google Identity Services: no hace falta secreto). La app pide los permisos `openid email`. Configura la audiencia externa y el estado de publicación en producción para admitir a cualquier usuario.
 
@@ -80,30 +81,82 @@ Para habilitar Google, crea un cliente OAuth de tipo **Aplicación web** en Goog
 - **Iniciar sesión** y **Crear cuenta** abren la misma puerta: con un correo que ya tiene cuenta se entra y, si no, **Continuar** la crea con esa contraseña (al menos 12 caracteres). **Continuar con Google** también crea la cuenta si todavía no existe.
 - **Llaves de acceso:** en **Ajustes → Cuenta → Llaves de acceso** se añade una en el dispositivo (Face ID, Touch ID, huella o Windows Hello). Después, el acceso la ofrece la primera; en el iPhone se abre en el mismo toque de «Iniciar sesión». Quedan ligadas al dominio de `PUBLIC_URL` (se puede cambiar con `WEBAUTHN_RP_ID` y `WEBAUTHN_ORIGINS`).
 - Cada cuenta nueva empieza con una lista vacía y sin operaciones. Las listas, la cartera, los ajustes, los avisos y las copias son independientes.
-- Si ya te registraste con contraseña, entra primero y usa **Ajustes → General → Vincular Google**, con el mismo correo. No se unen cuentas automáticamente por compartir un correo. Se mantiene el acceso de Google que ya tenía el propietario.
+- Si ya te registraste con contraseña, entra primero y usa **Ajustes → Cuenta → Vincular Google**, con el mismo correo; pide confirmar con la contraseña (o con Google, si la cuenta no tiene contraseña). Añadir una llave de acceso también la pide, y las dos cosas mandan un aviso al correo de la cuenta. No se unen cuentas automáticamente por compartir un correo. Se mantiene el acceso de Google que ya tenía el propietario.
 - **Cerrar sesión**, en Ajustes, revoca la sesión de ese dispositivo. Las pestañas abiertas se recargan al cambiar de cuenta.
-- Todavía no se envían correos de verificación ni de recuperación de contraseña. Vincular Google permite entrar también por esa vía.
+- **¿Has olvidado tu contraseña?**, en el acceso, manda un correo (por la API de [Resend](https://resend.com), con `RESEND_API_KEY`) con un enlace de un solo uso que vale 30 minutos. Al cambiarla se cierran todas las sesiones y se quitan las llaves de acceso y el vínculo con Google: lo que queda para entrar lo controla quien recibió el correo. Sin `RESEND_API_KEY` no se envía nada (en local, el texto con el enlace sale en el registro). No hay correo de verificación al crear la cuenta.
 
-Las copias JSON contienen los datos de la cuenta que las exporta, sin credenciales ni otras cuentas. Para recuperar toda la instalación hay que respaldar la base de datos completa, incluidos `public`, `watchlist_auth` y los esquemas `account_*`.
+Las copias JSON contienen los datos de la cuenta que las exporta, sin credenciales ni otras cuentas. Para recuperar toda la instalación basta con el esquema `cartera` de la base de datos: ahí están todas las cuentas, sus datos, las sesiones y la caché de mercado (que se puede omitir: se vuelve a llenar sola). Los esquemas de la versión anterior (`public`, `watchlist_auth`, `account_*`) ya no se usan. La copia diaria de la base fuera de Neon y cómo restaurarla están en [operación](operacion.md#copias).
 
 ## Copias de seguridad
 
-- Cada día se guarda una copia completa en la propia base de datos (las 40 últimas) y otra antes de cada importación. Se descargan o restauran en *Ajustes → Copias y Excel*.
-- *Exportar JSON* descarga todo (listas, cartera y ajustes); *Exportar a Excel* genera un .xlsx con una hoja por lista y otras con la cartera, las posiciones cerradas y el registro de operaciones.
+- Cada día se guarda una copia completa de cada cuenta en la propia base de datos, si algo ha cambiado desde la anterior (se guardan las 40 últimas), y otra antes de cada importación o restauración. Se descargan o restauran en *Ajustes → Copias y Excel*. Restaurar reemplaza listas, valores y cartera, y también los dibujos del gráfico y las preferencias si la copia los trae (las de antes del 20-dic-2026 no los llevan).
+- *Exportar JSON* descarga todo (listas, cartera, ajustes, preferencias y dibujos); *Exportar a Excel* genera un .xlsx con una hoja por lista y otras con la cartera, las posiciones cerradas y el registro de operaciones.
 
 ## Desarrollo
 
 ```bash
 docker compose up -d                     # PostgreSQL en localhost:5434 (contenedor cartera-db)
 cd backend && ./mvnw spring-boot:run     # API en :8080; Flyway crea o actualiza las tablas al arrancar
-cd frontend && npm run dev               # Vite en :5173 con recarga al instante; /api va a :8080 (API_URL para otro)
-cd backend && ./mvnw verify              # tests con PostgreSQL en Testcontainers y mínimo de cobertura
+cd frontend && npm ci && npm run dev     # Vite en :5173 con recarga al instante; /api va a :8080 (API_URL para otro)
+cd backend && ./mvnw verify              # tests con PostgreSQL en Testcontainers, cobertura mínima y SpotBugs
 docker compose --profile app up --build  # la imagen de producción contra la base de datos local
 ```
 
 Sin `APP_PASSWORD` la cuenta propietaria no tiene contraseña; sin claves VAPID no hay notificaciones. Los avisos programados solo se envían con `ALERTS_SCHEDULER=true` (en local, déjalo sin poner: la base de datos puede tener suscripciones reales).
 
-Variables de entorno: `DATABASE_URL` (la de Neon o JDBC), `PGUSER` y `PGPASSWORD` (solo con URL JDBC), `JWT_SECRET`, `APP_OWNER_EMAIL`, `APP_PASSWORD`, `REGISTRATION_ENABLED` (true), `GOOGLE_CLIENT_ID`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `RESEND_API_KEY` y `MAIL_FROM` (correo de recuperar la contraseña; sin clave no se envía), `ALERTS_SCHEDULER` (false), `PUBLIC_URL`, `WEBAUTHN_RP_ID` y `WEBAUTHN_ORIGINS` (por defecto, los de `PUBLIC_URL`), `CORS_ALLOWED_ORIGINS`, `PORT` (8080), `DB_POOL_SIZE` (5), `QUOTE_TTL_SECONDS`, `TARGETS_TTL_HOURS`.
+### Variables de entorno
+
+Valores por defecto de `application.properties`; donde producción (perfil `prod`, que activa el `Dockerfile`) pone otro, va en la última columna.
+
+| Variable | Qué hace | Por defecto (local) | En producción |
+| --- | --- | --- | --- |
+| `DATABASE_URL` | Base de datos: la cadena de Neon tal cual (`postgresql://usuario:clave@host/base?sslmode=require`) o una URL `jdbc:postgresql://…` | `jdbc:postgresql://localhost:5434/cartera` | Obligatoria: sin ella no arranca |
+| `PGUSER`, `PGPASSWORD` | Usuario y contraseña, solo con una URL `jdbc:` | `cartera` / `localdevpassword` | Sin valor por defecto |
+| `DB_POOL_SIZE` | Conexiones máximas del pool | 5 | |
+| `DB_POOL_MIN_IDLE` | Conexiones ociosas que se mantienen; con 0 Neon puede dormirse | 0 | |
+| `JWT_SECRET` | Firma de las sesiones (32 bytes o más) | Vacía: clave efímera, las sesiones no sobreviven a un reinicio | Obligatoria (Render la genera) |
+| `APP_OWNER_EMAIL` | Cuenta propietaria que se crea al primer arranque; ve el detalle de `/api/health` | `titular@localhost` | |
+| `APP_PASSWORD` | Contraseña inicial de la cuenta propietaria (no sustituye a una ya puesta) | Vacía: sin contraseña | |
+| `REGISTRATION_ENABLED` | Permite crear cuentas nuevas | `true` | |
+| `GOOGLE_CLIENT_ID` | Cliente OAuth de Google Identity Services | Vacío: sin acceso con Google | |
+| `PUBLIC_URL` | Dirección pública (enlaces de los correos, llaves de acceso) | `http://localhost:5173` | `https://cartera.raclos.es` |
+| `WEBAUTHN_RP_ID`, `WEBAUTHN_ORIGINS` | Dominio y orígenes de las llaves de acceso | Vacíos: los de `PUBLIC_URL` | |
+| `CORS_ALLOWED_ORIGINS` | Orígenes admitidos (CORS y comprobación de origen) | `http://localhost:5173,http://localhost:8080` | `https://cartera.raclos.es` |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Claves de Web Push | Vacías: sin notificaciones | |
+| `VAPID_SUBJECT` | Contacto de las claves VAPID | `mailto:avisos@raclos.es` | |
+| `FCM_SERVICE_ACCOUNT` | Cuenta de servicio de Firebase (JSON o base64) para los avisos de la app de Android | Vacía: la app los recibe por Chrome | |
+| `ALERTS_SCHEDULER` | Vigilante de avisos y copia diaria de cada cuenta | `false` (no tocar datos reales desde local) | `true` |
+| `ALERTS_INTERVAL_SECONDS` | Segundos entre vueltas del vigilante | 10 | |
+| `ALERTS_STALLED_MINUTES` | Minutos de una vuelta sin terminar a partir de los cuales `/api/health` da 503 (`avisos-atascados`); 0 lo apaga | 5 | |
+| `RESEND_API_KEY` | Clave de Resend para el correo de recuperar la contraseña | Vacía: no se envía | |
+| `MAIL_FROM` | Remitente (de un dominio verificado en Resend) | `Portfolio Tracker <no-reply@raclos.es>` | |
+| `MAIL_LOG_UNSENT` | Sin clave de Resend, escribe en el registro el correo con su enlace | `true` | Siempre `false` (fijado en el perfil) |
+| `HEALTH_DETAIL_KEY` | Clave (16 caracteres o más) para pedir el detalle de `/api/health` con la cabecera `X-Health-Key` | Vacía: solo la cuenta propietaria con su sesión | |
+| `QUOTE_TTL_SECONDS` | Vida de una cotización en la caché | 45 | |
+| `TARGETS_TTL_HOURS` | Vida del consenso de analistas en la caché | 12 | |
+| `MARKET_CACHE_PURGE_DAYS` | Días sin renovarse a partir de los cuales la limpieza nocturna borra de `market_cache` lo que no usa nadie; 0 la apaga | 90 | |
+| `APP_WARMUP` | Prepara la primera pantalla de cada cuenta y la demo antes de abrir el puerto | Apagado (solo existe en el perfil `prod`) | `true` |
+| `APP_WATCHDOG` | Vigilante de cuelgues (`HangWatchdog`) | Apagado (solo existe en el perfil `prod`) | `true` |
+| `SLOW_REQUEST_MS` | Las peticiones a `/api` más lentas que esto dejan una línea en el registro | 1500 | |
+| `SENTRY_DSN` | Proyecto de Sentry al que van los errores | Vacío: no envía nada | El DSN del proyecto (en `application-prod.properties`) |
+| `SENTRY_ENVIRONMENT` | Entorno con el que se etiquetan los errores en Sentry | `production` | |
+| `PORT` | Puerto HTTP (Render lo inyecta) | 8080 | |
+| `RENDER_GIT_COMMIT`, `APP_VERSION` | Versión que da `/api/health` (y el aviso de versión nueva); Render pone la primera | `desarrollo` | El commit desplegado |
+
+El `Dockerfile` fija además `SPRING_PROFILES_ACTIVE=prod` y `TZ=Europe/Madrid` (horas de silencio, resumen diario y fechas de las órdenes en hora de España).
+
+### Estado del servidor
+
+`GET /api/health` sin credenciales da solo `{"ok":true,"version":"abc1234"}` (y `"problem"` con 503 si los avisos están atascados). El detalle (memoria, hilos, estado del vigilante de avisos y de cada fuente de mercado con su último error) se pide con `?detail=1` y solo lo ve:
+
+- la cuenta propietaria (`APP_OWNER_EMAIL`) con su sesión: en la web, *Ajustes → Copias y Excel → Estado del servidor*;
+- quien mande la cabecera `X-Health-Key` con el valor de `HEALTH_DETAIL_KEY`:
+
+```bash
+curl -s -H "X-Health-Key: $HEALTH_DETAIL_KEY" "https://cartera.raclos.es/api/health?detail=1"
+```
+
+Sin permiso, `?detail=1` responde 403.
 
 Estructura: `backend` (API Spring Boot, avisos y notificaciones), `frontend` (interfaz React, PWA). El `Dockerfile` de la raíz compila las dos y sirve la web desde la API. Arquitectura y decisiones: [Arquitectura](arquitectura.md).
 

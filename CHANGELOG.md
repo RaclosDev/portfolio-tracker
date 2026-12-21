@@ -1,0 +1,55 @@
+# Registro de cambios
+
+Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cada cambio está en su pull request.
+
+**Formato.** Una entrada por día de despliegue, la más reciente arriba, con el título `## AAAA-MM-DD` y los cambios agrupados por área (Cálculos y renta, Seguridad, Backend, Web, Gráfico, Operación…). Cada línea dice qué cambia en una frase y termina con el número del pull request. Lo que obliga a hacer algo al desplegar (una variable nueva, una migración) va también en **Al desplegar**. Las actualizaciones de dependencias solo se apuntan si arreglan una vulnerabilidad o cambian el comportamiento.
+
+## 2026-12-21
+
+Arreglos de la auditoría general del 20 de diciembre de 2026.
+
+### Cálculos y renta
+
+- «Total %» correcto en fondos recibidos por traspaso (base: compras más el coste traspasado), TIR sin anualizar en periodos cortos y de la ficha con todos los tickers del mismo ISIN, curva de rentabilidad sin exagerar los días con compras, convenio con Japón por años, «hoy» en hora local y contrasplit «1:3» en la importación (#289).
+- El tipo de valor (acción, ETF, fondo u otro) se guarda en el valor y se corrige en su ficha; decide el plazo de la regla de recompra y si se puede traspasar. El servidor rechaza los traspasos de lo que no es un fondo (#295).
+- Regla de recompra lote a lote, retención española de los reembolsos de fondos, orden de compensación de saldos pendientes según el Manual de Renta, histórico que pide el precio del ticker canónico y bloqueo optimista al editar operaciones (409 si otra pestaña la cambió) (#295).
+- Excepción de la compra única en la regla de recompra de los dos meses (DGT V0279-25) (#297).
+
+### Seguridad
+
+- Recuperar la contraseña quita llaves de acceso y vínculo con Google; añadir una llave o vincular Google pide confirmar identidad y avisa por correo; topes de peticiones por cuenta y de dibujos guardados; bloqueos que no dejan fuera a las IP habituales; refresco de sesión más estricto (#292).
+- `/api/health` sin credenciales solo da `ok` y versión; el detalle exige la cuenta propietaria o `X-Health-Key` (#290). ISIN validados antes de salir a una fuente y CSP propia para los logos SVG (#291).
+- `.gitignore` cubre las bases locales y los informes con posiciones personales (#287). `minimatch` actualizado por una vulnerabilidad (#288).
+
+### Backend
+
+- Avisos: las órdenes tocadas se apuntan también en horas de silencio, los avisos que no llegan se reintentan (3 veces), cada aviso abre la lista de su valor y una sola instancia avisa durante un despliegue (fila `alert_lease`) (#290).
+- Copias de cada cuenta en formato 2, con preferencias y dibujos; la diaria solo se guarda si algo cambió; restaurar es más rápido (#290).
+- Llamadas a las fuentes con plazo total de 20 s y tope de 8 MB, pausa de una fuente según el código HTTP, cachés de velas con tope de memoria, sin hilos para lo que ya está en caché, consenso caducado renovado por detrás y limpieza nocturna de `market_cache` (#291).
+
+### Web
+
+- Un refresco fallido no desmonta la cartera; mensajes de error legibles; sondeo cada minuto con las bolsas cerradas; cada guardado refresca solo lo suyo; página «Sin conexión» del service worker; demo más ligera al arrancar; `OperationDialog` enseña cómo ha entendido cada cifra (#294).
+- Accesibilidad fuera del gráfico: errores de «Nueva operación» junto a su campo, ayudas también con el teclado, colores forzados, letra que sigue la del navegador, lista vacía que explica qué hacer, reparto por divisa, exportar el registro filtrado y «Cerrar sesión» fuera del pie de Ajustes (#300).
+
+### Gráfico
+
+- Sin temporizadores ni primitivas sueltas al cerrar, indicadores que se actualizan solo en lo que cambia y cálculos en tiempo lineal; ventanas accesibles con teclado y foco, contraste y zonas táctiles de 44 px; estilos del gráfico fuera de la carga inicial (CSS inicial de 35,6 a 28,0 KB) (#296).
+- `CandleChart.tsx` troceado en `features/watchlist/chart/` (pasos 1-3, de 4.711 a 3.287 líneas), sin cambios de comportamiento (#298).
+
+### Operación
+
+- Render despliega con `autoDeployTrigger: checksPass` y el flujo «Comprobar despliegue» avisa si producción se queda atrás; fuera el Deploy Hook y `despertar.yml` (#293).
+- La CI usa Java 25 y Node 26, como la imagen; Trivy sobre la imagen, SpotBugs, cobertura de la web y suelos de cobertura reales; estáticos precomprimidos en brotli y gzip; `robots.txt` y `security.txt` (#293).
+- `/api/health` responde 503 (`avisos-atascados`) si la vuelta de avisos se atasca (#290).
+- Copia diaria cifrada de la base en el repositorio privado `RaclosDev/portfolio-tracker-copias` (fuera de este repositorio; ver [operación](docs/operacion.md#copias)).
+- Documentación al día: README, guía (todas las variables de entorno), arquitectura, `CONTRIBUTING.md`, este registro y el [manual de operación](docs/operacion.md).
+
+### Tests
+
+- Paridad Java/TypeScript con casos comunes (`paridad.json`), fuentes de mercado con respuestas grabadas, acceso con Google, refresco de sesión del cliente y un E2E contra la API y PostgreSQL reales en la CI; suelos de cobertura de la API al 74 % de líneas y 54 % de ramas (#301).
+
+### Al desplegar
+
+- Migraciones V12 (restricciones `NOT VALID` y tabla `alert_lease`) y V13 (`instruments.kind` y `operations.version`); se aplican solas al arrancar.
+- Variables nuevas, opcionales: `HEALTH_DETAIL_KEY`, `ALERTS_STALLED_MINUTES` (5) y `MARKET_CACHE_PURGE_DAYS` (90). Ver la [guía](docs/guia.md#variables-de-entorno).
