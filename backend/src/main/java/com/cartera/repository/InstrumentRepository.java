@@ -28,6 +28,14 @@ public interface InstrumentRepository extends JpaRepository<Instrument, Long> {
     int fillProfile(@Param("userId") UUID userId, @Param("ticker") String ticker, @Param("sector") String sector,
                     @Param("name") String name, @Param("now") Instant now);
 
+    /** Guarda el tipo de valor si aún no tiene ninguno: nunca pisa el que haya elegido el usuario. */
+    @Transactional
+    @Modifying
+    @Query("update Instrument i set i.kind = :kind, i.updatedAt = :now "
+            + "where i.userId = :userId and i.ticker = :ticker and i.kind is null")
+    int fillKind(@Param("userId") UUID userId, @Param("ticker") String ticker, @Param("kind") String kind,
+                 @Param("now") Instant now);
+
     @Modifying
     @Query("delete from Instrument i where i.userId = :userId")
     int deleteByUser(@Param("userId") UUID userId);

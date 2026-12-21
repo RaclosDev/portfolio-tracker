@@ -42,6 +42,7 @@ public final class PortfolioMapper {
         i.setCurrency(r.currency());
         i.setIsin(r.isin());
         i.setNotes(r.notes());
+        i.setKind(r.kind());
         i.setUpdatedAt(Instant.now());
     }
 }

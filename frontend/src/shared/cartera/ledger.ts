@@ -25,7 +25,7 @@
 import { isIncome, type OperationType } from './operations.ts';
 import type { Instrument, Operation } from './schemas.ts';
 import { cents, splitCents } from './money.ts';
-import { instrumentKind, type InstrumentKind } from './kind.ts';
+import { instrumentKindInfo, type InstrumentKind, type KindSource } from './kind.ts';
 
 const EPS = 1e-6;
 /** Parte de un importe del lote: entero si se toma todo, si no en céntimos (los importes se guardan con céntimos). */
@@ -100,6 +100,12 @@ export interface Sale {
   releasedLossEur: number;
   /** Lo que se declara: resultado fiscal menos la pérdida aplazada. */
   computableEur: number;
+  /**
+   * Retención española de la venta (0 si no la hay). Solo la llevan los reembolsos de fondos de inversión: la
+   * gestora retiene el 19 % de la ganancia (art. 101.6 LIRPF; art. 96 y 97 RIRPF) y se descuenta de la cuota
+   * como las demás. Un traspaso no lleva retención.
+   */
+  withholdingEs: number;
   matches: SaleMatch[];
 }
 
@@ -170,6 +176,13 @@ export interface TickerLedger {
    * el fondo donde está: la suma de todas las posiciones sigue siendo la de las compras (menos lo que va en camino).
    */
   investedEur: number;
+  /** Tipo de la posición (el de su ticker canónico): decide el plazo de la regla de recompra y los traspasos. */
+  kind: InstrumentKind;
+  /**
+   * El tipo se ha deducido del nombre o del símbolo: el valor no tiene tipo guardado ni cotización. Puede estar mal
+   * (un fondo sin «FI» en el nombre pasa por acción), y la Renta lo avisa para que se confirme en la ficha del valor.
+   */
+  kindGuessed: boolean;
   firstDate: string;
   lastDate: string;
   opCount: number;
@@ -222,15 +235,21 @@ export function sortOperations<T extends Pick<Operation, 'date' | 'type' | 'id'>
   );
 }
 
-/** Lo que el motor necesita de un valor: su ISIN para agrupar y su tipo para la recompra y los traspasos. */
-export type LedgerInstrument = Pick<Instrument, 'ticker' | 'symbol' | 'isin'> & { name?: string | null; kind?: InstrumentKind };
+/**
+ * Lo que el motor necesita de un valor: su ISIN para agrupar y su tipo para la recompra y los traspasos.
+ * `kindSource`: de dónde sale el tipo (ver `instrumentKindInfo`); sin él, se da por guardado si hay tipo.
+ */
+export type LedgerInstrument = Pick<Instrument, 'ticker' | 'symbol' | 'isin'> & { name?: string | null; kind?: InstrumentKind | null; kindSource?: KindSource };
 
-/** Valores con su tipo, que sale de la cotización si la hay y, si no, del símbolo y el nombre. */
+/** Valores con su tipo: el guardado; si no hay, el de la cotización; si tampoco, el que se deduce del símbolo y el nombre. */
 export function withKinds(
   instruments: readonly Instrument[],
   quotes: Record<string, { quoteType?: string | null } | undefined>,
 ): LedgerInstrument[] {
-  return instruments.map((i) => ({ ...i, kind: instrumentKind(i, i.symbol ? quotes[i.symbol]?.quoteType : null) }));
+  return instruments.map((i) => {
+    const { kind, source } = instrumentKindInfo(i, i.symbol ? quotes[i.symbol]?.quoteType : null);
+    return { ...i, kind, kindSource: source };
+  });
 }
 
 interface Pending {
@@ -248,7 +267,7 @@ interface TickerState {
   fund: boolean;
 }
 
-function newTicker(ticker: string, isin: string | null, date: string): TickerLedger {
+function newTicker(ticker: string, isin: string | null, date: string, kind: { kind: InstrumentKind; source: KindSource }): TickerLedger {
   return {
     ticker,
     isin,
@@ -269,6 +288,8 @@ function newTicker(ticker: string, isin: string | null, date: string): TickerLed
     soldShares: 0,
     boughtEur: 0,
     investedEur: 0,
+    kind: kind.kind,
+    kindGuessed: kind.source === 'guess',
     firstDate: date,
     lastDate: date,
     opCount: 0,
@@ -330,9 +351,16 @@ const normIsin = (isin: string | null | undefined) => {
 };
 
 /**
+ * Orden de los tickers por código de carácter, el mismo que `String.compareTo` en el servidor (`Ledger.java`).
+ * No vale `localeCompare`: depende del idioma y salta los signos (`A_B` iba antes que `AA`), así que con `_ ^ = -`
+ * el navegador y el servidor elegían distinto ticker canónico y agrupaban la posición con otro nombre.
+ */
+export const compareTickers = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
  * Ticker canónico de cada ticker con ISIN: el mismo para todos los que comparten ISIN. Se prefiere el que
- * tiene símbolo de Yahoo y, a igualdad, el primero por orden alfabético (estable entre cálculos).
- * Los tickers sin ISIN no aparecen: son su propia posición.
+ * tiene símbolo de Yahoo y, a igualdad, el primero por orden de código de carácter (estable entre cálculos e igual
+ * que en el servidor). Los tickers sin ISIN no aparecen: son su propia posición.
  */
 export function identityByTicker(instruments: readonly Pick<Instrument, 'ticker' | 'symbol' | 'isin'>[]): Map<string, { key: string; isin: string }> {
   const groups = new Map<string, Pick<Instrument, 'ticker' | 'symbol'>[]>();
@@ -342,7 +370,7 @@ export function identityByTicker(instruments: readonly Pick<Instrument, 'ticker'
   }
   const out = new Map<string, { key: string; isin: string }>();
   for (const [isin, list] of groups) {
-    const key = [...list].sort((a, b) => Number(!a.symbol) - Number(!b.symbol) || a.ticker.localeCompare(b.ticker))[0]!.ticker;
+    const key = [...list].sort((a, b) => Number(!a.symbol) - Number(!b.symbol) || compareTickers(a.ticker, b.ticker))[0]!.ticker;
     for (const i of list) out.set(i.ticker, { key, isin });
   }
   return out;
@@ -352,9 +380,10 @@ export function identityByTicker(instruments: readonly Pick<Instrument, 'ticker'
 export function computeLedger(operations: Operation[], instruments: readonly LedgerInstrument[] = []): Ledger {
   const identity = identityByTicker(instruments);
   const keyOf = (ticker: string) => identity.get(ticker)?.key ?? ticker;
-  const kinds = new Map(instruments.map((i) => [i.ticker, i.kind ?? instrumentKind(i)]));
+  const kinds = new Map(instruments.map((i) => [i.ticker,
+    i.kind ? { kind: i.kind, source: i.kindSource ?? 'stored' as KindSource } : instrumentKindInfo(i)]));
   // El tipo de la posición es el de su ticker canónico; sin datos del valor, lo que no parece un fondo es una acción.
-  const kindOfKey = (key: string) => kinds.get(key) ?? instrumentKind({ ticker: key });
+  const kindOfKey = (key: string) => kinds.get(key) ?? instrumentKindInfo({ ticker: key });
   const states = new Map<string, TickerState>();
   const sales: Sale[] = [];
   const income: IncomeItem[] = [];
@@ -373,8 +402,9 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
     const key = keyOf(op.ticker);
     let st = states.get(key);
     if (!st) {
-      const fund = kindOfKey(key) === 'FUND';
-      states.set(key, (st = { t: newTicker(key, identity.get(op.ticker)?.isin ?? null, op.date), pending: [], fund,
+      const kind = kindOfKey(key);
+      const fund = kind.kind === 'FUND';
+      states.set(key, (st = { t: newTicker(key, identity.get(op.ticker)?.isin ?? null, op.date, kind), pending: [], fund,
         repurchaseMonths: fund ? REPURCHASE_MONTHS_UNLISTED : REPURCHASE_MONTHS_LISTED }));
     }
     const t = st.t;
@@ -478,7 +508,15 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
           deferredLossEur: 0,
           matches: [],
         };
-        // Regla de recompra (compra posterior a una venta con pérdida).
+        // Regla de recompra (compra posterior a una venta con pérdida). Solo cuentan las compras:
+        //  - Scrip: las acciones liberadas no son recompra. DGT V0679-16 (19-2-2016): «no constituye un supuesto de
+        //    adquisición de valores homogéneos» del art. 33.5.f, porque no reponen el patrimonio (comparten coste y
+        //    fecha con las acciones de las que salen).
+        //  - Traspaso de entrada: tampoco cuenta, pero es una duda abierta. Sin consulta de la DGT ni criterio de la
+        //    AEAT sobre si recibir participaciones de un fondo por traspaso (art. 94) es «adquirir» participaciones
+        //    homogéneas a efectos del art. 33.5.g. El argumento de la V0679-16 (conservan coste y antigüedad) apunta a
+        //    que no; no se cambia sin una fuente oficial. Ojo: un lote recibido por traspaso lleva la fecha de la
+        //    compra original, y por ella sí puede contar como compra «anterior» a una venta (más abajo, en `sell`).
         let room = lot.shares;
         for (const p of st.pending) {
           if (room <= EPS) break;
@@ -573,9 +611,16 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
           deferredBy: [],
           releasedLossEur: 0,
           computableEur: 0,
+          withholdingEs: op.withholdingEs ?? 0,
           matches: [],
         };
         let left = want;
+        // Lotes vendidos con pérdida fiscal: cuántas acciones y cuánto pierden entre todos. Cada lote FIFO tiene su
+        // propio resultado (lo cobrado por sus acciones menos su coste fiscal) aunque la venta sea una. Lo cobrado se
+        // reparte entre las acciones que se casan, como en `lot.matches` (si se vende de más, todo cuenta, ver arriba).
+        const proceedsPerShare = want > EPS ? op.amountEur / want : 0;
+        let lossShares = 0;
+        let lossEur = 0;
         while (left > EPS && t.openLots.length) {
           const lot = t.openLots[0]!;
           const take = Math.min(left, lot.shares);
@@ -584,6 +629,11 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
           const cost = portion(lot.costEur, f, whole);
           const taxCost = portion(lot.taxCostEur, f, whole);
           const released = portion(lot.deferredLossEur, f, whole);
+          const lotResult = proceedsPerShare * take - taxCost;
+          if (lotResult < 0) {
+            lossShares += take;
+            lossEur -= lotResult;
+          }
           sale.costEur += cost;
           sale.taxCostEur += taxCost;
           sale.releasedLossEur += released;
@@ -609,9 +659,19 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
         sale.taxGainEur = cents(sale.proceedsEur - sale.taxCostEur);
         sale.computableEur = sale.taxGainEur;
         // Regla de recompra: compras del mismo valor en los 2 meses (12 si es un fondo) anteriores que siguen en cartera…
-        if (sale.taxGainEur < -0.005 && want > EPS) {
-          const lossPerShare = -sale.taxGainEur / want;
-          let unassigned = want;
+        //
+        // Se mira lote a lote, no el neto de la venta: la regla solo afecta a las pérdidas (art. 33.5.f), y una venta
+        // que junta lotes con ganancia y con pérdida tiene pérdidas aunque en total gane. Así lo trata la DGT en la
+        // consulta vinculante V0279-25 (13-3-2025): una venta de todas las acciones «con beneficio total» pero con
+        // pérdidas en cuatro de sus lotes, seguida de recompras en dos meses, no puede computar «estas pérdidas»
+        // hasta la venta definitiva. La recompra cubre como mucho las acciones de los lotes con pérdida, y cada
+        // acción recomprada aplaza la pérdida media por acción de esos lotes. Ni la ley ni la DGT dicen a qué lote va
+        // una recompra parcial cuando los lotes con pérdida pierden distinto: el reparto medio es el neutro (no
+        // elige el más favorable) y, si todos los lotes pierden, da lo mismo que antes.
+        lossEur = cents(lossEur);
+        if (lossEur > 0.005 && lossShares > EPS) {
+          const lossPerShare = lossEur / lossShares;
+          let unassigned = lossShares;
           const from = addMonths(op.date, -st.repurchaseMonths);
           for (const lot of t.openLots) {
             if (unassigned <= EPS) break;

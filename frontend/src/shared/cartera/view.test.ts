@@ -86,7 +86,7 @@ describe('qué TIR se enseña', () => {
 describe('TIR del resumen de la cartera', () => {
   const summary = (inputs: OperationInput[], price: number, today: string) => valueCartera({
     ledger: computeLedger(ops(inputs)),
-    instruments: [{ ticker: 'AAA', symbol: 'AAA', name: null, sector: null, currency: 'EUR', isin: null, notes: null }],
+    instruments: [{ ticker: 'AAA', symbol: 'AAA', name: null, sector: null, currency: 'EUR', isin: null, notes: null, kind: null }],
     quotes: { AAA: { symbol: 'AAA', price, currency: 'EUR' } as never },
     fx: {},
     today,

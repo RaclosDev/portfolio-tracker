@@ -60,3 +60,52 @@ describe('tipo del convenio: los demás países no dependen del año', () => {
     }
   });
 });
+
+describe('auditoría 20-dic, segunda tanda', () => {
+  it('C6: la retención del reembolso de un fondo se descuenta de la cuota', () => {
+    // Fondo comprado por 10.000 € y reembolsado por 15.000 €: 5.000 € de ganancia, 950 € retenidos por la gestora.
+    const ledger = computeLedger(ops([
+      { date: '2025-01-10', ticker: 'FND', type: 'buy', shares: 100, amountEur: 10_000 },
+      { date: '2025-06-01', ticker: 'FND', type: 'sell', shares: 100, amountEur: 15_000, withholdingEs: 950 },
+    ]));
+    const y = computeTaxYears(ledger, 2025).find((x) => x.year === 2025)!;
+    expect(r2(y.taxEstimate)).toBe(950);
+    expect(r2(y.salesWithholdingEs)).toBe(950);
+    expect(r2(y.withholdingEs)).toBe(950);
+    // Antes: «a pagar 950 €». Ya está pagado.
+    expect(r2(y.balanceEstimate)).toBe(0);
+  });
+
+  it('C12: los saldos pendientes se compensan primero cada uno con lo suyo y después cruzados (Manual de Renta, cap. 12)', () => {
+    // 2024: pérdida de 1.000 € y RCM negativo de 1.000 € (comisiones de cobro sin cobro). 2025: 1.000 € de dividendos.
+    const ledger = computeLedger(ops([
+      { date: '2024-01-10', ticker: 'P', type: 'buy', shares: 10, amountEur: 2000 },
+      { date: '2024-03-01', ticker: 'P', type: 'sell', shares: 10, amountEur: 1000 },
+      { date: '2024-01-10', ticker: 'R', type: 'buy', shares: 10, amountEur: 100 },
+      { date: '2024-05-01', ticker: 'R', type: 'dividend', amountEur: 0, fees: 1000 },
+      { date: '2025-05-01', ticker: 'R', type: 'dividend', amountEur: 1000 },
+    ]));
+    const y = computeTaxYears(ledger, 2025).find((x) => x.year === 2025)!;
+    expect(y.taxBase).toBe(0);
+    // Antes la pérdida de 2024 se llevaba el 25 % del RCM (250 €) y quedaban 250 € de RCM negativo pendientes.
+    // El RCM negativo de 2024 va primero contra el RCM de 2025; la pérdida no encuentra ganancias y sigue pendiente.
+    expect(y.carriedUsed).toEqual([{ year: 2024, amount: 1000, kind: 'rcm' }]);
+    expect(y.carriedPending).toEqual([{ year: 2024, amount: 1000 }]);
+  });
+
+  it('C12: el 25 % cruzado es uno solo con la compensación del propio año', () => {
+    // 2025: RCM negativo de 800 € y 4.000 € de ganancias (el ejemplo del Manual). Pendiente de 2024: 1.000 € de RCM negativo.
+    const ledger = computeLedger(ops([
+      { date: '2024-01-10', ticker: 'R', type: 'buy', shares: 10, amountEur: 100 },
+      { date: '2024-05-01', ticker: 'R', type: 'dividend', amountEur: 0, fees: 1000 },
+      { date: '2025-05-01', ticker: 'R', type: 'dividend', amountEur: 0, fees: 800 },
+      { date: '2025-01-10', ticker: 'G', type: 'buy', shares: 10, amountEur: 1000 },
+      { date: '2025-06-01', ticker: 'G', type: 'sell', shares: 10, amountEur: 5000 },
+    ]));
+    const y = computeTaxYears(ledger, 2025).find((x) => x.year === 2025)!;
+    expect(r2(y.crossCompensation)).toBe(800);
+    // Del límite de 1.000 € (25 % de 4.000 €) solo quedan 200 € para el RCM negativo de 2024.
+    expect(y.carriedUsed).toEqual([{ year: 2024, amount: 200, kind: 'rcm' }]);
+    expect(r2(y.gpBase)).toBe(3000);
+  });
+});

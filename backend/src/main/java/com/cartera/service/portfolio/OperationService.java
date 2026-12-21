@@ -68,33 +68,68 @@ public class OperationService {
         return OperationResponse.of(op);
     }
 
-    /** Acepta {@code {operation, instrument?}} o la operación sola. */
-    @Transactional
+    /** Sin la versión con la que se leyó (cabecera, cuerpo o ninguna): como antes, sin comprobar. */
     public OperationResponse update(UUID userId, Long id, JsonNode body) {
+        return update(userId, id, body, null);
+    }
+
+    /**
+     * Acepta {@code {operation, instrument?}} o la operación sola. La versión con la que el cliente abrió la operación
+     * llega en {@code ifMatch} (cabecera If-Match, como los dibujos) o en {@code operation.version}; si ya no es la
+     * actual, otra pestaña o dispositivo la ha cambiado después y no se pisa (409). Sin versión no se comprueba
+     * (clientes de antes de esta comprobación).
+     */
+    @Transactional
+    public OperationResponse update(UUID userId, Long id, JsonNode body, String ifMatch) {
         if (body == null || !body.isObject()) throw ApiException.badRequest("La petición no es válida.");
         boolean wrapped = body.path("operation").isObject();
-        OperationRequest data = patches.convert(wrapped ? body.get("operation") : body, OperationRequest.class,
-                wrapped ? "operation" : null);
+        JsonNode operation = wrapped ? body.get("operation") : body;
+        OperationRequest data = patches.convert(operation, OperationRequest.class, wrapped ? "operation" : null);
+        String expected = ifMatch != null ? ifMatch
+                : operation.path("version").isIntegralNumber() ? operation.get("version").asString() : null;
         JsonNode instrument = wrapped ? instrumentPatch(body) : null;
         operations.lockPortfolio(userId);
-        assertCurrencyUnchanged(userId, data.ticker(), currencyIn(instrument), id);
         Operation op = operations.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> ApiException.notFound("Operación no encontrada."));
+        assertVersion(op, expected);
+        assertCurrencyUnchanged(userId, data.ticker(), currencyIn(instrument), id);
         PortfolioMapper.apply(op, data);
         op.setUpdatedAt(Instant.now());
         saveInstrument(userId, data.ticker(), instrument);
         assertWithinQuotas(userId);
         assertValid(userId);
+        // La respuesta lleva la versión nueva: el cliente la usa en el siguiente cambio.
+        operations.flush();
         return OperationResponse.of(op);
     }
 
-    @Transactional
     public void delete(UUID userId, Long id) {
+        delete(userId, id, null);
+    }
+
+    /** Con {@code ifMatch}, no se borra una operación que otra pestaña ha cambiado después de abrirla aquí. */
+    @Transactional
+    public void delete(UUID userId, Long id, String ifMatch) {
         operations.lockPortfolio(userId);
         Operation op = operations.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> ApiException.notFound("Operación no encontrada."));
+        assertVersion(op, ifMatch);
         operations.delete(op);
         assertValid(userId);
+    }
+
+    private static void assertVersion(Operation op, String expected) {
+        if (expected == null || matches(expected, String.valueOf(op.getVersion()))) return;
+        throw ApiException.conflict("Esta operación ha cambiado en otra pestaña o dispositivo. Recarga y vuelve a hacer el cambio.");
+    }
+
+    /** Compara con la cabecera If-Match: admite comillas, el prefijo débil {@code W/} y {@code *} (como los dibujos). */
+    static boolean matches(String ifMatch, String current) {
+        String value = ifMatch.trim();
+        if (value.equals("*")) return true;
+        if (value.startsWith("W/")) value = value.substring(2);
+        if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) value = value.substring(1, value.length() - 1);
+        return value.equals(current);
     }
 
     /** El bróker decide el FIFO por cuenta: se valida el registro igual que en un alta. */
@@ -117,8 +152,9 @@ public class OperationService {
         JsonPatches.mergeShallow(merged, patch);
         merged.put("ticker", current.getTicker());
         PortfolioMapper.apply(current, patches.convert(merged, InstrumentRequest.class, null));
-        // Cambiar el ISIN junta o separa posiciones: el registro tiene que seguir cuadrando.
-        if (patch.has("isin")) assertValid(userId);
+        // Cambiar el ISIN junta o separa posiciones, y el tipo decide si un traspaso vale: el registro tiene que
+        // seguir cuadrando.
+        if (patch.has("isin") || patch.has("kind")) assertValid(userId);
         return InstrumentResponse.of(current);
     }
 
@@ -163,7 +199,7 @@ public class OperationService {
             // Lo ya guardado (cotización, nombre, notas…) manda sobre lo que trae el Excel.
             PortfolioMapper.apply(cur, new InstrumentRequest(i.ticker(), first(cur.getSymbol(), i.symbol()),
                     first(cur.getName(), i.name()), first(cur.getSector(), i.sector()), i.currency(),
-                    first(cur.getIsin(), i.isin()), first(cur.getNotes(), i.notes())));
+                    first(cur.getIsin(), i.isin()), first(cur.getNotes(), i.notes()), first(cur.getKind(), i.kind())));
         }
         tickers.forEach(t -> ensureInstrument(userId, t));
         assertWithinQuotas(userId);

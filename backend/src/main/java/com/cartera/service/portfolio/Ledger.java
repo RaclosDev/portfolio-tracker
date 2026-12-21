@@ -109,6 +109,10 @@ public final class Ledger {
 
     public static Ledger compute(List<Operation> operations, List<Instrument> instruments) {
         Map<String, Identity> identity = identityByTicker(instruments);
+        Map<String, String> kinds = new HashMap<>();
+        instruments.forEach(i -> {
+            if (i.getKind() != null) kinds.put(i.getTicker(), i.getKind());
+        });
         Map<String, State> states = new LinkedHashMap<>();
         Map<String, Transfer> transfers = new HashMap<>();
         List<Issue> issues = new ArrayList<>();
@@ -125,6 +129,8 @@ public final class Ledger {
                     String ref = op.getTransferRef();
                     if (ref == null || transfers.containsKey(ref)) {
                         issues.add(issue(op, "La salida necesita una referencia de traspaso única."));
+                    } else if (notFund(kinds, key)) {
+                        issues.add(issue(op, "Solo los fondos de inversión pueden traspasarse con diferimiento; un ETF o una acción se vende y se compra."));
                     } else if (shares > st.shares + EPS) {
                         issues.add(issue(op, "El traspaso supera las participaciones disponibles."));
                     } else {
@@ -140,6 +146,10 @@ public final class Ledger {
                     }
                     Identity from = identity.get(transfer.operation.getTicker());
                     String fromKey = from != null ? from.key() : transfer.operation.getTicker();
+                    if (notFund(kinds, key) || notFund(kinds, fromKey)) {
+                        issues.add(issue(op, "El traspaso con diferimiento solo existe entre fondos de inversión."));
+                        break;
+                    }
                     if (fromKey.equals(key) || Math.abs(transfer.operation.getAmountEur() - op.getAmountEur()) > 0.005) {
                         issues.add(issue(op, "El traspaso debe enlazar fondos distintos con el mismo importe."));
                         break;
@@ -170,6 +180,16 @@ public final class Ledger {
         return new Ledger(positions, issues, income);
     }
 
+    /**
+     * El valor tiene guardado un tipo que no es fondo. Lo mismo que el motor del navegador (`ledger.ts`): el tipo de la
+     * posición es el de su ticker canónico. Sin tipo guardado no se rechaza nada: el navegador lo deduce de la
+     * cotización, que aquí no se tiene, y rechazar a ciegas bloquearía registros antiguos que el navegador acepta.
+     */
+    private static boolean notFund(Map<String, String> kinds, String key) {
+        String kind = kinds.get(key);
+        return kind != null && !Instrument.FUND.equals(kind);
+    }
+
     /** Lo que se gana con un cobro a efectos de la rentabilidad: bruto − comisiones − retención extranjera. */
     static double incomeEur(Operation op) {
         double fx = op.getFxRate() == 0 ? 1 : op.getFxRate();
@@ -180,7 +200,9 @@ public final class Ledger {
 
     /**
      * Ticker canónico de cada ticker con ISIN: el mismo para todos los que comparten ISIN. Se prefiere el que tiene
-     * símbolo de cotización y, a igualdad, el primero por orden alfabético. Los tickers sin ISIN no aparecen.
+     * símbolo de cotización y, a igualdad, el primero por {@link String#compareTo} (código de carácter). El navegador
+     * ordena igual (`compareTickers` en `ledger.ts`): con {@code localeCompare} elegía otro ticker con {@code _ ^ = -}.
+     * Los tickers sin ISIN no aparecen.
      */
     private static Map<String, Identity> identityByTicker(List<Instrument> instruments) {
         Map<String, List<Instrument>> groups = new LinkedHashMap<>();

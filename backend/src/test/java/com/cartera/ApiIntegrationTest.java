@@ -216,6 +216,78 @@ class ApiIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    /** B14: una pestaña que abrió la operación antes de que otra la cambiara no la pisa. */
+    @Test
+    void operationsRefuseToOverwriteWhatAnotherTabSaved() throws Exception {
+        String token = register("version-" + UUID.randomUUID() + "@test.invalid");
+        String created = mvc.perform(auth(post("/api/operations"), token).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"operation":{"date":"2026-01-05","ticker":"SAN","type":"buy","shares":100,"price":5,"amountEur":500},
+                         "instrument":{"symbol":"SAN.MC","currency":"EUR"}}"""))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.version").value(0))
+                .andReturn().getResponse().getContentAsString();
+        long id = body(created).get("id").asLong();
+        String edit = """
+                {"operation":{"date":"2026-01-05","ticker":"SAN","type":"buy","shares":100,"price":5,"amountEur":%s,"version":%d}}""";
+        // La pestaña A guarda con la versión que leyó (0): pasa y sube a 1.
+        mvc.perform(auth(put("/api/operations/" + id), token).contentType(MediaType.APPLICATION_JSON).content(edit.formatted(510, 0)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1)).andExpect(jsonPath("$.amountEur").value(510));
+        // La pestaña B, abierta antes, guarda con la 0: conflicto, y el cambio de A sigue ahí.
+        mvc.perform(auth(put("/api/operations/" + id), token).contentType(MediaType.APPLICATION_JSON).content(edit.formatted(490, 0)))
+                .andExpect(status().isConflict());
+        mvc.perform(auth(put("/api/operations/" + id), token).header(HttpHeaders.IF_MATCH, "\"0\"")
+                        .contentType(MediaType.APPLICATION_JSON).content(edit.formatted(490, 1).replace(",\"version\":1", "")))
+                .andExpect(status().isConflict());
+        mvc.perform(auth(delete("/api/operations/" + id), token).header(HttpHeaders.IF_MATCH, "\"0\""))
+                .andExpect(status().isConflict());
+        // Con la versión buena, o sin versión (clientes de antes), sí.
+        mvc.perform(auth(put("/api/operations/" + id), token).header(HttpHeaders.IF_MATCH, "\"1\"")
+                        .contentType(MediaType.APPLICATION_JSON).content(edit.formatted(520, 1).replace(",\"version\":1", "")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2));
+        mvc.perform(auth(put("/api/operations/" + id), token).contentType(MediaType.APPLICATION_JSON)
+                        .content(edit.formatted(530, 2).replace(",\"version\":2", "")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(3));
+        // Cambiar el bróker en bloque también sube la versión.
+        mvc.perform(auth(post("/api/operations/broker"), token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"ids\":[" + id + "],\"broker\":\"ING\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(auth(put("/api/operations/" + id), token).contentType(MediaType.APPLICATION_JSON).content(edit.formatted(540, 3)))
+                .andExpect(status().isConflict());
+        mvc.perform(auth(delete("/api/operations/" + id), token).header(HttpHeaders.IF_MATCH, "\"4\""))
+                .andExpect(status().isNoContent());
+    }
+
+    /** C2 y C3: el tipo se guarda en el valor y el servidor no acepta un traspaso desde lo que no es un fondo. */
+    @Test
+    void theStoredKindDecidesWhetherATransferIsAllowed() throws Exception {
+        String token = register("tipo-" + UUID.randomUUID() + "@test.invalid");
+        mvc.perform(auth(post("/api/portfolio/import"), token).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"instruments":[{"ticker":"IWDA","symbol":"IWDA.AS","currency":"EUR","kind":"ETF"},
+                                        {"ticker":"FONDO","currency":"EUR","kind":"fund"}],
+                         "operations":[{"date":"2025-01-10","ticker":"IWDA","type":"buy","shares":100,"amountEur":10000},
+                                       {"date":"2025-01-10","ticker":"FONDO","type":"buy","shares":1,"amountEur":100}]}"""))
+                .andExpect(status().isOk());
+        String transfer = """
+                {"operation":{"date":"2026-01-10","ticker":"%s","type":"%s","shares":%d,"amountEur":12000,"transferRef":"T1"}}""";
+        mvc.perform(auth(post("/api/operations"), token).contentType(MediaType.APPLICATION_JSON)
+                        .content(transfer.formatted("IWDA", "transfer_out", 100)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("Solo los fondos de inversión")));
+        // Un tipo que no existe no se guarda.
+        mvc.perform(auth(put("/api/instruments/IWDA"), token).contentType(MediaType.APPLICATION_JSON).content("{\"kind\":\"BONO\"}"))
+                .andExpect(status().isBadRequest());
+        // Si el usuario lo corrige a fondo, el traspaso entra; y no puede volver a ETF mientras el traspaso exista.
+        mvc.perform(auth(put("/api/instruments/IWDA"), token).contentType(MediaType.APPLICATION_JSON).content("{\"kind\":\"FUND\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.kind").value("FUND"));
+        mvc.perform(auth(post("/api/operations"), token).contentType(MediaType.APPLICATION_JSON)
+                        .content(transfer.formatted("IWDA", "transfer_out", 100)))
+                .andExpect(status().isCreated());
+        mvc.perform(auth(put("/api/instruments/IWDA"), token).contentType(MediaType.APPLICATION_JSON).content("{\"kind\":\"ETF\"}"))
+                .andExpect(status().isBadRequest());
+        // Quitarle el tipo (null) vuelve a dejarlo a la deducción del navegador.
+        mvc.perform(auth(put("/api/instruments/FONDO"), token).contentType(MediaType.APPLICATION_JSON).content("{\"kind\":null}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.kind").value(org.hamcrest.Matchers.nullValue()));
+    }
+
     @Test
     void watcherKeepsUserDataInMemoryUntilTheUserChangesSomething() throws Exception {
         when(isins.isinOf(anyString())).thenReturn("ES0113900J37");

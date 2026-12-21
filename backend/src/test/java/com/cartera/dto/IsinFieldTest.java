@@ -22,7 +22,7 @@ class IsinFieldTest {
     }
 
     private static InstrumentRequest instrument(String isin) {
-        return new InstrumentRequest("IWDA", "IWDA.AS", null, null, "EUR", isin, null);
+        return new InstrumentRequest("IWDA", "IWDA.AS", null, null, "EUR", isin, null, null);
     }
 
     private static VisitedRequest visited(String isin) {

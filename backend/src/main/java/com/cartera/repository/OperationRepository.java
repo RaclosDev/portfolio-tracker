@@ -29,8 +29,9 @@ public interface OperationRepository extends JpaRepository<Operation, Long> {
     long countByUserId(UUID userId);
 
     @Modifying
-    @Query("update Operation o set o.broker = :broker, o.needsReview = :needsReview, o.updatedAt = :now "
-            + "where o.userId = :userId and o.id in :ids")
+    // La versión sube también aquí: una pestaña que abrió la operación antes no puede deshacer el cambio de bróker.
+    @Query("update Operation o set o.broker = :broker, o.needsReview = :needsReview, o.updatedAt = :now, "
+            + "o.version = o.version + 1 where o.userId = :userId and o.id in :ids")
     int setBroker(@Param("userId") UUID userId, @Param("ids") Collection<Long> ids, @Param("broker") String broker,
                   @Param("needsReview") boolean needsReview, @Param("now") Instant now);
 

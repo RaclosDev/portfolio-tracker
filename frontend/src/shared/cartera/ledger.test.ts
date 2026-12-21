@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addMonths, computeLedger, sortOperations } from './ledger.ts';
+import { addMonths, computeLedger, sortOperations, withKinds } from './ledger.ts';
 import { operationInputSchema, type Operation, type OperationInput } from './schemas.ts';
 import { brokerWithholdsInSpain, computeTaxYears, savingsBrackets, savingsTax, treatyRate } from './tax.ts';
 import { valueCartera, xirr } from './view.ts';
@@ -279,8 +279,19 @@ describe('regla de los dos meses', () => {
       expect(back('2025-02-28')).toBe(0);
     });
 
-    it('reconoce un fondo por su símbolo (ISIN) cuando no se indica el tipo', () => {
-      expect(r2(rebuy('2026-12-01', [{ ticker: 'F', symbol: 'IE00B4L5Y983', isin: null }]))).toBe(20);
+    it('sin tipo, un ISIN a secas no hace fondo a un valor; el código de Morningstar sí (C2)', () => {
+      // IE00B4L5Y983 es el iShares Core MSCI World, un ETF: antes pasaba por fondo y la recompra contaba un año.
+      expect(rebuy('2026-12-01', [{ ticker: 'F', symbol: 'IE00B4L5Y983', isin: null }])).toBe(0);
+      expect(r2(rebuy('2026-12-01', [{ ticker: 'F', symbol: '0P00016YQ5.F', isin: null }]))).toBe(20);
+    });
+
+    it('manda el tipo guardado en el valor, por encima de la cotización y de la deducción (C2)', () => {
+      const quotes = { 'IE00B4L5Y983': { quoteType: 'ETF' } };
+      const stored = (kind: 'FUND' | 'ETF' | null) => withKinds([{ ticker: 'F', symbol: 'IE00B4L5Y983', isin: null, name: null, sector: null, currency: 'EUR', notes: null, kind }], quotes);
+      expect(r2(rebuy('2026-12-01', stored('FUND')))).toBe(20);
+      expect(rebuy('2026-12-01', stored('ETF'))).toBe(0);
+      expect(rebuy('2026-12-01', stored(null))).toBe(0);
+      expect(stored(null)[0]!.kindSource).toBe('quote');
     });
   });
 
@@ -508,8 +519,8 @@ describe('valoración', () => {
     const v = valueCartera({
       ledger: l,
       instruments: [
-        { ticker: 'IBM', symbol: 'IBM', name: 'IBM', sector: 'Tecnología', currency: 'USD', isin: null, notes: null },
-        { ticker: 'TEF', symbol: 'TEF.MC', name: 'Telefónica', sector: null, currency: 'EUR', isin: null, notes: null },
+        { ticker: 'IBM', symbol: 'IBM', name: 'IBM', sector: 'Tecnología', currency: 'USD', isin: null, notes: null, kind: null },
+        { ticker: 'TEF', symbol: 'TEF.MC', name: 'Telefónica', sector: null, currency: 'EUR', isin: null, notes: null, kind: null },
       ],
       quotes: {
         IBM: { symbol: 'IBM', name: 'IBM', currency: 'USD', price: 220, changePct: 0.01, previousClose: 217.8, low52: null, high52: null, quoteType: 'EQUITY', exchange: null, marketState: null, fetchedAt: '', stale: false },
@@ -531,5 +542,101 @@ describe('valoración', () => {
 
   it('TIR de un caso sencillo', () => {
     expect(xirr([{ date: '2024-01-01', amount: -100 }, { date: '2025-01-01', amount: 110 }])).toBeCloseTo(0.1, 2);
+  });
+});
+
+describe('auditoría 20-dic, segunda tanda', () => {
+  it('C5: la regla de recompra se aplica lote a lote, también si la venta gana en total (DGT V0279-25)', () => {
+    // Lote A: 10 por 500 € (+600 €). Lote B: 10 por 1.500 € (−400 €). Venta de las 20 por 2.200 €: +200 € netos.
+    const l = computeLedger([
+      buy('2026-01-02', 'LOT', 10, 500),
+      buy('2026-02-02', 'LOT', 10, 1500),
+      sell('2026-03-02', 'LOT', 20, 2200),
+      buy('2026-04-01', 'LOT', 10, 1000),
+    ]);
+    const sale = l.sales[0]!;
+    expect(r2(sale.taxGainEur)).toBe(200);
+    // Antes no se aplazaba nada (se declaraban +200 €). La pérdida del lote B queda aplazada: se declaran +600 €.
+    expect(r2(sale.deferredLossEur)).toBe(400);
+    expect(r2(sale.computableEur)).toBe(600);
+    expect(r2(l.byTicker.get('LOT')!.openLots[0]!.taxCostEur)).toBe(1400);
+  });
+
+  it('C5: la recompra solo cubre las acciones de los lotes con pérdida', () => {
+    // A: 10 por 500 € (+600 €). B: 10 por 2.000 € (−900 €). Venta de 20 por 2.200 €: −300 € netos. Se recompran 20.
+    const l = computeLedger([
+      buy('2026-01-02', 'MIX', 10, 500),
+      buy('2026-02-02', 'MIX', 10, 2000),
+      sell('2026-03-02', 'MIX', 20, 2200),
+      buy('2026-04-01', 'MIX', 20, 2000),
+    ]);
+    const sale = l.sales[0]!;
+    expect(r2(sale.taxGainEur)).toBe(-300);
+    // Antes: se aplazaban los 300 € netos (0 a declarar). Ahora: el lote A tributa (+600 €) y la pérdida de B se aplaza.
+    expect(r2(sale.deferredLossEur)).toBe(900);
+    expect(r2(sale.computableEur)).toBe(600);
+    expect(sale.deferredBy).toHaveLength(1);
+  });
+
+  it('C5: con recompra parcial se aplaza la pérdida media por acción de los lotes con pérdida', () => {
+    // A: 10 por 500 € (+600 €). B: 10 por 1.500 € (−400 €, −40 € por acción). Se recompran 5: se aplazan 200 €.
+    const l = computeLedger([
+      buy('2026-01-02', 'PAR', 10, 500),
+      buy('2026-02-02', 'PAR', 10, 1500),
+      sell('2026-03-02', 'PAR', 20, 2200),
+      buy('2026-04-01', 'PAR', 5, 500),
+    ]);
+    expect(r2(l.sales[0]!.deferredLossEur)).toBe(200);
+    expect(r2(l.sales[0]!.computableEur)).toBe(400);
+  });
+
+  it('C5: si todos los lotes pierden, el resultado es el de siempre', () => {
+    const l = computeLedger([
+      buy('2026-01-02', 'ALL', 10, 1200),
+      buy('2026-02-02', 'ALL', 10, 1500),
+      sell('2026-03-02', 'ALL', 20, 2000),
+      buy('2026-04-01', 'ALL', 10, 1000),
+    ]);
+    // −700 € en 20 acciones: la recompra de 10 aplaza 350 €.
+    expect(r2(l.sales[0]!.deferredLossEur)).toBe(350);
+    expect(r2(l.sales[0]!.computableEur)).toBe(-350);
+  });
+
+  it('C13: el scrip no es recompra (DGT V0679-16)', () => {
+    const l = computeLedger([
+      buy('2025-11-02', 'SCR', 100, 2000),
+      sell('2026-03-02', 'SCR', 50, 800),
+      op({ date: '2026-03-20', ticker: 'SCR', type: 'scrip', shares: 5, amountEur: 0 }),
+    ]);
+    expect(l.sales[0]!.deferredLossEur).toBe(0);
+    expect(r2(l.sales[0]!.computableEur)).toBe(-200);
+  });
+
+  it('C2: una acción importada con el ISIN como ticker no pasa por fondo (caso de la auditoría)', () => {
+    // «APPLE INC», sin cotización: venta con pérdida de 2.000 € en marzo de 2024 y recompra en septiembre.
+    const apple = [{ ticker: 'US0378331005', symbol: null, isin: 'US0378331005', name: 'APPLE INC' }];
+    const l = computeLedger([
+      buy('2023-01-10', 'US0378331005', 10, 10_000),
+      sell('2024-03-01', 'US0378331005', 10, 8000),
+      buy('2024-09-02', 'US0378331005', 10, 7000),
+      sell('2025-05-02', 'US0378331005', 10, 7500),
+    ], apple);
+    // Antes: 2024 = 0 y 2025 = −1.500 € (plazo de un año de los fondos). Ahora: dos meses.
+    expect(l.sales.map((s) => r2(s.computableEur))).toEqual([-2000, 500]);
+    const t = l.byTicker.get('US0378331005')!;
+    expect(t.kind).toBe('EQUITY');
+    // Es una deducción (sin tipo guardado ni cotización): la Renta pide confirmarla.
+    expect(t.kindGuessed).toBe(true);
+    expect(computeLedger([buy('2023-01-10', 'X', 1, 1)], [{ ticker: 'X', symbol: null, isin: null, kind: 'EQUITY' }]).byTicker.get('X')!.kindGuessed).toBe(false);
+  });
+
+  it('C20: el ticker canónico se elige por código de carácter, como String.compareTo en el servidor', () => {
+    const isin = 'IE00B4L5Y983';
+    // localeCompare pone «A_B» antes que «AA» (salta el guion bajo); compareTo, al revés («A» 65 < «_» 95).
+    const l = computeLedger([buy('2026-01-02', 'A_B', 1, 10), buy('2026-01-03', 'AA', 1, 10)], [
+      { ticker: 'A_B', symbol: 'X1', isin },
+      { ticker: 'AA', symbol: 'X2', isin },
+    ]);
+    expect(l.tickers.map((t) => t.ticker)).toEqual(['AA']);
   });
 });

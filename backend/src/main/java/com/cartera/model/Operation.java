@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -78,6 +79,14 @@ public class Operation {
     private Integer dayOrder;
     /** Referencia compartida por las dos patas de un traspaso. */
     private String transferRef;
+
+    /**
+     * Sube con cada cambio (bloqueo optimista, como los dibujos). El cliente manda la versión con la que abrió la
+     * operación y, si ya no es la actual, otra pestaña o dispositivo la ha cambiado después: no se pisa (409).
+     */
+    @Version
+    @Column(nullable = false)
+    private long version;
 
     @Column(nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
