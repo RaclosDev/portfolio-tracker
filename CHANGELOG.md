@@ -44,6 +44,10 @@ Arreglos de la auditoría general del 20 de diciembre de 2026.
 - Copia diaria cifrada de la base en el repositorio privado `RaclosDev/portfolio-tracker-copias` (fuera de este repositorio; ver [operación](docs/operacion.md#copias)).
 - Documentación al día: README, guía (todas las variables de entorno), arquitectura, `CONTRIBUTING.md`, este registro y el [manual de operación](docs/operacion.md).
 
+### Tests
+
+- Paridad Java/TypeScript con casos comunes (`paridad.json`), fuentes de mercado con respuestas grabadas, acceso con Google, refresco de sesión del cliente y un E2E contra la API y PostgreSQL reales en la CI; suelos de cobertura de la API al 74 % de líneas y 54 % de ramas (#301).
+
 ### Al desplegar
 
 - Migraciones V12 (restricciones `NOT VALID` y tabla `alert_lease`) y V13 (`instruments.kind` y `operations.version`); se aplican solas al arrancar.
