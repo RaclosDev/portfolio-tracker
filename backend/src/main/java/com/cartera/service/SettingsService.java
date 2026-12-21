@@ -13,11 +13,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /** Ajustes del usuario: lo guardado sobre los valores de serie, y cambios parciales con PATCH. */
 @Service
@@ -45,10 +47,42 @@ public class SettingsService {
     @Transactional
     public Settings update(UUID userId, JsonNode patch) {
         if (patch == null || !patch.isObject()) throw ApiException.badRequest("La petición no es válida.");
+        return change(userId, next -> JsonPatches.mergeDeep(next, patch, defaults()));
+    }
+
+    /** Crea el aviso de precio {@code id} o cambia el que hay, en su sitio; los demás no se tocan. */
+    @Transactional
+    public Settings putPriceAlert(UUID userId, String id, JsonNode alert) {
+        if (alert == null || !alert.isObject()) throw ApiException.badRequest("La petición no es válida.");
+        ObjectNode value = ((ObjectNode) alert).deepCopy().put("id", id);
+        return change(userId, next -> {
+            ArrayNode alerts = (ArrayNode) next.get("priceAlerts");
+            for (int i = 0; i < alerts.size(); i++) {
+                if (hasId(alerts.get(i), id)) {
+                    alerts.set(i, value);
+                    return;
+                }
+            }
+            alerts.add(value);
+        });
+    }
+
+    /** Quita el aviso de precio {@code id}, si está. */
+    @Transactional
+    public Settings deletePriceAlert(UUID userId, String id) {
+        return change(userId, next -> next.withArray("priceAlerts").removeIf(a -> hasId(a, id)));
+    }
+
+    private static boolean hasId(JsonNode alert, String id) {
+        return id.equals(alert.path("id").asString(null));
+    }
+
+    /** Cambia los ajustes guardados con la fila bloqueada (dos cambios a la vez se suman) y valida el resultado entero. */
+    private Settings change(UUID userId, Consumer<ObjectNode> edit) {
         repository.ensureExists(userId);
         UserSettings row = repository.findForUpdate(userId).orElseThrow();
         ObjectNode next = patches.tree(read(userId, row.getData()));
-        JsonPatches.mergeDeep(next, patch, defaults());
+        edit.accept(next);
         Settings settings = patches.convert(next, Settings.class, null);
         row.setData(patches.write(settings));
         row.setUpdatedAt(Instant.now());

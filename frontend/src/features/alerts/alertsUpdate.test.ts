@@ -7,22 +7,32 @@ type PriceAlert = Settings['priceAlerts'][number];
 const alert = (id: string, price: number): PriceAlert =>
   ({ id, symbol: 'SAN.MC', name: 'Santander', op: 'above', price, note: null, createdAt: '2026-12-20T10:00:00Z' }) as PriceAlert;
 const key = ['settings'];
+const cacheWith = (...alerts: PriceAlert[]) => {
+  const qc = new QueryClient();
+  qc.setQueryData<Settings>(key, { ...DEFAULT_SETTINGS, priceAlerts: alerts });
+  return qc;
+};
+const prices = (qc: QueryClient) => qc.getQueryData<Settings>(key)?.priceAlerts.map((x) => x.price);
 
 describe('cambios en los avisos de precio', () => {
-  it('dos arrastres seguidos se suman: el segundo parte de lo que dejó el primero', () => {
-    const qc = new QueryClient();
-    qc.setQueryData<Settings>(key, { ...DEFAULT_SETTINGS, priceAlerts: [alert('a', 10), alert('b', 20)] });
+  it('dos arrastres seguidos se suman, y cada uno manda solo el aviso movido', () => {
+    const qc = cacheWith(alert('a', 10), alert('b', 20));
     const move = (id: string, price: number) => (cur: PriceAlert[]) => cur.map((x) => (x.id === id ? { ...x, price } : x));
-    applyAlertsUpdate(qc, key, move('a', 11));
-    const sent = applyAlertsUpdate(qc, key, move('b', 21));
-    expect(sent.map((x) => x.price)).toEqual([11, 21]);
-    expect(qc.getQueryData<Settings>(key)?.priceAlerts.map((x) => x.price)).toEqual([11, 21]);
+    expect(applyAlertsUpdate(qc, key, move('a', 11))).toEqual({ put: [alert('a', 11)], remove: [] });
+    expect(applyAlertsUpdate(qc, key, move('b', 21))).toEqual({ put: [alert('b', 21)], remove: [] });
+    expect(prices(qc)).toEqual([11, 21]);
+  });
+
+  it('crear manda solo el nuevo, y borrar solo el id: lo de otros dispositivos no se toca', () => {
+    const qc = cacheWith(alert('a', 10));
+    expect(applyAlertsUpdate(qc, key, (cur) => [...cur, alert('b', 20)])).toEqual({ put: [alert('b', 20)], remove: [] });
+    expect(applyAlertsUpdate(qc, key, (cur) => cur.filter((x) => x.id !== 'a'))).toEqual({ put: [], remove: ['a'] });
+    expect(prices(qc)).toEqual([20]);
   });
 
   it('una lista entera sigue valiendo', () => {
-    const qc = new QueryClient();
-    qc.setQueryData<Settings>(key, { ...DEFAULT_SETTINGS, priceAlerts: [alert('a', 10)] });
-    expect(applyAlertsUpdate(qc, key, [])).toEqual([]);
-    expect(qc.getQueryData<Settings>(key)?.priceAlerts).toEqual([]);
+    const qc = cacheWith(alert('a', 10));
+    expect(applyAlertsUpdate(qc, key, [])).toEqual({ put: [], remove: ['a'] });
+    expect(prices(qc)).toEqual([]);
   });
 });
