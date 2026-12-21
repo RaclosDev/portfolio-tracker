@@ -1,5 +1,5 @@
 import { PriceAlertButton } from '../alerts/PriceAlerts.tsx';
-import { OPERATION_LABELS, instrumentKind, tradingViewSymbol, xirr, type Operation, type TickerLedger } from '@/shared';
+import { OPERATION_LABELS, instrumentKind, positionStats, tradingViewSymbol, type Operation } from '@/shared';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { avgPrice, money, num, pct, price, qty, share, shortDate } from '../../lib/format.ts';
@@ -62,54 +62,6 @@ const withPct = (eur: number | null | undefined, ratio: number | null | undefine
 type OpFilter = 'all' | 'buy' | 'sell' | 'income';
 const BUY_TYPES = new Set<Operation['type']>(['buy', 'transfer_in', 'scrip']);
 const SELL_TYPES = new Set<Operation['type']>(['sell', 'transfer_out']);
-
-const DAY = 86_400_000;
-const isoToday = () => new Date().toISOString().slice(0, 10);
-
-/**
- * Cifras del valor sacadas de sus operaciones: compras, ventas, cobros, fiscalidad y TIR.
- * La TIR usa los importes de compras y ventas, los cobros netos y el valor de hoy; con traspasos no se calcula
- * (el dinero entra desde otro fondo y no hay una compra con la que empezar).
- */
-function stats(t: TickerLedger, ops: Operation[], valueEur: number | null) {
-  const today = isoToday();
-  const buys = ops.filter((o) => o.type === 'buy');
-  const sells = ops.filter((o) => o.type === 'sell');
-  const yearAgo = new Date(Date.now() - 365 * DAY).toISOString().slice(0, 10);
-  const lastYear = t.income.filter((i) => i.date >= yearAgo);
-  const sum = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((a, x) => a + f(x), 0);
-  const transfers = ops.some((o) => o.type === 'transfer_in' || o.type === 'transfer_out');
-  const flows = [
-    ...buys.map((o) => ({ date: o.date, amount: -o.amountEur })),
-    ...sells.map((o) => ({ date: o.date, amount: o.amountEur })),
-    ...t.income.map((i) => ({ date: i.date, amount: i.econEur })),
-    ...(t.shares > 0 && valueEur ? [{ date: today, amount: valueEur }] : []),
-  ];
-  const first = flows.reduce((a, f) => (f.date < a ? f.date : a), today);
-  const end = t.shares > 0 ? today : t.lastDate;
-  const days = Math.round((Date.parse(end) - Date.parse(first)) / DAY);
-  const rate = transfers || (t.shares > 0 && !valueEur) ? null : xirr(flows);
-  const lastIncome = t.income.reduce<(typeof t.income)[number] | null>((a, i) => (!a || i.date > a.date ? i : a), null);
-  return {
-    buys: buys.length,
-    sells: sells.length,
-    proceedsEur: sum(t.sales, (x) => x.proceedsEur),
-    taxGainEur: sum(t.sales, (x) => x.taxGainEur),
-    computableEur: sum(t.sales, (x) => x.computableEur),
-    deferredEur: sum(t.sales, (x) => x.deferredLossEur),
-    grossIncomeEur: sum(t.income, (i) => i.grossEur),
-    withholdingEsEur: sum(t.income, (i) => i.withholdingEs ?? 0),
-    withholdingForeignEur: sum(t.income, (i) => i.withholdingForeign ?? 0),
-    incomeFeesEur: sum(t.income, (i) => i.feesEur),
-    // Comisiones de compras y ventas: vienen en la divisa del valor.
-    feesEur: sum([...buys, ...sells], (o) => o.fees / (o.fxRate || 1)),
-    lastYearIncomeEur: sum(lastYear, (i) => i.econEur),
-    lastIncome,
-    // Con menos de un año, la TIR anualizada exagera: se enseña lo ganado en el periodo, sin anualizar.
-    tir: rate == null ? null : days >= 365 ? rate : (1 + rate) ** (Math.max(days, 1) / 365) - 1,
-    tirAnnual: days >= 365,
-  };
-}
 
 /** Alto en escritorio: lo que queda de pantalla bajo la cabecera, como el detalle de Vigilar. */
 function useFillScreen(box: React.RefObject<HTMLDivElement | null>) {
@@ -189,11 +141,13 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const last = row?.price ?? quote?.price ?? null;
   const change = row?.changePct ?? quote?.changePct ?? null;
   const sector = row?.sector ?? inst?.sector ?? null;
-  const st = stats(t, ops, valueEur);
+  const st = positionStats(t, ops, valueEur);
   const income = t.dividendsEur + t.otherIncomeEur;
   const totalEur = holding ? holding.historicEur : closedTotal;
-  // Sobre todo lo invertido en el valor (también lo ya vendido), como el «Total» de la tabla.
-  const totalPct = totalEur != null && t.boughtEur > 0 ? totalEur / t.boughtEur : null;
+  // Sobre todo lo invertido en el valor (también lo ya vendido y lo recibido por traspaso), como el «Total» de la tabla.
+  const totalPct = holding ? holding.historicPct : row && 'totalPct' in row ? row.totalPct : null;
+  // Coste que entró (+) o salió (−) por traspaso: la base del porcentaje lo cuenta; «comprado» no.
+  const transferredEur = t.investedEur - t.boughtEur;
   const dayPct = holding?.dayChangeEur != null && holding.valueEur != null && holding.valueEur - holding.dayChangeEur > 0
     ? holding.dayChangeEur / (holding.valueEur - holding.dayChangeEur)
     : null;
@@ -355,7 +309,13 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                         <Kpi label="Cobros" sub={t.income.length ? `${t.income.length} ${t.income.length === 1 ? 'cobro' : 'cobros'}` : undefined}>
                           {money(income, 'EUR', 0)}
                         </Kpi>
-                        <Kpi label="Invertido" sub={`${st.buys} ${st.buys === 1 ? 'compra' : 'compras'}`}>
+                        <Kpi
+                          label="Invertido"
+                          sub={`${st.buys} ${st.buys === 1 ? 'compra' : 'compras'}`}
+                          title={Math.abs(transferredEur) >= 0.005
+                            ? `Lo comprado en este fondo. El % del resultado ${transferredEur > 0 ? 'cuenta además' : 'no cuenta'} ${money(Math.abs(transferredEur), 'EUR', 2)} de coste ${transferredEur > 0 ? 'recibido' : 'enviado'} por traspaso`
+                            : undefined}
+                        >
                           {money(t.boughtEur, 'EUR', 0)}
                         </Kpi>
                         <Kpi label="Recibido" title="Lo cobrado en las ventas, sin comisiones">
@@ -429,7 +389,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                         {t.otherIncomeEur !== 0 && <Row label="Otros cobros">{money(t.otherIncomeEur, 'EUR', 2)}</Row>}
                         <Row label={holding ? 'Total histórico' : 'Total'} tone={signed(totalEur)}>
                           {money(totalEur, 'EUR', 2)}
-                          {totalPct != null && <span className="sheet__sub">{pct(totalPct)} sobre {money(t.boughtEur, 'EUR', 0)} invertidos</span>}
+                          {totalPct != null && <span className="sheet__sub">{pct(totalPct)} sobre {money(t.investedEur, 'EUR', 0)} invertidos</span>}
                         </Row>
                         {st.tir != null && (
                           <Row label={st.tirAnnual ? 'TIR anual' : 'TIR (sin anualizar)'} tone={signed(st.tir)}>

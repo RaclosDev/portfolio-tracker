@@ -108,6 +108,12 @@ export function timeAgo(iso: string | null | undefined, now = Date.now()) {
  * Acepta "8,5", "8.5", "1.234,5" o "1,234.5". Devuelve null si está vacío o no es un número.
  * Con `thousandsDot` (ficheros de datos, no lo que se teclea), un punto seguido de tres cifras
  * justas es separador de miles: «1.500» es 1500 y «1.234.567» es 1234567. «0.500» sigue siendo 0,5.
+ *
+ * En lo tecleado, un solo punto es decimal aunque le sigan tres cifras: «1.500» es 1,5. El punto es la tecla
+ * decimal del teclado numérico y de muchos teclados de móvil, y los precios y las participaciones llevan tres
+ * decimales (2.485 €, 3.142 participaciones); leerlo como miles los multiplicaría por mil. «1.500» es ambiguo de
+ * verdad y esta función no sabe qué campo lee: el formulario que acepte miles debe enseñar cómo se ha entendido
+ * el número (como `understood` en ItemDialog) o pedir `thousandsDot` para sus importes en euros.
  */
 export function parseDecimal(input: string, opts: { thousandsDot?: boolean } = {}): number | null {
   const t = input.trim().replace(/\s|€|\$/g, '');
