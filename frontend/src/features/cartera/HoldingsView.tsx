@@ -41,7 +41,7 @@ function Tag({ tag, className, title, label, onTag }: { tag: CarteraTag; classNa
   );
 }
 
-function NameCell({ r, onOpen, onTag }: { r: HoldingRow | ClosedRow; onOpen: (ticker: string) => void; onTag?: OnTag }) {
+function NameCell({ r, onOpen, onTag, quote }: { r: HoldingRow | ClosedRow; onOpen: (ticker: string) => void; onTag?: OnTag; quote?: ReactNode }) {
   const names = useSettings().data?.tagNames ?? DEFAULT_TAG_NAMES;
   const kind = instrumentKind(r.instrument ?? { ticker: r.ticker, name: r.name }, r.quote?.quoteType);
   const kindLabel = kind === 'ETF' ? names.etf : kind === 'EQUITY' ? names.equity : kind === 'FUND' ? 'Fondo' : null;
@@ -53,6 +53,7 @@ function NameCell({ r, onOpen, onTag }: { r: HoldingRow | ClosedRow; onOpen: (ti
         event.stopPropagation();
         onOpen(r.ticker);
       }}>{r.name}</button>
+      {quote}
       <span className="sub">
         <span className="ticker">{r.ticker}</span>
         {r.quote?.exchange && <> · {r.quote.exchange}</>}
@@ -113,7 +114,23 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
   const cobros = (v: number) => (v ? <span className="sub num">{money(v, 'EUR', 2)} cobros</span> : null);
 
   const columns: Column<HoldingRow>[] = [
-    { id: 'name', label: 'Valor', sort: (r) => r.name.toLowerCase(), cell: (r) => <NameCell r={r} onOpen={onOpen} onTag={onTag} />, total: `Total · ${open.length} valores` },
+    {
+      id: 'name',
+      label: 'Valor',
+      sort: (r) => r.name.toLowerCase(),
+      // En el móvil no cabe la columna Precio: el precio de hoy va bajo el nombre (en escritorio se oculta).
+      cell: (r) => <NameCell r={r} onOpen={onOpen} onTag={onTag} quote={r.price != null && (
+        <span className="name-price num" title={r.quote?.source}>
+          {price(r.price, r.currency)}
+          {r.quote?.stale && (
+            <span className="stale" title="Sin conexión: último precio guardado">
+              <Icon name="alert" label="Último precio guardado" />
+            </span>
+          )}
+        </span>
+      )} />,
+      total: `Total · ${open.length} valores`,
+    },
     {
       id: 'shares',
       label: 'Posición',
