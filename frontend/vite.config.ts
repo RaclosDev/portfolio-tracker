@@ -1,12 +1,49 @@
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import react from '@vitejs/plugin-react';
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 // En desarrollo, /api va al backend de Spring Boot (puerto 8080 por defecto).
 const apiUrl = process.env.API_URL ?? 'http://127.0.0.1:8080';
 
+/**
+ * Deja junto a cada fichero de texto de dist/ un .br y un .gz con la máxima compresión. Spring los sirve tal cual
+ * (SpaWebConfig): el servidor no comprime en cada petición con 0,1 CPU, y el navegador recibe brotli, que pesa menos
+ * que el gzip que comprimía Tomcat (Cloudflare no recomprime lo que le llega en gzip).
+ */
+function precompress(): Plugin {
+  const TEXT = /\.(?:html|js|mjs|css|svg|json|webmanifest|txt|xml)$/;
+  let outDir = 'dist';
+  const files = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name);
+      return statSync(path).isDirectory() ? files(path) : [path];
+    });
+  return {
+    name: 'precomprimir',
+    apply: 'build',
+    configResolved(config) {
+      outDir = resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      for (const path of files(outDir).filter((f) => TEXT.test(f))) {
+        const data = readFileSync(path);
+        // Por debajo de 1 KB no compensa (es el mismo umbral que server.compression).
+        if (data.length < 1024) continue;
+        writeFileSync(`${path}.br`, brotliCompressSync(data, {
+          params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: data.length },
+        }));
+        writeFileSync(`${path}.gz`, gzipSync(data, { level: 9 }));
+      }
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), precompress()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     port: 5173,
