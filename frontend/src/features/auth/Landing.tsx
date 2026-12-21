@@ -84,6 +84,8 @@ export function Landing({ canRegister }: { canRegister: boolean }) {
 
   return (
     <div className="lp pt-page fam">
+      {/* Con el teclado, lo primero: saltar la cabecera hasta el contenido (el héroe, con el título de la página). */}
+      <a className="skip-link" href="#contenido">Saltar al contenido</a>
       {/* La misma cabecera que Ascension, LoopDeck y PorrApp: marca; secciones, demo y «Entrar». */}
       <header className="fam-container fam-header">
         <Brand onClick={toTop} />
@@ -97,6 +99,9 @@ export function Landing({ canRegister }: { canRegister: boolean }) {
         </div>
       </header>
 
+      {/* Todo lo de la página va en <main>, también el héroe con el <h1>: antes quedaba fuera y el lector de pantalla
+          que salta al contenido principal se lo perdía. */}
+      <main id="contenido" tabIndex={-1}>
       <section className="pt-hero" aria-labelledby="lp-title">
         <TickerWall />
         <div className="pt-hero__copy">
@@ -116,10 +121,10 @@ export function Landing({ canRegister }: { canRegister: boolean }) {
         </div>
         <p className="pt-hero__note">Valores y precios de ejemplo</p>
       </section>
-      <ScrollArrow sections=".pt-page main > section" />
+      <ScrollArrow sections=".pt-page main > .fam-container > section" />
 
       <DemoProvider watch={demoRef}>
-      <main className="fam-container">
+      <div className="fam-container">
         <section id="como-funciona" className="pt-sec pt-how pt-how--wide" aria-labelledby="lp-how-title" ref={demoRef}>
           <div className="pt-how__head">
             <p className="pt-eyebrow">Cómo funciona</p>
@@ -167,8 +172,9 @@ export function Landing({ canRegister }: { canRegister: boolean }) {
             <a className="fam-btn fam-btn--lg" href="/demo">Probar la demo</a>
           </div>
         </section>
-      </main>
+      </div>
       </DemoProvider>
+      </main>
 
       <footer className="fam-container fam-footer">
         <span className="fam-brand"><span>Portfolio Tracker</span></span>
