@@ -1,4 +1,4 @@
-import { INSTRUMENT_KIND_LABELS, OPERATION_LABELS, type TaxYear } from '@/shared';
+import { INSTRUMENT_KIND_NOUNS, OPERATION_LABELS, type TaxYear } from '@/shared';
 import { useState, type ReactNode } from 'react';
 import { exportRenta } from '../../lib/excel.ts';
 import { isPrivate } from '../../lib/privacy.ts';
@@ -139,7 +139,7 @@ export function RentaView({ model }: { model: CarteraModel }) {
           )}
           {guessedKinds.length > 0 && (
             <p className="pcard__note">
-              Revisa el tipo de {guessedKinds.map((t) => `${name(t.ticker)} (${INSTRUMENT_KIND_LABELS[t.kind].toLowerCase()})`).join(', ')}: no
+              Revisa el tipo de {guessedKinds.map((t) => `${name(t.ticker)} (tomado como ${INSTRUMENT_KIND_NOUNS[t.kind]})`).join(', ')}: no
               tiene cotización ni tipo guardado y se ha deducido del nombre. La regla de recompra es de dos meses para lo que cotiza y de un año
               para los fondos. Puedes fijarlo en la ficha del valor, en «Tipo».
             </p>

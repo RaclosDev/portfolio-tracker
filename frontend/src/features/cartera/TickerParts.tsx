@@ -1,5 +1,6 @@
 import {
   INSTRUMENT_KIND_LABELS,
+  INSTRUMENT_KIND_NOUNS,
   INSTRUMENT_KINDS,
   OPERATION_LABELS,
   averageNativePrice,
@@ -300,7 +301,7 @@ export function OperationsTable({ ops, t, cur, onEdit, compact, tiny }: { ops: O
 /** Qué decide el tipo y de dónde sale el que se usa ahora, para el campo «Tipo». */
 function kindHelp(kind: InstrumentKind, source: 'stored' | 'quote' | 'guess') {
   const from = source === 'stored' ? 'elegido' : source === 'quote' ? 'según la cotización' : 'deducido del nombre: confírmalo';
-  return `Ahora: ${INSTRUMENT_KIND_LABELS[kind].toLowerCase()} (${from}). Decide la regla de recompra (dos meses si cotiza, un año si es un fondo) y si se puede traspasar sin tributar (solo entre fondos).`;
+  return `Ahora: ${INSTRUMENT_KIND_NOUNS[kind]} (${from}). Decide la regla de recompra (dos meses si cotiza, un año si es un fondo) y si se puede traspasar sin tributar (solo entre fondos).`;
 }
 
 /** Datos editables del valor: nombre, símbolo de cotización, sector, divisa, tipo y notas. */

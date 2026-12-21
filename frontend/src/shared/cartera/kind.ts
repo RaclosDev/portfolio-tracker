@@ -9,6 +9,14 @@ export const INSTRUMENT_KIND_LABELS: Record<InstrumentKind, string> = {
   OTHER: 'Otro',
 };
 
+/** El tipo dentro de una frase («se ha tomado como acción»). */
+export const INSTRUMENT_KIND_NOUNS: Record<InstrumentKind, string> = {
+  EQUITY: 'acción',
+  ETF: 'ETF',
+  FUND: 'fondo de inversión',
+  OTHER: 'otro tipo',
+};
+
 const ISIN = '[A-Z]{2}[A-Z0-9]{9}[0-9]';
 /**
  * Símbolos de cotización que solo usan los fondos: el código de Morningstar (0P…) y el de la ficha de fondos de FT
