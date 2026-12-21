@@ -1,9 +1,10 @@
-# Comprueba cada cambio y, si todo está bien en main, despliega en Render.
-#  - frontend: lint, tipos, tests, compilación y pruebas de extremo a extremo sobre la demo (frontend/).
-#  - backend: tests de la API con PostgreSQL real (Testcontainers) y mínimo de cobertura (backend/).
-#  - docker-build: la misma imagen que construye Render, para que un Dockerfile roto no llegue a main.
+# Comprueba cada cambio. Despliega Render, no este flujo: con autoDeployTrigger: checksPass (render.yaml) espera a que
+# pasen todas las comprobaciones del commit en main. Que producción llegue a servirlo lo mira comprobar-despliegue.yml.
+#  - frontend: lint, tipos, tests con cobertura mínima, compilación y pruebas de extremo a extremo sobre la demo.
+#  - backend: tests de la API con PostgreSQL real (Testcontainers), cobertura mínima y SpotBugs (backend/).
+#  - docker-build: la misma imagen que construye Render, para que un Dockerfile roto no llegue a main, y Trivy sobre ella.
 #  - comprobar: puerta única que pide la regla de main (pasa si pasan los tres anteriores).
-#  - desplegar: llama al «Deploy Hook» de Render (secreto RENDER_DEPLOY_HOOK) cuando lo anterior pasa en main.
+# Versiones de Java y Node: las de la imagen de producción (Dockerfile). Al subirlas allí, se suben aquí.
 name: Cartera CI/CD
 
 on:
@@ -33,16 +34,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --no-audit --no-fund
       - name: Dependencias con vulnerabilidades graves
         run: npm audit --omit=dev --audit-level=high
+      # Las de desarrollo no llegan a producción: en un PR o en main solo dejan un aviso, para que una alerta nueva de
+      # una herramienta no bloquee un cambio ajeno ni el despliegue (Render espera a las comprobaciones). La ejecución
+      # semanal sí falla, y GitHub avisa por correo; el arreglo suele llegar en un PR de Dependabot.
+      - name: Dependencias de desarrollo con vulnerabilidades graves (aviso; falla solo la ejecución semanal)
+        env:
+          EVENTO: ${{ github.event_name }}
+        run: |
+          if ! npm audit --audit-level=high; then
+            echo "::warning::npm audit encuentra vulnerabilidades altas o críticas (también en dependencias de desarrollo)."
+            [ "$EVENTO" != schedule ]
+          fi
       - name: Lint
         run: npm run lint
-      - name: Tests
-        run: npm test
+      - name: Tests y cobertura
+        run: npm run test:coverage
       - name: Tipos y compilación
         run: npm run build
       - name: Presupuesto de peso (JavaScript y estilos iniciales)
@@ -67,16 +79,16 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          java-version: '21'
+          java-version: '25'
           distribution: 'temurin'
           cache: 'maven'
           cache-dependency-path: backend/pom.xml
       - name: Docker para los tests con PostgreSQL
         run: docker info > /dev/null
-      - name: Tests y cobertura
+      - name: Tests, cobertura y SpotBugs
         run: |
           # La descarga de Maven falla a veces en el runner: se reintenta antes de usarlo.
           for intento in 1 2 3; do ./mvnw -B -v > /dev/null && break; sleep 15; done
@@ -102,8 +114,21 @@ jobs:
         with:
           context: .
           push: false
+          load: true
+          tags: cartera:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # Falla con fallos críticos o altos que ya tienen arreglo (los demás no tienen nada que hacer aquí). v0.36.0 es
+      # posterior al compromiso de las etiquetas de trivy-action de marzo de 2026: por eso va fijada por SHA.
+      - name: Vulnerabilidades de la imagen (Trivy)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: cartera:ci
+          scanners: vuln
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+          version: v0.70.0
 
   # Puerta única que exige la regla de main: pasa solo si pasan los tres trabajos anteriores.
   comprobar:
@@ -118,22 +143,3 @@ jobs:
         run: |
           echo "Resultados: $RESULTADOS"
           for r in $RESULTADOS; do [ "$r" = success ] || exit 1; done
-
-  desplegar:
-    needs: [frontend, backend, docker-build]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    steps:
-      - name: Desplegar en Render
-        env:
-          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
-        run: |
-          HOOK="$(echo "$HOOK" | tr -d '[:space:]')"
-          if [ -z "$HOOK" ]; then echo "Sin RENDER_DEPLOY_HOOK: no se despliega."; exit 0; fi
-          case "$HOOK" in
-            https://api.render.com/deploy/*) ;;
-            *) echo "::error::RENDER_DEPLOY_HOOK no es una URL de Render válida (debe empezar por https://api.render.com/deploy/)."; exit 1 ;;
-          esac
-          curl -fsS --retry 3 -X POST "$HOOK" > /dev/null
-          echo "Despliegue solicitado."
