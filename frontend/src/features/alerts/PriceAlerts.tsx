@@ -1,6 +1,9 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { Settings } from '@/shared';
-import { useSettings, useUpdateSettings } from '../../api/hooks.ts';
+import { api } from '../../api/client.ts';
+import { keys, useSettings } from '../../api/hooks.ts';
+import { applyAlertsUpdate, type AlertsUpdate } from './alertsUpdate.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { toast, toastError } from '../../components/feedback.tsx';
@@ -17,29 +20,52 @@ const parse = (s: string) => {
 export const tickRound = (v: number) => { const d = v < 1 ? 4 : v < 10 ? 3 : 2; return Math.round(v * 10 ** d) / 10 ** d; };
 const es = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 4 });
 
-/** Los avisos de precio del usuario (en sus ajustes: los vigila el servidor y llegan por push con la app cerrada). */
+const ALERTS_MUTATION = ['settings', 'priceAlerts'] as const;
+
+/**
+ * Los avisos de precio del usuario (en sus ajustes: los vigila el servidor y llegan por push con la app cerrada).
+ * El servidor guarda la lista entera, así que cada cambio sale de la lista que hay en ese momento en la caché (ver
+ * `alertsUpdate.ts`), se pinta ya y los envíos van de uno en uno y en orden.
+ */
 export function usePriceAlerts() {
+  const qc = useQueryClient();
   const settings = useSettings();
-  const update = useUpdateSettings();
+  const update = useMutation({
+    mutationKey: ALERTS_MUTATION,
+    scope: { id: 'price-alerts' },
+    mutationFn: (next: PriceAlert[]) => api.updateSettings({ priceAlerts: next }),
+    // Lo guardado manda, salvo que venga otro cambio detrás: ese ya está pintado y su respuesta llegará después.
+    onSuccess: (saved: Settings) => {
+      if (qc.isMutating({ mutationKey: ALERTS_MUTATION }) <= 1) qc.setQueryData(keys.settings, saved);
+    },
+    onError: () => qc.invalidateQueries({ queryKey: keys.settings }),
+  });
   const alerts: PriceAlert[] = settings.data?.priceAlerts ?? [];
-  const save = (next: PriceAlert[]) => update.mutateAsync({ priceAlerts: next });
+  /** Acepta la lista nueva o, mejor, cómo sacarla de la actual (`(cur) => …`). */
+  const save = async (change: AlertsUpdate) => {
+    await qc.cancelQueries({ queryKey: keys.settings });
+    return update.mutateAsync(applyAlertsUpdate(qc, keys.settings, change));
+  };
   return {
     alerts,
     save,
     pending: update.isPending,
     add: async (a: Omit<PriceAlert, 'id' | 'createdAt'>) => {
-      if (alerts.length >= MAX) {
+      const current = qc.getQueryData<Settings>(keys.settings)?.priceAlerts ?? alerts;
+      if (current.length >= MAX) {
         toast(`Como mucho ${MAX} avisos de precio. Borra alguno antes.`, { kind: 'error' });
         return false;
       }
       const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-      await save([...alerts, { ...a, id, createdAt: new Date().toISOString() }]);
+      await save((cur) => [...cur, { ...a, id, createdAt: new Date().toISOString() }]);
       return true;
     },
     remove: async (id: string) => {
-      const gone = alerts.find((a) => a.id === id);
-      await save(alerts.filter((a) => a.id !== id));
-      if (gone) toast('Aviso borrado', { action: { label: 'Deshacer', onClick: () => void save([...alerts]) } });
+      const current = qc.getQueryData<Settings>(keys.settings)?.priceAlerts ?? alerts;
+      const gone = current.find((a) => a.id === id);
+      await save((cur) => cur.filter((a) => a.id !== id));
+      // Deshacer vuelve a poner solo el borrado: devolver la lista entera de antes deshacía también lo cambiado después.
+      if (gone) toast('Aviso borrado', { action: { label: 'Deshacer', onClick: () => void save((cur) => (cur.some((a) => a.id === id) ? cur : [...cur, gone])) } });
     },
   };
 }
