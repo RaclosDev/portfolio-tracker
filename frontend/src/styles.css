@@ -611,7 +611,7 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 /* Avisos breves (components/feedback.tsx): abajo en el centro, encima de todo, también de los diálogos. */
 .toasts {
   inset: auto; margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; /* reinicia el estilo de popover */
-  position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom));
+  position: fixed; left: 50%; bottom: 16px;
   transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px;
   width: min(440px, calc(100vw - 24px)); pointer-events: none;
 }
@@ -1270,10 +1270,10 @@ fieldset.form__section { min-inline-size: 0; }
   /* Cabecera en una sola fila: lista (con su menú) y Cartera a la izquierda; lupa, actualizar, avisos y ajustes a la derecha. */
   /* Fija y opaca arriba: iOS 26/27 solo deja de difuminar el borde superior de la app instalada si encuentra ahí
      un elemento fijo de color sólido, y entonces pinta la barra de estado de ese color. */
-  .topbar { position: sticky; top: 0; padding: 4px 6px 4px 8px; padding-top: max(4px, env(safe-area-inset-top)); gap: 2px; }
+  .topbar { position: sticky; top: 0; padding: 4px 6px 4px 8px; gap: 2px; }
   .brand h1 { display: none; }
   .topbar__right { display: contents; }
-  .content { padding: 12px 12px max(32px, env(safe-area-inset-bottom)); }
+  .content { padding: 12px 12px 32px; }
   .toolbar { gap: 8px; }
   .toolbar .spacer { display: none; }
   .toolbar .search { flex: 1 1 160px; width: auto; height: 44px; }
@@ -2295,7 +2295,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .topbar__search { display: none; }
   .topbar--searching .topbar__search {
     display: flex; align-items: center; gap: 2px; position: absolute; inset: 0; z-index: 2; margin: 0;
-    padding: 4px 6px 4px 8px; padding-top: max(4px, env(safe-area-inset-top)); background: var(--surface);
+    padding: 4px 6px 4px 8px; background: var(--surface);
   }
   .topbar--searching .combo--topbar { flex: 1; min-width: 0; }
   .topbar--searching .topbar__search-close { display: inline-flex; flex: none; width: 40px; height: 40px; }
@@ -2367,9 +2367,10 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 
 /* ---------- Móvil girado (poca altura y táctil) ---------- */
 @media (max-height: 500px) and (pointer: coarse) {
-  /* Cada píxel de alto cuenta: fuera la franja de la demo, y márgenes para la muesca o la cámara a los lados. */
+  /* Cada píxel de alto cuenta: fuera la franja de la demo y márgenes laterales justos. La muesca o la cámara no
+     tapan nada: sin viewport-fit=cover el navegador ya deja ese hueco (ver la barra de abajo). */
   .demo-banner { display: none; }
-  .topbar, .content { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
+  .topbar, .content { padding-left: 8px; padding-right: 8px; }
 }
 
 /* ---------- Ficha en el móvil: Datos · Gráfico ---------- */
@@ -2388,14 +2389,16 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 
 /* ---------- Móvil en vertical: barra de navegación abajo (girado se oculta: ahí falta altura) ---------- */
 /* A 24 px del borde, como Loopdeck, Ascension y porrApp. Igual que ellas, la página no se dibuja bajo las
-   barras del sistema (sin viewport-fit=cover en index.html): es el sistema quien deja ese hueco. */
+   barras del sistema ni bajo la muesca (sin viewport-fit=cover en index.html, quitado a propósito en el #222): es el
+   sistema quien deja ese hueco, también en la app de Android. Por eso no hay env(safe-area-inset-*): ahí siempre
+   valen 0. Solo los conserva la pantalla completa del gráfico. */
 :root { --nav-bottom: 24px; }
 .bottombar { display: none; }
 @media (max-width: 700px) and (min-height: 501px) {
   /* Cápsula flotante como en Loopdeck, Ascension y porrApp: solo iconos, con el resalte que se desliza. */
   .bottombar {
     display: flex; position: fixed; z-index: 40;
-    left: max(20px, env(safe-area-inset-left)); right: max(20px, env(safe-area-inset-right));
+    left: 20px; right: 20px;
     bottom: var(--nav-bottom);
     max-width: 440px; height: 56px; margin-inline: auto; padding: 4px;
     background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
@@ -2498,7 +2501,7 @@ html.is-private .topbar { box-shadow: inset 0 -3px 0 var(--accent); }
 
 /* ---------- Tirar para actualizar (app instalada) ---------- */
 html.is-pulling body::before, html.is-refreshing body::before {
-  content: '↻'; position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 50%; z-index: 50;
+  content: '↻'; position: fixed; top: 8px; left: 50%; z-index: 50;
   width: 36px; height: 36px; margin-left: -18px; display: grid; place-items: center; border-radius: 50%;
   background: var(--surface); color: var(--accent); box-shadow: 0 2px 10px rgb(0 0 0 / 0.18); font-size: 20px;
   opacity: var(--pull, 1); transform: translateY(calc(var(--pull, 1) * 40px)) rotate(calc(var(--pull, 0) * 270deg));
