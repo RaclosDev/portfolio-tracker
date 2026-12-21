@@ -22,5 +22,18 @@ export default defineConfig({
       treeshake: { moduleSideEffects: (id) => (/[\\/]src[\\/]shared[\\/](?!zod\.ts$)/.test(id) ? false : undefined) },
     },
   },
-  test: { include: ['src/**/*.test.{ts,tsx}'] },
+  test: {
+    include: ['src/**/*.test.{ts,tsx}'],
+    // npm run test:coverage (lo que corre la CI). Suelos unos puntos por debajo de lo medido: avisan si la cobertura
+    // cae sin querer. Cuando suba, se suben aquí en el mismo PR. Solo informes de texto y JSON: el HTML deja .js en
+    // coverage/ que luego recogería el lint.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/**/*.test.{ts,tsx}', 'src/**/*.d.ts'],
+      reporter: ['text-summary', 'json-summary'],
+      // Medido el 21-dic-2026: líneas 24,7 %, sentencias 24,8 %, ramas 18,7 %, funciones 19,8 %.
+      thresholds: { lines: 22, statements: 22, branches: 16, functions: 17 },
+    },
+  },
 });
