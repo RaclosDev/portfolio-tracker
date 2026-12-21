@@ -1,0 +1,6 @@
+# La web lleva <meta name="robots" content="noindex, nofollow"> a propósito: es una app personal con cuentas privadas
+# y no se quiere en los buscadores (los metadatos Open Graph son para la vista previa al compartir el enlace).
+# Por eso aquí no se bloquea el rastreo de las páginas: con un Disallow, el buscador no llegaría a leer ese noindex y
+# podría listar la dirección igualmente. Solo se cierra la API, que no es para buscadores. Sin sitemap: no se indexa.
+User-agent: *
+Disallow: /api/
