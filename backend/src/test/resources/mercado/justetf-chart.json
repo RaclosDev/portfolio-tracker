@@ -1,0 +1,14 @@
+{
+  "series": [
+    {"date": "2026-12-11", "value": {"raw": 101.5, "localized": "101.50"}},
+    {"date": "2026-12-12", "value": {"raw": 101.5, "localized": "101.50"}},
+    {"date": "2026-12-13", "value": {"raw": 101.5, "localized": "101.50"}},
+    {"date": "2026-12-14", "value": {"raw": 102.25, "localized": "102.25"}},
+    {"date": "2026-13-40", "value": {"raw": 103.0, "localized": "103.00"}},
+    {"date": "2026-12-15", "value": {"raw": 0, "localized": "0.00"}},
+    {"date": "2026-12-16", "value": null},
+    {"date": "2026-12-17", "value": {"raw": 104.9, "localized": "104.90"}},
+    {"date": "2026-12-18", "value": {"raw": 105.42, "localized": "105.42"}}
+  ],
+  "latestDate": "2026-12-18"
+}

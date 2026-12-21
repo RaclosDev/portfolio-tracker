@@ -3,7 +3,8 @@
 #  - frontend: lint, tipos, tests con cobertura mínima, compilación y pruebas de extremo a extremo sobre la demo.
 #  - backend: tests de la API con PostgreSQL real (Testcontainers), cobertura mínima y SpotBugs (backend/).
 #  - docker-build: la misma imagen que construye Render, para que un Dockerfile roto no llegue a main, y Trivy sobre ella.
-#  - comprobar: puerta única que pide la regla de main (pasa si pasan los tres anteriores).
+#  - e2e-api: de punta a punta con la API y PostgreSQL reales (frontend/e2e-api/): web, API y base juntas.
+#  - comprobar: puerta única que pide la regla de main (pasa si pasan los cuatro anteriores).
 # Versiones de Java y Node: las de la imagen de producción (Dockerfile). Al subirlas allí, se suben aquí.
 name: Cartera CI/CD
 
@@ -130,14 +131,98 @@ jobs:
           exit-code: '1'
           version: v0.70.0
 
-  # Puerta única que exige la regla de main: pasa solo si pasan los tres trabajos anteriores.
+  # Lo único que cruza web, API y base reales a la vez: la web compilada dentro del .jar (como en la imagen), con
+  # PostgreSQL de servicio y Playwright. Crea una cuenta, apunta una compra y la ve en la cartera tras recargar. El
+  # valor va sin cotización: no depende de las fuentes de mercado. Perfil por defecto (no prod): sin vigilante de
+  # avisos, sin precarga y sin Sentry; con la limitación de intentos activa, como en producción.
+  e2e-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: cartera
+          POSTGRES_PASSWORD: e2e-ci
+          POSTGRES_DB: cartera
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cartera"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+          cache: 'maven'
+          cache-dependency-path: backend/pom.xml
+      # Tipos y lint ya los pasa el trabajo frontend: aquí solo la compilación.
+      - name: Web compilada
+        working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npx vite build
+      - name: API con la web dentro (como en el Dockerfile)
+        working-directory: backend
+        run: |
+          rm -rf src/main/resources/static
+          cp -r ../frontend/dist src/main/resources/static
+          for intento in 1 2 3; do ./mvnw -B -v > /dev/null && break; sleep 15; done
+          ./mvnw -B -q package -DskipTests -Djacoco.skip=true
+      # Arranca en segundo plano mientras se instala el navegador; se espera a que esté lista justo antes de probar.
+      - name: Arrancar la API
+        working-directory: backend
+        env:
+          DATABASE_URL: jdbc:postgresql://localhost:5432/cartera
+          PGUSER: cartera
+          PGPASSWORD: e2e-ci
+          JWT_SECRET: e2e-ci-clave-solo-de-pruebas-0123456789abcdef
+          APP_OWNER_EMAIL: titular@e2e.test
+        run: nohup java -jar target/cartera-*.jar > "$RUNNER_TEMP/api.log" 2>&1 &
+      - name: Navegador para las pruebas
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Esperar a la API
+        run: |
+          for i in $(seq 1 60); do
+            curl -fs http://localhost:8080/actuator/health/readiness > /dev/null && exit 0
+            sleep 2
+          done
+          echo "::error::La API no arrancó en 2 minutos"
+          cat "$RUNNER_TEMP/api.log"
+          exit 1
+      - name: Pruebas de punta a punta con la API
+        working-directory: frontend
+        run: npx playwright test -c playwright.api.config.ts
+      - name: Registro de la API
+        if: failure()
+        run: tail -n 300 "$RUNNER_TEMP/api.log"
+      - name: Informe de las pruebas
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-api
+          path: frontend/playwright-report-api/
+          retention-days: 7
+
+  # Puerta única que exige la regla de main: pasa solo si pasan los cuatro trabajos anteriores.
   comprobar:
-    needs: [frontend, backend, docker-build]
+    needs: [frontend, backend, docker-build, e2e-api]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Resultado de frontend, backend y docker-build
+      - name: Resultado de frontend, backend, docker-build y e2e-api
         env:
           RESULTADOS: ${{ join(needs.*.result, ' ') }}
         run: |

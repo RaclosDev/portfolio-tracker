@@ -1,0 +1,12 @@
+{
+  "portfolioDate": "2026-11-30",
+  "nextCursor": "c2",
+  "data": [
+    {"name": "NVIDIA Corp", "isin": "US67066G1040", "holdingType": "E", "weight": 5.1},
+    {"name": "Apple Inc", "isin": "US0378331005", "holdingType": "E", "weight": 4.5},
+    {"name": "USD Cash", "holdingType": "C", "weight": 0.4},
+    {"name": "S&P 500 Emini Fut Dec26", "holdingType": "DF", "weight": 0.3},
+    {"name": "Apple Inc", "isin": "US0378331005", "holdingType": "e", "weight": 0.5},
+    {"name": "Sin peso", "holdingType": "E", "weight": 0}
+  ]
+}

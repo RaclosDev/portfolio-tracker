@@ -1,0 +1,9 @@
+{
+  "latestQuote": {"raw": 105.42, "localized": "105.42"},
+  "latestQuoteDate": "2026-12-18",
+  "previousQuote": {"raw": 104.9, "localized": "104.90"},
+  "dtdPrc": {"raw": 0.5, "localized": "0.50"},
+  "quoteTradingVenue": "XETRA",
+  "quoteLowHigh": {"low": {"raw": 88.1, "localized": "88.10"}, "high": {"raw": 107.3, "localized": "107.30"}},
+  "currency": "EUR"
+}

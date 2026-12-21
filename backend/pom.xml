@@ -270,8 +270,9 @@
                 </executions>
             </plugin>
             <!-- Cobertura de los tests: informe en target/site/jacoco y un suelo para que no baje sin querer. El suelo va
-                 unos puntos por debajo de lo medido (21-dic-2026: 63,7 % de líneas y 40,7 % de ramas, con Docker para
-                 los tests de PostgreSQL); cuando suba la cobertura, se sube aquí en el mismo PR. -->
+                 unos puntos por debajo de lo medido (21-dic-2026, tras los tests de la auditoría: 76,9 % de líneas y
+                 56,7 % de ramas, con Docker para los tests de PostgreSQL); cuando suba la cobertura, se sube aquí en el
+                 mismo PR. -->
             <plugin>
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
@@ -303,12 +304,12 @@
                                         <limit>
                                             <counter>LINE</counter>
                                             <value>COVEREDRATIO</value>
-                                            <minimum>0.60</minimum>
+                                            <minimum>0.74</minimum>
                                         </limit>
                                         <limit>
                                             <counter>BRANCH</counter>
                                             <value>COVEREDRATIO</value>
-                                            <minimum>0.37</minimum>
+                                            <minimum>0.54</minimum>
                                         </limit>
                                     </limits>
                                 </rule>

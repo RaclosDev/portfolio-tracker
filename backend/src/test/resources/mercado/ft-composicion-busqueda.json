@@ -1,0 +1,5 @@
+{"data": {"security": [
+  {"symbol": "IE00B4L5Y983:USD", "name": "iShares Core MSCI World UCITS ETF", "xid": "1", "assetClass": "Funds"},
+  {"symbol": "SWDA:LSE:GBX", "name": "iShares Core MSCI World UCITS ETF", "xid": "2", "assetClass": "ETFs"},
+  {"symbol": "IWDA:AEX:USD", "name": "iShares Core MSCI World UCITS ETF", "xid": "3", "assetClass": "ETFs"}
+]}}

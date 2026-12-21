@@ -132,6 +132,31 @@ class LedgerTest {
         assertThat(PortfolioService.kindFromQuote(instrument("AZV", "0P0000YXJO.F", null, null), quotes, Set.of("AZV"))).isEqualTo("FUND");
     }
 
+    @Test
+    void elMismoDiaElSplitVaPrimeroYLuegoCompras() {
+        // Sin «orden del día»: split, después compras y scrip, cobros, ventas y traspasos; a igualdad, por alta.
+        Operation sell = op("2026-03-02", "ITX", OperationType.SELL, 20, 600, null);
+        Operation buy = op("2026-03-02", "ITX", OperationType.BUY, 10, 300, null);
+        Operation split = op("2026-03-02", "ITX", OperationType.SPLIT, 0, 0, null);
+        split.setSplitRatio(2.0);
+        Operation dividend = op("2026-03-02", "ITX", OperationType.DIVIDEND, 0, 5, null);
+        assertThat(Ledger.sorted(List.of(sell, buy, split, dividend))).containsExactly(split, buy, dividend, sell);
+        // El split del mismo día no dobla la compra de ese día: se venden 20 de 10 y se avisa.
+        Ledger ledger = Ledger.compute(List.of(sell, buy, split), List.of());
+        assertThat(ledger.issues()).extracting(Ledger.Issue::message).containsExactly("Se venden 20 acciones pero solo hay 10.");
+        assertThat(ledger.position("ITX").open()).isFalse();
+    }
+
+    @Test
+    void unCobroSinCambioGuardadoUsaUnoAUno() {
+        Operation d = op("2026-05-04", "BMW", OperationType.DIVIDEND, 0, 100, null);
+        d.setFees(1.5);
+        d.setFxRate(0);
+        assertThat(Ledger.incomeEur(d)).isEqualTo(98.5);
+        d.setWithholdingForeign(null);
+        assertThat(Ledger.compute(List.of(d), List.of()).income()).containsEntry(d.getId(), 98.5);
+    }
+
     private static Quote quote(String symbol, String quoteType) {
         return new Quote(symbol, symbol, "EUR", 10.0, 0.0, 10.0, null, null, quoteType, null, null, null, null, null, null,
                 null, null, false, false);

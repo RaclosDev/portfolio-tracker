@@ -18,6 +18,7 @@ propuestas-icono-*.html
 
 # Pruebas de extremo a extremo (Playwright)
 playwright-report/
+playwright-report-api/
 test-results/
 
 # Datos reales en local: bases y volcados del proyecto anterior e informes con posiciones personales.

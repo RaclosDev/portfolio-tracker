@@ -69,8 +69,9 @@ export default defineConfig({
       include: ['src/**/*.{ts,tsx}'],
       exclude: ['src/**/*.test.{ts,tsx}', 'src/**/*.d.ts'],
       reporter: ['text-summary', 'json-summary'],
-      // Medido el 21-dic-2026: líneas 24,7 %, sentencias 24,8 %, ramas 18,7 %, funciones 19,8 %.
-      thresholds: { lines: 22, statements: 22, branches: 16, functions: 17 },
+      // Medido el 21-dic-2026, tras los tests de la auditoría: líneas 27,9 %, sentencias 28,0 %, ramas 21,3 %,
+      // funciones 22,2 %.
+      thresholds: { lines: 25, statements: 25, branches: 19, functions: 20 },
     },
   },
 });
