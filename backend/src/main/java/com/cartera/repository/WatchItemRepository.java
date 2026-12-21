@@ -1,7 +1,9 @@
 package com.cartera.repository;
 
 import com.cartera.model.WatchItem;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
@@ -13,6 +15,20 @@ public interface WatchItemRepository extends JpaRepository<WatchItem, Long> {
 
     @Query("select i from WatchItem i join fetch i.list l where i.id = :id and l.userId = :userId")
     Optional<WatchItem> findOwned(Long id, UUID userId);
+
+    /**
+     * Para cambiarlo: bloquea la fila hasta el final de la transacción. Un cambio parcial se aplica sobre lo que hay y
+     * se escriben todas las columnas; sin bloqueo, dos a la vez partían de lo mismo y el segundo deshacía el primero.
+     * Con una subconsulta y no con {@code i.list.userId}, para no bloquear también la lista.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from WatchItem i where i.id = :id and i.list.id in (select l.id from WatchList l where l.userId = :userId)")
+    Optional<WatchItem> lockOwned(Long id, UUID userId);
+
+    /** Los valores de una lista, bloqueados como en {@link #lockOwned} (importar un fichero sobre los que ya hay). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select i from WatchItem i where i.list.id = :listId order by i.id")
+    List<WatchItem> lockByList(Long listId);
 
     List<WatchItem> findByListIdOrderByPositionAscIdAsc(Long listId);
 

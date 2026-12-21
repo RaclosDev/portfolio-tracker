@@ -100,7 +100,7 @@ public class WatchItemService {
     public ItemResponse update(UUID userId, Long id, JsonNode patch) {
         if (patch == null || !patch.isObject()) throw ApiException.badRequest("La petición no es válida.");
         return fillIsin(tx.execute(s -> {
-            WatchItem item = items.findOwned(id, userId).orElseThrow(() -> ApiException.notFound("Valor no encontrado."));
+            WatchItem item = items.lockOwned(id, userId).orElseThrow(() -> ApiException.notFound("Valor no encontrado."));
             ItemRequest current = ItemResponse.of(item).toRequest();
             ObjectNode merged = patches.tree(current);
             JsonPatches.mergeShallow(merged, patch);
@@ -136,7 +136,7 @@ public class WatchItemService {
     public ImportResponse importRows(UUID userId, Long listId, List<ObjectNode> rows) {
         WatchList list = lists.owned(userId, listId);
         Map<String, WatchItem> bySymbol = new HashMap<>();
-        for (WatchItem i : items.findByListIdOrderByPositionAscIdAsc(listId)) bySymbol.put(i.getSymbol(), i);
+        for (WatchItem i : items.lockByList(listId)) bySymbol.put(i.getSymbol(), i);
         int position = items.maxPosition(listId);
         long total = items.countByUser(userId);
         int created = 0;
