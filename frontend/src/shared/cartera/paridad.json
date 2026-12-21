@@ -1,0 +1,214 @@
+{
+  "_comentario": "Casos que el navegador (TypeScript) y el servidor (Java) tienen que calcular igual. Los leen paridad.test.ts y backend/src/test/java/com/cartera/ParityTest.java. Si uno falla en un lado y no en el otro, los dos motores se han separado: arreglar el que se equivoca, no el número.",
+  "cents": [
+    [1332.555, 1332.56],
+    [-1332.555, -1332.56],
+    [2.675, 2.68],
+    [1.005, 1.01],
+    [0.30000000000000004, 0.3],
+    [-0.004, 0],
+    [0.004999, 0],
+    [123456789.125, 123456789.13],
+    [1e-9, 0],
+    [-0.005, -0.01]
+  ],
+  "roundUpShares": [
+    [200.0000000001, 200],
+    [200.01, 201],
+    [3, 3],
+    [22.5, 23],
+    [0, 0]
+  ],
+  "metrics": [
+    {
+      "name": "dos niveles en euros: muy cerca y lejos",
+      "item": { "buyPrices": [10, 9], "investAmount": null, "sharesOverride": null, "orderActive": false, "orderPrice": null, "orderUntil": null, "brokerTarget": null },
+      "price": 10.4, "targetMean": null, "fxRate": 1, "defaultInvest": 2500,
+      "bands": { "veryNear": 5, "near": 10, "far": 20 }, "today": "2026-12-21",
+      "expect": {
+        "levels": ["veryNear", "far"], "status": "veryNear", "nearestDistancePct": -0.038461538461538464,
+        "sharesCalc": 250, "shares": 250, "entryPrice": 10, "netNative": 2500, "netBase": 2500, "diffBase": 100,
+        "upsideBrokerPct": null, "upsideConsensusPct": null, "orderDaysLeft": null, "orderExpired": false
+      }
+    },
+    {
+      "name": "en dólares con orden caducada, objetivo del bróker y consenso",
+      "item": { "buyPrices": [50], "investAmount": 1000, "sharesOverride": null, "orderActive": true, "orderPrice": 48, "orderUntil": "2026-12-18", "brokerTarget": 60 },
+      "price": 47, "targetMean": 55, "fxRate": 1.08, "defaultInvest": 2500,
+      "bands": { "veryNear": 5, "near": 10, "far": 20 }, "today": "2026-12-21",
+      "expect": {
+        "levels": ["reached"], "status": "reached", "nearestDistancePct": 0,
+        "sharesCalc": 22.5, "shares": 23, "entryPrice": 48, "netNative": 1104, "netBase": 1022.2222222222222, "diffBase": -21.296296296296294,
+        "upsideBrokerPct": 0.2765957446808511, "upsideConsensusPct": 0.1702127659574468, "orderDaysLeft": -3, "orderExpired": true
+      }
+    },
+    {
+      "name": "sin precio ni cambio: acciones fijadas a mano",
+      "item": { "buyPrices": [20], "investAmount": null, "sharesOverride": 7, "orderActive": false, "orderPrice": null, "orderUntil": null, "brokerTarget": 30 },
+      "price": null, "targetMean": null, "fxRate": null, "defaultInvest": 2500,
+      "bands": { "veryNear": 5, "near": 10, "far": 20 }, "today": "2026-12-21",
+      "expect": {
+        "levels": ["unknown"], "status": "unknown", "nearestDistancePct": null,
+        "sharesCalc": null, "shares": 7, "entryPrice": 20, "netNative": 140, "netBase": null, "diffBase": null,
+        "upsideBrokerPct": null, "upsideConsensusPct": null, "orderDaysLeft": null, "orderExpired": false
+      }
+    },
+    {
+      "name": "tramos desordenados: manda el mayor",
+      "item": { "buyPrices": [95, 90], "investAmount": 300, "sharesOverride": null, "orderActive": false, "orderPrice": null, "orderUntil": null, "brokerTarget": null },
+      "price": 100, "targetMean": null, "fxRate": 1, "defaultInvest": 2500,
+      "bands": { "veryNear": 8, "near": 5, "far": 3 }, "today": "2026-12-21",
+      "expect": {
+        "levels": ["veryNear", "veryFar"], "status": "veryNear", "nearestDistancePct": -0.05,
+        "sharesCalc": 3.1578947368421053, "shares": 4, "entryPrice": 95, "netNative": 380, "netBase": 380, "diffBase": 20,
+        "upsideBrokerPct": null, "upsideConsensusPct": null, "orderDaysLeft": null, "orderExpired": false
+      }
+    }
+  ],
+  "ledger": [
+    {
+      "name": "ticker canónico por ISIN (con cotización y por código de carácter) y residuo fraccionario",
+      "instruments": [
+        { "ticker": "A_B", "symbol": "X1", "isin": "IE00B4L5Y983", "kind": null },
+        { "ticker": "AA", "symbol": "X2", "isin": "ie00b4l5y983 ", "kind": null },
+        { "ticker": "0AAA", "symbol": null, "isin": "IE00B4L5Y983", "kind": null }
+      ],
+      "operations": [
+        { "id": 1, "date": "2026-01-02", "ticker": "A_B", "type": "buy", "shares": 0.1, "amountEur": 10 },
+        { "id": 2, "date": "2026-01-03", "ticker": "AA", "type": "buy", "shares": 0.2, "amountEur": 20 },
+        { "id": 3, "date": "2026-01-04", "ticker": "0AAA", "type": "buy", "shares": 1, "amountEur": 100 },
+        { "id": 4, "date": "2026-02-01", "ticker": "A_B", "type": "sell", "shares": 1.3000004, "amountEur": 150 }
+      ],
+      "expect": {
+        "positions": [{ "ticker": "AA", "isin": "IE00B4L5Y983", "members": ["0AAA", "AA", "A_B"], "shares": 0 }],
+        "issues": [],
+        "income": {}
+      }
+    },
+    {
+      "name": "venta de más: aviso con el número en español",
+      "instruments": [],
+      "operations": [
+        { "id": 1, "date": "2026-01-02", "ticker": "SAN", "type": "buy", "shares": 1234.5, "amountEur": 5000 },
+        { "id": 2, "date": "2026-02-02", "ticker": "SAN", "type": "sell", "shares": 12345.5, "amountEur": 50000 }
+      ],
+      "expect": {
+        "positions": [{ "ticker": "SAN", "isin": null, "members": ["SAN"], "shares": 0 }],
+        "issues": [{ "opId": 2, "ticker": "SAN", "message": "Se venden 12.345,5 acciones pero solo hay 1234,5." }],
+        "income": {}
+      }
+    },
+    {
+      "name": "el mismo día va antes la compra, salvo que el orden del día diga otra cosa",
+      "instruments": [],
+      "operations": [
+        { "id": 1, "date": "2026-03-02", "ticker": "TEF", "type": "sell", "shares": 5, "amountEur": 30 },
+        { "id": 2, "date": "2026-03-02", "ticker": "TEF", "type": "buy", "shares": 5, "amountEur": 25 },
+        { "id": 3, "date": "2026-03-03", "ticker": "BBVA", "type": "sell", "shares": 5, "amountEur": 30, "dayOrder": 1 },
+        { "id": 4, "date": "2026-03-03", "ticker": "BBVA", "type": "buy", "shares": 5, "amountEur": 25, "dayOrder": 2 }
+      ],
+      "expect": {
+        "positions": [
+          { "ticker": "TEF", "isin": null, "members": ["TEF"], "shares": 0 },
+          { "ticker": "BBVA", "isin": null, "members": ["BBVA"], "shares": 5 }
+        ],
+        "issues": [{ "opId": 3, "ticker": "BBVA", "message": "Se venden 5 acciones pero solo hay 0." }],
+        "income": {}
+      }
+    },
+    {
+      "name": "split, contrasplit y acciones liberadas",
+      "instruments": [],
+      "operations": [
+        { "id": 1, "date": "2026-01-02", "ticker": "ITX", "type": "buy", "shares": 10, "amountEur": 300 },
+        { "id": 2, "date": "2026-02-02", "ticker": "ITX", "type": "split", "splitRatio": 3, "amountEur": 0 },
+        { "id": 3, "date": "2026-03-02", "ticker": "ITX", "type": "split", "splitRatio": 0.5, "amountEur": 0 },
+        { "id": 4, "date": "2026-04-01", "ticker": "ITX", "type": "scrip", "shares": 1, "amountEur": 0 }
+      ],
+      "expect": {
+        "positions": [{ "ticker": "ITX", "isin": null, "members": ["ITX"], "shares": 16 }],
+        "issues": [],
+        "income": {}
+      }
+    },
+    {
+      "name": "traspaso válido entre fondos",
+      "instruments": [
+        { "ticker": "F1", "symbol": null, "isin": null, "kind": "FUND" },
+        { "ticker": "F2", "symbol": null, "isin": null, "kind": "FUND" }
+      ],
+      "operations": [
+        { "id": 1, "date": "2026-01-02", "ticker": "F1", "type": "buy", "shares": 100, "amountEur": 1000 },
+        { "id": 2, "date": "2026-02-02", "ticker": "F1", "type": "transfer_out", "shares": 100, "amountEur": 1200, "transferRef": "T1" },
+        { "id": 3, "date": "2026-02-04", "ticker": "F2", "type": "transfer_in", "shares": 50, "amountEur": 1200, "transferRef": "T1" }
+      ],
+      "expect": {
+        "positions": [
+          { "ticker": "F1", "isin": null, "members": ["F1"], "shares": 0 },
+          { "ticker": "F2", "isin": null, "members": ["F2"], "shares": 50 }
+        ],
+        "issues": [],
+        "income": {}
+      }
+    },
+    {
+      "name": "traspasos que no cuadran: cada error con su mensaje",
+      "instruments": [
+        { "ticker": "FA", "symbol": null, "isin": null, "kind": "FUND" },
+        { "ticker": "FB", "symbol": null, "isin": null, "kind": "FUND" },
+        { "ticker": "FC", "symbol": null, "isin": null, "kind": "FUND" },
+        { "ticker": "ETF1", "symbol": null, "isin": null, "kind": "ETF" },
+        { "ticker": "ACC", "symbol": null, "isin": null, "kind": "EQUITY" }
+      ],
+      "operations": [
+        { "id": 1, "date": "2026-01-02", "ticker": "FA", "type": "buy", "shares": 10, "amountEur": 1000 },
+        { "id": 2, "date": "2026-01-02", "ticker": "ETF1", "type": "buy", "shares": 10, "amountEur": 1000 },
+        { "id": 3, "date": "2026-02-01", "ticker": "FA", "type": "transfer_out", "shares": 20, "amountEur": 2000, "transferRef": "R1" },
+        { "id": 4, "date": "2026-02-02", "ticker": "FA", "type": "transfer_out", "shares": 5, "amountEur": 500, "transferRef": "R2" },
+        { "id": 5, "date": "2026-02-03", "ticker": "FA", "type": "transfer_out", "shares": 1, "amountEur": 100, "transferRef": "R2" },
+        { "id": 6, "date": "2026-02-04", "ticker": "FB", "type": "transfer_in", "shares": 5, "amountEur": 499, "transferRef": "R2" },
+        { "id": 7, "date": "2026-02-05", "ticker": "FB", "type": "transfer_in", "shares": 5, "amountEur": 500, "transferRef": "R9" },
+        { "id": 8, "date": "2026-02-06", "ticker": "ETF1", "type": "transfer_out", "shares": 10, "amountEur": 1000, "transferRef": "R3" },
+        { "id": 9, "date": "2026-02-07", "ticker": "FA", "type": "transfer_out", "shares": 1, "amountEur": 100, "transferRef": "R4" },
+        { "id": 10, "date": "2026-02-08", "ticker": "ACC", "type": "transfer_in", "shares": 1, "amountEur": 100, "transferRef": "R4" },
+        { "id": 11, "date": "2026-02-09", "ticker": "FA", "type": "transfer_in", "shares": 1, "amountEur": 100, "transferRef": "R4" },
+        { "id": 12, "date": "2026-02-10", "ticker": "FC", "type": "transfer_in", "shares": 5, "amountEur": 500, "transferRef": "R2" }
+      ],
+      "expect": {
+        "positions": [
+          { "ticker": "FA", "isin": null, "members": ["FA"], "shares": 4 },
+          { "ticker": "ETF1", "isin": null, "members": ["ETF1"], "shares": 10 },
+          { "ticker": "FB", "isin": null, "members": ["FB"], "shares": 0 },
+          { "ticker": "ACC", "isin": null, "members": ["ACC"], "shares": 0 },
+          { "ticker": "FC", "isin": null, "members": ["FC"], "shares": 5 }
+        ],
+        "issues": [
+          { "opId": 3, "ticker": "FA", "message": "El traspaso supera las participaciones disponibles." },
+          { "opId": 5, "ticker": "FA", "message": "La salida necesita una referencia de traspaso única." },
+          { "opId": 6, "ticker": "FB", "message": "El traspaso debe enlazar fondos distintos con el mismo importe." },
+          { "opId": 7, "ticker": "FB", "message": "Falta una salida anterior disponible con la misma referencia de traspaso." },
+          { "opId": 8, "ticker": "ETF1", "message": "Solo los fondos de inversión pueden traspasarse con diferimiento; un ETF o una acción se vende y se compra." },
+          { "opId": 10, "ticker": "ACC", "message": "El traspaso con diferimiento solo existe entre fondos de inversión." },
+          { "opId": 11, "ticker": "FA", "message": "El traspaso debe enlazar fondos distintos con el mismo importe." }
+        ],
+        "income": {}
+      }
+    },
+    {
+      "name": "cobros: bruto menos comisiones (en euros, a céntimos) menos retención en origen",
+      "instruments": [],
+      "operations": [
+        { "id": 1, "date": "2026-01-02", "ticker": "BMW", "type": "buy", "shares": 10, "amountEur": 1000 },
+        { "id": 2, "date": "2026-05-04", "ticker": "BMW", "type": "dividend", "amountEur": 100, "fees": 2, "fxRate": 1.1, "withholdingForeign": 15 },
+        { "id": 3, "date": "2026-05-05", "ticker": "BMW", "type": "attendance_premium", "amountEur": 0.5 },
+        { "id": 4, "date": "2026-06-01", "ticker": "BMW", "type": "rights_sale", "amountEur": 3.333 },
+        { "id": 5, "date": "2026-07-01", "ticker": "BMW", "type": "issue_premium", "amountEur": 12.344, "fees": 0.01 }
+      ],
+      "expect": {
+        "positions": [{ "ticker": "BMW", "isin": null, "members": ["BMW"], "shares": 10 }],
+        "issues": [],
+        "income": { "2": 83.18, "3": 0.5, "4": 3.33, "5": 12.33 }
+      }
+    }
+  ]
+}
