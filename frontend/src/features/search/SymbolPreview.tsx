@@ -16,8 +16,8 @@ export interface PreviewPick {
 }
 
 /**
- * Ficha de un valor buscado desde la cabecera, igual que el detalle de la lista: precio, mapa,
- * gráficos y datos. Si no está en la lista se monta una fila «de mentira» sin precios de compra,
+ * Ficha de un valor buscado desde la cabecera, igual que el detalle de la lista: precio,
+ * gráfico y datos. Si no está en la lista se monta una fila «de mentira» sin precios de compra,
  * que no se guarda hasta pulsar «Añadir».
  */
 type ListOption = { id: number; name: string; itemCount: number };

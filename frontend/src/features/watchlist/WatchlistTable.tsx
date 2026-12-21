@@ -1,5 +1,6 @@
 import { DEFAULT_STATUS_NAMES, DEFAULT_TAG_NAMES, displayTicker, isMuted, localToday, MAX_BUY_LEVELS, type HoldingRow, type LevelView, type WatchlistRow } from '@/shared';
 import { sellStatusName } from './sell.ts';
+import { DEFAULT_SORT, nearestGap, nextSort, savedSort, type SortDir } from './order.ts';
 import { LOCALE } from '../../lib/locale.ts';
 import { useSettings } from '../../api/hooks.ts';
 import { sameRow, sameShallow } from './rowEquality.ts';
@@ -24,15 +25,12 @@ import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { PerInfo } from './PerInfo.tsx';
 import { NoteCell } from './NoteCell.tsx';
 import { HoldingInfo, holdingFinder } from './HoldingInfo.tsx';
-import { PriceMap } from './PriceMap.tsx';
 import { Sparkline } from './Sparkline.tsx';
 import { ValueExpanded } from './ValueExpanded.tsx';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { TickerRail, type RailItem } from './TickerRail.tsx';
 import { flushSync } from 'react-dom';
 import { useWidth } from '../../lib/useWidth.ts';
-
-type SortDir = 'asc' | 'desc';
 
 /** Lo que necesitan las celdas además de la fila (exportado: la portada pinta filas con estas mismas celdas). */
 export interface CellCtx {
@@ -352,13 +350,6 @@ export const columns: Column[] = [
     label: 'Tendencia 3 m',
     title: 'Evolución de los últimos 3 meses',
     cell: (r, { sparks }) => <Sparkline closes={sparks?.[r.item.symbol]} level={r.item.buyPrices[0]} currency={r.quote?.currency} />,
-  },
-  {
-    id: 'map',
-    label: 'Mapa de precios',
-    sort: (r) => r.metrics.nearestDistancePct,
-    title: 'Ordena por cercanía al nivel de compra más próximo',
-    cell: (r) => <PriceMap row={r} />,
   },
   ...Array.from({ length: MAX_BUY_LEVELS }, (_, i): Column => ({
     id: `level${i}`,
@@ -711,7 +702,6 @@ const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, fin
   );
 }, (prev, next) => sameRow(prev.r, next.r) && sameShallow({ ...prev, r: null }, { ...next, r: null }));
 
-const DEFAULT_SORT = { id: 'map', dir: 'desc' as SortDir }; // lo más cercano a un nivel de compra, arriba
 const NO_SORT: { id?: string; dir?: SortDir } = {};
 const isSavedSort = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
 const sortKey = (listId: number) => `watchlist.orden.${listId}`;
@@ -725,19 +715,16 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
 
   // El orden elegido se recuerda por lista, en la cuenta.
   const [saved, changeSort] = useAccountPref<{ id?: string; dir?: SortDir }>(sortKey(listId), NO_SORT, isSavedSort);
-  const sort = useMemo(
-    () => ({ ...DEFAULT_SORT, ...saved, id: saved.id === 'quotePrice' ? 'price' : saved.id ?? DEFAULT_SORT.id }),
-    [saved],
-  );
+  const sort = useMemo(() => savedSort(saved), [saved]);
 
   const sorted = useMemo(() => {
-    const getValue = columns.find((c) => c.id === sort.id)?.sort;
+    // El orden de siempre no es de ninguna columna: lo más cerca de uno de tus precios, arriba.
+    const getValue = sort.id === DEFAULT_SORT.id ? (r: WatchlistRow) => nearestGap(r.metrics) : columns.find((c) => c.id === sort.id)?.sort;
     if (!getValue) return rows;
     return [...rows].sort((a, b) => compare(getValue(a), getValue(b), sort.dir));
   }, [rows, sort]);
 
-  const toggle = (id: string) =>
-    changeSort(sort.id === id ? { id, dir: sort.dir === 'asc' ? 'desc' : 'asc' } : { id, dir: id === 'name' ? 'asc' : 'desc' });
+  const toggle = (id: string) => changeSort(nextSort(sort, id));
 
   // Fila de grupos: columnas consecutivas con el mismo grupo comparten encabezado.
   const groups = useMemo(() => {
@@ -888,14 +875,14 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
                 Precio<span className="sort-ind" aria-hidden>{sort.id === 'price' ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
               </button>
             </th>
-            <th className="col-mobile-signal al-right" aria-sort={sort.id === 'map' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
-              <button type="button" className="th-btn" onClick={() => toggle('map')} title="Ordena por cercanía al nivel de compra">
-                Compra<span className="sort-ind" aria-hidden>{sort.id === 'map' ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
+            <th className="col-mobile-signal al-right" aria-sort={sort.id === 'near' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+              <button type="button" className="th-btn" onClick={() => toggle('near')} title="Ordena por cercanía a tus precios de compra o venta">
+                Compra<span className="sort-ind" aria-hidden>{sort.id === 'near' ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
               </button>
             </th>
-            <th className="col-mobile-buy al-right" aria-sort={sort.id === 'map' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
-              <button type="button" className="th-btn" onClick={() => toggle('map')} title="Ordena por cercanía al nivel de compra">
-                Compra 1<span className="sort-ind" aria-hidden>{sort.id === 'map' ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
+            <th className="col-mobile-buy al-right" aria-sort={sort.id === 'near' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+              <button type="button" className="th-btn" onClick={() => toggle('near')} title="Ordena por cercanía a tus precios de compra o venta">
+                Compra 1<span className="sort-ind" aria-hidden>{sort.id === 'near' ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
               </button>
             </th>
             <th className="col-mobile-buy al-right" aria-sort={sort.id === 'level1' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>

@@ -18,7 +18,7 @@ import { money, pct, price, shortDate } from '../../lib/format.ts';
 import { buildModel, type CarteraModel } from '../cartera/model.ts';
 import { LotsTable } from '../cartera/TickerParts.tsx';
 import { Highlights } from '../watchlist/Highlights.tsx';
-import { PriceMapLarge } from '../watchlist/PriceMapLarge.tsx';
+import { nearestGap } from '../watchlist/order.ts';
 import { filterRow, StatusFilter, type Filter } from '../watchlist/StatusFilter.tsx';
 import { columns, MobileLevel, PriceCell, type CellCtx } from '../watchlist/WatchlistTable.tsx';
 import './landing-demos.css';
@@ -26,7 +26,7 @@ import './landing-demos.css';
 /*
  * La aplicación de verdad dentro de la portada. Los datos salen del servidor de la demo, que vive en el navegador
  * (demo/backend.ts): las mismas listas, cartera, cálculos y cotizaciones reales que se ven en /demo. Las piezas son las
- * de la aplicación (celdas de la tabla, mapas de precios, logos, lotes…), con un QueryClient propio que ya trae los
+ * de la aplicación (celdas de la tabla, logos, lotes…), con un QueryClient propio que ya trae los
  * ajustes, así que nada de esto llama al servidor de verdad ni necesita sesión.
  */
 
@@ -105,18 +105,18 @@ function Loading({ height, label = 'Cargando la demo…' }: { height: number; la
 
 /* ------------------------------------------------------ Marca tu precio */
 
-const TABLE_COLUMNS = ['name', 'price', 'trend', 'map', 'level0', 'level1', 'level2', 'shares', 'net', 'diff', 'order'];
+const TABLE_COLUMNS = ['name', 'price', 'trend', 'level0', 'level1', 'level2', 'shares', 'net', 'diff', 'order'];
 const SHOWN_ROWS = 7;
 
 /** El aviso que manda el servidor cuando un valor entra en zona de compra, con el mismo texto. */
 type Push = { id: number; row: WatchlistRow; title: string; body: string };
 
-/** Lo más cerca de una compra, arriba: el orden por defecto de la lista. */
+/** Lo más cerca de uno de tus precios, arriba: el orden por defecto de la lista. */
 const byNearest = (a: WatchlistRow, b: WatchlistRow) =>
-  (b.metrics.nearestDistancePct ?? -Infinity) - (a.metrics.nearestDistancePct ?? -Infinity);
+  (nearestGap(b.metrics) ?? -Infinity) - (nearestGap(a.metrics) ?? -Infinity);
 
 /**
- * «Mi vigilancia» de la demo con la tabla de la aplicación: precio, tendencia, mapa de precios, tus compras 1·2·3,
+ * «Mi vigilancia» de la demo con la tabla de la aplicación: precio, tendencia, tus compras 1·2·3,
  * compra prevista y orden. Los precios de compra se cambian pulsándolos, como en la app; si uno toca la cotización,
  * la fila sube y llega el aviso.
  */
@@ -207,7 +207,6 @@ export function WatchDemo() {
                 {groups.map((g, i) => (
                   <th key={i} colSpan={g.span} className={g.label ? 'group' : 'group group--empty'} scope="colgroup">{g.label}</th>
                 ))}
-                <th className="group group--empty" colSpan={4} />
               </tr>
               <tr>
                 {visible.map((c) => (
@@ -257,7 +256,7 @@ export function WatchDemo() {
 /* --------------------------------------------- Pruébalo: la demo entera */
 
 const VIEWS = [
-  { id: 'watchlist', tab: 'Vigilancia', text: 'La lista con su mapa de precios, tus compras 1·2·3, la compra prevista, objetivos y órdenes. Pulsa un valor para abrir su gráfico.' },
+  { id: 'watchlist', tab: 'Vigilancia', text: 'La lista con la tendencia de cada valor, tus compras 1·2·3 y cuánto falta para cada una, la compra prevista, objetivos y órdenes. Pulsa un valor para abrir su gráfico.' },
   { id: 'portfolio', tab: 'Resumen', text: 'Lo que vale la cartera, lo ganado (latente, ventas y cobros), la TIR anual y su evolución frente a un índice.' },
   { id: 'positions', tab: 'En cartera', text: 'Cada posición con su precio medio, peso, plusvalía y sus lotes; también lo que ya vendiste.' },
   { id: 'exposure', tab: 'Exposición', text: 'Cuánto tienes de verdad de cada empresa, sumando lo que llevan dentro tus fondos y ETF.' },
@@ -380,13 +379,33 @@ export function LiveApp() {
 
 function TargetsFeature({ data }: { data: DemoData }) {
   const row = data.watch.rows.find((r) => r.targets && r.item.brokerTarget != null && r.quote?.currency === 'USD') ?? data.watch.rows[0]!;
+  const { quote, targets, item, metrics } = row;
+  const cur = quote?.currency;
+  const now = quote?.price;
+  const lines: [string, number | null | undefined][] = [
+    ...metrics.levels.map((l, i): [string, number] => [`Compra ${i + 1}`, l.price]),
+    [item.brokerName ?? 'Tu bróker', item.brokerTarget],
+    ['Consenso', targets?.mean],
+    ['Mínimo del año', quote?.low52],
+    ['Máximo del año', quote?.high52],
+  ];
   return (
-    <div className="pd-feature__demo pd-feature__demo--map">
+    <div className="pd-feature__demo pd-targets">
       <div className="with-logo pd-feature__who">
         <CompanyLogo isin={row.item.isin ?? row.quote?.isin} symbol={row.item.symbol} name={row.item.name ?? row.item.symbol} />
         <span className="stack"><span className="name">{row.item.name}</span><span className="sub">{row.item.symbol} · {price(row.quote?.price, row.quote?.currency)}</span></span>
       </div>
-      <PriceMapLarge row={row} />
+      <table className="wl-table pd-tax__table">
+        <tbody>
+          {lines.map(([label, v]) => v != null && (
+            <tr key={label}>
+              <td>{label}</td>
+              <td className="al-right num">{price(v, cur)}</td>
+              <td className="al-right num muted">{now ? pct(v / now - 1, 1) : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -515,7 +534,7 @@ function HistoryFeature({ data }: { data: DemoData }) {
 }
 
 const FEATURES = [
-  { title: 'Objetivos y rango del año', text: 'Tu precio frente a tus compras, el objetivo de tu bróker, el consenso de los analistas y el rango de 52 semanas, en un solo mapa.', Demo: TargetsFeature },
+  { title: 'Objetivos y rango del año', text: 'Tu precio frente a tus compras, el objetivo de tu bróker, el consenso de los analistas y el rango de 52 semanas, todo junto.', Demo: TargetsFeature },
   { title: 'Exposición de verdad', text: 'Suma lo que tienes de cada empresa en directo y dentro de tus fondos y ETF: así ves cuánto Apple o Microsoft llevas en realidad.', Demo: ExposureFeature },
   { title: 'Lotes y plusvalías por FIFO', text: 'Cada compra es un lote con su coste; las ventas se casan con las más antiguas y cada lote enseña su plusvalía.', Demo: LotsFeature },
   { title: 'La Renta, calculada', text: 'Ganancias y pérdidas, dividendos, retenciones y la regla de los dos meses de cada ejercicio, con lo que te saldría a pagar o a devolver.', Demo: TaxFeature },

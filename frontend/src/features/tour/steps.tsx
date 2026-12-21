@@ -131,8 +131,8 @@ export const TOUR_STEPS: TourStep[] = [
           tipo: ACC para acciones y ETF. Pulsa una etiqueta para ver solo esos valores.
         </p>
         <p>
-          <strong>Pulsa la fila</strong> para desplegar su detalle: el mapa de precios en grande o el gráfico de 1 mes a
-          5 años con tus niveles, la orden y los objetivos, y todos sus datos.
+          <strong>Pulsa la fila</strong> para desplegar su detalle: el gráfico con tus precios, la orden y los objetivos
+          marcados, y todos sus datos.
         </p>
         <p>
           La franja de color a la izquierda resume la fila: <span className="tour-key tour-key--reached">verde</span> en
@@ -161,23 +161,6 @@ export const TOUR_STEPS: TourStep[] = [
         Cómo ha ido el precio en los últimos 3 meses: verde si sube en el periodo, naranja si baja. La línea discontinua
         es tu compra 1, para ver si se acerca o se aleja.
       </p>
-    ),
-  },
-  {
-    target: cell('map'),
-    title: 'Mapa de precios',
-    body: (
-      <>
-        <p>Se lee de izquierda (más barato) a derecha (más caro):</p>
-        <ul>
-          <li>La franja verde es tu <strong>zona de compra</strong>: todo lo que queda por debajo de tu compra más alta.</li>
-          <li>La <strong>aguja oscura</strong> es el precio actual. Si está dentro de la franja, ya estás en tu precio.</li>
-          <li>Las marcas <strong>1, 2 y 3</strong> son tus niveles de compra, con el color de su estado.</li>
-          <li>La banda gris es el rango de las últimas 52 semanas, con el mínimo y el máximo anotados debajo.</li>
-          <li>La marca morada es el objetivo de tu bróker y la discontinua azul, el consenso de analistas.</li>
-        </ul>
-        <p>Pasa el ratón por encima para ver todos los valores exactos.</p>
-      </>
     ),
   },
   {
@@ -258,8 +241,8 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'Ordenar',
     body: (
       <p>
-        Pulsa el título de una columna para ordenar; otra vez para invertir. Por defecto se ordena por{' '}
-        <strong>Mapa de precios</strong>: lo más cercano a tus niveles de compra, arriba.
+        Por defecto sale arriba <strong>lo más cercano a uno de tus precios</strong>, de compra o de venta. Pulsa el título
+        de una columna para ordenar por ella, otra vez para invertir y una tercera para volver al orden de siempre.
       </p>
     ),
   },
