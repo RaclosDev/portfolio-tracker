@@ -10,6 +10,10 @@
 # esperar a Render, que esperaría al flujo: ninguno terminaría y el commit no se desplegaría. Por eso aquí cada
 # comprobación dura segundos y mira el despliegue anterior; uno que falla se detecta en la siguiente ejecución (tras
 # la CI del siguiente push, la semanal o la programada de abajo).
+#
+# Tras la CI (workflow_run) un fallo solo deja un aviso y la ejecución sale en verde: esta comprobación se apunta en el
+# commit nuevo, y si fallara Render no desplegaría ese commit, que puede ser justo el que arregla el despliegue roto.
+# La programada y la manual sí fallan: GitHub manda un correo cuando falla un flujo programado.
 name: Comprobar despliegue
 
 on:
@@ -42,8 +46,13 @@ jobs:
           REPO: ${{ github.repository }}
           URL: https://cartera.raclos.es/api/health
           MARGEN: '30'
+          EVENTO: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          fallar() {
+            if [ "$EVENTO" = workflow_run ]; then echo "::warning::$1"; exit 0; fi
+            echo "::error::$1"; exit 1
+          }
           limite=$(date -u -d "-$MARGEN minutes" +%Y-%m-%dT%H:%M:%SZ)
           # Último commit de main con la CI en verde (push) terminada antes del límite.
           objetivo=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=30" \
@@ -59,8 +68,7 @@ jobs:
           done
           echo "Producción: ${version:-sin respuesta}. Debería ser ${objetivo:0:7} o posterior."
           if [ -z "$version" ] || ! [[ "$version" =~ ^[0-9a-f]{7}$ ]]; then
-            echo "::error::$URL no devuelve una versión de commit («${version:-sin respuesta}»)."
-            exit 1
+            fallar "$URL no devuelve una versión de commit («${version:-sin respuesta}»)."
           fi
           # «identical» o «ahead»: la versión de producción es el objetivo o un commit posterior de main.
           desde_objetivo=$(gh api "repos/$REPO/compare/$objetivo...$version" --jq .status)
@@ -69,6 +77,5 @@ jobs:
             identical/identical | identical/ahead | ahead/identical | ahead/ahead)
               echo "Correcto." ;;
             *)
-              echo "::error::Producción sirve $version, anterior a ${objetivo:0:7} (o fuera de main). El despliegue en Render falló o no se lanzó: míralo en el panel de Render."
-              exit 1 ;;
+              fallar "Producción sirve $version, anterior a ${objetivo:0:7} (o fuera de main). El despliegue en Render falló o no se lanzó: míralo en el panel de Render." ;;
           esac
