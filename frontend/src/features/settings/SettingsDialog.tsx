@@ -7,6 +7,7 @@ import {
   DEFAULT_TAG_NAMES,
   STATUS_DEFS,
   TAG_DEFS,
+  type Backup,
   type ColorKey,
   type Colors,
   type Settings,
@@ -22,7 +23,7 @@ import { buildModel } from '../cartera/model.ts';
 import { useImportBackup, useListMutations, useUpdateSettings } from '../../api/hooks.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { fetchHealthDetail, healthQuery } from '../../components/healthQuery.ts';
-import { confirmAction, toast, toastError } from '../../components/feedback.tsx';
+import { confirmAction, errorText, formError, toast, toastError } from '../../components/feedback.tsx';
 import { usePrompt } from '../../components/usePrompt.tsx';
 import { exportExcel, readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
 import { parseDecimal } from '../../lib/format.ts';
@@ -33,6 +34,7 @@ import { BandsEditor } from './BandsEditor.tsx';
 import { deleteListMessage } from './deleteListMessage.ts';
 import { NotificationsPanel } from './NotificationsPanel.tsx';
 import { ConfirmIdentityDialog } from './ConfirmIdentityDialog.tsx';
+import { ChangePassword } from './ChangePassword.tsx';
 import { DeleteAccount } from './DeleteAccount.tsx';
 import { PasskeySettings } from './PasskeySettings.tsx';
 import { applyAppearance, applyColors } from '../../lib/theme.ts';
@@ -165,10 +167,13 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     staleTime: Infinity,
   });
   const logout = useMutation({
-    mutationFn: async () => {
+    /** `everywhere`: en todos los dispositivos. El token de aquí aún vale para quitar los avisos de este. */
+    mutationFn: async (everywhere: boolean) => {
+      if (everywhere) await api.closeAllSessions();
       await disablePush({ rearm: true }).catch(() => {});
       await forgetNativeDevice();
-      await api.logout();
+      // Con todas cerradas ya no queda sesión que cerrar: solo falta olvidar la de este navegador.
+      await (everywhere ? api.logout().catch(() => undefined) : api.logout());
       try {
         const registration = await navigator.serviceWorker?.getRegistration('/');
         const notifications = await registration?.getNotifications();
@@ -179,7 +184,17 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   });
   const signOut = async () => {
     setError(null);
-    if (await confirmAction({ title: 'Cerrar sesión', message: 'Tendrás que volver a entrar para ver tu lista y tu cartera en este dispositivo. Tus datos se quedan guardados.', confirmLabel: 'Cerrar sesión' })) logout.mutate();
+    if (await confirmAction({ title: 'Cerrar sesión', message: 'Tendrás que volver a entrar para ver tu lista y tu cartera en este dispositivo. Tus datos se quedan guardados.', confirmLabel: 'Cerrar sesión' })) logout.mutate(false);
+  };
+  const signOutEverywhere = async () => {
+    setError(null);
+    if (await confirmAction({
+      title: 'Cerrar sesión en todos los dispositivos',
+      message: 'También en este: tendrás que volver a entrar. En los demás se cierra en unos 15 minutos como mucho.\n\n' +
+        'Si has perdido un móvil, quita además sus avisos en Notificaciones y su llave de acceso aquí, en Cuenta.',
+      confirmLabel: 'Cerrar todas',
+      danger: true,
+    })) logout.mutate(true);
   };
   // «Cerrar sesión» no va en el pie, junto a Cancelar y Guardar (los testers del móvil lo tocaban sin querer): en el
   // escritorio, bajo la cuenta en la columna de apartados, siempre a la vista; en todos, en Cuenta, bajo el correo.
@@ -242,6 +257,12 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   // --- Avisos (los manda el servidor; valen para todos los dispositivos)
   const [notif, setNotif] = useState(settings.notifications ?? DEFAULT_SETTINGS.notifications);
 
+  // Cambios sin guardar: «Atrás», ✕ y Cancelar preguntan antes de perderlos.
+  const formState = JSON.stringify([
+    invest, baseCurrency, refresh, bands, names, tagNames, blink, skin, theme, appIcon, density, fontSize, hidden, extra, colors, notif,
+  ]);
+  const [initialForm] = useState(formState);
+
   // --- Copias guardadas en el servidor
   const snapshots = useQuery({ queryKey: ['snapshots'], queryFn: api.snapshots, enabled: section === 'copias' });
 
@@ -279,8 +300,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       const res = await update.mutateAsync(next);
       saved.current = res;
       onClose();
-    } catch {
-      setError('No se pudieron guardar los ajustes.');
+    } catch (e) {
+      setError(formError(e, 'No se pudieron guardar los ajustes.'));
     }
   };
 
@@ -299,8 +320,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         confirmLabel: 'Exportar',
       }))) return;
       await exportExcel(views, { valuation: buildModel(cartera).valuation, operations: cartera.operations, instruments: cartera.instruments });
-    } catch {
-      setMsg('No se pudo crear el Excel.');
+    } catch (e) {
+      setMsg(errorText(e, 'No se pudo crear el Excel.'));
     } finally {
       setExporting(false);
     }
@@ -324,14 +345,21 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       danger: true,
     });
     if (!ok) return;
+    let copy: Backup;
     try {
-      const res = await importM.mutateAsync(JSON.parse(await file.text()));
+      copy = JSON.parse(await file.text()) as Backup;
+    } catch {
+      return setMsg('El fichero no es una copia válida.');
+    }
+    try {
+      const res = await importM.mutateAsync(copy);
       setMsg(
         `Importadas ${res.lists} listas con ${res.items} valores.` +
           (res.savedTo ? ` Lo que había antes se ha guardado en ${res.savedTo}` : ''),
       );
-    } catch {
-      setMsg('El fichero no es una copia válida.');
+    } catch (e) {
+      // El motivo de verdad (qué falla en la copia, sin conexión…): antes todo era «no es una copia válida».
+      setMsg(formError(e, 'No se pudo importar la copia. Vuelve a intentarlo.', true));
     }
   };
 
@@ -387,6 +415,14 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         </Row>}
         {session?.authenticated && <Row label="Cerrar sesión" hint="En este dispositivo. Tus datos se quedan guardados.">
           {logoutButton('btn settings__logout')}
+        </Row>}
+        {session?.authenticated && !DEMO && <Row label="Todas las sesiones" hint="Para un móvil perdido o un ordenador ajeno en el que entraste.">
+          <button type="button" className="btn" onClick={() => void signOutEverywhere()} disabled={logout.isPending}>
+            Cerrar sesión en todos los dispositivos
+          </button>
+        </Row>}
+        {session?.user && !DEMO && session.user.hasPassword !== false && <Row label="Contraseña" hint="Al cambiarla se cierran las sesiones de tus otros dispositivos.">
+          <ChangePassword email={session.user.email} />
         </Row>}
         {session?.user && !DEMO && <Row label="Llaves de acceso" hint="Entra con Face ID, Touch ID, la huella o Windows Hello, sin escribir la contraseña.">
           <PasskeySettings session={session} />
@@ -813,16 +849,17 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     <Dialog
       title="Ajustes"
       onClose={onClose}
+      dirty={formState !== initialForm}
       className="dialog--settings"
       footer={
         <>
           {(error || logout.isError) && (
             <span className="settings__footer-error error-text small" role="alert">
-              {logout.isError ? 'No se pudo cerrar la sesión. Vuelve a intentarlo.' : error}
+              {logout.isError ? errorText(logout.error, 'No se pudo cerrar la sesión. Vuelve a intentarlo.') : error}
             </span>
           )}
           <div className="settings__footer-actions">
-            <button type="button" className="btn" onClick={onClose}>
+            <button type="button" className="btn" data-cancel onClick={onClose}>
               Cancelar
             </button>
             <button

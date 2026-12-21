@@ -122,11 +122,20 @@ export function useOperationMutations() {
   const invalidate = useInvalidateAll(USER_DATA.operations);
   return {
     save: useMutation({
-      mutationFn: ({ id, data, instrument }: { id?: number; data: OperationInput; instrument?: Partial<InstrumentInput> }) =>
-        id ? api.updateOperation(id, data, instrument) : api.createOperation(data, instrument),
+      /**
+       * `clientId`: el del formulario, igual en cada reintento. `edited`: un intento anterior sin respuesta llevaba otros
+       * datos; si fue ese el que se guardó, el alta devuelve el viejo y se corrige con lo que hay ahora.
+       */
+      mutationFn: async ({ id, data, instrument, clientId, edited }: {
+        id?: number; data: OperationInput; instrument?: Partial<InstrumentInput>; clientId?: string; edited?: boolean;
+      }) => {
+        if (id) return api.updateOperation(id, data, instrument);
+        const saved = await api.createOperation(data, instrument, clientId);
+        return edited ? api.updateOperation(saved.id, { ...data, version: saved.version }, instrument) : saved;
+      },
       onSuccess: invalidate,
     }),
-    remove: useMutation({ mutationFn: api.deleteOperation, onSuccess: invalidate }),
+    remove: useMutation({ mutationFn: ({ id, version }: { id: number; version?: number }) => api.deleteOperation(id, version), onSuccess: invalidate }),
     setBroker: useMutation({
       mutationFn: ({ ids, broker, needsReview }: { ids: number[]; broker: string | null; needsReview?: boolean }) =>
         api.setBroker(ids, broker, needsReview),

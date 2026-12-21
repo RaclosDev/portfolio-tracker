@@ -1224,6 +1224,8 @@ fieldset.form__section { min-inline-size: 0; }
 }
 .login__google-gis { display: flex; justify-content: center; min-height: 44px; color-scheme: light; }
 /* Ajustes → Cuenta → Llaves de acceso */
+/* Sesión caducada con un formulario a medias: debajo siguen los datos, que sin sesión no se enseñan. */
+.dialog--expired::backdrop { background: var(--bg); }
 .passkeys { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .passkeys .error-box { margin: 0; }
 .passkeys__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; align-self: stretch; }

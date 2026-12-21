@@ -1,7 +1,7 @@
 import { PriceAlertButton } from '../alerts/PriceAlerts.tsx';
 import { DEFAULT_SETTINGS, OPERATION_LABELS, instrumentKind, localToday, positionStats, sellMetrics, tradingViewSymbol, type Item, type Operation } from '@/shared';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { avgPrice, money, num, pct, price, qty, share, shortDate } from '../../lib/format.ts';
 import { tabListKeys } from '../../lib/tabs.ts';
 import { useSize } from '../../lib/useSize.ts';
@@ -9,6 +9,7 @@ import { CandleChart } from '../watchlist/LazyCandleChart.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { FichaSwitch, useFichaView } from '../../components/FichaSwitch.tsx';
 import { BackClose } from '../../components/backClose.ts';
+import { confirmLeave } from '../../components/unsaved.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { useItems, useSettings } from '../../api/hooks.ts';
 import { Icon } from '../../components/Icon.tsx';
@@ -127,17 +128,20 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const [opFilter, setOpFilter] = useState<OpFilter>('all');
   const [subChosen, setSub] = useAccountPref<Sub>(SUB_KEY, 'posicion', isText);
 
+  /** Cerrar la ficha sin llevarse por delante los precios de venta o los datos a medio escribir. */
+  const close = useCallback(() => void confirmLeave().then((ok) => { if (ok) onClose(); }), [onClose]);
+
   // Esc cierra, salvo que lo esté usando un campo o un diálogo abierto encima.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
       const el = e.target as HTMLElement | null;
       if (el?.closest('input, textarea, select')) return;
-      onClose();
+      close();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [close]);
 
   if (!t) return null;
   const name = row?.name ?? inst?.name ?? ticker;
@@ -210,7 +214,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
     ['datos', 'Datos'],
   ];
   const tab = tabs.some(([v]) => v === chosen) ? chosen : 'resumen';
-  const choose = (v: Tab) => setTab(v);
+  const choose = (v: Tab) => void confirmLeave().then((ok) => { if (ok) setTab(v); });
 
   return (
     <div ref={box} className={`xp xp--cartera xp--active${rail ? ' xp--rail' : ''}${phone ? ` xp--show-${fichaView}` : ''}`} role="region" aria-labelledby={`${id}-title`}>
@@ -256,13 +260,13 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
               </button>
             )}
             <PriceAlertButton symbol={quote?.symbol ?? ticker} name={name} current={last} currency={quote?.currency} />
-            <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar el detalle" title="Cerrar (Esc)">
+            <button type="button" className="icon-btn" onClick={close} aria-label="Cerrar el detalle" title="Cerrar (Esc)">
               ×
             </button>
           </div>
         </header>
 
-        {phone && <BackClose onBack={onClose} />}
+        {phone && <BackClose onBack={close} />}
         {phone && <FichaSwitch view={fichaView} onChange={setFichaView} />}
         <div className="xp__body">
           <section className="xp__panel xp__visual" aria-label="Gráfico">

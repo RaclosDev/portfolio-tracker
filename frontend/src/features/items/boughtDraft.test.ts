@@ -1,6 +1,6 @@
 import { NO_BROKER, type HoldingRow, type WatchlistRow } from '@/shared';
 import { describe, expect, it } from 'vitest';
-import { incomeDraft, soldDraft } from './boughtDraft.ts';
+import { incomeDraft, mainBroker, soldDraft } from './boughtDraft.ts';
 
 const row = (o: object = {}, metrics: object = {}) => ({ item: { symbol: 'SAN.MC', isin: 'ES0113900J37', sellOrderActive: false, sellOrderPrice: null, ...o }, quote: { price: 11 }, metrics } as unknown as WatchlistRow);
 const MADRID = { ticker: 'SAN', symbol: 'SAN.MC', isin: 'ES0113900J37', currency: 'EUR' };
@@ -36,6 +36,15 @@ describe('soldDraft', () => {
   it('si solo lo tienes en otra bolsa, el valor es el de la cartera y el precio queda por escribir', () => {
     expect(soldDraft(row(), held([NYSE]))).toMatchObject({ symbol: 'SAN', price: undefined });
   });
+});
+
+it('mainBroker: «Vender» propone las acciones del bróker principal, no todas', () => {
+  expect(mainBroker({ shares: 30, sharesByBroker: { 'Renta 4': 10, MyInvestor: 20 } })).toEqual({ broker: 'MyInvestor', shares: 20 });
+});
+
+it('el precio de ahora se marca como tal; el de la orden, no: es el que se decidió', () => {
+  expect(soldDraft(row(), held()).priceIsLive).toBe(true);
+  expect(soldDraft(row({ sellOrderActive: true, sellOrderPrice: 12 }), held()).priceIsLive).toBe(false);
 });
 
 it('incomeDraft es un dividendo del mismo valor, sin importe', () => {

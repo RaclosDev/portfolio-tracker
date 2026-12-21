@@ -244,3 +244,73 @@ describe('cliente de la API: tope de tiempo', () => {
     }
   });
 });
+
+describe('cliente de la API: escrituras', () => {
+  const timeout = () => { throw Object.assign(new Error('signal timed out'), { name: 'TimeoutError' }); };
+
+  it('sin respuesta no afirma que no se ha guardado; una lectura conserva su error', async () => {
+    const { api, ApiError, isUnconfirmed } = await load();
+    for (const fail of [timeout, () => { throw new TypeError('Failed to fetch'); }, () => new Response('<html>', { status: 502 })]) {
+      handler = fail;
+      const error = await api.createList('x').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ApiError);
+      expect(isUnconfirmed(error)).toBe(true);
+      expect((error as Error).message).toContain('no se sabe si se ha guardado');
+    }
+    handler = timeout;
+    expect(isUnconfirmed(await api.lists().catch((e: unknown) => e))).toBe(false);
+  });
+
+  it('sin red desde antes de enviar, dice que no se ha guardado', async () => {
+    const { api, isUnconfirmed } = await load();
+    vi.stubGlobal('navigator', { onLine: false });
+    handler = () => { throw new TypeError('Failed to fetch'); };
+    const error = await api.createList('x').catch((e: unknown) => e);
+    expect((error as Error).message).toContain('No hay conexión a internet');
+    expect(isUnconfirmed(error)).toBe(false);
+  });
+
+  it('guardar tiene tope de tiempo; importar y restaurar, uno mucho más largo', async () => {
+    const { api } = await load();
+    const limits: number[] = [];
+    const spy = vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => { limits.push(ms); return new AbortController().signal; });
+    handler = () => json(200, {});
+    await api.createList('x');
+    await api.importBackup({} as never);
+    await api.restoreSnapshot(3);
+    await api.importCartera({} as never);
+    await api.importRows(1, []);
+    spy.mockRestore();
+    expect(limits).toEqual([45_000, 600_000, 600_000, 600_000, 600_000]);
+  });
+
+  it('entiende los fallos de validación del servidor («campo: mensaje»)', async () => {
+    const { api } = await load();
+    handler = () => json(400, { error: 'Revisa los datos enviados.', issues: ['operation.shares: Indica cuántas acciones', 'Sin campo'] });
+    const error = (await api.createList('').catch((e: unknown) => e)) as { issues: unknown };
+    expect(error.issues).toEqual([{ path: 'operation.shares', message: 'Indica cuántas acciones' }, { path: '', message: 'Sin campo' }]);
+  });
+
+  it('el alta lleva su identificador y el borrado, la versión que se abrió', async () => {
+    const { api } = await load();
+    const seen: RequestInit[] = [];
+    handler = (_url, init) => { seen.push(init); return init.method === 'DELETE' ? new Response(null, { status: 204 }) : json(201, {}); };
+    await api.createOperation({} as never, undefined, 'id-1');
+    await api.deleteOperation(7, 3);
+    expect(JSON.parse(seen[0]!.body as string)).toMatchObject({ clientId: 'id-1' });
+    expect((seen[1]!.headers as Record<string, string>)['If-Match']).toBe('"3"');
+  });
+
+  it('con la sesión perdida no insiste hasta que alguien vuelve a entrar', async () => {
+    const { api } = await load();
+    handler = () => json(401, { error: 'Sin sesión' });
+    await expect(api.lists()).rejects.toThrow();
+    const before = calls.length;
+    await expect(api.lists()).rejects.toThrow('La sesión ha caducado');
+    expect(calls).toHaveLength(before);
+    // Otra pestaña ha entrado: su cookie vale aquí.
+    storage.setItem('cartera.session', '1');
+    handler = (url) => (url === '/api/auth/session/refresh' ? json(200, { accessToken: 't', user: USER }) : json(200, []));
+    expect(await api.lists()).toEqual([]);
+  });
+});

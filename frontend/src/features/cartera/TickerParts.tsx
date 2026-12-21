@@ -18,6 +18,9 @@ import { avgPrice, money, pct, qty, price, share, shortDate } from '../../lib/fo
 import { signed, type CarteraModel } from './model.ts';
 import { DataBar } from './SortTable.tsx';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
+import { formError } from '../../components/feedback.tsx';
+import { useUnsaved } from '../../components/unsaved.ts';
+import { mainBroker } from '../items/boughtDraft.ts';
 import { QuoteSymbolField } from './QuoteSymbolField.tsx';
 import type { OperationDraft } from './OperationDialog.tsx';
 
@@ -213,7 +216,7 @@ export function LotsTable({ t, cur, fxRate, valueEur, compact, tiny }: { t: Tick
   );
 }
 
-/** Botones para apuntar otra operación del valor, ya rellena con lo que se sabe. */
+/** Botones para apuntar otra operación del valor, ya rellena con lo que se sabe. Una venta es de un solo bróker: el principal. */
 export function OperationActions({ ticker, t, lastBroker, onAdd }: { ticker: string; t: TickerLedger; lastBroker: string | null; onAdd: (d: OperationDraft) => void }) {
   return (
     <>
@@ -222,7 +225,7 @@ export function OperationActions({ ticker, t, lastBroker, onAdd }: { ticker: str
           <button type="button" className="btn btn--small" onClick={() => onAdd({ ticker, type: 'buy', broker: lastBroker })}>
             Comprar más
           </button>
-          <button type="button" className="btn btn--small" onClick={() => onAdd({ ticker, type: 'sell', shares: t.shares, broker: lastBroker })}>
+          <button type="button" className="btn btn--small" onClick={() => onAdd({ ticker, type: 'sell', ...mainBroker(t) })}>
             Vender
           </button>
         </>
@@ -317,6 +320,9 @@ export function InstrumentForm({ model, ticker, compact }: { model: CarteraModel
   const [kind, setKind] = useState<InstrumentKind | ''>(inst?.kind ?? '');
   const effectiveKind = instrumentKindInfo({ ...(inst ?? { ticker }), kind: kind || null }, inst?.symbol ? model.view.quotes[inst.symbol]?.quoteType : null);
   const [msg, setMsg] = useState<string | null>(null);
+  // Solo lo que escribe el usuario: el nombre y la divisa también los rellena la cotización.
+  const [dirty, setDirty] = useState(false);
+  useUnsaved(dirty);
   const acceptQuote = useCallback((quote: Quote | null) => {
     if (!quote) return;
     setName((current) => current || quote.name || '');
@@ -341,9 +347,10 @@ export function InstrumentForm({ model, ticker, compact }: { model: CarteraModel
           ...((kind || null) !== (inst?.kind ?? null) ? { kind: kind || null } : {}),
         },
       });
+      setDirty(false);
       setMsg('Guardado.');
     } catch (err) {
-      setMsg((err as Error).message);
+      setMsg(formError(err, 'No se pudo guardar.'));
     }
   };
 
@@ -410,7 +417,7 @@ export function InstrumentForm({ model, ticker, compact }: { model: CarteraModel
   );
 
   return (
-    <form className="form" onSubmit={save} style={compact ? undefined : { marginTop: 10 }}>
+    <form className="form" onSubmit={save} onChange={() => setDirty(true)} style={compact ? undefined : { marginTop: 10 }}>
       {compact ? (
         fields
       ) : (

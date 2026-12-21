@@ -2,10 +2,10 @@ import { invalidateUserData } from '@/api/bootstrap.ts';
 import { displayTicker, isinInSymbol, itemInputSchema, localToday, tickerFromSymbol, MAX_BUY_LEVELS, roundUpShares, type HoldingRow, type ItemInput, type Settings, type WatchlistRow } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { ApiError, api } from '../../api/client.ts';
+import { api } from '../../api/client.ts';
 import { useDeleteItem, useSaveItem } from '../../api/hooks.ts';
 import { Dialog } from '../../components/Dialog.tsx';
-import { toast } from '../../components/feedback.tsx';
+import { formError, toast } from '../../components/feedback.tsx';
 import { DateField } from '../../components/DateField.tsx';
 import { MINOR_CURRENCY, firstInvalidNumber, money, num, parseDecimal, pct, price, shortDate } from '../../lib/format.ts';
 import type { OperationDraft } from '../cartera/OperationDialog.tsx';
@@ -150,11 +150,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onOperation, ho
       await save.mutateAsync({ id: item?.id, data: payload });
       onClose();
     } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.issues?.map((i) => `${i.path}: ${i.message}`).join(' · ') || err.message
-          : 'No se pudo guardar',
-      );
+      setError(formError(err, 'No se pudo guardar.', true));
     }
   };
 
@@ -164,7 +160,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onOperation, ho
     try {
       await del.mutateAsync(item.id);
     } catch (err) {
-      return setError(err instanceof Error ? err.message : 'No se pudo quitar');
+      return setError(formError(err, 'No se pudo quitar.'));
     }
     onClose();
     const label = item.name ?? item.symbol;

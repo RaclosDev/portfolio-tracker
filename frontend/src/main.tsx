@@ -70,6 +70,9 @@ const queryClient = new QueryClient({
   // staleTime corto: lo que trae el arranque conjunto no se vuelve a pedir al montar (los intervalos siguen igual).
   defaultOptions: {
     queries: { refetchOnWindowFocus: true, retry: 1, staleTime: 5_000 },
+    // Sin red, guardar falla al momento y lo dice. Por defecto se quedaba en pausa («Guardando…») y se enviaba al
+    // volver la conexión, aunque el formulario ya se hubiera cancelado.
+    mutations: { networkMode: "always" },
   },
 });
 

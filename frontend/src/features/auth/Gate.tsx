@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router';
-import { LS_PAGE, seedFirstScreen, seedFromSnapshot } from '../../api/bootstrap.ts';
+import { invalidateUserData, LS_PAGE, seedFirstScreen, seedFromSnapshot } from '../../api/bootstrap.ts';
 import { AppSkeleton } from '../../components/Skeleton.tsx';
-import { AUTH_CHANGED, DEMO, LS_SNAPSHOT, SESSION_LOST, api } from '../../api/client.ts';
+import { AUTH_CHANGED, DEMO, LS_SNAPSHOT, SESSION_LOST, api, reloadSession, type Session } from '../../api/client.ts';
 import { ENTERING, reducedMotion } from './entering.ts';
 import { forgetPushAccount, rememberPushAccount } from '../../lib/pushAccount.ts';
 import { EnterSplash } from './brand.tsx';
@@ -17,6 +17,7 @@ const loadAuthPage = () => import('./AuthPage.tsx');
 const Landing = lazy(() => loadLanding().then((m) => ({ default: m.Landing })));
 const AuthPage = lazy(() => loadAuthPage().then((m) => ({ default: m.AuthPage })));
 const AuthDialog = lazy(() => loadAuthPage().then((m) => ({ default: m.AuthDialog })));
+const SessionExpiredDialog = lazy(() => import('./SessionExpiredDialog.tsx').then((m) => ({ default: m.SessionExpiredDialog })));
 const loadRecovery = () => import('./PasswordRecovery.tsx');
 const ForgotPasswordPage = lazy(() => loadRecovery().then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => loadRecovery().then((m) => ({ default: m.ResetPasswordPage })));
@@ -29,6 +30,12 @@ if ((localStorage.getItem(AUTH_CHANGED) ?? 'anonymous') === 'anonymous' && !DEMO
   void (toRecovery ? loadRecovery() : toAuth ? loadAuthPage() : loadLanding()).catch(() => undefined);
 }
 
+/** Cada cuánto se vuelve a probar si el servidor no contesta al arrancar. */
+const RETRY_MS = 5_000;
+
+/** ¿Hay algo que se perdería al quitar la app? Un diálogo abierto, la ficha en edición o el formulario del valor. */
+const somethingOpen = () => document.querySelector('dialog[open], .sheet--editing, .xp form.form') !== null;
+
 /**
  * Muestra la app solo con la sesión iniciada. Sin sesión, la entrada es la portada (en la web, la web instalada y la
  * app de Android). /login y /registro son la misma puerta de acceso: encima de la portada si se abren desde ella
@@ -39,7 +46,28 @@ export function Gate({ children }: { children: ReactNode }) {
   const location = useLocation();
   const { pathname } = location;
   const [params] = useSearchParams();
-  const session = useQuery({ queryKey: ['session'], queryFn: api.session, staleTime: Infinity, refetchOnWindowFocus: 'always', retry: 2 });
+  /** La sesión ha caducado con algo a medio escribir: la app sigue montada debajo del aviso para volver a entrar. */
+  const [expired, setExpired] = useState(false);
+  const expiredRef = useRef(false);
+  const session = useQuery({
+    queryKey: ['session'],
+    queryFn: async () => {
+      const next = await api.session();
+      const previous = qc.getQueryData<Session>(['session']);
+      if (next.authenticated && expiredRef.current) {
+        // Ha vuelto a entrar: la misma cuenta sigue donde estaba; con otra, se empieza de cero.
+        if (next.user?.id !== previous?.user?.id) reloadSession('/');
+        else setExpired(expiredRef.current = false);
+      }
+      // Sin sesión pero con la misma cuenta apuntada: así el efecto de abajo no recarga la página.
+      if (next.authenticated || !previous?.user || !(expiredRef.current || (previous.authenticated && somethingOpen()))) return next;
+      setExpired(expiredRef.current = true);
+      return { ...next, user: previous.user };
+    },
+    staleTime: Infinity, refetchOnWindowFocus: 'always', retry: 2,
+    // Sin poder conectar al arrancar, se vuelve a probar solo hasta que el servidor conteste.
+    refetchInterval: (query) => (query.state.data === undefined && query.state.errorUpdateCount > 0 ? RETRY_MS : false),
+  });
   // Quien ya entró en este navegador ve al instante su última pantalla mientras llegan la sesión y los datos.
   const [snapshotAccount] = useState(() => {
     // La pantalla de la URL pasa a ser «la última vista» antes de pintar nada: así la copia guardada y la primera
@@ -72,20 +100,30 @@ export function Gate({ children }: { children: ReactNode }) {
     else if (!sessionOpen) void forgetPushAccount();
   }, [accountId, sessionOpen, session.data]);
 
+  /** Tras volver a entrar con el aviso puesto: la misma cuenta sigue donde estaba; con otra, se empieza de cero. */
+  const resume = useCallback(async () => {
+    const next = await qc.fetchQuery<Session>({ queryKey: ['session'], staleTime: 0, retry: 5 }).catch(() => null);
+    if (next?.authenticated) void invalidateUserData(qc);
+  }, [qc]);
+
   useEffect(() => {
     const lost = () => {
-      qc.setQueryData<Awaited<ReturnType<typeof api.session>>>(['session'], (previous) => previous && {
-        ...previous, authenticated: false,
-      });
+      if (qc.getQueryData<Session>(['session'])?.authenticated && somethingOpen()) setExpired(expiredRef.current = true);
+      qc.setQueryData<Session>(['session'], (previous) => previous && { ...previous, authenticated: false });
     };
     window.addEventListener(SESSION_LOST, lost);
-    const changed = (event: StorageEvent) => { if (!DEMO && event.key === AUTH_CHANGED) window.location.reload(); };
+    const changed = (event: StorageEvent) => {
+      if (DEMO || event.key !== AUTH_CHANGED) return;
+      // Ha entrado en otra pestaña mientras aquí se le pedía: se sigue sin recargar, que perdería lo escrito.
+      if (expiredRef.current) void resume();
+      else window.location.reload();
+    };
     window.addEventListener('storage', changed);
     return () => {
       window.removeEventListener(SESSION_LOST, lost);
       window.removeEventListener('storage', changed);
     };
-  }, [qc]);
+  }, [qc, resume]);
 
   const authenticated = session.data?.authenticated === true;
   // Con sesión, la primera pantalla llega en una sola petición y la app se monta con todo ya en la caché.
@@ -117,19 +155,15 @@ export function Gate({ children }: { children: ReactNode }) {
     );
   }
   const lastPage = localStorage.getItem(LS_PAGE) === 'cartera' ? 'cartera' : 'lista';
-  if (session.isPending && snapshotAccount) return <>{children}</>;
-  if (session.isPending) {
-    // Quien ya entró otras veces ve la app tomando forma; la pantalla del logo queda para el paso desde la portada.
-    const known = (localStorage.getItem(AUTH_CHANGED) ?? 'anonymous') !== 'anonymous';
-    if (known && sessionStorage.getItem(ENTERING) === null) return <AppSkeleton page={lastPage} />;
-    return <EnterSplash label="Cargando…" instant={sessionStorage.getItem(ENTERING) !== null} />;
-  }
-  if (session.isError) {
+  const { data } = session;
+  // Solo sin datos: con la sesión ya cargada, volver a la app con mala red no puede quitar la pantalla ni lo escrito en
+  // ella. Se mira la cuenta de fallos y no `isError`: durante cada reintento el estado vuelve a «cargando».
+  if (!data && session.errorUpdateCount > 0) {
     return (
       <main className="login">
         <div className="login__card">
           <h1>Portfolio Tracker</h1>
-          <p className="error-box">No se puede conectar con el servidor. Si acaba de arrancar, espera unos segundos.</p>
+          <p className="error-box">No se puede conectar con el servidor. Si acaba de arrancar, espera unos segundos: se vuelve a intentar solo.</p>
           <button type="button" className="btn btn--primary" onClick={() => void session.refetch()}>
             Reintentar
           </button>
@@ -137,8 +171,26 @@ export function Gate({ children }: { children: ReactNode }) {
       </main>
     );
   }
-  if (!session.data.authenticated) {
-    const { googleClientId, registrationEnabled } = session.data;
+  const app = (
+    <>
+      {children}
+      {expired && data && (
+        <Suspense fallback={null}>
+          <SessionExpiredDialog googleClientId={data.googleClientId} onSignedIn={() => void resume()}
+            onLeave={() => setExpired(expiredRef.current = false)} />
+        </Suspense>
+      )}
+    </>
+  );
+  if (!data && snapshotAccount) return app;
+  if (!data) {
+    // Quien ya entró otras veces ve la app tomando forma; la pantalla del logo queda para el paso desde la portada.
+    const known = (localStorage.getItem(AUTH_CHANGED) ?? 'anonymous') !== 'anonymous';
+    if (known && sessionStorage.getItem(ENTERING) === null) return <AppSkeleton page={lastPage} />;
+    return <EnterSplash label="Cargando…" instant={sessionStorage.getItem(ENTERING) !== null} />;
+  }
+  if (!data.authenticated && !expired) {
+    const { googleClientId, registrationEnabled } = data;
     const access = { googleClientId, registrationEnabled };
     const home = <Landing canRegister={registrationEnabled} />;
     // Con el acceso abierto encima, debajo sigue la página de la que salió, montada tal cual.
@@ -166,7 +218,7 @@ export function Gate({ children }: { children: ReactNode }) {
     return to === '/' ? <Navigate to="/" replace /> : <FullRedirect to={to} />;
   }
   if (!DEMO && firstScreen.isPending && !snapshotAccount) return <AppSkeleton page={lastPage} />;
-  return <>{children}</>;
+  return app;
 }
 
 /** Fuera de la portada de la app (p. ej. /demo, que decide su modo al cargar) el destino se abre con una carga completa. */
