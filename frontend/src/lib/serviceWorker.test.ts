@@ -7,10 +7,15 @@ import { forgetPushAccount, rememberPushAccount } from './pushAccount.ts';
 function loadServiceWorker() {
   const handlers: Record<string, (event: unknown) => void> = {};
   const showNotification = vi.fn(async () => {});
+  const windows: { url: string; focus: () => Promise<unknown>; postMessage: ReturnType<typeof vi.fn> }[] = [];
   const self = {
     addEventListener: (type: string, handler: (event: unknown) => void) => { handlers[type] = handler; },
     registration: { showNotification },
-    clients: { claim: async () => {} },
+    clients: {
+      claim: async () => {},
+      matchAll: async () => windows,
+      openWindow: vi.fn(async (_url: string) => null),
+    },
     skipWaiting: async () => {},
     location: { origin: 'https://cartera.test' },
   };
@@ -24,7 +29,15 @@ function loadServiceWorker() {
     });
     await Promise.all(waiting);
   }
-  return { push, showNotification };
+  async function click(url: string) {
+    const waiting: Promise<unknown>[] = [];
+    handlers.notificationclick!({
+      notification: { close: () => {}, data: { url } },
+      waitUntil: (promise: Promise<unknown>) => { waiting.push(promise); },
+    });
+    await Promise.all(waiting);
+  }
+  return { push, click, showNotification, windows, openWindow: self.clients.openWindow };
 }
 
 const aviso = { title: 'ACME', body: 'Ha tocado tu nivel', tag: 'a1', url: '/lista', accountId: 'cuenta-1' };
@@ -65,5 +78,25 @@ describe('service worker: avisos push', () => {
     const sw = loadServiceWorker();
     await sw.push({ title: 'ACME', body: 'x' });
     expect(sw.showNotification).not.toHaveBeenCalled();
+  });
+});
+
+describe('service worker: pulsar un aviso', () => {
+  it('con la app abierta, la trae al frente y le pide ir a la dirección del aviso', async () => {
+    const sw = loadServiceWorker();
+    const postMessage = vi.fn();
+    const win = { url: 'https://cartera.test/cartera', focus: async () => win, postMessage };
+    sw.windows.push(win);
+    await sw.click('/lista/4');
+    expect(postMessage).toHaveBeenCalledWith({ type: 'notification-open', url: 'https://cartera.test/lista/4' });
+    expect(sw.openWindow).not.toHaveBeenCalled();
+  });
+
+  it('sin la app abierta, la abre en esa dirección; nunca en otro sitio', async () => {
+    const sw = loadServiceWorker();
+    await sw.click('/lista/4');
+    expect(sw.openWindow).toHaveBeenCalledWith('https://cartera.test/lista/4');
+    await sw.click('https://otro.example/phishing');
+    expect(sw.openWindow).toHaveBeenLastCalledWith('https://cartera.test/');
   });
 });

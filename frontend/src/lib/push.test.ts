@@ -9,7 +9,7 @@ vi.mock('../api/client.ts', () => ({
 }));
 
 import { api } from '../api/client.ts';
-import { disablePush, rearmPush } from './push.ts';
+import { disablePush, notificationPath, rearmPush } from './push.ts';
 
 // Sin DOM en las pruebas: almacenamiento, ventana y navegador mínimos.
 const store = new Map<string, string>();
@@ -83,5 +83,17 @@ describe('avisos al cerrar sesión y volver a entrar', () => {
     await disablePush({ rearm: true });
     expect(await rearmPush()).toBe(false);
     expect(api.pushSubscribe).not.toHaveBeenCalled();
+  });
+});
+
+describe('aviso pulsado con la app abierta', () => {
+  const origin = 'https://cartera.test';
+  it('va a la ruta del aviso dentro de la app', () => {
+    expect(notificationPath({ type: 'notification-open', url: `${origin}/lista/4` }, origin)).toBe('/lista/4');
+  });
+  it('ignora otros mensajes y direcciones de otro sitio', () => {
+    expect(notificationPath({ type: 'otra-cosa', url: `${origin}/lista/4` }, origin)).toBeNull();
+    expect(notificationPath({ type: 'notification-open', url: 'https://otro.example/x' }, origin)).toBeNull();
+    expect(notificationPath(null, origin)).toBeNull();
   });
 });

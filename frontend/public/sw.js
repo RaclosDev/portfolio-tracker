@@ -53,14 +53,20 @@ self.addEventListener('push', (event) => {
   );
 });
 
+// Con la app ya abierta se trae al frente y se le pide que vaya a la dirección del aviso (`/lista/4`…): antes solo se
+// traía al frente y el aviso no llevaba a ningún sitio. Se lo pide por mensaje en vez de con `navigate()`, que
+// recarga la página y perdería lo que hubiera a medias (la página cambia de pantalla sin recargar, lib/push.ts).
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = new URL(event.notification.data?.url || '/', self.location.origin).href;
+  const target = new URL(event.notification.data?.url || '/', self.location.origin);
+  // Solo direcciones de la propia app.
+  const url = target.origin === self.location.origin ? target.href : self.location.origin + '/';
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (wins) => {
       const open = wins.find((w) => new URL(w.url).origin === self.location.origin);
-      if (open) return open.focus();
-      return self.clients.openWindow(url);
+      if (!open) return self.clients.openWindow(url);
+      const focused = await open.focus().catch(() => null);
+      (focused || open).postMessage({ type: 'notification-open', url });
     }),
   );
 });
