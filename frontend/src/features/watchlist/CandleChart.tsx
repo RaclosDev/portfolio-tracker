@@ -75,6 +75,7 @@ import { VolumeProfilePrimitive } from './VolumeProfilePrimitive.ts';
 import { adjustForDividends } from './dividendAdjust.ts';
 import { pricePrecision } from './pricePrecision.ts';
 import { indexAtOrBefore, type ChartSync } from './chartSync.ts';
+import { alignCompare } from './chart/compareAlign.ts';
 import { linePoints, tailUpdate, type Point } from './chart/seriesUpdate.ts';
 import { useRovingToolbar } from './chart/useRovingToolbar.ts';
 import { legible } from './chart/legible.ts';
@@ -477,6 +478,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     return { ...c, color: COMPARE_COLORS[i % COMPARE_COLORS.length]!, bars, error: !!cmpCandlesQs[i]?.isError };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [compares, comparing, cmpDataKey, shown]);
+  /** Lo comparado, vela a vela con las propias (ver `alignCompare`). */
+  const cmpAligned = useMemo(() => cmpSeries.map((c) => alignCompare(barDates, c.bars, shown, effMult)), [cmpSeries, barDates, shown, effMult]);
   /** Alguno en % pasa la escala del precio a porcentaje (los superpuestos llevan la suya). */
   const cmpPercent = comparing && cmpSeries.some((c) => !c.overlay);
   // Los decimales del tick del mercado (los de los cierres), como TradingView. Se miran las velas sin ajustar:
@@ -1641,9 +1644,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   // (sin etiqueta en el eje, que se lee en la leyenda), como «Nueva escala de precios» de TradingView.
   useEffect(() => {
     const chart = chartRef.current;
-    const from = barDates[0];
-    if (!chart || !comparing || !from) return;
-    const lines = cmpSeries.filter((c) => c.bars.length).map((c) => {
+    if (!chart || !comparing || !barDates.length) return;
+    const lines = cmpSeries.flatMap((c, k) => (c.bars.length ? [{ ...c, aligned: cmpAligned[k]! }] : [])).map((c) => {
       const line = chart.addSeries(LineSeries, {
         color: c.color,
         lineWidth: 2,
@@ -1654,11 +1656,11 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         ...(c.overlay ? { priceScaleId: `cmp-${c.symbol}` } : {}),
       });
       if (c.overlay) line.priceScale().applyOptions({ scaleMargins: { top: 0.1, bottom: 0.1 } });
-      line.setData(c.bars.filter((b) => b.t >= from).map((b) => ({ time: timeOf(b.t, tzRef.current), value: b.c })));
+      line.setData(c.aligned.flatMap((b, i) => (b ? [{ time: timeOf(barDates[i]!, tzRef.current), value: b.c }] : [])));
       return line;
     });
     return () => { if (chartRef.current === chart) for (const l of lines) chart.removeSeries(l); };
-  }, [comparing, cmpSeries, barDates, seriesGen, hasData, kind, symbol]);
+  }, [comparing, cmpSeries, cmpAligned, barDates, seriesGen, hasData, kind, symbol]);
 
   // La escala a un lado u otro: todas las series que iban en la escala de precios del lado contrario se pasan a
   // la del lado elegido (las superpuestas, con escala propia oculta, se quedan como están).
@@ -2997,7 +2999,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
                 label: `${c.name}${BENCHMARKS.some((b) => b.symbol === c.symbol) ? '' : ` (${c.symbol})`}`,
                 color: c.color,
                 overlay: !!c.overlay,
-                bars: c.bars,
+                aligned: cmpAligned[k]!,
                 note: !comparing ? 'solo en D, S y M' : c.error ? 'sin datos' : adjustDiv || k > 0 ? '' : `${symbol} sin dividendos: activa «Div.»`,
                 onRemove: () => removeCompare(c.symbol),
                 onToggleOverlay: () => toggleCompareOverlay(c.symbol),

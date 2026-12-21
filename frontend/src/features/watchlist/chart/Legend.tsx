@@ -41,7 +41,8 @@ export interface LegendProps {
     label: string;
     color: string;
     overlay: boolean;
-    bars: Candle[];
+    /** Su vela en cada vela propia, o `null` si ese día no cotizó. */
+    aligned: (Candle | null)[];
     note: string;
     onRemove: () => void;
     onToggleOverlay: () => void;
@@ -181,10 +182,10 @@ export function Legend({ name, logo, step, stepLabel, bars, flat, indicators, in
       </div>
       {compare.map((c) => {
         // El cierre del comparado en la vela que señala el cursor (o la última anterior, si ese día no cotizó).
-        let k = c.bars.length - 1;
-        while (k >= 0 && c.bars[k]!.t > bar.t) k--;
-        const cb = c.bars[k];
-        const cp = c.bars[k - 1];
+        const before = (from: number) => { let k = from; while (k >= 0 && !c.aligned[k]) k--; return k; };
+        const k = before(i);
+        const cb = c.aligned[k];
+        const cp = c.aligned[before(k - 1)];
         const cchg = cb && cp ? (cb.c - cp.c) / cp.c : null;
         return (
           <div key={c.symbol} className="xp-candles__legend-ind xp-candles__legend-cmp" style={{ color: ink(c.color) }} hidden={!!maxPane && maxPane !== MAIN_PANE}>
