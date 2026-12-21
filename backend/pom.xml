@@ -25,6 +25,20 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     </properties>
 
+    <dependencyManagement>
+        <dependencies>
+            <!-- webauthn-server-core pide cbor con un rango ([4.5.1,5)). Resolver un rango obliga a descargar la lista
+                 de versiones de Maven Central en cada construcción sin caché (la imagen de Docker, la CI), y Central
+                 respondía a veces 429: la imagen fallaba al azar. Además, el rango admitía 5.0.0-alpha2, una alfa.
+                 Fijado en la última 4.x estable; Dependabot lo sube. -->
+            <dependency>
+                <groupId>com.upokecenter</groupId>
+                <artifactId>cbor</artifactId>
+                <version>4.5.6</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <!-- API REST y estáticos de la web -->
         <dependency>
