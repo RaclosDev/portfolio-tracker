@@ -265,6 +265,39 @@ interface TickerState {
   /** Plazo de la regla de recompra de este valor, en meses. */
   repurchaseMonths: number;
   fund: boolean;
+  /** Fecha de cada compra (para la excepción de la compra única, ver `soleEarlierPurchase`). */
+  buyDates: string[];
+  /** Acciones que quedan tras cada operación, en orden: dicen si se tenían acciones al empezar un plazo. */
+  heldAfter: { date: string; shares: number }[];
+}
+
+/**
+ * Excepción a la regla de recompra por compras anteriores (art. 33.5.f LIRPF, valores cotizados). La DGT, en la
+ * consulta vinculante V0279-25 (13-3-2025), apartado «A) Compras efectuadas en los dos meses anteriores a la
+ * transmisión», tras las tres reglas para contar como recompra las compras de los dos meses previos:
+ *   «No obstante, esta regla no resulta de aplicación cuando dentro del plazo de los dos meses anteriores a la
+ *   transmisión sólo se hubiera efectuado una operación de compra y, además, al inicio de ese período no se
+ *   tuvieran acciones o participaciones homogéneas.»
+ * El Manual práctico de Renta 2025 de la AEAT (cap. 11, «Pérdidas patrimoniales que no se computan fiscalmente como
+ * tales», letra E) dice lo mismo. Es el caso de comprar 100 y vender 50 con pérdida al mes: lo que queda de esa compra
+ * no es una recompra, es lo que no se ha vendido de la misma compra.
+ * Las compras de los dos meses posteriores siguen contando (la misma consulta: «sin perjuicio de que las recompras
+ * efectuadas en el plazo de los dos meses posteriores a la transmisión impidan también la imputación»).
+ * Solo para lo que cotiza: la DGT y el Manual la formulan para los dos meses del 33.5.f, y no hay fuente que la
+ * extienda al año de los fondos (33.5.g); aplicarla allí adelantaría pérdidas sin base.
+ */
+function soleEarlierPurchase(st: TickerState, saleDate: string): boolean {
+  if (st.fund) return false;
+  const from = addMonths(saleDate, -st.repurchaseMonths);
+  const purchases = st.buyDates.filter((d) => d >= from && d <= saleDate).length;
+  if (purchases !== 1) return false;
+  // Acciones al inicio del plazo: las que quedaban tras la última operación anterior a ese día.
+  let atStart = 0;
+  for (const h of st.heldAfter) {
+    if (h.date >= from) break;
+    atStart = h.shares;
+  }
+  return atStart <= EPS;
 }
 
 function newTicker(ticker: string, isin: string | null, date: string, kind: { kind: InstrumentKind; source: KindSource }): TickerLedger {
@@ -405,7 +438,7 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
       const kind = kindOfKey(key);
       const fund = kind.kind === 'FUND';
       states.set(key, (st = { t: newTicker(key, identity.get(op.ticker)?.isin ?? null, op.date, kind), pending: [], fund,
-        repurchaseMonths: fund ? REPURCHASE_MONTHS_UNLISTED : REPURCHASE_MONTHS_LISTED }));
+        repurchaseMonths: fund ? REPURCHASE_MONTHS_UNLISTED : REPURCHASE_MONTHS_LISTED, buyDates: [], heldAfter: [] }));
     }
     const t = st.t;
     if (!t.members.includes(op.ticker)) t.members.push(op.ticker);
@@ -673,7 +706,9 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
           const lossPerShare = lossEur / lossShares;
           let unassigned = lossShares;
           const from = addMonths(op.date, -st.repurchaseMonths);
-          for (const lot of t.openLots) {
+          // Con una sola compra en el plazo y nada al empezarlo, lo que queda de ella no es recompra (ver arriba).
+          const priorCount = !soleEarlierPurchase(st, op.date);
+          for (const lot of priorCount ? t.openLots : []) {
             if (unassigned <= EPS) break;
             if (lot.date < from || lot.sharesBought <= 0) continue;
             const take = Math.min(unassigned, washFree(lot));
@@ -744,6 +779,8 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
         income.push(item);
       }
     }
+    if (op.type === 'buy') st.buyDates.push(op.date);
+    st.heldAfter.push({ date: op.date, shares: held(t) });
   }
 
   const tickers = [...states.values()].map(({ t }) => {
