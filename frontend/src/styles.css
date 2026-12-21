@@ -3145,8 +3145,9 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
 }
 .ind-alert { display: grid; gap: 12px; }
 .ind-alert > .btn { justify-self: end; }
-/* «+» junto a la escala de precios que sigue al cursor (7.15 de TradingView). */
-.xp-candles__plus { all: unset; position: absolute; z-index: 4; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 3px; background: var(--surface); border: 1px solid var(--border); color: var(--text); cursor: pointer; box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); }
+/* «+» junto a la escala de precios que sigue al cursor (7.15 de TradingView). Va junto al lienzo y no dentro (el lienzo
+   es una imagen para el lector de pantalla): encima de él y debajo de la leyenda, como cuando iba dentro. */
+.xp-candles__plus { all: unset; position: absolute; z-index: 1; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 3px; background: var(--surface); border: 1px solid var(--border); color: var(--text); cursor: pointer; box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); }
 .xp-candles__plus[hidden] { display: none; }
 .xp-candles__plus:hover { background: #2962FF; border-color: #2962FF; color: #fff; }
 .xp-candles__plus:focus-visible { outline: 2px solid #2962FF; }

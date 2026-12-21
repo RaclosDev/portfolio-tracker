@@ -2700,6 +2700,16 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     }
   };
 
+  /** Lo que dice el lector de pantalla del lienzo: el valor, el intervalo y la última vela con su variación. */
+  const chartLabel = (() => {
+    const last = bars.at(-1);
+    const prev = bars.at(-2);
+    const iv = effMult > 1 ? intervalTitle(shown, effMult) : STEPS.find(([s]) => s === shown)?.[2] ?? stepText;
+    const head = `Gráfico de ${name}, intervalo ${iv.toLowerCase()}`;
+    if (!last) return head;
+    const chg = prev && prev.c ? `, variación ${fmtPct((last.c - prev.c) / prev.c)}` : '';
+    return `${head}: último cierre ${esFixed(last.c, precision)}${chg}`;
+  })();
   const toolTitle = (t: DrawTool) => (TOOL_INFO[t][1] ? `${TOOL_INFO[t][0]} (${TOOL_INFO[t][1]})` : TOOL_INFO[t][0]);
   // Sin instrucciones de uso de las herramientas: solo avisos de datos o de guardado.
   const notes = [
@@ -3173,41 +3183,42 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         )}
 
         <div className="xp-candles__pane">
+          {/* El lienzo es una imagen con su descripción (intervalo, último cierre y variación); los mensajes y el «+» van
+              fuera de ella, porque lo que hay dentro de una imagen no lo lee el lector de pantalla. */}
           <div
             className={`xp-candles__chart${tool !== 'cursor' ? ' is-drawing' : ` is-cursor-${cursorKind}`}${selected || alertSel ? ' has-selection' : ''}`}
             ref={boxRef}
             onContextMenu={hasData ? openMenu : undefined}
-            aria-label={`Gráfico de velas de ${name}`}
+            aria-label={chartLabel}
             role="img"
-          >
-            {hasData && (
-              <button
-                ref={plusRef}
-                type="button"
-                className="xp-candles__plus"
-                hidden
-                title="Aviso o línea horizontal a este precio"
-                aria-label="Añadir a este precio"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={openPlus}
-              >
-                <ChartIcon name="plus" />
-              </button>
-            )}
-            {candlesQ.isLoading && <p className="muted small xp-candles__msg" role="status">Cargando velas…</p>}
-            {/* Un fallo al pedirlas no es lo mismo que no tener velas: se dice y se deja reintentar. */}
-            {!hasData && candlesQ.isError && (
-              <ChartError text="No se han podido cargar las velas." retrying={candlesQ.isFetching} onRetry={() => void candlesQ.refetch()} />
-            )}
-            {!candlesQ.isLoading && !candlesQ.isError && !hasData && <p className="muted small xp-candles__msg">No hay velas de este valor en las fuentes de datos.</p>}
-            {hasData && intraday && intradayQ.isLoading && <p className="muted small xp-candles__msg" role="status">Cargando velas de {STEP_LABEL[step]}…</p>}
-            {hasData && intraday && !intradayBars.length && intradayQ.isError && (
-              <ChartError text={`No se han podido cargar las velas de ${STEP_LABEL[step]}.`} retrying={intradayQ.isFetching} onRetry={() => void intradayQ.refetch()} />
-            )}
-            {hasData && intraday && !intradayQ.isLoading && !intradayQ.isError && !intradayBars.length && (
-              <p className="muted small xp-candles__msg">No hay velas de {STEP_LABEL[step]} de este valor en las fuentes de datos.</p>
-            )}
-          </div>
+          />
+          {hasData && (
+            <button
+              ref={plusRef}
+              type="button"
+              className="xp-candles__plus"
+              hidden
+              title="Aviso o línea horizontal a este precio"
+              aria-label="Añadir a este precio"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={openPlus}
+            >
+              <ChartIcon name="plus" />
+            </button>
+          )}
+          {candlesQ.isLoading && <p className="muted small xp-candles__msg" role="status">Cargando velas…</p>}
+          {/* Un fallo al pedirlas no es lo mismo que no tener velas: se dice y se deja reintentar. */}
+          {!hasData && candlesQ.isError && (
+            <ChartError text="No se han podido cargar las velas." retrying={candlesQ.isFetching} onRetry={() => void candlesQ.refetch()} />
+          )}
+          {!candlesQ.isLoading && !candlesQ.isError && !hasData && <p className="muted small xp-candles__msg">No hay velas de este valor en las fuentes de datos.</p>}
+          {hasData && intraday && intradayQ.isLoading && <p className="muted small xp-candles__msg" role="status">Cargando velas de {STEP_LABEL[step]}…</p>}
+          {hasData && intraday && !intradayBars.length && intradayQ.isError && (
+            <ChartError text={`No se han podido cargar las velas de ${STEP_LABEL[step]}.`} retrying={intradayQ.isFetching} onRetry={() => void intradayQ.refetch()} />
+          )}
+          {hasData && intraday && !intradayQ.isLoading && !intradayQ.isError && !intradayBars.length && (
+            <p className="muted small xp-candles__msg">No hay velas de {STEP_LABEL[step]} de este valor en las fuentes de datos.</p>
+          )}
           {!touch && favTools.length > 0 && !replay && (
             <div className="xp-candles__favbar" role="toolbar" aria-label="Herramientas favoritas">
               {favTools.map((t) => (
