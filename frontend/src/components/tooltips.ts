@@ -87,8 +87,11 @@ export function installTooltips(): void {
     if (!el || el === target) return;
     hide();
     target = el;
-    tip.textContent = el.getAttribute('data-tip');
-    if (!focused.hasAttribute('aria-describedby')) {
+    const text = el.getAttribute('data-tip')?.trim() ?? '';
+    tip.textContent = text;
+    // Si la ayuda repite el nombre del botón («Avisos»), no se añade: el lector lo diría dos veces.
+    const name = (focused.getAttribute('aria-label') ?? focused.textContent ?? '').trim();
+    if (text !== name && !focused.hasAttribute('aria-describedby')) {
       focused.setAttribute('aria-describedby', tip.id);
       described = focused;
     }
