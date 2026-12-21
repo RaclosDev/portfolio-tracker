@@ -7,7 +7,7 @@ import { api, DEMO } from './api/client.ts';
 import { EMBED } from './demo/embed.ts';
 import { invalidateUserData, LS_LIST, LS_PAGE } from './api/bootstrap.ts';
 import { USER_DATA } from './api/userData.ts';
-import { lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
+import { APP_NAME, lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
 import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
 import { useCarteraModel } from './features/cartera/model.ts';
@@ -406,7 +406,7 @@ function AppScreen({ route }: { route: AppRoute }) {
       <header className={`topbar${searching ? ' topbar--searching' : ''}`} onKeyDown={(e) => e.key === 'Escape' && searching && closeSearch()}>
         <div className="brand">
           <img src="/favicon.svg" alt="" width={24} height={24} />
-          <h1>Portfolio Tracker</h1>
+          <h1>{APP_NAME}</h1>
         </div>
 
         <nav className="tabs" aria-label="Listas">

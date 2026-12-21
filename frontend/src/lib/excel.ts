@@ -171,7 +171,7 @@ export async function exportExcel(views: WatchlistView[], cartera: { valuation: 
   const used = new Set<string>();
   const sheets: Sheet<never>[] = views.map((v) => watchlistSheet(v, sheetName(v.list.name, used)));
   if (cartera?.operations.length) sheets.push(...carteraSheets(cartera.valuation, cartera.operations, used));
-  await writeXlsxFile(sheets).toFile(`watchlist-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  await writeXlsxFile(sheets).toFile(`portfolio-tracker-${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 
 /** Informe de la Renta de un año en Excel: resumen, ventas y rendimientos. */
