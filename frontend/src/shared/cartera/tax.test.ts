@@ -109,3 +109,83 @@ describe('auditoría 20-dic, segunda tanda', () => {
     expect(r2(y.gpBase)).toBe(3000);
   });
 });
+
+describe('reglas de compensación (art. 49 LIRPF)', () => {
+  const yearsOf = (inputs: OperationInput[], last: number) => {
+    const years = computeTaxYears(computeLedger(ops(inputs)), last);
+    return (year: number) => years.find((y) => y.year === year)!;
+  };
+  const trade = (ticker: string, year: number, cost: number, proceeds: number): OperationInput[] => [
+    { date: `${year}-01-10`, ticker, type: 'buy', shares: 10, amountEur: cost },
+    { date: `${year}-06-10`, ticker, type: 'sell', shares: 10, amountEur: proceeds },
+  ];
+
+  it('una pérdida se compensa hasta el cuarto año siguiente; en el quinto ha caducado', () => {
+    const loss = trade('P', 2018, 2000, 1000);
+    const fourth = yearsOf([...loss, ...trade('G', 2022, 1000, 2000)], 2023);
+    expect(fourth(2022).carriedUsed).toEqual([{ year: 2018, amount: 1000 }]);
+    expect(fourth(2022).gpBase).toBe(0);
+    const fifth = yearsOf([...loss, ...trade('G', 2023, 1000, 2000)], 2023);
+    expect(fifth(2022).carriedPending).toEqual([{ year: 2018, amount: 1000 }]);
+    expect(fifth(2023).carriedUsed).toEqual([]);
+    expect(fifth(2023).carriedPending).toEqual([]);
+    expect(fifth(2023).gpBase).toBe(1000);
+  });
+
+  it('un saldo negativo de rendimientos caduca igual, a los cuatro años', () => {
+    const negative: OperationInput[] = [
+      { date: '2018-01-10', ticker: 'R', type: 'buy', shares: 10, amountEur: 100 },
+      { date: '2018-05-01', ticker: 'R', type: 'dividend', amountEur: 0, fees: 300 },
+    ];
+    const dividend = (year: number): OperationInput => ({ date: `${year}-05-01`, ticker: 'R', type: 'dividend', amountEur: 1000 });
+    expect(yearsOf([...negative, dividend(2022)], 2023)(2022).carriedUsed).toEqual([{ year: 2018, amount: 300, kind: 'rcm' }]);
+    const fifth = yearsOf([...negative, dividend(2023)], 2023)(2023);
+    expect(fifth.carriedUsed).toEqual([]);
+    expect(fifth.rcmBase).toBe(1000);
+  });
+
+  it('el 25 % de los rendimientos se usa una sola vez entre las pérdidas del año y las anteriores', () => {
+    // 2025: 1.000 € de dividendos (cupo de 250 €) y 150 € de pérdidas; de 2024 quedan 1.000 € de pérdidas.
+    const y = yearsOf([
+      ...trade('A', 2024, 2000, 1000),
+      ...trade('B', 2025, 1150, 1000),
+      { date: '2024-01-10', ticker: 'R', type: 'buy', shares: 10, amountEur: 100 },
+      { date: '2025-05-01', ticker: 'R', type: 'dividend', amountEur: 1000 },
+    ], 2025)(2025);
+    expect(r2(y.crossCompensation)).toBe(150);
+    // Del cupo quedan 100 €, no otros 250 € ni el 25 % de lo que queda.
+    expect(y.carriedUsed).toEqual([{ year: 2024, amount: 100 }]);
+    expect(r2(y.rcmBase)).toBe(750);
+    expect(y.carriedPending).toEqual([{ year: 2024, amount: 900 }]);
+  });
+});
+
+describe('retención española estimada (art. 93.1 y 75.3.h RIRPF)', () => {
+  const lines = (input: Omit<OperationInput, 'ticker'>) => computeTaxYears(computeLedger(ops([
+    { date: '2025-01-10', ticker: 'X', type: 'buy', shares: 10, amountEur: 100 },
+    { ticker: 'X', source: 'excel', broker: 'ING', ...input } as OperationInput,
+  ])), 2026).find((y) => y.year === 2026)!;
+
+  it('se calcula sobre el bruto, sin restar las comisiones', () => {
+    const y = lines({ date: '2026-06-01', type: 'dividend', amountEur: 1000, fees: 100 });
+    expect(y.withholdingEsEstimated).toBe(190);
+    expect(y.rcmBalance).toBe(900);
+    expect(lines({ date: '2026-06-01', type: 'attendance_premium', amountEur: 100 }).withholdingEsEstimated).toBe(19);
+  });
+
+  it('el exceso de una prima de emisión tributa, pero no lleva retención que estimar', () => {
+    // 100 € de coste y 300 € de prima: 200 € son rendimiento.
+    const y = lines({ date: '2026-06-01', type: 'issue_premium', amountEur: 300 });
+    expect(y.rcmBalance).toBe(200);
+    expect(y.withholdingEs).toBe(0);
+    // Si el bróker retuvo y está apuntado, manda lo apuntado.
+    expect(lines({ date: '2026-06-01', type: 'issue_premium', amountEur: 300, withholdingEs: 38 }).withholdingEs).toBe(38);
+  });
+});
+
+describe('Dinamarca', () => {
+  it('sin convenio, se deduce el 15 % que fija la ley danesa y no el 27 % retenido (el resto se pide allí)', () => {
+    for (const year of [2008, 2024]) expect(treatyRate('DK0062498333', year)).toBe(0.15);
+    expect(r2(dividendYear('DK0062498333', 2024, 270).foreignDeduction)).toBe(150);
+  });
+});

@@ -1,6 +1,7 @@
 import { z } from '../zod.ts';
 import { cents } from './money.ts';
-import { OPERATION_TYPES, isIncome, type OperationType } from './operations.ts';
+import { MINOR_CURRENCIES, MINOR_RATE_FROM } from './ledger.ts';
+import { OPERATION_LABELS, OPERATION_TYPES, isIncome, type OperationType } from './operations.ts';
 import { instrumentInputSchema, operationInputSchema, type Instrument, type OperationData } from './schemas.ts';
 
 /** Una celda de la hoja de cálculo o del CSV, tal como la entrega el lector del archivo. */
@@ -12,8 +13,11 @@ export const IMPORT_FIELDS = {
   currency: 'Divisa del valor', fxRate: 'Cambio: divisa por 1 €', broker: 'Bróker',
   withholdingEs: 'Retención España (€)', withholdingForeign: 'Retención origen (€)', splitRatio: 'Ratio del split', notes: 'Notas',
   transferRef: 'Referencia del traspaso',
+  dayOrder: 'Orden del día', sourceRef: 'Nº de la fila de origen', lotRef: 'Scrip: Nº de su compra', needsReview: 'Por revisar', source: 'Origen',
 } as const;
 export type ImportField = keyof typeof IMPORT_FIELDS;
+/** Campos que solo trae el Excel del Registro de esta app: con ellos, lo exportado vuelve igual. Ningún bróker los da. */
+export const OWN_EXPORT_FIELDS: readonly ImportField[] = ['dayOrder', 'sourceRef', 'lotRef', 'needsReview', 'source'];
 export type ColumnMap = Partial<Record<ImportField, number>>;
 export const normalizeImportText = (v: Cell) => String(v ?? '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[_\s.-]+/g, ' ');
 const text = (v: Cell) => String(v ?? '').trim();
@@ -27,9 +31,10 @@ const aliases: Record<ImportField, string[]> = {
   amount: ['importe', 'amount', 'total', 'importe total', 'total eur', 'importe eur', 'importe total eur', 'net amount', 'neto', 'bruto', 'gross amount'],
   fees: ['comisiones', 'comision', 'fees', 'fee', 'commission', 'gastos'],
   currency: ['divisa', 'currency', 'moneda'], fxRate: ['cambio', 'fx', 'fx rate', 'exchange rate', 'tipo de cambio', 't/c'],
-  broker: ['broker', 'intermediario', 'entidad'], withholdingEs: ['retencion espana', 'retencion espana eur', 'retencion es'],
-  withholdingForeign: ['retencion origen', 'retencion origen eur', 'foreign tax'], splitRatio: ['ratio', 'split ratio', 'relacion'], notes: ['notas', 'notes', 'observaciones'],
+  broker: ['broker', 'intermediario', 'entidad'], withholdingEs: ['ret espana', 'retencion espana', 'retencion espana eur', 'retencion es'],
+  withholdingForeign: ['ret origen', 'retencion origen', 'retencion origen eur', 'foreign tax'], splitRatio: ['split', 'ratio', 'split ratio', 'relacion'], notes: ['notas', 'notes', 'observaciones'],
   transferRef: ['referencia del traspaso', 'referencia traspaso', 'transfer ref', 'transferref'],
+  dayOrder: ['orden del dia'], sourceRef: ['nº de la fila de origen'], lotRef: ['scrip: nº de su compra'], needsReview: ['por revisar'], source: ['origen'],
 };
 const headerText = (v: Cell) => normalizeImportText(v).replace(/[()€]/g, '').trim();
 
@@ -76,7 +81,18 @@ const typeAliases: Record<string, OperationType> = {
   scrip: 'scrip', 'scrip dividend': 'scrip', 'venta de derechos': 'rights_sale', 'venta derechos': 'rights_sale',
   'prima de emision': 'issue_premium', 'prima de asistencia': 'attendance_premium', split: 'split',
   'rights sale': 'rights_sale', 'issue premium': 'issue_premium', 'attendance premium': 'attendance_premium',
+  // Los nombres de pantalla, que son los que lleva el Excel del Registro («Scrip (acciones liberadas)»).
+  ...Object.fromEntries(OPERATION_TYPES.map((t) => [normalizeImportText(OPERATION_LABELS[t]), t])),
 };
+/**
+ * Divisa de una celda. Las que son centésimas de otra («GBp», «GBX») se leen como la divisa entera y `per` = 100: el
+ * registro va en libras, y 520 peniques leídos como 520 £ multiplicaban la compra por cien.
+ */
+export function importCurrency(value: Cell): { currency: string; per: number } {
+  const raw = text(value);
+  const major = Object.hasOwn(MINOR_CURRENCIES, raw) ? MINOR_CURRENCIES[raw]! : null;
+  return major ? { currency: major, per: 100 } : { currency: raw.toUpperCase(), per: 1 };
+}
 export function importOperationType(value: Cell, options: ImportOptions): OperationType | 'skip' | undefined {
   const key = normalizeImportText(value);
   return options.typeMap[key] ?? typeAliases[key] ?? (options.columns.type == null ? options.defaultType : undefined);
@@ -158,8 +174,10 @@ export function discoverImportInstruments(rows: Cell[][], options: ImportOptions
     if (!key) continue;
     const isin = text(getCell(row, options.columns, 'isin')).toUpperCase();
     const ticker = text(getCell(row, options.columns, 'ticker')).toUpperCase();
-    const known = existing.find((i) => i.ticker === key || (isin && i.isin?.toUpperCase() === isin));
-    const currency = text(getCell(row, options.columns, 'currency')).toUpperCase() || known?.currency || options.defaultCurrency;
+    // Primero por ticker: dos tickers de la cartera pueden compartir ISIN (un ETF en dos bolsas) y cada uno es el suyo.
+    const known = existing.find((i) => i.ticker === key) ?? existing.find((i) => isin && i.isin?.toUpperCase() === isin);
+    const rawCurrency = text(getCell(row, options.columns, 'currency'));
+    const currency = (known?.currency === rawCurrency ? rawCurrency : importCurrency(rawCurrency).currency) || known?.currency || options.defaultCurrency;
     const previous = found.get(key);
     if (previous) {
       if (previous.currency !== currency) previous.problem = 'Este valor tiene varias divisas en el archivo. Revisa qué columna identifica la divisa del valor.';
@@ -228,13 +246,20 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
       try { return importNumber(get(field), options.numberFormat); }
       catch (e) { result.errors.push(`${IMPORT_FIELDS[field]}: ${(e as Error).message}`); return null; }
     };
-    const shares = number('shares'), price = number('price'), fees = Math.abs(number('fees') ?? 0);
-    const amount = number('amount'), fx = number('fxRate');
+    // Precio, comisiones e importe en peniques pasan a libras; el cambio, solo si también viene en peniques por euro.
+    const rawCurrency = text(get('currency'));
+    const per = instrument?.currency === rawCurrency ? 1 : importCurrency(rawCurrency).per;
+    const major = (v: number | null) => (v == null ? null : v / per);
+    const shares = number('shares'), price = major(number('price')), fees = Math.abs(major(number('fees')) ?? 0);
+    const amount = options.amountCurrency === 'EUR' ? number('amount') : major(number('amount')), rawFx = number('fxRate');
+    const fx = per > 1 && rawFx != null && rawFx >= MINOR_RATE_FROM ? rawFx / per : rawFx;
     const withholdingEs = number('withholdingEs'), withholdingForeign = number('withholdingForeign');
     let splitRatio: number | null = null;
     try { splitRatio = importRatio(get('splitRatio'), options.numberFormat); }
     catch (e) { result.errors.push(`${IMPORT_FIELDS.splitRatio}: ${(e as Error).message}`); }
-    const fxRate = fx ?? (instrument?.currency === 'EUR' ? 1 : null);
+    // Un scrip y un split no llevan importes, y un cobro apuntado en euros sin comisiones no usa el cambio.
+    const noFx = type === 'scrip' || type === 'split' || (!!type && isIncome(type) && options.amountCurrency === 'EUR' && !fees);
+    const fxRate = fx ?? (instrument?.currency === 'EUR' || noFx ? 1 : null);
     if (!fxRate || fxRate <= 0) result.errors.push('Falta un cambio histórico válido: unidades de la divisa del valor por 1 € (no el cambio actual).');
     if (instrument?.currency === 'EUR' && fxRate !== 1) result.errors.push('Para un valor en EUR, el tipo de cambio debe ser 1.');
     const transfer = type === 'transfer_out' || type === 'transfer_in';
@@ -259,8 +284,9 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
       const parsed = operationInputSchema.safeParse({
         date, ticker: instrument.ticker, type, shares: shares == null ? null : Math.abs(shares), price, fees, fxRate, amountEur,
         withholdingEs: withholdingEs == null ? null : Math.abs(withholdingEs), withholdingForeign: withholdingForeign == null ? null : Math.abs(withholdingForeign),
-        splitRatio, broker: text(get('broker')) || options.defaultBroker || null, notes: text(get('notes')) || null, source: 'excel',
-        transferRef: text(get('transferRef')) || null,
+        splitRatio, broker: text(get('broker')) || options.defaultBroker || null, notes: text(get('notes')) || null,
+        transferRef: text(get('transferRef')) || null, dayOrder: number('dayOrder'), sourceRef: number('sourceRef'), lotRef: number('lotRef'),
+        needsReview: normalizeImportText(get('needsReview')) === 'si', source: normalizeImportText(get('source')) === 'manual' ? 'manual' : 'excel',
       });
       if (parsed.success) result.operation = parsed.data;
       else result.errors.push(...parsed.error.issues.map((e) => e.message));

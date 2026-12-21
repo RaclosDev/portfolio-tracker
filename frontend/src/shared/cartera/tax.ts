@@ -54,6 +54,12 @@ export function brokerWithholdsInSpain(broker: string | null | undefined): boole
  *  - JP: convenio de 2018 (BOE 26-2-2021, art. 10.2), con efecto desde el 1-1-2022: 5 %. Antes regía el de 1974
  *    (ver `FORMER_TREATY_RATES`). No se modela el 10 % de los dividendos deducibles para quien los paga (art. 10.4,
  *    típicamente los J-REIT).
+ *  - DK: no hay convenio desde el 1-1-2009 (Dinamarca lo denunció, BOE 19-11-2008; la AEAT lo dice en su folleto de
+ *    rentas de Dinamarca) y la deducción es la del art. 80 LIRPF: el «importe efectivo de lo satisfecho en el
+ *    extranjero». El límite sigue siendo el 15 %, pero por la ley danesa: retiene el 27 %, y para quien reside en un país
+ *    que intercambia información fiscal con Dinamarca (España) y tiene menos del 10 % de la sociedad el impuesto es el
+ *    15 % (kildeskatteloven, § 2, apdo. 11). El 12 % restante lo devuelve Dinamarca si se pide: no es impuesto
+ *    satisfecho y no se deduce aquí.
  *  - ES: es retención española, no de origen.
  * Es una orientación para la estimación, no un cálculo oficial.
  */
@@ -229,10 +235,18 @@ export interface TaxYear {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+/**
+ * Cobros sobre los que se estima la retención española. La base es «la contraprestación íntegra exigible o satisfecha»
+ * (art. 93.1 RIRPF): el bruto, sin restar las comisiones. La prima de emisión queda fuera aunque una parte tribute como
+ * rendimiento: el art. 75.3.h) RIRPF dice que no hay obligación de retener sobre ella (salvo SICAV y beneficios no
+ * distribuidos de sociedades que no cotizan). Si el bróker retuvo algo, se apunta y manda lo apuntado.
+ */
+const WITHHELD_TYPES: readonly IncomeItem['type'][] = ['dividend', 'attendance_premium'];
+
 function withholdingFor(item: IncomeItem): { value: number; estimated: boolean } {
   if (item.withholdingEs != null) return { value: item.withholdingEs, estimated: false };
-  if (item.source === 'excel' && item.year >= ESTIMATE_WITHHOLDING_FROM && item.rcmEur > 0 && brokerWithholdsInSpain(item.broker))
-    return { value: round2(item.rcmEur * ES_WITHHOLDING_RATE), estimated: true };
+  if (item.source === 'excel' && item.year >= ESTIMATE_WITHHOLDING_FROM && WITHHELD_TYPES.includes(item.type) && item.grossEur > 0 && brokerWithholdsInSpain(item.broker))
+    return { value: round2(item.grossEur * ES_WITHHOLDING_RATE), estimated: true };
   return { value: 0, estimated: false };
 }
 

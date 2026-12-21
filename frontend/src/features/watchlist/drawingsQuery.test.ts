@@ -1,5 +1,5 @@
 import type { ChartDrawing } from '@/shared';
-import { MutationObserver, QueryClient } from '@tanstack/react-query';
+import { MutationObserver, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { drawingsKey, drawingsSave, NOT_LOADED } from './drawingsQuery.ts';
 
@@ -74,5 +74,22 @@ describe('guardado de los dibujos del gráfico', () => {
     expect(qc.getQueryData(drawingsKey('SAN.MC'))).toEqual([a, b, c]);
     expect(await second).toBe('guardado');
     expect(qc.getQueryData(drawingsKey('SAN.MC'))).toEqual([a, b, c]);
+  });
+});
+
+describe('dibujos cambiados en otro dispositivo', () => {
+  it('tras un 409 se vuelve a leer la lista del servidor y no se queda la que no se guardó', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const read = vi.fn(async () => [a]);
+    const observer = new QueryObserver(qc, { queryKey: drawingsKey('SAN.MC'), queryFn: read, staleTime: Infinity });
+    const stop = observer.subscribe(() => {});
+    await vi.waitFor(() => expect(qc.getQueryData(drawingsKey('SAN.MC'))).toEqual([a]));
+    const c = hline('c', 14.5);
+    read.mockResolvedValue([a, c]);
+    saveDrawings.mockRejectedValueOnce(new Error('Han cambiado en otro dispositivo'));
+    expect(await draw(qc, [a, b])).toBe('Han cambiado en otro dispositivo');
+    await vi.waitFor(() => expect(qc.getQueryData(drawingsKey('SAN.MC'))).toEqual([a, c]));
+    expect(read).toHaveBeenCalledTimes(2);
+    stop();
   });
 });

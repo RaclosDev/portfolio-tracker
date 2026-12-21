@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addMonths, computeLedger, sortOperations, withKinds } from './ledger.ts';
+import { addMonths, averageNativePrice, computeLedger, sortOperations, withKinds } from './ledger.ts';
 import { operationInputSchema, type Operation, type OperationInput } from './schemas.ts';
 import { brokerWithholdsInSpain, computeTaxYears, savingsBrackets, savingsTax, treatyRate } from './tax.ts';
 import { valueCartera, xirr } from './view.ts';
@@ -696,5 +696,79 @@ describe('regla de recompra: excepción de la compra única (DGT V0279-25)', () 
   it('en un fondo (un año, art. 33.5.g) no se aplica: la DGT la da para los dos meses de lo que cotiza', () => {
     const l = computeLedger([buy('2026-03-02', 'F', 100, 2000), sell('2026-04-01', 'F', 50, 800)], fundOf('F'));
     expect(r2(l.sales[0]!.deferredLossEur)).toBe(200);
+  });
+});
+
+describe('regla de recompra: split y scrip', () => {
+  const split = (date: string, ticker: string, splitRatio: number) => op({ date, ticker, type: 'split', splitRatio, amountEur: 0 });
+
+  it('split entre la venta y la recompra: la pérdida pendiente se reparte entre las acciones nuevas', () => {
+    // Se venden 10 perdiendo 100 € (10 € por acción). Tras el 2×1 son 20 a 5 €: recomprar 10 aplaza 50 €.
+    const l = computeLedger([
+      buy('2025-01-10', 'SPL', 10, 1000), sell('2026-03-02', 'SPL', 10, 900), split('2026-03-10', 'SPL', 2), buy('2026-04-01', 'SPL', 10, 450),
+    ]);
+    expect(r2(l.sales[0]!.deferredLossEur)).toBe(50);
+    // Y recomprar 20 la aplaza entera, no solo la de 10.
+    const all = computeLedger([
+      buy('2025-01-10', 'SPL', 10, 1000), sell('2026-03-02', 'SPL', 10, 900), split('2026-03-10', 'SPL', 2), buy('2026-04-01', 'SPL', 30, 1350),
+    ]);
+    expect(r2(all.sales[0]!.deferredLossEur)).toBe(100);
+  });
+
+  it('split después de usar un lote como recompra: sus acciones siguen usadas y no aplazan otra pérdida', () => {
+    const l = computeLedger([
+      buy('2025-01-10', 'USD', 20, 2000),
+      buy('2026-03-01', 'USD', 10, 900),
+      sell('2026-03-02', 'USD', 10, 900), // −100 €: la aplazan las 10 del 1 de marzo, que quedan usadas.
+      split('2026-03-10', 'USD', 2),
+      sell('2026-03-20', 'USD', 20, 900), // −100 €: esas mismas acciones, ahora 20, no pueden aplazarla.
+    ]);
+    expect(l.sales.map((s) => r2(s.deferredLossEur))).toEqual([100, 0]);
+  });
+
+  it('P3-12: las acciones liberadas de un lote reciente no son recompra (DGT V0679-16)', () => {
+    // 100 antiguas y 20 recientes, y un scrip de 12 (10 y 2). Se venden las 110 antiguas: la recompra son 20, no 22.
+    const l = computeLedger([
+      buy('2025-01-10', 'LIB', 100, 2200),
+      buy('2026-02-10', 'LIB', 20, 300),
+      op({ date: '2026-02-20', ticker: 'LIB', type: 'scrip', shares: 12, amountEur: 0 }),
+      sell('2026-03-02', 'LIB', 110, 1100),
+    ]);
+    expect(r2(l.sales[0]!.taxGainEur)).toBe(-1100);
+    expect(r2(l.sales[0]!.deferredLossEur)).toBe(200);
+  });
+
+  it('P3-12: lo mismo con el scrip asignado a su compra y un split después', () => {
+    const l = computeLedger([
+      buy('2025-01-10', 'LIB', 100, 2000),
+      buy('2026-02-10', 'LIB', 20, 300, { sourceRef: 7 }),
+      op({ date: '2026-02-20', ticker: 'LIB', type: 'scrip', shares: 2, amountEur: 0, lotRef: 7 }),
+      split('2026-02-25', 'LIB', 2),
+      sell('2026-03-02', 'LIB', 200, 1000),
+    ]);
+    // −1.000 € en 200 acciones (5 € por acción): las recompradas son 40.
+    expect(r2(l.sales[0]!.deferredLossEur)).toBe(200);
+  });
+});
+
+describe('P2-10: precio medio en la unidad de la cotización', () => {
+  const avg = (o: Partial<OperationInput>, currency: string, amountEur = 612.94) =>
+    averageNativePrice(computeLedger([buy('2026-01-10', 'VOD', 100, amountEur, o)]).tickers[0]!, currency, null)!;
+
+  it('una compra a 5,20 £ de un valor que cotiza en peniques da 520', () => {
+    expect(avg({ price: 5.2, fxRate: 0.8484 }, 'GBp')).toBeCloseTo(520, 1);
+    expect(avg({ price: 5.2, fxRate: 0.8484 }, 'GBX')).toBeCloseTo(520, 1);
+    // Importada sin cambio (1): el coste sale del precio.
+    expect(avg({ price: 5.2 }, 'GBp')).toBeCloseTo(520, 6);
+  });
+
+  it('apuntada ya en peniques no se multiplica otra vez, y cotizando en libras se pasa a libras', () => {
+    expect(avg({ price: 520, fxRate: 84.84 }, 'GBp')).toBeCloseTo(520, 1);
+    expect(avg({ price: 520, fxRate: 84.84 }, 'GBP')).toBeCloseTo(5.2, 3);
+    expect(avg({ price: 5.2, fxRate: 0.8484 }, 'GBP')).toBeCloseTo(5.2, 3);
+  });
+
+  it('las demás divisas no cambian, aunque un euro valga más de 40 unidades', () => {
+    expect(avg({ price: 1000, fxRate: 160 }, 'JPY', 625)).toBeCloseTo(1000, 6);
   });
 });

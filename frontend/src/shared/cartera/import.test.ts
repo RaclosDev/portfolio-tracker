@@ -208,3 +208,30 @@ describe('vista previa de operaciones', () => {
     expect(operationFingerprint(op)).not.toBe(operationFingerprint({ ...op, broker: 'Otro' }));
   });
 });
+
+describe('P2-10: divisas en centésimas', () => {
+  it('un extracto en peniques («GBp») se guarda en libras, sin multiplicar la compra por cien', () => {
+    const row: Cell[] = ['2026-01-15', 'VOD', 'Compra', 100, 520, null, 0, 'GBp', 0.8];
+    expect(preview([row])[0]!.operation).toMatchObject({ price: 5.2, fxRate: 0.8, amountEur: 650 });
+    // Con el cambio también en peniques por euro, igual.
+    expect(preview([[...row.slice(0, 8), 80]])[0]!.operation).toMatchObject({ price: 5.2, fxRate: 0.8, amountEur: 650 });
+    expect(discoverImportInstruments([row], options(), [])[0]!.currency).toBe('GBP');
+    expect(preview([['2026-01-15', 'VOD', 'Compra', 100, 5.2, null, 0, 'GBP', 0.8]])[0]!.operation).toMatchObject({ price: 5.2, amountEur: 650 });
+  });
+});
+
+describe('P2-9: cambio de divisa solo donde hace falta', () => {
+  it('un scrip, un split o un cobro en euros sin comisiones no lo piden; una compra o un cobro con comisiones, sí', () => {
+    const at = (type: string, fees: number | null): Cell[] => ['2026-01-15', 'AAA', type, 10, null, type === 'Scrip' ? null : 100, fees, 'USD', null];
+    const opts = options({ amountCurrency: 'EUR' });
+    expect(preview([at('Scrip', null), at('Dividendo', null)], opts).map((r) => r.errors)).toEqual([[], []]);
+    for (const row of [at('Compra', null), at('Dividendo', 1)]) expect(preview([row], opts)[0]!.errors.join(' ')).toContain('histórico');
+  });
+
+  it('dos tickers de la cartera con el mismo ISIN siguen siendo cada uno el suyo', () => {
+    const isin = 'IE00B4L5Y983';
+    const existing = ['AMS', 'XET'].map((ticker) => instrumentInputSchema.parse({ ticker, isin }));
+    const opts = options({ columns: { ticker: 0, isin: 1, type: 2 } });
+    expect(discoverImportInstruments([['XET', isin, 'Compra'], ['AMS', isin, 'Compra']], opts, existing).map((i) => i.ticker)).toEqual(['XET', 'AMS']);
+  });
+});

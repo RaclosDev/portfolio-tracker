@@ -1,4 +1,5 @@
 /** Valoración de la cartera con los precios de hoy: lo que se ve en Resumen, En cartera y Cerradas. */
+import { quoteSession } from '../calc.ts';
 import type { Quote } from '../types.ts';
 import type { Ledger, TickerLedger } from './ledger.ts';
 import { cents } from './money.ts';
@@ -210,12 +211,16 @@ export function valueCartera(args: {
       // Todo en céntimos, como se ve: el resultado de cada fila es su valor − su coste y los totales, la suma de las filas.
       const valueEur = valueNative != null && b.fxRate ? cents(valueNative / b.fxRate) : null;
       const prev = b.quote?.previousClose ?? (b.price != null && b.changePct != null ? b.price / (1 + b.changePct) : null);
-      // Las acciones compradas hoy no tenían el cierre de ayer: su variación es valor actual − lo que costaron.
-      const boughtToday = t.openLots.filter((l) => l.date === today && l.id > 0 && l.sharesBought > 0);
-      const todayShares = boughtToday.reduce((s, l) => s + l.shares, 0);
+      // La variación es la de la sesión del precio, que no siempre es hoy: el sábado, un festivo o antes de abrir sigue
+      // siendo la del último cierre. Las acciones compradas en esa sesión no tenían el cierre anterior (su variación es
+      // valor actual − lo que costaron) y las compradas después no la vivieron: no suman hasta que haya precio nuevo.
+      // Los lotes de un traspaso (id negativo) llevan la fecha de la compra original y cuentan como siempre.
+      const session = quoteSession(b.quote) ?? today;
+      const recent = t.openLots.filter((l) => l.date >= session && l.id > 0 && l.sharesBought > 0);
+      const recentShares = recent.reduce((s, l) => s + l.shares, 0);
       const dayChangeEur = b.price != null && prev != null && b.fxRate
-        ? cents(((t.shares - todayShares) * (b.price - prev)) / b.fxRate
-          + boughtToday.reduce((s, l) => s + (l.shares * b.price!) / b.fxRate! - l.costEur, 0))
+        ? cents(((t.shares - recentShares) * (b.price - prev)) / b.fxRate
+          + recent.reduce((s, l) => (l.date === session ? s + (l.shares * b.price!) / b.fxRate! - l.costEur : s), 0))
         : null;
       const unrealizedEur = valueEur != null ? cents(valueEur - t.costEur) : null;
       const historicEur = unrealizedEur != null ? cents(unrealizedEur + t.realizedEur + t.dividendsEur + t.otherIncomeEur) : null;

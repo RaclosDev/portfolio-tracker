@@ -2,6 +2,7 @@
  * Sesión del cliente de la API con `fetch` simulado: el refresco del token es uno solo aunque fallen varias
  * peticiones a la vez, y una sesión perdida lleva a la pantalla de entrada sin dejar marcas de sesión.
  */
+import type { ChartDrawing } from '@/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const remember = vi.fn(async () => {});
@@ -178,5 +179,68 @@ describe('cliente de la API: sesión', () => {
     handler = () => json(200, []);
     await api.lists();
     expect(calls.at(-1)!.auth).toBeNull();
+  });
+});
+
+describe('cliente de la API: versión de los dibujos', () => {
+  const drawing = { id: 'a', type: 'hline', points: [{ t: '2026-11-17', p: 10.5 }] } as unknown as ChartDrawing;
+  const withTag = (status: number, body: unknown, etag?: string) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...(etag ? { ETag: etag } : {}) } });
+
+  it('guardar manda en If-Match la versión leída y, después, la que dejó el último guardado', async () => {
+    const { api } = await load();
+    const sent: (string | undefined)[] = [];
+    handler = (_url, init) => {
+      if (init.method === 'GET') return withTag(200, [drawing], '"1"');
+      sent.push((init.headers as Record<string, string>)['If-Match']);
+      return withTag(200, [drawing], `"${sent.length + 1}"`);
+    };
+    await api.drawings('SAN.MC');
+    await api.saveDrawings('SAN.MC', [drawing]);
+    await api.saveDrawings('SAN.MC', []);
+    // La versión es de cada valor: en otro que no se ha leído no va.
+    await api.saveDrawings('ITX.MC', [drawing]);
+    expect(sent).toEqual(['"1"', '"2"', undefined]);
+  });
+
+  it('un 409 llega como error y, tras volver a leer, se guarda con la versión nueva', async () => {
+    const { api, ApiError } = await load();
+    let server = '"1"';
+    handler = (_url, init) => {
+      if (init.method === 'GET') return withTag(200, [drawing], server);
+      return (init.headers as Record<string, string>)['If-Match'] === server ? withTag(200, [], '"3"') : withTag(409, { error: 'Han cambiado en otro dispositivo' });
+    };
+    await api.drawings('SAN.MC');
+    server = '"2"';
+    const error = await api.saveDrawings('SAN.MC', []).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as InstanceType<typeof ApiError>).status).toBe(409);
+    await api.drawings('SAN.MC');
+    await expect(api.saveDrawings('SAN.MC', [])).resolves.toEqual([]);
+  });
+});
+
+describe('cliente de la API: tope de tiempo', () => {
+  it('una lectura sin respuesta se corta a los 45 s, ni antes ni nunca', async () => {
+    vi.useFakeTimers();
+    try {
+      // AbortSignal.timeout usa un reloj propio: aquí, con el simulado.
+      vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+        const c = new AbortController();
+        setTimeout(() => c.abort(new DOMException('Tiempo agotado', 'TimeoutError')), ms);
+        return c.signal;
+      });
+      const { api } = await load();
+      handler = (_url, init) => new Promise((_, reject) => { init.signal?.addEventListener('abort', () => reject(init.signal!.reason as Error)); });
+      let failed: string | null = null;
+      void api.lists().catch((e: Error) => { failed = e.name; });
+      await vi.advanceTimersByTimeAsync(44_000);
+      expect(failed).toBeNull();
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(failed).toBe('TimeoutError');
+    } finally {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
   });
 });

@@ -339,8 +339,29 @@ function nativeCost(op: Operation): number | null {
   return null;
 }
 
+/** Divisas que cotizan en centésimas (peniques de Londres, agorots, céntimos de rand), como en `MarketService.java`. */
+export const MINOR_CURRENCIES: Readonly<Record<string, string>> = { GBp: 'GBP', GBX: 'GBP', ILA: 'ILS', ZAc: 'ZAR' };
 /**
- * Precio medio de las acciones que quedan, en la divisa del valor y con el cambio de cada compra.
+ * Unidades por 1 € que separan la divisa de su centésima: un euro son 0,8 £, 4 ILS o 20 ZAR, pero 80 peniques,
+ * 400 agorots o 2.000 céntimos de rand.
+ */
+export const MINOR_RATE_FROM = 40;
+
+/**
+ * Coste de un lote en la unidad de la cotización. Londres cotiza en peniques, pero el bróker y el registro suelen
+ * apuntar libras: una compra a 5,20 £ salía con un precio medio de 5,20 junto a una cotización de 530. En qué unidad
+ * está el lote lo dice el cambio con el que se compró (coste en divisa / coste en euros).
+ */
+function costInQuoteUnit(l: Pick<Lot, 'costNative' | 'costEur'>, currency: string): number {
+  const native = l.costNative!;
+  if (!(l.costEur > 0)) return native;
+  const inMinor = native / l.costEur >= MINOR_RATE_FROM;
+  if (Object.hasOwn(MINOR_CURRENCIES, currency)) return inMinor ? native : native * 100;
+  return inMinor && Object.values(MINOR_CURRENCIES).includes(currency) ? native / 100 : native;
+}
+
+/**
+ * Precio medio de las acciones que quedan, en la divisa de la cotización y con el cambio de cada compra.
  * `fxToday` (unidades por 1 €) solo se usa para los lotes cuyo coste en divisa no se conoce.
  */
 export function averageNativePrice(t: Pick<TickerLedger, 'openLots'>, currency: string, fxToday: number | null): number | null {
@@ -349,7 +370,7 @@ export function averageNativePrice(t: Pick<TickerLedger, 'openLots'>, currency: 
   if (currency === 'EUR') return t.openLots.reduce((s, l) => s + l.costEur, 0) / shares;
   let native = 0;
   for (const l of t.openLots) {
-    if (l.costNative != null) native += l.costNative;
+    if (l.costNative != null) native += costInQuoteUnit(l, currency);
     else if (fxToday) native += l.costEur * fxToday;
     else return null;
   }
@@ -427,7 +448,11 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
   let transferredLotId = 0;
   // Acciones de cada lote que ya sirven de recompra para aplazar una pérdida: no pueden aplazar otra.
   const washUsed = new Map<Lot, number>();
-  const washFree = (lot: Lot) => lot.shares - (washUsed.get(lot) ?? 0);
+  // Acciones liberadas de cada lote. No son recompra tampoco si caen en un lote reciente: DGT V0679-16 (19-2-2016),
+  // «la entrega de acciones totalmente liberadas no constituye un supuesto de adquisición de valores homogéneos de los
+  // previstos en el artículo 33.5.f)». Cuentan solo las que se compraron.
+  const scripShares = new Map<Lot, number>();
+  const washFree = (lot: Lot) => lot.shares - (scripShares.get(lot) ?? 0) - (washUsed.get(lot) ?? 0);
 
   // Nº del Excel de cada compra → id de su lote (para el scrip que indica a qué lote va).
   const lotBySourceRef = new Map<string, number>();
@@ -597,8 +622,11 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
         } else {
           // Si el Excel dice de qué compra sale, todo a ese lote (conserva su antigüedad); si no, a todos en proporción.
           const target = op.lotRef != null ? t.openLots.find((l) => l.id === lotBySourceRef.get(`${op.ticker}#${op.lotRef}`)) : undefined;
-          if (target) target.shares += shares;
-          else for (const l of t.openLots) l.shares += (shares * l.shares) / total;
+          for (const l of target ? [target] : t.openLots) {
+            const extra = target ? shares : (shares * l.shares) / total;
+            l.shares += extra;
+            scripShares.set(l, (scripShares.get(l) ?? 0) + extra);
+          }
         }
         t.sharesByBroker[bk] = (t.sharesByBroker[bk] ?? 0) + shares;
         break;
@@ -608,8 +636,10 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
         const r = op.splitRatio ?? 1;
         for (const l of t.openLots) {
           l.shares *= r;
-          const used = washUsed.get(l);
-          if (used) washUsed.set(l, used * r);
+          for (const count of [washUsed, scripShares]) {
+            const n = count.get(l);
+            if (n) count.set(l, n * r);
+          }
         }
         for (const k of Object.keys(t.sharesByBroker)) t.sharesByBroker[k]! *= r;
         for (const p of st.pending) {
@@ -674,8 +704,10 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
           sale.releasedLossEur += released;
           sale.matches.push({ lotId: lot.id, buyDate: lot.date, shares: take, costEur: cost, taxCostEur: taxCost });
           lot.matches.push({ saleId: op.id, date: op.date, shares: take, costEur: cost, proceedsEur: want ? cents((op.amountEur * take) / want) : 0 });
-          const used = washUsed.get(lot);
-          if (used) washUsed.set(lot, used * (1 - f));
+          for (const count of [washUsed, scripShares]) {
+            const n = count.get(lot);
+            if (n) count.set(lot, n * (1 - f));
+          }
           lot.shares -= take;
           lot.costEur = cents(lot.costEur - cost);
           if (lot.costNative != null) lot.costNative *= 1 - f;
