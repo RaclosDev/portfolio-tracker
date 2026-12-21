@@ -1,13 +1,14 @@
 import type { SymbolSearchResult } from '@/shared';
 import { useQuery } from '@tanstack/react-query';
-import { Fragment, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { modalHost } from '../../lib/modalHost.ts';
 import { api } from '../../api/client.ts';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { useDebounced } from '../../lib/useDebounced.ts';
 import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { ChartIcon } from './chartIcons.tsx';
+import { chartModalHost, useModalFocus } from './chart/useModalFocus.ts';
+import { tabKeys } from './chart/keyNav.ts';
 
 /** Tipos de la búsqueda con su nombre, como las pestañas de TradingView. */
 const TYPES: [string, string, string[]][] = [
@@ -53,6 +54,8 @@ interface Props {
 export function SymbolSearchModal({ title, onPick, onClose, compare, groups = [], added = [], overlaid = [], exclude, initial = '' }: Props) {
   const [q, setQ] = useState(initial);
   const [type, setType] = useState('all');
+  const boxRef = useRef<HTMLDivElement>(null);
+  useModalFocus(boxRef, onClose);
   const typed = useDebounced(q.trim(), 250);
   const search = useQuery({
     queryKey: ['market-search', typed],
@@ -88,6 +91,8 @@ export function SymbolSearchModal({ title, onPick, onClose, compare, groups = []
     <div className="xp-indmodal__backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div
         className="xp-indmodal xp-sym"
+        ref={boxRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}
@@ -117,9 +122,9 @@ export function SymbolSearchModal({ title, onPick, onClose, compare, groups = []
             }}
           />
         </div>
-        <div className="xp-sym__types" role="tablist" aria-label="Tipo">
+        <div className="xp-sym__types" role="tablist" aria-label="Tipo" onKeyDown={tabKeys(TYPES.map(([id]) => id), type, setType)}>
           {TYPES.map(([id, label]) => (
-            <button key={id} type="button" role="tab" aria-selected={type === id} className={type === id ? 'on' : ''} onClick={() => setType(id)}>{label}</button>
+            <button key={id} type="button" role="tab" aria-selected={type === id} tabIndex={type === id ? 0 : -1} className={type === id ? 'on' : ''} onClick={() => setType(id)}>{label}</button>
           ))}
         </div>
         <div className="xp-indmodal__list" role="listbox" aria-label="Resultados">
@@ -145,6 +150,6 @@ export function SymbolSearchModal({ title, onPick, onClose, compare, groups = []
         </div>
       </div>
     </div>,
-    modalHost(),
+    chartModalHost(),
   );
 }

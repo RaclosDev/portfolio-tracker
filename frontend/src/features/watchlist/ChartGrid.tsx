@@ -9,6 +9,8 @@ import { BENCHMARKS, type CompareWith } from './benchmarks.ts';
 import { CandleChart, CHART_LAYOUTS, type ChartLayout } from './CandleChart.tsx';
 import { ChartIcon } from './chartIcons.tsx';
 import { createChartSync } from './chartSync.ts';
+// Los estilos del gráfico viajan con este trozo diferido, no en la hoja inicial.
+import './chart/chart.css';
 
 const CELLS: Record<ChartLayout, number> = { '1': 1, '2': 2, '2v': 2, '3': 3, '4': 4 };
 const validLayout = (v: unknown) => CHART_LAYOUTS.some((l) => l.id === v);

@@ -30,6 +30,9 @@ export class CountdownPrimitive implements ISeriesPrimitive<Time> {
   }
 
   attached(param: SeriesAttachedParameter<Time, SeriesType>) {
+    // La misma primitiva se engancha a la serie nueva cada vez que se rehace el gráfico (otro tipo de gráfico): sin
+    // esto quedaba vivo el temporizador anterior y se apilaba uno más por cada cambio.
+    if (this.timer) clearInterval(this.timer);
     this.param = param;
     this.tick();
     this.timer = setInterval(() => this.tick(), 1000);

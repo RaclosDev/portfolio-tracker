@@ -146,19 +146,28 @@ export function emaS(v: Series, n: number, alpha = 2 / (n + 1)): Series {
 
 const wilder = (v: Series, n: number) => emaS(v, n, 1 / n);
 
-/** Media ponderada: la última vela pesa n, la anterior n-1… */
+/**
+ * Media ponderada: la última vela pesa n, la anterior n-1… En tiempo lineal: al entrar una vela, cada una de las de
+ * la ventana pierde una unidad de peso (se resta la suma) y la nueva entra con n (antes, n operaciones por vela).
+ */
 export function wmaS(v: Series, n: number): Series {
   const out = nulls(v.length);
   const div = (n * (n + 1)) / 2;
-  for (let i = n - 1; i < v.length; i++) {
-    let s = 0;
-    let ok = true;
-    for (let k = 0; k < n; k++) {
-      const x = v[i - k];
-      if (x == null) { ok = false; break; }
-      s += x * (n - k);
+  let run = 0;
+  let sum = 0;
+  let wsum = 0;
+  for (let i = 0; i < v.length; i++) {
+    const x = v[i];
+    if (x == null) { run = 0; sum = 0; wsum = 0; continue; }
+    run++;
+    if (run <= n) {
+      wsum += x * run;
+      sum += x;
+    } else {
+      wsum += n * x - sum;
+      sum += x - v[i - n]!;
     }
-    if (ok) out[i] = s / div;
+    if (run >= n) out[i] = wsum / div;
   }
   return out;
 }
@@ -208,13 +217,7 @@ const closes = (b: Candle[]) => b.map((c) => c.c);
 
 export function bollinger(c: number[], n: number, k: number) {
   const mid = smaS(c, n);
-  const sd = c.map((_, i) => {
-    const m = mid[i];
-    if (m == null) return null;
-    let s = 0;
-    for (let j = i - n + 1; j <= i; j++) s += (c[j]! - m) ** 2;
-    return Math.sqrt(s / n);
-  });
+  const sd = stdevS(c, n);
   return { mid, upper: zip(mid, sd, (m, d) => m + k * d), lower: zip(mid, sd, (m, d) => m - k * d) };
 }
 
@@ -410,20 +413,26 @@ export function dmi(b: Candle[], diLen: number, adxLen: number) {
   return { adx: wilder(dx, adxLen).map((v) => (v == null ? null : 100 * v)), plus, minus };
 }
 
-/** Aroon: cuánto hace (en % del periodo) del máximo y del mínimo de las últimas `n` + 1 velas. */
+/**
+ * Aroon: cuánto hace (en % del periodo) del máximo y del mínimo de las últimas `n` + 1 velas. Con una cola de
+ * candidatos por lado (tiempo lineal); con empate gana la más reciente, como highestbars y lowestbars de TradingView.
+ */
 export function aroon(b: Candle[], n: number) {
   const up = nulls(b.length);
   const down = nulls(b.length);
-  for (let i = n; i < b.length; i++) {
-    let hi = i;
-    let lo = i;
-    for (let j = i - n; j <= i; j++) {
-      // Con empate gana la más reciente, como highestbars y lowestbars de TradingView.
-      if (b[j]!.h >= b[hi]!.h) hi = j;
-      if (b[j]!.l <= b[lo]!.l) lo = j;
-    }
-    up[i] = (100 * (n - (i - hi))) / n;
-    down[i] = (100 * (n - (i - lo))) / n;
+  const hiQ = new Int32Array(b.length);
+  const loQ = new Int32Array(b.length);
+  let hh = 0, ht = 0, lh = 0, lt = 0;
+  for (let i = 0; i < b.length; i++) {
+    while (ht > hh && b[hiQ[ht - 1]!]!.h <= b[i]!.h) ht--;
+    hiQ[ht++] = i;
+    while (lt > lh && b[loQ[lt - 1]!]!.l >= b[i]!.l) lt--;
+    loQ[lt++] = i;
+    if (hiQ[hh]! < i - n) hh++;
+    if (loQ[lh]! < i - n) lh++;
+    if (i < n) continue;
+    up[i] = (100 * (n - (i - hiQ[hh]!))) / n;
+    down[i] = (100 * (n - (i - loQ[lh]!))) / n;
   }
   return { up, down };
 }
@@ -533,16 +542,52 @@ export function cmf(b: Candle[], n: number): Series {
   return zip(sumS(ad, n), sumS(b.map((x) => x.v ?? 0), n), (a, v) => (v === 0 ? 0 : a / v));
 }
 
-/** Desviación típica de las últimas `n` cifras. */
+/**
+ * Desviación típica (poblacional) de las últimas `n` cifras seguidas sin huecos, en tiempo lineal: sumas deslizantes
+ * de las diferencias con un valor de referencia, que se recalculan exactas cada `n` velas para que el error de
+ * redondeo no se acumule. Una ventana casi plana se calcula entera, que restando sumas quedaría ruido.
+ */
 function stdevS(v: Series, n: number): Series {
-  const m = smaS(v, n);
-  return v.map((_, i) => {
-    const mu = m[i];
-    if (mu == null) return null;
-    let s2 = 0;
-    for (let k = i - n + 1; k <= i; k++) s2 += (v[k]! - mu) ** 2;
-    return Math.sqrt(s2 / n);
-  });
+  const out = nulls(v.length);
+  let run = 0;
+  let ref = 0;
+  let s1 = 0;
+  let s2 = 0;
+  let since = 0;
+  const exact = (i: number) => {
+    let m = 0;
+    for (let j = i - n + 1; j <= i; j++) m += v[j]!;
+    m /= n;
+    let q = 0;
+    for (let j = i - n + 1; j <= i; j++) q += (v[j]! - m) ** 2;
+    return Math.sqrt(q / n);
+  };
+  for (let i = 0; i < v.length; i++) {
+    const x = v[i];
+    if (x == null) { run = 0; continue; }
+    if (++run === 1) { ref = x; s1 = 0; s2 = 0; since = 0; }
+    s1 += x - ref;
+    s2 += (x - ref) ** 2;
+    if (run > n) {
+      const o = v[i - n]! - ref;
+      s1 -= o;
+      s2 -= o * o;
+    }
+    if (run < n) continue;
+    if (++since >= n) {
+      // Nueva referencia en la media de la ventana y sumas exactas otra vez.
+      ref += s1 / n;
+      s1 = 0;
+      s2 = 0;
+      for (let j = i - n + 1; j <= i; j++) { s1 += v[j]! - ref; s2 += (v[j]! - ref) ** 2; }
+      since = 0;
+    }
+    const m = s1 / n;
+    const variance = s2 / n - m * m;
+    const mean = ref + m;
+    out[i] = variance <= 1e-9 * (mean * mean + 1) ? exact(i) : Math.sqrt(variance);
+  }
+  return out;
 }
 
 /** Media ponderada por volumen de `n` velas. */
@@ -605,23 +650,38 @@ export function almaS(v: Series, n: number, offset = 0.85, sigma = 6): Series {
   return out;
 }
 
-/** Regresión lineal de las últimas `n` cifras, en su último punto (LSMA). */
+/**
+ * Regresión lineal de las últimas `n` cifras, en su último punto (LSMA). En tiempo lineal: al deslizar la ventana
+ * cada cifra baja una posición (Σk·y pierde Σy) y la nueva entra en la última; cada `n` velas se recalcula exacta.
+ */
 export function lsmaS(v: Series, n: number): Series {
   const out = nulls(v.length);
   const sx = (n * (n - 1)) / 2;
   const sxx = ((n - 1) * n * (2 * n - 1)) / 6;
   const den = n * sxx - sx * sx;
-  for (let i = n - 1; i < v.length; i++) {
-    let sy = 0;
-    let sxy = 0;
-    let ok = true;
-    for (let k = 0; k < n; k++) {
-      const y = v[i - n + 1 + k];
-      if (y == null) { ok = false; break; }
+  let run = 0;
+  let sy = 0;
+  let sxy = 0;
+  let since = 0;
+  for (let i = 0; i < v.length; i++) {
+    const y = v[i];
+    if (y == null) { run = 0; sy = 0; sxy = 0; since = 0; continue; }
+    run++;
+    if (run <= n) {
+      sxy += (run - 1) * y;
       sy += y;
-      sxy += k * y;
+    } else {
+      const old = v[i - n]!;
+      sxy += -(sy - old) + (n - 1) * y;
+      sy += y - old;
+      if (++since >= n) {
+        sy = 0;
+        sxy = 0;
+        for (let k = 0; k < n; k++) { sy += v[i - n + 1 + k]!; sxy += k * v[i - n + 1 + k]!; }
+        since = 0;
+      }
     }
-    if (!ok) continue;
+    if (run < n) continue;
     const slope = den === 0 ? 0 : (n * sxy - sx * sy) / den;
     out[i] = (sy - slope * sx) / n + slope * (n - 1);
   }
@@ -677,6 +737,8 @@ export function kst(c: number[], sig: number) {
 
 /** Índice de choppiness: 100 si el precio va de lado, cerca de 0 si tiene tendencia. */
 export function choppiness(b: Candle[], n: number): Series {
+  // Con periodo 1 el divisor log10(1) es 0: TradingView no da cifra (antes salía Infinity o NaN y llegaba al gráfico).
+  if (n < 2) return nulls(b.length);
   const tr = sumS(trueRange(b), n);
   const hi = highest(b.map((x) => x.h), n);
   const lo = lowest(b.map((x) => x.l), n);
@@ -1285,6 +1347,10 @@ export function computeAll(bars: Candle[], inds: Indicator[]): Map<string, Recor
       res = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v.map((x, i) => (i < bars.length && src[i] == null ? null : x))]));
     } else {
       res = def.compute(bars, ind.params);
+    }
+    // Una división por cero (un periodo o un rango que lo permite) no llega al gráfico: sin cifra, como en TradingView.
+    for (const [k, line] of Object.entries(res)) {
+      if (line.some((x) => x != null && !Number.isFinite(x))) res[k] = line.map((x) => (x != null && Number.isFinite(x) ? x : null));
     }
     out.set(ind.id, res);
     return res;
