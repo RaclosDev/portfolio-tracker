@@ -3,6 +3,7 @@ package com.cartera;
 import com.cartera.model.Snapshot;
 import com.cartera.repository.SnapshotRepository;
 import com.cartera.repository.UserRepository;
+import com.cartera.service.Quotas;
 import com.cartera.service.market.composition.IsinLookup;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,6 +12,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -35,6 +37,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Topes por cuenta: pasarlos da un 422 claro y no deja datos a medias. */
@@ -85,6 +88,7 @@ class QuotasIntegrationTest {
     @Autowired private JsonMapper json;
     @Autowired private UserRepository users;
     @Autowired private SnapshotRepository snapshots;
+    @Autowired private JdbcTemplate jdbc;
 
     @Test
     void listsAreCappedPerAccount() throws Exception {
@@ -98,6 +102,60 @@ class QuotasIntegrationTest {
                 .content("{\"name\":\"Una de más\"}")).andExpect(status().isUnprocessableContent())
                 .andReturn().getResponse();
         assertThat(res.getContentAsString()).contains("límite de listas");
+    }
+
+    /** Cada valor admitía 200 dibujos, pero los valores con dibujos no tenían tope: ahora mil por cuenta. */
+    @Test
+    void symbolsWithDrawingsAreCappedPerAccount() throws Exception {
+        String token = register();
+        UUID id = userId(token);
+        jdbc.update("""
+                insert into chart_drawings (user_id, symbol, drawings, version)
+                select ?, 'S' || n, '[{"id":"a","type":"hline","points":[{"t":"2026-01-02","p":10}]}]'::jsonb, 0
+                from generate_series(1, ?) n""", id, Quotas.MAX_DRAWING_SYMBOLS);
+
+        MockHttpServletResponse res = mvc.perform(drawings(token, "UNO-MAS", ONE_LINE))
+                .andExpect(status().isUnprocessableContent()).andReturn().getResponse();
+        assertThat(res.getContentAsString()).contains("valores con dibujos");
+        // Lo que ya hay se puede seguir cambiando, y vaciar un valor deja sitio para otro.
+        mvc.perform(drawings(token, "S1", "[" + ONE_LINE.substring(1, ONE_LINE.length() - 1) + "," + OTHER_LINE + "]"))
+                .andExpect(status().isOk());
+        mvc.perform(drawings(token, "S2", "[]")).andExpect(status().isOk());
+        mvc.perform(drawings(token, "UNO-MAS", ONE_LINE)).andExpect(status().isOk());
+    }
+
+    /** Y lo que ocupan entre todos: sin esto, mil valores llenos de trazos a mano alzada eran gigas. */
+    @Test
+    void theSpaceForDrawingsIsCappedPerAccount() throws Exception {
+        String token = register();
+        UUID id = userId(token);
+        // Nueve valores con algo más de 1 MB de dibujos cada uno (texto aleatorio: no se comprime).
+        jdbc.update("""
+                insert into chart_drawings (user_id, symbol, drawings, version)
+                select ?, 'GRANDE' || n, (select jsonb_agg(md5(random()::text || n::text || g::text)) from generate_series(1, 30000) g), 0
+                from generate_series(1, 9) n""", id);
+        assertThat(jdbc.queryForObject("select sum(pg_column_size(drawings)) from chart_drawings where user_id = ?", Long.class, id))
+                .isGreaterThan(Quotas.MAX_DRAWINGS_BYTES);
+
+        MockHttpServletResponse res = mvc.perform(drawings(token, "OTRO", ONE_LINE))
+                .andExpect(status().isUnprocessableContent()).andReturn().getResponse();
+        assertThat(res.getContentAsString()).contains("límite de espacio para dibujos");
+        // Nada de lo guardado se borra, y borrando dibujos de un valor se vuelve a poder dibujar.
+        assertThat(jdbc.queryForObject("select count(*) from chart_drawings where user_id = ?", Integer.class, id)).isEqualTo(9);
+        jdbc.update("update chart_drawings set drawings = '[]'::jsonb where user_id = ? and symbol in ('GRANDE1', 'GRANDE2')", id);
+        mvc.perform(drawings(token, "OTRO", ONE_LINE)).andExpect(status().isOk());
+    }
+
+    private static final String ONE_LINE = "[{\"id\":\"a\",\"type\":\"hline\",\"points\":[{\"t\":\"2026-01-02\",\"p\":10}]}]";
+    private static final String OTHER_LINE = "{\"id\":\"b\",\"type\":\"hline\",\"points\":[{\"t\":\"2026-01-02\",\"p\":12}]}";
+
+    private MockHttpServletRequestBuilder drawings(String token, String symbol, String body) {
+        return auth(put("/api/drawings/" + symbol), token).contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private UUID userId(String token) throws Exception {
+        return UUID.fromString(json.readTree(mvc.perform(auth(get("/api/users/me"), token))
+                .andReturn().getResponse().getContentAsString()).get("id").asString());
     }
 
     @Test
