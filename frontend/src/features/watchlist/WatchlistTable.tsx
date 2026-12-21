@@ -5,12 +5,14 @@ import { LOCALE } from '../../lib/locale.ts';
 import { useSettings } from '../../api/hooks.ts';
 import { sameRow, sameShallow } from './rowEquality.ts';
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { toast } from '../../components/feedback.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { QuoteAge } from '../../components/QuoteAge.tsx';
 import { ExtQuote, extPhase, extTitle } from '../../components/SessionMark.tsx';
 import { TagName } from '../../components/TagName.tsx';
 import {
   compact,
+  firstInvalidNumber,
   MINOR_CURRENCY,
   money,
   num,
@@ -104,15 +106,20 @@ function LevelCell({ row, index, onSave, side = 'buy' }: { row: WatchlistRow; in
     setValue(level ? String(level.price).replace('.', ',') : '');
     setEditing(true);
   };
-  const commit = () => {
+  const commit = (onInvalid: 'close' | 'keep' = 'close') => {
+    // Solo la celda vacía quita el precio: «45,2 USD» no es un número y antes lo borraba sin decir nada.
+    if (firstInvalidNumber([value])) {
+      toast(`«${value.trim()}» no es un precio: escribe solo el número. No se ha cambiado nada.`, { kind: 'error' });
+      if (onInvalid === 'close') setEditing(false);
+      return;
+    }
     setEditing(false);
-    const n = value.trim() ? parseDecimal(value) : null;
-    if (n !== null && (!Number.isFinite(n) || n <= 0)) return;
+    const n = parseDecimal(value);
     if (n === (level?.price ?? null)) return;
     onSave(row, index, n, side);
   };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') commit();
+    if (e.key === 'Enter') commit('keep'); // si está mal, se puede corregir sin volver a escribirlo
     else if (e.key === 'Escape') {
       e.stopPropagation();
       setEditing(false);
@@ -129,7 +136,7 @@ function LevelCell({ row, index, onSave, side = 'buy' }: { row: WatchlistRow; in
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={onKey}
-        onBlur={commit}
+        onBlur={() => commit()}
         onDoubleClick={(e) => e.stopPropagation()}
       />
     );
