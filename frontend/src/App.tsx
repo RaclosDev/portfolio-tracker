@@ -17,6 +17,7 @@ import { applyAppearance, applyColors } from './lib/theme.ts';
 import { usePrompt } from './components/usePrompt.tsx';
 import { WatchlistPage } from './features/watchlist/WatchlistPage.tsx';
 import { Icon } from './components/Icon.tsx';
+import { HoverInfo } from './components/HoverInfo.tsx';
 import { MOBILE } from './lib/useMedia.ts';
 import { setPrivate, usePrivate } from './lib/privacy.ts';
 import { usePullToRefresh } from './lib/usePullToRefresh.ts';
@@ -267,10 +268,16 @@ function AppScreen({ route }: { route: AppRoute }) {
     : refetchFailed ? `Sin conexión con el servidor · precios de ${timeAgo(generatedAt, now)}`
     : anyStale ? 'Sin conexión: datos guardados'
     : `Actualizado ${timeAgo(generatedAt, now)}`;
-  const fxBadges = fxChips.map(([currency, rate]) => (
-    <span key={currency} className={fxStale.has(currency) ? 'chip chip--stale' : 'chip'}
-      title={`1 ${base} = ${rate} ${currency}${fxStale.has(currency) ? ' · cambio guardado: la fuente no responde y la valoración en esta divisa no está al día' : ''}`}>
-      {base}/{currency} <strong>{num(rate, 4)}</strong>{fxStale.has(currency) && ' ⚠'}
+  // Un cambio caducado lo explica una ayuda que también se abre con el teclado o con un toque: con solo `title`, quien
+  // no usa ratón no sabía por qué salía el aviso.
+  const fxBadges = fxChips.map(([currency, rate]) => fxStale.has(currency) ? (
+    <HoverInfo key={currency} className="chip chip--stale" label={`${base}/${currency} ${num(rate, 4)}: cambio guardado`}
+      trigger={<>{base}/{currency} <strong>{num(rate, 4)}</strong> ⚠</>}>
+      1 {base} = {rate} {currency}. Cambio guardado: la fuente no responde y la valoración en esta divisa no está al día.
+    </HoverInfo>
+  ) : (
+    <span key={currency} className="chip" title={`1 ${base} = ${rate} ${currency}`}>
+      {base}/{currency} <strong>{num(rate, 4)}</strong>
     </span>
   ));
 
