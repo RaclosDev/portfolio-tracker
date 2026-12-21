@@ -1,0 +1,8 @@
+{
+  "expires": 1766160000,
+  "list": [
+    {"entityType": "FUND", "entitySubType": "ETF", "entityValue": "47245427", "name": "iShares Core MSCI World UCITS ETF USD (Acc)",
+     "isin": "IE00B4L5Y983", "wkn": "A0RPWH", "displayType": "ETF"},
+    {"entityType": "DERIVATIVE", "entityValue": "999", "name": "Mini Future auf MSCI World", "isin": "DE000XX00001"}
+  ]
+}

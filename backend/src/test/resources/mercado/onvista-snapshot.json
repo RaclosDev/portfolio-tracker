@@ -1,0 +1,24 @@
+{
+  "instrument": {
+    "entityType": "FUND", "entityValue": "47245427", "displayType": "ETF",
+    "name": "iShares Core MSCI World UCITS ETF USD (Acc)", "isin": "IE00B4L5Y983",
+    "urls": {"WEBSITE": "https://www.onvista.de/etf/iShares-Core-MSCI-World-ETF-IE00B4L5Y983"}
+  },
+  "quote": {
+    "market": {"name": "Tradegate", "codeExchange": "GAT"},
+    "last": 105.38, "previousLast": 104.86, "isoCurrency": "EUR",
+    "datetimeLast": "2026-12-18T21:59:58.000+01:00", "lowPrice1Year": 88.05, "highPrice1Year": 107.31
+  },
+  "quoteList": {
+    "list": [
+      {"market": {"name": "Xetra", "codeExchange": "GER"}, "last": 105.1, "previousLast": 104.5, "isoCurrency": "EUR",
+       "datetimeLast": "2026-12-17T17:35:00.000+01:00"},
+      {"market": {"name": "Xetra", "codeExchange": "GER"}, "last": 105.42, "previousLast": 104.9, "isoCurrency": "EUR",
+       "datetimeLast": "2026-12-18T17:35:00.000+01:00", "lowPrice1Year": 88.1, "highPrice1Year": 107.3},
+      {"market": {"name": "Tradegate", "codeExchange": "GAT"}, "last": 105.38, "previousLast": 104.86, "isoCurrency": "EUR",
+       "datetimeLast": "2026-12-18T21:59:58.000+01:00"},
+      {"market": {"name": "Frankfurt", "codeExchange": "FRA"}, "last": 0, "isoCurrency": "EUR",
+       "datetimeLast": "2026-12-18T20:00:00.000+01:00"}
+    ]
+  }
+}
