@@ -28,7 +28,6 @@ import {
 } from 'lightweight-charts';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { modalHost } from '../../lib/modalHost.ts';
 import { api } from '../../api/client.ts';
 import { LANDSCAPE_PHONE, MOBILE, TOUCH, useMedia } from '../../lib/useMedia.ts';
 import { useAccountPref, usePrefs } from '../../lib/accountPrefs.ts';
@@ -89,7 +88,7 @@ import { pricePrecision } from './pricePrecision.ts';
 import { indexAtOrBefore, type ChartSync } from './chartSync.ts';
 import { linePoints, tailUpdate, type Point } from './chart/seriesUpdate.ts';
 import { withMoves } from './chart/alertMoves.ts';
-import { useModalFocus } from './chart/useModalFocus.ts';
+import { chartModalHost, useModalFocus } from './chart/useModalFocus.ts';
 import { useRovingToolbar } from './chart/useRovingToolbar.ts';
 import { tabKeys } from './chart/keyNav.ts';
 import { legible } from './chart/legible.ts';
@@ -4393,7 +4392,7 @@ function SettingsPanel({ cfg, onPatch, onReset, onClose, extra }: SettingsPanelP
       </div>
     </div>
     </div>,
-    modalHost(),
+    chartModalHost(),
   );
 }
 
@@ -4606,7 +4605,7 @@ function IndicatorsModal({ query, onQuery, indicators, catalog, onAdd, onTemplat
         </div>
       </div>
     </div>,
-    modalHost(),
+    chartModalHost(),
   );
 }
 
@@ -4714,6 +4713,6 @@ function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onClose }: 
         </footer>
       </div>
     </div>,
-    modalHost(),
+    chartModalHost(),
   );
 }

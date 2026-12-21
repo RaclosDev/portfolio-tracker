@@ -2,13 +2,12 @@ import type { SymbolSearchResult } from '@/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Fragment, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { modalHost } from '../../lib/modalHost.ts';
 import { api } from '../../api/client.ts';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { useDebounced } from '../../lib/useDebounced.ts';
 import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { ChartIcon } from './chartIcons.tsx';
-import { useModalFocus } from './chart/useModalFocus.ts';
+import { chartModalHost, useModalFocus } from './chart/useModalFocus.ts';
 import { tabKeys } from './chart/keyNav.ts';
 
 /** Tipos de la búsqueda con su nombre, como las pestañas de TradingView. */
@@ -151,6 +150,6 @@ export function SymbolSearchModal({ title, onPick, onClose, compare, groups = []
         </div>
       </div>
     </div>,
-    modalHost(),
+    chartModalHost(),
   );
 }

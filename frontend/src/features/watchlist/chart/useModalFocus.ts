@@ -1,8 +1,19 @@
 import { useEffect, type RefObject } from 'react';
 import { useBackClose } from '../../../components/backClose.ts';
+import { modalHost } from '../../../lib/modalHost.ts';
 import { trapTarget } from './focusTrap.ts';
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Dónde montar una ventana del gráfico: con el gráfico a pantalla completa (la del navegador), dentro de él, porque
+ * lo que está fuera del elemento a pantalla completa no se ve (la ventana de indicadores se abría detrás); si no,
+ * donde las demás ventanas (dentro de la ficha, si está abierta).
+ */
+export function chartModalHost(): HTMLElement {
+  const full = document.fullscreenElement;
+  return full instanceof HTMLElement ? full : modalHost();
+}
 
 /**
  * Foco de las ventanas propias del gráfico (indicadores, ajustes, ajustes de un indicador, búsqueda de símbolos).
