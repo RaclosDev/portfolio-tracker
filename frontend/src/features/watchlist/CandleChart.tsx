@@ -683,7 +683,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   /** Línea de tendencia con el diálogo de aviso abierto. */
   const [lineAlert, setLineAlert] = useState<ChartDrawing | null>(null);
   const alertLinesRef = useRef(new Map<string, IPriceLine>());
-  /** Aviso elegido con el dedo: el primer toque lo elige (el gráfico deja de pasar el gesto a la página) y luego se arrastra. */
+  /** Aviso elegido con el dedo: el primer toque lo elige y luego se arrastra. */
   const [alertSel, setAlertSel] = useState<string | null>(null);
   /** Abre el menú del gráfico en un punto (lo usa la pulsación larga, que en el iPhone no da «contextmenu»). */
   const menuAtRef = useRef<(x: number, y: number) => void>(() => {});
@@ -952,7 +952,29 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     let sketch: ChartPoint | null = null;
     // Pincel: se pinta arrastrando; cada punto, a unos píxeles del anterior.
     let brush: { pts: ChartPoint[]; last: [number, number] } | null = null;
+    /**
+     * Suelta el gesto a medias sin guardar nada: el navegador se lo ha quedado para desplazar la página
+     * (`pointercancel`) o ha entrado un segundo dedo (pellizcar). El dibujo o el aviso vuelven a su sitio.
+     */
+    const discard = () => {
+      cancelPress();
+      down = null;
+      // Un aviso elegido al empezar a bajar la página no se queda elegido: el siguiente deslizamiento lo movería.
+      if (live.current.alertSel) act.current.setAlertSel(null);
+      if (!drag && !brush && !sketch && !alertDrag) return;
+      if (drag) prim.drawings = live.current.drawings;
+      if (alertDrag) {
+        const { id } = alertDrag;
+        const was = live.current.alerts.find((a) => a.id === id);
+        if (was) alertLinesRef.current.get(id)?.applyOptions({ price: was.price });
+      }
+      drag = brush = sketch = alertDrag = null;
+      prim.preview = null;
+      prim.update();
+      chart.applyOptions({ handleScroll: scrollRef.current, handleScale: true });
+    };
     const onDown = (e: PointerEvent) => {
+      if (!e.isPrimary) return discard();
       rootRef.current?.focus({ preventScroll: true });
       down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
       slop = e.pointerType === 'touch' ? TOUCH_SLOP : 0;
@@ -1015,6 +1037,9 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         down = null;
         return;
       }
+      // Con el dedo, el primer toque lo selecciona (al soltar, en onClick) y ya seleccionado se arrastra: deslizar la
+      // página o el gráfico empezando sobre una línea la movía y guardaba el precio nuevo.
+      if (e.pointerType === 'touch' && hit.id !== L.selected && !L.multi.includes(hit.id)) return;
       const ctrl = (e.ctrlKey || e.metaKey) && hit.handle == null;
       const inGroup = L.multi.length > 0 && (hit.id === L.selected || L.multi.includes(hit.id));
       if (!ctrl && !inGroup) setSelected(hit.id);
@@ -1097,6 +1122,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       }
     };
     const onUp = (e: PointerEvent) => {
+      if (e.type === 'pointercancel') return discard();
       cancelPress();
       if (brush) {
         const pts = brush.pts;
@@ -1105,7 +1131,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         prim.preview = null;
         prim.update();
         chart.applyOptions({ handleScroll: scrollRef.current, handleScale: true });
-        if (e.type !== 'pointercancel' && pts.length >= 2) act.current.create('brush', pts);
+        if (pts.length >= 2) act.current.create('brush', pts);
         return;
       }
       if (sketch) {
@@ -1117,7 +1143,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         down = null;
         prim.preview = null;
         prim.update();
-        if (e.type === 'pointercancel' || L.tool === 'cursor' || L.tool === 'measure' || L.tool === 'zoom') return;
+        if (L.tool === 'cursor' || L.tool === 'measure' || L.tool === 'zoom') return;
         const [x, y] = local(e);
         const end = moved ? pointAt(x, y, true) : null;
         // Un toque sin arrastrar es el primer punto, como con el ratón.
@@ -1130,7 +1156,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         alertDrag = null;
         down = null;
         chart.applyOptions({ handleScroll: scrollRef.current, handleScale: true });
-        if (to != null && e.type !== 'pointercancel') act.current.moveAlert(id, to);
+        if (to != null) act.current.moveAlert(id, to);
         act.current.setAlertSel(null);
         return;
       }
@@ -1143,7 +1169,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
           act.current.commit(live.current.drawings.map((dd) => moved.find((m) => m.id === dd.id) ?? dd));
           return;
         }
-        if (!next && clone && src && e.type !== 'pointercancel') {
+        if (!next && clone && src) {
           act.current.toggleInSelection(src);
           return;
         }
@@ -1161,6 +1187,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       const [x, y] = local(e);
       if (inPane(x, y)) onClick(x, y);
     };
+    // Mientras se arrastra un dibujo o un aviso, la página no se queda el gesto. Aquí y no con `touch-action: none` en
+    // todo el gráfico: con algo seleccionado, deslizar por cualquier otro punto tiene que seguir bajando la página.
+    const onTouchStart = (e: TouchEvent) => { if ((drag || alertDrag) && e.cancelable) e.preventDefault(); };
+    box.addEventListener('touchstart', onTouchStart, { passive: false, capture: true });
     // Un movimiento de la persona marca el encuadre como suyo (el periodo elegido deja de valer).
     const mark = () => { userMoveRef.current = performance.now() + 700; };
     box.addEventListener('pointerdown', mark, true);
@@ -1180,6 +1210,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       box.removeEventListener('wheel', mark, true);
       box.removeEventListener('pointerdown', onDown, true);
       box.removeEventListener('pointerleave', onLeave);
+      box.removeEventListener('touchstart', onTouchStart, true);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
@@ -2799,7 +2830,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
           {/* El lienzo es una imagen con su descripción (intervalo, último cierre y variación); los mensajes y el «+» van
               fuera de ella, porque lo que hay dentro de una imagen no lo lee el lector de pantalla. */}
           <div
-            className={`xp-candles__chart${tool !== 'cursor' ? ' is-drawing' : ` is-cursor-${cursorKind}`}${selected || alertSel ? ' has-selection' : ''}`}
+            className={`xp-candles__chart${tool !== 'cursor' ? ' is-drawing' : ` is-cursor-${cursorKind}`}`}
             ref={boxRef}
             onContextMenu={hasData ? openMenu : undefined}
             aria-label={chartLabel}

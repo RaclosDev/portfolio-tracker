@@ -132,9 +132,9 @@
 .xp-candles__menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--border); }
 .xp-candles__panel { top: 4px; left: 46px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 260px; }
 .xp-candles__dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-/* Con una herramienta elegida o un dibujo seleccionado, el dedo dibuja o mueve el dibujo: ni la página ni el
-   navegador se quedan el gesto. */
-.xp-candles__chart.is-drawing, .xp-candles__chart.has-selection { touch-action: none; }
+/* Con una herramienta elegida, el dedo dibuja: ni la página ni el navegador se quedan el gesto. Mover un dibujo ya
+   seleccionado lo resuelve el propio gráfico (onTouchStart), sin quitarle el desplazamiento al resto. */
+.xp-candles__chart.is-drawing { touch-action: none; }
 .xp-candles__pane { position: relative; flex: 1; min-width: 0; }
 /* z-index 0: lo de dentro de la librería (los separadores de paneles) no se pone encima de los paneles flotantes. */
 .xp-candles__chart { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: 0 8px 8px 0; }
@@ -320,7 +320,7 @@
   /* El gráfico con un 60 % de lo que se ve bajo la cabecera (no 544 px fijos), y nunca menos de 290 px. */
   .xp__visual .xp-candles:not(.is-full, :fullscreen) .xp-candles__stage { min-height: max(290px, calc((100dvh - 56px) * 0.6)); } }
 @media (pointer: coarse) {
-  .xp-candles:not(.is-full, :fullscreen) .xp-candles__chart:not(.is-drawing, .has-selection) { touch-action: pan-y; } }
+  .xp-candles:not(.is-full, :fullscreen) .xp-candles__chart:not(.is-drawing) { touch-action: pan-y; } }
 /* Fuera de pantalla completa, con el dedo y sin dibujar, el gesto vertical baja la página. */
 .xp-candles__range { font-size: var(--fs-xs); color: var(--text-2); white-space: nowrap; }
 @media (pointer: coarse) {
