@@ -1,0 +1,74 @@
+# ¿Producción sirve lo que hay en main? Render despliega solo cada commit de main cuando pasan sus comprobaciones
+# (autoDeployTrigger: checksPass en render.yaml), pero si el despliegue falla no avisa a nadie. Este flujo compara la
+# versión que da https://cartera.raclos.es/api/health (los 7 primeros caracteres de RENDER_GIT_COMMIT, ver
+# HealthController) con el último commit de main que pasó la CI hace más de MARGEN minutos (lo que tarda Render en
+# construir y arrancar, con holgura): producción tiene que servir ese commit o uno posterior de main. Si no, falla.
+#
+# Por qué no espera al despliegue del commit recién probado: cualquier ejecución de Actions (también las de
+# workflow_run, schedule o workflow_dispatch) se apunta como comprobación en el último commit de main, y Render espera a
+# que terminen todas las comprobaciones de ese commit antes de desplegarlo. Un flujo que esperase al despliegue haría
+# esperar a Render, que esperaría al flujo: ninguno terminaría y el commit no se desplegaría. Por eso aquí cada
+# comprobación dura segundos y mira el despliegue anterior; uno que falla se detecta en la siguiente ejecución (tras
+# la CI del siguiente push, la semanal o la programada de abajo).
+name: Comprobar despliegue
+
+on:
+  workflow_run:
+    workflows: [Cartera CI/CD]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: comprobar-despliegue
+  cancel-in-progress: true
+
+jobs:
+  produccion:
+    # Tras la CI, solo si pasó (si no, Render no despliega y no hay nada que comprobar).
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Producción sirve el último commit de main que pasó la CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          URL: https://cartera.raclos.es/api/health
+          MARGEN: '30'
+        run: |
+          set -euo pipefail
+          limite=$(date -u -d "-$MARGEN minutes" +%Y-%m-%dT%H:%M:%SZ)
+          # Último commit de main con la CI en verde (push) terminada antes del límite.
+          objetivo=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=30" \
+            --jq "[.workflow_runs[] | select(.updated_at < \"$limite\")][0].head_sha // empty")
+          if [ -z "$objetivo" ]; then
+            echo "Ningún commit de main pasó la CI hace más de $MARGEN minutos: nada que comprobar."
+            exit 0
+          fi
+          version=""
+          for _ in 1 2 3; do
+            version=$(curl -fsS --max-time 30 "$URL" | jq -r '.version // empty') && [ -n "$version" ] && break
+            sleep 20
+          done
+          echo "Producción: ${version:-sin respuesta}. Debería ser ${objetivo:0:7} o posterior."
+          if [ -z "$version" ] || ! [[ "$version" =~ ^[0-9a-f]{7}$ ]]; then
+            echo "::error::$URL no devuelve una versión de commit («${version:-sin respuesta}»)."
+            exit 1
+          fi
+          # «identical» o «ahead»: la versión de producción es el objetivo o un commit posterior de main.
+          desde_objetivo=$(gh api "repos/$REPO/compare/$objetivo...$version" --jq .status)
+          hasta_main=$(gh api "repos/$REPO/compare/$version...main" --jq .status)
+          case "$desde_objetivo/$hasta_main" in
+            identical/identical | identical/ahead | ahead/identical | ahead/ahead)
+              echo "Correcto." ;;
+            *)
+              echo "::error::Producción sirve $version, anterior a ${objetivo:0:7} (o fuera de main). El despliegue en Render falló o no se lanzó: míralo en el panel de Render."
+              exit 1 ;;
+          esac

@@ -1,6 +1,7 @@
 # Despliegue en Render (plan gratuito). Se crea con «New → Blueprint» apuntando a este repositorio.
-# Render construye el Dockerfile de la raíz (web + API en una sola imagen). No se despliega en cada push:
-# lo hace la GitHub Action cuando los tests pasan (RENDER_DEPLOY_HOOK).
+# Render construye el Dockerfile de la raíz (web + API en una sola imagen). Despliega solo cada commit de main, pero
+# espera a que pasen todas sus comprobaciones de GitHub (checksPass): un commit con la CI en rojo no llega a producción.
+# Que el despliegue terminase lo comprueba .github/workflows/comprobar-despliegue.yml contra /api/health.
 services:
   - type: web
     name: cartera
@@ -8,7 +9,7 @@ services:
     plan: free
     region: frankfurt # misma región que la base de datos de Neon (eu-central-1)
     branch: main
-    autoDeployTrigger: "off"
+    autoDeployTrigger: checksPass
     dockerfilePath: ./Dockerfile
     dockerContext: .
     # Sin healthCheckPath: con 0,1 CPU una petición pesada retrasa la respuesta más de 5 s y Render
@@ -53,3 +54,11 @@ services:
         sync: false
       - key: MAIL_FROM
         value: Portfolio Tracker <no-reply@raclos.es>
+      # Clave para ver el detalle de /api/health (?detail=1) con curl, en la cabecera X-Health-Key (16 caracteres o
+      # más). Sin ella, el detalle solo lo ve la cuenta propietaria con su sesión.
+      - key: HEALTH_DETAIL_KEY
+        sync: false
+      # Minutos que puede durar una vuelta de avisos antes de que /api/health dé ok:false y 503, para que UptimeRobot
+      # avise. 5 por defecto; 0 lo apaga.
+      - key: ALERTS_STALLED_MINUTES
+        value: "5"
