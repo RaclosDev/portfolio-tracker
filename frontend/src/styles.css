@@ -1749,6 +1749,9 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .cartera-tab-select, .registro-mobile { display: none; }
 /* Selector de la tercera columna de En cartera: solo en el móvil, donde no caben todas. */
 .cartera-open__pick { display: none; }
+/* Precio bajo el nombre en «En cartera»: solo en el móvil, donde no cabe la columna Precio. */
+.name-price { display: none; }
+@media (max-width: 1023px) { .cartera-open .name-price { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-sm); color: var(--text); } }
 @media (max-width: 1023px) { .cartera-open__pick { display: inline-flex; margin-bottom: 8px; } .cartera-open__pick button { min-height: 36px; padding-inline: 14px; } }
 .portfolio-overview { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start; margin-bottom: 24px; }
 .portfolio-ledger, .portfolio-analytics { min-width: 0; display: grid; gap: 20px; }
