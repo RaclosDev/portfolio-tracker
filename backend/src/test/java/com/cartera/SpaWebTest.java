@@ -96,4 +96,57 @@ class SpaWebTest {
         mvc.perform(get("/favicon-perdido.png")).andExpect(status().isNotFound());
         mvc.perform(get("/api/no-existe")).andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void scannerProbesAreNotFoundButSymbolRoutesStillWork() throws Exception {
+        // Con la SPA respondían 200 y un escáner creía que existían.
+        for (String path : new String[] {"/.env", "/.git/config", "/.aws/credentials", "/v3/api-docs", "/v2/api-docs",
+                "/swagger-ui.html", "/swagger-ui/index.html", "/wp-login.php", "/index.php", "/config.yml",
+                "/application.properties", "/backup.sql", "/server.key", "/.well-known/no-existe"}) {
+            mvc.perform(get(path)).andExpect(status().isNotFound());
+        }
+        // Los sufijos de bolsa no son extensiones: siguen siendo rutas de la SPA.
+        for (String path : new String[] {"/cartera/SAN.MC", "/demo/cartera/VUSA.L", "/valor/BRK.B", "/valor/0P0000X.F"}) {
+            mvc.perform(get(path)).andExpect(status().isOk())
+                    .andExpect(content().string(containsString("<title>Cartera</title>")));
+        }
+    }
+
+    @Test
+    void precompressedFilesAreServedWhenTheBrowserAcceptsThem() throws Exception {
+        mvc.perform(get("/assets/app-abc123.js").header(HttpHeaders.ACCEPT_ENCODING, "gzip, deflate, br, zstd"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_ENCODING, "br"))
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, containsString("javascript")))
+                .andExpect(header().string(HttpHeaders.VARY, containsString("Accept-Encoding")))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("immutable")))
+                .andExpect(content().string("brotli-de-prueba"));
+        mvc.perform(get("/assets/app-abc123.js").header(HttpHeaders.ACCEPT_ENCODING, "gzip, deflate"))
+                .andExpect(header().string(HttpHeaders.CONTENT_ENCODING, "gzip"))
+                .andExpect(content().string("gzip-de-prueba"));
+        mvc.perform(get("/assets/app-abc123.js"))
+                .andExpect(header().doesNotExist(HttpHeaders.CONTENT_ENCODING))
+                .andExpect(content().string(containsString("console.log(1)")));
+    }
+
+    @Test
+    void contentLanguageIsSpanishWhateverTheBrowserAsks() throws Exception {
+        // La portada (la página de bienvenida de Spring, que pasa por una vista) decía en-US, el idioma de la JVM, a
+        // quien no mandaba Accept-Language, y el del navegador a los demás.
+        for (String lang : new String[] {null, "en-US,en;q=0.9", "es-ES"}) {
+            var request = get("/");
+            if (lang != null) request.header(HttpHeaders.ACCEPT_LANGUAGE, lang);
+            mvc.perform(request).andExpect(status().isOk())
+                    .andExpect(header().string(HttpHeaders.CONTENT_LANGUAGE, "es-ES"));
+        }
+    }
+
+    @Test
+    void securityTxtAndRobotsAreRealFiles() throws Exception {
+        mvc.perform(get("/.well-known/security.txt")).andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, containsString("text/plain")))
+                .andExpect(content().string(containsString("Contact: ")));
+        mvc.perform(get("/robots.txt")).andExpect(status().isOk())
+                .andExpect(content().string(containsString("User-agent: *")));
+    }
 }

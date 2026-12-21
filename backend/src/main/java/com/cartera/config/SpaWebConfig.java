@@ -1,20 +1,35 @@
 package com.cartera.config;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.servlet.resource.EncodedResourceResolver;
 import org.springframework.web.servlet.resource.PathResourceResolver;
+import org.springframework.web.servlet.resource.ResourceResolverChain;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * La web compilada (frontend/dist, copiada a static/ en el Dockerfile). Los ficheros con hash de assets/ no cambian
  * nunca; index.html y el service worker se revalidan siempre. Las rutas de la SPA (/demo…) devuelven index.html;
- * la API y los ficheros que no existen dan un 404 de verdad.
+ * la API, los ficheros que no existen y lo que piden los escáneres (/.env, /v3/api-docs…) dan un 404 de verdad.
+ *
+ * <p>Precomprimidos: el build de Vite deja junto a cada fichero un .br y un .gz, y {@link BrotliFirstResolver} sirve
+ * el que acepte el navegador (brotli antes que gzip). Así no se comprime en cada petición con 0,1 CPU, y
+ * Cloudflare no recomprime en brotli lo que le llega en gzip. Lo que no tiene precomprimido (la API) lo sigue
+ * comprimiendo Tomcat ({@code server.compression}), que no toca una respuesta que ya lleva Content-Encoding.
  */
 @Configuration
 public class SpaWebConfig implements WebMvcConfigurer {
@@ -22,13 +37,26 @@ public class SpaWebConfig implements WebMvcConfigurer {
     private static final String STATIC = "classpath:/static/";
     /** Lo que parece un fichero de la web y no está da 404; lo demás (/demo, /valor/SAN.MC) es una ruta de la SPA. */
     private static final Pattern WEB_FILE = Pattern.compile(
-            ".*\\.(?i:html?|js|mjs|css|map|json|webmanifest|txt|xml|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf)$");
+            ".*\\.(?i:html?|js|mjs|css|map|json|webmanifest|txt|xml|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|br|gz)$");
+    /**
+     * Lo que piden los escáneres de vulnerabilidades: ficheros o carpetas ocultos (/.env, /.git/config), código y
+     * configuración de servidor (.php, .yml, .bak…) y documentación de API o paneles que aquí no existen. Con la SPA
+     * respondían 200 y parecía que estaban. Las extensiones no chocan con los sufijos de bolsa de los símbolos
+     * (SAN.MC, VUSA.L, BRK.B), que sí son rutas de la SPA.
+     */
+    private static final Pattern PROBE = Pattern.compile(
+            "(?:.*/)?\\..*"
+                    + "|.*\\.(?i:php\\d?|aspx?|jspx?|cgi|env|ini|conf|cfg|config|ya?ml|toml|properties|sql|bak|old"
+                    + "|orig|swp|log|zip|tgz|tar|rar|7z|pem|key|crt)$"
+                    + "|(?i:v[23]/api-docs|swagger|wp-|cgi-bin|phpmyadmin|actuator).*");
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         registry.addResourceHandler("/assets/**")
                 .addResourceLocations(STATIC + "assets/")
-                .setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable());
+                .setCacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable())
+                .resourceChain(true)
+                .addResolver(new BrotliFirstResolver());
         registry.addResourceHandler("/**")
                 .addResourceLocations(STATIC)
                 .setCacheControl(CacheControl.noCache())
@@ -36,6 +64,7 @@ public class SpaWebConfig implements WebMvcConfigurer {
                 // tras cada despliegue y se quedaba con el index.html (y el front) anterior.
                 .setUseLastModified(false)
                 .resourceChain(true)
+                .addResolver(new BrotliFirstResolver())
                 .addResolver(new SpaResolver());
     }
 
@@ -44,8 +73,44 @@ public class SpaWebConfig implements WebMvcConfigurer {
         protected Resource getResource(String path, Resource location) throws IOException {
             Resource found = super.getResource(path, location);
             if (found != null) return found;
-            if (path.startsWith("api/") || path.equals("api") || WEB_FILE.matcher(path).matches()) return null;
+            if (path.startsWith("api/") || path.equals("api") || WEB_FILE.matcher(path).matches()
+                    || PROBE.matcher(path).matches()) {
+                return null;
+            }
             return super.getResource("index.html", location);
+        }
+    }
+
+    /**
+     * {@link EncodedResourceResolver} prueba las codificaciones en el orden de Accept-Encoding, y los navegadores mandan
+     * «gzip, deflate, br, zstd» (Cloudflare, «gzip, br»): gzip ganaba siempre. Aquí brotli va primero si se acepta.
+     */
+    static final class BrotliFirstResolver extends EncodedResourceResolver {
+        @Override
+        protected Resource resolveResourceInternal(HttpServletRequest request, String requestPath,
+                                                   List<? extends Resource> locations, ResourceResolverChain chain) {
+            return super.resolveResourceInternal(request == null ? null : new BrotliFirst(request), requestPath,
+                    locations, chain);
+        }
+    }
+
+    static final class BrotliFirst extends HttpServletRequestWrapper {
+        BrotliFirst(HttpServletRequest request) {
+            super(request);
+        }
+
+        @Override
+        public String getHeader(String name) {
+            String value = super.getHeader(name);
+            if (value == null || !HttpHeaders.ACCEPT_ENCODING.equalsIgnoreCase(name)) return value;
+            List<String> codings = Arrays.stream(value.split(",")).map(String::trim).filter(c -> !c.isEmpty()).toList();
+            return Stream.concat(codings.stream().filter(BrotliFirst::isBrotli), codings.stream().filter(c -> !isBrotli(c)))
+                    .collect(Collectors.joining(", "));
+        }
+
+        static boolean isBrotli(String coding) {
+            String c = coding.toLowerCase(Locale.ROOT);
+            return c.equals("br") || c.startsWith("br;");
         }
     }
 }
