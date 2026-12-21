@@ -116,3 +116,50 @@ describe('importar números y codificación', () => {
     expect(decodeCsv(new TextEncoder().encode('Cotización;€'))).toBe('Cotización;€');
   });
 });
+
+describe('P2-8: números y fechas con dos lecturas', () => {
+  const read = (lines: string[], choice?: Parameters<typeof parseTable>[1]) => parseTable(parseCsv(lines.join('\n')), choice)!;
+
+  it('el separador lo deciden los valores claros de la columna: con «4.12», «3.985» es 3,985', () => {
+    const t = read(['Ticker;Compra 1', 'AAA;3.985', 'BBB;4.12']);
+    expect(t.rows.map((r) => r.buyPrices)).toEqual([[3.985], [4.12]]);
+    expect(t.doubts.decimal).toBeNull();
+    expect(read(['Ticker;Compra 1', 'AAA;3,985', 'BBB;4,12']).rows[0]!.buyPrices).toEqual([3.985]);
+  });
+
+  it('cada columna decide la suya, y la que no dice nada sigue al resto del fichero', () => {
+    const t = read(['Ticker;Compra 1;Importe a invertir', 'AAA;12,5;1.500', 'BBB;7,25;2.500']);
+    expect(t.rows.map((r) => r.investAmount)).toEqual([1500, 2500]);
+    expect(t.doubts.decimal).toBeNull();
+    // Con las dos columnas en estilos distintos y claros, cada una por su lado.
+    const mixed = read(['Ticker;Compra 1;Importe a invertir', 'AAA;3.985;1.500,50', 'BBB;4.12;2.500']);
+    expect(mixed.rows.map((r) => [r.buyPrices, r.investAmount])).toEqual([[[3.985], 1500.5], [[4.12], 2500]]);
+  });
+
+  it('si nada lo aclara, avisa con un ejemplo y vale lo que se elija', () => {
+    const lines = ['Ticker;Compra 1', 'AAA;3.985', 'BBB;12'];
+    expect(read(lines).doubts.decimal).toBe('3.985');
+    expect(read(lines, { decimal: 'dot' })).toMatchObject({ doubts: { decimal: null }, rows: [{ buyPrices: [3.985] }, { buyPrices: [12] }] });
+    expect(read(lines, { decimal: 'comma' }).rows[0]!.buyPrices).toEqual([3985]);
+  });
+
+  it('los miles van en grupos de tres: «1.234.56» no es un número', () => {
+    expect(read(['Ticker;Compra 1;Compra 2', 'AAA;1.234.56;1.234.567']).rows[0]!.buyPrices).toEqual([1234567]);
+  });
+
+  it('una fecha imposible no se importa y se avisa; «12/31/2026» es el 31 de diciembre', () => {
+    const t = read(['Ticker;Orden;Hasta', 'AAA;Sí;12/31/2026', 'BBB;Sí;31/02/2027', 'CCC;Sí;01/02/2027']);
+    expect(t.rows.map((r) => r.orderUntil)).toEqual(['2026-12-31', undefined, expect.anything()]);
+    expect(t.warnings).toEqual(['Fila 3: la fecha «31/02/2027» no es válida y no se importa.']);
+    expect(toIsoDate('2026-02-31')).toBeNull();
+    expect(toIsoDate('31/31/2026')).toBeNull();
+  });
+
+  it('el orden de día y mes también lo decide la columna, o se pregunta', () => {
+    expect(read(['Ticker;Hasta', 'AAA;03/04/2027', 'BBB;12/31/2026']).rows[0]!.orderUntil).toBe('2027-03-04');
+    expect(read(['Ticker;Hasta', 'AAA;03/04/2027', 'BBB;31/12/2026']).rows[0]!.orderUntil).toBe('2027-04-03');
+    const lines = ['Ticker;Hasta', 'AAA;03/04/2027'];
+    expect(read(lines).doubts.dates).toBe('03/04/2027');
+    expect(read(lines, { dates: 'mdy' })).toMatchObject({ doubts: { dates: null }, rows: [{ orderUntil: '2027-03-04' }] });
+  });
+});

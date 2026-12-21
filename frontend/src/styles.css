@@ -836,7 +836,7 @@ fieldset.form__section { min-inline-size: 0; }
 
 /* ---------- Ajustes por categorías ---------- */
 .dialog--settings { width: min(900px, calc(100vw - 32px)); height: min(680px, calc(100vh - 48px)); }
-.dialog--settings .dialog__body { padding: 0; display: flex; min-height: 0; flex: 1; overflow: hidden; }
+.dialog--settings > .dialog__body { padding: 0; display: flex; min-height: 0; flex: 1; overflow: hidden; }
 .dialog--settings .dialog__footer { flex-wrap: wrap; }
 .settings__footer-error { flex-basis: 100%; }
 .settings__footer-actions { display: flex; gap: 8px; margin-left: auto; }

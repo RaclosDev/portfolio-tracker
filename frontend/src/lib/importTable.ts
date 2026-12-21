@@ -109,16 +109,64 @@ const text = (v: Cell): string | null => {
   return s || null;
 };
 
-const number = (v: Cell): number | null => {
+/** Cómo se leen los textos que admiten dos lecturas («3.985», «03/04/2027»). */
+export type DecimalSeparator = 'comma' | 'dot';
+export type DateOrder = 'dmy' | 'mdy';
+
+const digits = (v: Cell) => (typeof v === 'string' && !isError(v) ? v.replace(/[€$£\s]/g, '') : '');
+
+/** Separador decimal que deja claro un texto; 'doubt' si admite los dos («3.985») y null si no dice nada («12»). */
+function separatorOf(s: string): DecimalSeparator | 'doubt' | null {
+  if (!/^[+-]?[\d.,]*\d[\d.,]*$/.test(s) || !/[.,]/.test(s)) return null;
+  const comma = s.lastIndexOf(',');
+  const dot = s.lastIndexOf('.');
+  if (comma >= 0 && dot >= 0) return comma > dot ? 'comma' : 'dot';
+  const [mine, other]: [DecimalSeparator, DecimalSeparator] = comma >= 0 ? ['comma', 'dot'] : ['dot', 'comma'];
+  // Repetido solo puede agrupar miles («1.234.567»).
+  if (s.split(comma >= 0 ? ',' : '.').length > 2) return other;
+  return /^[+-]?[1-9]\d{0,2}[.,]\d{3}$/.test(s) ? 'doubt' : mine;
+}
+
+/** Orden de día y mes que deja claro un texto; 'doubt' si admite los dos («03/04/2027»). */
+function dateOrderOf(v: Cell): DateOrder | 'doubt' | null {
+  const m = typeof v === 'string' ? v.trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/) : null;
+  if (!m || m[1] === m[2]) return null;
+  return +m[1]! > 12 ? 'dmy' : +m[2]! > 12 ? 'mdy' : 'doubt';
+}
+
+/** Lo que dicen los valores claros de una columna, si no se contradicen entre sí. */
+function agreed<T extends string>(found: (T | 'doubt' | null)[]): T | null {
+  const clear = new Set(found.filter((x): x is T => x != null && x !== 'doubt'));
+  return clear.size === 1 ? [...clear][0]! : null;
+}
+
+/** Número de una celda; `decimal` solo decide en los textos dudosos. */
+const number = (v: Cell, decimal: DecimalSeparator): number | null => {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-  const s = text(v);
-  return s ? parseDecimal(s.replace(/[€$£\s]/g, ''), { thousandsDot: true }) : null;
+  const s = digits(v);
+  if (!s) return null;
+  const separator = separatorOf(s);
+  const clear = separator === 'doubt' || separator == null ? decimal : separator;
+  // Los miles, en grupos de tres: «1.234.56» no es ningún número (quitando puntos sin mirar entraba como 123456).
+  const [whole = '', ...rest] = s.split(clear === 'comma' ? ',' : '.');
+  const groups = clear === 'comma' ? /^[+-]?\d{1,3}(\.\d{3})+$/ : /^[+-]?\d{1,3}(,\d{3})+$/;
+  if (rest.length > 1 || /[.,]/.test(rest[0] ?? '') || (/[.,]/.test(whole) && !groups.test(whole))) return null;
+  return parseDecimal(`${whole.replace(/[.,]/g, '')}${rest.length ? `.${rest[0]}` : ''}`);
 };
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** Fecha AAAA-MM-DD desde una celda de fecha, un número de serie de Excel o un texto dd/mm/aaaa. */
-export function toIsoDate(v: Cell): string | null {
+/** La fecha en AAAA-MM-DD, o null si no existe (31/02/2027, mes 31). */
+function validDate(y: number, m: number, d: number): string | null {
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d ? `${y}-${pad(m)}-${pad(d)}` : null;
+}
+
+/**
+ * Fecha AAAA-MM-DD desde una celda de fecha, un número de serie de Excel o un texto dd/mm/aaaa (o mm/dd/aaaa si así lo
+ * dice la propia fecha, «12/31/2026», o `order`). null si no es una fecha o no existe.
+ */
+export function toIsoDate(v: Cell, order: DateOrder = 'dmy'): string | null {
   if (v instanceof Date && !Number.isNaN(v.getTime())) {
     // Las fechas de Excel llegan a medianoche UTC.
     return `${v.getUTCFullYear()}-${pad(v.getUTCMonth() + 1)}-${pad(v.getUTCDate())}`;
@@ -127,11 +175,12 @@ export function toIsoDate(v: Cell): string | null {
   const s = text(v);
   if (!s) return null;
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-  if (m) return `${m[1]}-${pad(+m[2]!)}-${pad(+m[3]!)}`;
+  if (m) return validDate(+m[1]!, +m[2]!, +m[3]!);
   m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/);
   if (m) {
     const y = m[3]!.length === 2 ? 2000 + +m[3]! : +m[3]!;
-    return `${y}-${pad(+m[2]!)}-${pad(+m[1]!)}`;
+    const own = dateOrderOf(s);
+    return (own && own !== 'doubt' ? own : order) === 'mdy' ? validDate(y, +m[1]!, +m[2]!) : validDate(y, +m[2]!, +m[1]!);
   }
   return null;
 }
@@ -149,13 +198,40 @@ export interface ParsedTable {
   rows: ImportRow[];
   /** Filas descartadas: sin ticker o duplicadas. */
   skipped: number;
+  /** Ejemplos de números y fechas con dos lecturas que ni su columna ni el resto del fichero aclaran: hay que elegir. */
+  doubts: { decimal: string | null; dates: string | null };
+  /** Lo que no se puede leer y se queda fuera (fechas que no existen). */
+  warnings: string[];
+}
+
+const NUMBER_FIELDS: readonly Field[] = ['buy1', 'buy2', 'buy3', 'brokerTarget', 'investAmount', 'sharesOverride', 'orderPrice', 'sell1', 'sell2', 'sell3', 'sellOrderPrice'];
+const DATE_FIELDS: readonly Field[] = ['orderUntil', 'sellOrderUntil'];
+
+/**
+ * Lectura de cada columna: lo que dicen sus valores claros («4.12» → punto, y entonces «3.985» es 3,985); si no dicen
+ * nada, lo que dice el resto del fichero; y si tampoco, lo elegido. `doubt` es el primer valor que queda sin aclarar.
+ */
+function readings<T extends string>(
+  columns: Partial<Record<Field, number>>, fields: readonly Field[], rows: Cell[][], read: (v: Cell) => T | 'doubt' | null, chosen: T | undefined,
+): { of: Partial<Record<Field, T>>; doubt: string | null } {
+  const found = fields.filter((f) => columns[f] != null).map((f) => ({ f, values: rows.map((r) => read(r[columns[f]!])) }));
+  const whole = agreed(found.flatMap((c) => c.values));
+  const of: Partial<Record<Field, T>> = {};
+  let doubt: string | null = null;
+  for (const { f, values } of found) {
+    const own = chosen ?? agreed(values) ?? whole;
+    if (own) of[f] = own;
+    else if (doubt == null && values.includes('doubt')) doubt = String(rows[values.indexOf('doubt')]![columns[f]!]).trim();
+  }
+  return { of, doubt };
 }
 
 /**
  * Busca la fila de títulos (la primera, entre las 15 primeras, que tenga columna de ticker) y
  * convierte las filas siguientes. Las celdas vacías no se envían: así no se borra nada al importar.
+ * `choice` es lo que ha elegido el usuario para los números y las fechas dudosos (ver `doubts`).
  */
-export function parseTable(data: Cell[][]): ParsedTable | null {
+export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator; dates?: DateOrder } = {}): ParsedTable | null {
   const headerRow = data.slice(0, 15).findIndex((r) => detectColumns(r).symbol != null);
   if (headerRow < 0) return null;
   const header = data[headerRow]!;
@@ -164,9 +240,19 @@ export function parseTable(data: Cell[][]): ParsedTable | null {
   const seen = new Set<string>();
   const rows: ImportRow[] = [];
   let skipped = 0;
+  const body = data.slice(headerRow + 1);
+  const decimals = readings(columns, NUMBER_FIELDS, body, (v) => separatorOf(digits(v)), choice.decimal);
+  const dates = readings(columns, DATE_FIELDS, body, dateOrderOf, choice.dates);
+  const warnings: string[] = [];
 
-  for (const r of data.slice(headerRow + 1)) {
+  for (const [index, r] of body.entries()) {
     const get = (f: Field) => (columns[f] == null ? undefined : r[columns[f]!]);
+    const num = (f: Field) => number(get(f), decimals.of[f] ?? 'comma');
+    const day = (f: Field) => {
+      const iso = toIsoDate(get(f), dates.of[f]);
+      if (!iso && /\d/.test(text(get(f)) ?? '')) warnings.push(`Fila ${headerRow + index + 2}: la fecha «${text(get(f))}» no es válida y no se importa.`);
+      return iso;
+    };
     const symbol = text(get('symbol'))?.toUpperCase().replace(/\s+/g, ' ');
     if (!symbol) {
       if (r.some((c) => text(c))) skipped++;
@@ -181,20 +267,20 @@ export function parseTable(data: Cell[][]): ParsedTable | null {
     const row: ImportRow = { symbol };
     const name = text(get('name'));
     if (name) row.name = name;
-    const buys = (['buy1', 'buy2', 'buy3'] as const).map((f) => number(get(f))).filter((n): n is number => n != null && n > 0);
+    const buys = (['buy1', 'buy2', 'buy3'] as const).map((f) => num(f)).filter((n): n is number => n != null && n > 0);
     if (buys.length) row.buyPrices = buys;
-    const target = number(get('brokerTarget'));
+    const target = num('brokerTarget');
     if (target && target > 0) {
       row.brokerTarget = target;
       const broker = text(get('brokerName')) ?? impliedBroker;
       if (broker) row.brokerName = broker;
     }
-    const invest = number(get('investAmount'));
+    const invest = num('investAmount');
     if (invest && invest > 0) row.investAmount = invest;
-    const shares = number(get('sharesOverride'));
+    const shares = num('sharesOverride');
     if (shares && shares > 0) row.sharesOverride = Math.round(shares);
-    const until = toIsoDate(get('orderUntil'));
-    const orderPrice = number(get('orderPrice'));
+    const until = day('orderUntil');
+    const orderPrice = num('orderPrice');
     // Una fecha «hasta» o un precio de orden implican orden puesta (en el Excel eran las filas amarillas).
     const active = columns.orderActive != null ? yes(get('orderActive')) : !!until || !!orderPrice;
     if (columns.orderActive != null || until || orderPrice) {
@@ -202,10 +288,10 @@ export function parseTable(data: Cell[][]): ParsedTable | null {
       if (active && orderPrice && orderPrice > 0) row.orderPrice = orderPrice;
       if (active && until) row.orderUntil = until;
     }
-    const sells = (['sell1', 'sell2', 'sell3'] as const).map((f) => number(get(f))).filter((n): n is number => n != null && n > 0);
+    const sells = (['sell1', 'sell2', 'sell3'] as const).map((f) => num(f)).filter((n): n is number => n != null && n > 0);
     if (sells.length) row.sellPrices = sells;
-    const sellUntil = toIsoDate(get('sellOrderUntil'));
-    const sellOrderPrice = number(get('sellOrderPrice'));
+    const sellUntil = day('sellOrderUntil');
+    const sellOrderPrice = num('sellOrderPrice');
     // Igual que la de compra: una fecha o un precio de orden de venta implican orden puesta.
     const sellActive = columns.sellOrderActive != null ? yes(get('sellOrderActive')) : !!sellUntil || !!sellOrderPrice;
     if (columns.sellOrderActive != null || sellUntil || sellOrderPrice) {
@@ -217,7 +303,7 @@ export function parseTable(data: Cell[][]): ParsedTable | null {
     if (notes) row.notes = notes.slice(0, 2000);
     rows.push(row);
   }
-  return { columns, headerRow, rows, skipped };
+  return { columns, headerRow, rows, skipped, doubts: { decimal: decimals.doubt, dates: dates.doubt }, warnings };
 }
 
 /**

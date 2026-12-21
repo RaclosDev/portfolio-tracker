@@ -7,7 +7,7 @@ import { Dialog } from '../../components/Dialog.tsx';
 import type { ReadSheet } from '../../lib/excel.ts';
 import { price, shortDate } from '../../lib/format.ts';
 import { listCreator } from './ensureList.ts';
-import { FIELD_LABEL, parseTable, symbolCandidates, type Field } from '../../lib/importTable.ts';
+import { FIELD_LABEL, parseTable, symbolCandidates, type DateOrder, type DecimalSeparator, type Field } from '../../lib/importTable.ts';
 
 /** Sufijos de Yahoo para tickers que vienen sin mercado (como en el Excel con datos de Microsoft). */
 const SUFFIXES = [
@@ -59,7 +59,13 @@ function SymbolCell({ label, initial, onCommit }: { label: string; initial: stri
  * cada ticker (se puede corregir) y a qué lista va. Nada se guarda hasta pulsar «Importar».
  */
 export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultInvest, onClose, onDone }: Props) {
-  const parsedSheets = useMemo(() => sheets.map((s) => ({ ...s, table: parseTable(s.data) })), [sheets]);
+  // Lo elegido para los números y las fechas que admiten dos lecturas; sin elegir, decide cada columna.
+  const [decimal, setDecimal] = useState<DecimalSeparator | ''>('');
+  const [dates, setDates] = useState<DateOrder | ''>('');
+  const parsedSheets = useMemo(
+    () => sheets.map((s) => ({ ...s, table: parseTable(s.data, { decimal: decimal || undefined, dates: dates || undefined }) })),
+    [sheets, decimal, dates],
+  );
   const firstValid = Math.max(0, parsedSheets.findIndex((s) => s.table?.rows.length));
   const [sheetIdx, setSheetIdx] = useState(firstValid);
   const sheet = parsedSheets[sheetIdx]!;
@@ -94,7 +100,9 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
   const found = new Map<string, Quote>((quotesQ.data ?? []).map((q) => [q.symbol, q]));
   const resolved = candidates.map((c) => c.find((s) => found.has(s)) ?? null);
   const missing = quotesQ.data ? resolved.filter((s) => !s).length : 0;
-  const ready = rows.length > 0 && !quotesQ.isFetching && !!quotesQ.data;
+  const doubts = table?.doubts;
+  const doubtful = !!(doubts?.decimal || doubts?.dates);
+  const ready = rows.length > 0 && !doubtful && !quotesQ.isFetching && !!quotesQ.data;
   const toImport: ImportRow[] = rows.flatMap((r, i) => {
     if (!resolved[i]) return [];
     const { investAmount, ...rest } = r;
@@ -168,6 +176,8 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
               onChange={(e) => {
                 setSheetIdx(Number(e.target.value));
                 setEdits({});
+                setDecimal('');
+                setDates('');
               }}
             >
               {parsedSheets.map((s, i) => (
@@ -208,6 +218,26 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
             <span className="field__help">Si no existe en ese mercado, se usa tal cual.</span>
           </div>
         )}
+        {(doubts?.decimal || decimal) && (
+          <div className="field">
+            <label htmlFor="imp-decimal">Separador decimal</label>
+            <select id="imp-decimal" className="select" value={decimal} onChange={(e) => setDecimal(e.target.value as DecimalSeparator | '')}>
+              <option value="">Elige cómo leerlos…</option>
+              <option value="comma">Coma: 1.234,56</option>
+              <option value="dot">Punto: 1,234.56</option>
+            </select>
+          </div>
+        )}
+        {(doubts?.dates || dates) && (
+          <div className="field">
+            <label htmlFor="imp-dates">Orden de las fechas</label>
+            <select id="imp-dates" className="select" value={dates} onChange={(e) => setDates(e.target.value as DateOrder | '')}>
+              <option value="">Elige cómo leerlas…</option>
+              <option value="dmy">Día / mes / año</option>
+              <option value="mdy">Mes / día / año</option>
+            </select>
+          </div>
+        )}
       </div>
 
       {!table ? (
@@ -221,6 +251,18 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
             <strong>Columnas reconocidas:</strong> {recognized.join(', ')}.
             {table.skipped > 0 && <span className="muted"> {table.skipped} filas sin ticker o repetidas se ignoran.</span>}
           </p>
+          {doubtful && (
+            <p className="notice" role="status">
+              {doubts?.decimal && `«${doubts.decimal}» puede ser un número con decimales o con miles: elige arriba el separador decimal. `}
+              {doubts?.dates && `«${doubts.dates}» puede ser día/mes o mes/día: elige arriba el orden de las fechas.`}
+            </p>
+          )}
+          {table.warnings.length > 0 && (
+            <div className="notice" role="status">
+              {table.warnings.slice(0, 5).map((w) => <div key={w}>{w}</div>)}
+              {table.warnings.length > 5 && <div>Y {table.warnings.length - 5} fechas más.</div>}
+            </div>
+          )}
           {missing > 0 && (
             <p className="notice" role="status">
               {missing === 1 ? '1 ticker no se encuentra' : `${missing} tickers no se encuentran`} en ninguna fuente de cotizaciones. Corrígelos en la
