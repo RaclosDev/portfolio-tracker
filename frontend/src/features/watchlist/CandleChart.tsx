@@ -88,6 +88,7 @@ import { adjustForDividends, type Dividend } from './dividendAdjust.ts';
 import { pricePrecision } from './pricePrecision.ts';
 import { indexAtOrBefore, type ChartSync } from './chartSync.ts';
 import { linePoints, tailUpdate, type Point } from './chart/seriesUpdate.ts';
+import { withMoves } from './chart/alertMoves.ts';
 import {
   defaultParams,
   IND_COLORS,
@@ -1065,12 +1066,22 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const [alertSel, setAlertSel] = useState<string | null>(null);
   /** Abre el menú del gráfico en un punto (lo usa la pulsación larga, que en el iPhone no da «contextmenu»). */
   const menuAtRef = useRef<(x: number, y: number) => void>(() => {});
+  /** Avisos movidos cuyo guardado aún no ha vuelto: el siguiente arrastre parte de ellos y no de la lista vieja. */
+  const movedAlertsRef = useRef(new Map<string, PriceAlert>());
   const moveAlert = (id: string, to: number) => {
     const cur = liveQuote?.price ?? quoted ?? bars.at(-1)?.c ?? null;
-    const next = priceAlerts.alerts.map((a): PriceAlert => (a.id !== id ? a : {
+    const next = withMoves(priceAlerts.alerts, movedAlertsRef.current).map((a): PriceAlert => (a.id !== id ? a : {
       ...a, price: Math.round(to * 10 ** precision) / 10 ** precision, op: cur != null && to > cur ? 'above' : 'below',
     }));
-    void priceAlerts.save(next).then(() => toast(`Aviso movido a ${esFixed(to, precision)}`));
+    const moved = next.find((a) => a.id === id);
+    if (moved) movedAlertsRef.current.set(id, moved);
+    priceAlerts.save(next).then(
+      () => toast(`Aviso movido a ${esFixed(to, precision)}`),
+      () => {
+        movedAlertsRef.current.delete(id);
+        toast('No se ha podido mover el aviso', { kind: 'error' });
+      },
+    );
   };
   const live = useRef({ tool, pending, drawings, selected, multi, magnet, magnetMode, lockAll, hidden, step: shown, alerts: myAlerts, alertSel });
   live.current = { tool, pending, drawings, selected, multi, magnet, magnetMode, lockAll, hidden, step: shown, alerts: myAlerts, alertSel };
