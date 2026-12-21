@@ -133,6 +133,9 @@ export function importRatio(value: Cell, format: ImportOptions['numberFormat']):
   return fresh / old;
 }
 
+// Uno para todas las filas del archivo: crear el formateador cuesta mucho más que usarlo.
+const MADRID_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' });
+
 export function importDate(value: Cell, format: ImportOptions['dateFormat']): string {
   let y: number, m: number, d: number;
   if (typeof value === 'number' && value > 0 && value < 100000) value = new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86400000);
@@ -146,7 +149,7 @@ export function importDate(value: Cell, format: ImportOptions['dateFormat']): st
       // Con zona horaria (23:30 UTC del 31/12 ya es el 1/1 en Madrid): el día fiscal es el de Madrid.
       const instant = new Date(s.replace(' ', 'T').replace(/([+-]\d{2})(\d{2})$/, '$1:$2'));
       if (Number.isNaN(instant.getTime())) throw new Error('Fecha no reconocida. Usa AAAA-MM-DD o indica el orden de día y mes.');
-      const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(instant);
+      const parts = MADRID_DAY.formatToParts(instant);
       const part = (type: string) => +parts.find((p) => p.type === type)!.value;
       y = part('year'); m = part('month'); d = part('day');
     } else if (iso) { y = +iso[1]!; m = +iso[2]!; d = +iso[3]!; }
