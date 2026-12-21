@@ -94,6 +94,18 @@ export function sessionClose(symbol: string): { tz: string; h: number; m: number
   return hit ? { tz: hit[1], h: hit[2], m: hit[3] } : { tz: 'America/New_York', h: 16, m: 0 };
 }
 
+/**
+ * Zona de la bolsa para saber dónde empieza cada sesión, o `undefined` (el día UTC) si no se conoce: `sessionClose`
+ * da la de Nueva York a todo lo demás, y con ella se partiría en dos la sesión de Bombay o el día de una criptomoneda.
+ */
+export function sessionZone(symbol: string): string | undefined {
+  if (/\.AX$/.test(symbol)) return 'Australia/Sydney';
+  const hit = SESSIONS.find(([re]) => re.test(symbol));
+  if (hit) return hit[1];
+  // Sin sufijo, Estados Unidos (también «BRK-B»); no lo son «BTC-USD», «EURUSD=X» ni los índices («^N225»).
+  return /^[A-Z]+(-[A-Z]{1,2})?$/.test(symbol) ? 'America/New_York' : undefined;
+}
+
 /** Milisegundos que faltan para la hora h:m de hoy en la zona `tz` (negativo si ya pasó). */
 export function msToClose(now: Date, tz: string, h: number, m: number): number {
   const parts = Object.fromEntries(

@@ -69,7 +69,7 @@ import { ChartIcon, type IconName } from './chartIcons.tsx';
 import { SymbolSearchModal } from './SymbolSearchModal.tsx';
 import { DEFAULT_TEXT, DrawingsPrimitive } from './DrawingsPrimitive.ts';
 import { BandFillPrimitive } from './BandFillPrimitive.ts';
-import { CountdownPrimitive, msToClose, sessionClose } from './CountdownPrimitive.ts';
+import { CountdownPrimitive, msToClose, sessionClose, sessionZone } from './CountdownPrimitive.ts';
 import { SessionBreaksPrimitive } from './SessionBreaksPrimitive.ts';
 import { VolumeProfilePrimitive } from './VolumeProfilePrimitive.ts';
 import { adjustForDividends } from './dividendAdjust.ts';
@@ -495,8 +495,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   );
   /** Cifras de cada indicador visible, por línea y alineadas con las velas. */
   const indData = useMemo(
-    () => computeAll(bars, visibleInd),
-    [bars, visibleInd],
+    () => computeAll(bars, visibleInd, sessionZone(symbol)),
+    [bars, visibleInd, symbol],
   );
   /** Barras que algún indicador visible pinta más allá de la última vela (la nube de Ichimoku, 25). */
   const ahead = useMemo(() => {

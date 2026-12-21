@@ -77,9 +77,9 @@ export interface IndicatorDef {
   band?: [number, number];
   /**
    * Una cifra por vela, alineada con ellas. Una línea puede traer más cifras que velas: las de después de la
-   * última son su proyección hacia las próximas sesiones (la nube de Ichimoku).
+   * última son su proyección hacia las próximas sesiones (la nube de Ichimoku). `tz`: zona de la bolsa del valor.
    */
-  compute: (bars: Candle[], p: Record<string, number>) => Record<string, Series>;
+  compute: (bars: Candle[], p: Record<string, number>, tz?: string) => Record<string, Series>;
 }
 
 export interface Indicator {
@@ -111,12 +111,17 @@ export function smaS(v: Series, n: number): Series {
   const out = nulls(v.length);
   let sum = 0;
   let run = 0;
+  // Ceros seguidos: con la ventana entera a cero la suma es cero justo, sin el resto que dejan las restas (un minuto
+  // sin volumen salía con un resto de 1e-9 y el MFI o la VWMA dividían entre él).
+  let zeros = 0;
   for (let i = 0; i < v.length; i++) {
     const x = v[i];
-    if (x == null) { sum = 0; run = 0; continue; }
+    if (x == null) { sum = 0; run = 0; zeros = 0; continue; }
     sum += x;
     run++;
     if (run > n) sum -= v[i - n]!;
+    zeros = x === 0 ? zeros + 1 : 0;
+    if (zeros >= n) sum = 0;
     if (run >= n) out[i] = sum / n;
   }
   return out;
@@ -501,20 +506,42 @@ export function supertrend(b: Candle[], factor: number, atrLen: number) {
   return { up, down };
 }
 
-/** VWAP por sesión: precio típico ponderado por volumen, que vuelve a empezar cada día. Sin volumen, nada. */
-export function vwap(b: Candle[]): Series {
+/**
+ * Día de la sesión de cada vela en la hora de su bolsa. Por el día UTC, la sesión de Sídney o la de después del
+ * cierre de Nueva York se partían en dos. Se pregunta una vez por media hora UTC: cada una cuesta un Intl, y las
+ * zonas van a horas o medias horas enteras (o a cuartos, pero ahí no cambia el día con la bolsa abierta).
+ */
+function sessionDays(b: Candle[], tz: string | undefined): string[] {
+  const fmt = tz ? new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }) : null;
+  let hour = '';
+  let day = '';
+  return b.map((x) => {
+    if (!fmt || x.t.length === 10) return x.t.slice(0, 10);
+    const k = `${x.t.slice(0, 14)}${x.t[14]! < '3' ? '0' : '3'}`;
+    if (k !== hour) { hour = k; day = fmt.format(Date.parse(x.t)); }
+    return day;
+  });
+}
+
+/**
+ * VWAP por sesión: precio típico ponderado por volumen, que vuelve a empezar cada día de la bolsa. Una vela sin
+ * volumen a mitad de sesión no lo mueve (sigue la cifra); sin volumen desde que abre, nada.
+ */
+export function vwap(b: Candle[], tz?: string): Series {
   const out = nulls(b.length);
+  const days = sessionDays(b, tz);
   let day = '';
   let pv = 0;
   let vol = 0;
   for (let i = 0; i < b.length; i++) {
     const x = b[i]!;
-    const d = x.t.slice(0, 10);
+    const d = days[i]!;
     if (d !== day) { day = d; pv = 0; vol = 0; }
-    if (x.v == null || x.v <= 0) continue;
-    pv += ((x.h + x.l + x.c) / 3) * x.v;
-    vol += x.v;
-    out[i] = pv / vol;
+    if (x.v != null && x.v > 0) {
+      pv += ((x.h + x.l + x.c) / 3) * x.v;
+      vol += x.v;
+    }
+    if (vol > 0) out[i] = pv / vol;
   }
   return out;
 }
@@ -528,12 +555,17 @@ export function obv(b: Candle[]): Series {
   });
 }
 
-/** Índice de flujo de dinero: un RSI del precio típico ponderado por volumen. */
+/** Índice de flujo de dinero: un RSI del precio típico ponderado por volumen. Sin flujo en la ventana, sin cifra (salía 100). */
 export function mfi(b: Candle[], n: number): Series {
   const tp = hlc3(b);
   const pos: Series = b.map((x, i) => (i === 0 ? null : tp[i]! > tp[i - 1]! ? tp[i]! * (x.v ?? 0) : 0));
   const neg: Series = b.map((x, i) => (i === 0 ? null : tp[i]! < tp[i - 1]! ? tp[i]! * (x.v ?? 0) : 0));
-  return zip(sumS(pos, n), sumS(neg, n), (u, d) => (d === 0 ? 100 : 100 - 100 / (1 + u / d)));
+  const [up, down] = [sumS(pos, n), sumS(neg, n)];
+  return up.map((u, i) => {
+    const d = down[i];
+    if (u == null || d == null || (u === 0 && d === 0)) return null;
+    return d === 0 ? 100 : 100 - 100 / (1 + u / d);
+  });
 }
 
 /** Chaikin Money Flow: dónde cierra cada vela dentro de su rango, ponderado por volumen, en `n` velas. */
@@ -590,11 +622,11 @@ function stdevS(v: Series, n: number): Series {
   return out;
 }
 
-/** Media ponderada por volumen de `n` velas. */
+/** Media ponderada por volumen de `n` velas. Sin volumen en la ventana, sin cifra (salía 0 y hundía la escala). */
 export function vwmaS(b: Candle[], n: number): Series {
   const pv = sumS(b.map((x) => x.c * (x.v ?? 0)), n);
   const vv = sumS(b.map((x) => x.v ?? 0), n);
-  return zip(pv, vv, (a, v) => (v === 0 ? a / n : a / v));
+  return pv.map((a, i) => (a == null || !vv[i] ? null : a / vv[i]!));
 }
 
 /** Volatilidad histórica (anualizada, en %): desviación de los rendimientos logarítmicos. */
@@ -904,7 +936,7 @@ export const INDICATOR_DEFS: Record<IndKind, IndicatorDef> = {
   vwap: {
     kind: 'vwap', short: 'VWAP', name: 'VWAP (precio medio ponderado por volumen, por sesión)', group: 'bandas', pane: 'price',
     params: [], lines: [{ key: 'v', label: 'VWAP', width: 1 }],
-    compute: (b) => ({ v: vwap(b) }),
+    compute: (b, _p, tz) => ({ v: vwap(b, tz) }),
   },
   rsi: {
     kind: 'rsi', short: 'RSI', name: 'Índice de fuerza relativa', group: 'osciladores', pane: 'sub',
@@ -1177,7 +1209,7 @@ for (const kind of OFFSET_KINDS) {
   const def = INDICATOR_DEFS[kind];
   const compute = def.compute;
   def.params = [...def.params, OFF];
-  def.compute = (b, p) => Object.fromEntries(Object.entries(compute(b, p)).map(([k, v]) => [k, offsetSeries(v, p.off ?? 0)]));
+  def.compute = (b, p, tz) => Object.fromEntries(Object.entries(compute(b, p, tz)).map(([k, v]) => [k, offsetSeries(v, p.off ?? 0)]));
 }
 
 /** Indicadores que necesitan volumen: sin él (fondos, algunas fuentes) no se ofrecen ni se pintan. */
@@ -1323,8 +1355,9 @@ export const TEMPLATES: { id: string; label: string; title: string; items: { kin
 /**
  * Cifras de cada indicador. Los que van sobre otro (una media del RSI…) se calculan con la primera línea de aquel
  * como si fuera el cierre, y no dan cifra donde aquel no la tiene. Si el de base no está, van sobre el precio.
+ * `tz`: zona de la bolsa, para los que empiezan de nuevo en cada sesión.
  */
-export function computeAll(bars: Candle[], inds: Indicator[]): Map<string, Record<string, Series>> {
+export function computeAll(bars: Candle[], inds: Indicator[], tz?: string): Map<string, Record<string, Series>> {
   const out = new Map<string, Record<string, Series>>();
   const byId = new Map(inds.map((i) => [i.id, i]));
   const run = (ind: Indicator, depth: number): Record<string, Series> => {
@@ -1346,7 +1379,7 @@ export function computeAll(bars: Candle[], inds: Indicator[]): Map<string, Recor
       const raw = def.compute(synth, { ...ind.params, src: 0 });
       res = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v.map((x, i) => (i < bars.length && src[i] == null ? null : x))]));
     } else {
-      res = def.compute(bars, ind.params);
+      res = def.compute(bars, ind.params, tz);
     }
     // Una división por cero (un periodo o un rango que lo permite) no llega al gráfico: sin cifra, como en TradingView.
     for (const [k, line] of Object.entries(res)) {
