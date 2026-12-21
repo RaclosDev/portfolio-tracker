@@ -1,6 +1,7 @@
 import { invalidateUserData } from '@/api/bootstrap.ts';
 import { HIDDEN, isPrivate } from '../../lib/privacy.ts';
 import {
+  instrumentKind,
   isinInSymbol,
   isIncome,
   KNOWN_BROKERS,
@@ -129,6 +130,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const income = isIncome(type);
   const transfer = type === 'transfer_out' || type === 'transfer_in';
   const trade = type === 'buy' || type === 'sell' || transfer;
+  // Reembolso de un fondo: la gestora retiene el 19 % de la ganancia y la Renta lo descuenta de la cuota.
+  const fundSale = type === 'sell' && (op?.withholdingEs != null || instrumentKind(known ?? { ticker: t, symbol: quoteSymbol || null, name }) === 'FUND');
 
   // Importe en euros propuesto a partir de acciones, precio, comisiones y cambio (se puede corregir).
   const n = (s: string) => parseDecimal(s);
@@ -239,7 +242,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       fees: n(fees) ?? 0,
       fxRate: trade ? (fxN ?? 1) : income ? 1 : (op?.fxRate ?? 1),
       amountEur: type === 'scrip' || type === 'split' ? 0 : (n(amountShown) ?? 0),
-      withholdingEs: income ? n(whEs) : null,
+      withholdingEs: income || fundSale ? n(whEs) : null,
       withholdingForeign: income ? n(whForeign) : null,
       splitRatio: type === 'split' ? n(ratio) : null,
       broker: broker.trim() || null,
@@ -250,6 +253,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       lotRef: type === 'scrip' ? (op?.lotRef ?? null) : null,
       dayOrder: dayOrder.trim() ? Number(dayOrder.trim()) : null,
       transferRef: transfer ? transferRef.trim() || null : null,
+      // La versión con la que se abrió: si otra pestaña la ha cambiado después, el servidor no la pisa (409).
+      ...(op?.version != null ? { version: op.version } : {}),
     };
     try {
       await save.mutateAsync({
@@ -497,6 +502,13 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                     )}
                   </span>
                 </div>
+                {fundSale && (
+                  <div className="field">
+                    <label htmlFor="op-wh-sale">Retención España (€)</label>
+                    <input id="op-wh-sale" inputMode="decimal" value={whEs} onChange={(e) => setWhEs(e.target.value)} />
+                    <span className="field__help">La del reembolso (19 % de la ganancia). El total recibido va sin restarla.</span>
+                  </div>
+                )}
               </div>
             )}
           </fieldset>
