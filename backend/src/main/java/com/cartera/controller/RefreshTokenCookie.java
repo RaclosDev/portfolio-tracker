@@ -8,6 +8,12 @@ import java.time.Instant;
 /**
  * Cookie del refresh token: HttpOnly (el JavaScript no la lee), Secure con prefijo {@code __Secure-},
  * SameSite=Strict y Path={@value #PATH}, para que el navegador solo la mande al refresco y al logout.
+ * <p>
+ * No lleva el prefijo {@code __Host-} a propósito: exige {@code Path=/}, y entonces el token de 180 días viajaría
+ * en todas las peticiones (cada sondeo de precios, cada fichero) en vez de en dos rutas. Lo que {@code __Host-}
+ * añadiría es que otro subdominio de raclos.es no pudiera plantar una cookie con este nombre; quien lo consiguiera
+ * solo lograría que la víctima apareciera dentro de la cuenta del atacante, no entrar en la de ella. Cambiarlo
+ * pide además dos despliegues (leer los dos nombres, luego dejar de leer el antiguo) para no cerrar sesiones.
  */
 final class RefreshTokenCookie {
 

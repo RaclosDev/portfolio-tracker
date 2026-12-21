@@ -28,6 +28,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Llaves de acceso de principio a fin: añadir una, entrar con ella, retos de un solo uso y aislamiento por cuenta. */
@@ -145,6 +146,29 @@ class PasskeyIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    /**
+     * Añadir una llave pide la contraseña: con solo el access token (que dura 15 minutos y no se puede revocar),
+     * quien lo robase dejaría una llave suya para entrar siempre.
+     */
+    @Test
+    void addingAPasskeyAsksForThePasswordAgain() throws Exception {
+        String token = register(email("confirmar"));
+        // Como la web de antes: sin cuerpo.
+        mvc.perform(auth(post("/api/users/me/passkeys/options"), token)).andExpect(status().isBadRequest());
+        mvc.perform(auth(post("/api/users/me/passkeys/options"), token).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+        // Una contraseña equivocada es un 403 con su mensaje, no un 401 (que la web toma por sesión caducada).
+        mvc.perform(confirmed(post("/api/users/me/passkeys/options"), token, "no-es-la-contraseña"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("La contraseña no es correcta."));
+        UUID me = UUID.fromString(json.readTree(mvc.perform(auth(get("/api/users/me"), token))
+                .andReturn().getResponse().getContentAsString()).get("id").asString());
+        // Sin confirmar no se ha creado ningún reto de registro para la cuenta.
+        assertThat(challenges.findAll()).noneMatch(c -> me.equals(c.getUserId()));
+        mvc.perform(confirmed(post("/api/users/me/passkeys/options"), token, PASSWORD)).andExpect(status().isOk());
+        assertThat(challenges.findAll()).anyMatch(c -> me.equals(c.getUserId()));
+    }
+
     @Test
     void unknownChallengeDoesNotSignIn() throws Exception {
         mvc.perform(post("/api/auth/passkeys/login").header(HttpHeaders.ORIGIN, ORIGIN)
@@ -172,8 +196,12 @@ class PasskeyIntegrationTest {
     }
 
     private JsonNode registrationOptions(String token) throws Exception {
-        return json.readTree(mvc.perform(auth(post("/api/users/me/passkeys/options"), token))
+        return json.readTree(mvc.perform(confirmed(post("/api/users/me/passkeys/options"), token, PASSWORD))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+    }
+
+    private static MockHttpServletRequestBuilder confirmed(MockHttpServletRequestBuilder req, String token, String password) {
+        return auth(req, token).contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"" + password + "\"}");
     }
 
     private JsonNode loginOptions() throws Exception {

@@ -25,6 +25,7 @@ import com.yubico.webauthn.data.UserIdentity;
 import com.yubico.webauthn.data.UserVerificationRequirement;
 import com.yubico.webauthn.exception.AssertionFailedException;
 import com.yubico.webauthn.exception.RegistrationFailedException;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -39,6 +40,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Llaves de acceso (WebAuthn): entrar con Face ID, Touch ID, huella o Windows Hello sin escribir la contraseña.
@@ -47,8 +49,10 @@ import java.util.UUID;
  *   <li>Son llaves «descubribles»: para entrar no hace falta escribir el correo, el dispositivo ofrece las cuentas
  *       que tiene guardadas.</li>
  *   <li>Siempre se pide verificar a la persona (Face ID, huella o PIN), no solo tener el dispositivo.</li>
- *   <li>Cada reto vive {@link #CHALLENGE_TTL} y se gasta al comprobarlo, salga bien o mal. Los que nadie completa
- *       se borran cada noche.</li>
+ *   <li>Cada reto vive {@link #CHALLENGE_TTL} y se gasta al comprobarlo, salga bien o mal. Se guarda en la base y
+ *       no en memoria para que sirva aunque entre medias se despliegue una versión nueva, y para que dos respuestas
+ *       al mismo reto se pongan en fila. Los que nadie completa se borran al pedir otro (como mucho una vez por
+ *       minuto) y, por si nadie pide ninguno, cada noche.</li>
  * </ul>
  */
 @Service
@@ -59,6 +63,13 @@ public class PasskeyService {
     static final Duration CHALLENGE_TTL = Duration.ofMinutes(5);
     static final int MAX_PASSKEYS = 10;
     static final int MAX_NAME_LENGTH = 60;
+    /**
+     * Cada cuánto, como mucho, se borran los retos caducados al crear uno nuevo. Pedir un reto para entrar es anónimo
+     * (la pantalla de acceso lo pide sola cada cuatro minutos) y escribe una fila: borrándolos solo de noche, quien
+     * los pidiera en bucle llenaba la tabla durante un día entero. Así nunca hay más filas que las que deja pedir el
+     * límite de peticiones en {@link #CHALLENGE_TTL} más este minuto (unas 3.600 con el techo global de 600/min).
+     */
+    static final Duration PURGE_EVERY = Duration.ofMinutes(1);
 
     private static final int RANDOM_ID_BYTES = 32;
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -68,6 +79,10 @@ public class PasskeyService {
     private final PasskeyChallengeRepository challenges;
     private final UserRepository users;
     private final SessionService sessions;
+    private final AccountNotices notices;
+    private final EntityManager entityManager;
+    /** Cuándo toca la próxima limpieza de retos caducados (milisegundos de época). */
+    final AtomicLong nextPurge = new AtomicLong();
 
     /** Opciones para que el navegador cree una llave de la cuenta. */
     @Transactional
@@ -122,6 +137,7 @@ public class PasskeyService {
                     .createdAt(Instant.now())
                     .build());
             log.info("Llave de acceso añadida (usuario {}).", user.getId());
+            notices.passkeyAdded(user, saved.getName());
             return PasskeyView.of(saved);
         } catch (RegistrationFailedException | IOException | IllegalArgumentException e) {
             log.info("Registro de llave de acceso rechazado (usuario {}): {}", user.getId(), e.getMessage());
@@ -192,6 +208,20 @@ public class PasskeyService {
                 .orElse(false);
     }
 
+    /**
+     * Quita todas las llaves de la cuenta y los registros de llave que tuviera a medias (cambio de contraseña con el
+     * enlace de recuperación). Devuelve cuántas llaves había.
+     */
+    @Transactional
+    public int removeAllOf(UUID userId) {
+        List<Passkey> all = passkeys.findByUserIdOrderByCreatedAtAsc(userId);
+        passkeys.deleteAll(all);
+        // Un reto de registro pedido antes del cambio serviría, durante sus cinco minutos, para añadir otra llave.
+        entityManager.createQuery("DELETE FROM PasskeyChallenge c WHERE c.userId = :userId")
+                .setParameter("userId", userId).executeUpdate();
+        return all.size();
+    }
+
     /** Borra cada noche los retos que nadie llegó a completar. */
     @Scheduled(cron = "0 20 4 * * *")
     @Transactional
@@ -201,6 +231,7 @@ public class PasskeyService {
     }
 
     private Ceremony newCeremony(UUID userId, String requestJson, String browserOptionsJson) {
+        purgeIfDue(Instant.now());
         String id = Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes());
         challenges.save(PasskeyChallenge.builder()
                 .id(id)
@@ -209,6 +240,13 @@ public class PasskeyService {
                 .expiresAt(Instant.now().plus(CHALLENGE_TTL))
                 .build());
         return new Ceremony(id, browserOptionsJson);
+    }
+
+    /** Borra los retos caducados si ha pasado {@link #PURGE_EVERY} desde la última vez; solo lo hace un hilo. */
+    private void purgeIfDue(Instant now) {
+        long due = nextPurge.get();
+        if (now.toEpochMilli() < due || !nextPurge.compareAndSet(due, now.plus(PURGE_EVERY).toEpochMilli())) return;
+        challenges.deleteExpired(now);
     }
 
     /** Gasta el reto y lo devuelve si aún no había caducado. */

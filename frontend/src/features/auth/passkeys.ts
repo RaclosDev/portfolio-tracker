@@ -50,9 +50,12 @@ export async function platformPasskeyAvailable(): Promise<boolean> {
   }
 }
 
-/** Crea una llave en este dispositivo y la guarda en la cuenta con el nombre del dispositivo. */
-export async function addPasskeyOnThisDevice(): Promise<PasskeySummary> {
-  const { requestId, options } = await api.passkeyRegistrationOptions();
+/**
+ * Crea una llave en este dispositivo y la guarda en la cuenta con el nombre del dispositivo. `confirmation`: la
+ * contraseña (o Google, sin contraseña) con la que el servidor comprueba quién la añade.
+ */
+export async function addPasskeyOnThisDevice(confirmation: { password?: string; credential?: string }): Promise<PasskeySummary> {
+  const { requestId, options } = await api.passkeyRegistrationOptions(confirmation);
   const credential = await createPasskey(options);
   const saved = await api.addPasskey(requestId, credential, deviceName());
   markDeviceHasPasskey();

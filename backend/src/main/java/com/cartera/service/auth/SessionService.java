@@ -5,6 +5,7 @@ import com.cartera.model.RefreshToken;
 import com.cartera.model.User;
 import com.cartera.repository.RefreshTokenRepository;
 import com.cartera.repository.UserRepository;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -28,8 +29,12 @@ import java.util.UUID;
  * <ul>
  *   <li>Cada inicio de sesión abre una familia. Cada refresco gasta el token y entrega otro de la misma familia,
  *       con el plazo ({@code app.jwt.refresh-days}) contado de nuevo: la sesión dura mientras se use.</li>
- *   <li>Un token gastado hace menos de {@link #REUSE_GRACE} es un reintento tras perder la respuesta: se entrega
- *       otro sin revocar nada.</li>
+ *   <li>Un token gastado hace menos de {@link #REUSE_GRACE} es un reintento tras perder la respuesta (o la otra
+ *       pestaña, que refrescó a la vez): se entrega otro sin revocar nada. Durante ese margen la familia tiene
+ *       dos tokens vigentes y el navegador se queda con uno.</li>
+ *   <li>Esa bifurcación no dura: al refrescar con un token vigente, los demás vigentes de la familia que ya han
+ *       cumplido el margen se dan por gastados. Si quien los tiene es otra persona (copió el token y lo usó dentro
+ *       del margen), su siguiente refresco es una reutilización.</li>
  *   <li>Un token gastado hace más significa que alguien tiene una copia: se borra la familia entera.</li>
  *   <li>En la base solo está el SHA-256 del token; con 256 bits aleatorios no hace falta un hash lento.</li>
  * </ul>
@@ -48,6 +53,7 @@ public class SessionService {
     private final RefreshTokenRepository tokens;
     private final UserRepository users;
     private final JwtUtil jwtUtil;
+    private final EntityManager entityManager;
 
     @Value("${app.jwt.refresh-days:180}")
     private long refreshDays;
@@ -79,7 +85,27 @@ public class SessionService {
             return Optional.empty();
         }
         token.setRotatedAt(now);
+        retireSiblings(token, now);
         return Optional.of(issue(user.get(), token.getFamilyId(), now));
+    }
+
+    /**
+     * Cierra la bifurcación que deja un reintento dentro del margen: da por gastados los demás tokens vigentes de
+     * la familia. Solo los que ya han cumplido {@link #REUSE_GRACE}: uno más reciente puede ser el de una respuesta
+     * que aún va de camino al navegador (dos pestañas a la vez, una red móvil que repite la petición), y el navegador
+     * puede acabar quedándose con ese. Pasado el margen, el navegador solo conserva uno: el otro, o no lo tiene nadie
+     * o lo tiene quien copió el token, y entonces su próximo refresco borra la familia.
+     */
+    private void retireSiblings(RefreshToken used, Instant now) {
+        int retired = entityManager.createQuery("""
+                        UPDATE RefreshToken t SET t.rotatedAt = :now
+                        WHERE t.familyId = :family AND t.rotatedAt IS NULL AND t.id <> :used AND t.createdAt < :settled""")
+                .setParameter("now", now)
+                .setParameter("family", used.getFamilyId())
+                .setParameter("used", used.getId())
+                .setParameter("settled", now.minus(REUSE_GRACE))
+                .executeUpdate();
+        if (retired > 0) log.info("Familia {}: {} token(s) paralelos dados por gastados.", used.getFamilyId(), retired);
     }
 
     /** Logout: borra la familia del token. Un token desconocido no hace nada. */

@@ -16,7 +16,7 @@ import {
 } from '@/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ApiError, api, DEMO, downloadFile, reloadSession } from '../../api/client.ts';
+import { api, DEMO, downloadFile, reloadSession } from '../../api/client.ts';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton.tsx';
 import { buildModel } from '../cartera/model.ts';
 import { useImportBackup, useListMutations, useUpdateSettings } from '../../api/hooks.ts';
@@ -32,6 +32,7 @@ import { ImportDialog } from '../import/ImportDialog.tsx';
 import { BandsEditor } from './BandsEditor.tsx';
 import { deleteListMessage } from './deleteListMessage.ts';
 import { NotificationsPanel } from './NotificationsPanel.tsx';
+import { ConfirmIdentityDialog } from './ConfirmIdentityDialog.tsx';
 import { DeleteAccount } from './DeleteAccount.tsx';
 import { PasskeySettings } from './PasskeySettings.tsx';
 import { applyAppearance, applyColors } from '../../lib/theme.ts';
@@ -154,6 +155,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
   const [ask, promptEl] = usePrompt();
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** ID token de Google a la espera de que se confirme la contraseña para vincularlo. */
+  const [googleToLink, setGoogleToLink] = useState<string | null>(null);
   const { data: session } = useQuery({
     queryKey: ['session'],
     queryFn: api.session,
@@ -354,14 +357,26 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
             : session.googleClientId && <GoogleSignInButton clientId={session.googleClientId} text="signin_with"
               onCredential={(credential) => {
                 setError(null);
-                api.linkGoogle(credential)
-                  .then(() => qc.invalidateQueries({ queryKey: ['session'] }))
-                  .catch((err: unknown) => setError(err instanceof ApiError ? err.message : 'No se pudo vincular Google.'));
+                setGoogleToLink(credential);
               }}
               onError={() => setError('No se pudo vincular Google.')} />}
+          {googleToLink && (
+            <ConfirmIdentityDialog
+              session={session}
+              title="Vincular Google"
+              intro="Con Google vinculado se entra en la cuenta sin contraseña. Confirma que eres tú para vincularlo."
+              confirmLabel="Vincular"
+              busyLabel="Vinculando…"
+              onConfirm={async ({ password }) => {
+                await api.linkGoogle(googleToLink, password ?? '');
+                await qc.invalidateQueries({ queryKey: ['session'] });
+              }}
+              onClose={() => setGoogleToLink(null)}
+            />
+          )}
         </Row>}
         {session?.user && !DEMO && <Row label="Llaves de acceso" hint="Entra con Face ID, Touch ID, la huella o Windows Hello, sin escribir la contraseña.">
-          <PasskeySettings />
+          <PasskeySettings session={session} />
         </Row>}
         {session?.user && !DEMO && <Row label="Borrar la cuenta" hint="Borra la cuenta y todos sus datos de forma definitiva.">
           <DeleteAccount session={session} />

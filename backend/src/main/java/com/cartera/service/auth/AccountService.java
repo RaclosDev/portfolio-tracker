@@ -8,15 +8,20 @@ import com.cartera.service.auth.SessionService.SessionTokens;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
 /**
- * Lo que el usuario con sesión hace sobre su propia cuenta: cambiar la contraseña, cerrar todas las sesiones y
- * borrar la cuenta. Todas sus tablas cuelgan de {@code users(id)} con {@code ON DELETE CASCADE}, así que borrar la
- * fila borra todos sus datos.
+ * Lo que el usuario con sesión hace sobre su propia cuenta: cambiar la contraseña, cerrar todas las sesiones,
+ * vincular Google y borrar la cuenta. Todas sus tablas cuelgan de {@code users(id)} con {@code ON DELETE CASCADE},
+ * así que borrar la fila borra todos sus datos.
+ * <p>
+ * Lo que cambia cómo se entra en la cuenta (añadir una llave de acceso, vincular Google) o la borra pide antes
+ * {@link #confirmIdentity volver a identificarse}: el access token dura 15 minutos y no se puede revocar, y sin esto
+ * quien lo robase dejaría una entrada suya para siempre.
  */
 @Service
 @RequiredArgsConstructor
@@ -55,16 +60,61 @@ public class AccountService {
         sessions.endAll(userId);
     }
 
+    /**
+     * Comprueba otra vez quién es el usuario de la sesión: con la contraseña o, si la cuenta no tiene (solo entra con
+     * Google), con su cuenta de Google. Los fallos de contraseña cuentan como los del inicio de sesión.
+     * <p>
+     * Un dato incorrecto responde 403 y no 401: para la web un 401 en una ruta con sesión significa «la sesión ha
+     * caducado» y, por un error al escribir, mandaba a la pantalla de entrada.
+     *
+     * @throws ApiException 400 si falta la confirmación, 403 si no es correcta, 429 con demasiados fallos
+     */
+    public User confirmIdentity(UUID userId, String password, String credential, String ip) {
+        User user = load(userId);
+        boolean withPassword = user.getPasswordHash() != null;
+        try {
+            if (withPassword) {
+                if (password == null || password.isBlank()) throw ApiException.badRequest("Escribe tu contraseña para confirmar.");
+                passwordAuth.confirmPassword(user, password, ip);
+            } else {
+                googleAuth.confirm(user, credential);
+            }
+        } catch (ApiException e) {
+            throw notTheSessionsFault(e, withPassword ? "La contraseña no es correcta." : e.getMessage());
+        }
+        return user;
+    }
+
+    /**
+     * Vincula una cuenta de Google a la del usuario, confirmando antes con la contraseña. No sustituye un vínculo que
+     * ya exista: la cuenta de Google vinculada es una forma de entrar y de confirmar el borrado.
+     * <p>
+     * Sin transacción aquí: comprobar la contraseña y preguntar a Google no deben retener una conexión de la base.
+     */
+    public User linkGoogle(UUID userId, String password, String credential, String ip) {
+        User user = load(userId);
+        if (user.getPasswordHash() == null && user.getGoogleSubject() == null) {
+            throw ApiException.badRequest("Tu cuenta no tiene contraseña con la que confirmar el cambio.");
+        }
+        // Una cuenta que solo entra con Google ya está vinculada: no hay nada que confirmar ni que cambiar.
+        if (user.getPasswordHash() != null) confirmIdentity(userId, password, null, ip);
+        try {
+            User linked = googleAuth.link(userId, credential);
+            log.info("Google vinculado a la cuenta {}.", userId);
+            return linked;
+        } catch (ApiException e) {
+            throw notTheSessionsFault(e, e.getMessage());
+        }
+    }
+
+    private static ApiException notTheSessionsFault(ApiException e, String message) {
+        return e.getStatus() == HttpStatus.UNAUTHORIZED ? ApiException.forbidden(message) : e;
+    }
+
     /** Borra la cuenta y todos sus datos. Se confirma con la contraseña o, si no tiene, con la cuenta de Google. */
     @Transactional
     public void deleteAccount(UUID userId, String password, String credential, String ip) {
-        User user = load(userId);
-        if (user.getPasswordHash() != null) {
-            if (password == null || password.isBlank()) throw ApiException.badRequest("Escribe tu contraseña para confirmar.");
-            passwordAuth.confirmPassword(user, password, ip);
-        } else {
-            googleAuth.confirm(user, credential);
-        }
+        User user = confirmIdentity(userId, password, credential, ip);
         sessions.endAll(userId);
         users.delete(user);
         users.flush();

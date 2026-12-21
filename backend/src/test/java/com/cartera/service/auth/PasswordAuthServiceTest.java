@@ -58,6 +58,30 @@ class PasswordAuthServiceTest {
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getStatus().value()).isEqualTo(429));
     }
 
+    /**
+     * Cien fallos desde diez IP los puede provocar cualquiera para dejar fuera al dueño. Desde la IP con la que ya
+     * entró sigue entrando; una IP nueva sí se queda fuera (el techo sigue frenando el ataque repartido).
+     */
+    @Test
+    void theEmailCeilingDoesNotLockOutAnIpThatAlreadySignedIn() {
+        ana();
+        service.login("ana@test.invalid", "correcta-correcta", "1.1.1.1");
+        for (int i = 0; i < PasswordAuthService.MAX_FAILURES_PER_EMAIL; i++) {
+            int n = i;
+            assertThatThrownBy(() -> service.login("ana@test.invalid", "mal", "9.9.9." + n)).isInstanceOf(ApiException.class);
+        }
+
+        assertThat(service.login("ana@test.invalid", "correcta-correcta", "1.1.1.1").getEmail()).isEqualTo("ana@test.invalid");
+        assertThatThrownBy(() -> service.login("ana@test.invalid", "correcta-correcta", "3.3.3.3"))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getStatus().value()).isEqualTo(429));
+        // La IP conocida conserva su propio tope: con diez fallos también se queda fuera.
+        for (int i = 0; i < PasswordAuthService.MAX_FAILURES_PER_EMAIL_AND_IP; i++) {
+            assertThatThrownBy(() -> service.login("ana@test.invalid", "mal", "1.1.1.1")).isInstanceOf(ApiException.class);
+        }
+        assertThatThrownBy(() -> service.login("ana@test.invalid", "correcta-correcta", "1.1.1.1"))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getStatus().value()).isEqualTo(429));
+    }
+
     @Test
     void theSameIpIsBlockedAfterTenFailuresEvenWithTheRightPassword() {
         ana();

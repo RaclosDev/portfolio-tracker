@@ -184,6 +184,17 @@ describe('nativePush', () => {
     expect(push.nativeToken()).toBeNull();
   });
 
+  it('no acepta el token de otra app cuyo paquete solo empieza igual', async () => {
+    for (const referrer of ['android-app://es.raclos.cartera.twa.falsa/', 'android-app://es.raclos.cartera.twafalsa']) {
+      vi.resetModules();
+      const push = await launch(`/?app=android&version=1&avisos=si#avisos-token=${TOKEN}`, referrer);
+      expect(push.nativeToken()).toBeNull();
+    }
+    vi.resetModules();
+    // El referrer de la app, con y sin barra final, sí vale.
+    expect((await launch(`/?avisos=si#avisos-token=${TOKEN}`, 'android-app://es.raclos.cartera.twa')).nativeToken()).toBe(TOKEN);
+  });
+
   it('una app compilada sin Firebase no cuenta nada: los avisos van por Chrome', async () => {
     const push = await launch('/?app=android&version=1');
     expect(push.nativePushActive(true)).toBe(false);

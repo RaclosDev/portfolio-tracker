@@ -40,6 +40,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  *   <li>Una cuenta sin contraseña (entra con Google) no recibe enlace sino un aviso de que entre con Google: darle
  *       contraseña por correo abriría una segunda vía de entrada que su dueño no ha pedido.</li>
  *   <li>Usar el enlace cambia la contraseña, invalida los demás enlaces y cierra todas las sesiones abiertas.</li>
+ *   <li>Además quita las llaves de acceso y el vínculo con Google. El registro no comprueba el correo: otra persona
+ *       pudo abrir la cuenta con el correo de alguien y añadirle su llave o su Google. Quien recibe el enlace es el
+ *       dueño del correo, y tras usarlo la única forma de entrar es la contraseña que acaba de poner. Las llaves y
+ *       Google se vuelven a añadir desde Ajustes.</li>
  * </ul>
  */
 @Service
@@ -52,6 +56,9 @@ public class PasswordResetService {
     static final int MAX_REQUESTS_PER_EMAIL_PER_HOUR = 3;
     static final String INVALID_LINK = "El enlace no es válido o ha caducado. Pide otro.";
     private static final String RESET_PATH = "/reset-password?token=";
+    /** Lo que pasa al usar el enlace, dicho en el propio correo para que quitar las llaves no pille por sorpresa. */
+    private static final String CONSEQUENCES = "Al cambiarla se cierran todas las sesiones abiertas y se quitan las "
+            + "llaves de acceso y el vínculo con Google de la cuenta; podrás volver a añadirlos en Ajustes.";
     private static final int TOKEN_BYTES = 32;
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -59,6 +66,8 @@ public class PasswordResetService {
     private final PasswordResetTokenRepository tokens;
     private final SessionService sessions;
     private final PasswordAuthService passwordAuth;
+    private final PasskeyService passkeys;
+    private final AccountNotices notices;
     private final PasswordEncoder passwordEncoder;
     private final EmailSender mail;
     private final TransactionTemplate transactions;
@@ -69,19 +78,24 @@ public class PasswordResetService {
 
     @Autowired
     public PasswordResetService(UserRepository users, PasswordResetTokenRepository tokens, SessionService sessions,
-                                PasswordAuthService passwordAuth, PasswordEncoder passwordEncoder, EmailSender mail,
+                                PasswordAuthService passwordAuth, PasskeyService passkeys, AccountNotices notices,
+                                PasswordEncoder passwordEncoder, EmailSender mail,
                                 PlatformTransactionManager transactionManager,
                                 @Value("${app.public-url:http://localhost:5173}") String publicUrl) {
-        this(users, tokens, sessions, passwordAuth, passwordEncoder, mail, transactionManager, publicUrl, newExecutor());
+        this(users, tokens, sessions, passwordAuth, passkeys, notices, passwordEncoder, mail, transactionManager,
+                publicUrl, newExecutor());
     }
 
     PasswordResetService(UserRepository users, PasswordResetTokenRepository tokens, SessionService sessions,
-                         PasswordAuthService passwordAuth, PasswordEncoder passwordEncoder, EmailSender mail,
+                         PasswordAuthService passwordAuth, PasskeyService passkeys, AccountNotices notices,
+                         PasswordEncoder passwordEncoder, EmailSender mail,
                          PlatformTransactionManager transactionManager, String publicUrl, Executor executor) {
         this.users = users;
         this.tokens = tokens;
         this.sessions = sessions;
         this.passwordAuth = passwordAuth;
+        this.passkeys = passkeys;
+        this.notices = notices;
         this.passwordEncoder = passwordEncoder;
         this.mail = mail;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -149,27 +163,38 @@ public class PasswordResetService {
 
     /**
      * Cambia la contraseña con el token del correo (mismas reglas que el registro). Un token desconocido, caducado
-     * o ya usado responde 400. Cierra todas las sesiones de la cuenta y borra sus demás enlaces.
+     * o ya usado responde 400. Cierra todas las sesiones de la cuenta, borra sus demás enlaces y quita las llaves
+     * de acceso y el vínculo con Google: lo que quede para entrar lo controla quien ha recibido el correo.
      */
     public void confirm(String plainToken, String newPassword) {
         PasswordAuthService.validateNew(newPassword);
         if (plainToken == null || plainToken.isBlank()) throw ApiException.badRequest(INVALID_LINK);
         String hash = SessionService.hash(plainToken.trim());
         // Todo en una transacción: si algo falla, el enlace no se gasta.
-        User user = transactions.execute(status -> {
+        Removed removed = transactions.execute(status -> {
             PasswordResetToken found = tokens.findByTokenHash(hash).orElseThrow(() -> ApiException.badRequest(INVALID_LINK));
             // Gasto atómico: si llegan dos peticiones con el mismo enlace, solo una lo consigue.
             if (tokens.consume(hash, Instant.now()) != 1) throw ApiException.badRequest(INVALID_LINK);
             User owner = users.findById(found.getUserId()).orElseThrow(() -> ApiException.badRequest(INVALID_LINK));
             if (owner.getPasswordHash() == null) throw ApiException.badRequest(INVALID_LINK);
             owner.setPasswordHash(passwordEncoder.encode(newPassword));
+            boolean googleUnlinked = owner.getGoogleSubject() != null;
+            owner.setGoogleSubject(null);
             users.save(owner);
             sessions.endAll(owner.getId());
+            int passkeysRemoved = passkeys.removeAllOf(owner.getId());
             tokens.deleteAllOf(owner.getId());
-            return owner;
+            return new Removed(owner, passkeysRemoved, googleUnlinked);
         });
+        User user = removed.owner();
         passwordAuth.forgetFailures(user.getEmail());
-        log.info("Contraseña de {} cambiada con un enlace de recuperación; sesiones cerradas.", user.getId());
+        notices.passwordReset(user, removed.passkeys(), removed.google());
+        log.info("Contraseña de {} cambiada con un enlace de recuperación; sesiones cerradas, {} llaves quitadas, Google {}.",
+                user.getId(), removed.passkeys(), removed.google() ? "desvinculado" : "sin vincular");
+    }
+
+    /** Lo que un cambio de contraseña con enlace ha quitado de la cuenta. */
+    private record Removed(User owner, int passkeys, boolean google) {
     }
 
     /** Borra cada noche los enlaces caducados. */
@@ -191,12 +216,14 @@ public class PasswordResetService {
                 + "Has pedido cambiar la contraseña de tu cuenta de Portfolio Tracker. Abre este enlace para elegir una "
                 + "nueva (caduca en " + TOKEN_MINUTES + " minutos y solo sirve una vez):\n\n"
                 + link + "\n\n"
+                + CONSEQUENCES + "\n\n"
                 + "Si no lo has pedido tú, ignora este correo: tu contraseña no cambia.";
         String html = "<p>Hola:</p>"
                 + "<p>Has pedido cambiar la contraseña de tu cuenta de Portfolio Tracker. Pulsa el botón para elegir una "
                 + "nueva (el enlace caduca en " + TOKEN_MINUTES + " minutos y solo sirve una vez).</p>"
                 + "<p><a href=\"" + HtmlUtils.htmlEscape(link) + "\" style=\"display:inline-block;padding:10px 18px;"
                 + "background:#1a1a1a;color:#ffffff;text-decoration:none;border-radius:6px\">Elegir nueva contraseña</a></p>"
+                + "<p>" + CONSEQUENCES + "</p>"
                 + "<p>Si no lo has pedido tú, ignora este correo: tu contraseña no cambia.</p>";
         return new EmailSender.Email(user.getEmail(), "Recupera tu contraseña de Portfolio Tracker", text, html);
     }

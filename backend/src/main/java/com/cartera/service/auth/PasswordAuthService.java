@@ -40,10 +40,21 @@ public class PasswordAuthService {
     /**
      * Techo por correo sumando todas las IP (un ataque repartido). Es alto a propósito: al llegar a él se bloquea
      * hasta la contraseña correcta, para que nadie pueda seguir probando sin límite.
+     * <p>
+     * Ese techo también lo puede provocar adrede quien quiera dejar fuera a alguien (cien fallos desde diez IP). Por
+     * eso no frena a las IP desde las que ya se entró bien en esa cuenta ({@link #knownIps}): el dueño sigue entrando
+     * desde su casa mientras dura el ataque, y desde una IP nueva le queda recuperar la contraseña por correo, que
+     * borra los fallos. A quien ataca no le da nada: esas IP conservan su propio tope de diez fallos.
      */
     static final int MAX_FAILURES_PER_EMAIL = 100;
     private final Cache<String, AtomicInteger> failures = failureWindow();
     private final Cache<String, AtomicInteger> failuresByIp = failureWindow();
+    /**
+     * Parejas IP + correo con un inicio de sesión correcto en los últimos 30 días. En memoria y acotado: si se
+     * pierde (un reinicio), el techo por correo vuelve a valer para todas las IP, como antes.
+     */
+    private final Cache<String, Boolean> knownIps = Caffeine.newBuilder()
+            .expireAfterWrite(Duration.ofDays(30)).maximumSize(10_000).build();
 
     private static Cache<String, AtomicInteger> failureWindow() {
         return Caffeine.newBuilder().expireAfterWrite(Duration.ofMinutes(15)).maximumSize(10_000).build();
@@ -100,10 +111,11 @@ public class PasswordAuthService {
         String ipKey = ip + "|" + normalized;
         AtomicInteger byIp = failuresByIp.getIfPresent(ipKey);
         AtomicInteger byEmail = failures.getIfPresent(normalized);
-        if ((byIp != null && byIp.get() >= MAX_FAILURES_PER_EMAIL_AND_IP)
-                || (byEmail != null && byEmail.get() >= MAX_FAILURES_PER_EMAIL)) {
+        boolean emailCeiling = byEmail != null && byEmail.get() >= MAX_FAILURES_PER_EMAIL
+                && knownIps.getIfPresent(ipKey) == null;
+        if ((byIp != null && byIp.get() >= MAX_FAILURES_PER_EMAIL_AND_IP) || emailCeiling) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS,
-                    "Demasiados intentos con este correo. Espera unos minutos y vuelve a probar.");
+                    "Demasiados intentos con este correo. Espera unos minutos y vuelve a probar, o recupera la contraseña por correo.");
         }
         String hash = user != null && user.getPasswordHash() != null ? user.getPasswordHash() : dummyHash;
         boolean tooLong = tooLong(password);
@@ -122,6 +134,7 @@ public class PasswordAuthService {
             throw ApiException.unauthorized(BAD_CREDENTIALS);
         }
         failuresByIp.invalidate(ipKey);
+        knownIps.put(ipKey, Boolean.TRUE);
     }
 
     /** Olvida los fallos de inicio de sesión del correo (tras fijar la contraseña con un enlace de recuperación). */

@@ -4,6 +4,7 @@ import com.cartera.dto.ChartDrawing;
 import com.cartera.exception.ApiException;
 import com.cartera.model.ChartDrawings;
 import com.cartera.repository.ChartDrawingsRepository;
+import jakarta.persistence.EntityManager;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,7 @@ public class ChartDrawingsService {
     private final ChartDrawingsRepository repository;
     private final JsonMapper json;
     private final Validator validator;
+    private final EntityManager entityManager;
 
     /** Los dibujos y la versión con la que se han leído (la que el cliente devuelve al guardar). */
     public record Versioned(List<ChartDrawing> drawings, String version) {
@@ -70,16 +72,39 @@ public class ChartDrawingsService {
         if (ifMatch != null && !matches(ifMatch, current)) {
             throw ApiException.conflict("Los dibujos de este valor han cambiado en otro sitio. Se han recargado; vuelve a hacer el cambio.");
         }
+        String serialized = json.writeValueAsString(drawings);
+        if (!drawings.isEmpty()) checkQuotas(userId, key(symbol), existing, serialized);
         ChartDrawings row = existing;
         if (row == null) {
             row = new ChartDrawings();
             row.setUserId(userId);
             row.setSymbol(key(symbol));
         }
-        row.setDrawings(json.writeValueAsString(drawings));
+        row.setDrawings(serialized);
         // saveAndFlush: la versión nueva (y un posible choque con otra petición a la vez) se conoce ya.
         row = repository.saveAndFlush(row);
         return new Versioned(drawings, version(row));
+    }
+
+    /**
+     * Topes de dibujos por cuenta ({@link Quotas}): cuántos valores los tienen y cuánto ocupan entre todos. Solo frenan
+     * lo que añade: quitar dibujos o cambiar los de un valor sin que ocupen más se puede siempre, también por encima
+     * del tope.
+     */
+    private void checkQuotas(UUID userId, String symbol, ChartDrawings existing, String serialized) {
+        // pg_column_size y no la longitud del texto: es lo que ocupa de verdad y no obliga a leer los dibujos enteros.
+        Object[] others = (Object[]) entityManager.createNativeQuery("""
+                        select count(*) filter (where drawings <> cast('[]' as jsonb)),
+                               coalesce(sum(pg_column_size(drawings)), 0)
+                        from {h-schema}chart_drawings where user_id = :userId and symbol <> :symbol""")
+                .setParameter("userId", userId).setParameter("symbol", symbol).getSingleResult();
+        long symbolsWithDrawings = ((Number) others[0]).longValue();
+        long bytes = ((Number) others[1]).longValue();
+        String before = existing == null ? "[]" : json.writeValueAsString(json.readTree(existing.getDrawings()));
+        if (before.equals("[]")) Quotas.check(symbolsWithDrawings + 1, Quotas.MAX_DRAWING_SYMBOLS, "valores con dibujos");
+        if (bytes + serialized.length() > Quotas.MAX_DRAWINGS_BYTES && serialized.length() > before.length()) {
+            throw ApiException.limit("Has llegado al límite de espacio para dibujos de la cuenta. Borra dibujos de algún valor para añadir más.");
+        }
     }
 
     private static String version(ChartDrawings row) {

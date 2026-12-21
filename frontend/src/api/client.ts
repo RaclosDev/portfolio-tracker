@@ -251,12 +251,16 @@ export const api = {
   loginWithPasskey: (requestId: string, credential: unknown) =>
     startSession('/api/auth/passkeys/login', { requestId, credential }),
   passkeys: () => request<PasskeySummary[]>('GET', '/api/users/me/passkeys'),
-  passkeyRegistrationOptions: () => request<PasskeyCeremony>('POST', '/api/users/me/passkeys/options'),
+  /** Reto para añadir una llave: el servidor pide confirmar antes con la contraseña o, sin contraseña, con Google. */
+  passkeyRegistrationOptions: (confirmation: { password?: string; credential?: string }) =>
+    request<PasskeyCeremony>('POST', '/api/users/me/passkeys/options', confirmation),
   addPasskey: (requestId: string, credential: unknown, name: string) =>
     request<PasskeySummary>('POST', '/api/users/me/passkeys', { requestId, credential, name }),
   /** Borra la llave y devuelve las que quedan. */
   deletePasskey: (id: number) => request<PasskeySummary[]>('DELETE', `/api/users/me/passkeys/${id}`),
-  linkGoogle: (credential: string) => request<SessionUser>('POST', '/api/auth/google/link', { credential }),
+  /** Vincula Google a la cuenta: se confirma con la contraseña. */
+  linkGoogle: (credential: string, password: string) =>
+    request<SessionUser>('POST', '/api/users/me/google', { credential, password }),
   /** Borra la cuenta y todos sus datos: se confirma con la contraseña o, sin contraseña, con Google. */
   deleteAccount: (confirmation: { password?: string; credential?: string }) =>
     request<void>('POST', '/api/users/me/delete', confirmation),

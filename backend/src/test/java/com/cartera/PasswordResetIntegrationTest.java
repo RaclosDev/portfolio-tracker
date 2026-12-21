@@ -1,6 +1,8 @@
 package com.cartera;
 
+import com.cartera.repository.PasskeyChallengeRepository;
 import com.cartera.repository.PasswordResetTokenRepository;
+import com.cartera.repository.UserRepository;
 import com.cartera.service.mail.EmailSender;
 import com.cartera.service.market.composition.IsinLookup;
 import jakarta.servlet.http.Cookie;
@@ -19,8 +21,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -32,6 +37,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -49,6 +55,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PasswordResetIntegrationTest {
 
     private static final String ORIGIN = "http://localhost:5173";
+    /** Las llaves de acceso van ligadas al dominio público de la app (app.public-url). */
+    private static final String PUBLIC_URL = "https://cartera.test";
+    private static final String RP_ID = "cartera.test";
     private static final String COOKIE = "__Secure-cartera_refresh";
     private static final String PASSWORD = "una-contraseña-de-prueba-larga";
     private static final String NEW_PASSWORD = "otra-contraseña-distinta-larga";
@@ -61,7 +70,10 @@ class PasswordResetIntegrationTest {
     @MockitoBean private EmailSender mail;
 
     @Autowired private MockMvc mvc;
+    @Autowired private JsonMapper json;
     @Autowired private PasswordResetTokenRepository resetTokens;
+    @Autowired private UserRepository users;
+    @Autowired private PasskeyChallengeRepository challenges;
 
     @Test
     void resetWithTheLinkChangesThePasswordAndClosesEverySession() throws Exception {
@@ -84,6 +96,45 @@ class PasswordResetIntegrationTest {
         mvc.perform(refresh(refreshB)).andExpect(status().isUnauthorized());
         mvc.perform(login(email, PASSWORD)).andExpect(status().isUnauthorized());
         mvc.perform(login(email, NEW_PASSWORD)).andExpect(status().isOk());
+    }
+
+    /**
+     * Alguien abre una cuenta con el correo de otra persona (el registro no lo comprueba) y le añade su llave de acceso
+     * y su Google. Cuando el dueño del correo recupera la cuenta, esas dos entradas desaparecen y se le avisa.
+     */
+    @Test
+    void resetRemovesThePasskeysAndTheGoogleLinkOfWhoeverOpenedTheAccount() throws Exception {
+        String email = email("pre-registro");
+        String intruder = json.readTree(register(email).getContentAsString()).get("accessToken").asString();
+        SoftAuthenticator intruderDevice = new SoftAuthenticator(PUBLIC_URL);
+        addPasskey(intruder, intruderDevice);
+        verify(mail, timeout(5_000)).send(argThat(e -> e.to().equals(email) && e.subject().contains("llave de acceso")));
+        users.findByEmail(email).ifPresent(user -> {
+            user.setGoogleSubject("google-del-intruso-" + UUID.randomUUID());
+            users.save(user);
+        });
+        // Un registro de llave que el intruso dejó a medias antes del cambio.
+        JsonNode pending = registrationOptions(intruder);
+
+        mvc.perform(reset(requestLink(email), NEW_PASSWORD)).andExpect(status().isNoContent());
+
+        // La llave del intruso ya no entra...
+        JsonNode ceremony = json.readTree(mvc.perform(post("/api/auth/passkeys/login/options").header(HttpHeaders.ORIGIN, ORIGIN))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        Map<String, Object> signed = intruderDevice.get(ceremony.at("/options/publicKey/challenge").asString(), RP_ID);
+        mvc.perform(post("/api/auth/passkeys/login").header(HttpHeaders.ORIGIN, ORIGIN).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("requestId", ceremony.get("requestId").asString(), "credential", signed))))
+                .andExpect(status().isUnauthorized());
+        // ... ni queda vinculado su Google, ni vale el registro de llave que tenía a medias.
+        assertThat(users.findByEmail(email).orElseThrow().getGoogleSubject()).isNull();
+        assertThat(challenges.findById(pending.get("requestId").asString())).isEmpty();
+        // El dueño entra con su contraseña nueva, no ve llaves y recibe el aviso de lo que se ha quitado.
+        String owner = json.readTree(mvc.perform(login(email, NEW_PASSWORD)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).get("accessToken").asString();
+        assertThat(json.readTree(mvc.perform(get("/api/users/me/passkeys").header(HttpHeaders.AUTHORIZATION, "Bearer " + owner))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())).isEmpty();
+        verify(mail, timeout(5_000)).send(argThat(e -> e.to().equals(email) && e.subject().contains("Has cambiado la contraseña")
+                && e.text().contains("1 llave de acceso") && e.text().contains("el vínculo con Google")));
     }
 
     @Test
@@ -132,9 +183,28 @@ class PasswordResetIntegrationTest {
     private String requestLink(String email) throws Exception {
         mvc.perform(forgot(email)).andExpect(status().isAccepted());
         ArgumentCaptor<EmailSender.Email> sent = ArgumentCaptor.forClass(EmailSender.Email.class);
-        verify(mail, timeout(5_000)).send(argThat(e -> e.to().equals(email)));
+        // La cuenta puede haber recibido antes otros correos (los avisos de seguridad): se busca el del enlace.
+        verify(mail, timeout(5_000)).send(argThat(e -> e.to().equals(email) && LINK.matcher(e.text()).find()));
         verify(mail, atLeast(1)).send(sent.capture());
-        return sent.getAllValues().stream().filter(e -> e.to().equals(email)).map(e -> token(e.text())).findFirst().orElseThrow();
+        return sent.getAllValues().stream().filter(e -> e.to().equals(email) && LINK.matcher(e.text()).find())
+                .map(e -> token(e.text())).findFirst().orElseThrow();
+    }
+
+    private JsonNode registrationOptions(String accessToken) throws Exception {
+        return json.readTree(mvc.perform(post("/api/users/me/passkeys/options").header(HttpHeaders.ORIGIN, ORIGIN)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"" + PASSWORD + "\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+    }
+
+    private void addPasskey(String accessToken, SoftAuthenticator device) throws Exception {
+        JsonNode options = registrationOptions(accessToken);
+        Map<String, Object> created = device.create(options.at("/options/publicKey/challenge").asString(), RP_ID,
+                options.at("/options/publicKey/user/id").asString());
+        mvc.perform(post("/api/users/me/passkeys").header(HttpHeaders.ORIGIN, ORIGIN)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of("requestId", options.get("requestId").asString(), "credential", created))))
+                .andExpect(status().isCreated());
     }
 
     private static String token(String text) {
