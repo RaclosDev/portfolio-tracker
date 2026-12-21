@@ -155,7 +155,7 @@ public class FinancialHubProvider implements MarketDataProvider {
     }
 
     /** Fila de {@code market_cache} con el logo de cada ISIN: sobrevive a los reinicios (cada despliegue vaciaba la caché). */
-    private static final String LOGO_KIND = "fh-logo";
+    static final String LOGO_KIND = "fh-logo";
 
     @Override
     public String id() {

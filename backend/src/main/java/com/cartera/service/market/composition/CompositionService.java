@@ -37,8 +37,8 @@ import java.util.concurrent.locks.ReentrantLock;
 public class CompositionService {
 
     /** v3: Financial Hub da la cartera completa, también por ticker; las de antes solo tenían las 10 mayores. */
-    static final String KIND = "holdings-v3";
-    static final String ISIN_TICKER_KIND = "isin-ticker";
+    public static final String KIND = "holdings-v3";
+    public static final String ISIN_TICKER_KIND = "isin-ticker";
     /** Las gestoras publican la composición una vez al mes: una semana de caché; un día si ninguna fuente la tenía. */
     private static final long TTL_MS = 7 * 24 * 3_600_000L;
     private static final long EMPTY_TTL_MS = 24 * 3_600_000L;
