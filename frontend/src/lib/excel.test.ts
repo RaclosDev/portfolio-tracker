@@ -8,8 +8,8 @@ const op = (o: Partial<Operation> & Pick<Operation, 'id' | 'date' | 'type'>): Op
   dayOrder: null, transferRef: null, ...o,
 } as Operation);
 
-const cell = (sheet: ReturnType<typeof registroSheet>, row: number, col: number) =>
-  (sheet.data[row]![col] as { value?: unknown } | null)?.value;
+type Rows = { data: ({ value?: unknown } | null)[][] };
+const cell = (sheet: ReturnType<typeof registroSheet>, row: number, col: number) => (sheet as unknown as Rows).data[row]![col]?.value;
 
 describe('registroSheet', () => {
   it('una fila por operación tras la cabecera, en el orden en que se procesan', () => {
@@ -19,7 +19,7 @@ describe('registroSheet', () => {
       op({ id: 2, date: '2023-01-10', type: 'dividend', ticker: 'BBVA' }),
     ]);
     expect(sheet.sheet).toBe('Registro');
-    expect(sheet.data).toHaveLength(4);
+    expect((sheet as unknown as Rows).data).toHaveLength(4);
     expect(cell(sheet, 0, 0)).toBe('Fecha');
     expect([1, 2, 3].map((r) => cell(sheet, r, 2))).toEqual(['Dividendo', 'Compra', 'Venta']);
     expect(cell(sheet, 1, 1)).toBe('BBVA');
