@@ -90,6 +90,8 @@ import { indexAtOrBefore, type ChartSync } from './chartSync.ts';
 import { linePoints, tailUpdate, type Point } from './chart/seriesUpdate.ts';
 import { withMoves } from './chart/alertMoves.ts';
 import { useModalFocus } from './chart/useModalFocus.ts';
+import { useRovingToolbar } from './chart/useRovingToolbar.ts';
+import { tabKeys } from './chart/keyNav.ts';
 import {
   defaultParams,
   IND_COLORS,
@@ -893,6 +895,13 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const returns = useMemo(() => new Map(PERIODS.map(([id]) => [id, periodReturn(adjCandles, id)])), [adjCandles]);
 
   const rootRef = useRef<HTMLDivElement>(null);
+  // Barras con una sola parada de Tab: dentro, las flechas.
+  const topBarRef = useRef<HTMLDivElement>(null);
+  const toolsBarRef = useRef<HTMLDivElement>(null);
+  const favBarRef = useRef<HTMLDivElement>(null);
+  useRovingToolbar(topBarRef);
+  useRovingToolbar(toolsBarRef);
+  useRovingToolbar(favBarRef);
   /** Si el dispositivo comparte archivos (móvil): el botón de la barra comparte en vez de descargar. */
   const [shareable] = useState(canShareFiles);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -2768,7 +2777,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       onKeyDown={onKeyDown}
       style={{ '--tv-up': cfg.up, '--tv-down': cfg.down, '--scale-left': `${scaleLeftW}px` } as CSSProperties}
     >
-      <div className="xp-candles__top" role="toolbar" aria-label="Opciones del gráfico">
+      <div className="xp-candles__top" ref={topBarRef} role="toolbar" aria-label="Opciones del gráfico">
         {head && <div className="xp-candles__head">{head}</div>}
         {full && <BackClose onBack={toggleFull} />}
         {full && touch && (
@@ -3098,14 +3107,14 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
 
       <div className="xp-candles__stage" ref={stageRef} style={cfg.bg ? { background: cfg.bg } : undefined}>
         {toolsFolded && compact ? null : toolsFolded ? (
-          <div className="xp-candles__tools is-folded" role="toolbar" aria-orientation="vertical" aria-label="Herramientas de dibujo">
+          <div className="xp-candles__tools is-folded" ref={toolsBarRef} role="toolbar" aria-orientation="vertical" aria-label="Herramientas de dibujo">
             <button type="button" title="Herramientas de dibujo" aria-label="Mostrar las herramientas de dibujo" aria-expanded={false} onClick={() => (touch ? setToolsOpen(true) : setBarFolded(false))}>
               <ChartIcon name={touch ? 'pencil' : 'foldRight'} />
             </button>
             {tool !== 'cursor' && toggle(tool, toolTitle(tool), true, () => chooseTool('cursor'))}
           </div>
         ) : (
-        <div className="xp-candles__tools" role="toolbar" aria-orientation="vertical" aria-label="Herramientas de dibujo">
+        <div className="xp-candles__tools" ref={toolsBarRef} role="toolbar" aria-orientation="vertical" aria-label="Herramientas de dibujo">
           {touch && !compact && (
             <button type="button" title="Plegar" aria-label="Plegar las herramientas de dibujo" aria-expanded onClick={() => setToolsOpen(false)}>
               <ChartIcon name="close" />
@@ -3221,7 +3230,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
             <p className="muted small xp-candles__msg">No hay velas de {STEP_LABEL[step]} de este valor en las fuentes de datos.</p>
           )}
           {!touch && favTools.length > 0 && !replay && (
-            <div className="xp-candles__favbar" role="toolbar" aria-label="Herramientas favoritas">
+            <div className="xp-candles__favbar" ref={favBarRef} role="toolbar" aria-label="Herramientas favoritas">
               {favTools.map((t) => (
                 <Fragment key={t}>{toggle(t, toolTitle(t), tool === t, () => chooseTool(t), !drawingsReady && t !== 'measure' && t !== 'zoom')}</Fragment>
               ))}
@@ -4164,9 +4173,9 @@ function SidePanel({ tab, onTab, onClose, drawings, selected, onSelect, onCommit
   );
   return (
     <aside className="xp-candles__side" aria-label={tab === 'objects' ? 'Árbol de objetos' : 'Ventana de datos'}>
-      <div className="xp-side__tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'objects'} className={tab === 'objects' ? 'on' : ''} onClick={() => onTab('objects')}>Objetos</button>
-        <button type="button" role="tab" aria-selected={tab === 'data'} className={tab === 'data' ? 'on' : ''} onClick={() => onTab('data')}>Datos</button>
+      <div className="xp-side__tabs" role="tablist" onKeyDown={tabKeys(['objects', 'data'] as const, tab, onTab)}>
+        <button type="button" role="tab" aria-selected={tab === 'objects'} tabIndex={tab === 'objects' ? 0 : -1} className={tab === 'objects' ? 'on' : ''} onClick={() => onTab('objects')}>Objetos</button>
+        <button type="button" role="tab" aria-selected={tab === 'data'} tabIndex={tab === 'data' ? 0 : -1} className={tab === 'data' ? 'on' : ''} onClick={() => onTab('data')}>Datos</button>
         <button type="button" className="xp-side__close" aria-label="Cerrar el panel" onClick={onClose}><ChartIcon name="close" /></button>
       </div>
       {tab === 'objects' ? (
@@ -4274,9 +4283,9 @@ function SettingsPanel({ cfg, onPatch, onReset, onClose, extra }: SettingsPanelP
         <button type="button" className="xp-cmp__close" aria-label="Cerrar" onClick={onClose}><ChartIcon name="close" /></button>
       </div>
       <div className="xp-set__body">
-        <div className="xp-set__tabs" role="tablist">
+        <div className="xp-set__tabs" role="tablist" aria-label="Secciones" onKeyDown={tabKeys(SETTINGS_TABS.map(([id]) => id), tab, setTab)}>
           {SETTINGS_TABS.map(([id, label]) => (
-            <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>
+            <button key={id} type="button" role="tab" aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>
           ))}
         </div>
         <div className="xp-set__page" role="tabpanel">
@@ -4594,10 +4603,10 @@ function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onClose }: 
           <span className="xp-inddlg__full">{def.name}</span>
           <button type="button" className="xp-cmp__close" aria-label="Cerrar" onClick={onClose}><ChartIcon name="close" /></button>
         </header>
-        <div className="xp-inddlg__tabs" role="tablist">
-          <button type="button" role="tab" aria-selected={tab === 'inputs'} className={tab === 'inputs' ? 'on' : ''} onClick={() => setTab('inputs')}>Entradas</button>
-          <button type="button" role="tab" aria-selected={tab === 'style'} className={tab === 'style' ? 'on' : ''} onClick={() => setTab('style')}>Estilo</button>
-          {alertable && <button type="button" role="tab" aria-selected={tab === 'alert'} className={tab === 'alert' ? 'on' : ''} onClick={() => setTab('alert')}>Aviso</button>}
+        <div className="xp-inddlg__tabs" role="tablist" onKeyDown={tabKeys(alertable ? (['inputs', 'style', 'alert'] as const) : (['inputs', 'style'] as const), tab, setTab)}>
+          <button type="button" role="tab" aria-selected={tab === 'inputs'} tabIndex={tab === 'inputs' ? 0 : -1} className={tab === 'inputs' ? 'on' : ''} onClick={() => setTab('inputs')}>Entradas</button>
+          <button type="button" role="tab" aria-selected={tab === 'style'} tabIndex={tab === 'style' ? 0 : -1} className={tab === 'style' ? 'on' : ''} onClick={() => setTab('style')}>Estilo</button>
+          {alertable && <button type="button" role="tab" aria-selected={tab === 'alert'} tabIndex={tab === 'alert' ? 0 : -1} className={tab === 'alert' ? 'on' : ''} onClick={() => setTab('alert')}>Aviso</button>}
         </div>
         <div className="xp-inddlg__body">
           {tab === 'alert' ? (

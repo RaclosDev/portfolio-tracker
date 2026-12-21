@@ -9,6 +9,7 @@ import { useDebounced } from '../../lib/useDebounced.ts';
 import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { ChartIcon } from './chartIcons.tsx';
 import { useModalFocus } from './chart/useModalFocus.ts';
+import { tabKeys } from './chart/keyNav.ts';
 
 /** Tipos de la búsqueda con su nombre, como las pestañas de TradingView. */
 const TYPES: [string, string, string[]][] = [
@@ -122,9 +123,9 @@ export function SymbolSearchModal({ title, onPick, onClose, compare, groups = []
             }}
           />
         </div>
-        <div className="xp-sym__types" role="tablist" aria-label="Tipo">
+        <div className="xp-sym__types" role="tablist" aria-label="Tipo" onKeyDown={tabKeys(TYPES.map(([id]) => id), type, setType)}>
           {TYPES.map(([id, label]) => (
-            <button key={id} type="button" role="tab" aria-selected={type === id} className={type === id ? 'on' : ''} onClick={() => setType(id)}>{label}</button>
+            <button key={id} type="button" role="tab" aria-selected={type === id} tabIndex={type === id ? 0 : -1} className={type === id ? 'on' : ''} onClick={() => setType(id)}>{label}</button>
           ))}
         </div>
         <div className="xp-indmodal__list" role="listbox" aria-label="Resultados">

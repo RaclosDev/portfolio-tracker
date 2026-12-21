@@ -1453,6 +1453,12 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-composition__state { margin: 24px 0; text-align: center; }
 .xp-composition--phone { margin-top: 16px; }
 .xp-composition__title { margin: 0 0 8px; font-size: 1rem; }
+/* Foco visible en todos los controles del gráfico y de sus ventanas. Muchos llevan `all: unset` (para copiar el
+   aspecto de TradingView), que quita también el contorno de foco general; las reglas propias de más abajo, si las
+   hay, mandan sobre esta. Va delante a propósito: con la misma especificidad gana la de cada control. */
+:is(.xp-candles, .xp-indmodal__backdrop, .xp-inddlg__backdrop) :focus-visible { outline: 2px solid #2962FF; outline-offset: -1px; }
+/* La propia ventana recibe el foco al abrirse (para que Escape llegue) y no lleva anillo. */
+:is(.xp-indmodal, .xp-set, .xp-inddlg):focus-visible { outline: none; }
 .xp-candles { flex: 1; display: flex; flex-direction: column; gap: 8px; outline: none; min-width: 0; }
 .xp-candles__top, .xp-candles__bottom { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .xp-candles__bottom { justify-content: space-between; }
@@ -1614,9 +1620,11 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-candles__mkt.is-closed { background: #787B86; }
 .xp-candles__legend-sym { display: flex; align-items: center; gap: 4px; flex-direction: row-reverse; justify-content: flex-end; }
 .xp-candles__legend-sym .is-hidden { opacity: 0.5; }
-.xp-candles__legend-symactions { display: none; pointer-events: auto; }
+/* Oculto a la vista hasta pasar el ratón por el nombre, pero alcanzable con el teclado (con display: none no se
+   podía llegar a él con Tab y, sin foco dentro, nunca aparecía). */
+.xp-candles__legend-symactions { display: inline-flex; pointer-events: auto; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .xp-candles__id strong { pointer-events: auto; }
-.xp-candles__legend-sym:has(strong:hover, .xp-candles__legend-symactions:hover) .xp-candles__legend-symactions, .xp-candles__legend-symactions:focus-within { display: inline-flex; }
+.xp-candles__legend-sym:has(strong:hover, .xp-candles__legend-symactions:hover) .xp-candles__legend-symactions, .xp-candles__legend-symactions:focus-within { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
 .xp-candles__legend-symactions button { all: unset; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 4px; color: var(--text-2); cursor: pointer; }
 .xp-candles__legend-symactions button:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
 .xp-candles__legend-symactions svg { width: 14px; height: 14px; }
@@ -1630,7 +1638,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-candles__legend-name:focus-visible { outline: 2px solid var(--accent); }
 .xp-candles__legend-ind.is-hidden { opacity: 0.55; }
 .xp-candles__legend-ind.is-hidden .xp-candles__legend-name { text-decoration: line-through; }
-.xp-candles__legend-actions { display: none; gap: 2px; }
+.xp-candles__legend-actions { display: none; gap: 4px; }
 .xp-candles__legend-ind:is(:hover, :focus-within, .is-open) .xp-candles__legend-actions { display: inline-flex; }
 .xp-candles__legend-actions button { all: unset; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 4px; color: var(--text-2); cursor: pointer; }
 .xp-candles__legend-actions button:hover { background: var(--surface-2, var(--border)); color: var(--text); }
@@ -3196,6 +3204,9 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
 .xp-indmodal__x:hover { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
 .xp-indmodal__search { display: flex; align-items: center; gap: 10px; padding: 0 20px; height: 46px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); color: var(--text-2); }
 .xp-indmodal__search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 15px; }
+/* El buscador va sin contorno, como en TradingView: el foco se marca con una raya azul debajo de toda la fila. */
+.xp-indmodal__search input:focus-visible { outline: none; }
+.xp-indmodal__search:focus-within { box-shadow: inset 0 -2px #2962FF; }
 .xp-indmodal__body { flex: 1; min-height: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); }
 .xp-indmodal__nav { display: flex; flex-direction: column; padding: 8px 0; border-right: 1px solid var(--border); overflow-y: auto; }
 .xp-indmodal__nav button { all: unset; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 16px 0 20px; min-height: 38px; cursor: pointer; font-size: 14px; color: var(--text); }
@@ -3253,4 +3264,16 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
   .xp-indmodal__nav button { padding: 0 12px; white-space: nowrap; border-radius: 6px; }
   .xp-indmodal__navtitle { display: none; }
   .xp-indmodal__row { min-height: 44px; }
+}
+/* Con el dedo, los controles de las ventanas del gráfico llegan a 44 px (antes, de 28 a 32). */
+@media (pointer: coarse) {
+  .xp-indmodal__x, .xp-indmodal__actions button, .xp-side__acts button, .xp-side__tabs .xp-side__close { min-width: 44px; min-height: 44px; }
+  .xp-indmodal__nav button, .xp-indmodal__row, .xp-set__tabs button, .xp-side__tabs button, .xp-side__name, .xp-inddlg__tabs button { min-height: 44px; box-sizing: border-box; }
+  .xp-sym__types button { height: 44px; line-height: 44px; border-radius: 22px; }
+  .xp-sym__alt { height: 44px; line-height: 44px; }
+  .xp-set__row select, .xp-inddlg__row :is(input:not([type='color'], [type='checkbox']), select) { min-height: 44px; }
+  .xp-set__row input[type='color'], .xp-inddlg__row input[type='color'] { width: 44px; height: 44px; }
+  .xp-set__row input[type='checkbox'], .xp-inddlg__check input { width: 24px; height: 24px; }
+  .xp-set__reset { padding: 12px 4px; }
+  .xp-indmodal__link { padding: 12px 0; }
 }
