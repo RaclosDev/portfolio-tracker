@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useBackClose } from '../../components/backClose.ts';
 
 export interface TourStep {
   /** Selector CSS (o varios: se usa el primero que exista). Sin target = paso centrado. */
@@ -32,7 +33,8 @@ const sameRect = (a: Rect | null, b: Rect | null) =>
 
 /**
  * Tour guiado sin dependencias: oscurece la página, resalta el elemento del paso
- * y muestra una ficha con la explicación. Teclado: ← → para moverse, Esc para salir.
+ * y muestra una ficha con la explicación. Teclado: ← → para moverse, Esc para salir; el tabulador no sale de la ficha
+ * (lo de debajo está tapado). «Atrás» la cierra, como cualquier diálogo.
  */
 export function Tour({ steps: allSteps, onClose }: { steps: TourStep[]; onClose: () => void }) {
   // Los pasos cuyo elemento no existe (p. ej. no hay órdenes activas) se omiten.
@@ -47,6 +49,15 @@ export function Tour({ steps: allSteps, onClose }: { steps: TourStep[]; onClose:
 
   const go = (delta: number) => setIndex((i) => Math.min(Math.max(i + delta, 0), steps.length - 1));
   const next = () => (isLast ? onClose() : go(1));
+  useBackClose(onClose);
+
+  // Al terminar, el foco vuelve a donde estaba.
+  useEffect(() => {
+    const before = document.activeElement;
+    return () => {
+      if (before instanceof HTMLElement && before.isConnected) before.focus({ preventScroll: true });
+    };
+  }, []);
 
   // Al cambiar de paso: llevar el elemento a la vista y enfocar "Siguiente".
   useEffect(() => {
@@ -82,7 +93,13 @@ export function Tour({ steps: allSteps, onClose }: { steps: TourStep[]; onClose:
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Tab') {
+        const inside = [...(popRef.current?.querySelectorAll<HTMLElement>('button, a[href]') ?? [])];
+        const at = inside.indexOf(document.activeElement as HTMLElement);
+        const edge = e.shiftKey ? at <= 0 : at === -1 || at === inside.length - 1;
+        if (!edge) return;
+        inside.at(e.shiftKey ? -1 : 0)?.focus();
+      } else if (e.key === 'Escape') onClose();
       else if (e.key === 'ArrowRight') next();
       else if (e.key === 'ArrowLeft') go(-1);
       else return;

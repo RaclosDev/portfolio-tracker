@@ -46,7 +46,8 @@ function schedule() {
 
 function onPopState() {
   if (ownPops > 0) {
-    ownPops--;
+    // Si entre medias se ha abierto otro (la visita guiada, al cerrarse Ajustes), le falta su entrada.
+    if (--ownPops === 0) schedule();
     return;
   }
   const d = depth();
