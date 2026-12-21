@@ -12,21 +12,38 @@ const utc = (t: string) => Date.parse(t.length > 10 ? t : `${t}T00:00:00Z`);
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const isWeekday = (ms: number) => { const d = new Date(ms).getUTCDay(); return d !== 0 && d !== 6; };
 
-/** Días laborables de `from` (excluido) a `to` (incluido); negativo si `to` es anterior. */
-export function weekdaysBetween(from: string, to: string): number {
-  const a = utc(from);
-  const b = utc(to);
-  const sign = b >= a ? 1 : -1;
-  let n = 0;
-  for (let ms = a + sign * DAY; sign > 0 ? ms <= b : ms >= b; ms += sign * DAY) if (isWeekday(ms)) n += sign;
+/** Días laborables en los `days` días que siguen a `ms` (excluido): 5 por semana entera y el resto, contado. */
+function weekdaysAfter(ms: number, days: number): number {
+  const dow = new Date(ms).getUTCDay();
+  let n = Math.floor(days / 7) * 5;
+  for (let d = 1; d <= days % 7; d++) {
+    const w = (dow + d) % 7;
+    if (w !== 0 && w !== 6) n++;
+  }
   return n;
 }
 
-/** Fecha `n` días laborables después (o antes, si es negativo) de `from`. */
+/**
+ * Días laborables de `from` (excluido) a `to` (incluido); negativo si `to` es anterior. Sin recorrer día a día:
+ * un dibujo años fuera de las velas se recolocaba en cada repintado con miles de vueltas.
+ */
+export function weekdaysBetween(from: string, to: string): number {
+  const a = utc(from);
+  const b = utc(to);
+  if (b >= a) return weekdaysAfter(a, Math.floor((b - a) / DAY));
+  // Hacia atrás cuentan los k días anteriores a `from` (hasta `to`, incluido).
+  const k = Math.floor((a - b) / DAY);
+  return 0 - weekdaysAfter(a - (k + 1) * DAY, k);
+}
+
+/** Fecha `n` días laborables después (o antes, si es negativo) de `from`: semanas enteras de golpe y el resto, a pie. */
 export function addWeekdays(from: string, n: number): string {
   let ms = utc(from);
   const step = n >= 0 ? 1 : -1;
-  for (let left = Math.abs(n); left > 0;) {
+  // Siete días son siempre cinco laborables; se deja al menos uno para el bucle, que acaba en día laborable.
+  const weeks = n === 0 ? 0 : Math.floor((Math.abs(n) - 1) / 5);
+  ms += step * weeks * 7 * DAY;
+  for (let left = Math.abs(n) - weeks * 5; left > 0;) {
     ms += step * DAY;
     if (isWeekday(ms)) left--;
   }

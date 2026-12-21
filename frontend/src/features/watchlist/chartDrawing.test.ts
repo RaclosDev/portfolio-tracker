@@ -164,3 +164,39 @@ describe('precio en directo', () => {
     expect(mergeLive(ny4, 11, '2026-12-02T14:31:00Z', '4h').at(-1)!.t).toBe('2026-12-02T14:30Z');
   });
 });
+
+describe('días laborables sin recorrer día a día (F19)', () => {
+  // Las versiones de antes, día a día, como referencia.
+  const DAY = 86_400_000;
+  const utc = (t: string) => Date.parse(t.length > 10 ? t : `${t}T00:00:00Z`);
+  const wd = (ms: number) => { const d = new Date(ms).getUTCDay(); return d !== 0 && d !== 6; };
+  const betweenOld = (from: string, to: string) => {
+    const a = utc(from);
+    const b = utc(to);
+    const sign = b >= a ? 1 : -1;
+    let n = 0;
+    for (let ms = a + sign * DAY; sign > 0 ? ms <= b : ms >= b; ms += sign * DAY) if (wd(ms)) n += sign;
+    return n;
+  };
+  const addOld = (from: string, n: number) => {
+    let ms = utc(from);
+    const step = n >= 0 ? 1 : -1;
+    for (let left = Math.abs(n); left > 0;) { ms += step * DAY; if (wd(ms)) left--; }
+    return new Date(ms).toISOString().slice(0, 10);
+  };
+  const day = (i: number) => new Date(Date.UTC(2020, 0, 1) + i * DAY).toISOString().slice(0, 10);
+
+  it('dan lo mismo que contando día a día, también en fin de semana y hacia atrás', () => {
+    for (let a = 0; a < 21; a++) {
+      for (const d of [-3000, -400, -15, -8, -7, -6, -1, 0, 1, 2, 5, 6, 7, 13, 365, 2900]) {
+        expect(weekdaysBetween(day(a), day(a + d))).toBe(betweenOld(day(a), day(a + d)));
+      }
+      for (const n of [-1500, -11, -10, -6, -5, -4, -1, 0, 1, 4, 5, 6, 10, 11, 1500]) {
+        expect(addWeekdays(day(a), n)).toBe(addOld(day(a), n));
+      }
+    }
+    // Con hora (velas intradía guardadas en diario).
+    expect(weekdaysBetween('2026-11-13T15:30:00Z', '2026-11-20T10:00:00Z')).toBe(betweenOld('2026-11-13T15:30:00Z', '2026-11-20T10:00:00Z'));
+    expect(weekdaysBetween('2026-11-20T10:00:00Z', '2026-11-13T15:30:00Z')).toBe(betweenOld('2026-11-20T10:00:00Z', '2026-11-13T15:30:00Z'));
+  });
+});
