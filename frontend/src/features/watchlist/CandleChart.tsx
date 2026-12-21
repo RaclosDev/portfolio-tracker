@@ -1,10 +1,6 @@
 import type { Candle, ChartDrawing, ChartDrawingType, ChartPoint } from '@/shared';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AreaSeries,
-  BarSeries,
-  BaselineSeries,
-  CandlestickSeries,
   ColorType,
   createChart,
   createSeriesMarkers,
@@ -13,7 +9,6 @@ import {
   HistogramSeries,
   LineSeries,
   LineStyle,
-  LineType,
   PriceScaleMode,
   type AutoscaleInfo,
   type IChartApi,
@@ -24,9 +19,8 @@ import {
   type SeriesMarker,
   type SeriesType,
   type Time,
-  type UTCTimestamp,
 } from 'lightweight-charts';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../../api/client.ts';
 import { LANDSCAPE_PHONE, MOBILE, TOUCH, useMedia } from '../../lib/useMedia.ts';
@@ -36,7 +30,7 @@ import { BackClose } from '../../components/backClose.ts';
 import { confirmAction, toast } from '../../components/feedback.tsx';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { ALERT_INDICATORS, IndicatorAlertForm, PriceAlertDialog, TrendAlertDialog, usePriceAlerts, type AlertPeer, type PriceAlert } from '../alerts/PriceAlerts.tsx';
-import { BENCHMARKS, type CompareWith } from './benchmarks.ts';
+import { BENCHMARKS } from './benchmarks.ts';
 import { canShareFiles, composeImage, downloadImage, shareImage } from '../../lib/shareImage.ts';
 import { drawingsQuery, drawingsSave } from './drawingsQuery.ts';
 import { candlesQuery, EXT_KEY, intradayQuery, isIntradayInterval, STEP_KEY } from './candlesQueries.ts';
@@ -83,7 +77,7 @@ import { BandFillPrimitive } from './BandFillPrimitive.ts';
 import { CountdownPrimitive, msToClose, sessionClose } from './CountdownPrimitive.ts';
 import { SessionBreaksPrimitive } from './SessionBreaksPrimitive.ts';
 import { VolumeProfilePrimitive } from './VolumeProfilePrimitive.ts';
-import { adjustForDividends, type Dividend } from './dividendAdjust.ts';
+import { adjustForDividends } from './dividendAdjust.ts';
 import { pricePrecision } from './pricePrecision.ts';
 import { indexAtOrBefore, type ChartSync } from './chartSync.ts';
 import { linePoints, tailUpdate, type Point } from './chart/seriesUpdate.ts';
@@ -118,403 +112,86 @@ import {
   type IndKind,
   type Series,
 } from './indicators.ts';
-
-type ChartType = 'bars' | 'candles' | 'hollow' | 'heikin' | 'linebreak' | 'columns' | 'line' | 'markers' | 'step' | 'area' | 'baseline';
-/** Icono de cada tipo de gráfico. */
-const TYPE_ICON: Record<ChartType, IconName> = {
-  bars: 'bars', candles: 'candles', hollow: 'hollow', heikin: 'heikin', linebreak: 'linebreak', columns: 'columns', line: 'line',
-  markers: 'markers', step: 'stepLine', area: 'area', baseline: 'baseline',
-};
-/** Tipos que pintan apertura, máximo, mínimo y cierre; el resto, solo el cierre. */
-const OHLC_TYPES = new Set<ChartType>(['bars', 'candles', 'hollow', 'heikin', 'linebreak']);
-type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
-
-/**
- * Lo que se compara, como en TradingView: varios símbolos a la vez, cada uno «en %» (en la escala del precio, que
- * pasa a porcentaje) o «superpuesto» (con su propia escala, sin pasar a %). Antes era uno solo: se sigue leyendo.
- */
-interface CompareEntry extends CompareWith { overlay?: boolean }
-const MAX_COMPARE = 5;
-const COMPARE_COLORS = ['#FF9800', '#AB47BC', '#26A69A', '#EC407A', '#5C6BC0'];
-const isCompareWith = (v: unknown): v is CompareEntry =>
-  typeof v === 'object' && v !== null && typeof (v as CompareWith).symbol === 'string' && typeof (v as CompareWith).name === 'string';
-const validCompare = (v: unknown) => v === null || isCompareWith(v) || (Array.isArray(v) && v.length <= MAX_COMPARE && v.every(isCompareWith));
-const compareList = (v: unknown): CompareEntry[] => (Array.isArray(v) ? v.filter(isCompareWith) : isCompareWith(v) ? [v] : []);
-type DrawTool = Exclude<Tool, 'cursor'>;
-
-const NO_DRAWINGS: ChartDrawing[] = [];
-const NO_CANDLES: Candle[] = [];
-const NO_DIVIDENDS: Dividend[] = [];
-/** Distancia a la que el imán débil pega el punto al precio de la vela. */
-const WEAK_MAGNET_PX = 24;
-const HIT_PX = 6;
-const HANDLE_PX = 8;
-/** Con el dedo se apunta peor que con el ratón: las zonas para tocar un dibujo o su asa crecen esto. */
-const TOUCH_SLOP = 10;
-/** «6 jul 23»: fechas cortas para las que se ven en el gráfico. */
-const shortDay = (t: string) => new Date(t.length > 10 ? t : `${t}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: '2-digit' });
-const esFixed = (v: number, d: number) => v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
-const RIGHT_OFFSET = 8;
-
-const STEPS: [Step, string, string][] = [
-  ['1m', '1m', '1 minuto'], ['5m', '5m', '5 minutos'], ['15m', '15m', '15 minutos'], ['30m', '30m', '30 minutos'],
-  ['1h', '1h', '1 hora'], ['4h', '4h', '4 horas'], ['D', 'D', 'Diario'], ['W', 'S', 'Semanal'], ['M', 'M', 'Mensual'],
-];
-/** Intervalo como lo escribe TradingView en su barra: 1m, 1h, D, S, M. */
-const STEP_SHORT: Record<Step, string> = { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '4h': '4h', D: 'D', W: 'S', M: 'M' };
-const STEP_GROUPS: [string, Step[]][] = [['Minutos', ['1m', '5m', '15m', '30m']], ['Horas', ['1h', '4h']], ['Días', ['D', 'W', 'M']]];
-// Los intervalos básicos a la vista, como la barra de TradingView con sus favoritos de serie.
-const DEFAULT_FAV_STEPS: Step[] = ['5m', '15m', '1h', '4h', 'D', 'W', 'M'];
-const isStepList = (v: unknown) => Array.isArray(v) && v.every((x) => STEPS.some(([s]) => s === x));
-const STEP_LABEL: Record<Step, string> = { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '4h': '4h', D: '1D', W: '1S', M: '1M' };
-/**
- * Tiempo de una vela para Lightweight Charts: la fecha de sesión tal cual o, en intradía, segundos desplazados
- * a la hora de la zona elegida (la del equipo si no hay ninguna), porque la librería pinta las marcas en UTC.
- */
-function chartTime(t: string, tz?: string): Time {
-  if (t.length === 10) return t as Time;
-  const ms = Date.parse(t);
-  return (ms / 1000 + tzOffsetMin(ms, tz) * 60) as UTCTimestamp;
-}
-const TIMES = new Map<string, Map<string, Time>>();
-/**
- * `chartTime` recordado por zona y fecha: con zona horaria cuesta un Intl por vela, y las líneas de los indicadores
- * lo pedían para cada punto en cada precio en directo. Se vacía si crece demasiado (muchos valores e intervalos).
- */
-function timeOf(t: string, tz?: string): Time {
-  const key = tz ?? '';
-  let m = TIMES.get(key);
-  if (!m) TIMES.set(key, (m = new Map()));
-  let v = m.get(t);
-  if (v === undefined) {
-    if (m.size > 200_000) m.clear();
-    m.set(t, (v = chartTime(t, tz)));
-  }
-  return v;
-}
-const tzFormats = new Map<string, Intl.DateTimeFormat>();
-/** Minutos que la zona `tz` va por delante de UTC en ese instante (con su horario de verano). */
-export function tzOffsetMin(ms: number, tz?: string): number {
-  if (!tz) return -new Date(ms).getTimezoneOffset();
-  let f = tzFormats.get(tz);
-  if (!f) {
-    f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
-    tzFormats.set(tz, f);
-  }
-  const p = Object.fromEntries(f.formatToParts(ms).map((x) => [x.type, x.value]));
-  const asUtc = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour) % 24, Number(p.minute));
-  return Math.round((asUtc - (ms - (ms % 60_000))) / 60_000);
-}
-/** Zonas horarias del menú del reloj, como las de TradingView: la del equipo, la de la bolsa, UTC y las grandes plazas. */
-const TIME_ZONES: [string, string][] = [
-  ['local', 'La del equipo'], ['exchange', 'La de la bolsa'], ['UTC', 'UTC'],
-  ['Europe/Madrid', 'Madrid'], ['Europe/London', 'Londres'], ['Europe/Berlin', 'Fráncfort'], ['America/New_York', 'Nueva York'],
-  ['America/Chicago', 'Chicago'], ['Asia/Tokyo', 'Tokio'], ['Asia/Hong_Kong', 'Hong Kong'], ['Australia/Sydney', 'Sídney'],
-];
-const validZone = (v: unknown) => typeof v === 'string' && TIME_ZONES.some(([z]) => z === v);
-/** Los tipos de gráfico de TradingView (los que no cambian el eje de tiempo). */
-const CHART_TYPES: [ChartType, string][] = [
-  ['bars', 'Barras'], ['candles', 'Velas'], ['hollow', 'Velas huecas'], ['heikin', 'Heikin Ashi'], ['linebreak', 'Ruptura de línea'],
-  ['columns', 'Columnas'], ['line', 'Línea'], ['markers', 'Línea con marcadores'], ['step', 'Línea escalonada'],
-  ['area', 'Área'], ['baseline', 'Línea base'],
-];
-const SCALES: [ScaleMode, string, string][] = [
-  ['normal', 'Lineal', 'Escala lineal'],
-  ['log', 'log', 'Escala logarítmica'],
-  ['percent', '%', 'Escala en porcentaje'],
-  ['indexed', 'Indexada a 100', 'Escala indexada a 100'],
-];
-const TOOL_INFO: Record<DrawTool, [label: string, shortcut?: string]> = {
-  trend: ['Línea de tendencia', 'Alt+T'],
-  ray: ['Rayo'],
-  info: ['Línea de información'],
-  extended: ['Línea extendida'],
-  hline: ['Línea horizontal', 'Alt+H'],
-  hray: ['Rayo horizontal', 'Alt+J'],
-  vline: ['Línea vertical', 'Alt+V'],
-  cross: ['Línea en cruz', 'Alt+C'],
-  channel: ['Canal paralelo'],
-  regression: ['Tendencia de regresión'],
-  pitchfork: ['Horquilla'],
-  fib: ['Retroceso de Fibonacci', 'Alt+F'],
-  fibext: ['Extensión de Fibonacci basada en tendencia'],
-  fibchannel: ['Canal de Fibonacci'],
-  fibtime: ['Zonas horarias de Fibonacci'],
-  fibfan: ['Abanico de Fibonacci'],
-  gannbox: ['Caja de Gann'],
-  gannfan: ['Abanico de Gann'],
-  gannsquare: ['Cuadrado de Gann'],
-  anchoredtext: ['Texto anclado'],
-  comment: ['Comentario'],
-  signpost: ['Señal'],
-  pricenote: ['Nota de precio'],
-  xabcd: ['Patrón XABCD'],
-  abcd: ['Patrón ABCD'],
-  hs: ['Hombro-cabeza-hombro'],
-  elliott: ['Onda de impulso de Elliott (12345)'],
-  elliottabc: ['Onda de corrección de Elliott (ABC)'],
-  cypher: ['Patrón Cypher'],
-  threedrives: ['Patrón de tres impulsos'],
-  trianglepat: ['Patrón de triángulo'],
-  arc: ['Arco'],
-  curve: ['Curva'],
-  rotrect: ['Rectángulo girado'],
-  emoji: ['Emoji o icono'],
-  zoom: ['Zona de zoom (dos clics)'],
-  long: ['Posición larga'],
-  short: ['Posición corta'],
-  pricerange: ['Rango de precios'],
-  daterange: ['Rango de fechas'],
-  datepricerange: ['Rango de fechas y precios'],
-  brush: ['Pincel'],
-  rect: ['Rectángulo', 'Alt+Shift+R'],
-  circle: ['Círculo'],
-  ellipse: ['Elipse'],
-  triangle: ['Triángulo'],
-  path: ['Trayectoria (Intro o doble clic para terminar)'],
-  arrow: ['Flecha'],
-  text: ['Texto'],
-  note: ['Nota'],
-  callout: ['Llamada'],
-  pricelabel: ['Etiqueta de precio'],
-  flag: ['Marca con bandera'],
-  measure: ['Medir'],
-};
-const GROUPS: { id: string; label: string; tools: DrawTool[] }[] = [
-  { id: 'lines', label: 'Líneas', tools: ['trend', 'ray', 'info', 'extended', 'hline', 'hray', 'vline', 'cross', 'channel', 'regression', 'pitchfork'] },
-  { id: 'fib', label: 'Fibonacci y Gann', tools: ['fib', 'fibext', 'fibchannel', 'fibtime', 'fibfan', 'gannbox', 'gannsquare', 'gannfan'] },
-  { id: 'patterns', label: 'Patrones', tools: ['xabcd', 'cypher', 'abcd', 'trianglepat', 'threedrives', 'hs', 'elliott', 'elliottabc'] },
-  { id: 'forecast', label: 'Previsión y medición', tools: ['long', 'short', 'pricerange', 'daterange', 'datepricerange'] },
-  { id: 'shapes', label: 'Formas', tools: ['brush', 'rect', 'rotrect', 'circle', 'ellipse', 'triangle', 'arc', 'curve', 'path', 'arrow'] },
-  { id: 'text', label: 'Texto y notas', tools: ['text', 'anchoredtext', 'note', 'comment', 'callout', 'pricelabel', 'pricenote', 'signpost', 'flag', 'emoji'] },
-  { id: 'measure', label: 'Medir y zoom', tools: ['measure', 'zoom'] },
-];
-/** Dibujos con aviso al cruzarlos: las rectas (las horizontales, como aviso de precio). */
-const ALERT_LINES = new Set<ChartDrawingType>(['trend', 'ray', 'extended', 'info', 'hline', 'hray']);
-type CursorKind = 'cross' | 'dot' | 'arrow' | 'eraser';
-const CURSORS: [CursorKind, string, IconName][] = [['cross', 'Cruz', 'cursor'], ['dot', 'Punto', 'dot'], ['arrow', 'Flecha', 'arrowCursor'], ['eraser', 'Goma de borrar', 'eraser']];
-const SHORTCUTS: Record<string, DrawTool> = { KeyT: 'trend', KeyH: 'hline', KeyJ: 'hray', KeyV: 'vline', KeyF: 'fib', KeyC: 'cross' };
-const VOLUME_INDICATOR: Indicator = { id: 'volume-20', kind: 'volume', params: { n: 20 }, color: '#2962FF' };
-// Un gráfico nuevo de TradingView trae solo el volumen.
-const DEFAULT_INDICATORS: Indicator[] = [VOLUME_INDICATOR];
-/** Marca de que el volumen ya se añadió una vez a los indicadores guardados: si luego se quita, no vuelve. */
-const VOLUME_ADDED_KEY = 'watchlist.velas.volumenAnadido';
-const IND_LIST = Object.values(INDICATOR_DEFS);
-const LEVEL_COLOR = 'rgba(140, 143, 154, 0.85)';
-/** Alto de cada panel de osciladores frente al del precio. */
-const SUB_STRETCH = 0.32;
-/** Con poco alto (móvil girado) cada oscilador se quedaba en 41 px y las leyendas se pisaban: se les da más sitio. */
-/** Minutos de cada vela intradía (la cuenta atrás va al siguiente múltiplo). */
-const INTRADAY_MINUTES: Partial<Record<Step, number>> = { '1m': 1, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '4h': 240 };
-interface SavedTemplate { name: string; indicators: Indicator[] }
-const NO_TEMPLATES: SavedTemplate[] = [];
-const isTemplates = (v: unknown) => Array.isArray(v) && v.length <= 30 && v.every((t) =>
-  !!t && typeof t === 'object' && typeof (t as SavedTemplate).name === 'string' && isIndicators((t as SavedTemplate).indicators));
-const NO_HEIGHTS: Record<string, number> = {};
-const isHeights = (v: unknown) =>
-  !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((x) => typeof x === 'number' && x > 0 && x < 50);
-const subStretch = (h: number) => (h > 0 && h < 420 ? 0.55 : SUB_STRETCH);
-const fold = (t: string) => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-const alpha = (hex: string, a: number) => {
-  const n = parseInt(hex.slice(1, 7), 16);
-  return Number.isNaN(n) ? hex : `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
-};
-const STYLES: [NonNullable<ChartDrawing['style']>, string][] = [['solid', 'Continua'], ['dashed', 'Discontinua'], ['dotted', 'Punteada']];
-
-const isIndicators = (v: unknown) => Array.isArray(v) && v.every((i) => normalizeIndicator(i) != null);
+import {
+  type ChartType,
+  TYPE_ICON,
+  OHLC_TYPES,
+  type ScaleMode,
+  type CompareEntry,
+  MAX_COMPARE,
+  COMPARE_COLORS,
+  validCompare,
+  compareList,
+  type DrawTool,
+  NO_DRAWINGS,
+  NO_CANDLES,
+  NO_DIVIDENDS,
+  WEAK_MAGNET_PX,
+  HIT_PX,
+  HANDLE_PX,
+  TOUCH_SLOP,
+  shortDay,
+  esFixed,
+  RIGHT_OFFSET,
+  STEPS,
+  STEP_SHORT,
+  STEP_GROUPS,
+  DEFAULT_FAV_STEPS,
+  isStepList,
+  STEP_LABEL,
+  TIME_ZONES,
+  validZone,
+  CHART_TYPES,
+  SCALES,
+  TOOL_INFO,
+  GROUPS,
+  ALERT_LINES,
+  type CursorKind,
+  CURSORS,
+  SHORTCUTS,
+  VOLUME_INDICATOR,
+  DEFAULT_INDICATORS,
+  VOLUME_ADDED_KEY,
+  IND_LIST,
+  LEVEL_COLOR,
+  INTRADAY_MINUTES,
+  type SavedTemplate,
+  NO_TEMPLATES,
+  isTemplates,
+  NO_HEIGHTS,
+  isHeights,
+  subStretch,
+  fold,
+  alpha,
+  STYLES,
+  isIndicators,
+  type ChartLayout,
+  CHART_LAYOUTS,
+  fmtPct,
+} from './chart/constants.ts';
+import { timeOf, tzOffsetMin } from './chart/time.ts';
+import {
+  resolveColor,
+  isDarkTheme,
+  useChartSurface,
+  TV,
+  type ChartSettings,
+  CROSS_STYLES,
+  DEFAULT_CHART_SETTINGS,
+  isSettings,
+  CUSTOM,
+  themeColors,
+  chartFont,
+  esPrice,
+  crosshairOptions,
+  mainSeriesOptions,
+  addMainSeries,
+  lineColor,
+} from './chart/theme.ts';
+import { heikinAshi, prependOlder, useStableDates, sameBar } from './chart/bars.ts';
 
 /** Vista e indicadores del gráfico: valen para todos los valores y se guardan en la cuenta (iguales en todos los dispositivos). */
 const usePersisted = useAccountPref;
-
-/** Color CSS (variables, color-mix…) resuelto a rgb, que es lo que entiende el gráfico. */
-function resolveColor(css: string): string {
-  const probe = document.createElement('span');
-  probe.style.color = css;
-  probe.style.display = 'none';
-  document.body.appendChild(probe);
-  const computed = getComputedStyle(probe).color;
-  probe.remove();
-  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-  if (!ctx) return computed;
-  ctx.fillStyle = computed;
-  ctx.fillRect(0, 0, 1, 1);
-  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-  return `rgb(${r}, ${g}, ${b})`;
-}
-
-/** Tema oscuro según el fondo real de la app (vale para «sistema» sin mirar media queries aparte). */
-function isDarkTheme() {
-  const m = resolveColor('var(--surface)').match(/\d+/g)?.map(Number) ?? [255, 255, 255];
-  return 0.2126 * m[0]! + 0.7152 * m[1]! + 0.0722 * m[2]! < 128;
-}
-
-/** Qué tema se ve (claro u oscuro, piel): cambia al tocarlo en Ajustes o en el sistema. */
-const themeKey = () => {
-  const d = document.documentElement;
-  return `${d.dataset.theme ?? ''}|${d.dataset.skin ?? ''}|${d.className}|${matchMedia('(prefers-color-scheme: dark)').matches}`;
-};
-function subscribeTheme(onChange: () => void) {
-  const mo = new MutationObserver(onChange);
-  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-skin', 'class'] });
-  const mq = matchMedia('(prefers-color-scheme: dark)');
-  mq.addEventListener('change', onChange);
-  return () => { mo.disconnect(); mq.removeEventListener('change', onChange); };
-}
-let surfaceOf = { key: '', color: '' };
-/** El fondo resuelto se recalcula solo si cambia el tema (resolverlo toca el DOM). */
-const surfaceSnapshot = () => {
-  const key = themeKey();
-  if (key !== surfaceOf.key) surfaceOf = { key, color: resolveColor('var(--surface)') };
-  return surfaceOf.color;
-};
-/** Fondo del gráfico en el tema que se ve, resuelto a rgb: los textos de color de la leyenda se ajustan a él. */
-const useChartSurface = () => useSyncExternalStore(subscribeTheme, surfaceSnapshot);
-
-/** Colores del gráfico de TradingView (tema oscuro y claro), no los de la app: el gráfico es un calco del suyo. */
-export const TV = {
-  up: '#089981',
-  down: '#F23645',
-  dark: { text: '#B2B5BE', strong: '#D1D4DC', grid: 'rgba(42, 46, 57, 0.6)', scaleBorder: 'rgba(42, 46, 57, 0.6)', cross: '#9598A1', crossLabel: '#363A45' },
-  light: { text: '#131722', strong: '#131722', grid: 'rgba(42, 46, 57, 0.06)', scaleBorder: 'rgba(42, 46, 57, 0.14)', cross: '#9598A1', crossLabel: '#131722' },
-} as const;
-
-/** Ajustes del gráfico (la ventana del engranaje de TradingView), guardados en la cuenta. */
-export interface ChartSettings {
-  up: string;
-  down: string;
-  borders: boolean;
-  wicks: boolean;
-  vertGrid: boolean;
-  horzGrid: boolean;
-  watermark: boolean;
-  statusOhlc: boolean;
-  statusChange: boolean;
-  statusVolume: boolean;
-  indValues: boolean;
-  highLow: boolean;
-  prevClose: boolean;
-  sessionBreaks: boolean;
-  dividends: boolean;
-  /** Fondo del gráfico y color de la rejilla (vacío: los del tema) y trazo de la cruz del cursor. */
-  bg: string;
-  gridColor: string;
-  crossStyle: string;
-}
-const CROSS_STYLES = [['dashed', 'Discontinua'], ['dotted', 'Punteada'], ['solid', 'Continua']] as const;
-export const DEFAULT_CHART_SETTINGS: ChartSettings = {
-  up: TV.up, down: TV.down, borders: true, wicks: true, vertGrid: true, horzGrid: true, watermark: false,
-  statusOhlc: true, statusChange: true, statusVolume: false, indValues: true,
-  highLow: false, prevClose: false, sessionBreaks: false, dividends: true,
-  bg: '', gridColor: '', crossStyle: 'dashed',
-};
-const isSettings = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v)
-  && Object.entries(v).every(([k, x]) => k in DEFAULT_CHART_SETTINGS && typeof x === typeof DEFAULT_CHART_SETTINGS[k as keyof ChartSettings]
-    && (typeof x !== 'string' || (k === 'crossStyle' ? CROSS_STYLES.some(([c]) => c === x) : /^#[0-9a-f]{6}$/i.test(x) || ((k === 'bg' || k === 'gridColor') && x === ''))));
-/** Colores elegidos en los ajustes: los lee themeColors() en cada repintado (se ponen al día en cada render). */
-const CUSTOM = { up: TV.up as string, down: TV.down as string, grid: '', crossStyle: 'dashed' };
-
-function themeColors() {
-  const t = isDarkTheme() ? TV.dark : TV.light;
-  return { ...t, grid: CUSTOM.grid || t.grid, up: CUSTOM.up, down: CUSTOM.down, accent: '#2962FF', crossStyle: CUSTOM.crossStyle };
-}
-type Colors = ReturnType<typeof themeColors>;
-
-/**
- * Letra de la app para los ejes y etiquetas del gráfico. El lienzo no hereda nada: con «inherit» la librería
- * acababa en la letra por defecto del navegador (10 px sans-serif), más pequeña y distinta del resto de la app.
- */
-const chartFont = () => '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif';
-
-/**
- * Precios de los ejes con coma decimal, como el resto de la app (16,42 y no 16.42): la librería formatea los
- * precios sin mirar el idioma. Un formateador por número de decimales, reutilizado.
- */
-const ES_FORMATS = new Map<number, Intl.NumberFormat>();
-function esPrice(digits: number) {
-  let f = ES_FORMATS.get(digits);
-  if (!f) ES_FORMATS.set(digits, (f = new Intl.NumberFormat('es-ES', { minimumFractionDigits: digits, maximumFractionDigits: digits })));
-  const fmt = f;
-  return { type: 'custom' as const, minMove: 10 ** -digits, formatter: (p: number) => fmt.format(p) };
-}
-
-/**
- * Cruz del cursor: líneas discontinuas suaves y etiquetas de precio y fecha con fondo neutro que contrasta en los
- * dos temas (la librería elige sola el color del texto encima).
- */
-function crosshairOptions(c: Colors) {
-  const style = c.crossStyle === 'solid' ? LineStyle.Solid : c.crossStyle === 'dotted' ? LineStyle.Dotted : LineStyle.LargeDashed;
-  const line = { color: c.cross, width: 1 as const, style, labelBackgroundColor: c.crossLabel };
-  return { vertLine: line, horzLine: line };
-}
-
-function mainSeriesOptions(kind: ChartType, c: Colors) {
-  const candle = { upColor: c.up, downColor: c.down, borderUpColor: c.up, borderDownColor: c.down, wickUpColor: c.up, wickDownColor: c.down };
-  switch (kind) {
-    case 'bars': return { upColor: c.up, downColor: c.down, thinBars: false };
-    case 'hollow': return { ...candle, upColor: 'rgba(0, 0, 0, 0)' };
-    case 'columns': return { color: 'rgba(41, 98, 255, 0.5)' };
-    case 'area': return { lineColor: c.accent, topColor: 'rgba(41, 98, 255, 0.28)', bottomColor: 'rgba(41, 98, 255, 0.05)', lineWidth: 2 as const };
-    case 'baseline': return {
-      topLineColor: c.up, topFillColor1: 'rgba(8, 153, 129, 0.28)', topFillColor2: 'rgba(8, 153, 129, 0.05)',
-      bottomLineColor: c.down, bottomFillColor1: 'rgba(242, 54, 69, 0.05)', bottomFillColor2: 'rgba(242, 54, 69, 0.28)', lineWidth: 2 as const,
-    };
-    case 'line': case 'markers': case 'step': return { color: c.accent };
-    default: return candle;
-  }
-}
-
-/** Crea la serie principal del tipo pedido. */
-function addMainSeries(chart: IChartApi, kind: ChartType, c: Colors): ISeriesApi<SeriesType> {
-  const o = mainSeriesOptions(kind, c) as never;
-  switch (kind) {
-    case 'bars': return chart.addSeries(BarSeries, o);
-    case 'columns': return chart.addSeries(HistogramSeries, o);
-    case 'area': return chart.addSeries(AreaSeries, o);
-    case 'baseline': return chart.addSeries(BaselineSeries, o);
-    case 'line': case 'markers': case 'step':
-      return chart.addSeries(LineSeries, {
-        ...(o as object), lineWidth: 2, lineType: kind === 'step' ? LineType.WithSteps : LineType.Simple,
-        pointMarkersVisible: kind === 'markers', pointMarkersRadius: 3,
-      });
-    default: return chart.addSeries(CandlestickSeries, o);
-  }
-}
-
-/** Velas Heikin Ashi: cada una promedia la anterior, como en TradingView (los indicadores siguen con las reales). */
-export function heikinAshi(bars: Candle[]): Candle[] {
-  const out: Candle[] = [];
-  for (const b of bars) {
-    const prev = out.at(-1);
-    const c = (b.o + b.h + b.l + b.c) / 4;
-    const o = prev ? (prev.o + prev.c) / 2 : (b.o + b.c) / 2;
-    out.push({ ...b, o, c, h: Math.max(b.h, o, c), l: Math.min(b.l, o, c) });
-  }
-  return out;
-}
-
-/** Antepone a las velas recientes (las que se actualizan en directo) las más antiguas que traiga la historia. */
-function prependOlder(older: Candle[] | undefined, recent: Candle[]): Candle[] {
-  const first = recent[0]?.t;
-  if (!older?.length || !first) return recent;
-  const before = older.filter((c) => c.t < first);
-  return before.length ? [...before, ...recent] : recent;
-}
-
-/**
- * Fechas de las velas que solo cambian de identidad cuando cambia alguna fecha: el precio en directo cambia `bars`
- * cada dos segundos, pero lo que solo depende de las fechas (marcas, dividendos, comparación) no tiene que rehacerse.
- */
-function useStableDates(bars: readonly Candle[]): string[] {
-  const ref = useRef<string[]>([]);
-  return useMemo(() => {
-    const prev = ref.current;
-    if (prev.length === bars.length && bars.every((b, i) => b.t === prev[i])) return prev;
-    return (ref.current = bars.map((b) => b.t));
-  }, [bars]);
-}
-
-const sameBar = (a: Candle, b: Candle) => a.t === b.t && a.o === b.o && a.h === b.h && a.l === b.l && a.c === b.c;
-const fmtPct = (r: number) => `${r >= 0 ? '+' : ''}${(r * 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`;
 
 /** Aviso de que las velas no han llegado (red o servidor), con su botón para volver a pedirlas. */
 function ChartError({ text, retrying, onRetry }: { text: string; retrying: boolean; onRetry: () => void }) {
@@ -526,13 +203,6 @@ function ChartError({ text, retrying, onRetry }: { text: string; retrying: boole
       </button>
     </p>
   );
-}
-
-/** Color de una línea fija, ya resuelto para el gráfico. */
-function lineColor(l: ChartLine, c: Colors) {
-  if (l.status === 'broker' || l.status === 'consensus') return resolveColor(`var(--pm-${l.status})`);
-  if (l.status && l.status !== 'unknown') return resolveColor(`var(--${l.status}-fg)`);
-  return l.style === 'dotted' ? c.text : c.accent;
 }
 
 interface Props {
@@ -556,16 +226,6 @@ interface Props {
   /** Lo que va al principio de la barra (el nombre y el precio del valor en la ficha), para no gastar otra fila. */
   head?: ReactNode;
 }
-
-/** Disposiciones de TradingView: uno, dos (lado a lado o uno encima de otro), tres y cuatro gráficos. */
-export type ChartLayout = '1' | '2' | '2v' | '3' | '4';
-export const CHART_LAYOUTS: { id: ChartLayout; label: string; icon: IconName }[] = [
-  { id: '1', label: '1 gráfico', icon: 'lay1' },
-  { id: '2', label: '2 gráficos, lado a lado', icon: 'lay2' },
-  { id: '2v', label: '2 gráficos, uno encima de otro', icon: 'lay2v' },
-  { id: '3', label: '3 gráficos', icon: 'lay3' },
-  { id: '4', label: '4 gráficos', icon: 'lay4' },
-];
 
 /**
  * Gráfico de velas (Lightweight Charts, de TradingView) con las herramientas de Financial Hub: intervalos

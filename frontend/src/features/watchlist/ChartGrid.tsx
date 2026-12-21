@@ -6,7 +6,8 @@ import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { useDebounced } from '../../lib/useDebounced.ts';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { BENCHMARKS, type CompareWith } from './benchmarks.ts';
-import { CandleChart, CHART_LAYOUTS, type ChartLayout } from './CandleChart.tsx';
+import { CandleChart } from './CandleChart.tsx';
+import { CHART_LAYOUTS, type ChartLayout } from './chart/constants.ts';
 import { ChartIcon } from './chartIcons.tsx';
 import { createChartSync } from './chartSync.ts';
 // Los estilos del gráfico viajan con este trozo diferido, no en la hoja inicial.
