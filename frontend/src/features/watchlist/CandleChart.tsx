@@ -87,7 +87,6 @@ import { adjustForDividends, type Dividend } from './dividendAdjust.ts';
 import { pricePrecision } from './pricePrecision.ts';
 import { indexAtOrBefore, type ChartSync } from './chartSync.ts';
 import { linePoints, tailUpdate, type Point } from './chart/seriesUpdate.ts';
-import { withMoves } from './chart/alertMoves.ts';
 import { chartModalHost, useModalFocus } from './chart/useModalFocus.ts';
 import { useRovingToolbar } from './chart/useRovingToolbar.ts';
 import { tabKeys } from './chart/keyNav.ts';
@@ -1101,21 +1100,15 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const [alertSel, setAlertSel] = useState<string | null>(null);
   /** Abre el menú del gráfico en un punto (lo usa la pulsación larga, que en el iPhone no da «contextmenu»). */
   const menuAtRef = useRef<(x: number, y: number) => void>(() => {});
-  /** Avisos movidos cuyo guardado aún no ha vuelto: el siguiente arrastre parte de ellos y no de la lista vieja. */
-  const movedAlertsRef = useRef(new Map<string, PriceAlert>());
   const moveAlert = (id: string, to: number) => {
     const cur = liveQuote?.price ?? quoted ?? bars.at(-1)?.c ?? null;
-    const next = withMoves(priceAlerts.alerts, movedAlertsRef.current).map((a): PriceAlert => (a.id !== id ? a : {
-      ...a, price: Math.round(to * 10 ** precision) / 10 ** precision, op: cur != null && to > cur ? 'above' : 'below',
-    }));
-    const moved = next.find((a) => a.id === id);
-    if (moved) movedAlertsRef.current.set(id, moved);
-    priceAlerts.save(next).then(
+    const price = Math.round(to * 10 ** precision) / 10 ** precision;
+    const op = cur != null && to > cur ? 'above' : 'below';
+    // Desde la lista de la caché en ese momento, no desde la de este pintado: al arrastrar dos avisos seguidos, el
+    // segundo guardado salía de la lista vieja y deshacía el primero.
+    priceAlerts.save((list) => list.map((a): PriceAlert => (a.id !== id ? a : { ...a, price, op }))).then(
       () => toast(`Aviso movido a ${esFixed(to, precision)}`),
-      () => {
-        movedAlertsRef.current.delete(id);
-        toast('No se ha podido mover el aviso', { kind: 'error' });
-      },
+      () => toast('No se ha podido mover el aviso', { kind: 'error' }),
     );
   };
   const live = useRef({ tool, pending, drawings, selected, multi, magnet, magnetMode, lockAll, hidden, step: shown, alerts: myAlerts, alertSel });
