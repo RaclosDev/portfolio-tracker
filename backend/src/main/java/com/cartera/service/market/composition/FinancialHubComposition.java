@@ -68,7 +68,9 @@ public class FinancialHubComposition implements CompositionSource {
 
     /** Fondo que tiene esa clase: el ISIN puede ser el de la clase principal o el de otra (matchedChild). */
     private String fundId(String isin) {
+        // Solo resultados con id numérico: si el primero no lo tiene, el siguiente de ese ISIN puede tenerlo.
         return funds(isin).stream()
+                .filter(h -> idOf(h) != null)
                 .filter(h -> isin.equals(Holdings.isinOrNull(h.get("primary"), "isin"))
                         || isin.equals(Holdings.isinOrNull(h.get("matchedChild"), "isin")))
                 .findFirst().map(FinancialHubComposition::idOf).orElse(null);

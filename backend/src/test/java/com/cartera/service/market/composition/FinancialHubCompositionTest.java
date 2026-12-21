@@ -43,6 +43,15 @@ class FinancialHubCompositionTest {
     }
 
     @Test
+    void unResultadoSinIdNumericoNoTapaAlSiguienteDelMismoIsin() {
+        http.on("/search?q=" + ISIN, "{\"data\":[{\"type\":\"etf\",\"id\":\"x-1\",\"primary\":{\"isin\":\"" + ISIN + "\"}},"
+                        + "{\"type\":\"etf\",\"id\":4321,\"primary\":{\"isin\":\"" + ISIN + "\"}}]}")
+                .onFixture(HOLDINGS, "fhub-cartera-1.json")
+                .onFixture(HOLDINGS + "&cursor=c2", "fhub-cartera-2.json");
+        assertThat(source.getComposition(new CompositionSource.Ref(ISIN, null))).isNotNull();
+    }
+
+    @Test
     void unIsinQueNoEsDeNingunFondoNoPideCartera() {
         http.on("/search?q=IE00B5BMR087", "{\"data\":[{\"type\":\"stock\",\"id\":1,\"primary\":{\"isin\":\"IE00B5BMR087\"}}]}");
         assertThat(source.getComposition(new CompositionSource.Ref("IE00B5BMR087", null))).isNull();

@@ -89,6 +89,12 @@ class BorsaProviderTest {
     }
 
     @Test
+    void unFondoQueBorsaNoTieneNoEsUnFallo() {
+        http.on(FICHA, 404, "");
+        assertThat(provider.getQuotes(List.of(ISIN))).isEmpty();
+    }
+
+    @Test
     void unErrorDeBorsaLlegaConSuCodigo() {
         http.on(FICHA, 503, "");
         assertThatThrownBy(() -> provider.getQuotes(List.of(ISIN)))

@@ -73,6 +73,15 @@ class QuefondosProviderTest {
     }
 
     @Test
+    void unUltimoPuntoConFechaFuturaSeSaltaSinPerderLaSerie() {
+        // Algunas fichas ponen al último punto el fin del mes en curso, que aún no ha llegado.
+        http.on(FICHA, ficha().replace("[\"12/18/2026\", 309.9]", "[\"12/31/2099\", 309.9]"));
+        List<PricePoint> points = provider.getHistory(ISIN, HistoryRange.Y1);
+        assertThat(points).isNotEmpty();
+        assertThat(points.getLast()).isEqualTo(new PricePoint("2026-12-17", 307.1234));
+    }
+
+    @Test
     void unaSerieMalformadaNoInvalidaElPrecioPeroSiElHistorico() {
         http.on(FICHA, ficha().replace("[\"11/30/2026\", 305.4]", "[\"11/30/2026\", \"305,4\"]"));
         assertThat(provider.getQuotes(List.of(ISIN))).hasSize(1);
