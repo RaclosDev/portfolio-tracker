@@ -6,6 +6,8 @@ import { invalidateUserData } from '../../api/bootstrap.ts';
 import { useSettings } from '../../api/hooks.ts';
 import { USER_DATA } from '../../api/userData.ts';
 import { errorText, toast } from '../../components/feedback.tsx';
+import { BackClose } from '../../components/backClose.ts';
+import { askDiscard, useUnsaved } from '../../components/unsaved.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { pct } from '../../lib/format.ts';
 import { SellLevelsFields, SellLevelsView } from '../watchlist/SellLevels.tsx';
@@ -40,6 +42,9 @@ export function SellPlan({ symbol, isin, name, price, average, currency, item }:
   const [saving, setSaving] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const editing = draft != null;
+  const [opened, setOpened] = useState('');
+  const dirty = editing && JSON.stringify(draft) !== opened;
+  useUnsaved(dirty);
 
   useEffect(() => {
     if (!editing) return;
@@ -52,7 +57,9 @@ export function SellPlan({ symbol, isin, name, price, average, currency, item }:
   const open = (field: string) => {
     setError(null);
     setFocus(field);
-    setDraft(sellDraftOf(item));
+    const start = sellDraftOf(item);
+    setOpened(JSON.stringify(start));
+    setDraft(start);
   };
   const close = () => setDraft(null);
   const tapRow = (e: MouseEvent) => {
@@ -97,6 +104,7 @@ export function SellPlan({ symbol, isin, name, price, average, currency, item }:
   return (
     <form ref={form} className={`sell-plan sheet__section ${editing ? 'sheet--editing' : 'sheet--tappable'}`} aria-label="Tus precios de venta"
       onSubmit={submit} onKeyDown={editing ? keys : undefined} onClick={editing ? undefined : tapRow}>
+      {dirty && <BackClose onBack={() => void askDiscard().then((ok) => { if (ok) close(); })} />}
       <h3>
         Tus precios de venta
         {editing ? (

@@ -61,6 +61,16 @@ export function dismissToast(id: number) {
 export const errorText = (e: unknown, fallback = 'No se pudo completar la acción.') =>
   readableError(e) ?? offlineHint(fallback);
 
+/**
+ * Error de un formulario: los fallos de validación que trae la API (`issues` de `ApiError`) o, sin ellos, el mensaje.
+ * Con `fields`, cada uno con su campo delante.
+ */
+export function formError(e: unknown, fallback?: string, fields = false): string {
+  const issues = (e as { issues?: { path: string; message: string }[] } | null)?.issues;
+  const text = issues?.map((i) => (fields && i.path ? `${i.path}: ${i.message}` : i.message)).filter(Boolean).join(' · ');
+  return text || errorText(e, fallback);
+}
+
 /** Aviso de error estándar, para usar en onError o en un catch. */
 export const toastError = (fallback: string) => (e: unknown) => toast(errorText(e, fallback), { kind: 'error' });
 

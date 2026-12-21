@@ -9,6 +9,7 @@ import { money, pct } from '../../lib/format.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { anyQuoteToday } from '../../components/QuoteAge.tsx';
 import { errorText } from '../../components/feedback.tsx';
+import { confirmLeave } from '../../components/unsaved.ts';
 import { tabListKeys } from '../../lib/tabs.ts';
 import { PortfolioCharts, PortfolioMix } from './PortfolioCharts.tsx';
 import { ExposureView } from './ExposureView.tsx';
@@ -19,6 +20,7 @@ import { OperationDialog, type OperationDraft } from './OperationDialog.tsx';
 import { RegistroView } from './RegistroView.tsx';
 import { RentaView } from './RentaView.tsx';
 import { TickerDialog } from './TickerDialog.tsx';
+import { mainBroker } from '../items/boughtDraft.ts';
 import { HoldingExpanded } from './HoldingExpanded.tsx';
 import { TickerRail } from '../watchlist/TickerRail.tsx';
 import { PortfolioSkeleton } from '../../components/Skeleton.tsx';
@@ -300,7 +302,8 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
   const [ticker, setTicker] = useState<string | null>(null);
   /** Valor desplegado bajo su fila en «En cartera» y «Cerradas», como en Vigilar. */
   const [openTicker, setOpenTicker] = useState<string | null>(null);
-  const toggleOpen = (t: string) => setOpenTicker((cur) => (cur === t ? null : t));
+  // Antes de cambiar de ficha, lo que se esté editando en la abierta.
+  const toggleOpen = (t: string) => void confirmLeave().then((ok) => { if (ok) setOpenTicker((cur) => (cur === t ? null : t)); });
   const [editing, setEditing] = useState<{ op: Operation | null; draft?: OperationDraft } | null>(null);
   const [importing, setImporting] = useState(false);
 
@@ -362,7 +365,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
               changePct: r.changePct ?? r.quote?.changePct ?? null,
             }))}
             currentId={t}
-            onPick={(id) => switchTo(rows, t, String(id))}
+            onPick={(id) => void confirmLeave().then((ok) => { if (ok) switchTo(rows, t, String(id)); })}
           />
         ) : undefined}
         onClose={() => setOpenTicker(null)}
@@ -532,7 +535,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
         <TickerDialog
           model={full}
           ticker={ticker}
-          onClose={() => setTicker(null)}
+          onClose={() => void confirmLeave().then((ok) => { if (ok) setTicker(null); })}
           onEditOperation={(op) => setEditing({ op })}
           onAddOperation={(draft) => setEditing({ op: null, draft })}
         />
@@ -546,7 +549,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
           brokers={full.brokers}
           holdings={full.valuation.open.map((r) => ({
             ticker: r.ticker, members: r.ledger.members, name: r.name, shares: r.ledger.shares, price: r.price, currency: r.currency,
-            broker: [...full.view.operations].reverse().find((o) => r.ledger.members.includes(o.ticker) && o.broker)?.broker ?? null,
+            broker: mainBroker(r.ledger).broker, sharesByBroker: r.ledger.sharesByBroker,
           }))}
           onClose={() => setEditing(null)}
           onCreated={onOperationSaved}

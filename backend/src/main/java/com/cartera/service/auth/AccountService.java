@@ -44,7 +44,7 @@ public class AccountService {
         if (user.getPasswordHash() == null) {
             throw ApiException.badRequest("Tu cuenta entra con Google y no tiene contraseña.");
         }
-        passwordAuth.confirmPassword(user, currentPassword, ip);
+        confirmIdentity(userId, currentPassword, null, ip); // 403 si no es la actual
         if (currentPassword.equals(newPassword)) {
             throw ApiException.badRequest("La contraseña nueva tiene que ser distinta de la actual.");
         }

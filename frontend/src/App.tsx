@@ -11,7 +11,7 @@ import { APP_NAME, lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, 
 import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
 import { useCarteraModel } from './features/cartera/model.ts';
-import { toast, toastError } from './components/feedback.tsx';
+import { errorText, toast, toastError } from './components/feedback.tsx';
 import { num, timeAgo } from './lib/format.ts';
 import { applyAppearance, applyColors } from './lib/theme.ts';
 import { usePrompt } from './components/usePrompt.tsx';
@@ -330,8 +330,8 @@ function AppScreen({ route }: { route: AppRoute }) {
         const { id } = await createList.mutateAsync(name);
         navigate(listPath(id));
         return id;
-      } catch {
-        setListError('No se ha podido crear la lista. Vuelve a intentarlo.');
+      } catch (e) {
+        setListError(errorText(e, 'No se ha podido crear la lista. Vuelve a intentarlo.'));
       }
     }
   };
@@ -357,8 +357,8 @@ function AppScreen({ route }: { route: AppRoute }) {
     setListError(null);
     try {
       await renameList.mutateAsync({ id: selectedList.id, name });
-    } catch {
-      setListError('No se ha podido cambiar el nombre de la lista. Vuelve a intentarlo.');
+    } catch (e) {
+      setListError(errorText(e, 'No se ha podido cambiar el nombre de la lista. Vuelve a intentarlo.'));
     }
   };
 

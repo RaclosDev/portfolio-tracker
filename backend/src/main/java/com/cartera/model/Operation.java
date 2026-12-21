@@ -81,6 +81,13 @@ public class Operation {
     private String transferRef;
 
     /**
+     * Identificador que puso el navegador al dar el alta: repetirla tras perder la respuesta no la duplica (único por
+     * usuario). Null en lo importado, lo restaurado y lo de clientes anteriores. No viaja en las copias.
+     */
+    @Column(updatable = false)
+    private UUID clientId;
+
+    /**
      * Sube con cada cambio (bloqueo optimista, como los dibujos). El cliente manda la versión con la que abrió la
      * operación y, si ya no es la actual, otra pestaña o dispositivo la ha cambiado después: no se pisa (409).
      */

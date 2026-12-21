@@ -2,6 +2,7 @@ import type { NotificationSettings } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '../../api/client.ts';
+import { errorText } from '../../components/feedback.tsx';
 import { useNativePush } from '../../components/AndroidAppBanner.tsx';
 import { openAndroidNotificationSettings } from '../../lib/androidApp.ts';
 import { currentSubscription, disablePush, enablePush, needsHomeScreen, pushSupported } from '../../lib/push.ts';
@@ -38,6 +39,20 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
     void currentSubscription().then((s) => setHere(s?.endpoint ?? null));
   }, []);
 
+  /** Un fallo se dice donde los demás resultados: antes el botón no hacía nada visible. */
+  const run = (action: () => Promise<string | null>, fallback: string) => async () => {
+    setMsg(null);
+    try {
+      setMsg(await action());
+    } catch (e) {
+      setMsg(errorText(e, fallback));
+    }
+  };
+  const sendTest = run(async () => {
+    const r = await api.pushTest();
+    return r.sent ? `Enviada a ${r.sent} dispositivo(s).` : 'No se pudo enviar a ningún dispositivo.';
+  }, 'No se pudo enviar la prueba. Vuelve a intentarlo.');
+
   const toggleHere = async () => {
     setBusy(true);
     setMsg(null);
@@ -55,8 +70,8 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
         }
       }
       await qc.invalidateQueries({ queryKey: ['push-devices'] });
-    } catch {
-      setMsg('No se pudo cambiar. Vuelve a intentarlo.');
+    } catch (e) {
+      setMsg(errorText(e, 'No se pudo cambiar. Vuelve a intentarlo.'));
     } finally {
       setBusy(false);
     }
@@ -93,10 +108,7 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
               type="button"
               className="btn"
               disabled={!devices.data?.length}
-              onClick={async () => {
-                const r = await api.pushTest();
-                setMsg(r.sent ? `Enviada a ${r.sent} dispositivo(s).` : 'No se pudo enviar a ningún dispositivo.');
-              }}
+              onClick={sendTest}
             >
               Enviar prueba
             </button>
@@ -115,10 +127,7 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
             type="button"
             className="btn"
             disabled={!devices.data?.length}
-            onClick={async () => {
-              const r = await api.pushTest();
-              setMsg(r.sent ? `Enviada a ${r.sent} dispositivo(s).` : 'No se pudo enviar a ningún dispositivo.');
-            }}
+            onClick={sendTest}
           >
             Enviar prueba
           </button>
@@ -134,6 +143,7 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
           {msg}
         </p>
       )}
+      {devices.isError && !devices.data && <p className="error-box" role="alert">No se han podido cargar los dispositivos con avisos.</p>}
       {devices.data && devices.data.length > 0 && (
         <ul className="list-admin">
           {devices.data.map((d) => (
@@ -150,11 +160,12 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
                 <button
                   type="button"
                   className="btn btn--small btn--danger-ghost"
-                  onClick={async () => {
+                  onClick={run(async () => {
                     await api.removeDevice(d.id);
                     await qc.invalidateQueries({ queryKey: ['push-devices'] });
                     setHere((await currentSubscription())?.endpoint ?? null);
-                  }}
+                    return null;
+                  }, 'No se pudo quitar el dispositivo. Vuelve a intentarlo.')}
                 >
                   Quitar
                 </button>
@@ -212,10 +223,10 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
         <button
           type="button"
           className="btn"
-          onClick={async () => {
+          onClick={run(async () => {
             const r = await api.checkAlerts();
-            setMsg(r.alerts ? `${r.alerts} aviso(s) nuevo(s).` : 'Comprobado: nada nuevo que avisar.');
-          }}
+            return r.alerts ? `${r.alerts} aviso(s) nuevo(s).` : 'Comprobado: nada nuevo que avisar.';
+          }, 'No se pudo comprobar. Vuelve a intentarlo.')}
         >
           Comprobar ahora
         </button>

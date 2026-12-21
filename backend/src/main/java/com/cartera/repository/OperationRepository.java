@@ -19,6 +19,8 @@ public interface OperationRepository extends JpaRepository<Operation, Long> {
 
     Optional<Operation> findByIdAndUserId(Long id, UUID userId);
 
+    Optional<Operation> findByUserIdAndClientId(UUID userId, UUID clientId);
+
     /** ¿Hay operaciones con precio de ese ticker (sin contar {@code exceptId})? */
     @Query("""
             select count(o) > 0 from Operation o where o.userId = :userId and upper(o.ticker) = upper(:ticker)

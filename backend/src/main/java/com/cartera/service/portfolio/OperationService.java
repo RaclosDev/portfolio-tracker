@@ -48,7 +48,12 @@ public class OperationService {
     private final BackupService backup;
     private final JsonPatches patches;
 
-    /** Alta de una operación. Crea el valor si es nuevo; falla si el registro deja de cuadrar. */
+    /**
+     * Alta de una operación. Crea el valor si es nuevo; falla si el registro deja de cuadrar.
+     * <p>Con {@code clientId} (un UUID por formulario), repetirla devuelve la operación ya guardada sin tocar nada: el
+     * cliente reintenta cuando se pierde la respuesta. Se mira con la cartera bloqueada, así que dos iguales a la vez
+     * tampoco crean dos. Va junto a la operación y no dentro: no es un dato suyo ni sale en las copias.
+     */
     @Transactional
     public OperationResponse create(UUID userId, JsonNode body) {
         if (body == null || !body.isObject() || !body.path("operation").isObject()) {
@@ -56,10 +61,14 @@ public class OperationService {
         }
         OperationRequest data = patches.convert(body.path("operation"), OperationRequest.class, "operation");
         JsonNode instrument = instrumentPatch(body);
+        UUID clientId = clientId(body);
         operations.lockPortfolio(userId);
+        Operation saved = clientId == null ? null : operations.findByUserIdAndClientId(userId, clientId).orElse(null);
+        if (saved != null) return OperationResponse.of(saved);
         assertCurrencyUnchanged(userId, data.ticker(), currencyIn(instrument), null);
         Operation op = new Operation();
         op.setUserId(userId);
+        op.setClientId(clientId);
         PortfolioMapper.apply(op, data);
         operations.save(op);
         saveInstrument(userId, data.ticker(), instrument);
@@ -91,10 +100,14 @@ public class OperationService {
         operations.lockPortfolio(userId);
         Operation op = operations.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> ApiException.notFound("Operación no encontrada."));
-        assertVersion(op, expected);
+        // Repetir un cambio que ya se guardó (se perdió la respuesta) no es pisar el de otra pestaña.
+        boolean changed = !OperationResponse.of(op).toRequest().equals(data);
+        if (changed) assertVersion(op, expected);
         assertCurrencyUnchanged(userId, data.ticker(), currencyIn(instrument), id);
-        PortfolioMapper.apply(op, data);
-        op.setUpdatedAt(Instant.now());
+        if (changed) {
+            PortfolioMapper.apply(op, data);
+            op.setUpdatedAt(Instant.now());
+        }
         saveInstrument(userId, data.ticker(), instrument);
         assertWithinQuotas(userId);
         assertValid(userId);
@@ -245,6 +258,16 @@ public class OperationService {
         if (node == null || node.isNull()) return null;
         if (!node.isObject()) throw ApiException.badRequest("instrument: debe ser un objeto");
         return node;
+    }
+
+    private static UUID clientId(JsonNode body) {
+        JsonNode node = body.get("clientId");
+        if (node == null || node.isNull()) return null;
+        try {
+            return UUID.fromString(node.asString());
+        } catch (RuntimeException e) {
+            throw ApiException.badRequest("clientId: identificador no válido");
+        }
     }
 
     private static String currencyIn(JsonNode patch) {

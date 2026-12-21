@@ -30,7 +30,7 @@ public class OperationController {
 
     private final OperationService operations;
 
-    /** Alta: {@code {operation, instrument?}}. Crea el valor si es nuevo; falla si el registro deja de cuadrar. */
+    /** Alta: {@code {operation, instrument?, clientId?}}. Crea el valor si es nuevo; falla si el registro deja de cuadrar. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public OperationResponse create(@AuthenticationPrincipal CurrentUser user, @RequestBody JsonNode body) {

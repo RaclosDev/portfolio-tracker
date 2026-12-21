@@ -2,7 +2,8 @@ import { invalidateUserData } from '@/api/bootstrap.ts';
 import type { ImportRow, Quote, WatchList } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
-import { ApiError, api } from '../../api/client.ts';
+import { api } from '../../api/client.ts';
+import { formError } from '../../components/feedback.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import type { ReadSheet } from '../../lib/excel.ts';
 import { price, shortDate } from '../../lib/format.ts';
@@ -129,9 +130,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
           (missing ? ` ${missing} no se importaron porque no se encuentra su cotización.` : ''),
       );
     } catch (err) {
-      setError(
-        err instanceof ApiError ? err.issues?.map((i) => `${i.path}: ${i.message}`).join(' · ') || err.message : (err as Error).message,
-      );
+      setError(formError(err, 'No se pudo importar.', true));
     } finally {
       setBusy(false);
     }

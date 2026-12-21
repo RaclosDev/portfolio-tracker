@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { ApiError, api, reloadSession, type Session } from '../../api/client.ts';
+import { api, reloadSession, type Session } from '../../api/client.ts';
 import { Dialog } from '../../components/Dialog.tsx';
-import { disablePush } from '../../lib/push.ts';
+import { errorText } from '../../components/feedback.tsx';
+import { currentSubscription } from '../../lib/push.ts';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton.tsx';
 
 /**
@@ -30,12 +31,13 @@ function DeleteAccountDialog({ session, onClose }: { session: Session; onClose: 
     setBusy(true);
     setError(null);
     try {
-      // Este navegador deja de estar suscrito; los dispositivos guardados se borran con la cuenta.
-      await disablePush().catch(() => undefined);
       await api.deleteAccount(confirmation);
+      // Después y no antes: con la contraseña mal escrita, la cuenta seguía pero sin avisos aquí. Los dispositivos
+      // guardados se han borrado con la cuenta: solo falta la suscripción de este navegador.
+      await currentSubscription().then((s) => s?.unsubscribe()).catch(() => undefined);
       reloadSession('/');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'No se pudo borrar la cuenta. Vuelve a intentarlo.');
+      setError(errorText(err, 'No se pudo borrar la cuenta. Vuelve a intentarlo.'));
       setBusy(false);
     }
   };

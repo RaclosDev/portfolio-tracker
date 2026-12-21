@@ -1,8 +1,7 @@
 import { MAX_BUY_LEVELS, type ItemPatch, type WatchlistRow } from '@/shared';
-import { useState, type FormEvent, type KeyboardEvent } from 'react';
-import { ApiError } from '../../api/client.ts';
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useSaveItem } from '../../api/hooks.ts';
-import { toast } from '../../components/feedback.tsx';
+import { formError, toast } from '../../components/feedback.tsx';
 import { firstInvalidNumber, parseDecimal } from '../../lib/format.ts';
 import { sellDataOf, sellDraftOf, type SellDraft } from './sell.ts';
 
@@ -38,6 +37,7 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
     shares: str(item.sharesOverride),
     notes: item.notes ?? '',
   }));
+  const [initial] = useState(() => JSON.stringify(d));
   const [error, setError] = useState<string | null>(null);
   const save = useSaveItem();
 
@@ -45,11 +45,21 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
   const setLevel = (i: number, v: string) => setD((p) => ({ ...p, levels: p.levels.map((x, j) => (j === i ? v : x)) }));
   const setSell = (patch: Partial<SellDraft>) => setD((p) => ({ ...p, ...patch }));
 
-  const submit = async (e?: FormEvent) => {
+  /** El guardado en curso: salir de la ficha y pulsar ✕ a la vez no lo manda dos veces. */
+  const saving = useRef<Promise<boolean> | null>(null);
+  /** Guarda y cierra la edición. Falso si no se ha podido (el motivo queda en la ficha). */
+  const submit = (e?: FormEvent): Promise<boolean> => {
     e?.preventDefault();
+    saving.current ??= store().finally(() => { saving.current = null; });
+    return saving.current;
+  };
+  const store = async (): Promise<boolean> => {
     setError(null);
     const bad = firstInvalidNumber([...d.levels, d.orderPrice, ...d.sellLevels, d.sellOrderPrice, d.brokerTarget, d.invest, d.shares]);
-    if (bad != null) return setError(`«${bad}» no es un número válido.`);
+    if (bad != null) {
+      setError(`«${bad}» no es un número válido.`);
+      return false;
+    }
     const buyPrices = d.levels.map((v) => parseDecimal(v)).filter((v): v is number => v != null && v > 0);
     const data: ItemPatch = {
       buyPrices,
@@ -66,17 +76,18 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
     const patch = Object.fromEntries(
       Object.entries(data).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(item[k as keyof typeof item] ?? null)),
     );
-    if (!Object.keys(patch).length) return onDone();
+    if (!Object.keys(patch).length) {
+      onDone();
+      return true;
+    }
     try {
       await save.mutateAsync({ id: item.id, data: patch });
       toast(`${item.name ?? item.symbol}: cambios guardados.`);
       onDone();
+      return true;
     } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.issues?.map((i) => `${i.path}: ${i.message}`).join(' · ') || err.message
-          : 'No se pudo guardar',
-      );
+      setError(formError(err, 'No se pudo guardar.', true));
+      return false;
     }
   };
 
@@ -91,5 +102,5 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
     }
   };
 
-  return { d, set, setLevel, setSell, submit, keys, error, pending: save.isPending };
+  return { d, dirty: JSON.stringify(d) !== initial, set, setLevel, setSell, submit, keys, error, pending: save.isPending };
 }

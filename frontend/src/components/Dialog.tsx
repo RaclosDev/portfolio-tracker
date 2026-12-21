@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useBackClose } from './backClose.ts';
-import { confirmAction } from './feedback.tsx';
+import { askDiscard } from './unsaved.ts';
 
 interface Props {
   title: string;
@@ -19,16 +19,7 @@ export function Dialog({ title, onClose, children, footer, wide, className, dirt
   const titleId = useId(); // único: puede haber dos abiertos a la vez (la confirmación sobre un formulario)
 
   const requestClose = async () => {
-    if (
-      dirty &&
-      !(await confirmAction({
-        title: '¿Descartar los cambios?',
-        message: 'Has hecho cambios que todavía no se han guardado.',
-        confirmLabel: 'Descartar',
-        danger: true,
-      }))
-    )
-      return;
+    if (dirty && !(await askDiscard())) return;
     onClose();
   };
   // «Atrás» (gesto del móvil incluido) cierra el diálogo como el botón ✕.

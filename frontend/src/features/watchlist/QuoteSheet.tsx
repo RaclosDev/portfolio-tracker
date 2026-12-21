@@ -1,6 +1,8 @@
 import { DEFAULT_STATUS_NAMES, isMuted, levelStatus, localToday, type WatchlistRow } from '@/shared';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useSettings } from '../../api/hooks.ts';
+import { BackClose } from '../../components/backClose.ts';
+import { askDiscard, useUnsaved } from '../../components/unsaved.ts';
 import { DateField } from '../../components/DateField.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { compact, money, num, parseDecimal, pct, price, RECOMMENDATION_ES, shortDate } from '../../lib/format.ts';
@@ -102,6 +104,10 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
   const names = settings?.statusNames ?? DEFAULT_STATUS_NAMES;
   const ed = useSheetDraft(row, onDone ?? (() => {}));
   const { d } = ed;
+  // «Atrás» y ✕ con algo cambiado: en la edición de un campo se guarda, como al salir de él; con el lápiz, se pregunta.
+  const unsaved = editing && ed.dirty;
+  const leaveEditing = () => (inline ? ed.submit() : askDiscard());
+  useUnsaved(unsaved, leaveEditing);
   const uid = useId();
   const root = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -216,6 +222,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
         ? { onSubmit: ed.submit, onKeyDown: ed.keys, onBlur: leave, 'aria-label': 'Editar los datos del valor' }
         : { onSubmit: (e: React.FormEvent) => e.preventDefault(), onClick: clickToEdit })}
     >
+      {unsaved && <BackClose onBack={() => void leaveEditing().then((ok) => { if (ok) onDone?.(); })} />}
       <Section
         title="Tus precios de compra"
         bare

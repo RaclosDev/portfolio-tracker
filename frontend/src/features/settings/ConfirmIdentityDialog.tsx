@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { type Session } from '../../api/client.ts';
 import { Dialog } from '../../components/Dialog.tsx';
+import { errorText } from '../../components/feedback.tsx';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton.tsx';
 
 interface Props {
@@ -32,7 +33,7 @@ export function ConfirmIdentityDialog({ session, title, intro, confirmLabel, bus
       await onConfirm(confirmation);
       onClose();
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : 'No se ha podido confirmar. Vuelve a intentarlo.');
+      setError(errorText(err, 'No se ha podido confirmar. Vuelve a intentarlo.'));
       setBusy(false);
     }
   };

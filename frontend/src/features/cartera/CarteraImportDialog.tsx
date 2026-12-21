@@ -7,6 +7,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useOperationMutations } from '../../api/hooks.ts';
 import { Dialog } from '../../components/Dialog.tsx';
+import { formError } from '../../components/feedback.tsx';
 import { readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
 import { money, shortDate } from '../../lib/format.ts';
 import { SymbolPicker } from '../items/SymbolPicker.tsx';
@@ -69,7 +70,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
       const score = (s: ReadSheet) => Object.keys(detectImportColumns(s.data[detectImportHeader(s.data)] ?? [])).length;
       const best = loaded.reduce((a, s, i) => score(s) > score(loaded[a]!) ? i : a, 0);
       setSheets(loaded); setSheetIndex(best); setFileName(file.name); configure(loaded[best]!, detectImportHeader(loaded[best]!.data));
-    } catch (err) { if (requestId === loadId.current) setError((err as Error).message); }
+    } catch (err) { if (requestId === loadId.current) setError(formError(err, 'No se pudo leer el archivo.')); }
     finally { if (requestId === loadId.current) setLoading(false); }
   };
   const instruments = useMemo(() => discoverImportInstruments(rows.slice(headerIndex + 1), options, view.instruments)
@@ -133,7 +134,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
       }
       const skipped = ignored + res.skipped;
       setDone(`Añadidas ${res.imported} operaciones. ${skipped} ${skipped === 1 ? 'fila omitida' : 'filas omitidas'}.${res.savedTo ? ' Se ha guardado una copia de la cartera anterior en Ajustes → Copias.' : ''}${storageNote}`);
-    } catch (err) { setError((err as Error).message); }
+    } catch (err) { setError(formError(err, 'No se pudo importar.', true)); }
   };
 
   return (

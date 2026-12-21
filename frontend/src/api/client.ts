@@ -62,11 +62,20 @@ export interface SnapshotInfo {
   operations: number;
 }
 
+export interface Issue { path: string; message: string }
+
+/** La API manda cada fallo de validación como «campo: mensaje»; la demo, ya separado. */
+const toIssue = (issue: string | Issue): Issue => {
+  if (typeof issue !== 'string') return issue;
+  const [, path = '', message = issue] = /^([\w.[\]]+): (.*)$/s.exec(issue) ?? [];
+  return { path, message };
+};
+
 export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
-    public issues?: { path: string; message: string }[],
+    public issues?: Issue[],
   ) {
     super(message);
   }
@@ -83,6 +92,8 @@ export const DEMO = window.location.pathname.startsWith('/demo');
 const SESSION_HINT = 'cartera.session';
 let accessToken: string | null = null;
 let refreshing: Promise<boolean> | null = null;
+/** La sesión se ha perdido con la app abierta: no se pide nada más hasta volver a entrar (aquí o en otra pestaña). */
+let sessionLost = false;
 /** Usuario que llegó con el último token: así arrancar no espera a pedir `/api/users/me`. */
 let tokenUser: SessionUser | null = null;
 
@@ -92,6 +103,7 @@ function setAccessToken(token: string | null, user: SessionUser | null = null) {
   accessToken = token;
   tokenUser = token ? user : null;
   if (token) {
+    sessionLost = false;
     localStorage.setItem(SESSION_HINT, '1');
     // El service worker solo enseña los avisos de la cuenta con la sesión abierta en este navegador.
     if (user && !DEMO) void rememberPushAccount(user.id);
@@ -105,6 +117,28 @@ function setAccessToken(token: string | null, user: SessionUser | null = null) {
 /** Lo que espera una lectura, como mucho (el histórico de una cartera grande con las fuentes frías tarda). */
 const READ_TIMEOUT_MS = 45_000;
 const REFRESH_TIMEOUT_MS = 20_000;
+/** Guardar tiene el mismo tope; importar o restaurar una cuenta entera puede tardar minutos y no se corta antes. */
+const WRITE_TIMEOUT_MS = 45_000;
+const LONG_WRITE_TIMEOUT_MS = 10 * 60_000;
+const LONG_WRITE = /^\/api\/(backup|portfolio\/import|snapshots\/\d+\/restore|lists\/\d+\/import)$/;
+
+const timeoutFor = (method: string, url: string) =>
+  method === 'GET' ? READ_TIMEOUT_MS : LONG_WRITE.test(url) ? LONG_WRITE_TIMEOUT_MS : WRITE_TIMEOUT_MS;
+
+/**
+ * Una escritura que se queda sin respuesta (tiempo agotado, corte, un proxy con su 502) puede haberse guardado: el
+ * mensaje no lo afirma ni lo niega. `status` 0: no hubo respuesta del servidor.
+ */
+const UNCONFIRMED = 'Se ha cortado la conexión y no se sabe si se ha guardado. Compruébalo antes de repetirlo.';
+export const isUnconfirmed = (error: unknown) => error instanceof ApiError && error.message === UNCONFIRMED;
+
+function writeError(error: unknown, method: string, url: string, offline: boolean): unknown {
+  // Las rutas de acceso no guardan nada del usuario: su pantalla ya da su propio mensaje.
+  if (method === 'GET' || isAuthRoute(url) || error instanceof ApiError) return error;
+  // Sin red desde antes de enviar no ha salido nada.
+  if (offline) return new ApiError(0, 'No hay conexión a internet: no se ha guardado. Vuelve a intentarlo cuando la tengas.');
+  return new ApiError(0, UNCONFIRMED);
+}
 
 /** Pide un access token con la cookie. Falso si no hay sesión; lanza si no hay conexión. */
 function refreshAccessToken(): Promise<boolean> {
@@ -138,19 +172,24 @@ async function send(method: string, url: string, body?: unknown, isForm = false,
     method,
     headers,
     credentials: 'same-origin',
-    // Las lecturas no esperan sin límite a una red que no contesta. Guardar, importar o restaurar pueden tardar.
-    signal: method === 'GET' ? AbortSignal.timeout(READ_TIMEOUT_MS) : undefined,
+    // Nada espera sin límite a una red que no contesta: «Guardando…» se quedaba para siempre.
+    signal: AbortSignal.timeout(timeoutFor(method, url)),
     body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
   });
 }
 
 /** Petición autenticada que devuelve la respuesta tal cual (para descargas). */
 export async function authorizedFetch(method: string, url: string, body?: unknown, extra?: Record<string, string>): Promise<Response> {
+  // Con la sesión perdida, la pantalla que sigue debajo del aviso (ver Gate) no insiste cada dos segundos.
+  if (sessionLost && !isAuthRoute(url) && !localStorage.getItem(SESSION_HINT)) throw new ApiError(401, 'La sesión ha caducado. Vuelve a entrar.');
   if (!DEMO && !accessToken && !isAuthRoute(url) && localStorage.getItem(SESSION_HINT)) await refreshAccessToken();
   let res = await send(method, url, body, false, extra);
   if (!DEMO && res.status === 401 && !isAuthRoute(url) && await refreshAccessToken()) res = await send(method, url, body, false, extra);
   // Sesión caducada o cerrada en otro sitio: la app vuelve a la pantalla de entrada.
-  if (res.status === 401 && !isAuthRoute(url)) window.dispatchEvent(new Event(SESSION_LOST));
+  if (res.status === 401 && !isAuthRoute(url)) {
+    sessionLost = !DEMO;
+    window.dispatchEvent(new Event(SESSION_LOST));
+  }
   return res;
 }
 
@@ -170,14 +209,25 @@ export async function downloadFile(url: string, fallbackName: string): Promise<v
 async function requestWithHeaders<T>(
   method: string, url: string, body?: unknown, extra?: Record<string, string>, check?: (data: unknown) => boolean,
 ): Promise<{ data: T; headers: Headers }> {
-  const res = await authorizedFetch(method, url, body, extra);
-  if (res.status === 204) return { data: undefined as T, headers: res.headers };
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  let res: Response;
+  let text: string;
+  try {
+    res = await authorizedFetch(method, url, body, extra);
+    if (res.status === 204) return { data: undefined as T, headers: res.headers };
+    text = await res.text();
+  } catch (error) {
+    throw writeError(error, method, url, offline);
+  }
   // Un 200 que no es JSON (la página de acceso de una wifi) o sin la forma esperada es un error: antes entraba
   // como `{}` y la pantalla se rompía después (ver `api/responseBody.ts`).
-  const parsed = parseBody(await res.text(), res.ok, check);
+  const parsed = parseBody(text, res.ok, check);
   if (!parsed.ok) throw new ApiError(res.status, parsed.message);
-  const data = parsed.data as { error?: string; issues?: { path: string; message: string }[] };
-  if (!res.ok) throw new ApiError(res.status, data.error ?? `Error ${res.status}`, data.issues);
+  const data = parsed.data as { error?: string; issues?: (string | Issue)[] };
+  if (!res.ok) {
+    if (!data.error && res.status >= 500) throw writeError(new Error(`Error ${res.status}`), method, url, false);
+    throw new ApiError(res.status, data.error ?? `Error ${res.status}`, data.issues?.map(toIssue));
+  }
   return { data: data as T, headers: res.headers };
 }
 
@@ -262,6 +312,13 @@ export const api = {
   /** Vincula Google a la cuenta: se confirma con la contraseña. */
   linkGoogle: (credential: string, password: string) =>
     request<SessionUser>('POST', '/api/users/me/google', { credential, password }),
+  /** Cambia la contraseña: el servidor cierra las demás sesiones y da una nueva a este dispositivo. */
+  changePassword: async (currentPassword: string, newPassword: string) => {
+    const t = await request<TokenResponse>('POST', '/api/users/me/password', { currentPassword, newPassword });
+    setAccessToken(t.accessToken, t.user);
+  },
+  /** Cierra la sesión en todos los dispositivos, también en este: después hay que llamar a `logout`. */
+  closeAllSessions: () => request<void>('DELETE', '/api/users/me/sessions'),
   /** Borra la cuenta y todos sus datos: se confirma con la contraseña o, sin contraseña, con Google. */
   deleteAccount: (confirmation: { password?: string; credential?: string }) =>
     request<void>('POST', '/api/users/me/delete', confirmation),
@@ -328,11 +385,15 @@ export const api = {
   portfolioQuotes: () => request<PortfolioQuotes>('GET', '/api/portfolio/quotes', undefined, shapes.portfolioQuotes),
   portfolioComposition: () => request<Record<string, FundComposition | null>>('GET', '/api/portfolio/composition'),
   portfolioHistory: (from: string, to: string) => request<PortfolioHistory>('GET', `/api/portfolio/history?${new URLSearchParams({ from, to })}`),
-  createOperation: (operation: OperationInput, instrument?: Partial<InstrumentInput>) =>
-    request<Operation>('POST', '/api/operations', { operation, instrument }),
+  /** `clientId`: el mismo en cada reintento del mismo alta; el servidor devuelve la ya guardada en vez de repetirla. */
+  createOperation: (operation: OperationInput, instrument?: Partial<InstrumentInput>, clientId?: string) =>
+    request<Operation>('POST', '/api/operations', { operation, instrument, clientId }),
   updateOperation: (id: number, operation: OperationInput, instrument?: Partial<InstrumentInput>) =>
     request<Operation>('PUT', `/api/operations/${id}`, { operation, instrument }),
-  deleteOperation: (id: number) => request<void>('DELETE', `/api/operations/${id}`),
+  /** Con `version`, responde 409 si otro dispositivo la ha cambiado desde que se abrió aquí. */
+  deleteOperation: async (id: number, version?: number) => {
+    await requestWithHeaders<void>('DELETE', `/api/operations/${id}`, undefined, version == null ? undefined : { 'If-Match': `"${version}"` });
+  },
   setBroker: (ids: number[], broker: string | null, needsReview = false) =>
     request<{ updated: number }>('POST', '/api/operations/broker', { ids, broker, needsReview }),
   updateInstrument: (ticker: string, patch: InstrumentPatch) =>

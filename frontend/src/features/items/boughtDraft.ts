@@ -1,4 +1,4 @@
-import { NO_BROKER, displayTicker, localToday, type HoldingRow, type WatchlistRow } from '@/shared';
+import { NO_BROKER, displayTicker, localToday, type HoldingRow, type TickerLedger, type WatchlistRow } from '@/shared';
 import type { OperationDraft } from '../cartera/OperationDialog.tsx';
 
 /** «Lo he comprado»: el alta en la cartera con la compra prevista (acciones y precio de entrada) y fecha de hoy. */
@@ -19,9 +19,9 @@ export function boughtDraft(row: WatchlistRow, isin?: string | null): OperationD
 const sameSymbol = (a: string | null | undefined, b: string) => a?.toUpperCase() === b.toUpperCase();
 
 /** El bróker donde tienes más acciones y cuántas hay en él (null: sin bróker apuntado). */
-function mainBroker(h: HoldingRow): { broker: string | null; shares: number } {
-  const [name, shares] = Object.entries(h.ledger.sharesByBroker).sort((a, b) => b[1] - a[1])[0] ?? [NO_BROKER, h.ledger.shares];
-  return { broker: name === NO_BROKER ? null : name, shares: Math.min(shares, h.ledger.shares) };
+export function mainBroker(t: Pick<TickerLedger, 'shares' | 'sharesByBroker'>): { broker: string | null; shares: number } {
+  const [name, shares] = Object.entries(t.sharesByBroker).sort((a, b) => b[1] - a[1])[0] ?? [NO_BROKER, t.shares];
+  return { broker: name === NO_BROKER ? null : name, shares: Math.min(shares, t.shares) };
 }
 
 /** El valor de la cartera: el de la bolsa de la fila si lo tienes en ella (mismo ISIN en dos bolsas) y, si no, el que tengas. */
@@ -34,7 +34,7 @@ function heldDraft(row: WatchlistRow, h: HoldingRow): OperationDraft {
     name: h.name,
     currency: own?.currency ?? h.currency,
     date: localToday(),
-    broker: mainBroker(h).broker,
+    broker: mainBroker(h.ledger).broker,
   };
 }
 
@@ -46,8 +46,9 @@ function heldDraft(row: WatchlistRow, h: HoldingRow): OperationDraft {
 export function soldDraft(row: WatchlistRow, h: HoldingRow): OperationDraft {
   const { item, quote, metrics } = row;
   const draft = heldDraft(row, h);
-  const price = item.sellOrderActive && item.sellOrderPrice && !metrics.sellOrderExpired ? item.sellOrderPrice : quote?.price;
-  return { ...draft, type: 'sell', shares: mainBroker(h).shares, price: sameSymbol(draft.symbol, item.symbol) ? (price ?? undefined) : undefined };
+  const order = item.sellOrderActive && !metrics.sellOrderExpired ? item.sellOrderPrice : null;
+  const price = order || quote?.price;
+  return { ...draft, type: 'sell', priceIsLive: !order, shares: mainBroker(h.ledger).shares, price: sameSymbol(draft.symbol, item.symbol) ? (price ?? undefined) : undefined };
 }
 
 /** «Cobro»: el dividendo de un valor que tienes, con el importe por escribir. */

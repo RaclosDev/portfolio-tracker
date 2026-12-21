@@ -11,6 +11,7 @@ import { tabListKeys } from '../../lib/tabs.ts';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { FichaSwitch, useFichaView } from '../../components/FichaSwitch.tsx';
 import { BackClose } from '../../components/backClose.ts';
+import { confirmLeave } from '../../components/unsaved.ts';
 import { watchlistLines } from './chartLines.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { CandleChart } from './LazyCandleChart.tsx';
@@ -93,6 +94,8 @@ function useFillScreen(box: React.RefObject<HTMLDivElement | null>) {
  */
 export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIncome, onClose, onRecenter, rail, active, actions }: Props) {
   const settings = useSettings().data;
+  /** Cerrar la ficha sin llevarse por delante lo que se esté editando en ella. */
+  const close = () => void confirmLeave().then((ok) => { if (ok) onClose(); });
   const names = settings?.statusNames ?? DEFAULT_STATUS_NAMES;
   /** La ficha de la derecha en edición: todo (lápiz) o el campo pulsado (clic para editar). */
   const [editing, setEditing] = useState<{ field: string; inline: boolean } | null>(null);
@@ -180,7 +183,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
           <Icon name="locate" />
         </button>
       )}
-      <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar el detalle" title="Cerrar">
+      <button type="button" className="icon-btn" onClick={close} aria-label="Cerrar el detalle" title="Cerrar">
         ×
       </button>
     </div>
@@ -201,7 +204,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
         </header>
       )}
 
-      {phone && <BackClose onBack={onClose} />}
+      {phone && <BackClose onBack={close} />}
       {phone && <FichaSwitch view={fichaView} onChange={setFichaView} />}
       <div className="xp__body">
         <section className="xp__panel xp__visual">
