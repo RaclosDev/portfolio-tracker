@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * La migración V14 (tipo de valor y versión de las operaciones) se aplica sola en producción: aquí, sobre un esquema en
+ * La migración V13 (tipo de valor y versión de las operaciones) se aplica sola en producción: aquí, sobre un esquema en
  * V12 con datos de todo tipo (cotizaciones guardadas de cada clase, valores sin cotización, un traspaso, un símbolo de
  * Stuttgart, una cotización vacía) y con la tabla ocupada por otra transacción. No puede fallar, solo rellena el tipo
  * cuando no deja dudas y lo demás queda como estaba.
@@ -50,7 +50,7 @@ class KindAndVersionMigrationTest {
     }
 
     private static String newSchema() {
-        return "v14_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        return "v13_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     }
 
     private static void instrument(Statement st, UUID user, String ticker, String symbol) throws SQLException {
@@ -123,7 +123,7 @@ class KindAndVersionMigrationTest {
             // Aplicarla otra vez no falla ni pisa lo que el usuario haya cambiado.
             st.execute("UPDATE instruments SET kind = 'ETF' WHERE ticker = 'AZV'");
             String sql;
-            try (var in = getClass().getResourceAsStream("/db/migration/V14__tipo_de_valor_y_version_de_operaciones.sql")) {
+            try (var in = getClass().getResourceAsStream("/db/migration/V13__tipo_de_valor_y_version_de_operaciones.sql")) {
                 sql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             }
             st.execute(sql);

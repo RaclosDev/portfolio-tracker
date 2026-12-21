@@ -70,7 +70,7 @@ public class Instrument {
     }
 
     public static final String FUND = "FUND";
-    /** Los tipos que admite {@link #kind} (el CHECK de la migración V14 tiene los mismos). */
+    /** Los tipos que admite {@link #kind} (el CHECK de la migración V13 tiene los mismos). */
     public static final Set<String> KINDS = Set.of("EQUITY", "ETF", FUND, "OTHER");
 
     /**
