@@ -1,5 +1,6 @@
 import { DEFAULT_STATUS_NAMES, DEFAULT_TAG_NAMES, displayTicker, isMuted, localToday, MAX_BUY_LEVELS, type HoldingRow, type LevelView, type WatchlistRow } from '@/shared';
 import { useSettings } from '../../api/hooks.ts';
+import { sameRow, sameShallow } from './rowEquality.ts';
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Icon } from '../../components/Icon.tsx';
 import { QuoteAge } from '../../components/QuoteAge.tsx';
@@ -584,6 +585,7 @@ interface RowProps {
 /**
  * Una fila de la tabla. Con `memo`, el refresco de precios (cada dos segundos) solo repinta las filas cuyo dato ha
  * cambiado: antes se repintaban todas, y con una lista larga la pantalla iba a tirones aunque no se tocase nada.
+ * La comparación salta el `fetchedAt` de la cotización, que cambia en cada sondeo (ver `rowEquality.ts`).
  */
 const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, findHolding, h }: RowProps) {
   const ctx = useMemo<CellCtx>(() => ({
@@ -649,7 +651,7 @@ const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, fin
       </td>
     </tr>
   );
-});
+}, (prev, next) => sameRow(prev.r, next.r) && sameShallow({ ...prev, r: null }, { ...next, r: null }));
 
 const DEFAULT_SORT = { id: 'map', dir: 'desc' as SortDir }; // lo más cercano a un nivel de compra, arriba
 const NO_SORT: { id?: string; dir?: SortDir } = {};
