@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import { money, pct } from '../../lib/format.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { anyQuoteToday } from '../../components/QuoteAge.tsx';
+import { errorText } from '../../components/feedback.tsx';
 import { tabListKeys } from '../../lib/tabs.ts';
 import { PortfolioCharts, PortfolioMix } from './PortfolioCharts.tsx';
 import { ExposureView } from './ExposureView.tsx';
@@ -303,10 +304,12 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
     }
   }, [draft, onDraftUsed]);
 
-  if (error)
+  // Solo sin datos: con la cartera ya pintada, un refresco fallido (un despliegue, un túnel) desmontaba la pantalla
+  // y el diálogo de operación a medio rellenar. La cabecera ya avisa de que los precios no se han renovado.
+  if (error && !full)
     return (
       <div className="error-box" role="alert">
-        No se pudo cargar la cartera: {error.message}{' '}
+        No se pudo cargar la cartera. {errorText(error, 'Vuelve a intentarlo en un momento.')}{' '}
         {onRetry && <button type="button" className="btn" onClick={onRetry}>Reintentar</button>}
       </div>
     );

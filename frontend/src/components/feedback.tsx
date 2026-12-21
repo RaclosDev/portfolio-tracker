@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { offlineHint, readableError } from '../lib/errorMessage.ts';
 import { Dialog } from './Dialog.tsx';
 
 /*
@@ -53,9 +54,12 @@ export function dismissToast(id: number) {
   emit();
 }
 
-/** Mensaje legible de un error de la API (o uno genérico). */
+/**
+ * Mensaje legible de un error de la API o de la app; si es técnico (sin red, tiempo agotado, fallo del servidor),
+ * el genérico de quien llama. Sin red el usuario leía «Failed to fetch» o «Error 502» (ver `lib/errorMessage.ts`).
+ */
 export const errorText = (e: unknown, fallback = 'No se pudo completar la acción.') =>
-  e instanceof Error && e.message ? e.message : fallback;
+  readableError(e) ?? offlineHint(fallback);
 
 /** Aviso de error estándar, para usar en onError o en un catch. */
 export const toastError = (fallback: string) => (e: unknown) => toast(errorText(e, fallback), { kind: 'error' });
