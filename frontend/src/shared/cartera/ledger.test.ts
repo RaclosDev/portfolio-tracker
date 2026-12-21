@@ -640,3 +640,61 @@ describe('auditoría 20-dic, segunda tanda', () => {
     expect(l.tickers.map((t) => t.ticker)).toEqual(['AA']);
   });
 });
+
+describe('regla de recompra: excepción de la compra única (DGT V0279-25)', () => {
+  const fundOf = (ticker: string) => [{ ticker, symbol: ticker, isin: null, kind: 'FUND' as const }];
+
+  it('comprar 100 y vender 50 con pérdida al mes: lo que queda de esa compra no es recompra', () => {
+    const l = computeLedger([buy('2026-03-02', 'UNA', 100, 2000), sell('2026-04-01', 'UNA', 50, 800)]);
+    // Antes se aplazaban los 200 € (las 50 que quedan contaban como recompra). Ahora cuentan este año.
+    expect(r2(l.sales[0]!.taxGainEur)).toBe(-200);
+    expect(l.sales[0]!.deferredLossEur).toBe(0);
+    expect(r2(l.sales[0]!.computableEur)).toBe(-200);
+    expect(l.byTicker.get('UNA')!.openLots[0]!.deferredLossEur).toBe(0);
+  });
+
+  it('cada venta de esa misma compra sigue la excepción', () => {
+    const l = computeLedger([buy('2026-03-02', 'UNA', 100, 2000), sell('2026-03-20', 'UNA', 50, 800), sell('2026-04-01', 'UNA', 25, 400)]);
+    expect(l.sales.map((s) => s.deferredLossEur)).toEqual([0, 0]);
+    expect(l.sales.map((s) => r2(s.computableEur))).toEqual([-200, -100]);
+  });
+
+  it('una compra en los dos meses siguientes sí aplaza la pérdida', () => {
+    const l = computeLedger([buy('2026-03-02', 'UNA', 100, 2000), sell('2026-04-01', 'UNA', 50, 800), buy('2026-05-04', 'UNA', 50, 700)]);
+    expect(r2(l.sales[0]!.deferredLossEur)).toBe(200);
+  });
+
+  it('con dos compras en el plazo no hay excepción', () => {
+    const l = computeLedger([buy('2026-03-02', 'DOS', 50, 1000), buy('2026-03-16', 'DOS', 50, 1000), sell('2026-04-01', 'DOS', 50, 800)]);
+    // Se vende el lote del 2 de marzo; el del 16 es una recompra anterior.
+    expect(r2(l.sales[0]!.deferredLossEur)).toBe(200);
+  });
+
+  it('con acciones al empezar el plazo no hay excepción', () => {
+    const l = computeLedger([buy('2025-10-01', 'PRE', 100, 2000), buy('2026-03-02', 'PRE', 50, 1000), sell('2026-04-01', 'PRE', 50, 800)]);
+    expect(r2(l.sales[0]!.deferredLossEur)).toBe(200);
+  });
+
+  it('las acciones vendidas antes de empezar el plazo no cuentan', () => {
+    const l = computeLedger([
+      buy('2025-06-02', 'VIE', 100, 1000),
+      sell('2025-08-01', 'VIE', 100, 1500),
+      buy('2026-03-02', 'VIE', 100, 2000),
+      sell('2026-04-01', 'VIE', 50, 800),
+    ]);
+    expect(l.sales[1]!.deferredLossEur).toBe(0);
+  });
+
+  it('límite: la compra del mismo día dos meses antes está en el plazo; si había acciones el día anterior, no hay excepción', () => {
+    expect(computeLedger([buy('2026-04-12', 'LIM', 100, 2000), sell('2026-06-12', 'LIM', 50, 800)]).sales[0]!.deferredLossEur).toBe(0);
+    const held = computeLedger([buy('2026-04-11', 'LIM', 10, 200), buy('2026-04-12', 'LIM', 100, 2000), sell('2026-06-12', 'LIM', 60, 1000)]);
+    // Vende las 10 del 11 de abril y 50 del 12 (pérdida de 200 €): las 50 que quedan del 12 sí son recompra.
+    expect(r2(held.sales[0]!.taxGainEur)).toBe(-200);
+    expect(r2(held.sales[0]!.deferredLossEur)).toBe(r2(200 * 50 / 60));
+  });
+
+  it('en un fondo (un año, art. 33.5.g) no se aplica: la DGT la da para los dos meses de lo que cotiza', () => {
+    const l = computeLedger([buy('2026-03-02', 'F', 100, 2000), sell('2026-04-01', 'F', 50, 800)], fundOf('F'));
+    expect(r2(l.sales[0]!.deferredLossEur)).toBe(200);
+  });
+});
