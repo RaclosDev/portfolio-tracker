@@ -127,4 +127,40 @@ class QuefondosProviderTest {
                 .isInstanceOfSatisfying(MarketSourceException.class, e -> assertThat(e.status()).isEqualTo(429));
         assertThat(http.count("/es/fondos/ficha/")).isEqualTo(1);
     }
+
+    // --- P2-14: lo que no existe no se vuelve a pedir en cada vuelta
+
+    @Test
+    void unIsinSinFichaValidaNoSePideEnCadaVuelta() {
+        http.on("/es/fondos/ficha/", "<html>Fondo no encontrado</html>").on(FICHA, ficha());
+        List<String> symbols = List.of("LU2441282899", ISIN);
+        assertThat(provider.getQuotes(symbols)).hasSize(1);
+        assertThat(provider.getQuotes(symbols)).hasSize(1);
+        assertThat(provider.getHistory("LU2441282899", HistoryRange.Y1)).isEmpty();
+        assertThat(http.count("isin=LU2441282899")).isEqualTo(1);
+    }
+
+    @Test
+    void unaCaidaOUnLimiteDeLaFuenteNoCuentaComoQueElFondoNoExiste() {
+        for (int status : new int[] {503, 429, 403}) {
+            http.on(FICHA, status, "");
+            assertThatThrownBy(() -> provider.getQuotes(List.of(ISIN))).isInstanceOf(MarketSourceException.class);
+        }
+        http.on(FICHA, ficha());
+        assertThat(provider.getQuotes(List.of(ISIN))).hasSize(1);
+    }
+
+    @Test
+    void conMuchosIsinNuevosSeVaPorPartesYSeLlegaATodos() {
+        http.on("/es/fondos/ficha/", 404, "").on(FICHA, ficha());
+        provider.batchMs = 0; // una ficha por consulta
+        List<String> symbols = List.of("LU2441282899", "IE00BDGV0290", ISIN);
+        assertThat(provider.getQuotes(symbols)).isEmpty();
+        assertThat(http.requested()).hasSize(1);
+        provider.getQuotes(symbols);
+        assertThat(provider.getQuotes(symbols)).hasSize(1);
+        // Ya está todo contestado: sale de memoria, también el que va al final.
+        assertThat(provider.getQuotes(symbols)).hasSize(1);
+        assertThat(http.requested()).hasSize(3);
+    }
 }

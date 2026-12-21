@@ -92,6 +92,10 @@ class BorsaProviderTest {
     void unFondoQueBorsaNoTieneNoEsUnFallo() {
         http.on(FICHA, 404, "");
         assertThat(provider.getQuotes(List.of(ISIN))).isEmpty();
+        // Y no se vuelve a preguntar por él en cada vuelta (P2-14).
+        int asked = http.requested().size();
+        assertThat(provider.getQuotes(List.of(ISIN))).isEmpty();
+        assertThat(http.requested()).hasSize(asked);
     }
 
     @Test

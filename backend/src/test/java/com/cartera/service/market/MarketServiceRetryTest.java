@@ -1,0 +1,140 @@
+package com.cartera.service.market;
+
+import com.cartera.dto.market.AnalystTargets;
+import com.cartera.dto.market.PriceJump;
+import com.cartera.dto.market.Quote;
+import com.cartera.dto.market.Split;
+import com.cartera.repository.MarketCacheRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.time.Duration;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** Qué no se vuelve a pedir enseguida (velas y consenso que fallan) y los saltos de precio que pueden ser un split. */
+class MarketServiceRetryTest {
+
+    private final MarketDataProvider provider = mock(MarketDataProvider.class);
+    private final MarketCacheRepository cache = mock(MarketCacheRepository.class);
+    private final JsonMapper json = JsonMapper.builder().build();
+    @SuppressWarnings("unchecked")
+    private final MarketService service = new MarketService(provider, cache, json, mock(ObjectProvider.class),
+            mock(OpenFigiClient.class), 0, 12);
+
+    // --- P2-14: velas
+
+    @Test
+    void lasVelasDeUnSimboloQueNoExisteNoSePidenEnCadaVuelta() {
+        when(provider.getCandles(eq("NOPE"), any())).thenThrow(new MarketSourceException("no existe"));
+        when(provider.getCandles(eq("VACIO"), any())).thenReturn(List.of());
+        for (String s : List.of("NOPE", "VACIO")) {
+            for (int i = 0; i < 3; i++) assertThat(service.getCandles(s, null).candles()).isEmpty();
+            verify(provider, times(1)).getCandles(eq(s), any());
+            verify(cache, times(1)).find("candles-5y", s);
+        }
+    }
+
+    @Test
+    void lasVelasQueFallanPorUnaCaidaSiSeVuelvenAPedir() {
+        when(provider.getCandles(eq("SAN.MC"), any())).thenThrow(MarketSourceException.unreachable("caída", null));
+        service.getCandles("SAN.MC", null);
+        service.getCandles("SAN.MC", null);
+        verify(provider, times(2)).getCandles(eq("SAN.MC"), any());
+    }
+
+    // --- P3-20: consenso
+
+    @Test
+    void siYahooNoDaElConsensoSeSigueEnsenandoElUltimoConSuFechaYNoSeInsiste() {
+        List<String> symbols = IntStream.range(0, 25).mapToObj(i -> "S" + i).toList();
+        AnalystTargets saved = new AnalystTargets(100d, 100d, 120d, 80d, 10, "buy", 2d, null, null, null, null, null,
+                "2026-12-14T08:00:00.000Z");
+        Map<String, MarketCacheRepository.Row> rows = new HashMap<>();
+        long yesterday = System.currentTimeMillis() - Duration.ofHours(24).toMillis();
+        for (String s : symbols) rows.put(s, new MarketCacheRepository.Row(json.valueToTree(saved), yesterday));
+        when(cache.findAll(anyString(), anyList())).thenReturn(rows);
+        when(provider.getTargets(anyString())).thenThrow(new MarketSourceException("sin credencial"));
+        service.targetsGapMs = 1;
+
+        for (int i = 0; i < 20; i++) {
+            Map<String, AnalystTargets> shown = service.getTargets(symbols, false);
+            assertThat(shown).hasSize(25);
+            assertThat(shown.values()).allSatisfy(t -> {
+                assertThat(t.mean()).isEqualTo(100);
+                assertThat(t.fetchedAt()).isEqualTo("2026-12-14T08:00:00.000Z");
+            });
+            assertTimeoutPreemptively(Duration.ofSeconds(2), () -> Thread.sleep(25));
+        }
+        // Tres fallos seguidos y el resto se deja para luego, en vez de 25 intentos cada cinco minutos.
+        verify(provider, times(MarketService.TARGETS_GIVE_UP)).getTargets(anyString());
+        verify(cache, never()).save(anyString(), anyString(), any());
+    }
+
+    // --- P3-8: saltos
+
+    private void price(double price) {
+        when(provider.getQuotes(anyList())).thenReturn(List.of(new Quote("SAN.MC", "Santander", "EUR", price, null, null,
+                null, null, "EQUITY", null, "REGULAR", null, null, null, null, null, null, false, false)));
+        assertThat(service.getQuotes(List.of("SAN.MC"), true, 0).get("SAN.MC").price()).isEqualTo(price);
+    }
+
+    @Test
+    void unSaltoQueLaFuenteConfirmaEsUnSplit() {
+        price(100);
+        price(90);
+        assertThat(service.recentJump("SAN.MC")).as("un 10 % es un día normal").isNull();
+        verify(provider, never()).getSplits(anyString(), any(LocalDate.class));
+        when(provider.getSplits(eq("SAN.MC"), any())).thenReturn(List.of(new Split("2026-12-21", 2)));
+        price(46);
+        PriceJump jump = service.recentJump("SAN.MC");
+        assertThat(jump.split()).isEqualTo(2);
+        assertThat(jump.before()).isEqualTo(90);
+        assertThat(jump.after()).isEqualTo(46);
+        service.recentJump("SAN.MC");
+        verify(provider, times(1)).getSplits(anyString(), any(LocalDate.class));
+    }
+
+    @Test
+    void unaCaidaRealNoSeConfundeConUnSplit() {
+        price(100);
+        price(50);
+        when(provider.getSplits(eq("SAN.MC"), any())).thenReturn(List.of());
+        assertThat(service.recentJump("SAN.MC").split()).isNull();
+        // Sin confirmar no se pregunta en cada vuelta.
+        service.recentJump("SAN.MC");
+        verify(provider, times(1)).getSplits(anyString(), any(LocalDate.class));
+    }
+
+    @Test
+    void unSplitQueNoCasaConElSaltoNoLoExplica() {
+        price(100);
+        price(50);
+        when(provider.getSplits(eq("SAN.MC"), any())).thenReturn(List.of(new Split("2026-12-18", 10)));
+        assertThat(service.recentJump("SAN.MC").split()).isNull();
+    }
+
+    @Test
+    void siNoSePuedeComprobarElSaltoSigueSinConfirmar() {
+        price(100);
+        price(50);
+        when(provider.getSplits(eq("SAN.MC"), any())).thenThrow(MarketSourceException.http(429, "HTTP 429"));
+        assertThat(service.recentJump("SAN.MC").split()).isNull();
+    }
+}

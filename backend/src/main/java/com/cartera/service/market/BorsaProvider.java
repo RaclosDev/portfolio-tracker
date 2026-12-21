@@ -47,6 +47,8 @@ public class BorsaProvider implements MarketDataProvider {
     private final HttpClient client = MarketHttp.noRedirectClient();
     private final Throttle throttle = new Throttle(500);
     private final BoundedCache<Cached> cache = new BoundedCache<>(512);
+    /** Fondos sin ficha (o con una que no vale): no se vuelven a pedir en cada vuelta. */
+    private final SymbolMisses misses = new SymbolMisses();
 
     public BorsaProvider(MarketHttp http) {
         this.http = http;
@@ -125,14 +127,20 @@ public class BorsaProvider implements MarketDataProvider {
 
     private Quote quote(String symbol) {
         String code = fundCode(symbol);
-        if (code == null) return null;
+        if (code == null || misses.contains(symbol)) return null;
         Cached cached = cache.get(symbol);
         if (cached != null && cached.expires() > System.currentTimeMillis()) return cached.value();
         String path = "/borsa/fondi/dettaglio/" + code + ".html?lang=it";
         String body = request(path);
-        if (body == null) return null;
+        if (body == null) {
+            misses.add(symbol);
+            return null;
+        }
         Quote value = parseFundPage(body, symbol, ORIGIN + path);
-        if (value == null) throw new MarketSourceException("Ficha de fondo inválida: " + symbol);
+        if (value == null) {
+            misses.add(symbol);
+            throw new MarketSourceException("Ficha de fondo inválida: " + symbol);
+        }
         cache.put(symbol, new Cached(value, System.currentTimeMillis() + HOUR_MS));
         return value;
     }

@@ -9,6 +9,7 @@ import com.cartera.dto.market.HistoryRange;
 import com.cartera.dto.market.IntradayInterval;
 import com.cartera.dto.market.PricePoint;
 import com.cartera.dto.market.Quote;
+import com.cartera.dto.market.Split;
 import com.cartera.dto.market.SymbolSearchResult;
 
 import java.time.LocalDate;
@@ -65,6 +66,11 @@ public interface MarketDataProvider {
 
     /** Dividendos de toda la historia (fecha ex e importe tras splits); null si la fuente no los tiene. */
     default List<Dividend> getDividends(String symbol) {
+        return null;
+    }
+
+    /** Splits desde {@code from}; null si la fuente no los tiene. */
+    default List<Split> getSplits(String symbol, LocalDate from) {
         return null;
     }
 
