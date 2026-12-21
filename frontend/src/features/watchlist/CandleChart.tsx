@@ -148,7 +148,7 @@ import {
   CHART_LAYOUTS,
   fmtPct,
 } from './chart/constants.ts';
-import { timeOf } from './chart/time.ts';
+import { crosshairTime, repeatedHour, timeOf } from './chart/time.ts';
 import {
   resolveColor,
   isDarkTheme,
@@ -749,10 +749,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       rightPriceScale: { borderColor: colors.scaleBorder, visible: sideRef.current === 'right' },
       leftPriceScale: { borderColor: colors.scaleBorder, visible: sideRef.current === 'left' },
       // Al girar o cambiar el tamaño se conservan las mismas fechas a la vista: «1A» sigue siendo un año.
-      timeScale: { borderColor: colors.scaleBorder, rightOffset: RIGHT_OFFSET, minBarSpacing: 0.05, lockVisibleTimeRangeOnResize: true },
+      timeScale: { borderColor: colors.scaleBorder, rightOffset: RIGHT_OFFSET, minBarSpacing: 0.05, lockVisibleTimeRangeOnResize: true, tickMarkFormatter: repeatedHour },
       handleScroll: scrollRef.current,
       crosshair: { mode: CrosshairMode.Normal, ...crosshairOptions(colors) },
-      localization: { locale: 'es-ES', percentageFormatter: (p: number) => `${esFixed(p, 2)} %` },
+      localization: { locale: 'es-ES', timeFormatter: crosshairTime, percentageFormatter: (p: number) => `${esFixed(p, 2)} %` },
     });
     const series = addMainSeries(chart, kind, colors);
     const prim = primRef.current;
