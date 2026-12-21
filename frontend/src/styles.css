@@ -906,8 +906,9 @@ fieldset.form__section { min-inline-size: 0; }
 .settings__panel .list-admin { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 0 16px; margin: 0 0 14px; }
 .settings__reset { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); margin-bottom: 14px; }
 .settings__reset:hover:not(:disabled) { color: var(--text); }
-.settings__logout { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); }
-.settings__logout:hover:not(:disabled) { color: var(--down); }
+.settings__logout { display: inline-flex; align-items: center; gap: 8px; }
+.settings__nav .settings__nav-logout { margin-top: -10px; }
+.settings__nav .settings__nav-logout:hover:not(:disabled) { color: var(--danger); }
 .setting-row { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .setting-row:last-child { border-bottom: 0; }
 .settings__panel .setting-row:last-child { border-bottom-width: 1px; }
@@ -1027,10 +1028,10 @@ fieldset.form__section { min-inline-size: 0; }
   .settings__nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); scrollbar-width: none; }
   /* Una fila de pestañas que se desliza: partidas en tres líneas («Estados / y / umbrales») no se leían. */
   .settings__nav button { flex: none; white-space: nowrap; }
-  /* En el móvil los grupos se aplanan en la fila de pestañas; la cuenta sigue a mano en su pestaña y en el pie. */
+  /* En el móvil los grupos se aplanan en la fila de pestañas; la cuenta y «Cerrar sesión» quedan en su pestaña. */
   .settings__nav { gap: 2px; }
   .settings__group { flex-direction: row; display: contents; }
-  .settings__group-title, .settings__nav .settings__account { display: none; }
+  .settings__group-title, .settings__nav :is(.settings__account, .settings__nav-logout) { display: none; }
   .settings__panel { padding: 16px 14px 24px; }
 }
 

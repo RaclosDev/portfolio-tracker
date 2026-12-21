@@ -181,6 +181,14 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     setError(null);
     if (await confirmAction({ title: 'Cerrar sesión', message: 'Tendrás que volver a entrar para ver tu lista y tu cartera en este dispositivo. Tus datos se quedan guardados.', confirmLabel: 'Cerrar sesión' })) logout.mutate();
   };
+  // «Cerrar sesión» no va en el pie, junto a Cancelar y Guardar (los testers del móvil lo tocaban sin querer): en el
+  // escritorio, bajo la cuenta en la columna de apartados, siempre a la vista; en todos, el primero de Cuenta.
+  const logoutButton = (className: string) => (
+    <button type="button" className={className} onClick={() => void signOut()} disabled={logout.isPending}>
+      <Icon name="logout" size={16} />
+      {logout.isPending ? 'Cerrando sesión…' : 'Cerrar sesión'}
+    </button>
+  );
   const health = useQuery({ ...healthQuery, staleTime: Infinity });
   // El detalle del servidor (memoria, fuentes, vigilante de avisos) solo lo ve la cuenta propietaria, y solo al abrirlo.
   const [statusOpen, setStatusOpen] = useState(false);
@@ -354,6 +362,9 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       <>
         <h3>Cuenta</h3>
         {!session?.user && <p className="intro">No has iniciado sesión.</p>}
+        {session?.authenticated && <Row label="Cerrar sesión" hint="En este dispositivo. Tus datos se quedan guardados.">
+          {logoutButton('btn settings__logout')}
+        </Row>}
         {session?.user && <Row label="Tu cuenta" hint={session.user.email}>
           {session.user.googleLinked ? <span className="muted small">Google vinculado</span>
             : session.googleClientId && <GoogleSignInButton clientId={session.googleClientId} text="signin_with"
@@ -810,12 +821,6 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
               {logout.isError ? 'No se pudo cerrar la sesión. Vuelve a intentarlo.' : error}
             </span>
           )}
-          {session?.authenticated && (
-            <button type="button" className="btn btn--ghost settings__logout" onClick={() => void signOut()} disabled={logout.isPending}>
-              <Icon name="logout" size={16} />
-              {logout.isPending ? 'Cerrando sesión…' : 'Cerrar sesión'}
-            </button>
-          )}
           <div className="settings__footer-actions">
             <button type="button" className="btn" onClick={onClose}>
               Cancelar
@@ -853,6 +858,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
               </span>
             </button>
           )}
+          {session?.authenticated && logoutButton('settings__nav-logout')}
           {GROUPS.map((g) => (
             <div key={g.title} className="settings__group" role="group" aria-label={g.title}>
               <span className="settings__group-title" aria-hidden>{g.title}</span>
