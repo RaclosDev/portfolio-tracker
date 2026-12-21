@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { instrumentKind } from './kind.ts';
+import { instrumentKind, instrumentKindInfo } from './kind.ts';
 
 describe('tipo de valor', () => {
   it('manda el tipo que da el mercado', () => {
@@ -17,5 +17,16 @@ describe('tipo de valor', () => {
     expect(instrumentKind({ ticker: 'XETRA:IE000I8KRLL9', symbol: null, name: 'iShares MSCI Global Semiconductors UCITS ETF USD Acc.' })).toBe('ETF');
     expect(instrumentKind({ ticker: 'SAN', symbol: 'SAN.MC', name: 'Banco Santander, S.A.' })).toBe('EQUITY');
     expect(instrumentKind({ ticker: 'TEF', symbol: null, name: null })).toBe('EQUITY');
+  });
+
+  it('el tipo guardado manda sobre la cotización (C2)', () => {
+    expect(instrumentKindInfo({ ticker: 'F', symbol: 'IE00B4L5Y983', kind: 'FUND' }, 'ETF')).toEqual({ kind: 'FUND', source: 'stored' });
+    expect(instrumentKindInfo({ ticker: 'F', symbol: 'IE00B4L5Y983', kind: null }, 'ETF')).toEqual({ kind: 'ETF', source: 'quote' });
+  });
+
+  it('un ISIN a secas no basta para ser fondo: sin más pistas es una deducción de acción (C2)', () => {
+    expect(instrumentKindInfo({ ticker: 'US0378331005', symbol: null, name: 'APPLE INC' })).toEqual({ kind: 'EQUITY', source: 'guess' });
+    expect(instrumentKind({ ticker: 'X', symbol: 'IE00B4L5Y983', name: null })).toBe('EQUITY');
+    expect(instrumentKind({ ticker: 'X', symbol: 'IE00B4L5Y983', name: 'iShares Core MSCI World UCITS ETF' })).toBe('ETF');
   });
 });

@@ -1,5 +1,6 @@
 import { z } from '../zod.ts';
 import { OPERATION_TYPES } from './operations.ts';
+import { INSTRUMENT_KINDS } from './kind.ts';
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha AAAA-MM-DD');
 const ticker = z
@@ -51,6 +52,11 @@ export const operationInputSchema = z
     dayOrder: z.number().int().min(1).max(99).nullable().default(null),
     /** Referencia compartida por las dos patas de un traspaso de fondos con diferimiento. */
     transferRef: z.string().trim().min(1).max(100).nullable().optional(),
+    /**
+     * Versión de la operación guardada (la da el servidor). Al editar se devuelve tal cual: si otra pestaña la ha
+     * cambiado después, el servidor responde 409 en vez de pisar su cambio. En un alta o una importación no va.
+     */
+    version: z.number().int().nonnegative().optional(),
   })
   .superRefine((o, ctx) => {
     const need = (cond: boolean, path: string, message: string) => {
@@ -101,6 +107,11 @@ export const instrumentInputSchema = z.object({
     .default('EUR'),
   isin: z.string().trim().max(12).nullable().default(null),
   notes: z.string().max(1000).nullable().default(null),
+  /**
+   * Tipo de valor guardado (acción, ETF, fondo u otro). Decide la regla de recompra y si se puede traspasar. null: sin
+   * saber; se deduce de la cotización o del símbolo y el nombre (ver `instrumentKind`).
+   */
+  kind: z.enum(INSTRUMENT_KINDS).nullable().default(null),
 });
 export type InstrumentInput = z.input<typeof instrumentInputSchema>;
 export type Instrument = z.output<typeof instrumentInputSchema>;
@@ -113,6 +124,7 @@ export const instrumentPatchSchema = z.object({
   currency: instrumentInputSchema.shape.currency.removeDefault(),
   isin: instrumentInputSchema.shape.isin.removeDefault(),
   notes: instrumentInputSchema.shape.notes.removeDefault(),
+  kind: instrumentInputSchema.shape.kind.removeDefault(),
 }).partial();
 export type InstrumentPatch = z.input<typeof instrumentPatchSchema>;
 

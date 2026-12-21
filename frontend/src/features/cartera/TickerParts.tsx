@@ -1,4 +1,16 @@
-import { OPERATION_LABELS, averageNativePrice, positionOperations, sortOperations, type Operation, type Quote, type TickerLedger } from '@/shared';
+import {
+  INSTRUMENT_KIND_LABELS,
+  INSTRUMENT_KINDS,
+  OPERATION_LABELS,
+  averageNativePrice,
+  instrumentKindInfo,
+  positionOperations,
+  sortOperations,
+  type InstrumentKind,
+  type Operation,
+  type Quote,
+  type TickerLedger,
+} from '@/shared';
 import { useCallback, useState, type FormEvent } from 'react';
 import { useOperationMutations, usePortfolioComposition } from '../../api/hooks.ts';
 import { avgPrice, money, pct, qty, price, share, shortDate } from '../../lib/format.ts';
@@ -285,7 +297,13 @@ export function OperationsTable({ ops, t, cur, onEdit, compact, tiny }: { ops: O
   );
 }
 
-/** Datos editables del valor: nombre, símbolo de cotización, sector, divisa y notas. */
+/** Qué decide el tipo y de dónde sale el que se usa ahora, para el campo «Tipo». */
+function kindHelp(kind: InstrumentKind, source: 'stored' | 'quote' | 'guess') {
+  const from = source === 'stored' ? 'elegido' : source === 'quote' ? 'según la cotización' : 'deducido del nombre: confírmalo';
+  return `Ahora: ${INSTRUMENT_KIND_LABELS[kind].toLowerCase()} (${from}). Decide la regla de recompra (dos meses si cotiza, un año si es un fondo) y si se puede traspasar sin tributar (solo entre fondos).`;
+}
+
+/** Datos editables del valor: nombre, símbolo de cotización, sector, divisa, tipo y notas. */
 export function InstrumentForm({ model, ticker, compact }: { model: CarteraModel; ticker: string; compact?: boolean }) {
   const inst = model.view.instruments.find((i) => i.ticker === ticker);
   const { updateInstrument } = useOperationMutations();
@@ -294,6 +312,9 @@ export function InstrumentForm({ model, ticker, compact }: { model: CarteraModel
   const [sector, setSector] = useState(inst?.sector ?? '');
   const [currency, setCurrency] = useState(inst?.currency ?? 'EUR');
   const [notes, setNotes] = useState(inst?.notes ?? '');
+  // '' = sin tipo guardado: se usa el de la cotización o, sin ella, el que se deduce del nombre.
+  const [kind, setKind] = useState<InstrumentKind | ''>(inst?.kind ?? '');
+  const effectiveKind = instrumentKindInfo({ ...(inst ?? { ticker }), kind: kind || null }, inst?.symbol ? model.view.quotes[inst.symbol]?.quoteType : null);
   const [msg, setMsg] = useState<string | null>(null);
   const acceptQuote = useCallback((quote: Quote | null) => {
     if (!quote) return;
@@ -315,6 +336,8 @@ export function InstrumentForm({ model, ticker, compact }: { model: CarteraModel
           sector: sector.trim() || null,
           currency: currency.trim().toUpperCase() || 'EUR',
           notes: notes.trim() || null,
+          // Solo si cambia: el servidor vuelve a comprobar el registro (un traspaso exige fondos).
+          ...((kind || null) !== (inst?.kind ?? null) ? { kind: kind || null } : {}),
         },
       });
       setMsg('Guardado.');
@@ -327,6 +350,17 @@ export function InstrumentForm({ model, ticker, compact }: { model: CarteraModel
     <div className={compact ? 'field field--short' : 'field'}>
       <label htmlFor={`tk-cur-${ticker}`}>Divisa</label>
       <input id={`tk-cur-${ticker}`} value={currency} maxLength={3} onChange={(e) => setCurrency(e.target.value)} />
+    </div>
+  );
+  const kindField = (
+    <div className={compact ? 'field field--wide' : 'field'}>
+      <label htmlFor={`tk-kind-${ticker}`}>Tipo</label>
+      <select id={`tk-kind-${ticker}`} className="select" value={kind} aria-describedby={`tk-kind-help-${ticker}`}
+        onChange={(e) => setKind(e.target.value as InstrumentKind | '')}>
+        <option value="">Automático (según la cotización)</option>
+        {INSTRUMENT_KINDS.map((k) => <option key={k} value={k}>{INSTRUMENT_KIND_LABELS[k]}</option>)}
+      </select>
+      <p id={`tk-kind-help-${ticker}`} className="field__help">{kindHelp(effectiveKind.kind, effectiveKind.source)}</p>
     </div>
   );
 
@@ -351,10 +385,12 @@ export function InstrumentForm({ model, ticker, compact }: { model: CarteraModel
           </datalist>
         </div>
         {compact && currencyField}
+        {compact && kindField}
       </div>
       <div className={grid}>
         {!compact && currencyField}
-        <div className={compact ? 'field field--wide' : 'field'} style={compact ? undefined : { gridColumn: 'span 2' }}>
+        {!compact && kindField}
+        <div className={compact ? 'field field--wide' : 'field'}>
           <label htmlFor={`tk-notes-${ticker}`}>Notas</label>
           {compact ? (
             <textarea id={`tk-notes-${ticker}`} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />

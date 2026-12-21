@@ -25,7 +25,7 @@
 import { isIncome, type OperationType } from './operations.ts';
 import type { Instrument, Operation } from './schemas.ts';
 import { cents, splitCents } from './money.ts';
-import { instrumentKind, type InstrumentKind } from './kind.ts';
+import { instrumentKindInfo, type InstrumentKind, type KindSource } from './kind.ts';
 
 const EPS = 1e-6;
 /** Parte de un importe del lote: entero si se toma todo, si no en céntimos (los importes se guardan con céntimos). */
@@ -176,6 +176,13 @@ export interface TickerLedger {
    * el fondo donde está: la suma de todas las posiciones sigue siendo la de las compras (menos lo que va en camino).
    */
   investedEur: number;
+  /** Tipo de la posición (el de su ticker canónico): decide el plazo de la regla de recompra y los traspasos. */
+  kind: InstrumentKind;
+  /**
+   * El tipo se ha deducido del nombre o del símbolo: el valor no tiene tipo guardado ni cotización. Puede estar mal
+   * (un fondo sin «FI» en el nombre pasa por acción), y la Renta lo avisa para que se confirme en la ficha del valor.
+   */
+  kindGuessed: boolean;
   firstDate: string;
   lastDate: string;
   opCount: number;
@@ -228,15 +235,21 @@ export function sortOperations<T extends Pick<Operation, 'date' | 'type' | 'id'>
   );
 }
 
-/** Lo que el motor necesita de un valor: su ISIN para agrupar y su tipo para la recompra y los traspasos. */
-export type LedgerInstrument = Pick<Instrument, 'ticker' | 'symbol' | 'isin'> & { name?: string | null; kind?: InstrumentKind };
+/**
+ * Lo que el motor necesita de un valor: su ISIN para agrupar y su tipo para la recompra y los traspasos.
+ * `kindSource`: de dónde sale el tipo (ver `instrumentKindInfo`); sin él, se da por guardado si hay tipo.
+ */
+export type LedgerInstrument = Pick<Instrument, 'ticker' | 'symbol' | 'isin'> & { name?: string | null; kind?: InstrumentKind | null; kindSource?: KindSource };
 
-/** Valores con su tipo, que sale de la cotización si la hay y, si no, del símbolo y el nombre. */
+/** Valores con su tipo: el guardado; si no hay, el de la cotización; si tampoco, el que se deduce del símbolo y el nombre. */
 export function withKinds(
   instruments: readonly Instrument[],
   quotes: Record<string, { quoteType?: string | null } | undefined>,
 ): LedgerInstrument[] {
-  return instruments.map((i) => ({ ...i, kind: instrumentKind(i, i.symbol ? quotes[i.symbol]?.quoteType : null) }));
+  return instruments.map((i) => {
+    const { kind, source } = instrumentKindInfo(i, i.symbol ? quotes[i.symbol]?.quoteType : null);
+    return { ...i, kind, kindSource: source };
+  });
 }
 
 interface Pending {
@@ -254,7 +267,7 @@ interface TickerState {
   fund: boolean;
 }
 
-function newTicker(ticker: string, isin: string | null, date: string): TickerLedger {
+function newTicker(ticker: string, isin: string | null, date: string, kind: { kind: InstrumentKind; source: KindSource }): TickerLedger {
   return {
     ticker,
     isin,
@@ -275,6 +288,8 @@ function newTicker(ticker: string, isin: string | null, date: string): TickerLed
     soldShares: 0,
     boughtEur: 0,
     investedEur: 0,
+    kind: kind.kind,
+    kindGuessed: kind.source === 'guess',
     firstDate: date,
     lastDate: date,
     opCount: 0,
@@ -365,9 +380,10 @@ export function identityByTicker(instruments: readonly Pick<Instrument, 'ticker'
 export function computeLedger(operations: Operation[], instruments: readonly LedgerInstrument[] = []): Ledger {
   const identity = identityByTicker(instruments);
   const keyOf = (ticker: string) => identity.get(ticker)?.key ?? ticker;
-  const kinds = new Map(instruments.map((i) => [i.ticker, i.kind ?? instrumentKind(i)]));
+  const kinds = new Map(instruments.map((i) => [i.ticker,
+    i.kind ? { kind: i.kind, source: i.kindSource ?? 'stored' as KindSource } : instrumentKindInfo(i)]));
   // El tipo de la posición es el de su ticker canónico; sin datos del valor, lo que no parece un fondo es una acción.
-  const kindOfKey = (key: string) => kinds.get(key) ?? instrumentKind({ ticker: key });
+  const kindOfKey = (key: string) => kinds.get(key) ?? instrumentKindInfo({ ticker: key });
   const states = new Map<string, TickerState>();
   const sales: Sale[] = [];
   const income: IncomeItem[] = [];
@@ -386,8 +402,9 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
     const key = keyOf(op.ticker);
     let st = states.get(key);
     if (!st) {
-      const fund = kindOfKey(key) === 'FUND';
-      states.set(key, (st = { t: newTicker(key, identity.get(op.ticker)?.isin ?? null, op.date), pending: [], fund,
+      const kind = kindOfKey(key);
+      const fund = kind.kind === 'FUND';
+      states.set(key, (st = { t: newTicker(key, identity.get(op.ticker)?.isin ?? null, op.date, kind), pending: [], fund,
         repurchaseMonths: fund ? REPURCHASE_MONTHS_UNLISTED : REPURCHASE_MONTHS_LISTED }));
     }
     const t = st.t;

@@ -326,16 +326,9 @@ export function computeTaxYears(ledger: Ledger, lastYear = new Date().getFullYea
     };
     if (rcm > 0) rcm -= consume(pendingRcm, rcm);
     if (gp > 0) gp -= consume(pending, gp);
-    if (gp > 0 && gpCap > 0) {
-      const u = consume(pendingRcm, Math.min(gpCap, gp));
-      gp -= u;
-      gpCap -= u;
-    }
-    if (rcm > 0 && rcmCap > 0) {
-      const u = consume(pending, Math.min(rcmCap, rcm));
-      rcm -= u;
-      rcmCap -= u;
-    }
+    // El cupo del 25 % que queda tras la compensación del propio año (gpCap, rcmCap) es para esto y nada más.
+    if (gp > 0 && gpCap > 0) gp -= consume(pendingRcm, Math.min(gpCap, gp));
+    if (rcm > 0 && rcmCap > 0) rcm -= consume(pending, Math.min(rcmCap, rcm));
     const carriedUsed: CarryLoss[] = [];
     for (const p of pending) if ((used.get(p) ?? 0) > 0.005) carriedUsed.push({ year: p.year, amount: round2(used.get(p)!) });
     for (const p of pendingRcm) if ((used.get(p) ?? 0) > 0.005) carriedUsed.push({ year: p.year, amount: round2(used.get(p)!), kind: 'rcm' });

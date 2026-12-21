@@ -1,9 +1,21 @@
 /** Tipo de valor para filtrar: acción, ETF, fondo u otra cosa (índice, divisa, cripto…). */
-export type InstrumentKind = 'EQUITY' | 'ETF' | 'FUND' | 'OTHER';
+export const INSTRUMENT_KINDS = ['EQUITY', 'ETF', 'FUND', 'OTHER'] as const;
+export type InstrumentKind = (typeof INSTRUMENT_KINDS)[number];
+
+export const INSTRUMENT_KIND_LABELS: Record<InstrumentKind, string> = {
+  EQUITY: 'Acción',
+  ETF: 'ETF',
+  FUND: 'Fondo de inversión',
+  OTHER: 'Otro',
+};
 
 const ISIN = '[A-Z]{2}[A-Z0-9]{9}[0-9]';
-/** Símbolos que solo usan los fondos: el ISIN a secas, el código de Morningstar (0P…) y el de FT con ISIN y divisa. */
-const FUND_SYMBOL = new RegExp(`^(?:${ISIN}|0P[0-9A-Z]{8}(?:[.][A-Z]{1,3})?|FT:${ISIN}:[A-Z]{3})$`);
+/**
+ * Símbolos de cotización que solo usan los fondos: el código de Morningstar (0P…) y el de la ficha de fondos de FT
+ * (ISIN y divisa). El ISIN a secas no: un ETF o una acción importados con el ISIN como ticker pasaban por fondo, y la
+ * regla de recompra les aplicaba un año en vez de dos meses (auditoría del 20-dic, C2).
+ */
+const FUND_SYMBOL = new RegExp(`^(?:0P[0-9A-Z]{8}(?:[.][A-Z]{1,3})?|FT:${ISIN}:[A-Z]{3})$`);
 
 /** Tipo según el mercado (quoteType de la cotización). */
 export function kindOfQuoteType(quoteType: string | null | undefined): InstrumentKind | null {
@@ -16,21 +28,32 @@ export function kindOfQuoteType(quoteType: string | null | undefined): Instrumen
   }
 }
 
+type KindInstrument = { symbol?: string | null; ticker: string; name?: string | null; kind?: InstrumentKind | null };
+
+/** De dónde sale el tipo: el guardado en el valor, la cotización de hoy o, sin ninguno, una deducción. */
+export type KindSource = 'stored' | 'quote' | 'guess';
+
 /**
- * Tipo de un valor de la cartera. Manda la cotización; lo ya vendido no la tiene, y entonces se deduce del símbolo
- * (los fondos se siguen por ISIN o código de Morningstar) y del nombre. Lo que no parece un fondo es una acción.
+ * Tipo de un valor de la cartera y de dónde sale. Manda el guardado en el valor (lo rellena la cotización la primera
+ * vez y lo puede corregir el usuario); si no hay, la cotización; lo ya vendido sin tipo guardado no tiene ninguna de
+ * las dos, y entonces se deduce del nombre y del símbolo (los códigos de fondos de Morningstar y FT). Lo que no parece
+ * un fondo ni un ETF es una acción: una deducción, que la Renta avisa para que se confirme.
  */
-export function instrumentKind(
-  instrument: { symbol?: string | null; ticker: string; name?: string | null },
-  quoteType?: string | null,
-): InstrumentKind {
+export function instrumentKindInfo(instrument: KindInstrument, quoteType?: string | null): { kind: InstrumentKind; source: KindSource } {
+  if (instrument.kind) return { kind: instrument.kind, source: 'stored' };
   const known = kindOfQuoteType(quoteType);
-  if (known) return known;
+  if (known) return { kind: known, source: 'quote' };
   const symbol = (instrument.symbol ?? instrument.ticker).trim().toUpperCase();
   const name = instrument.name ?? '';
-  if (/\b(ETF|ETC|ETN)\b/i.test(name)) return 'ETF';
-  if (FUND_SYMBOL.test(symbol)) return 'FUND';
-  if (/\b(FI|FIL|SICAV|PP|Fund|Fonds|Fondo)\b/.test(name)) return 'FUND';
-  if (/\bUCITS\b/i.test(name)) return 'ETF';
-  return 'EQUITY';
+  const guess = (kind: InstrumentKind) => ({ kind, source: 'guess' as const });
+  if (/\b(ETF|ETC|ETN)\b/i.test(name)) return guess('ETF');
+  if (FUND_SYMBOL.test(symbol)) return guess('FUND');
+  if (/\b(FI|FIL|SICAV|PP|Fund|Fonds|Fondo)\b/.test(name)) return guess('FUND');
+  if (/\bUCITS\b/i.test(name)) return guess('ETF');
+  return guess('EQUITY');
+}
+
+/** Tipo de un valor de la cartera (ver `instrumentKindInfo`). */
+export function instrumentKind(instrument: KindInstrument, quoteType?: string | null): InstrumentKind {
+  return instrumentKindInfo(instrument, quoteType).kind;
 }

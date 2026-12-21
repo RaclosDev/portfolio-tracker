@@ -1,4 +1,4 @@
-import { OPERATION_LABELS, type TaxYear } from '@/shared';
+import { INSTRUMENT_KIND_LABELS, OPERATION_LABELS, type TaxYear } from '@/shared';
 import { useState, type ReactNode } from 'react';
 import { exportRenta } from '../../lib/excel.ts';
 import { isPrivate } from '../../lib/privacy.ts';
@@ -43,6 +43,12 @@ export function RentaView({ model }: { model: CarteraModel }) {
   const hasFees = y.rcmLines.some((l) => l.item.feesEur);
   const hasForeign = y.rcmLines.some((l) => l.item.withholdingForeign);
   const hasEs = y.rcmLines.some((l) => l.withholdingEs);
+  // Ventas con pérdida de valores cuyo tipo es una deducción: el plazo de la recompra (dos meses o un año) depende de él.
+  const guessedKinds = [...new Map(y.sales
+    .filter((s) => s.taxGainEur < -0.005 || s.deferredLossEur > 0.005)
+    .map((s) => model.ledger.byTicker.get(s.ticker))
+    .filter((t) => t?.kindGuessed)
+    .map((t) => [t!.ticker, t!] as const)).values()];
   const salesTotals = {
     proceeds: y.sales.reduce((a, s) => a + s.proceedsEur, 0) + y.rights.reduce((a, r) => a + r.grossEur, 0),
     cost: y.sales.reduce((a, s) => a + s.taxCostEur, 0) + y.rights.reduce((a, r) => a + (r.feesEur ?? 0), 0),
@@ -130,6 +136,16 @@ export function RentaView({ model }: { model: CarteraModel }) {
                 .join('; ')}
               .
             </p>
+          )}
+          {guessedKinds.length > 0 && (
+            <p className="pcard__note">
+              Revisa el tipo de {guessedKinds.map((t) => `${name(t.ticker)} (${INSTRUMENT_KIND_LABELS[t.kind].toLowerCase()})`).join(', ')}: no
+              tiene cotización ni tipo guardado y se ha deducido del nombre. La regla de recompra es de dos meses para lo que cotiza y de un año
+              para los fondos. Puedes fijarlo en la ficha del valor, en «Tipo».
+            </p>
+          )}
+          {y.salesWithholdingEs > 0 && (
+            <p className="pcard__note">{eur(y.salesWithholdingEs)} retenidos en reembolsos de fondos: se descuentan de la cuota con las demás retenciones.</p>
           )}
         </section>
         <section className="pcard">
