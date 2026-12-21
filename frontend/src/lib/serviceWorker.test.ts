@@ -4,7 +4,7 @@ import swSource from '../../public/sw.js?raw';
 import { forgetPushAccount, rememberPushAccount } from './pushAccount.ts';
 
 /** Carga `public/sw.js` con un `self` simulado y devuelve lo necesario para lanzarle pushes. */
-function loadServiceWorker() {
+function loadServiceWorker(fetchImpl: (request: unknown) => Promise<Response> = async () => new Response('ok')) {
   const handlers: Record<string, (event: unknown) => void> = {};
   const showNotification = vi.fn(async () => {});
   const windows: { url: string; focus: () => Promise<unknown>; postMessage: ReturnType<typeof vi.fn> }[] = [];
@@ -19,7 +19,7 @@ function loadServiceWorker() {
     skipWaiting: async () => {},
     location: { origin: 'https://cartera.test' },
   };
-  new Function('self', 'indexedDB', 'URL', swSource)(self, indexedDB, URL);
+  new Function('self', 'indexedDB', 'URL', 'fetch', swSource)(self, indexedDB, URL, fetchImpl);
   async function push(payload: object | string) {
     const waiting: Promise<unknown>[] = [];
     const data = typeof payload === 'string' ? payload : JSON.stringify(payload);
@@ -37,7 +37,13 @@ function loadServiceWorker() {
     });
     await Promise.all(waiting);
   }
-  return { push, click, showNotification, windows, openWindow: self.clients.openWindow };
+  /** Pide una página o un recurso; undefined si el service worker no responde (va a la red tal cual). */
+  async function request(mode: string, method = 'GET'): Promise<Response | undefined> {
+    let answer: Promise<Response> | undefined;
+    handlers.fetch!({ request: { mode, method, url: 'https://cartera.test/lista/4' }, preloadResponse: Promise.resolve(undefined), respondWith: (p: Promise<Response>) => { answer = p; } });
+    return answer;
+  }
+  return { push, click, request, showNotification, windows, openWindow: self.clients.openWindow };
 }
 
 const aviso = { title: 'ACME', body: 'Ha tocado tu nivel', tag: 'a1', url: '/lista', accountId: 'cuenta-1' };
@@ -98,5 +104,26 @@ describe('service worker: pulsar un aviso', () => {
     expect(sw.openWindow).toHaveBeenCalledWith('https://cartera.test/lista/4');
     await sw.click('https://otro.example/phishing');
     expect(sw.openWindow).toHaveBeenLastCalledWith('https://cartera.test/');
+  });
+});
+
+describe('service worker: sin conexión', () => {
+  it('con red, la página llega del servidor tal cual (no se guarda nada)', async () => {
+    const sw = loadServiceWorker(async () => new Response('la app', { status: 200 }));
+    const res = await sw.request('navigate');
+    expect(await res!.text()).toBe('la app');
+  });
+
+  it('si falla la red al abrir una página, enseña el aviso de sin conexión con «Reintentar»', async () => {
+    const sw = loadServiceWorker(async () => { throw new TypeError('Failed to fetch'); });
+    const res = await sw.request('navigate');
+    expect(res!.status).toBe(503);
+    expect(await res!.text()).toContain('Reintentar');
+  });
+
+  it('no toca las llamadas a la API ni los recursos', async () => {
+    const sw = loadServiceWorker();
+    expect(await sw.request('cors')).toBeUndefined();
+    expect(await sw.request('navigate', 'POST')).toBeUndefined();
   });
 });
