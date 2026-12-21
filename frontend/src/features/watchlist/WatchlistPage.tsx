@@ -1,7 +1,7 @@
 import { displayTicker, type HoldingRow, type Settings, type WatchlistRow, type WatchlistView } from '@/shared';
-import { nextLevels } from './sell.ts';
+import { createLevelSaver, withLevelEdits, type LevelEdits } from './levelEdits.ts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, DEMO } from '../../api/client.ts';
 import { useSaveItem } from '../../api/hooks.ts';
 import { Dialog } from '../../components/Dialog.tsx';
@@ -49,7 +49,7 @@ const NO_FILTERS: SavedFilters = {};
 const isSavedFilters = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
 
 /** Una lista de vigilancia: destacados, filtros (recordados por lista), búsqueda y la tabla. */
-export function WatchlistPage({ view, listId, isVisited, settings, baseCurrency: base, loading, error, onRetry, quoteInfo, holdings, touring, onEdit, onPeek, onBought, onSold, onIncome, locate, onLocated, onImport }: Props) {
+export function WatchlistPage({ view: served, listId, isVisited, settings, baseCurrency: base, loading, error, onRetry, quoteInfo, holdings, touring, onEdit, onPeek, onBought, onSold, onIncome, locate, onLocated, onImport }: Props) {
   const qc = useQueryClient();
   // Los filtros se recuerdan por lista, en la cuenta (se restauran al volver a ella, en cualquier dispositivo).
   const [saved, saveFilters] = useAccountPref<SavedFilters>(`watchlist.filtros.${listId ?? 0}`, NO_FILTERS, isSavedFilters);
@@ -85,13 +85,15 @@ export function WatchlistPage({ view, listId, isVisited, settings, baseCurrency:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [touring]);
 
-  const saveItem = useSaveItem();
+  // Los precios escritos en la tabla se ven al momento y el siguiente cambio parte de ellos (ver `levelEdits.ts`).
+  const [edits, setEdits] = useState<LevelEdits>({});
+  const view = useMemo(() => served && { ...served, rows: withLevelEdits(served.rows, edits, served.settings) }, [served, edits]);
+  const { mutateAsync: saveItem } = useSaveItem();
+  const save = useRef(saveItem);
+  useLayoutEffect(() => { save.current = saveItem; });
+  const [saveLevel] = useState(() => createLevelSaver((id, data) => save.current({ id, data }), setEdits));
   const onSaveLevel = (row: WatchlistRow, index: number, value: number | null, side: 'buy' | 'sell' = 'buy') => {
-    const next = nextLevels(side === 'sell' ? (row.item.sellPrices ?? []) : row.item.buyPrices, index, value);
-    saveItem.mutate(
-      { id: row.item.id, data: side === 'sell' ? { sellPrices: next } : { buyPrices: next } },
-      { onError: toastError(`No se pudo guardar el precio de ${side === 'sell' ? 'venta' : 'compra'}.`) },
-    );
+    saveLevel(row.item, side, index, value).catch(toastError(`No se pudo guardar el precio de ${side === 'sell' ? 'venta' : 'compra'}.`));
   };
 
   // Si en pantalla se ve que el precio ha llegado a una orden activa, se avisa al servidor sin esperar a su vuelta.
