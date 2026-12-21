@@ -105,6 +105,8 @@ interface Props {
   onClose: () => void;
   /** Cierra los ajustes y abre la guía de la sección que se está viendo. */
   onStartTour: () => void;
+  /** Apartado con el que se abre (por defecto, General). */
+  initialSection?: Section;
 }
 
 const APP_ICONS: { id: Settings['appIcon']; label: string }[] = [
@@ -145,8 +147,8 @@ function NumberInput({ value, onChange, suffix, label }: { value: string; onChan
 
 const str = (n: number) => String(n).replace('.', ',');
 
-export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props) {
-  const [section, setSection] = useState<Section>('general');
+export function SettingsDialog({ settings, lists, onClose, onStartTour, initialSection = 'general' }: Props) {
+  const [section, setSection] = useState<Section>(initialSection);
   const update = useUpdateSettings();
   const qc = useQueryClient();
   const listsM = useListMutations();
@@ -179,6 +181,14 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
     setError(null);
     if (await confirmAction({ title: 'Cerrar sesión', message: 'Tendrás que volver a entrar para ver tu lista y tu cartera en este dispositivo. Tus datos se quedan guardados.', confirmLabel: 'Cerrar sesión' })) logout.mutate();
   };
+  // «Cerrar sesión» no va en el pie, junto a Cancelar y Guardar (los testers del móvil lo tocaban sin querer): en el
+  // escritorio, bajo la cuenta en la columna de apartados, siempre a la vista; en todos, en Cuenta, bajo el correo.
+  const logoutButton = (className: string) => (
+    <button type="button" className={className} onClick={() => void signOut()} disabled={logout.isPending}>
+      <Icon name="logout" size={16} />
+      {logout.isPending ? 'Cerrando sesión…' : 'Cerrar sesión'}
+    </button>
+  );
   const health = useQuery({ ...healthQuery, staleTime: Infinity });
   // El detalle del servidor (memoria, fuentes, vigilante de avisos) solo lo ve la cuenta propietaria, y solo al abrirlo.
   const [statusOpen, setStatusOpen] = useState(false);
@@ -374,6 +384,9 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
               onClose={() => setGoogleToLink(null)}
             />
           )}
+        </Row>}
+        {session?.authenticated && <Row label="Cerrar sesión" hint="En este dispositivo. Tus datos se quedan guardados.">
+          {logoutButton('btn settings__logout')}
         </Row>}
         {session?.user && !DEMO && <Row label="Llaves de acceso" hint="Entra con Face ID, Touch ID, la huella o Windows Hello, sin escribir la contraseña.">
           <PasskeySettings session={session} />
@@ -808,12 +821,6 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
               {logout.isError ? 'No se pudo cerrar la sesión. Vuelve a intentarlo.' : error}
             </span>
           )}
-          {session?.authenticated && (
-            <button type="button" className="btn btn--ghost settings__logout" onClick={() => void signOut()} disabled={logout.isPending}>
-              <Icon name="logout" size={16} />
-              {logout.isPending ? 'Cerrando sesión…' : 'Cerrar sesión'}
-            </button>
-          )}
           <div className="settings__footer-actions">
             <button type="button" className="btn" onClick={onClose}>
               Cancelar
@@ -851,6 +858,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour }: Props)
               </span>
             </button>
           )}
+          {session?.authenticated && logoutButton('settings__nav-logout')}
           {GROUPS.map((g) => (
             <div key={g.title} className="settings__group" role="group" aria-label={g.title}>
               <span className="settings__group-title" aria-hidden>{g.title}</span>

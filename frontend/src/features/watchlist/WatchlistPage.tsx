@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, DEMO } from '../../api/client.ts';
 import { useSaveItem } from '../../api/hooks.ts';
 import { Dialog } from '../../components/Dialog.tsx';
-import { toastError } from '../../components/feedback.tsx';
+import { errorText, toastError } from '../../components/feedback.tsx';
 import { HighlightsSkeleton, TableSkeleton } from '../../components/Skeleton.tsx';
 import { touchedKey, useTouchedOrders } from '../../components/TouchedOrders.tsx';
 import { Highlights, goToRow } from './Highlights.tsx';
@@ -34,6 +34,8 @@ interface Props {
   onEdit: (row: WatchlistRow | 'new') => void;
   onPeek: (row: WatchlistRow) => void;
   onBought: (row: WatchlistRow) => void;
+  /** Abre Ajustes → Copias y Excel, donde se importa una lista desde Excel o CSV. */
+  onImport: () => void;
 }
 
 interface SavedFilters { status?: Filter; type?: TypeFilter; currency?: string; market?: MarketFilter }
@@ -41,7 +43,7 @@ const NO_FILTERS: SavedFilters = {};
 const isSavedFilters = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
 
 /** Una lista de vigilancia: destacados, filtros (recordados por lista), búsqueda y la tabla. */
-export function WatchlistPage({ view, listId, isVisited, settings, baseCurrency: base, loading, error, onRetry, quoteInfo, holdings, touring, onEdit, onPeek, onBought }: Props) {
+export function WatchlistPage({ view, listId, isVisited, settings, baseCurrency: base, loading, error, onRetry, quoteInfo, holdings, touring, onEdit, onPeek, onBought, onImport }: Props) {
   const qc = useQueryClient();
   // Los filtros se recuerdan por lista, en la cuenta (se restauran al volver a ella, en cualquier dispositivo).
   const [saved, saveFilters] = useAccountPref<SavedFilters>(`watchlist.filtros.${listId ?? 0}`, NO_FILTERS, isSavedFilters);
@@ -200,7 +202,8 @@ export function WatchlistPage({ view, listId, isVisited, settings, baseCurrency:
 
       {error && (
         <div className="error-box" role="alert">
-          No se pudo cargar la lista: {error.message}{' '}
+          {/* «Failed to fetch» o «Error 502» no le dicen nada a nadie: el texto del servidor si lo hay, si no uno claro. */}
+          No se pudo cargar la lista. {errorText(error, 'Comprueba la conexión y vuelve a intentarlo.')}{' '}
           <button type="button" className="btn" onClick={onRetry}>Reintentar</button>
         </div>
       )}
@@ -211,11 +214,21 @@ export function WatchlistPage({ view, listId, isVisited, settings, baseCurrency:
         </div>
       )}
       {view && view.rows.length === 0 && !isVisited && (
-        <div className="empty">
-          <p>Esta lista está vacía.</p>
-          <button type="button" className="btn btn--primary" onClick={() => onEdit('new')}>
-            Añadir el primer valor
-          </button>
+        // La primera vez que se entra la cuenta está vacía: se cuenta para qué sirve la lista y se ofrece traer la de
+        // siempre desde un Excel o ver la demo con datos antes de empezar.
+        <div className="empty empty--start">
+          <p className="empty__title">Apunta a qué precio quieres comprar</p>
+          <p className="muted">
+            Añade un valor con hasta tres precios de compra: la lista te dice cuánto le falta a cada uno para llegar y te avisa
+            cuando llega. Lo que ya tienes comprado va en Cartera.
+          </p>
+          <div className="empty__actions">
+            <button type="button" className="btn btn--primary" onClick={() => onEdit('new')}>
+              Añadir el primer valor
+            </button>
+            <button type="button" className="btn" onClick={onImport}>Importar desde Excel o CSV</button>
+            {!DEMO && <a className="btn btn--ghost" href="/demo" target="_blank" rel="noopener">Ver la demo con datos</a>}
+          </div>
         </div>
       )}
       {view && view.rows.length > 0 && (

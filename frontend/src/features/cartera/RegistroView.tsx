@@ -8,6 +8,8 @@ import type { CarteraModel } from './model.ts';
 import { SelectMenu } from '../../components/SelectMenu.tsx';
 import { confirmAction, toast, toastError } from '../../components/feedback.tsx';
 import { fold } from '../../lib/fold.ts';
+import { isPrivate } from '../../lib/privacy.ts';
+import { exportRegistro } from '../../lib/excel.ts';
 
 const PAGE = 200;
 
@@ -39,6 +41,7 @@ export function RegistroView({
   const [limit, setLimit] = useState(PAGE);
   const [newBroker, setNewBroker] = useState('');
   const { setBroker: bulk } = useOperationMutations();
+  const [exporting, setExporting] = useState(false);
 
   const years = useMemo(() => [...new Set(ops.map((o) => o.date.slice(0, 4)))].sort().reverse(), [ops]);
   /** Divisa de cada valor, para rotular su precio por acción. */
@@ -122,6 +125,30 @@ export function RegistroView({
     });
   };
 
+  // Exporta lo que se ve: con un filtro puesto (un año, un bróker), solo esas operaciones. Como el Excel completo de
+  // Ajustes, avisa si el modo privado está puesto, porque el archivo lleva todos los importes.
+  const exportShown = async () => {
+    if (isPrivate() && !(await confirmAction({
+      title: 'Exportar con el modo privado',
+      message: 'El Excel es una copia de tus operaciones y lleva todos los importes, aunque el modo privado esté puesto.',
+      confirmLabel: 'Exportar',
+    }))) return;
+    setExporting(true);
+    try {
+      await exportRegistro(filtered);
+    } catch (e) {
+      toastError('No se pudo crear el Excel.')(e);
+    } finally {
+      setExporting(false);
+    }
+  };
+  const exportButton = (label: string, className: string) => (
+    <button type="button" className={className} onClick={() => void exportShown()} disabled={exporting || filtered.length === 0}
+      title={filtered.length === ops.length ? 'Todas las operaciones, en Excel' : 'Las operaciones filtradas, en Excel'}>
+      {exporting ? 'Preparando…' : label}
+    </button>
+  );
+
   return (
     <>
       {filterSlot && createPortal(<>
@@ -149,6 +176,7 @@ export function RegistroView({
           </label>
         )}
         {!mobile && <button type="button" className="btn cartera-filters__end" onClick={onImport}>Importar operaciones</button>}
+        {!mobile && exportButton('Exportar a Excel', 'btn')}
       </>, filterSlot)}
 
       {selected.size > 0 && (
@@ -175,7 +203,10 @@ export function RegistroView({
           {filtered.length === ops.length ? `${ops.length} operaciones` : `${filtered.length} de ${ops.length} operaciones`}. Pulsa
           una fila para editarla.
         </span>
-        {mobile && <button type="button" className="btn btn--small" onClick={onImport}>Importar</button>}
+        {mobile && <span className="registro__count-actions">
+          <button type="button" className="btn btn--small" onClick={onImport}>Importar</button>
+          {exportButton('Exportar', 'btn btn--small')}
+        </span>}
       </p>
       <div className="table-wrap">
         <table className="wl-table cartera-table cartera-compact registro-table">

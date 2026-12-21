@@ -328,7 +328,7 @@ html:has(.pt-page) {
   position: fixed;
   z-index: 31;
   right: 24px;
-  bottom: calc(24px + env(safe-area-inset-bottom));
+  bottom: 24px;
   display: grid;
   place-items: center;
   width: 44px;

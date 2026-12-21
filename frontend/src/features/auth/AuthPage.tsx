@@ -112,6 +112,7 @@ AccessProps & {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const signingUp = registrationEnabled && location.pathname.endsWith('/registro');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // App de Android: selector de cuentas nativo; si falla, el botón de Google de la web.
@@ -259,7 +260,9 @@ AccessProps & {
               className="fam-access__input"
               name="password"
               type={showPassword ? 'text' : 'password'}
-              autoComplete="current-password"
+              // Una sola puerta para entrar y para crear la cuenta. Quien llega por «Crear mi cuenta» (/registro) recibe
+              // del gestor de contraseñas una nueva y segura; desde «Entrar», la que ya tenía guardada.
+              autoComplete={signingUp ? 'new-password' : 'current-password'}
               maxLength={200}
               aria-labelledby={`${titleId}-pass`}
               value={password}

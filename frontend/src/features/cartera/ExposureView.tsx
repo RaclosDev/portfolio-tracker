@@ -188,7 +188,11 @@ export function ExposureView({ model, onOpen, search, filterSlot, mobile = false
                   <tr key={p.ticker} className="row row--click" onClick={() => onOpen(p.ticker)}>
                     <td>
                       <span className="stack">
-                        <span className="name">{p.name}</span>
+                        {/* La fila entera se pulsa con el ratón; el nombre es el botón que llega con el teclado. */}
+                        <button type="button" className="name name-btn" onClick={(event) => {
+                          event.stopPropagation();
+                          onOpen(p.ticker);
+                        }}>{p.name}</button>
                         <span className="sub">
                           {p.weight == null
                             ? compositions.isLoading ? 'Cargando su composición…' : 'Sin composición conocida'

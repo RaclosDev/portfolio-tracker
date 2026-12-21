@@ -7,7 +7,7 @@ import { api, DEMO } from './api/client.ts';
 import { EMBED } from './demo/embed.ts';
 import { invalidateUserData, LS_LIST, LS_PAGE } from './api/bootstrap.ts';
 import { USER_DATA } from './api/userData.ts';
-import { lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
+import { APP_NAME, lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
 import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
 import { useCarteraModel } from './features/cartera/model.ts';
@@ -17,6 +17,7 @@ import { applyAppearance, applyColors } from './lib/theme.ts';
 import { usePrompt } from './components/usePrompt.tsx';
 import { WatchlistPage } from './features/watchlist/WatchlistPage.tsx';
 import { Icon } from './components/Icon.tsx';
+import { HoverInfo } from './components/HoverInfo.tsx';
 import { MOBILE } from './lib/useMedia.ts';
 import { setPrivate, usePrivate } from './lib/privacy.ts';
 import { usePullToRefresh } from './lib/usePullToRefresh.ts';
@@ -194,7 +195,8 @@ function AppScreen({ route }: { route: AppRoute }) {
   const [prefill, setPrefill] = useState<PreviewPick | undefined>();
   /** Lista a la que se añade desde la ficha (puede no ser la abierta). */
   const [addTo, setAddTo] = useState<number | null>(null);
-  const [showSettings, setShowSettings] = useState(false);
+  /** Ajustes abiertos; con un apartado, abiertos en él (la lista vacía lleva a «Copias y Excel» para importar). */
+  const [showSettings, setShowSettings] = useState<boolean | 'copias'>(false);
   const [showAlerts, setShowAlerts] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
   const [ask, promptEl] = usePrompt();
@@ -267,10 +269,20 @@ function AppScreen({ route }: { route: AppRoute }) {
     : refetchFailed ? `Sin conexión con el servidor · precios de ${timeAgo(generatedAt, now)}`
     : anyStale ? 'Sin conexión: datos guardados'
     : `Actualizado ${timeAgo(generatedAt, now)}`;
-  const fxBadges = fxChips.map(([currency, rate]) => (
-    <span key={currency} className={fxStale.has(currency) ? 'chip chip--stale' : 'chip'}
-      title={`1 ${base} = ${rate} ${currency}${fxStale.has(currency) ? ' · cambio guardado: la fuente no responde y la valoración en esta divisa no está al día' : ''}`}>
-      {base}/{currency} <strong>{num(rate, 4)}</strong>{fxStale.has(currency) && ' ⚠'}
+  // Lo que se anuncia al perder la conexión, sin el «hace 20 s»: dentro de la región viva, el tiempo relativo (que
+  // cambia cada 10 s) hacía que el lector de pantalla repitiera el aviso entero una y otra vez.
+  const offlineAnnouncement = manualRefreshing ? '' : refetchFailed ? 'Sin conexión con el servidor: precios guardados'
+    : anyStale ? 'Sin conexión: datos guardados' : '';
+  // Un cambio caducado lo explica una ayuda que también se abre con el teclado o con un toque: con solo `title`, quien
+  // no usa ratón no sabía por qué salía el aviso.
+  const fxBadges = fxChips.map(([currency, rate]) => fxStale.has(currency) ? (
+    <HoverInfo key={currency} className="chip chip--stale" label={`${base}/${currency} ${num(rate, 4)}: cambio guardado`}
+      trigger={<>{base}/{currency} <strong>{num(rate, 4)}</strong> ⚠</>}>
+      1 {base} = {rate} {currency}. Cambio guardado: la fuente no responde y la valoración en esta divisa no está al día.
+    </HoverInfo>
+  ) : (
+    <span key={currency} className="chip" title={`1 ${base} = ${rate} ${currency}`}>
+      {base}/{currency} <strong>{num(rate, 4)}</strong>
     </span>
   ));
 
@@ -394,7 +406,7 @@ function AppScreen({ route }: { route: AppRoute }) {
       <header className={`topbar${searching ? ' topbar--searching' : ''}`} onKeyDown={(e) => e.key === 'Escape' && searching && closeSearch()}>
         <div className="brand">
           <img src="/favicon.svg" alt="" width={24} height={24} />
-          <h1>Portfolio Tracker</h1>
+          <h1>{APP_NAME}</h1>
         </div>
 
         <nav className="tabs" aria-label="Listas">
@@ -450,7 +462,8 @@ function AppScreen({ route }: { route: AppRoute }) {
             </span>
           </button>
           {fxBadges}
-          {(anyStale || refetchFailed) && <span className="updated updated--stale" aria-live="polite">{updateLabel}</span>}
+          {(anyStale || refetchFailed) && <span className="updated updated--stale">{updateLabel}</span>}
+          <span className="sr-only" role="status">{offlineAnnouncement}</span>
           <SyncStatus
             label={updateLabel}
             tone={anyStale || refetchFailed ? 'stale' : 'ok'}
@@ -554,6 +567,7 @@ function AppScreen({ route }: { route: AppRoute }) {
               setBuyDraft(boughtDraft(row));
               goCartera();
             }}
+            onImport={() => setShowSettings('copias')}
           />
         )}
       </main>
@@ -606,6 +620,7 @@ function AppScreen({ route }: { route: AppRoute }) {
           <SettingsDialog
             settings={settings}
             lists={lists}
+            initialSection={showSettings === 'copias' ? 'copias' : undefined}
             onClose={() => setShowSettings(false)}
             onStartTour={() => {
               setShowSettings(false);

@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { checkOperation, type OperationDraftCheck } from './operationCheck.ts';
+
+const ok: OperationDraftCheck = {
+  type: 'buy',
+  ticker: 'SAN',
+  shares: '10',
+  price: '4,5',
+  fees: '',
+  ratio: '',
+  currency: 'EUR',
+  quoteVerified: true,
+  withoutQuote: false,
+  fx: 1,
+  dayOrder: '',
+};
+const check = (patch: Partial<OperationDraftCheck>) => checkOperation({ ...ok, ...patch });
+
+describe('checkOperation', () => {
+  it('una compra completa no tiene problemas', () => {
+    expect(checkOperation(ok)).toBeNull();
+  });
+
+  it('sin valor, el error va al buscador', () => {
+    expect(check({ ticker: '' })?.field).toBe('op-symbol');
+  });
+
+  it('cada cifra mal escrita señala su propio campo', () => {
+    expect(check({ shares: '1O' })).toEqual({ field: 'op-shares', message: 'Acciones: «1O» no es un número válido.' });
+    expect(check({ price: '16,4217,10' })?.field).toBe('op-price');
+    expect(check({ fees: 'x' })?.field).toBe('op-fees');
+  });
+
+  it('en un cobro las comisiones son las del apartado del cobro', () => {
+    expect(check({ type: 'dividend', fees: 'x' })?.field).toBe('op-fees2');
+  });
+
+  it('las acciones y el precio de una venta no cuentan en un dividendo', () => {
+    expect(check({ type: 'dividend', shares: 'x', price: 'y' })).toBeNull();
+  });
+
+  it('split sin proporción válida', () => {
+    expect(check({ type: 'split', ratio: '' })?.field).toBe('op-ratio');
+    expect(check({ type: 'split', ratio: '1:3' })).toBeNull();
+  });
+
+  it('divisa que no son tres letras', () => {
+    expect(check({ currency: 'US' })?.field).toBe('op-currency');
+  });
+
+  it('sin cotización comprobada ni casilla marcada, el aviso no es de un campo', () => {
+    expect(check({ quoteVerified: false })).toEqual({ field: null, message: expect.stringContaining('Comprueba la cotización') });
+    expect(check({ quoteVerified: false, withoutQuote: true })).toBeNull();
+  });
+
+  it('en divisa extranjera hace falta el cambio', () => {
+    expect(check({ currency: 'USD', fx: null })?.field).toBe('op-fx');
+    expect(check({ currency: 'USD', fx: 1.08 })).toBeNull();
+  });
+
+  it('orden en el día de 1 a 99', () => {
+    expect(check({ dayOrder: '0' })?.field).toBe('op-dayorder');
+    expect(check({ dayOrder: '12' })).toBeNull();
+  });
+
+  it('devuelve el primer problema en el orden en que se ven los campos', () => {
+    expect(check({ shares: 'x', currency: 'US', dayOrder: '0' })?.field).toBe('op-shares');
+  });
+});

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { healthQuery } from './healthQuery.ts';
+import { APP_NAME } from '../routes.ts';
 
 /** Hay algo a medio hacer (un diálogo abierto o un campo con el cursor dentro): no se recarga sola. */
 function busy() {
@@ -43,7 +44,7 @@ export function UpdateBanner() {
   return (
     <div className="update-banner" role="status">
       <span>
-        <strong>Hay una versión nueva de Watchlist.</strong> Recarga para usarla.
+        <strong>Hay una versión nueva de {APP_NAME}.</strong> Recarga para usarla.
       </span>
       <button type="button" className="btn btn--primary btn--small" onClick={() => location.reload()}>
         Recargar

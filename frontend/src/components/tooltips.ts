@@ -3,6 +3,9 @@
  * documento: al pasar el ratón por algo con `title`, lo pasa a `data-tip` (para que no salga el del
  * navegador, sin formato) y enseña el texto en una caja propia. `data-tip` también se puede poner a
  * mano, p. ej. en SVG, donde `<title>` saca el tooltip nativo.
+ * Con el teclado (foco visible) sale igual que con el ratón, y mientras tanto el control lo lleva como descripción
+ * (`aria-describedby`): al quitar el `title` el lector de pantalla dejaba de leerlo. Lo que no se puede perder va
+ * además en un `InfoTip` o en el propio texto, porque en el móvil no hay ratón ni foco de teclado.
  */
 
 const DELAY = 350;
@@ -22,10 +25,14 @@ export function installTooltips(): void {
 
   let target: Element | null = null;
   let timer: number | undefined;
+  /** Control al que se le ha puesto la caja como descripción al enfocarlo; se le quita al cerrarla. */
+  let described: Element | null = null;
 
   const hide = () => {
     window.clearTimeout(timer);
     target = null;
+    described?.removeAttribute('aria-describedby');
+    described = null;
     if (tip.matches(':popover-open')) tip.hidePopover();
   };
 
@@ -71,6 +78,31 @@ export function installTooltips(): void {
       tip.showPopover();
       place(el);
     }, DELAY);
+  });
+  // Foco con el teclado: la descripción se pone ya (el lector la lee al enfocar) y la caja sale con el mismo retardo.
+  document.addEventListener('focusin', (e) => {
+    const focused = e.target;
+    if (!(focused instanceof Element) || !focused.matches(':focus-visible')) return;
+    const el = owner(focused);
+    if (!el || el === target) return;
+    hide();
+    target = el;
+    const text = el.getAttribute('data-tip')?.trim() ?? '';
+    tip.textContent = text;
+    // Si la ayuda repite el nombre del botón («Avisos»), no se añade: el lector lo diría dos veces.
+    const name = (focused.getAttribute('aria-label') ?? focused.textContent ?? '').trim();
+    if (text !== name && !focused.hasAttribute('aria-describedby')) {
+      focused.setAttribute('aria-describedby', tip.id);
+      described = focused;
+    }
+    timer = window.setTimeout(() => {
+      if (target !== el || !el.isConnected) return;
+      tip.showPopover();
+      place(el);
+    }, DELAY);
+  });
+  document.addEventListener('focusout', (e) => {
+    if (target && !(e.relatedTarget instanceof Node && target.contains(e.relatedTarget))) hide();
   });
   document.addEventListener('pointerout', (e) => {
     if (target && !(e.relatedTarget instanceof Node && target.contains(e.relatedTarget))) hide();

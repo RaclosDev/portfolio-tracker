@@ -147,7 +147,7 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
             {price(r.price, r.currency)}
             {r.quote?.stale && (
               <span className="stale" title="Sin conexión: último precio guardado">
-                <Icon name="alert" />
+                <Icon name="alert" label="Último precio guardado" />
               </span>
             )}
           </span>
