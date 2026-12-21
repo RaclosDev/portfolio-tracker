@@ -1,5 +1,5 @@
 import type { Candle, ChartDrawing, ChartDrawingType, ChartPoint } from '@/shared';
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ColorType,
   createChart,
@@ -31,7 +31,8 @@ import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { PriceAlertDialog, TrendAlertDialog, usePriceAlerts, type PriceAlert } from '../alerts/PriceAlerts.tsx';
 import { BENCHMARKS } from './benchmarks.ts';
 import { canShareFiles, composeImage, downloadImage, shareImage } from '../../lib/shareImage.ts';
-import { drawingsQuery, drawingsSave } from './drawingsQuery.ts';
+import { inverse, type DrawingsChange } from './drawingsChange.ts';
+import { drawingsQuery, useDrawingsSave } from './drawingsQuery.ts';
 import { candlesQuery, intradayQuery, isIntradayInterval } from './candlesQueries.ts';
 import { ExtendedHoursPrimitive } from './ExtendedHoursPrimitive.ts';
 import { extTitle as quoteExtTitle } from '../../components/SessionMark.tsx';
@@ -223,13 +224,13 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const linesKey = JSON.stringify(lines);
   const qc = useQueryClient();
   const candlesQ = useQuery({ ...candlesQuery(symbol), refetchInterval: 60_000 });
-  const drawingsQ = useQuery(drawingsQuery(symbol));
+  const drawingsQ = useQuery(drawingsQuery(qc, symbol));
   /**
    * Hasta que los dibujos del valor se han cargado bien no se puede dibujar: guardar sobre una lista que no se
-   * conoce (cargando o fallida) sustituiría en el servidor todos los dibujos anteriores (ver `drawingsSave`).
+   * conoce (cargando o fallida) sustituiría en el servidor todos los dibujos anteriores (ver `drawingsQueue`).
    */
-  const drawingsReady = drawingsQ.isSuccess;
-  const save = useMutation(drawingsSave(qc, symbol));
+  const drawingsReady = drawingsQ.data !== undefined;
+  const { queue, save } = useDrawingsSave(qc, symbol);
   const drawings = drawingsQ.data ?? NO_DRAWINGS;
   const recent = candlesQ.data?.candles ?? NO_CANDLES;
   /** Toda la historia del valor: se pide solo al alejar el gráfico hasta el principio de los cinco años. */
@@ -611,24 +612,27 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   /** Ventana de datos: la vela bajo el cursor, como la leyenda. */
   const dataRef = useRef<((i: number | null) => void) | null>(null);
   const [sideOpen, setSideOpen] = useState<'objects' | 'data' | null>(null);
-  const undoRef = useRef<ChartDrawing[][]>([]);
-  const redoRef = useRef<ChartDrawing[][]>([]);
+  // Lo hecho aquí, cambio a cambio (no listas enteras): deshacer no se lleva lo que haya dibujado otro dispositivo.
+  const undoRef = useRef<DrawingsChange[]>([]);
+  const redoRef = useRef<DrawingsChange[]>([]);
+  const saveChange = (change: DrawingsChange) => void queue.change(change).catch(() => {});
 
-  /** Guarda los dibujos y apunta el estado anterior para deshacer. */
+  /** Guarda los dibujos y apunta el cambio para deshacerlo. */
   const commit = (next: ChartDrawing[]) => {
     if (!drawingsReady) return;
-    undoRef.current = [...undoRef.current.slice(-99), drawings];
+    const change = { before: drawings, after: next };
+    undoRef.current = [...undoRef.current.slice(-99), change];
     redoRef.current = [];
-    save.mutate(next);
+    saveChange(change);
     rerender();
   };
   const undo = () => {
     if (!drawingsReady) return;
-    const prev = undoRef.current.at(-1);
-    if (!prev) return;
+    const last = undoRef.current.at(-1);
+    if (!last) return;
     undoRef.current = undoRef.current.slice(0, -1);
-    redoRef.current = [...redoRef.current, drawings];
-    save.mutate(prev);
+    redoRef.current = [...redoRef.current, last];
+    saveChange(inverse(last));
     setSelected(null);
     rerender();
   };
@@ -637,8 +641,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     const next = redoRef.current.at(-1);
     if (!next) return;
     redoRef.current = redoRef.current.slice(0, -1);
-    undoRef.current = [...undoRef.current, drawings];
-    save.mutate(next);
+    undoRef.current = [...undoRef.current, next];
+    saveChange(next);
     setSelected(null);
     rerender();
   };
@@ -2358,7 +2362,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   // Sin instrucciones de uso de las herramientas: solo avisos de datos o de guardado.
   const notes = [
     (intraday ? intradayQ.data?.stale : candlesQ.data?.stale) && 'Datos guardados: la fuente no responde',
-    save.isError && 'No se pudo guardar el dibujo',
+    save.state === 'rejected' && `No se ha guardado el dibujo. ${save.message}`,
     adjustDiv && !flat && dividendsQ.isError && 'No se pudieron cargar los dividendos: precios sin ajustar',
   ].filter((n): n is string => !!n);
   const toggle = (icon: IconName, label: string, on: boolean, onClick: () => void, disabled = false) => (
@@ -2944,7 +2948,14 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
               </div>
             );
           })}
-          {(drawingsQ.isError || drawingsQ.isPending) && (
+          {save.state === 'pending' && (
+            <p className="xp-candles__drawnote muted small" role="status">
+              {navigator.onLine ? 'No se ha podido guardar' : 'Sin conexión'}: tus dibujos están pendientes de guardar. Se
+              reintenta solo; no cierres la aplicación.
+              <button type="button" className="btn btn--small" onClick={queue.retry}>Reintentar</button>
+            </p>
+          )}
+          {!drawingsReady && (
             <p className="xp-candles__drawnote muted small" role={drawingsQ.isError ? 'alert' : 'status'}>
               {drawingsQ.isError ? (
                 <>
