@@ -58,6 +58,8 @@
   /*
    * Escala de letra. En rem para que Ajustes → Tamaño de letra (font-size de <html>) escale toda la app.
    * Con la letra normal (14px): 10 · 11 · 12 · 13 · 14 · 16 · 18 · 20 · 24 · 28.
+   * La base va en % y no en px para seguir también la letra que el usuario elige en el navegador: con los 16 px de
+   * serie, 87,5 % son los 14 px de siempre; con 20 px en el navegador, la app pasa a 17,5.
    */
   --fs-3xs: 0.7143rem;
   --fs-2xs: 0.7857rem;
@@ -72,7 +74,7 @@
 
   font-family: 'Inter Variable', Inter, 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
   font-feature-settings: 'cv11', 'ss03';
-  font-size: 14px;
+  font-size: 87.5%;
   line-height: 1.4;
   color: var(--text);
   background: var(--bg);
@@ -623,7 +625,7 @@ th.col-name { z-index: 2; background: var(--surface-2); }
      del tipo, con los colores del tema. */
   background: var(--surface); color: var(--text); border: 1px solid var(--border);
   box-shadow: 0 1px 2px rgb(0 0 0 / 6%), 0 12px 32px -12px rgb(0 0 0 / 22%);
-  font: inherit; font-size: 14px; font-weight: 500; animation: toast-in 160ms ease-out;
+  font: inherit; font-size: var(--fs-md); font-weight: 500; animation: toast-in 160ms ease-out;
 }
 :root[data-theme='dark'] .toast { box-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 12px 32px -12px rgb(0 0 0 / 60%); }
 .toast__icon { display: grid; flex: none; place-items: center; width: 20px; height: 20px; color: var(--up, #15803d); }
@@ -845,9 +847,10 @@ fieldset.form__section { min-inline-size: 0; }
 :root[data-density='compact'] .wl-table td { padding-top: 4px; padding-bottom: 4px; }
 :root[data-density='compact'] .wl-table th { padding-top: 6px; padding-bottom: 6px; }
 :root[data-density='comfortable'] .wl-table td { padding-top: 13px; padding-bottom: 13px; }
-:root[data-font='small'] { font-size: 13px; }
-:root[data-font='large'] { font-size: 18px; }
-:root[data-font='xlarge'] { font-size: 20px; }
+/* Los mismos 13, 18 y 20 px de antes con la letra de serie del navegador (16 px), pero relativos a ella. */
+:root[data-font='small'] { font-size: 81.25%; }
+:root[data-font='large'] { font-size: 112.5%; }
+:root[data-font='xlarge'] { font-size: 125%; }
 :root:is([data-font='large'], [data-font='xlarge']) .num { white-space: nowrap; }
 
 /* ---------- Ajustes por categorías ---------- */
