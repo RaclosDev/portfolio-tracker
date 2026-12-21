@@ -1098,12 +1098,9 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     const series = addMainSeries(chart, kind, colors);
     const prim = primRef.current;
     prim.colors = { text: colors.text, up: colors.up, down: colors.down };
-    series.attachPrimitive(prim);
-    series.attachPrimitive(countdownRef.current!);
-    const ext = extRef.current;
-    series.attachPrimitive(ext);
-    series.attachPrimitive(breaksRef.current);
-    series.attachPrimitive(profileRef.current);
+    // Las primitivas sobre la serie, en este orden de pintado; se sueltan todas al destruir el gráfico.
+    const primitives = [prim, countdownRef.current!, extRef.current, breaksRef.current, profileRef.current];
+    for (const p of primitives) series.attachPrimitive(p);
     // La escala automática abarca además las líneas fijas cuando se pide verlas todas.
     series.applyOptions({
       autoscaleInfoProvider: (base: () => AutoscaleInfo | null) => {
@@ -1540,10 +1537,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       savedRangeRef.current = kind === 'linebreak' || kindRef.current === 'linebreak' ? null : chart.timeScale().getVisibleLogicalRange();
       levelLinesRef.current = [];
       indSeriesRef.current = [];
-      // chart.remove() no avisa a las primitivas: la de los dibujos sobrevive al gráfico y, si no se suelta,
-      // su siguiente update() repinta el gráfico ya destruido («Object is disposed»).
-      series.detachPrimitive(prim);
-      series.detachPrimitive(ext);
+      // chart.remove() no avisa a las primitivas: todas viven en refs y sobreviven al gráfico. Si no se sueltan, su
+      // siguiente repintado cae sobre el gráfico ya destruido («Object is disposed»); la cuenta atrás, además, deja
+      // su temporizador de un segundo vivo para siempre.
+      for (const p of primitives) series.detachPrimitive(p);
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
