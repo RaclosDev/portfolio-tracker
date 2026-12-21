@@ -45,7 +45,7 @@ function watchlistSheet(v: WatchlistView, name: string): Sheet<never> {
 
   const rows: Row[] = v.rows.map(({ item, quote, targets, metrics }) => {
     const style = {
-      ...(item.orderActive ? { backgroundColor: ORDER_FILL } : {}),
+      ...(item.orderActive || item.sellOrderActive ? { backgroundColor: ORDER_FILL } : {}),
       ...(quote?.currency && quote.currency !== base ? { textColor: FX_TEXT } : {}),
     };
     const lvl = (i: number) => metrics.levels[i];

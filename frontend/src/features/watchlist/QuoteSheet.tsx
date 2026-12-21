@@ -148,7 +148,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
     : '';
   /** Lo mismo para la venta: orden de venta y el nivel de venta que coincide con ella. */
   const sellOrder = item.sellOrderActive && item.sellOrderPrice != null ? item.sellOrderPrice : null;
-  const sellOrderLevel = sellOrder == null ? -1 : metrics.sellLevels.findIndex((l) => Math.abs(l.price - sellOrder) < 1e-9);
+  const sellOrderLevel = sellOrder == null ? -1 : (metrics.sellLevels ?? []).findIndex((l) => Math.abs(l.price - sellOrder) < 1e-9);
   const sellOrderTerm = item.sellOrderUntil
     ? `hasta el ${shortDate(item.sellOrderUntil)}${metrics.sellOrderExpired ? ' · caducada' : metrics.sellOrderDaysLeft != null ? ` · ${metrics.sellOrderDaysLeft} d` : ''}`
     : '';
@@ -345,7 +345,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
         {editing ? editSellLevels : (
           <ol className="sheet-levels sheet-levels--sell">
             {[0, 1, 2].map((i) => {
-              const l = metrics.sellLevels[i];
+              const l = metrics.sellLevels?.[i];
               const st = l?.status ?? 'unknown';
               return (
                 <li key={i} data-edit={tap(`s${i}`)} className={`sheet-level sheet-level--${st}${l && i === sellOrderLevel ? ' sheet-level--order' : ''}`}>

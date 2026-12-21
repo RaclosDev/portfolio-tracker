@@ -375,7 +375,12 @@ export const columns: Column[] = [
     group: 'Precios de venta',
     title: `Ordena por distancia a la venta ${i + 1}`,
     align: 'right',
-    sort: (r) => r.metrics.sellLevels?.[i]?.distancePct ?? null,
+    // Al revés que la compra: lo que falta por subir es positivo y lo que ya está en zona, negativo. Con el signo
+    // cambiado, el primer clic (de mayor a menor) deja arriba lo que está en zona y después lo más cercano, como en compra.
+    sort: (r) => {
+      const d = r.metrics.sellLevels?.[i]?.distancePct;
+      return d == null ? null : -d;
+    },
     cell: (r, { onSaveLevel }) => <LevelCell row={r} index={i} onSave={onSaveLevel} side="sell" />,
   })),
   {
@@ -570,7 +575,10 @@ export const columns: Column[] = [
 ];
 
 /** Nombre completo de cada columna (para Ajustes y para la vista en tarjetas). */
-const fullLabel = (c: Column) => (c.group === 'Precios de compra' ? `Compra ${c.label}` : c.group === 'Objetivos' ? `Objetivo ${c.label.toLowerCase()}` : c.label);
+const fullLabel = (c: Column) =>
+  c.group === 'Precios de compra' ? `Compra ${c.label}`
+    : c.group === 'Precios de venta' ? `Venta ${c.label}`
+      : c.group === 'Objetivos' ? `Objetivo ${c.label.toLowerCase()}` : c.label;
 
 function compare(a: number | string | null, b: number | string | null, dir: SortDir) {
   if (a == null && b == null) return 0;
@@ -638,7 +646,8 @@ const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, fin
     onTag: (tag) => h.current.onTag(tag),
     onToggle: (row) => h.current.onToggle(row),
     isOpen: () => open,
-    onSaveLevel: (row, index, value) => h.current.onSaveLevel(row, index, value),
+    // El lado (compra o venta) tiene que llegar hasta la página: sin él, una venta se guardaba como compra.
+    onSaveLevel: (row, index, value, side) => h.current.onSaveLevel(row, index, value, side),
     holdingOf: (row) => findHolding(row.item.symbol, row.item.isin ?? row.quote?.isin),
   }), [base, sparks, open, findHolding, h]);
   const onRowClick = (e: MouseEvent<HTMLTableRowElement>) => {

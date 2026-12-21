@@ -1,4 +1,5 @@
 import { displayTicker, type HoldingRow, type Settings, type WatchlistRow, type WatchlistView } from '@/shared';
+import { nextLevels } from './sell.ts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, DEMO } from '../../api/client.ts';
@@ -81,9 +82,7 @@ export function WatchlistPage({ view, listId, isVisited, settings, baseCurrency:
 
   const saveItem = useSaveItem();
   const onSaveLevel = (row: WatchlistRow, index: number, value: number | null, side: 'buy' | 'sell' = 'buy') => {
-    const next = [...(side === 'sell' ? (row.item.sellPrices ?? []) : row.item.buyPrices)];
-    if (value == null) next.splice(index, 1);
-    else next[index] = value;
+    const next = nextLevels(side === 'sell' ? (row.item.sellPrices ?? []) : row.item.buyPrices, index, value);
     saveItem.mutate(
       { id: row.item.id, data: side === 'sell' ? { sellPrices: next } : { buyPrices: next } },
       { onError: toastError(`No se pudo guardar el precio de ${side === 'sell' ? 'venta' : 'compra'}.`) },
