@@ -30,6 +30,7 @@ Arreglos de la auditoría general del 20 de diciembre de 2026.
 ### Web
 
 - Un refresco fallido no desmonta la cartera; mensajes de error legibles; sondeo cada minuto con las bolsas cerradas; cada guardado refresca solo lo suyo; página «Sin conexión» del service worker; demo más ligera al arrancar; `OperationDialog` enseña cómo ha entendido cada cifra (#294).
+- Accesibilidad fuera del gráfico: errores de «Nueva operación» junto a su campo, ayudas también con el teclado, colores forzados, letra que sigue la del navegador, lista vacía que explica qué hacer, reparto por divisa, exportar el registro filtrado y «Cerrar sesión» fuera del pie de Ajustes (#300).
 
 ### Gráfico
 
