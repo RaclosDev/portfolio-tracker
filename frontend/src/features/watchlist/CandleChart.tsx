@@ -1,10 +1,6 @@
 import type { Candle, ChartDrawing, ChartDrawingType, ChartPoint } from '@/shared';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  AreaSeries,
-  BarSeries,
-  BaselineSeries,
-  CandlestickSeries,
   ColorType,
   createChart,
   createSeriesMarkers,
@@ -13,7 +9,6 @@ import {
   HistogramSeries,
   LineSeries,
   LineStyle,
-  LineType,
   PriceScaleMode,
   type AutoscaleInfo,
   type IChartApi,
@@ -24,10 +19,8 @@ import {
   type SeriesMarker,
   type SeriesType,
   type Time,
-  type UTCTimestamp,
 } from 'lightweight-charts';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { api } from '../../api/client.ts';
 import { LANDSCAPE_PHONE, MOBILE, TOUCH, useMedia } from '../../lib/useMedia.ts';
 import { useAccountPref, usePrefs } from '../../lib/accountPrefs.ts';
@@ -35,13 +28,13 @@ import { rotateFullEnabled } from '../../lib/chartPrefs.ts';
 import { BackClose } from '../../components/backClose.ts';
 import { confirmAction, toast } from '../../components/feedback.tsx';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
-import { ALERT_INDICATORS, IndicatorAlertForm, PriceAlertDialog, TrendAlertDialog, usePriceAlerts, type AlertPeer, type PriceAlert } from '../alerts/PriceAlerts.tsx';
-import { BENCHMARKS, type CompareWith } from './benchmarks.ts';
+import { PriceAlertDialog, TrendAlertDialog, usePriceAlerts, type PriceAlert } from '../alerts/PriceAlerts.tsx';
+import { BENCHMARKS } from './benchmarks.ts';
 import { canShareFiles, composeImage, downloadImage, shareImage } from '../../lib/shareImage.ts';
 import { drawingsQuery, drawingsSave } from './drawingsQuery.ts';
-import { candlesQuery, EXT_KEY, intradayQuery, isIntradayInterval, STEP_KEY } from './candlesQueries.ts';
+import { candlesQuery, intradayQuery, isIntradayInterval } from './candlesQueries.ts';
 import { ExtendedHoursPrimitive } from './ExtendedHoursPrimitive.ts';
-import { extTitle as quoteExtTitle, SessionIcon } from '../../components/SessionMark.tsx';
+import { extTitle as quoteExtTitle } from '../../components/SessionMark.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import type { ChartLine, ChartMark } from './chartLines.ts';
 import {
@@ -50,10 +43,8 @@ import {
   intervalLabel,
   intervalTitle,
   parseInterval,
-  DEFAULT_DRAWING_COLOR,
   distToSegment,
   dragHandle,
-  DRAWING_COLORS,
   fromLogical,
   insidePolygon,
   moveDrawing,
@@ -69,9 +60,6 @@ import {
   TOOL_CLICKS,
   lineBreak,
   TEXT_TYPES,
-  parseLevels,
-  FIB_EXT_LEVELS,
-  FIB_LEVELS,
   type PeriodId,
   type Step,
   type Tool,
@@ -83,13 +71,11 @@ import { BandFillPrimitive } from './BandFillPrimitive.ts';
 import { CountdownPrimitive, msToClose, sessionClose } from './CountdownPrimitive.ts';
 import { SessionBreaksPrimitive } from './SessionBreaksPrimitive.ts';
 import { VolumeProfilePrimitive } from './VolumeProfilePrimitive.ts';
-import { adjustForDividends, type Dividend } from './dividendAdjust.ts';
+import { adjustForDividends } from './dividendAdjust.ts';
 import { pricePrecision } from './pricePrecision.ts';
 import { indexAtOrBefore, type ChartSync } from './chartSync.ts';
 import { linePoints, tailUpdate, type Point } from './chart/seriesUpdate.ts';
-import { chartModalHost, useModalFocus } from './chart/useModalFocus.ts';
 import { useRovingToolbar } from './chart/useRovingToolbar.ts';
-import { tabKeys } from './chart/keyNav.ts';
 import { legible } from './chart/legible.ts';
 import {
   defaultParams,
@@ -116,424 +102,76 @@ import {
   type Indicator,
   type IndicatorDef,
   type IndKind,
-  type Series,
 } from './indicators.ts';
-
-type ChartType = 'bars' | 'candles' | 'hollow' | 'heikin' | 'linebreak' | 'columns' | 'line' | 'markers' | 'step' | 'area' | 'baseline';
-/** Icono de cada tipo de gráfico. */
-const TYPE_ICON: Record<ChartType, IconName> = {
-  bars: 'bars', candles: 'candles', hollow: 'hollow', heikin: 'heikin', linebreak: 'linebreak', columns: 'columns', line: 'line',
-  markers: 'markers', step: 'stepLine', area: 'area', baseline: 'baseline',
-};
-/** Tipos que pintan apertura, máximo, mínimo y cierre; el resto, solo el cierre. */
-const OHLC_TYPES = new Set<ChartType>(['bars', 'candles', 'hollow', 'heikin', 'linebreak']);
-type ScaleMode = 'normal' | 'log' | 'percent' | 'indexed';
-
-/**
- * Lo que se compara, como en TradingView: varios símbolos a la vez, cada uno «en %» (en la escala del precio, que
- * pasa a porcentaje) o «superpuesto» (con su propia escala, sin pasar a %). Antes era uno solo: se sigue leyendo.
- */
-interface CompareEntry extends CompareWith { overlay?: boolean }
-const MAX_COMPARE = 5;
-const COMPARE_COLORS = ['#FF9800', '#AB47BC', '#26A69A', '#EC407A', '#5C6BC0'];
-const isCompareWith = (v: unknown): v is CompareEntry =>
-  typeof v === 'object' && v !== null && typeof (v as CompareWith).symbol === 'string' && typeof (v as CompareWith).name === 'string';
-const validCompare = (v: unknown) => v === null || isCompareWith(v) || (Array.isArray(v) && v.length <= MAX_COMPARE && v.every(isCompareWith));
-const compareList = (v: unknown): CompareEntry[] => (Array.isArray(v) ? v.filter(isCompareWith) : isCompareWith(v) ? [v] : []);
-type DrawTool = Exclude<Tool, 'cursor'>;
-
-const NO_DRAWINGS: ChartDrawing[] = [];
-const NO_CANDLES: Candle[] = [];
-const NO_DIVIDENDS: Dividend[] = [];
-/** Distancia a la que el imán débil pega el punto al precio de la vela. */
-const WEAK_MAGNET_PX = 24;
-const HIT_PX = 6;
-const HANDLE_PX = 8;
-/** Con el dedo se apunta peor que con el ratón: las zonas para tocar un dibujo o su asa crecen esto. */
-const TOUCH_SLOP = 10;
-/** «6 jul 23»: fechas cortas para las que se ven en el gráfico. */
-const shortDay = (t: string) => new Date(t.length > 10 ? t : `${t}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: '2-digit' });
-const esFixed = (v: number, d: number) => v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
-const RIGHT_OFFSET = 8;
-
-const STEPS: [Step, string, string][] = [
-  ['1m', '1m', '1 minuto'], ['5m', '5m', '5 minutos'], ['15m', '15m', '15 minutos'], ['30m', '30m', '30 minutos'],
-  ['1h', '1h', '1 hora'], ['4h', '4h', '4 horas'], ['D', 'D', 'Diario'], ['W', 'S', 'Semanal'], ['M', 'M', 'Mensual'],
-];
-/** Intervalo como lo escribe TradingView en su barra: 1m, 1h, D, S, M. */
-const STEP_SHORT: Record<Step, string> = { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '4h': '4h', D: 'D', W: 'S', M: 'M' };
-const STEP_GROUPS: [string, Step[]][] = [['Minutos', ['1m', '5m', '15m', '30m']], ['Horas', ['1h', '4h']], ['Días', ['D', 'W', 'M']]];
-// Los intervalos básicos a la vista, como la barra de TradingView con sus favoritos de serie.
-const DEFAULT_FAV_STEPS: Step[] = ['5m', '15m', '1h', '4h', 'D', 'W', 'M'];
-const isStepList = (v: unknown) => Array.isArray(v) && v.every((x) => STEPS.some(([s]) => s === x));
-const STEP_LABEL: Record<Step, string> = { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '4h': '4h', D: '1D', W: '1S', M: '1M' };
-/**
- * Tiempo de una vela para Lightweight Charts: la fecha de sesión tal cual o, en intradía, segundos desplazados
- * a la hora de la zona elegida (la del equipo si no hay ninguna), porque la librería pinta las marcas en UTC.
- */
-function chartTime(t: string, tz?: string): Time {
-  if (t.length === 10) return t as Time;
-  const ms = Date.parse(t);
-  return (ms / 1000 + tzOffsetMin(ms, tz) * 60) as UTCTimestamp;
-}
-const TIMES = new Map<string, Map<string, Time>>();
-/**
- * `chartTime` recordado por zona y fecha: con zona horaria cuesta un Intl por vela, y las líneas de los indicadores
- * lo pedían para cada punto en cada precio en directo. Se vacía si crece demasiado (muchos valores e intervalos).
- */
-function timeOf(t: string, tz?: string): Time {
-  const key = tz ?? '';
-  let m = TIMES.get(key);
-  if (!m) TIMES.set(key, (m = new Map()));
-  let v = m.get(t);
-  if (v === undefined) {
-    if (m.size > 200_000) m.clear();
-    m.set(t, (v = chartTime(t, tz)));
-  }
-  return v;
-}
-const tzFormats = new Map<string, Intl.DateTimeFormat>();
-/** Minutos que la zona `tz` va por delante de UTC en ese instante (con su horario de verano). */
-export function tzOffsetMin(ms: number, tz?: string): number {
-  if (!tz) return -new Date(ms).getTimezoneOffset();
-  let f = tzFormats.get(tz);
-  if (!f) {
-    f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' });
-    tzFormats.set(tz, f);
-  }
-  const p = Object.fromEntries(f.formatToParts(ms).map((x) => [x.type, x.value]));
-  const asUtc = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour) % 24, Number(p.minute));
-  return Math.round((asUtc - (ms - (ms % 60_000))) / 60_000);
-}
-/** Zonas horarias del menú del reloj, como las de TradingView: la del equipo, la de la bolsa, UTC y las grandes plazas. */
-const TIME_ZONES: [string, string][] = [
-  ['local', 'La del equipo'], ['exchange', 'La de la bolsa'], ['UTC', 'UTC'],
-  ['Europe/Madrid', 'Madrid'], ['Europe/London', 'Londres'], ['Europe/Berlin', 'Fráncfort'], ['America/New_York', 'Nueva York'],
-  ['America/Chicago', 'Chicago'], ['Asia/Tokyo', 'Tokio'], ['Asia/Hong_Kong', 'Hong Kong'], ['Australia/Sydney', 'Sídney'],
-];
-const validZone = (v: unknown) => typeof v === 'string' && TIME_ZONES.some(([z]) => z === v);
-/** Los tipos de gráfico de TradingView (los que no cambian el eje de tiempo). */
-const CHART_TYPES: [ChartType, string][] = [
-  ['bars', 'Barras'], ['candles', 'Velas'], ['hollow', 'Velas huecas'], ['heikin', 'Heikin Ashi'], ['linebreak', 'Ruptura de línea'],
-  ['columns', 'Columnas'], ['line', 'Línea'], ['markers', 'Línea con marcadores'], ['step', 'Línea escalonada'],
-  ['area', 'Área'], ['baseline', 'Línea base'],
-];
-const SCALES: [ScaleMode, string, string][] = [
-  ['normal', 'Lineal', 'Escala lineal'],
-  ['log', 'log', 'Escala logarítmica'],
-  ['percent', '%', 'Escala en porcentaje'],
-  ['indexed', 'Indexada a 100', 'Escala indexada a 100'],
-];
-const TOOL_INFO: Record<DrawTool, [label: string, shortcut?: string]> = {
-  trend: ['Línea de tendencia', 'Alt+T'],
-  ray: ['Rayo'],
-  info: ['Línea de información'],
-  extended: ['Línea extendida'],
-  hline: ['Línea horizontal', 'Alt+H'],
-  hray: ['Rayo horizontal', 'Alt+J'],
-  vline: ['Línea vertical', 'Alt+V'],
-  cross: ['Línea en cruz', 'Alt+C'],
-  channel: ['Canal paralelo'],
-  regression: ['Tendencia de regresión'],
-  pitchfork: ['Horquilla'],
-  fib: ['Retroceso de Fibonacci', 'Alt+F'],
-  fibext: ['Extensión de Fibonacci basada en tendencia'],
-  fibchannel: ['Canal de Fibonacci'],
-  fibtime: ['Zonas horarias de Fibonacci'],
-  fibfan: ['Abanico de Fibonacci'],
-  gannbox: ['Caja de Gann'],
-  gannfan: ['Abanico de Gann'],
-  gannsquare: ['Cuadrado de Gann'],
-  anchoredtext: ['Texto anclado'],
-  comment: ['Comentario'],
-  signpost: ['Señal'],
-  pricenote: ['Nota de precio'],
-  xabcd: ['Patrón XABCD'],
-  abcd: ['Patrón ABCD'],
-  hs: ['Hombro-cabeza-hombro'],
-  elliott: ['Onda de impulso de Elliott (12345)'],
-  elliottabc: ['Onda de corrección de Elliott (ABC)'],
-  cypher: ['Patrón Cypher'],
-  threedrives: ['Patrón de tres impulsos'],
-  trianglepat: ['Patrón de triángulo'],
-  arc: ['Arco'],
-  curve: ['Curva'],
-  rotrect: ['Rectángulo girado'],
-  emoji: ['Emoji o icono'],
-  zoom: ['Zona de zoom (dos clics)'],
-  long: ['Posición larga'],
-  short: ['Posición corta'],
-  pricerange: ['Rango de precios'],
-  daterange: ['Rango de fechas'],
-  datepricerange: ['Rango de fechas y precios'],
-  brush: ['Pincel'],
-  rect: ['Rectángulo', 'Alt+Shift+R'],
-  circle: ['Círculo'],
-  ellipse: ['Elipse'],
-  triangle: ['Triángulo'],
-  path: ['Trayectoria (Intro o doble clic para terminar)'],
-  arrow: ['Flecha'],
-  text: ['Texto'],
-  note: ['Nota'],
-  callout: ['Llamada'],
-  pricelabel: ['Etiqueta de precio'],
-  flag: ['Marca con bandera'],
-  measure: ['Medir'],
-};
-const GROUPS: { id: string; label: string; tools: DrawTool[] }[] = [
-  { id: 'lines', label: 'Líneas', tools: ['trend', 'ray', 'info', 'extended', 'hline', 'hray', 'vline', 'cross', 'channel', 'regression', 'pitchfork'] },
-  { id: 'fib', label: 'Fibonacci y Gann', tools: ['fib', 'fibext', 'fibchannel', 'fibtime', 'fibfan', 'gannbox', 'gannsquare', 'gannfan'] },
-  { id: 'patterns', label: 'Patrones', tools: ['xabcd', 'cypher', 'abcd', 'trianglepat', 'threedrives', 'hs', 'elliott', 'elliottabc'] },
-  { id: 'forecast', label: 'Previsión y medición', tools: ['long', 'short', 'pricerange', 'daterange', 'datepricerange'] },
-  { id: 'shapes', label: 'Formas', tools: ['brush', 'rect', 'rotrect', 'circle', 'ellipse', 'triangle', 'arc', 'curve', 'path', 'arrow'] },
-  { id: 'text', label: 'Texto y notas', tools: ['text', 'anchoredtext', 'note', 'comment', 'callout', 'pricelabel', 'pricenote', 'signpost', 'flag', 'emoji'] },
-  { id: 'measure', label: 'Medir y zoom', tools: ['measure', 'zoom'] },
-];
-/** Dibujos con aviso al cruzarlos: las rectas (las horizontales, como aviso de precio). */
-const ALERT_LINES = new Set<ChartDrawingType>(['trend', 'ray', 'extended', 'info', 'hline', 'hray']);
-type CursorKind = 'cross' | 'dot' | 'arrow' | 'eraser';
-const CURSORS: [CursorKind, string, IconName][] = [['cross', 'Cruz', 'cursor'], ['dot', 'Punto', 'dot'], ['arrow', 'Flecha', 'arrowCursor'], ['eraser', 'Goma de borrar', 'eraser']];
-const SHORTCUTS: Record<string, DrawTool> = { KeyT: 'trend', KeyH: 'hline', KeyJ: 'hray', KeyV: 'vline', KeyF: 'fib', KeyC: 'cross' };
-const VOLUME_INDICATOR: Indicator = { id: 'volume-20', kind: 'volume', params: { n: 20 }, color: '#2962FF' };
-// Un gráfico nuevo de TradingView trae solo el volumen.
-const DEFAULT_INDICATORS: Indicator[] = [VOLUME_INDICATOR];
-/** Marca de que el volumen ya se añadió una vez a los indicadores guardados: si luego se quita, no vuelve. */
-const VOLUME_ADDED_KEY = 'watchlist.velas.volumenAnadido';
-const IND_LIST = Object.values(INDICATOR_DEFS);
-const LEVEL_COLOR = 'rgba(140, 143, 154, 0.85)';
-/** Alto de cada panel de osciladores frente al del precio. */
-const SUB_STRETCH = 0.32;
-/** Con poco alto (móvil girado) cada oscilador se quedaba en 41 px y las leyendas se pisaban: se les da más sitio. */
-/** Minutos de cada vela intradía (la cuenta atrás va al siguiente múltiplo). */
-const INTRADAY_MINUTES: Partial<Record<Step, number>> = { '1m': 1, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '4h': 240 };
-interface SavedTemplate { name: string; indicators: Indicator[] }
-const NO_TEMPLATES: SavedTemplate[] = [];
-const isTemplates = (v: unknown) => Array.isArray(v) && v.length <= 30 && v.every((t) =>
-  !!t && typeof t === 'object' && typeof (t as SavedTemplate).name === 'string' && isIndicators((t as SavedTemplate).indicators));
-const NO_HEIGHTS: Record<string, number> = {};
-const isHeights = (v: unknown) =>
-  !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((x) => typeof x === 'number' && x > 0 && x < 50);
-const subStretch = (h: number) => (h > 0 && h < 420 ? 0.55 : SUB_STRETCH);
-const fold = (t: string) => t.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
-const alpha = (hex: string, a: number) => {
-  const n = parseInt(hex.slice(1, 7), 16);
-  return Number.isNaN(n) ? hex : `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
-};
-const STYLES: [NonNullable<ChartDrawing['style']>, string][] = [['solid', 'Continua'], ['dashed', 'Discontinua'], ['dotted', 'Punteada']];
-
-const isIndicators = (v: unknown) => Array.isArray(v) && v.every((i) => normalizeIndicator(i) != null);
-
-/** Vista e indicadores del gráfico: valen para todos los valores y se guardan en la cuenta (iguales en todos los dispositivos). */
-const usePersisted = useAccountPref;
-
-/** Color CSS (variables, color-mix…) resuelto a rgb, que es lo que entiende el gráfico. */
-function resolveColor(css: string): string {
-  const probe = document.createElement('span');
-  probe.style.color = css;
-  probe.style.display = 'none';
-  document.body.appendChild(probe);
-  const computed = getComputedStyle(probe).color;
-  probe.remove();
-  const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-  if (!ctx) return computed;
-  ctx.fillStyle = computed;
-  ctx.fillRect(0, 0, 1, 1);
-  const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-  return `rgb(${r}, ${g}, ${b})`;
-}
-
-/** Tema oscuro según el fondo real de la app (vale para «sistema» sin mirar media queries aparte). */
-function isDarkTheme() {
-  const m = resolveColor('var(--surface)').match(/\d+/g)?.map(Number) ?? [255, 255, 255];
-  return 0.2126 * m[0]! + 0.7152 * m[1]! + 0.0722 * m[2]! < 128;
-}
-
-/** Qué tema se ve (claro u oscuro, piel): cambia al tocarlo en Ajustes o en el sistema. */
-const themeKey = () => {
-  const d = document.documentElement;
-  return `${d.dataset.theme ?? ''}|${d.dataset.skin ?? ''}|${d.className}|${matchMedia('(prefers-color-scheme: dark)').matches}`;
-};
-function subscribeTheme(onChange: () => void) {
-  const mo = new MutationObserver(onChange);
-  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-skin', 'class'] });
-  const mq = matchMedia('(prefers-color-scheme: dark)');
-  mq.addEventListener('change', onChange);
-  return () => { mo.disconnect(); mq.removeEventListener('change', onChange); };
-}
-let surfaceOf = { key: '', color: '' };
-/** El fondo resuelto se recalcula solo si cambia el tema (resolverlo toca el DOM). */
-const surfaceSnapshot = () => {
-  const key = themeKey();
-  if (key !== surfaceOf.key) surfaceOf = { key, color: resolveColor('var(--surface)') };
-  return surfaceOf.color;
-};
-/** Fondo del gráfico en el tema que se ve, resuelto a rgb: los textos de color de la leyenda se ajustan a él. */
-const useChartSurface = () => useSyncExternalStore(subscribeTheme, surfaceSnapshot);
-
-/** Colores del gráfico de TradingView (tema oscuro y claro), no los de la app: el gráfico es un calco del suyo. */
-export const TV = {
-  up: '#089981',
-  down: '#F23645',
-  dark: { text: '#B2B5BE', strong: '#D1D4DC', grid: 'rgba(42, 46, 57, 0.6)', scaleBorder: 'rgba(42, 46, 57, 0.6)', cross: '#9598A1', crossLabel: '#363A45' },
-  light: { text: '#131722', strong: '#131722', grid: 'rgba(42, 46, 57, 0.06)', scaleBorder: 'rgba(42, 46, 57, 0.14)', cross: '#9598A1', crossLabel: '#131722' },
-} as const;
-
-/** Ajustes del gráfico (la ventana del engranaje de TradingView), guardados en la cuenta. */
-export interface ChartSettings {
-  up: string;
-  down: string;
-  borders: boolean;
-  wicks: boolean;
-  vertGrid: boolean;
-  horzGrid: boolean;
-  watermark: boolean;
-  statusOhlc: boolean;
-  statusChange: boolean;
-  statusVolume: boolean;
-  indValues: boolean;
-  highLow: boolean;
-  prevClose: boolean;
-  sessionBreaks: boolean;
-  dividends: boolean;
-  /** Fondo del gráfico y color de la rejilla (vacío: los del tema) y trazo de la cruz del cursor. */
-  bg: string;
-  gridColor: string;
-  crossStyle: string;
-}
-const CROSS_STYLES = [['dashed', 'Discontinua'], ['dotted', 'Punteada'], ['solid', 'Continua']] as const;
-export const DEFAULT_CHART_SETTINGS: ChartSettings = {
-  up: TV.up, down: TV.down, borders: true, wicks: true, vertGrid: true, horzGrid: true, watermark: false,
-  statusOhlc: true, statusChange: true, statusVolume: false, indValues: true,
-  highLow: false, prevClose: false, sessionBreaks: false, dividends: true,
-  bg: '', gridColor: '', crossStyle: 'dashed',
-};
-const isSettings = (v: unknown) => !!v && typeof v === 'object' && !Array.isArray(v)
-  && Object.entries(v).every(([k, x]) => k in DEFAULT_CHART_SETTINGS && typeof x === typeof DEFAULT_CHART_SETTINGS[k as keyof ChartSettings]
-    && (typeof x !== 'string' || (k === 'crossStyle' ? CROSS_STYLES.some(([c]) => c === x) : /^#[0-9a-f]{6}$/i.test(x) || ((k === 'bg' || k === 'gridColor') && x === ''))));
-/** Colores elegidos en los ajustes: los lee themeColors() en cada repintado (se ponen al día en cada render). */
-const CUSTOM = { up: TV.up as string, down: TV.down as string, grid: '', crossStyle: 'dashed' };
-
-function themeColors() {
-  const t = isDarkTheme() ? TV.dark : TV.light;
-  return { ...t, grid: CUSTOM.grid || t.grid, up: CUSTOM.up, down: CUSTOM.down, accent: '#2962FF', crossStyle: CUSTOM.crossStyle };
-}
-type Colors = ReturnType<typeof themeColors>;
-
-/**
- * Letra de la app para los ejes y etiquetas del gráfico. El lienzo no hereda nada: con «inherit» la librería
- * acababa en la letra por defecto del navegador (10 px sans-serif), más pequeña y distinta del resto de la app.
- */
-const chartFont = () => '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif';
-
-/**
- * Precios de los ejes con coma decimal, como el resto de la app (16,42 y no 16.42): la librería formatea los
- * precios sin mirar el idioma. Un formateador por número de decimales, reutilizado.
- */
-const ES_FORMATS = new Map<number, Intl.NumberFormat>();
-function esPrice(digits: number) {
-  let f = ES_FORMATS.get(digits);
-  if (!f) ES_FORMATS.set(digits, (f = new Intl.NumberFormat('es-ES', { minimumFractionDigits: digits, maximumFractionDigits: digits })));
-  const fmt = f;
-  return { type: 'custom' as const, minMove: 10 ** -digits, formatter: (p: number) => fmt.format(p) };
-}
-
-/**
- * Cruz del cursor: líneas discontinuas suaves y etiquetas de precio y fecha con fondo neutro que contrasta en los
- * dos temas (la librería elige sola el color del texto encima).
- */
-function crosshairOptions(c: Colors) {
-  const style = c.crossStyle === 'solid' ? LineStyle.Solid : c.crossStyle === 'dotted' ? LineStyle.Dotted : LineStyle.LargeDashed;
-  const line = { color: c.cross, width: 1 as const, style, labelBackgroundColor: c.crossLabel };
-  return { vertLine: line, horzLine: line };
-}
-
-function mainSeriesOptions(kind: ChartType, c: Colors) {
-  const candle = { upColor: c.up, downColor: c.down, borderUpColor: c.up, borderDownColor: c.down, wickUpColor: c.up, wickDownColor: c.down };
-  switch (kind) {
-    case 'bars': return { upColor: c.up, downColor: c.down, thinBars: false };
-    case 'hollow': return { ...candle, upColor: 'rgba(0, 0, 0, 0)' };
-    case 'columns': return { color: 'rgba(41, 98, 255, 0.5)' };
-    case 'area': return { lineColor: c.accent, topColor: 'rgba(41, 98, 255, 0.28)', bottomColor: 'rgba(41, 98, 255, 0.05)', lineWidth: 2 as const };
-    case 'baseline': return {
-      topLineColor: c.up, topFillColor1: 'rgba(8, 153, 129, 0.28)', topFillColor2: 'rgba(8, 153, 129, 0.05)',
-      bottomLineColor: c.down, bottomFillColor1: 'rgba(242, 54, 69, 0.05)', bottomFillColor2: 'rgba(242, 54, 69, 0.28)', lineWidth: 2 as const,
-    };
-    case 'line': case 'markers': case 'step': return { color: c.accent };
-    default: return candle;
-  }
-}
-
-/** Crea la serie principal del tipo pedido. */
-function addMainSeries(chart: IChartApi, kind: ChartType, c: Colors): ISeriesApi<SeriesType> {
-  const o = mainSeriesOptions(kind, c) as never;
-  switch (kind) {
-    case 'bars': return chart.addSeries(BarSeries, o);
-    case 'columns': return chart.addSeries(HistogramSeries, o);
-    case 'area': return chart.addSeries(AreaSeries, o);
-    case 'baseline': return chart.addSeries(BaselineSeries, o);
-    case 'line': case 'markers': case 'step':
-      return chart.addSeries(LineSeries, {
-        ...(o as object), lineWidth: 2, lineType: kind === 'step' ? LineType.WithSteps : LineType.Simple,
-        pointMarkersVisible: kind === 'markers', pointMarkersRadius: 3,
-      });
-    default: return chart.addSeries(CandlestickSeries, o);
-  }
-}
-
-/** Velas Heikin Ashi: cada una promedia la anterior, como en TradingView (los indicadores siguen con las reales). */
-export function heikinAshi(bars: Candle[]): Candle[] {
-  const out: Candle[] = [];
-  for (const b of bars) {
-    const prev = out.at(-1);
-    const c = (b.o + b.h + b.l + b.c) / 4;
-    const o = prev ? (prev.o + prev.c) / 2 : (b.o + b.c) / 2;
-    out.push({ ...b, o, c, h: Math.max(b.h, o, c), l: Math.min(b.l, o, c) });
-  }
-  return out;
-}
-
-/** Antepone a las velas recientes (las que se actualizan en directo) las más antiguas que traiga la historia. */
-function prependOlder(older: Candle[] | undefined, recent: Candle[]): Candle[] {
-  const first = recent[0]?.t;
-  if (!older?.length || !first) return recent;
-  const before = older.filter((c) => c.t < first);
-  return before.length ? [...before, ...recent] : recent;
-}
-
-/**
- * Fechas de las velas que solo cambian de identidad cuando cambia alguna fecha: el precio en directo cambia `bars`
- * cada dos segundos, pero lo que solo depende de las fechas (marcas, dividendos, comparación) no tiene que rehacerse.
- */
-function useStableDates(bars: readonly Candle[]): string[] {
-  const ref = useRef<string[]>([]);
-  return useMemo(() => {
-    const prev = ref.current;
-    if (prev.length === bars.length && bars.every((b, i) => b.t === prev[i])) return prev;
-    return (ref.current = bars.map((b) => b.t));
-  }, [bars]);
-}
-
-const sameBar = (a: Candle, b: Candle) => a.t === b.t && a.o === b.o && a.h === b.h && a.l === b.l && a.c === b.c;
-const fmtPct = (r: number) => `${r >= 0 ? '+' : ''}${(r * 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`;
-
-/** Aviso de que las velas no han llegado (red o servidor), con su botón para volver a pedirlas. */
-function ChartError({ text, retrying, onRetry }: { text: string; retrying: boolean; onRetry: () => void }) {
-  return (
-    <p className="small xp-candles__msg" role="alert">
-      {text}{' '}
-      <button type="button" className="btn btn--small" disabled={retrying} onClick={onRetry}>
-        {retrying ? 'Reintentando…' : 'Reintentar'}
-      </button>
-    </p>
-  );
-}
-
-/** Color de una línea fija, ya resuelto para el gráfico. */
-function lineColor(l: ChartLine, c: Colors) {
-  if (l.status === 'broker' || l.status === 'consensus') return resolveColor(`var(--pm-${l.status})`);
-  if (l.status && l.status !== 'unknown') return resolveColor(`var(--${l.status}-fg)`);
-  return l.style === 'dotted' ? c.text : c.accent;
-}
+import {
+  type ChartType,
+  TYPE_ICON,
+  OHLC_TYPES,
+  type ScaleMode,
+  type CompareEntry,
+  MAX_COMPARE,
+  COMPARE_COLORS,
+  compareList,
+  type DrawTool,
+  NO_DRAWINGS,
+  NO_CANDLES,
+  NO_DIVIDENDS,
+  WEAK_MAGNET_PX,
+  HIT_PX,
+  HANDLE_PX,
+  TOUCH_SLOP,
+  shortDay,
+  esFixed,
+  RIGHT_OFFSET,
+  STEPS,
+  STEP_SHORT,
+  STEP_GROUPS,
+  STEP_LABEL,
+  validZone,
+  CHART_TYPES,
+  SCALES,
+  TOOL_INFO,
+  GROUPS,
+  ALERT_LINES,
+  CURSORS,
+  SHORTCUTS,
+  VOLUME_INDICATOR,
+  IND_LIST,
+  LEVEL_COLOR,
+  INTRADAY_MINUTES,
+  subStretch,
+  fold,
+  alpha,
+  type ChartLayout,
+  CHART_LAYOUTS,
+  fmtPct,
+} from './chart/constants.ts';
+import { timeOf } from './chart/time.ts';
+import {
+  resolveColor,
+  isDarkTheme,
+  useChartSurface,
+  TV,
+  type ChartSettings,
+  DEFAULT_CHART_SETTINGS,
+  CUSTOM,
+  themeColors,
+  chartFont,
+  esPrice,
+  crosshairOptions,
+  mainSeriesOptions,
+  addMainSeries,
+  lineColor,
+} from './chart/theme.ts';
+import { heikinAshi, prependOlder, useStableDates, sameBar } from './chart/bars.ts';
+import { ChartError, GoToDate, Clock, Check } from './chart/controls.tsx';
+import { Legend } from './chart/Legend.tsx';
+import { tplStyle, EditBar } from './chart/EditBar.tsx';
+import { SidePanel } from './chart/SidePanel.tsx';
+import { SettingsPanel } from './chart/SettingsPanel.tsx';
+import { IndicatorsModal } from './chart/IndicatorsModal.tsx';
+import { IndicatorDialog } from './chart/IndicatorDialog.tsx';
+import { useChartPrefs } from './chart/useChartPrefs.ts';
 
 interface Props {
   symbol: string;
@@ -557,16 +195,6 @@ interface Props {
   head?: ReactNode;
 }
 
-/** Disposiciones de TradingView: uno, dos (lado a lado o uno encima de otro), tres y cuatro gráficos. */
-export type ChartLayout = '1' | '2' | '2v' | '3' | '4';
-export const CHART_LAYOUTS: { id: ChartLayout; label: string; icon: IconName }[] = [
-  { id: '1', label: '1 gráfico', icon: 'lay1' },
-  { id: '2', label: '2 gráficos, lado a lado', icon: 'lay2' },
-  { id: '2v', label: '2 gráficos, uno encima de otro', icon: 'lay2v' },
-  { id: '3', label: '3 gráficos', icon: 'lay3' },
-  { id: '4', label: '4 gráficos', icon: 'lay4' },
-];
-
 /**
  * Gráfico de velas (Lightweight Charts, de TradingView) con las herramientas de Financial Hub: intervalos
  * diario, semanal y mensual, velas o línea, medias móviles, escala lineal, logarítmica o en porcentaje,
@@ -582,8 +210,16 @@ export function CandleChart(props: Props) {
 }
 
 function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, layout, onPickSymbol, sync, head, tz }: Props & { tz?: string }) {
+  const {
+    zone, setZone, step, setStep, extHours, setExtHours, chartType, setChartType, scale, setScale,
+    period, setPeriod, storedInd, setIndicators, volumeAdded, setVolumeAdded, magnet, setMagnet,
+    magnetMode, setMagnetMode, fitLines, setFitLines, cursorKind, setCursorKind, drawTpls, setDrawTpls,
+    inverted, setInverted, side, setSide, indLabels, setIndLabels, countdown, setCountdown, settings,
+    setSettings, favSteps, setFavSteps, mult, setMult, customSteps, setCustomSteps, barFolded,
+    setBarFolded, favTools, setFavTools, adjustDiv, setAdjustDiv, compareRaw, setCompareRaw, paneHeights,
+    setPaneHeights, myTemplates, setMyTemplates,
+  } = useChartPrefs();
   const tzRef = useRef(tz);
-  const [zone, setZone] = usePersisted<string>('watchlist.velas.zonaHoraria', 'local', validZone);
   const linesKey = JSON.stringify(lines);
   const qc = useQueryClient();
   const candlesQ = useQuery({ ...candlesQuery(symbol), refetchInterval: 60_000 });
@@ -610,15 +246,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   // Lo antiguo se antepone a las velas recientes, que son las que se actualizan en directo.
   const candles = useMemo(() => prependOlder(older, recent), [older, recent]);
   const flat = candles.length > 0 && candles.every((c) => c.o === c.c && c.h === c.c && c.l === c.c);
-
-  const [step, setStep] = usePersisted<Step>(STEP_KEY, 'D', (v) => STEPS.some(([s]) => s === v));
   // Los fondos solo tienen valor liquidativo diario: sin intradía.
   const intraday = isIntraday(step) && !flat;
-  /**
-   * Horario ampliado de TradingView: en intradía se piden también las velas de la preapertura, de después del
-   * cierre y de la sesión nocturna (EE. UU.), con su fondo sombreado. Sin ese horario en la bolsa, las de siempre.
-   */
-  const [extHours, setExtHours] = usePersisted<boolean>(EXT_KEY, false, (v) => typeof v === 'boolean');
   const intradayQ = useQuery({
     ...intradayQuery(symbol, isIntradayInterval(step) ? step : '1h', extHours),
     enabled: intraday,
@@ -657,15 +286,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       put(['candles', symbol, step, 'ext'], iv, liveQuote.extPrice, liveQuote.extTime, phase === 'PRE' ? 'pre' : 'post');
     } else put(extHours ? ['candles', symbol, step, 'ext'] : ['candles', symbol, step], iv, price, priceTime);
   }, [liveQuote, qc, symbol, intraday, step, extHours]);
-  const [chartType, setChartType] = usePersisted<ChartType>('watchlist.velas.tipo', 'candles', (v) => CHART_TYPES.some(([t]) => t === v));
-  const [scale, setScale] = usePersisted<ScaleMode>('watchlist.velas.escala', 'normal', (v) => SCALES.some(([s]) => s === v));
-  const [period, setPeriod] = usePersisted<PeriodId>('watchlist.velas.periodo', '1y', (v) => PERIODS.some(([p]) => p === v));
-  const [storedInd, setIndicators] = usePersisted<Indicator[]>('watchlist.velas.indicadores', DEFAULT_INDICATORS, isIndicators);
   // Lo guardado puede venir en el formato antiguo de las medias: se lee ya normalizado.
   const indicators = useMemo(() => storedInd.map((i) => normalizeIndicator(i)!), [storedInd]);
   // Quien ya tenía indicadores guardados de antes del volumen lo recibe una vez, como los nuevos.
   const prefsReady = usePrefs().isSuccess;
-  const [volumeAdded, setVolumeAdded] = usePersisted<boolean>(VOLUME_ADDED_KEY, false, (v) => v === true || v === 1 || v === '1');
   useEffect(() => {
     if (!prefsReady || volumeAdded) return;
     setVolumeAdded(true);
@@ -673,17 +297,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefsReady, volumeAdded]);
   const [indQuery, setIndQuery] = useState('');
-  const [magnet, setMagnet] = usePersisted<boolean>('watchlist.velas.iman', false, (v) => typeof v === 'boolean');
-  // Imán débil (solo pega si el punto está cerca del precio de la vela) o fuerte (siempre), como en TradingView.
-  const [magnetMode, setMagnetMode] = usePersisted<'weak' | 'strong'>('watchlist.velas.imanModo', 'weak', (v) => v === 'weak' || v === 'strong');
-  /** La escala de precios se abre hasta que se ven todas las líneas: compras, orden, objetivos y horizontales dibujadas. */
-  const [fitLines, setFitLines] = usePersisted<boolean>('watchlist.velas.todasLineas', false, (v) => typeof v === 'boolean');
   const [stay, setStay] = useState(false);
   const [lockAll, setLockAll] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [pickedTool, setTool] = useState<Tool>('cursor');
-  // Cursores de TradingView: cruz, punto, flecha y goma de borrar (un clic quita el dibujo).
-  const [cursorKind, setCursorKind] = usePersisted<CursorKind>('watchlist.velas.cursor', 'cross', (v) => CURSORS.some(([k]) => k === v));
   const cursorKindRef = useRef(cursorKind);
   cursorKindRef.current = cursorKind;
   // Sin los dibujos cargados solo valen el cursor y la regla (que no guarda nada).
@@ -708,17 +325,11 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const [flyout, setFlyout] = useState<{ group: string; top: number } | null>(null);
   /** Menú del clic derecho: posición dentro del gráfico y precio bajo el cursor. */
   const [menu, setMenu] = useState<{ x: number; y: number; price: number | null; scale?: boolean; plus?: boolean } | null>(null);
-  const [drawTpls, setDrawTpls] = usePersisted<DrawTpl[]>('watchlist.velas.plantillasDibujo', [], (v) => Array.isArray(v) && v.every(isDrawTpl));
   /** «+» que sigue al cursor junto a la escala de precios (aviso o línea horizontal a ese precio). */
   const plusRef = useRef<HTMLButtonElement>(null);
-  const [inverted, setInverted] = usePersisted<boolean>('watchlist.velas.invertida', false, (v) => typeof v === 'boolean');
-  // «Mover la escala a la izquierda» de TradingView: la escala de precios (y la de cada panel) a un lado u otro.
-  const [side, setSide] = usePersisted<'right' | 'left'>('watchlist.velas.escalaLado', 'right', (v) => v === 'right' || v === 'left');
   const sideRef = useRef(side);
   const [scaleLeftW, setScaleLeftW] = useState(0);
   sideRef.current = side;
-  const [indLabels, setIndLabels] = usePersisted<boolean>('watchlist.velas.etiquetasIndicadores', true, (v) => typeof v === 'boolean');
-  const [countdown, setCountdown] = usePersisted<boolean>('watchlist.velas.cuentaAtras', true, (v) => typeof v === 'boolean');
   const menuRef = useRef<HTMLDivElement>(null);
   const [indOpen, setIndOpen] = useState(false);
   /** Desplegable abierto de la barra de arriba (intervalos, tipo de gráfico, plantillas, captura). */
@@ -726,7 +337,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const syncRef = useRef(sync);
   syncRef.current = sync;
   const selfRef = useRef({});
-  const [settings, setSettings] = usePersisted<ChartSettings>('watchlist.velas.ajustes', DEFAULT_CHART_SETTINGS, isSettings);
   const cfg = useMemo(() => ({ ...DEFAULT_CHART_SETTINGS, ...settings }), [settings]);
   const sessionBreaksRef = useRef(cfg.sessionBreaks);
   sessionBreaksRef.current = cfg.sessionBreaks;
@@ -739,11 +349,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const ink = (color: string) => legible(color, cfg.bg || surface);
   const patchSettings = (patch: Partial<ChartSettings>) => setSettings((prev) => ({ ...DEFAULT_CHART_SETTINGS, ...prev, ...patch }));
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [favSteps, setFavSteps] = usePersisted<Step[]>('watchlist.velas.intervalosFavoritos', DEFAULT_FAV_STEPS, isStepList);
-  /** Intervalo personalizado: el de la fuente (`step`) por `mult` (2h = 2 × 1h). Con 1, el intervalo tal cual. */
-  const [mult, setMult] = usePersisted<number>('watchlist.velas.multiplo', 1, (v) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 1440);
-  const [customSteps, setCustomSteps] = usePersisted<string[]>('watchlist.velas.intervalosPropios', [], (v) =>
-    Array.isArray(v) && v.length <= 20 && v.every((x) => typeof x === 'string' && parseInterval(x) != null));
   const [customText, setCustomText] = useState('');
   /** Lo que se escribe con números sobre el gráfico para cambiar de intervalo («5», «2h»…), como en TradingView. */
   const [typedInterval, setTypedInterval] = useState<string | null>(null);
@@ -765,14 +370,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const stepSelect = phone && !row;
   /** Con el dedo la barra de dibujo va plegada tras el lápiz hasta que se pide: quita ancho y forzaba el alto. */
   const [toolsOpen, setToolsOpen] = useState(false);
-  // En escritorio la barra de dibujo se pliega con su flecha de abajo (y se recuerda), como en TradingView.
-  const [barFolded, setBarFolded] = usePersisted<boolean>('watchlist.velas.barraPlegada', false, (v) => typeof v === 'boolean');
   const toolsFolded = touch ? !toolsOpen && tool === 'cursor' : barFolded;
-  // Herramientas favoritas: estrella en cada submenú y barra flotante con ellas.
-  const [favTools, setFavTools] = usePersisted<DrawTool[]>(
-    'watchlist.velas.favDibujo', [],
-    (v) => Array.isArray(v) && v.every((t) => typeof t === 'string' && t in TOOL_INFO),
-  );
   const toggleFav = (t: DrawTool) => setFavTools((f) => (f.includes(t) ? f.filter((x) => x !== t) : [...f, t]));
   // Con el dedo y fuera de pantalla completa, el gesto vertical es de la página (antes el gráfico se lo quedaba y
   // no se podía bajar); el horizontal desplaza el gráfico y pellizcar amplía. A pantalla completa, todo es del gráfico.
@@ -790,10 +388,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   /** Qué parte del gráfico se veía en vertical: solo se abre solo si se veía al menos la mitad. */
   const visibleRef = useRef(0);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
-  /** Pantalla baja (móvil en horizontal): el panel de indicadores pliega lo que ya está en el gráfico. */
-
-  /** Precios ajustados por dividendos (hacia atrás, como Yahoo o TradingView): lo de hoy no cambia. */
-  const [adjustDiv, setAdjustDiv] = usePersisted<boolean>('watchlist.velas.dividendos', false, (v) => typeof v === 'boolean');
   const dividendsQ = useQuery({
     queryKey: ['dividends', symbol],
     queryFn: () => api.dividends(symbol),
@@ -802,12 +396,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     retry: false,
   });
   const dividends = adjustDiv && !flat ? dividendsQ.data?.dividends ?? NO_DIVIDENDS : NO_DIVIDENDS;
-  /**
-   * Comparar con un índice u otro valor: se recuerda para todos los valores. Se dibuja en % desde el primer día
-   * visible (la escala en % de la librería vuelve a tomar esa base al mover o acercar el gráfico) y siempre con
-   * dividendos, que es lo justo frente a un fondo de acumulación.
-   */
-  const [compareRaw, setCompareRaw] = usePersisted<CompareEntry[] | CompareEntry | null>('watchlist.velas.comparar', null, validCompare);
   const compares = useMemo(() => compareList(compareRaw).filter((c) => c.symbol !== symbol), [compareRaw, symbol]);
   const setCompares = (fn: (l: CompareEntry[]) => CompareEntry[]) =>
     setCompareRaw((prev) => { const l = fn(compareList(prev)); return l.length ? l : null; });
@@ -997,7 +585,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   /** Clave de cada panel del gráfico, de arriba abajo (la del precio primero). */
   const paneKeysRef = useRef<string[]>([MAIN_PANE]);
   const applyStretchRef = useRef<() => void>(() => {});
-  const [paneHeights, setPaneHeights] = usePersisted<Record<string, number>>('watchlist.velas.alturas', NO_HEIGHTS, isHeights);
   const [maxPane, setMaxPane] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const live2 = useRef({ maxPane, collapsed, paneHeights });
@@ -2631,8 +2218,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     }
     setIndicators(next);
   };
-  // Plantillas propias: guardan los indicadores tal cual (con sus paneles) y al cargarlas los sustituyen, como en TradingView.
-  const [myTemplates, setMyTemplates] = usePersisted<SavedTemplate[]>('watchlist.velas.plantillas', NO_TEMPLATES, isTemplates);
   const [tplName, setTplName] = useState('');
   const saveTemplate = () => {
     const name = tplName.trim().slice(0, 60);
@@ -3690,768 +3275,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   );
 }
 
-interface LegendProps {
-  name: string;
-  /** Logo de la empresa junto al nombre, como en TradingView. */
-  logo?: ReactNode;
-  step: Step;
-  /** Intervalo personalizado (2h, 3m…), si lo es. */
-  stepLabel?: string;
-  bars: Candle[];
-  flat: boolean;
-  indicators: Indicator[];
-  indData: Map<string, Record<string, Series>>;
-  precision: number;
-  setter: MutableRefObject<((i: number | null) => void) | null>;
-  onToggle: (ind: Indicator) => void;
-  onSettings: (ind: Indicator) => void;
-  onRemove: (ind: Indicator) => void;
-  /** Panel propio de cada oscilador visible: su fila de la leyenda va arriba a la izquierda de ese panel. */
-  subPanes: Map<string, HTMLElement>;
-  paneGen: number;
-  /** La comparación puesta (o nada): su fila en la leyenda, con la ✕ para quitarla. */
-  compare: {
-    symbol: string;
-    label: string;
-    color: string;
-    overlay: boolean;
-    bars: Candle[];
-    note: string;
-    onRemove: () => void;
-    onToggleOverlay: () => void;
-  }[];
-  /** Opciones de «Mover a» de un indicador (panel de arriba, de abajo, nuevo…), como en TradingView. */
-  moves: (ind: Indicator) => [label: string, run: () => void][];
-  /** Arrastre del nombre del indicador hacia otro panel: mientras se mueve y al soltar. */
-  onDrag: (ind: Indicator, clientY: number, drop: boolean) => void;
-  /** Panel maximizado: solo se ve su leyenda. */
-  maxPane: string | null;
-  /** Bolsa (de TradingView: «NASDAQ») y si cotiza ahora (el punto de la línea del símbolo). */
-  exchange: string | null;
-  marketState: string | null;
-  /** Preapertura o después del cierre: precio fuera de horario para el título del sol o la luna. */
-  extTitle?: string | null;
-  /** Serie principal oculta (el ojo de la línea del símbolo). */
-  mainHidden: boolean;
-  onToggleMain: () => void;
-  /** Qué enseña la línea de estado (ajustes del gráfico). */
-  cfg: ChartSettings;
-  /** Color de un texto que se lee sobre el fondo del gráfico (el de cada indicador puede no llegar a 4,5:1). */
-  ink: (color: string) => string;
-}
-
-/**
- * Leyenda de arriba a la izquierda: la vela bajo el cursor (o la última) y el valor de cada indicador. Al pasar por
- * un indicador (o tocarlo, en el móvil) aparecen sus acciones, como en TradingView: ocultar o mostrar, ajustes y
- * quitar. Los ocultos siguen en la leyenda, atenuados, para poder volver a mostrarlos.
- */
-function Legend({ name, logo, step, stepLabel, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove, compare, subPanes, paneGen, moves, onDrag, maxPane, exchange, marketState, extTitle, mainHidden, onToggleMain, cfg, ink }: LegendProps) {
-  // La flecha de TradingView que pliega las filas de los indicadores del panel del precio.
-  const [folded, setFolded] = useState(false);
-  const [hover, setHover] = useState<number | null>(null);
-  const [menu, setMenu] = useState<string | null>(null);
-  // El menú «Mover a» se cierra al pulsar fuera o con Escape (antes obligaba a elegir un panel).
-  useEffect(() => {
-    if (!menu) return;
-    const onDown = (e: PointerEvent) => {
-      if (!(e.target as Element).closest?.('.xp-candles__legend-menu, .xp-candles__legend-actions')) setMenu(null);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.stopPropagation(); setMenu(null); }
-    };
-    document.addEventListener('pointerdown', onDown, true);
-    document.addEventListener('keydown', onKey, true);
-    return () => {
-      document.removeEventListener('pointerdown', onDown, true);
-      document.removeEventListener('keydown', onKey, true);
-    };
-  }, [menu]);
-  // Arrastrar el nombre de un indicador lo lleva a otro panel (o encima del precio); un toque sin mover abre sus acciones.
-  const drag = useRef<{ id: string; y0: number; moved: boolean } | null>(null);
-  const dragProps = (ind: Indicator) => ({
-    onPointerDown: (e: React.PointerEvent) => {
-      if (e.button !== 0) return;
-      drag.current = { id: ind.id, y0: e.clientY, moved: false };
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    },
-    onPointerMove: (e: React.PointerEvent) => {
-      const d = drag.current;
-      if (!d || d.id !== ind.id) return;
-      if (!d.moved && Math.abs(e.clientY - d.y0) < 6) return;
-      d.moved = true;
-      onDrag(ind, e.clientY, false);
-    },
-    onPointerUp: (e: React.PointerEvent) => {
-      const d = drag.current;
-      drag.current = null;
-      if (d?.moved) {
-        onDrag(ind, e.clientY, true);
-        e.preventDefault();
-        // El clic que sigue al soltar no abre las acciones.
-        (e.currentTarget as HTMLElement).dataset.dragged = '1';
-      }
-    },
-    onPointerCancel: () => {
-      if (drag.current?.moved) onDrag(ind, -1, true);
-      drag.current = null;
-    },
-  });
-  // Indicador con las acciones abiertas por un toque: Safari no enfoca los botones al tocarlos, así que el foco
-  // no basta en el móvil.
-  const [open, setOpen] = useState<string | null>(null);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const [tops, setTops] = useState<Map<string, number>>(() => new Map());
-  useLayoutEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    const base = root.getBoundingClientRect().top;
-    const next = new Map<string, number>();
-    // Varios indicadores en un mismo panel: sus filas, una debajo de otra desde arriba del panel.
-    const used = new Map<HTMLElement, number>();
-    for (const [id, el] of subPanes) {
-      if (!el.isConnected) continue;
-      const k = used.get(el) ?? 0;
-      used.set(el, k + 1);
-      next.set(id, Math.round(el.getBoundingClientRect().top - base) + 2 + k * 20);
-    }
-    setTops((prev) => (prev.size === next.size && [...next].every(([id, t]) => prev.get(id) === t) ? prev : next));
-  }, [subPanes, paneGen]);
-  useEffect(() => {
-    setter.current = setHover;
-    return () => { setter.current = null; };
-  }, [setter]);
-  const i = hover != null && hover < bars.length ? hover : bars.length - 1;
-  const bar = bars[i];
-  if (!bar) return null;
-  const prev = bars[i - 1];
-  const change = prev ? bar.c - prev.c : null;
-  const f = (v: number) => v.toLocaleString('es-ES', { minimumFractionDigits: precision, maximumFractionDigits: precision });
-  const tone = change == null ? '' : change >= 0 ? 'up' : 'down';
-  return (
-    <div className="xp-candles__legend" ref={rootRef}>
-      <div className="xp-candles__legend-sym" hidden={!!maxPane && maxPane !== MAIN_PANE}>
-        <span className="xp-candles__legend-symactions">
-          <button type="button" title={mainHidden ? 'Mostrar' : 'Ocultar'} aria-label={`${mainHidden ? 'Mostrar' : 'Ocultar'} ${name}`} aria-pressed={!mainHidden} onClick={onToggleMain}>
-            <ChartIcon name={mainHidden ? 'eyeOff' : 'eye'} />
-          </button>
-        </span>
-      <div aria-hidden="true" className={mainHidden ? 'is-hidden' : undefined}>
-        <span className="xp-candles__id">
-          {logo}<strong>{name}</strong> · {stepLabel ?? STEP_LABEL[step]}{exchange ? ` · ${exchange}` : ''}
-          {(marketState === 'PRE' || marketState === 'POST') && <> <SessionIcon phase={marketState} size={12} title={extTitle ?? undefined} /></>}
-          {marketState && marketState !== 'PRE' && marketState !== 'POST' && (
-            <i
-              className={`xp-candles__mkt is-${marketState === 'REGULAR' ? 'open' : 'closed'}`}
-              title={marketState === 'REGULAR' ? 'Mercado abierto' : 'Mercado cerrado'}
-            />
-          )}
-          {' '}
-        </span>
-        {cfg.statusOhlc && !flat && <>A <b className={tone}>{f(bar.o)}</b> M <b className={tone}>{f(bar.h)}</b> m <b className={tone}>{f(bar.l)}</b></>}
-        {cfg.statusOhlc && <>{' '}C <b className={tone}>{f(bar.c)}</b></>}
-        {cfg.statusVolume && bar.v != null && <>{' '}Vol <b className={tone}>{fmtVolume(bar.v)}</b></>}
-        {cfg.statusChange && change != null && prev && <b className={`${tone} xp-candles__chg`}><span className="xp-candles__abs"> {change >= 0 ? '+' : ''}{f(change)}</span> ({fmtPct(change / prev.c)})</b>}
-      </div>
-      </div>
-      {compare.map((c) => {
-        // El cierre del comparado en la vela que señala el cursor (o la última anterior, si ese día no cotizó).
-        let k = c.bars.length - 1;
-        while (k >= 0 && c.bars[k]!.t > bar.t) k--;
-        const cb = c.bars[k];
-        const cp = c.bars[k - 1];
-        const cchg = cb && cp ? (cb.c - cp.c) / cp.c : null;
-        return (
-          <div key={c.symbol} className="xp-candles__legend-ind xp-candles__legend-cmp" style={{ color: ink(c.color) }} hidden={!!maxPane && maxPane !== MAIN_PANE}>
-            <span className="xp-candles__legend-head">
-              <span className="xp-candles__legend-name">{c.label}</span>
-              <button type="button" className="xp-candles__legend-x" title={c.overlay ? 'Pasar a la escala en %' : 'Superponer con su propia escala'} aria-label={`${c.label}: ${c.overlay ? 'pasar a la escala en %' : 'superponer con su propia escala'}`} onClick={c.onToggleOverlay}>
-                <ChartIcon name={c.overlay ? 'percent' : 'layers'} />
-              </button>
-              <button type="button" className="xp-candles__legend-x" title="Quitar la comparación" aria-label={`Quitar la comparación con ${c.label}`} onClick={c.onRemove}>
-                <ChartIcon name="close" />
-              </button>
-            </span>
-            {cb && <b>{cb.c.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>}
-            {cchg != null && <b className={cchg >= 0 ? 'up' : 'down'}>{fmtPct(cchg)}</b>}
-            {c.note && <small>{c.note}</small>}
-          </div>
-        );
-      })}
-      {indicators.map((ind) => {
-        const def = INDICATOR_DEFS[ind.kind];
-        const values = indData.get(ind.id);
-        const d = def.precision ?? precision;
-        const label = indicatorLabel(ind);
-        return (
-          <div
-            key={ind.id}
-            hidden={(!!maxPane && paneOf(ind) !== maxPane && !(ind.hidden && maxPane === MAIN_PANE)) || (folded && !tops.has(ind.id))}
-            className={`xp-candles__legend-ind${ind.hidden ? ' is-hidden' : ''}${open === ind.id ? ' is-open' : ''}${tops.has(ind.id) ? ' is-sub' : ''}`}
-            // Los osciladores, dentro de su panel (como en TradingView): arriba no se sabía qué cifra era de qué panel.
-            style={{ color: ink(ind.color), top: tops.get(ind.id) }}
-          >
-            {/* Solo el nombre y sus acciones reciben el puntero (y van juntos, como en TradingView): las cifras dejan
-                pasar el toque al gráfico, que si no se perdía al dibujar o mover la cruz por arriba. */}
-            <span className="xp-candles__legend-head">
-              {/* El nombre es un botón para que, en el móvil, tocarlo enseñe las acciones. */}
-              <button
-                type="button"
-                className="xp-candles__legend-name"
-                aria-label={`${label}: acciones`}
-                aria-expanded={open === ind.id}
-                title="Arrastra para llevarlo a otro panel"
-                {...dragProps(ind)}
-                onClick={(e) => {
-                  const el = e.currentTarget as HTMLElement;
-                  if (el.dataset.dragged) return void delete el.dataset.dragged;
-                  setOpen(open === ind.id ? null : ind.id);
-                }}
-              >
-                {label}
-              </button>
-              <span className="xp-candles__legend-actions">
-                <button type="button" title={ind.hidden ? 'Mostrar' : 'Ocultar'} aria-label={`${ind.hidden ? 'Mostrar' : 'Ocultar'} ${label}`} aria-pressed={!ind.hidden} onClick={() => onToggle(ind)}>
-                  <ChartIcon name={ind.hidden ? 'eyeOff' : 'eye'} />
-                </button>
-                <button type="button" title="Ajustes" aria-label={`Ajustes de ${label}`} onClick={() => onSettings(ind)}>
-                  <ChartIcon name="settings" />
-                </button>
-                <button type="button" title="Quitar" aria-label={`Quitar ${label}`} onClick={() => onRemove(ind)}>
-                  <ChartIcon name="close" />
-                </button>
-                <button type="button" title="Más" aria-label={`Más opciones de ${label}`} aria-expanded={menu === ind.id} onClick={() => setMenu(menu === ind.id ? null : ind.id)}>
-                  <ChartIcon name="more" />
-                </button>
-              </span>
-              {menu === ind.id && (
-                <span className="xp-candles__legend-menu" role="menu" aria-label={`Mover ${label}`}>
-                  <span className="xp-candles__legend-menu-title">Mover a</span>
-                  {moves(ind).map(([text, run]) => (
-                    <button key={text} type="button" role="menuitem" onClick={() => { setMenu(null); setOpen(null); run(); }}>{text}</button>
-                  ))}
-                  <button type="button" role="menuitem" className="xp-candles__legend-menu-cancel" onClick={() => { setMenu(null); setOpen(null); }}>Cancelar</button>
-                </span>
-              )}
-            </span>
-            {cfg.indValues && !ind.hidden && def.lines.map((l) => {
-              const v = values?.[l.key]?.[i];
-              return (
-                <b key={l.key} style={{ color: ink(indLineColor(ind, l)) }}>
-                  {v == null ? '—' : def.format === 'volume' ? fmtVolume(v) : v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d })}
-                </b>
-              );
-            })}
-          </div>
-        );
-      })}
-      {indicators.some((i) => !tops.has(i.id)) && !maxPane && (
-        <button type="button" className="xp-candles__legend-fold" title={folded ? 'Mostrar los indicadores' : 'Ocultar los indicadores'} aria-label={folded ? 'Mostrar los indicadores de la leyenda' : 'Ocultar los indicadores de la leyenda'} aria-expanded={!folded} onClick={() => setFolded(!folded)}>
-          <ChartIcon name={folded ? 'down' : 'up'} />
-        </button>
-      )}
-    </div>
-  );
-}
-
-/** Plantilla de estilo de un tipo de dibujo (5.7 de TradingView): color, grosor, trazo y niveles. */
-interface DrawTpl {
-  id: string;
-  name: string;
-  type: ChartDrawing['type'];
-  color?: string;
-  width?: number;
-  style?: ChartDrawing['style'];
-  levels?: number[];
-  /** Se aplica sola a los dibujos nuevos de ese tipo. */
-  def?: boolean;
-}
-const isDrawTpl = (v: unknown): v is DrawTpl => {
-  const t = v as DrawTpl;
-  return !!t && typeof t.id === 'string' && typeof t.name === 'string' && typeof t.type === 'string';
-};
-const tplStyle = (t: DrawTpl): Partial<ChartDrawing> => ({ color: t.color, width: t.width, style: t.style, levels: t.levels });
-
-interface EditBarProps {
-  drawing: ChartDrawing;
-  /** Todos los dibujos bloqueados. */
-  locked: boolean;
-  onPatch: (patch: Partial<ChartDrawing>) => void;
-  onRemove: () => void;
-  /** Clonar el dibujo y llevarlo al frente o al fondo (el orden en que se pintan). */
-  onClone: () => void;
-  onOrder: (where: 'front' | 'back') => void;
-  /** Aviso al cruzar la línea (las de tendencia, rayos y horizontales). */
-  onAlert?: () => void;
-  /** Plantillas de estilo de este tipo de dibujo. */
-  templates: DrawTpl[];
-  onTemplates: (next: (all: DrawTpl[]) => DrawTpl[]) => void;
-  /** Dibujos seleccionados (con Ctrl + clic), para decirlo en la barra. */
-  count: number;
-}
-
-const FIB_DEFAULTS: Partial<Record<ChartDrawing['type'], readonly number[]>> = { fib: FIB_LEVELS, fibext: FIB_EXT_LEVELS, fibchannel: [0, 0.382, 0.5, 0.618, 1, 1.618, 2.618] };
-/** Barra flotante del dibujo seleccionado: color, grosor, estilo, texto, bloqueo y borrar. */
-function EditBar({ drawing: d, locked, onPatch, onRemove, onClone, onOrder, onAlert, templates, onTemplates, count }: EditBarProps) {
-  const [text, setText] = useState(d.text ?? '');
-  const [tplName, setTplName] = useState('');
-  const saveTpl = () => {
-    const name = tplName.trim();
-    if (!name) return;
-    const t: DrawTpl = { id: newDrawingId(), name: name.slice(0, 40), type: d.type, color: d.color, width: d.width, style: d.style, levels: d.levels };
-    onTemplates((all) => [...all.filter((x) => !(x.type === d.type && x.name === t.name)), t].slice(-60));
-    setTplName('');
-  };
-  const fibDefault = FIB_DEFAULTS[d.type];
-  const levelsText = (l: readonly number[]) => l.map((x) => x.toLocaleString('es-ES')).join('; ');
-  const [levels, setLevels] = useState(() => (fibDefault ? levelsText(d.levels ?? fibDefault) : ''));
-  const color = d.color ?? DEFAULT_DRAWING_COLOR;
-  const lineLike = !TEXT_TYPES.has(d.type) && !['long', 'short', 'pricelabel', 'flag'].includes(d.type);
-  const off = locked || !!d.locked;
-  return (
-    <div className="xp-candles__edit" role="toolbar" aria-label="Dibujo seleccionado">
-      {count > 1 && <span className="xp-candles__count" title="Ctrl + clic suma o quita dibujos de la selección">{count} dibujos</span>}
-      {d.type !== 'long' && d.type !== 'short' && DRAWING_COLORS.map((c) => (
-        <button
-          key={c}
-          type="button"
-          className={`xp-candles__swatch${color === c ? ' on' : ''}`}
-          style={{ background: c }}
-          aria-label={`Color ${c}`}
-          aria-pressed={color === c}
-          disabled={off}
-          onClick={() => onPatch({ color: c })}
-        />
-      ))}
-      {lineLike && (
-        <>
-          <select aria-label="Grosor" value={d.width ?? 2} disabled={off} onChange={(e) => onPatch({ width: Number(e.target.value) })}>
-            {[1, 2, 3, 4].map((w) => <option key={w} value={w}>{w} px</option>)}
-          </select>
-          <select aria-label="Estilo de línea" value={d.style ?? 'solid'} disabled={off} onChange={(e) => onPatch({ style: e.target.value as ChartDrawing['style'] })}>
-            {STYLES.map(([s, label]) => <option key={s} value={s}>{label}</option>)}
-          </select>
-        </>
-      )}
-      {TEXT_TYPES.has(d.type) && (
-        <input
-          aria-label="Texto"
-          value={text}
-          maxLength={200}
-          disabled={off}
-          autoFocus={!off}
-          onFocus={(e) => e.target.select()}
-          onChange={(e) => setText(e.target.value)}
-          onBlur={() => { if (text !== (d.text ?? '')) onPatch({ text }); }}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur(); }}
-        />
-      )}
-      {fibDefault && (
-        <input
-          className="xp-candles__levels"
-          aria-label="Niveles de Fibonacci"
-          title="Niveles separados por punto y coma (vacío: los de serie)"
-          value={levels}
-          disabled={off}
-          onChange={(e) => setLevels(e.target.value)}
-          onBlur={() => {
-            if (!levels.trim()) { setLevels(levelsText(fibDefault)); onPatch({ levels: undefined }); return; }
-            const next = parseLevels(levels);
-            if (next) { setLevels(levelsText(next)); onPatch({ levels: next }); } else setLevels(levelsText(d.levels ?? fibDefault));
-          }}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur(); }}
-        />
-      )}
-      {/* Visibilidad por intervalo, como en TradingView: en qué intervalos se ve el dibujo. */}
-      <details className="xp-candles__vis">
-        <summary title="Visibilidad por intervalo" aria-label="Visibilidad por intervalo"><ChartIcon name="eye" /></summary>
-        <div>
-          {STEPS.map(([s, , title]) => {
-            const on = !d.hideOn?.includes(s);
-            return (
-              <label key={s}>
-                <input
-                  type="checkbox"
-                  checked={on}
-                  disabled={off}
-                  onChange={() => {
-                    const next = on ? [...(d.hideOn ?? []), s] : (d.hideOn ?? []).filter((x) => x !== s);
-                    onPatch({ hideOn: next.length ? next : undefined });
-                  }}
-                />
-                {title}
-              </label>
-            );
-          })}
-        </div>
-      </details>
-      {/* Plantillas de estilo: guardar el de este dibujo y aplicarlo a otros del mismo tipo. */}
-      <details className="xp-candles__vis xp-candles__tpl">
-        <summary title="Plantillas de estilo" aria-label="Plantillas de estilo"><ChartIcon name="templates" /></summary>
-        <div>
-          {templates.length === 0 && <p className="muted small">Sin plantillas de este dibujo.</p>}
-          {templates.map((t) => (
-            <div key={t.id} className="xp-candles__tplrow">
-              <button type="button" disabled={off} title="Aplicar" onClick={() => onPatch(tplStyle(t))}>
-                {t.color && <span className="xp-candles__swatch" style={{ background: t.color }} aria-hidden="true" />}
-                <span>{t.name}</span>
-              </button>
-              <button
-                type="button"
-                className={t.def ? 'on' : ''}
-                aria-pressed={!!t.def}
-                title={t.def ? 'Ya no usar en los dibujos nuevos' : 'Usar en los dibujos nuevos de este tipo'}
-                aria-label={`Predeterminada: ${t.name}`}
-                onClick={() => onTemplates((all) => all.map((x) => (x.type === t.type ? { ...x, def: x.id === t.id ? !t.def : false } : x)))}
-              >
-                <ChartIcon name={t.def ? 'starOn' : 'star'} />
-              </button>
-              <button type="button" title="Borrar la plantilla" aria-label={`Borrar la plantilla ${t.name}`} onClick={() => onTemplates((all) => all.filter((x) => x.id !== t.id))}>
-                <ChartIcon name="close" />
-              </button>
-            </div>
-          ))}
-          <form className="xp-candles__tplsave" onSubmit={(e) => { e.preventDefault(); saveTpl(); }}>
-            <input aria-label="Nombre de la plantilla" placeholder="Guardar estilo como…" maxLength={40} value={tplName} onChange={(e) => setTplName(e.target.value)} />
-            <button type="submit" className="icon-btn" disabled={!tplName.trim()} title="Guardar la plantilla" aria-label="Guardar la plantilla"><ChartIcon name="plus" /></button>
-          </form>
-        </div>
-      </details>
-      {onAlert && (
-        <button type="button" className="icon-btn" title="Crear un aviso al cruzar esta línea" aria-label="Aviso al cruzar la línea" onClick={onAlert}>
-          <ChartIcon name="bell" />
-        </button>
-      )}
-      <button type="button" className="icon-btn" title="Clonar (Ctrl+arrastrar)" aria-label="Clonar" disabled={off} onClick={onClone}>
-        <ChartIcon name="copy" />
-      </button>
-      <button type="button" className="icon-btn" title="Traer al frente" aria-label="Traer al frente" onClick={() => onOrder('front')}>
-        <ChartIcon name="up" />
-      </button>
-      <button type="button" className="icon-btn" title="Enviar al fondo" aria-label="Enviar al fondo" onClick={() => onOrder('back')}>
-        <ChartIcon name="down" />
-      </button>
-      <button
-        type="button"
-        className={`icon-btn${d.locked ? ' on' : ''}`}
-        aria-pressed={!!d.locked}
-        title={d.locked ? 'Desbloquear' : 'Bloquear'}
-        aria-label={d.locked ? 'Desbloquear' : 'Bloquear'}
-        disabled={locked}
-        onClick={() => onPatch({ locked: !d.locked })}
-      >
-        <ChartIcon name="lock" />
-      </button>
-      <button type="button" className="icon-btn" title="Eliminar" aria-label="Eliminar" disabled={off} onClick={onRemove}>
-        <ChartIcon name="trash" />
-      </button>
-    </div>
-  );
-}
-
-interface SidePanelProps {
-  tab: 'objects' | 'data';
-  onTab: (t: 'objects' | 'data') => void;
-  onClose: () => void;
-  drawings: ChartDrawing[];
-  selected: string | null;
-  onSelect: (id: string | null) => void;
-  onCommit: (next: ChartDrawing[]) => void;
-  indicators: Indicator[];
-  onIndicators: (next: Indicator[]) => void;
-  bars: Candle[];
-  indData: Map<string, Record<string, Series>>;
-  precision: number;
-  setter: MutableRefObject<((i: number | null) => void) | null>;
-  step: Step;
-  stepLabel?: string;
-  tz?: string;
-  ink: (color: string) => string;
-}
-
-const ALL_STEPS = STEPS.map(([s]) => s);
-const isHiddenEverywhere = (d: ChartDrawing) => ALL_STEPS.every((s) => d.hideOn?.includes(s));
-
-/** Panel de la derecha de TradingView: árbol de objetos (dibujos e indicadores) y ventana de datos. */
-function SidePanel({ tab, onTab, onClose, drawings, selected, onSelect, onCommit, indicators, onIndicators, bars, indData, precision, setter, step, stepLabel, tz, ink }: SidePanelProps) {
-  const [hover, setHover] = useState<number | null>(null);
-  useEffect(() => {
-    setter.current = setHover;
-    return () => { setter.current = null; };
-  }, [setter]);
-  const patch = (id: string, p: Partial<ChartDrawing>) => onCommit(drawings.map((d) => (d.id === id ? { ...d, ...p } : d)));
-  const move = (id: string, dir: -1 | 1) => {
-    const i = drawings.findIndex((d) => d.id === id);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= drawings.length) return;
-    const next = [...drawings];
-    [next[i], next[j]] = [next[j]!, next[i]!];
-    onCommit(next);
-  };
-  const i = hover != null && hover < bars.length ? hover : bars.length - 1;
-  const bar = bars[i];
-  const prev = bars[i - 1];
-  const f = (v: number, d = precision) => v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
-  const icon = (n: IconName, title: string, run: () => void, on = false) => (
-    <button type="button" title={title} aria-label={title} aria-pressed={on} onClick={run}><ChartIcon name={n} /></button>
-  );
-  return (
-    <aside className="xp-candles__side" aria-label={tab === 'objects' ? 'Árbol de objetos' : 'Ventana de datos'}>
-      <div className="xp-side__tabs" role="tablist" onKeyDown={tabKeys(['objects', 'data'] as const, tab, onTab)}>
-        <button type="button" role="tab" aria-selected={tab === 'objects'} tabIndex={tab === 'objects' ? 0 : -1} className={tab === 'objects' ? 'on' : ''} onClick={() => onTab('objects')}>Objetos</button>
-        <button type="button" role="tab" aria-selected={tab === 'data'} tabIndex={tab === 'data' ? 0 : -1} className={tab === 'data' ? 'on' : ''} onClick={() => onTab('data')}>Datos</button>
-        <button type="button" className="xp-side__close" aria-label="Cerrar el panel" onClick={onClose}><ChartIcon name="close" /></button>
-      </div>
-      {tab === 'objects' ? (
-        <div className="xp-side__list">
-          <div className="xp-side__title">Dibujos ({drawings.length})</div>
-          {[...drawings].reverse().map((d) => {
-            const off = isHiddenEverywhere(d);
-            return (
-              <div key={d.id} className={`xp-side__row${d.id === selected ? ' on' : ''}${off ? ' is-off' : ''}`}>
-                <button type="button" className="xp-side__name" onClick={() => onSelect(d.id)}>
-                  <i style={{ background: d.color ?? DEFAULT_DRAWING_COLOR }} />
-                  {TOOL_INFO[d.type as DrawTool]?.[0] ?? d.type}{d.text ? ` · ${d.text}` : ''}
-                </button>
-                <span className="xp-side__acts">
-                  {icon(off ? 'eyeOff' : 'eye', off ? 'Mostrar' : 'Ocultar', () => patch(d.id, { hideOn: off ? undefined : ALL_STEPS }), !off)}
-                  {icon('lock', d.locked ? 'Desbloquear' : 'Bloquear', () => patch(d.id, { locked: !d.locked || undefined }), !!d.locked)}
-                  {icon('up', 'Subir (pintar encima)', () => move(d.id, 1))}
-                  {icon('down', 'Bajar (pintar debajo)', () => move(d.id, -1))}
-                  {icon('trash', 'Eliminar', () => { onCommit(drawings.filter((x) => x.id !== d.id)); if (selected === d.id) onSelect(null); })}
-                </span>
-              </div>
-            );
-          })}
-          {!drawings.length && <p className="muted small xp-side__empty">Sin dibujos en este valor.</p>}
-          <div className="xp-side__title">Indicadores ({indicators.length})</div>
-          {indicators.map((ind) => (
-            <div key={ind.id} className={`xp-side__row${ind.hidden ? ' is-off' : ''}`}>
-              <span className="xp-side__name"><i style={{ background: ind.color }} />{INDICATOR_DEFS[ind.kind].name} <small className="muted">{indicatorLabel(ind)}</small></span>
-              <span className="xp-side__acts">
-                {icon(ind.hidden ? 'eyeOff' : 'eye', ind.hidden ? 'Mostrar' : 'Ocultar', () => onIndicators(indicators.map((x) => (x.id === ind.id ? { ...x, hidden: !x.hidden } : x))), !ind.hidden)}
-                {icon('trash', 'Quitar', () => onIndicators(indicators.filter((x) => x.id !== ind.id)))}
-              </span>
-            </div>
-          ))}
-        </div>
-      ) : bar ? (
-        <dl className="xp-side__data">
-          <dt>Fecha</dt><dd>{bar.t.length > 10 ? new Date(bar.t).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short', timeZone: tz }) : new Date(`${bar.t}T12:00:00Z`).toLocaleDateString('es-ES', { dateStyle: 'medium' })} · {stepLabel ?? STEP_LABEL[step]}</dd>
-          <dt>Apertura</dt><dd>{f(bar.o)}</dd>
-          <dt>Máximo</dt><dd>{f(bar.h)}</dd>
-          <dt>Mínimo</dt><dd>{f(bar.l)}</dd>
-          <dt>Cierre</dt><dd>{f(bar.c)}</dd>
-          {prev && <><dt>Cambio</dt><dd className={bar.c >= prev.c ? 'up' : 'down'}>{bar.c >= prev.c ? '+' : ''}{f(bar.c - prev.c)} ({fmtPct(bar.c / prev.c - 1)})</dd></>}
-          {bar.v != null && <><dt>Volumen</dt><dd>{fmtVolume(bar.v)}</dd></>}
-          {indicators.filter((ind) => !ind.hidden).map((ind) => {
-            const def = INDICATOR_DEFS[ind.kind];
-            const values = indData.get(ind.id);
-            return def.lines.map((l) => {
-              const v = values?.[l.key]?.[i];
-              return (
-                <Fragment key={`${ind.id}-${l.key}`}>
-                  <dt style={{ color: ink(indLineColor(ind, l)) }}>{indicatorLabel(ind)}{def.lines.length > 1 ? ` · ${l.label}` : ''}</dt>
-                  <dd>{v == null ? '—' : def.format === 'volume' ? fmtVolume(v) : f(v, def.precision ?? precision)}</dd>
-                </Fragment>
-              );
-            });
-          })}
-        </dl>
-      ) : null}
-    </aside>
-  );
-}
-
-const SETTINGS_TABS = [['symbol', 'Símbolo'], ['status', 'Línea de estado'], ['scales', 'Escalas'], ['canvas', 'Lienzo'], ['events', 'Eventos']] as const;
-
-interface SettingsPanelProps {
-  cfg: ChartSettings;
-  onPatch: (patch: Partial<ChartSettings>) => void;
-  onReset: () => void;
-  onClose: () => void;
-  extra: {
-    countdown: boolean; setCountdown: (v: boolean) => void;
-    indLabels: boolean; setIndLabels: (v: boolean) => void;
-    inverted: boolean; setInverted: (v: boolean) => void;
-    side: 'right' | 'left'; setSide: (v: 'right' | 'left') => void;
-    scale: ScaleMode; setScale: (v: ScaleMode) => void;
-  };
-}
-
-/** Ajustes del gráfico, con las pestañas de la ventana de TradingView. */
-function SettingsPanel({ cfg, onPatch, onReset, onClose, extra }: SettingsPanelProps) {
-  const [tab, setTab] = useState<(typeof SETTINGS_TABS)[number][0]>('symbol');
-  const boxRef = useRef<HTMLDivElement>(null);
-  useModalFocus(boxRef, onClose);
-  const check = (label: string, on: boolean, set: (v: boolean) => void) => (
-    <label className="xp-set__row"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /> {label}</label>
-  );
-  const flag = (key: keyof ChartSettings, label: string) => check(label, cfg[key] as boolean, (v) => onPatch({ [key]: v }));
-  /** Color con su vuelta al del tema (vacío). */
-  const color = (key: 'bg' | 'gridColor', label: string, theme: string) => (
-    <div className="xp-set__row">
-      {label}
-      <span className="xp-set__color">
-        {cfg[key] && <button type="button" className="xp-set__reset" title="Volver al del tema" onClick={() => onPatch({ [key]: '' })}>Tema</button>}
-        <input type="color" value={cfg[key] || theme} onChange={(e) => onPatch({ [key]: e.target.value })} aria-label={label} />
-      </span>
-    </div>
-  );
-  // Ventana centrada como la de TradingView (antes, un panel encajado en el gráfico).
-  return createPortal(
-    <div className="xp-indmodal__backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-    <div className="xp-set" ref={boxRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Ajustes del gráfico" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
-      <div className="xp-set__head">
-        <strong>Ajustes del gráfico</strong>
-        <button type="button" className="xp-cmp__close" aria-label="Cerrar" onClick={onClose}><ChartIcon name="close" /></button>
-      </div>
-      <div className="xp-set__body">
-        <div className="xp-set__tabs" role="tablist" aria-label="Secciones" onKeyDown={tabKeys(SETTINGS_TABS.map(([id]) => id), tab, setTab)}>
-          {SETTINGS_TABS.map(([id, label]) => (
-            <button key={id} type="button" role="tab" aria-selected={tab === id} tabIndex={tab === id ? 0 : -1} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>
-          ))}
-        </div>
-        <div className="xp-set__page" role="tabpanel">
-          {tab === 'symbol' && (
-            <>
-              <div className="xp-set__title">Velas</div>
-              <label className="xp-set__row">Alcista <input type="color" value={cfg.up} onChange={(e) => onPatch({ up: e.target.value })} aria-label="Color alcista" /></label>
-              <label className="xp-set__row">Bajista <input type="color" value={cfg.down} onChange={(e) => onPatch({ down: e.target.value })} aria-label="Color bajista" /></label>
-              {flag('borders', 'Bordes')}
-              {flag('wicks', 'Mechas')}
-            </>
-          )}
-          {tab === 'status' && (
-            <>
-              <div className="xp-set__title">Símbolo</div>
-              {flag('statusOhlc', 'Valores de la vela (A, M, m, C)')}
-              {flag('statusChange', 'Cambio de la vela')}
-              {flag('statusVolume', 'Volumen')}
-              <div className="xp-set__title">Indicadores</div>
-              {flag('indValues', 'Valores de los indicadores')}
-            </>
-          )}
-          {tab === 'scales' && (
-            <>
-              <div className="xp-set__title">Escala de precios</div>
-              <label className="xp-set__row">Modo
-                <select value={extra.scale} onChange={(e) => extra.setScale(e.target.value as ScaleMode)}>
-                  {SCALES.map(([m, , title]) => <option key={m} value={m}>{title.replace('Escala ', '')}</option>)}
-                </select>
-              </label>
-              {check('Invertir escala', extra.inverted, extra.setInverted)}
-              <label className="xp-set__row">Posición
-                <select value={extra.side} onChange={(e) => extra.setSide(e.target.value as 'right' | 'left')}>
-                  <option value="right">Derecha</option>
-                  <option value="left">Izquierda</option>
-                </select>
-              </label>
-              <div className="xp-set__title">Etiquetas</div>
-              {check('Últimos valores de los indicadores', extra.indLabels, extra.setIndLabels)}
-              {check('Cuenta atrás hasta el cierre de la vela', extra.countdown, extra.setCountdown)}
-              {flag('highLow', 'Máximo y mínimo de lo visible')}
-              {flag('prevClose', 'Cierre anterior')}
-            </>
-          )}
-          {tab === 'canvas' && (
-            <>
-              <div className="xp-set__title">Fondo</div>
-              {color('bg', 'Color de fondo', isDarkTheme() ? '#131722' : '#ffffff')}
-              <div className="xp-set__title">Rejilla</div>
-              {flag('vertGrid', 'Líneas verticales')}
-              {flag('horzGrid', 'Líneas horizontales')}
-              {color('gridColor', 'Color de la rejilla', isDarkTheme() ? '#2a2e39' : '#f0f3fa')}
-              <div className="xp-set__title">Cruz del cursor</div>
-              <label className="xp-set__row">Trazo
-                <select value={cfg.crossStyle} onChange={(e) => onPatch({ crossStyle: e.target.value })}>
-                  {CROSS_STYLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                </select>
-              </label>
-              <div className="xp-set__title">Marca de agua</div>
-              {flag('watermark', 'Símbolo de fondo')}
-            </>
-          )}
-          {tab === 'events' && (
-            <>
-              {flag('dividends', 'Dividendos (D en la base de la vela)')}
-              {flag('sessionBreaks', 'Separadores de sesión (en intradía)')}
-            </>
-          )}
-        </div>
-      </div>
-      <div className="xp-set__foot">
-        <button type="button" className="btn btn--small" onClick={onReset}>Restablecer</button>
-        <button type="button" className="btn btn--small btn--primary" onClick={onClose}>Aceptar</button>
-      </div>
-    </div>
-    </div>,
-    chartModalHost(),
-  );
-}
-
-/** Calendario de la barra de abajo: ir a una fecha. */
-function GoToDate({ onGo }: { onGo: (date: string) => void }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <span className="xp-candles__goto">
-      <button type="button" className="xp-candles__tb" title="Ir a una fecha" aria-label="Ir a una fecha" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <ChartIcon name="calendar" />
-      </button>
-      {open && (
-        <input
-          type="date"
-          aria-label="Fecha a la que ir"
-          autoFocus
-          onChange={(e) => { if (e.target.value) { onGo(e.target.value); setOpen(false); } }}
-          onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}
-          onBlur={() => setOpen(false)}
-        />
-      )}
-    </span>
-  );
-}
-
-/** Hora y zona horaria de la barra de abajo («21:52:10 (UTC+1)»), como en TradingView. */
-/** El reloj de TradingView abajo a la derecha: la hora en la zona del gráfico; al pulsarlo se elige la zona. */
-function Clock({ tz, zone, onZone }: { tz?: string; zone: string; onZone: (z: string) => void }) {
-  const [now, setNow] = useState(() => new Date());
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(t);
-  }, []);
-  const offMin = tzOffsetMin(now.getTime(), tz);
-  const off = offMin / 60;
-  const name = tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return (
-    <span className="xp-candles__steps">
-      <button type="button" className="xp-candles__clock num" title={`Zona horaria: ${name}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: tz })} (UTC{off >= 0 ? '+' : '−'}{Math.abs(off)})
-      </button>
-      {open && (
-        <div className="xp-candles__dd xp-candles__dd--right xp-candles__dd--up" role="menu" aria-label="Zona horaria">
-          {TIME_ZONES.map(([z, label]) => (
-            <div key={z} className="xp-candles__dd-row">
-              <button type="button" role="menuitemradio" aria-checked={zone === z} className={zone === z ? 'is-on' : undefined} onClick={() => { setOpen(false); onZone(z); }}>
-                <Check on={zone === z} /> {label}
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-    </span>
-  );
-}
-
-/** Marca de las opciones activables de los menús (el ✓ de TradingView), con su hueco aunque esté apagada. */
-function Check({ on }: { on: boolean }) {
-  return (
-    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {on && <path d="M4 9.5l3.5 3.5L14 5.5" />}
-    </svg>
-  );
-}
-
 interface IndSeries {
   ind: Indicator;
   def: IndicatorDef;
@@ -4461,251 +3284,4 @@ interface IndSeries {
   band: BandFillPrimitive | null;
   /** Lo último que se cargó en cada línea: con el precio en directo solo se actualiza lo que cambia. */
   points: Map<string, Point[]>;
-}
-
-/** Un indicador puesto: color, nombre, sus parámetros, ocultar y quitar. */
-type CatalogGroup = { g: string; label: string; items: IndicatorDef[] };
-
-/**
- * Ventana de indicadores como la de TradingView: centrada, con el buscador arriba, las categorías a la izquierda y la
- * lista a la derecha. Un clic añade el indicador (y la ventana sigue abierta para añadir más); los ajustes de cada uno
- * se cambian con su engranaje, aquí en «En el gráfico» o en la leyenda.
- */
-function IndicatorsModal({ query, onQuery, indicators, catalog, onAdd, onTemplate, onSettings, onToggle, onRemove, onRemoveAll, onClose }: {
-  query: string;
-  onQuery: (q: string) => void;
-  indicators: Indicator[];
-  catalog: CatalogGroup[];
-  onAdd: (kind: IndKind) => void;
-  onTemplate: (items: (typeof TEMPLATES)[number]['items']) => void;
-  onSettings: (id: string) => void;
-  onToggle: (ind: Indicator) => void;
-  onRemove: (id: string) => void;
-  onRemoveAll: () => void;
-  onClose: () => void;
-}) {
-  const [nav, setNav] = useState<string>('all');
-  const boxRef = useRef<HTMLDivElement>(null);
-  useModalFocus(boxRef, onClose);
-  const searching = query.trim().length > 0;
-  const view = searching ? 'all' : nav;
-  const groups = view === 'all' ? catalog : catalog.filter((c) => c.g === view);
-  const onChart = (kind: IndKind) => indicators.filter((i) => i.kind === kind).length;
-  const navBtn = (id: string, label: string, count?: number) => (
-    <button key={id} type="button" className={view === id ? 'on' : ''} aria-pressed={view === id} onClick={() => { setNav(id); onQuery(''); }}>
-      <span>{label}</span>
-      {count != null && <small>{count}</small>}
-    </button>
-  );
-  return createPortal(
-    <div className="xp-indmodal__backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div
-        className="xp-indmodal"
-        ref={boxRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Indicadores"
-        onKeyDown={(e) => {
-          if (e.key !== 'Escape') return;
-          e.preventDefault(); // dentro de la ficha (un <dialog>), que no la cierre también
-          e.stopPropagation();
-          // Primero se borra lo escrito; con el buscador vacío, Escape cierra.
-          if (query) onQuery('');
-          else onClose();
-        }}
-      >
-        <header className="xp-indmodal__head">
-          <strong>Indicadores</strong>
-          <button type="button" className="xp-indmodal__x" aria-label="Cerrar indicadores" title="Cerrar" onClick={onClose}>
-            <ChartIcon name="close" />
-          </button>
-        </header>
-        <div className="xp-indmodal__search">
-          <ChartIcon name="search" />
-          <input
-            type="search"
-            placeholder="Buscar"
-            aria-label="Buscar indicador"
-            value={query}
-            // En el móvil no: sacaría el teclado antes de ver la lista.
-            autoFocus={!matchMedia('(pointer: coarse)').matches}
-            onChange={(e) => onQuery(e.target.value)}
-          />
-        </div>
-        <div className="xp-indmodal__body">
-          <nav className="xp-indmodal__nav" aria-label="Categorías">
-            {indicators.length > 0 && navBtn('chart', 'En el gráfico', indicators.length)}
-            {navBtn('templates', 'Plantillas')}
-            <span className="xp-indmodal__navtitle">Integrados</span>
-            {navBtn('all', 'Todos')}
-            {catalog.map((c) => navBtn(c.g, c.label))}
-          </nav>
-          <div className="xp-indmodal__list">
-            {view === 'chart' ? (
-              <>
-                <div className="xp-indmodal__listhead">
-                  <span>En el gráfico</span>
-                  <button type="button" className="xp-indmodal__link" onClick={onRemoveAll}>Quitar todos</button>
-                </div>
-                {indicators.map((ind) => {
-                  const label = indicatorLabel(ind);
-                  return (
-                    <div key={ind.id} className={`xp-indmodal__row is-chart${ind.hidden ? ' is-off' : ''}`}>
-                      <i className="xp-indmodal__dot" style={{ background: ind.color }} aria-hidden="true" />
-                      <span className="xp-indmodal__name">{INDICATOR_DEFS[ind.kind].name}</span>
-                      <small className="xp-indmodal__short">{label}</small>
-                      <span className="xp-indmodal__actions">
-                        <button type="button" title="Ajustes" aria-label={`Ajustes de ${label}`} onClick={() => onSettings(ind.id)}><ChartIcon name="settings" /></button>
-                        <button type="button" title={ind.hidden ? 'Mostrar' : 'Ocultar'} aria-label={`${ind.hidden ? 'Mostrar' : 'Ocultar'} ${label}`} aria-pressed={!ind.hidden} onClick={() => onToggle(ind)}><ChartIcon name={ind.hidden ? 'eyeOff' : 'eye'} /></button>
-                        <button type="button" title="Quitar" aria-label={`Quitar ${label}`} onClick={() => onRemove(ind.id)}><ChartIcon name="trash" /></button>
-                      </span>
-                    </div>
-                  );
-                })}
-              </>
-            ) : view === 'templates' ? (
-              <>
-                <div className="xp-indmodal__listhead"><span>Plantillas</span></div>
-                {TEMPLATES.map((t) => (
-                  <button key={t.id} type="button" className="xp-indmodal__row" onClick={() => onTemplate(t.items)}>
-                    <span className="xp-indmodal__name">{t.label}</span>
-                    <small className="xp-indmodal__short">{t.title}</small>
-                  </button>
-                ))}
-              </>
-            ) : (
-              <>
-                {groups.map(({ g, label, items }) => (
-                  <section key={g} aria-label={label}>
-                    <div className="xp-indmodal__listhead"><span>{label}</span></div>
-                    {items.map((d) => {
-                      const n = onChart(d.kind);
-                      return (
-                        <button key={d.kind} type="button" className="xp-indmodal__row" onClick={() => onAdd(d.kind)}>
-                          <span className="xp-indmodal__name">{d.name}</span>
-                          {n > 0 && <small className="xp-indmodal__count" title="En el gráfico">{n > 1 ? `✓ ${n}` : '✓'}</small>}
-                          <small className="xp-indmodal__short">{d.short}</small>
-                        </button>
-                      );
-                    })}
-                  </section>
-                ))}
-                {groups.length === 0 && <p className="xp-indmodal__empty">Ningún indicador con «{query.trim()}».</p>}
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>,
-    chartModalHost(),
-  );
-}
-
-/**
- * Ajustes de un indicador como el diálogo de TradingView: «Entradas» (los parámetros con su nombre, la fuente y sobre
- * qué se calcula) y «Estilo» (color, grosor y visibilidad de cada línea). Nada cambia hasta «Aceptar».
- */
-function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onClose }: { ind: Indicator; bases: Indicator[]; peers: AlertPeer[]; symbol: string; name: string; onApply: (next: Indicator) => void; onClose: () => void }) {
-  const def = INDICATOR_DEFS[ind.kind];
-  const [tab, setTab] = useState<'inputs' | 'style' | 'alert'>('inputs');
-  const boxRef = useRef<HTMLDivElement>(null);
-  useModalFocus(boxRef, onClose);
-  // Avisos solo de los indicadores que vigila el servidor, sobre el cierre y no sobre otro indicador.
-  const alertable = !!ALERT_INDICATORS[ind.kind] && !ind.on && !ind.params.src;
-  const [draft, setDraft] = useState<Indicator>(ind);
-  const setParam = (key: string, v: number) => setDraft((d) => ({ ...d, params: { ...d.params, [key]: v } }));
-  const setLine = (key: string, patch: { color?: string; width?: number; off?: boolean }) =>
-    setDraft((d) => ({ ...d, style: { ...d.style, [key]: { ...d.style?.[key], ...patch } } }));
-  // En el cuerpo de la página: dentro del gráfico el fondo oscuro solo taparía el gráfico.
-  return createPortal(
-    <div className="xp-inddlg__backdrop" onPointerDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="xp-inddlg" ref={boxRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Ajustes de ${def.name}`} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
-        <header className="xp-inddlg__head">
-          <strong>{def.short}</strong>
-          <span className="xp-inddlg__full">{def.name}</span>
-          <button type="button" className="xp-cmp__close" aria-label="Cerrar" onClick={onClose}><ChartIcon name="close" /></button>
-        </header>
-        <div className="xp-inddlg__tabs" role="tablist" onKeyDown={tabKeys(alertable ? (['inputs', 'style', 'alert'] as const) : (['inputs', 'style'] as const), tab, setTab)}>
-          <button type="button" role="tab" aria-selected={tab === 'inputs'} tabIndex={tab === 'inputs' ? 0 : -1} className={tab === 'inputs' ? 'on' : ''} onClick={() => setTab('inputs')}>Entradas</button>
-          <button type="button" role="tab" aria-selected={tab === 'style'} tabIndex={tab === 'style' ? 0 : -1} className={tab === 'style' ? 'on' : ''} onClick={() => setTab('style')}>Estilo</button>
-          {alertable && <button type="button" role="tab" aria-selected={tab === 'alert'} tabIndex={tab === 'alert' ? 0 : -1} className={tab === 'alert' ? 'on' : ''} onClick={() => setTab('alert')}>Aviso</button>}
-        </div>
-        <div className="xp-inddlg__body">
-          {tab === 'alert' ? (
-            <IndicatorAlertForm symbol={symbol} name={name} kind={ind.kind} params={ind.params} label={indicatorLabel(ind)} peers={peers} onDone={onClose} />
-          ) : tab === 'inputs' ? (
-            <>
-              {bases.length > 0 && (
-                <label className="xp-inddlg__row">Sobre
-                  <select value={draft.on ?? ''} onChange={(e) => {
-                    const base = bases.find((b) => b.id === e.target.value);
-                    setDraft((d) => ({ ...d, on: base?.id, pane: base ? paneOf(base) : undefined }));
-                  }}>
-                    <option value="">Precio</option>
-                    {bases.map((b) => <option key={b.id} value={b.id}>{indicatorLabel(b)}</option>)}
-                  </select>
-                </label>
-              )}
-              {def.params.map((p) => (
-                <label key={p.key} className="xp-inddlg__row">{p.label}
-                  {p.options ? (
-                    <select value={draft.params[p.key]} onChange={(e) => setParam(p.key, Number(e.target.value))}>
-                      {p.options.map((o, i) => <option key={o} value={i}>{o}</option>)}
-                    </select>
-                  ) : (
-                    <input
-                      type="number"
-                      min={p.min}
-                      max={p.max}
-                      step={p.step}
-                      defaultValue={draft.params[p.key]}
-                      onChange={(e) => {
-                        const n = Number(e.target.value);
-                        if (e.target.value !== '' && n >= p.min && n <= p.max) setParam(p.key, n);
-                      }}
-                    />
-                  )}
-                </label>
-              ))}
-              {!def.params.length && !bases.length && <p className="muted small">Este indicador no tiene parámetros.</p>}
-            </>
-          ) : (
-            <>
-              {def.lines.map((l) => {
-                const st = draft.style?.[l.key];
-                return (
-                  <div key={l.key} className="xp-inddlg__row">
-                    <label className="xp-inddlg__check">
-                      <input type="checkbox" checked={!st?.off} onChange={(e) => setLine(l.key, { off: !e.target.checked })} /> {l.label}
-                    </label>
-                    <span className="xp-inddlg__style">
-                      <input type="color" aria-label={`Color de ${l.label}`} value={indLineColor(draft, l)} onChange={(e) => (def.lines.length === 1 && !l.color ? setDraft((d) => ({ ...d, color: e.target.value })) : setLine(l.key, { color: e.target.value }))} />
-                      {l.style !== 'histogram' && (
-                        <select aria-label={`Grosor de ${l.label}`} value={st?.width ?? l.width ?? 1} onChange={(e) => setLine(l.key, { width: Number(e.target.value) })}>
-                          {[1, 2, 3, 4].map((w) => <option key={w} value={w}>{w} px</option>)}
-                        </select>
-                      )}
-                    </span>
-                  </div>
-                );
-              })}
-              {!def.lines.length && (
-                <label className="xp-inddlg__row">Color
-                  <input type="color" value={draft.color} onChange={(e) => setDraft((d) => ({ ...d, color: e.target.value }))} />
-                </label>
-              )}
-            </>
-          )}
-        </div>
-        <footer className="xp-inddlg__foot">
-          <button type="button" className="btn btn--small" onClick={() => setDraft({ ...draft, params: defaultParams(ind.kind), style: undefined, on: undefined, pane: ind.on ? undefined : draft.pane })}>Valores predeterminados</button>
-          <span className="xp-inddlg__spacer" />
-          <button type="button" className="btn btn--small" onClick={onClose}>Cancelar</button>
-          <button type="button" className="btn btn--small btn--primary" onClick={() => onApply(draft)}>Aceptar</button>
-        </footer>
-      </div>
-    </div>,
-    chartModalHost(),
-  );
 }
