@@ -816,12 +816,15 @@ fieldset.form__section { min-inline-size: 0; }
   0%, 100% { background-color: var(--surface); }
   50% { background-color: var(--reached-bg); }
 }
-.wl-table--blink .row--reached td { animation: blink-reached 1.4s ease-in-out infinite; }
-.wl-table--blink .row--reached .pill--reached { animation: blink-pill 1.4s ease-in-out infinite; }
+/*
+ * Tres veces al entrar en zona (o al abrir la lista) y se queda el fondo puesto: sin fin, repintaba las filas todo el
+ * rato y con una lista larga ocupaba el procesador entero de un móvil con la pantalla quieta.
+ */
+.wl-table--blink .row--reached td { background: var(--reached-bg); animation: blink-reached 1.4s ease-in-out 3; }
+.wl-table--blink .row--reached .pill--reached { animation: blink-pill 1.4s ease-in-out 3; }
 @keyframes blink-pill { 50% { box-shadow: 0 0 0 3px var(--reached-bg); } }
 @media (prefers-reduced-motion: reduce) {
   .wl-table--blink .row--reached td, .wl-table--blink .row--reached .pill--reached { animation: none; }
-  .wl-table--blink .row--reached td { background: var(--reached-bg); }
 }
 
 /* ---------- Densidad de la tabla (Ajustes → Aspecto) ---------- */
