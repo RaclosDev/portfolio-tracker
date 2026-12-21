@@ -91,7 +91,7 @@ class AccountIntegrationTest {
                 .andReturn().getResponse().getCookie(COOKIE).getValue();
 
         mvc.perform(auth(post("/api/users/me/password"), token).contentType(MediaType.APPLICATION_JSON)
-                        .content(passwordBody("no-es-esta", NEW_PASSWORD))).andExpect(status().isUnauthorized());
+                        .content(passwordBody("no-es-esta", NEW_PASSWORD))).andExpect(status().isForbidden());
         mvc.perform(auth(post("/api/users/me/password"), token).contentType(MediaType.APPLICATION_JSON)
                         .content(passwordBody(PASSWORD, "corta"))).andExpect(status().isBadRequest());
         mvc.perform(auth(post("/api/users/me/password"), token).contentType(MediaType.APPLICATION_JSON)

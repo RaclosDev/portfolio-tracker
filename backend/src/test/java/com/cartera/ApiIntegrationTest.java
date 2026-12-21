@@ -231,6 +231,9 @@ class ApiIntegrationTest {
         // La pestaña A guarda con la versión que leyó (0): pasa y sube a 1.
         mvc.perform(auth(put("/api/operations/" + id), token).contentType(MediaType.APPLICATION_JSON).content(edit.formatted(510, 0)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1)).andExpect(jsonPath("$.amountEur").value(510));
+        // Repetir ese mismo cambio (se perdió la respuesta) no es un conflicto.
+        mvc.perform(auth(put("/api/operations/" + id), token).contentType(MediaType.APPLICATION_JSON).content(edit.formatted(510, 0)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.amountEur").value(510)).andExpect(jsonPath("$.version").value(1));
         // La pestaña B, abierta antes, guarda con la 0: conflicto, y el cambio de A sigue ahí.
         mvc.perform(auth(put("/api/operations/" + id), token).contentType(MediaType.APPLICATION_JSON).content(edit.formatted(490, 0)))
                 .andExpect(status().isConflict());
@@ -254,6 +257,48 @@ class ApiIntegrationTest {
                 .andExpect(status().isConflict());
         mvc.perform(auth(delete("/api/operations/" + id), token).header(HttpHeaders.IF_MATCH, "\"4\""))
                 .andExpect(status().isNoContent());
+    }
+
+    /** P1-1: repetir un alta cuya respuesta se perdió no la duplica, tampoco si llegan dos a la vez o el valor es nuevo. */
+    @Test
+    void retryingACreateWithTheSameClientIdKeepsOneOperation() throws Exception {
+        String token = register("reintento-" + UUID.randomUUID() + "@test.invalid");
+        String template = """
+                {%s"operation":{"date":"2026-01-05","ticker":"SAN","type":"buy","shares":100,"price":5,"amountEur":500},
+                 "instrument":{"symbol":"SAN.MC","name":"Santander","currency":"EUR"}}""";
+        String clientId = UUID.randomUUID().toString();
+        String withId = template.formatted("\"clientId\":\"" + clientId + "\",");
+        java.util.concurrent.Callable<Long> create = () -> body(mvc.perform(auth(post("/api/operations"), token)
+                        .contentType(MediaType.APPLICATION_JSON).content(withId))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(4)) {
+            for (var f : pool.invokeAll(java.util.Collections.nCopies(4, create))) ids.add(f.get());
+        }
+        ids.add(create.call());
+        assertThat(ids).hasSize(1);
+        mvc.perform(auth(get("/api/portfolio"), token)).andExpect(jsonPath("$.operations.length()").value(1))
+                .andExpect(jsonPath("$.instruments.length()").value(1));
+
+        // El identificador es de cada cuenta y no sale en la copia; restaurarla no choca con él.
+        String other = register("reintento-otra-" + UUID.randomUUID() + "@test.invalid");
+        mvc.perform(auth(post("/api/operations"), other).contentType(MediaType.APPLICATION_JSON).content(withId))
+                .andExpect(status().isCreated());
+        mvc.perform(auth(get("/api/portfolio"), other)).andExpect(jsonPath("$.operations.length()").value(1));
+        String copy = mvc.perform(auth(get("/api/backup"), token)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(copy).doesNotContain(clientId);
+        mvc.perform(auth(post("/api/backup"), token).contentType(MediaType.APPLICATION_JSON).content(copy))
+                .andExpect(status().isOk());
+
+        // Sin identificador (clientes de antes), dos altas iguales son dos; uno mal formado se rechaza.
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(auth(post("/api/operations"), token).contentType(MediaType.APPLICATION_JSON).content(template.formatted("")))
+                    .andExpect(status().isCreated());
+        }
+        mvc.perform(auth(get("/api/portfolio"), token)).andExpect(jsonPath("$.operations.length()").value(3));
+        mvc.perform(auth(post("/api/operations"), token).contentType(MediaType.APPLICATION_JSON)
+                .content(template.formatted("\"clientId\":\"no-vale\","))).andExpect(status().isBadRequest());
     }
 
     /** C2 y C3: el tipo se guarda en el valor y el servidor no acepta un traspaso desde lo que no es un fondo. */
