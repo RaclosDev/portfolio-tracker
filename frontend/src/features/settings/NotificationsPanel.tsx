@@ -6,7 +6,7 @@ import { errorText } from '../../components/feedback.tsx';
 import { useNativePush } from '../../components/AndroidAppBanner.tsx';
 import { openAndroidNotificationSettings } from '../../lib/androidApp.ts';
 import { currentSubscription, disablePush, enablePush, needsHomeScreen, pushSupported } from '../../lib/push.ts';
-import { startNativePush } from '../../lib/nativePush.ts';
+import { nativeRemoved, noteDeviceRemoved, restoreNativeDevice, startNativePush } from '../../lib/nativePush.ts';
 
 interface Props {
   value: NotificationSettings;
@@ -34,6 +34,23 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
   const [msg, setMsg] = useState<string | null>(null);
   // En la app de Android con avisos nativos, el permiso es el de la app (se cambia en los ajustes del móvil).
   const native = useNativePush();
+  const accountId = useQuery({ queryKey: ['session'], queryFn: api.session, staleTime: Infinity }).data?.user?.id;
+  // Quitado de la lista en este mismo móvil: el permiso sigue, pero no recibe nada hasta volver a activarlo.
+  const removedHere = native === 'granted' && nativeRemoved(accountId);
+
+  const restoreHere = async () => {
+    if (!accountId) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      setMsg((await restoreNativeDevice(accountId)) ? 'Listo: este móvil recibirá los avisos.' : 'No se pudo activar. Vuelve a intentarlo.');
+      await qc.invalidateQueries({ queryKey: ['push-devices'] });
+    } catch {
+      setMsg('No se pudo activar. Vuelve a intentarlo.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     void currentSubscription().then((s) => setHere(s?.endpoint ?? null));
@@ -88,14 +105,20 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
       {native ? (
         <>
           <p className="muted small">
-            {native === 'granted'
+            {removedHere
+              ? 'Has quitado este móvil: no recibe los avisos de esta cuenta.'
+              : native === 'granted'
               ? 'Este móvil recibe los avisos en la app. Para dejar de recibirlos, desactiva las notificaciones de la app en los ajustes del móvil.'
               : native === 'denied'
                 ? 'Las notificaciones de la app están desactivadas en este móvil.'
                 : 'Este móvil todavía no recibe los avisos de la app.'}
           </p>
           <div className="row-actions" style={{ justifyContent: 'flex-start' }}>
-            {native === 'granted' ? (
+            {removedHere ? (
+              <button type="button" className="btn btn--primary" onClick={() => void restoreHere()} disabled={busy}>
+                {busy ? 'Un momento…' : 'Activar en este móvil'}
+              </button>
+            ) : native === 'granted' ? (
               <button type="button" className="btn" onClick={openAndroidNotificationSettings}>
                 Ajustes de notificaciones
               </button>
@@ -162,6 +185,7 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
                   className="btn btn--small btn--danger-ghost"
                   onClick={run(async () => {
                     await api.removeDevice(d.id);
+                    if (native && accountId) await noteDeviceRemoved(accountId).catch(() => false);
                     await qc.invalidateQueries({ queryKey: ['push-devices'] });
                     setHere((await currentSubscription())?.endpoint ?? null);
                     return null;

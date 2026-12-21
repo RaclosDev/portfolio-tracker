@@ -27,6 +27,8 @@ import { disablePush } from './push.ts';
 const STATE_KEY = 'watchlist.avisosNativos';
 const TOKEN_KEY = 'watchlist.avisosToken';
 const REGISTERED_KEY = 'watchlist.avisosTokenRegistrado';
+/** Cuenta en la que se ha quitado este móvil a propósito: no se vuelve a registrar hasta que se pida. */
+const REMOVED_KEY = 'watchlist.avisosMovilQuitado';
 const STATE_PARAM = 'avisos';
 const TOKEN_RE = /^[A-Za-z0-9_:-]{20,4096}$/;
 const TOKEN_PATTERN = /^#avisos-token=([A-Za-z0-9_:-]{20,4096})$/;
@@ -137,6 +139,7 @@ export function nativeRegistered(): boolean {
  * desde un toque.
  */
 export function startNativePush(): void {
+  write(REMOVED_KEY, null);
   const here = new URL(window.location.href);
   here.searchParams.delete(RETURN_MARK);
   const back = new URL(here.pathname + here.search, window.location.origin);
@@ -150,15 +153,47 @@ export function startNativePush(): void {
   );
 }
 
+/** Si en esta cuenta se ha quitado este móvil desde aquí (Ajustes → Notificaciones → «Quitar»). */
+export function nativeRemoved(accountId: string | undefined): boolean {
+  return !!accountId && read(REMOVED_KEY) === accountId;
+}
+
+/**
+ * Tras quitar un dispositivo de la lista: si era este móvil, se recuerda para no volver a registrarlo solo. La lista
+ * no dice cuál es cada uno (el token no sale del servidor), pero el servidor contesta 404 a la consulta de un móvil
+ * que no está registrado en la cuenta.
+ * @return si era este
+ */
+export async function noteDeviceRemoved(accountId: string): Promise<boolean> {
+  const token = nativeToken();
+  if (!token || !nativeRegistered()) return false;
+  try {
+    await api.nativeProbe(token);
+    return false;
+  } catch (e) {
+    if ((e as { status?: number }).status !== 404) throw e;
+  }
+  write(REMOVED_KEY, accountId);
+  write(REGISTERED_KEY, null);
+  confirmed = null;
+  return true;
+}
+
+/** Volver a recibir los avisos en un móvil que se había quitado. Lo pide la persona con un botón. */
+export function restoreNativeDevice(accountId: string): Promise<boolean> {
+  write(REMOVED_KEY, null);
+  return syncNativeDevice(accountId);
+}
+
 /**
  * Con los avisos activados en el móvil, registra su token en la cuenta abierta (una vez por carga: repetirlo no
- * cambia nada en el servidor, y así vuelve si se había quitado) y da de baja la suscripción web de Chrome, que
+ * cambia nada en el servidor, y así vuelve si se había perdido el registro), salvo que se haya quitado aquí, y da de baja la suscripción web de Chrome, que
  * repetiría cada aviso. Requiere sesión.
  * @return si este móvil queda registrado
  */
 export async function syncNativeDevice(accountId: string): Promise<boolean> {
   const token = nativeToken();
-  if (nativeState() !== 'si' || !token) return false;
+  if (nativeState() !== 'si' || !token || nativeRemoved(accountId)) return false;
   const wanted = registration(accountId, token);
   if (confirmed !== wanted) {
     const isNew = read(REGISTERED_KEY) !== wanted;
