@@ -145,7 +145,10 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onClose, onR
       </div>
       <p className="xp__status">
         {metrics.status !== 'unknown' && <span className={`pill pill--${metrics.status}`}>{names[metrics.status]}</span>}
-        {item.orderActive && <span className="pill watchlist-order-pill">Con orden</span>}
+        {metrics.sellStatus === 'reached' && <span className="pill pill--sell">Zona de venta</span>}
+        {metrics.sellStatus === 'veryNear' && <span className="pill pill--sell-near">Cerca de venta</span>}
+        {item.orderActive && <span className="pill watchlist-order-pill">Orden de compra</span>}
+        {item.sellOrderActive && <span className="pill watchlist-order-pill">Orden de venta</span>}
       </p>
     </>
   );

@@ -21,6 +21,12 @@ export type Field =
   | 'orderActive'
   | 'orderPrice'
   | 'orderUntil'
+  | 'sell1'
+  | 'sell2'
+  | 'sell3'
+  | 'sellOrderActive'
+  | 'sellOrderPrice'
+  | 'sellOrderUntil'
   | 'notes';
 
 export const FIELD_LABEL: Record<Field, string> = {
@@ -36,6 +42,12 @@ export const FIELD_LABEL: Record<Field, string> = {
   orderActive: 'Orden',
   orderPrice: 'Precio orden',
   orderUntil: 'Orden hasta',
+  sell1: 'Venta 1',
+  sell2: 'Venta 2',
+  sell3: 'Venta 3',
+  sellOrderActive: 'Orden venta',
+  sellOrderPrice: 'Precio orden venta',
+  sellOrderUntil: 'Venta hasta',
   notes: 'Notas',
 };
 
@@ -61,6 +73,12 @@ const RULES: [Field, RegExp][] = [
   ['orderActive', /^(orden|orden activa)$/],
   ['orderPrice', /^(precio (de )?orden|orden precio|precio limite)$/],
   ['orderUntil', /^(hasta|valida hasta|orden hasta|vencimiento|caducidad)$/],
+  ['sell1', /^(p|precio)? ?(de )?venta ?1$/],
+  ['sell2', /^(p|precio)? ?(de )?venta ?2$/],
+  ['sell3', /^(p|precio)? ?(de )?venta ?3$/],
+  ['sellOrderActive', /^orden (de )?venta( activa)?$/],
+  ['sellOrderPrice', /^(precio (de )?orden (de )?venta|precio limite venta)$/],
+  ['sellOrderUntil', /^(venta hasta|orden (de )?venta hasta)$/],
   ['notes', /^(notas?|observaciones|comentarios)$/],
 ];
 
@@ -183,6 +201,17 @@ export function parseTable(data: Cell[][]): ParsedTable | null {
       row.orderActive = active;
       if (active && orderPrice && orderPrice > 0) row.orderPrice = orderPrice;
       if (active && until) row.orderUntil = until;
+    }
+    const sells = (['sell1', 'sell2', 'sell3'] as const).map((f) => number(get(f))).filter((n): n is number => n != null && n > 0);
+    if (sells.length) row.sellPrices = sells;
+    const sellUntil = toIsoDate(get('sellOrderUntil'));
+    const sellOrderPrice = number(get('sellOrderPrice'));
+    // Igual que la de compra: una fecha o un precio de orden de venta implican orden puesta.
+    const sellActive = columns.sellOrderActive != null ? yes(get('sellOrderActive')) : !!sellUntil || !!sellOrderPrice;
+    if (columns.sellOrderActive != null || sellUntil || sellOrderPrice) {
+      row.sellOrderActive = sellActive;
+      if (sellActive && sellOrderPrice && sellOrderPrice > 0) row.sellOrderPrice = sellOrderPrice;
+      if (sellActive && sellUntil) row.sellOrderUntil = sellUntil;
     }
     const notes = text(get('notes'));
     if (notes) row.notes = notes.slice(0, 2000);

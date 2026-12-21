@@ -31,6 +31,10 @@ public class TouchedOrder {
     @Column(nullable = false, updatable = false)
     private Long itemId;
 
+    /** {@code buy} o {@code sell}: la de venta propone apuntar una venta en la cartera. */
+    @Column(nullable = false, length = 4)
+    private String side = "buy";
+
     @Column(nullable = false)
     private double orderPrice;
 

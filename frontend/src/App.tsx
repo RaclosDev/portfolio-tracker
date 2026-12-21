@@ -163,14 +163,18 @@ function AppScreen({ route }: { route: AppRoute }) {
       ...touchedDraft(o),
       onSaved: () => {
         // La orden ya está en la cartera: se quita de la ficha y de la lista de tocadas.
+        const sell = o.side === 'sell';
         void (async () => {
           try {
-            const item = await api.updateItem(o.itemId, { orderActive: false, orderPrice: null, orderUntil: null });
-            await api.dismissTouchedOrder(o.itemId).catch(() => undefined);
+            const item = await api.updateItem(o.itemId, sell
+              ? { sellOrderActive: false, sellOrderPrice: null, sellOrderUntil: null }
+              : { orderActive: false, orderPrice: null, orderUntil: null });
+            await api.dismissTouchedOrder(o.itemId, sell ? 'sell' : 'buy').catch(() => undefined);
             void invalidateUserData(qc, USER_DATA.items);
-            setLevelsAfter({ item, bought: o.orderPrice, currency: o.currency });
+            // Tras una compra se proponen los precios de compra siguientes; tras una venta no hay nada que arrastrar.
+            if (!sell) setLevelsAfter({ item, bought: o.orderPrice, currency: o.currency });
           } catch (e) {
-            toastError('La compra se ha guardado, pero no se pudo cerrar la orden de la ficha.')(e);
+            toastError(`La ${sell ? 'venta' : 'compra'} se ha guardado, pero no se pudo cerrar la orden de la ficha.`)(e);
           }
         })();
       },

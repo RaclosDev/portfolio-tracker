@@ -244,6 +244,10 @@ function demoAlerts(): AlertRecord[] {
       const gap = (1 - level / q.price).toLocaleString(LOCALE, { style: 'percent', maximumFractionDigits: 1 });
       out.push({ ...base, kind: 'near', title: `${name}: muy cerca de tu compra 1`, body: `Cotiza a ${price(q.price, q.currency)}; le falta caer un ${gap} hasta ${price(level, q.currency)}.` });
     }
+    const sell = item.sellPrices[0];
+    if (sell != null && q.price >= sell) {
+      out.push({ ...base, at: at(60 + out.length * 340), kind: 'sellReached', title: `${name}: en zona de venta`, body: `Cotiza a ${price(q.price, q.currency)}, por encima de tu venta 1 (${price(sell, q.currency)}).` });
+    }
   }
   return out;
 }
@@ -274,6 +278,10 @@ function seedItem(listId: number, s: Security, index: number) {
       listId, symbol: s.symbol, name: s.name, buyPrices: [first, round(first * 0.94)],
       brokerTarget: round(s.price * 1.18), brokerName: index % 2 ? 'MyInvestor' : 'ING', investAmount: 1500,
       orderActive: order, orderPrice: order ? first : null, orderUntil: order ? shiftDate(today(), 21) : null,
+      // Uno de cada tres con precios de venta (y uno con orden de venta) para que se vea la venta en la demo.
+      sellPrices: index % 3 === 0 ? [round(s.price * (index === 0 ? 0.995 : 1.06)), round(s.price * 1.15)] : [],
+      sellOrderActive: index === 3, sellOrderPrice: index === 3 ? round(s.price * 1.06) : null,
+      sellOrderUntil: index === 3 ? shiftDate(today(), 30) : null,
       notes: index === 1 ? 'Esperar a los resultados del trimestre antes de ampliar.' : index === 6 ? 'Segunda compra solo si pierde el soporte.' : null,
     }),
   });

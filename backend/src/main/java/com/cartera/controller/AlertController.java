@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -49,8 +50,10 @@ public class AlertController {
 
     @DeleteMapping("/api/orders/touched/{itemId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void dismiss(@AuthenticationPrincipal CurrentUser user, @PathVariable String itemId) {
-        alerts.dismissTouched(user.id(), positiveId(itemId));
+    public void dismiss(@AuthenticationPrincipal CurrentUser user, @PathVariable String itemId,
+                        @RequestParam(defaultValue = "buy") String side) {
+        if (!side.equals("buy") && !side.equals("sell")) throw ApiException.badRequest("side: buy o sell");
+        alerts.dismissTouched(user.id(), positiveId(itemId), side);
     }
 
     static Long positiveId(String raw) {

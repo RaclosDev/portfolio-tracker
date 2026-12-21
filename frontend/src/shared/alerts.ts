@@ -4,7 +4,9 @@
  * la app avisaba desde el navegador: 200 líneas que solo usaban sus propios tests.
  */
 
-export type AlertKind = 'reached' | 'near' | 'orderTouched' | 'orderExpiring' | 'price';
+export type AlertKind =
+  | 'reached' | 'near' | 'orderTouched' | 'orderExpiring' | 'price'
+  | 'sellReached' | 'sellNear' | 'sellOrderTouched' | 'sellOrderExpiring';
 
 export interface Alert {
   kind: AlertKind;

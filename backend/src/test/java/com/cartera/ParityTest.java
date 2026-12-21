@@ -87,11 +87,17 @@ class ParityTest {
             JsonNode i = c.get("item");
             List<Double> buyPrices = new ArrayList<>();
             i.get("buyPrices").forEach(p -> buyPrices.add(p.asDouble()));
+            // La venta es opcional en los casos: sin ella, sin niveles ni orden de venta.
+            List<Double> sellPrices = new ArrayList<>();
+            if (i.has("sellPrices")) i.get("sellPrices").forEach(p -> sellPrices.add(p.asDouble()));
+            JsonNode sellUntil = i.get("sellOrderUntil");
             ItemResponse item = new ItemResponse(1L, 1L, "X", "X", null, null, buyPrices, num(i.get("brokerTarget")),
                     null, num(i.get("investAmount")),
                     i.get("sharesOverride").isNull() ? null : i.get("sharesOverride").asInt(),
                     i.get("orderActive").asBoolean(), num(i.get("orderPrice")),
                     i.get("orderUntil").isNull() ? null : LocalDate.parse(i.get("orderUntil").asString()),
+                    sellPrices, i.has("sellOrderActive") && i.get("sellOrderActive").asBoolean(), num(i.get("sellOrderPrice")),
+                    sellUntil == null || sellUntil.isNull() ? null : LocalDate.parse(sellUntil.asString()),
                     null, null, null, null);
             Double price = num(c.get("price"));
             Quote quote = price == null ? null : new Quote("X", "X", "EUR", price, null, null, null, null, null, null,
@@ -126,6 +132,16 @@ class ParityTest {
             close(m.upsideConsensusPct(), e.get("upsideConsensusPct"), "upsideConsensusPct");
             assertThat(m.orderDaysLeft()).isEqualTo(e.get("orderDaysLeft").isNull() ? null : e.get("orderDaysLeft").asLong());
             assertThat(m.orderExpired()).isEqualTo(e.get("orderExpired").asBoolean());
+            if (e.has("sellLevels")) {
+                List<String> sell = new ArrayList<>();
+                e.get("sellLevels").forEach(l -> sell.add(l.asString()));
+                assertThat(m.sellLevels().stream().map(LevelView::status).map(Enum::name).toList()).isEqualTo(sell);
+                assertThat(m.sellStatus().name()).isEqualTo(e.get("sellStatus").asString());
+                close(m.sellNearestDistancePct(), e.get("sellNearestDistancePct"), "sellNearestDistancePct");
+                assertThat(m.sellOrderDaysLeft())
+                        .isEqualTo(e.get("sellOrderDaysLeft").isNull() ? null : e.get("sellOrderDaysLeft").asLong());
+                assertThat(m.sellOrderExpired()).isEqualTo(e.get("sellOrderExpired").asBoolean());
+            }
         }));
     }
 

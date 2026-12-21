@@ -37,6 +37,31 @@ public final class Metrics {
         return dist <= Math.max(bands.far(), near) ? LevelStatus.far : LevelStatus.veryFar;
     }
 
+    /**
+     * Estado de un nivel de venta, en espejo del de compra: en zona cuando el precio sube hasta el nivel
+     * (precio ≥ nivel); cerca o lejos según el % que le falta por subir, con los mismos tramos.
+     */
+    public static LevelStatus sellLevelStatus(double level, Double price, Settings.Bands bands) {
+        if (price == null || price <= 0) return LevelStatus.unknown;
+        if (price >= level) return LevelStatus.reached;
+        double dist = pct(level, price) * 100; // % que tiene que subir
+        double near = Math.max(bands.near(), bands.veryNear());
+        if (dist <= bands.veryNear()) return LevelStatus.veryNear;
+        if (dist <= near) return LevelStatus.near;
+        return dist <= Math.max(bands.far(), near) ? LevelStatus.far : LevelStatus.veryFar;
+    }
+
+    /** Distancia al nivel más cercano aún no alcanzado (0 si alguno está en zona); null sin niveles o sin precio. */
+    private static Double nearest(List<LevelView> levels, LevelStatus status) {
+        if (status == LevelStatus.reached) return 0.0;
+        Double nearest = null;
+        for (LevelView l : levels) {
+            if (l.distancePct() != null && l.status() != LevelStatus.reached
+                    && (nearest == null || Math.abs(l.distancePct()) < Math.abs(nearest))) nearest = l.distancePct();
+        }
+        return nearest;
+    }
+
     public static LevelStatus bestStatus(List<LevelStatus> statuses) {
         LevelStatus best = LevelStatus.unknown;
         for (LevelStatus s : statuses) if (s.rank > best.rank) best = s;
@@ -89,8 +114,18 @@ public final class Metrics {
         Long orderDaysLeft = item.orderActive() && item.orderUntil() != null
                 ? ChronoUnit.DAYS.between(today, item.orderUntil()) : null;
 
+        List<LevelView> sellLevels = new ArrayList<>();
+        for (double lp : item.sellPrices()) {
+            sellLevels.add(new LevelView(lp, hasPrice ? pct(lp, price) : null, sellLevelStatus(lp, price, settings.bands())));
+        }
+        LevelStatus sellStatus = bestStatus(sellLevels.stream().map(LevelView::status).toList());
+        Long sellOrderDaysLeft = item.sellOrderActive() && item.sellOrderUntil() != null
+                ? ChronoUnit.DAYS.between(today, item.sellOrderUntil()) : null;
+
         return new RowMetrics(levels, status, nearest, fxRate, investAmount, sharesCalc, shares, entryPrice, netNative,
-                netBase, diffBase, upsideBroker, upsideConsensus, orderDaysLeft, orderDaysLeft != null && orderDaysLeft < 0);
+                netBase, diffBase, upsideBroker, upsideConsensus, orderDaysLeft, orderDaysLeft != null && orderDaysLeft < 0,
+                sellLevels, sellStatus, nearest(sellLevels, sellStatus), sellOrderDaysLeft,
+                sellOrderDaysLeft != null && sellOrderDaysLeft < 0);
     }
 
     /** Como en JavaScript: ni null, ni 0, ni NaN. */

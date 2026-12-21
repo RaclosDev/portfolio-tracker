@@ -56,6 +56,12 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onBought, prefi
   const [orderActive, setOrderActive] = useState(item?.orderActive ?? false);
   const [orderPrice, setOrderPrice] = useState(str(item?.orderPrice));
   const [orderUntil, setOrderUntil] = useState(item?.orderUntil ?? '');
+  const [sellLevels, setSellLevels] = useState<string[]>(
+    Array.from({ length: MAX_BUY_LEVELS }, (_, i) => str(item?.sellPrices?.[i])),
+  );
+  const [sellOrderActive, setSellOrderActive] = useState(item?.sellOrderActive ?? false);
+  const [sellOrderPrice, setSellOrderPrice] = useState(str(item?.sellOrderPrice));
+  const [sellOrderUntil, setSellOrderUntil] = useState(item?.sellOrderUntil ?? '');
   const [notes, setNotes] = useState(item?.notes ?? '');
   /** '' = avisos activados · 'always' · o una fecha AAAA-MM-DD hasta la que se silencian */
   const [muted, setMuted] = useState<string>(item?.mutedUntil ?? '');
@@ -63,7 +69,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onBought, prefi
   /** Al editar: muestra el buscador y los campos de identificación en vez del resumen. */
   const [changingId, setChangingId] = useState(false);
   // Hay cambios sin guardar si el formulario difiere de como se abrió (para no perderlos al cerrar sin querer).
-  const formState = JSON.stringify([symbol, ticker, isin, name, levels, brokerTarget, brokerName, invest, shares, orderActive, orderPrice, orderUntil, notes, muted]);
+  const formState = JSON.stringify([symbol, ticker, isin, name, levels, brokerTarget, brokerName, invest, shares, orderActive, orderPrice, orderUntil, sellLevels, sellOrderActive, sellOrderPrice, sellOrderUntil, notes, muted]);
   const [initialForm] = useState(formState);
   const dirty = formState !== initialForm;
 
@@ -104,9 +110,10 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onBought, prefi
     e.preventDefault();
     setError(null);
     // Un número mal escrito no se trata como «vacío»: borraría el dato que ya había.
-    const bad = firstInvalidNumber([...levels, orderPrice, brokerTarget, invest, shares]);
+    const bad = firstInvalidNumber([...levels, orderPrice, ...sellLevels, sellOrderPrice, brokerTarget, invest, shares]);
     if (bad != null) return setError(`«${bad}» no es un número válido.`);
     const buyPrices = levels.map((v) => parseDecimal(v)).filter((v): v is number => v != null && v > 0);
+    const sellPrices = sellLevels.map((v) => parseDecimal(v)).filter((v): v is number => v != null && v > 0);
     const data: ItemInput = {
       listId,
       symbol: symbol.trim(),
@@ -121,6 +128,10 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onBought, prefi
       orderActive,
       orderPrice: orderActive ? (parseDecimal(orderPrice) ?? buyPrices[0] ?? null) : null,
       orderUntil: orderActive && orderUntil ? orderUntil : null,
+      sellPrices,
+      sellOrderActive,
+      sellOrderPrice: sellOrderActive ? (parseDecimal(sellOrderPrice) ?? sellPrices[0] ?? null) : null,
+      sellOrderUntil: sellOrderActive && sellOrderUntil ? sellOrderUntil : null,
       notes: notes.trim() || null,
       mutedUntil: (muted || null) as ItemInput['mutedUntil'],
     };
@@ -298,10 +309,10 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onBought, prefi
         </fieldset>
 
         <fieldset className={`form__section${orderActive ? ' form__section--order' : ''}`}>
-          <legend>Orden en el banco</legend>
+          <legend>Orden de compra en el banco</legend>
           <label className="check">
             <input type="checkbox" checked={orderActive} onChange={(e) => setOrderActive(e.target.checked)} />
-            Tengo una orden puesta
+            Tengo una orden de compra puesta
           </label>
           {orderActive && (
             <div className="grid-3">
@@ -313,6 +324,51 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onBought, prefi
               <div className="field">
                 <label htmlFor="ou">Válida hasta</label>
                 <DateField id="ou" clearable value={orderUntil} onChange={setOrderUntil} />
+              </div>
+            </div>
+          )}
+        </fieldset>
+
+        <fieldset className="form__section">
+          <legend>
+            Precios de venta {currency && <span className="muted">({currency})</span>}
+            <span className="muted small"> · te avisa cuando la cotización sube hasta ellos</span>
+          </legend>
+          <div className="grid-3">
+            {sellLevels.map((v, i) => {
+              const n = parseDecimal(v);
+              return (
+                <div className="field" key={i}>
+                  <label htmlFor={`sell${i}`}>Venta {i + 1}</label>
+                  <input
+                    id={`sell${i}`}
+                    inputMode="decimal"
+                    value={v}
+                    onChange={(e) => setSellLevels((ls) => ls.map((x, j) => (j === i ? e.target.value : x)))}
+                  />
+                  <span className="field__help">{joinHelp(understood(v, n), n && current ? `${pct((n - current) / current)} vs actual` : '')}</span>
+                </div>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <fieldset className={`form__section${sellOrderActive ? ' form__section--order' : ''}`}>
+          <legend>Orden de venta en el banco</legend>
+          <label className="check">
+            <input type="checkbox" checked={sellOrderActive} onChange={(e) => setSellOrderActive(e.target.checked)} />
+            Tengo una orden de venta puesta
+          </label>
+          {sellOrderActive && (
+            <div className="grid-3">
+              <div className="field">
+                <label htmlFor="sop">Precio límite</label>
+                <input id="sop" inputMode="decimal" value={sellOrderPrice} placeholder={sellLevels[0]} onChange={(e) => setSellOrderPrice(e.target.value)} />
+                <span className="field__help">{joinHelp(understood(sellOrderPrice, parseDecimal(sellOrderPrice)))}</span>
+              </div>
+              <div className="field">
+                <label htmlFor="sou">Válida hasta</label>
+                <DateField id="sou" clearable value={sellOrderUntil} onChange={setSellOrderUntil} />
               </div>
             </div>
           )}

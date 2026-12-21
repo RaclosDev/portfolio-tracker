@@ -48,6 +48,7 @@ const BADGES: { key: keyof Colors; fg: string; bg: string; bgPct: number }[] = [
   { key: 'near', fg: '--near-fg', bg: '--near-bg', bgPct: 22 },
   { key: 'far', fg: '--far-fg', bg: '--far-bg', bgPct: 16 },
   { key: 'veryFar', fg: '--veryFar-fg', bg: '--veryFar-bg', bgPct: 14 },
+  { key: 'sell', fg: '--sell-fg', bg: '--sell-bg', bgPct: 20 },
   { key: 'expired', fg: '--expired-fg', bg: '--expired-bg', bgPct: 22 },
   { key: 'fx', fg: '--fx-fg', bg: '--fx-bg', bgPct: 18 },
   { key: 'equity', fg: '--equity-fg', bg: '--equity-bg', bgPct: 16 },

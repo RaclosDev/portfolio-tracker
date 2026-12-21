@@ -19,12 +19,14 @@ public interface TouchedOrderRepository extends JpaRepository<TouchedOrder, Long
     @Modifying
     @Query(value = """
             DELETE FROM {h-schema}touched_orders t WHERE t.user_id = :userId AND NOT EXISTS
-                (SELECT 1 FROM {h-schema}watch_items i WHERE i.id = t.item_id AND i.order_active AND i.order_price = t.order_price)
+                (SELECT 1 FROM {h-schema}watch_items i WHERE i.id = t.item_id AND (
+                    (t.side = 'buy' AND i.order_active AND i.order_price = t.order_price)
+                    OR (t.side = 'sell' AND i.sell_order_active AND i.sell_order_price = t.order_price)))
             """, nativeQuery = true)
     int forgetStale(UUID userId);
 
     @Transactional
     @Modifying
-    @Query("update TouchedOrder t set t.dismissed = true where t.userId = :userId and t.itemId = :itemId")
-    int dismiss(UUID userId, Long itemId);
+    @Query("update TouchedOrder t set t.dismissed = true where t.userId = :userId and t.itemId = :itemId and t.side = :side")
+    int dismiss(UUID userId, Long itemId, String side);
 }

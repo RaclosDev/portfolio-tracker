@@ -213,7 +213,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
       {!table ? (
         <p className="error-box">
           No encuentro una columna «Ticker» (o «Símbolo») en esta hoja. Es la única obligatoria: el resto de columnas se
-          reconocen por su título (Compra 1, P.O. R4, Invertir, Hasta, Notas…).
+          reconocen por su título (Compra 1, Venta 1, P.O. R4, Invertir, Hasta, Orden venta, Notas…).
         </p>
       ) : (
         <>
@@ -234,6 +234,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
                   <th>Ticker</th>
                   <th>Cotización</th>
                   <th className="al-right">Compras</th>
+                  <th className="al-right">Ventas</th>
                   <th className="al-right">Objetivo</th>
                   <th className="al-right">Invertir</th>
                   <th>Orden</th>
@@ -268,9 +269,15 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
                         )}
                       </td>
                       <td className="al-right num">{r.buyPrices?.map((p) => price(p, q?.currency)).join(' · ') ?? '–'}</td>
+                      <td className="al-right num">{r.sellPrices?.map((p) => price(p, q?.currency)).join(' · ') ?? '–'}</td>
                       <td className="al-right num">{r.brokerTarget ? price(r.brokerTarget, q?.currency) : '–'}</td>
                       <td className="al-right num">{r.investAmount ?? '–'}</td>
-                      <td>{r.orderActive ? `Sí${r.orderUntil ? `, hasta ${shortDate(r.orderUntil)}` : ''}` : '–'}</td>
+                      <td>
+                        {[
+                          r.orderActive ? `Compra${r.orderUntil ? ` hasta ${shortDate(r.orderUntil)}` : ''}` : null,
+                          r.sellOrderActive ? `Venta${r.sellOrderUntil ? ` hasta ${shortDate(r.sellOrderUntil)}` : ''}` : null,
+                        ].filter(Boolean).join(' · ') || '–'}
+                      </td>
                     </tr>
                   );
                 })}

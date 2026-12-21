@@ -153,7 +153,7 @@ public record Settings(
             ordered("equity", "ACC", "etf", "ETF", "muted", "Sin avisos"),
             true, 60,
             ordered("reached", "#00ff5e", "veryNear", "#00ff5e", "near", "#ffcb13", "far", "#ff0000",
-                    "veryFar", "#000000", "equity", "#64748b", "etf", "#64748b", "base", "#64748b",
+                    "veryFar", "#000000", "sell", "#ff7a00", "equity", "#64748b", "etf", "#64748b", "base", "#64748b",
                     "fx", "#0284c7", "order", "#001eff", "expired", "#ff0000", "muted", "#a1a1aa",
                     "up", "#00ff1e", "down", "#ff0000", "broker", "#7c3aed", "consensus", "#2563eb"),
             "classic", "system", "ink", "normal", "normal",

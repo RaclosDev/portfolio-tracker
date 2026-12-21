@@ -1,14 +1,17 @@
 import type { Bands, StatusNames, WatchlistRow } from '@/shared';
 
-export type Filter = 'all' | 'reached' | 'veryNear' | 'near' | 'far' | 'veryFar' | 'order';
+export type Filter = 'all' | 'reached' | 'veryNear' | 'near' | 'far' | 'veryFar' | 'sell' | 'order';
 
 export const filterRow = (f: Filter) => (r: WatchlistRow) =>
-  f === 'all' ? true : f === 'order' ? r.item.orderActive : r.metrics.status === f;
+  f === 'all' ? true
+    : f === 'order' ? r.item.orderActive || !!r.item.sellOrderActive
+      : f === 'sell' ? r.metrics.sellStatus === 'reached'
+        : r.metrics.status === f;
 
 const fmt = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 });
 
 /** Explicación de cada tramo con los umbrales actuales (para títulos y ayudas). */
-export function bandText(id: Exclude<Filter, 'all' | 'order'>, b: Bands) {
+export function bandText(id: Exclude<Filter, 'all' | 'order' | 'sell'>, b: Bands) {
   switch (id) {
     case 'reached':
       return 'El precio ya está por debajo de alguno de tus niveles de compra';
@@ -38,7 +41,8 @@ export function StatusFilter({ rows, bands, names, value, onChange }: Props) {
   const options: { id: Filter; label: string; title: string }[] = [
     { id: 'all', label: 'Todos', title: 'Todos los valores de la lista' },
     ...STATES.map((id) => ({ id, label: names[id], title: bandText(id, bands) })),
-    { id: 'order', label: 'Con orden', title: 'Tienes una orden de compra puesta en el banco' },
+    { id: 'sell', label: 'Zona de venta', title: 'El precio ya está por encima de alguno de tus precios de venta' },
+    { id: 'order', label: 'Con orden', title: 'Tienes una orden de compra o de venta puesta en el banco' },
   ];
   return (
     <div className="segmented status-filter" role="group" aria-label="Filtrar por estado">

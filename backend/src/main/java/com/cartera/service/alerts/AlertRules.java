@@ -93,7 +93,7 @@ public final class AlertRules {
 
     /**
      * Compara el estado actual con el recordado y devuelve los avisos nuevos.
-     * Solo avisa cuando algo empeora hacia la compra (lejos → cerca → en zona), una vez.
+     * Solo avisa cuando algo se acerca a la compra o a la venta (lejos → cerca → en zona), una vez.
      */
     public static Evaluation evaluate(List<Row> rows, Memory memory, Prefs prefs, Instant now) {
         Map<String, String> levels = new LinkedHashMap<>(memory.levels());
@@ -146,6 +146,58 @@ public final class AlertRules {
                 }
             }
 
+            // Niveles de venta: en zona cuando sube hasta ellos.
+            List<LevelView> sv = row.metrics().sellLevels();
+            for (int i = 0; i < sv.size(); i++) {
+                LevelView level = sv.get(i);
+                if (level.status() == LevelStatus.unknown) continue;
+                String key = "s:" + item.id() + ":" + i + ":" + num(level.price());
+                LevelStatus prev = status(levels.get(key));
+                levels.put(key, level.status().name());
+                boolean closer = prev == null
+                        ? level.status() == LevelStatus.reached || level.status() == LevelStatus.veryNear
+                        : level.status().rank > prev.rank;
+                if (!closer) continue;
+                String noteKey = key + ":" + level.status().name();
+                if (recently.apply(noteKey)) continue;
+                if (level.status() == LevelStatus.reached && prefs.reached()) {
+                    push.accept(new Pending(noteKey, AlertKind.sellReached, item.id(), name + ": en zona de venta",
+                            "Cotiza a %s, por encima de tu venta %d (%s).".formatted(money(price, cur), i + 1,
+                                    money(level.price(), cur))));
+                } else if (level.status() == LevelStatus.veryNear && prefs.near() && level.distancePct() != null) {
+                    push.accept(new Pending(noteKey, AlertKind.sellNear, item.id(), name + ": muy cerca de tu venta " + (i + 1),
+                            "Cotiza a %s; le falta subir un %s hasta %s.".formatted(money(price, cur),
+                                    pct(level.distancePct()), money(level.price(), cur))));
+                }
+            }
+
+            if (prefs.orders() && item.sellOrderActive()) {
+                // Precio en la orden de venta: la cotización sube hasta ella.
+                if (item.sellOrderPrice() != null && item.sellOrderPrice() != 0) {
+                    String key = "sorder:" + item.id() + ":" + num(item.sellOrderPrice());
+                    String st = price >= item.sellOrderPrice() ? "reached" : "far";
+                    String prev = levels.put(key, st);
+                    if (st.equals("reached") && !"reached".equals(prev) && !recently.apply(key + ":reached")) {
+                        push.accept(new Pending(key + ":reached", AlertKind.sellOrderTouched, item.id(),
+                                name + ": precio en tu orden de venta",
+                                "Cotiza a %s, en tu orden de venta de %s. Comprueba en el banco si se ha ejecutado."
+                                        .formatted(money(price, cur), money(item.sellOrderPrice(), cur))));
+                    }
+                }
+                Long days = row.metrics().sellOrderDaysLeft();
+                if (item.sellOrderUntil() != null && days != null && days <= 2) {
+                    String key = "sexpira:" + item.id() + ":" + item.sellOrderUntil() + ":" + Math.max(days, -1);
+                    if (!notified.containsKey(key)) {
+                        String when = days < 0 ? "ha caducado" : days == 0 ? "caduca hoy" : days == 1 ? "caduca mañana"
+                                : "caduca en " + days + " días";
+                        push.accept(new Pending(key, AlertKind.sellOrderExpiring, item.id(),
+                                name + ": la orden de venta " + when,
+                                days < 0 ? "Renuévala en el banco o quítala de la app."
+                                        : "Renuévala en el banco si quieres mantenerla."));
+                    }
+                }
+            }
+
             if (!prefs.orders() || !item.orderActive()) continue;
 
             // Precio en la orden puesta en el banco
@@ -179,12 +231,19 @@ public final class AlertRules {
         // con cada cambio de precio.
         Set<String> current = new HashSet<>();
         Map<String, String> orderUntil = new HashMap<>();
+        Map<String, String> sellOrderUntil = new HashMap<>();
         for (Row row : rows) {
             ItemResponse item = row.item();
             List<LevelView> lv = row.metrics().levels();
             for (int i = 0; i < lv.size(); i++) current.add(item.id() + ":" + i + ":" + num(lv.get(i).price()));
             if (item.orderPrice() != null && item.orderPrice() != 0) current.add("order:" + item.id() + ":" + num(item.orderPrice()));
             orderUntil.put(String.valueOf(item.id()), item.orderUntil() == null ? null : item.orderUntil().toString());
+            List<LevelView> sv = row.metrics().sellLevels();
+            for (int i = 0; i < sv.size(); i++) current.add("s:" + item.id() + ":" + i + ":" + num(sv.get(i).price()));
+            if (item.sellOrderPrice() != null && item.sellOrderPrice() != 0) {
+                current.add("sorder:" + item.id() + ":" + num(item.sellOrderPrice()));
+            }
+            sellOrderUntil.put(String.valueOf(item.id()), item.sellOrderUntil() == null ? null : item.sellOrderUntil().toString());
         }
         // Los estados de los avisos de precio («p:») los lleva evaluatePrice.
         levels.keySet().removeIf(k -> !k.startsWith("p:") && !current.contains(k));
@@ -194,6 +253,10 @@ public final class AlertRules {
             if (e.getKey().startsWith("expira:")) {
                 String[] p = e.getKey().split(":");
                 return !p[2].equals(orderUntil.get(p[1]));
+            }
+            if (e.getKey().startsWith("sexpira:")) {
+                String[] p = e.getKey().split(":");
+                return !p[2].equals(sellOrderUntil.get(p[1]));
             }
             return Duration.between(Instant.parse(e.getValue()), now).compareTo(COOLDOWN) >= 0;
         });
@@ -206,17 +269,20 @@ public final class AlertRules {
         List<String> parts = new ArrayList<>();
         List<Row> reached = rows.stream().filter(r -> r.metrics().status() == LevelStatus.reached).toList();
         List<Row> near = rows.stream().filter(r -> r.metrics().status() == LevelStatus.veryNear).toList();
-        List<Row> expiring = rows.stream()
-                .filter(r -> r.item().orderActive() && r.metrics().orderDaysLeft() != null && r.metrics().orderDaysLeft() <= 3)
-                .toList();
+        List<Row> sellReached = rows.stream().filter(r -> r.metrics().sellStatus() == LevelStatus.reached).toList();
+        List<String> expiring = new ArrayList<>();
+        for (Row r : rows) {
+            Long d = r.metrics().orderDaysLeft();
+            if (r.item().orderActive() && d != null && d <= 3) expiring.add(displayName(r) + " (" + (d < 0 ? "caducada" : d + " d") + ")");
+            Long s = r.metrics().sellOrderDaysLeft();
+            if (r.item().sellOrderActive() && s != null && s <= 3) {
+                expiring.add(displayName(r) + " (venta, " + (s < 0 ? "caducada" : s + " d") + ")");
+            }
+        }
         if (!reached.isEmpty()) parts.add(names.get("reached") + ": " + named(reached) + ".");
         if (!near.isEmpty()) parts.add(names.get("veryNear") + ": " + named(near) + ".");
-        if (!expiring.isEmpty()) {
-            parts.add("Órdenes por caducar: " + String.join(", ", expiring.stream().map(r -> {
-                long d = r.metrics().orderDaysLeft();
-                return displayName(r) + " (" + (d < 0 ? "caducada" : d + " d") + ")";
-            }).toList()) + ".");
-        }
+        if (!sellReached.isEmpty()) parts.add("En zona de venta: " + named(sellReached) + ".");
+        if (!expiring.isEmpty()) parts.add("Órdenes por caducar: " + String.join(", ", expiring) + ".");
         if (parts.isEmpty()) {
             Row nearest = rows.stream().filter(r -> r.metrics().nearestDistancePct() != null)
                     .max(Comparator.comparingDouble(r -> r.metrics().nearestDistancePct())).orElse(null);

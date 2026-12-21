@@ -12,7 +12,11 @@ public final class AlertDtos {
     private AlertDtos() {
     }
 
-    public enum AlertKind { reached, near, orderTouched, orderExpiring, price }
+    public enum AlertKind {
+        reached, near, orderTouched, orderExpiring, price,
+        /** Venta: en zona de venta, muy cerca de un precio de venta y la orden de venta (tocada o por caducar). */
+        sellReached, sellNear, sellOrderTouched, sellOrderExpiring
+    }
 
     /** Un aviso calculado en una comprobación. */
     public record Alert(AlertKind kind, long itemId, String symbol, String title, String body) {
@@ -28,7 +32,7 @@ public final class AlertDtos {
 
     public record TouchedOrderResponse(
             long itemId, long listId, String symbol, String ticker, String isin, String name, String currency,
-            double orderPrice, double price, Double shares, String broker, String at) {
+            double orderPrice, double price, Double shares, String broker, String at, String side) {
     }
 
     public record PushKey(String publicKey, boolean enabled, boolean nativeEnabled) {

@@ -40,6 +40,18 @@ describe('parseTable', () => {
     expect(t.rows[1]).toMatchObject({ orderActive: true, orderPrice: 46, orderUntil: '2027-01-15', brokerName: 'Renta 4' });
   });
 
+  it('lee los precios de venta y la orden de venta que exporta la app', () => {
+    const t = parseTable([
+      ['Ticker', 'Compra 1', 'Hasta', 'Venta 1', 'Dist. V1', 'Venta 2', 'Orden venta', 'Precio orden venta', 'Venta hasta'],
+      ['SAN.MC', 5, null, 7.5, 0.1, 8, 'Sí', 7.6, new Date(Date.UTC(2027, 0, 15))],
+      ['IBE.MC', null, null, 15, 0.05, null, 'No', null, null],
+    ])!;
+    expect(t.rows).toEqual([
+      { symbol: 'SAN.MC', buyPrices: [5], sellPrices: [7.5, 8], sellOrderActive: true, sellOrderPrice: 7.6, sellOrderUntil: '2027-01-15' },
+      { symbol: 'IBE.MC', sellPrices: [15], sellOrderActive: false },
+    ]);
+  });
+
   it('sin columna de ticker no hay tabla', () => {
     expect(parseTable([['Nombre', 'Precio'], ['A', 1]])).toBeNull();
   });

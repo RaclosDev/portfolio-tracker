@@ -14,7 +14,7 @@ public record WatchlistView(
     public record Row(ItemResponse item, Quote quote, AnalystTargets targets, RowMetrics metrics) {
     }
 
-    /** Estado de un nivel de compra respecto al precio: en zona, muy cerca, cerca, lejos, muy lejos o sin precio. */
+    /** Estado de un nivel (de compra o de venta) respecto al precio: en zona, muy cerca, cerca, lejos, muy lejos o sin precio. */
     public enum LevelStatus {
         reached(5), veryNear(4), near(3), far(2), veryFar(1), unknown(0);
 
@@ -32,6 +32,9 @@ public record WatchlistView(
     public record RowMetrics(
             List<LevelView> levels, LevelStatus status, Double nearestDistancePct, Double fxRate, double investAmount,
             Double sharesCalc, Integer shares, Double entryPrice, Double netNative, Double netBase, Double diffBase,
-            Double upsideBrokerPct, Double upsideConsensusPct, Long orderDaysLeft, boolean orderExpired) {
+            Double upsideBrokerPct, Double upsideConsensusPct, Long orderDaysLeft, boolean orderExpired,
+            /* Venta: niveles (distancia positiva = lo que le falta por subir), estado, nivel más cercano y orden. */
+            List<LevelView> sellLevels, LevelStatus sellStatus, Double sellNearestDistancePct, Long sellOrderDaysLeft,
+            boolean sellOrderExpired) {
     }
 }

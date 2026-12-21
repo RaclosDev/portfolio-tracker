@@ -15,6 +15,7 @@ export const COLOR_DEFS = [
   { key: 'near', label: 'Cerca', group: 'Estados', default: '#ffcb13' },
   { key: 'far', label: 'Lejos', group: 'Estados', default: '#ff0000' },
   { key: 'veryFar', label: 'Muy lejos', group: 'Estados', default: '#000000' },
+  { key: 'sell', label: 'En zona de venta', group: 'Estados', default: '#ff7a00' },
   { key: 'equity', label: 'Acción', group: 'Etiquetas', default: '#64748b' },
   { key: 'etf', label: 'ETF', group: 'Etiquetas', default: '#64748b' },
   { key: 'base', label: 'Divisa base', group: 'Etiquetas', default: '#64748b' },

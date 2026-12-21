@@ -175,7 +175,8 @@ public class WatchItemService {
     }
 
     private static ItemRequest empty(Long listId) {
-        return new ItemRequest(listId, null, null, null, null, null, null, null, null, null, false, null, null, null, null);
+        return new ItemRequest(listId, null, null, null, null, null, null, null, null, null, false, null, null, null, false, null, null,
+                null, null);
     }
 
     private static void apply(WatchItem item, ItemRequest r) {
@@ -191,6 +192,10 @@ public class WatchItemService {
         item.setOrderActive(r.orderActive());
         item.setOrderPrice(r.orderPrice());
         item.setOrderUntil(r.orderUntil());
+        item.setSellPrices(new ArrayList<>(r.sellPrices()));
+        item.setSellOrderActive(r.sellOrderActive());
+        item.setSellOrderPrice(r.sellOrderPrice());
+        item.setSellOrderUntil(r.sellOrderUntil());
         item.setNotes(r.notes());
         boolean forever = ItemRequest.MUTED_FOREVER.equals(r.mutedUntil());
         item.setMutedForever(forever);

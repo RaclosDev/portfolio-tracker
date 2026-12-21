@@ -47,7 +47,7 @@ class WatchlistViewServiceTest {
                 null, null, null, null, "ES0113900J37", false, false);
         when(market.getQuotes(anyList(), anyBoolean(), anyLong())).thenReturn(Map.of("SAN.MC", quote));
         ItemResponse item = new ItemResponse(7L, 1L, "SAN.MC", "SAN", null, "Santander", List.of(), null, null, null,
-                null, false, null, null, null, null, null, null);
+                null, false, null, null, List.of(), false, null, null, null, null, null, null);
         ListResponse list = new ListResponse(1L, "Lista", 1);
 
         for (int i = 0; i < 5; i++) {
@@ -65,7 +65,7 @@ class WatchlistViewServiceTest {
                 null, null, null, null, "ES0113900J37", false, false);
         when(market.getQuotes(anyList(), anyBoolean(), anyLong())).thenReturn(Map.of("SAN.MC", quote));
         ItemResponse item = new ItemResponse(7L, 1L, "SAN.MC", "SAN", null, "Santander", List.of(), null, null, null,
-                null, false, null, null, null, null, null, null);
+                null, false, null, null, List.of(), false, null, null, null, null, null, null);
         ListResponse list = new ListResponse(1L, "Lista", 1);
 
         for (int i = 0; i < 3; i++) {

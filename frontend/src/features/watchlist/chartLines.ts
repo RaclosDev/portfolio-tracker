@@ -6,8 +6,8 @@ export interface ChartLine {
   title: string;
   /** Discontinua en el color de acento (por defecto) o punteada en el color del texto. */
   style?: 'dashed' | 'dotted';
-  /** Estado de una compra (alcanzada, cerca…), orden u objetivo: la línea toma su color, el mismo de la tabla. */
-  status?: LevelStatus | 'order' | 'broker' | 'consensus';
+  /** Estado de una compra (alcanzada, cerca…), venta, orden u objetivo: la línea toma su color, el mismo de la tabla. */
+  status?: LevelStatus | 'order' | 'broker' | 'consensus' | 'sell';
 }
 
 /** Operación propia marcada en el gráfico. `date` en AAAA-MM-DD. */
@@ -16,10 +16,15 @@ export interface ChartMark {
   side: 'buy' | 'sell';
 }
 
-/** Líneas de un valor de la lista: sus compras, la orden activa y los objetivos del bróker y del consenso. */
+/** Líneas de un valor de la lista: sus compras y ventas, las órdenes activas y los objetivos del bróker y del consenso. */
 export const watchlistLines = ({ item, metrics, targets }: WatchlistRow): ChartLine[] => [
   ...metrics.levels.map((l, i) => ({ price: l.price, title: `Compra ${i + 1}`, status: l.status })),
   ...(item.orderActive && item.orderPrice ? [{ price: item.orderPrice, title: 'Orden', style: 'dotted' as const, status: 'order' as const }] : []),
+  // Las ventas, todas en su color (en zona o no): se distinguen de un vistazo de las compras.
+  ...(metrics.sellLevels ?? []).map((l, i) => ({ price: l.price, title: `Venta ${i + 1}`, status: 'sell' as const })),
+  ...(item.sellOrderActive && item.sellOrderPrice
+    ? [{ price: item.sellOrderPrice, title: 'Orden venta', style: 'dotted' as const, status: 'order' as const }]
+    : []),
   ...(item.brokerTarget ? [{ price: item.brokerTarget, title: item.brokerName ?? 'Bróker', status: 'broker' as const }] : []),
   ...(targets?.mean ? [{ price: targets.mean, title: 'Consenso', style: 'dotted' as const, status: 'consensus' as const }] : []),
 ];

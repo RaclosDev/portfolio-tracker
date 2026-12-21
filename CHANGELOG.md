@@ -8,6 +8,13 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 Arreglos de la auditoría general del 20 de diciembre de 2026.
 
+### Vigilar
+
+- Venta en espejo de la compra: hasta tres precios de venta por valor (en zona cuando la cotización sube hasta ellos), orden de venta propia en el banco y avisos de zona de venta, muy cerca, orden de venta tocada y por caducar. Se ve en la ficha, la hoja del móvil, la tabla, el filtro «Zona de venta», el mapa de precios, el gráfico y el Excel; la orden de venta tocada abre una venta en la cartera (#305).
+- «En cartera» enseña el precio de hoy bajo el nombre en el móvil (#304).
+
+**Al desplegar:** migración V14 (columnas de venta en `watch_items` y `touched_orders.side`), automática y compatible con la versión anterior.
+
 ### Cálculos y renta
 
 - «Total %» correcto en fondos recibidos por traspaso (base: compras más el coste traspasado), TIR sin anualizar en periodos cortos y de la ficha con todos los tickers del mismo ISIN, curva de rentabilidad sin exagerar los días con compras, convenio con Japón por años, «hoy» en hora local y contrasplit «1:3» en la importación (#289).
