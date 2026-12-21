@@ -91,10 +91,10 @@ class SellAlertRulesTest {
     void laMemoriaOlvidaNivelesDeVentaQuitados() {
         AlertRules.Evaluation first = AlertRules.evaluate(List.of(row(item(List.of(12d), true, 13d, null), 11)),
                 new AlertRules.Memory(null, null, null), ALL, T0);
-        assertThat(first.memory().levels()).containsKeys("s:1:0:12", "sorder:1:13");
+        assertThat(first.memory().levels()).containsKeys("s:1:12", "sorder:1:13");
         AlertRules.Evaluation second = AlertRules.evaluate(List.of(row(item(List.of(), false, null, null), 11)),
                 first.memory(), ALL, T0);
-        assertThat(second.memory().levels()).doesNotContainKeys("s:1:0:12", "sorder:1:13");
+        assertThat(second.memory().levels()).doesNotContainKeys("s:1:12", "sorder:1:13");
     }
 
     @Test
