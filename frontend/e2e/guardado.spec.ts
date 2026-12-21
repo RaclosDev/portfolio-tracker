@@ -330,3 +330,25 @@ test('los precios de venta a medio escribir no se pierden con «Atrás» ni con 
   await ask.getByRole('button', { name: 'Descartar' }).click();
   await expect(page.locator('.sell-plan')).toHaveCount(0);
 });
+
+test('la ficha de Vigilar: con el lápiz pregunta antes de perder lo escrito; editando un campo, «Atrás» guarda', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'misma lógica; en el móvil el gráfico empuja la ficha');
+  await page.route('**/api/**', (route) => route.abort());
+  await page.goto('/demo/lista/1');
+  await page.locator('table button[aria-expanded]').first().click();
+  await page.getByRole('button', { name: 'Editar precios, orden, objetivos y notas' }).click();
+  const notes = page.locator('.sheet [data-field="notes"]');
+  await notes.fill('a medias');
+  await page.getByRole('button', { name: 'Cerrar el detalle' }).click();
+  await page.getByRole('dialog', { name: '¿Descartar los cambios?' }).getByRole('button', { name: 'Cancelar' }).click();
+  await expect(notes).toHaveValue('a medias');
+  await page.goBack();
+  await page.getByRole('dialog', { name: '¿Descartar los cambios?' }).getByRole('button', { name: 'Descartar' }).click();
+  await expect(notes).toHaveCount(0);
+
+  await page.locator('.sheet [data-edit="notes"]').click();
+  await notes.fill('nota guardada al volver');
+  await page.goBack();
+  await expect(page.locator('.sheet [data-edit="notes"]')).toHaveText('nota guardada al volver');
+  await expect(page).toHaveURL(/\/demo\/lista\/1$/);
+});
