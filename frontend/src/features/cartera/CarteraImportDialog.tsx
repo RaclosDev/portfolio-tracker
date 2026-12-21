@@ -1,7 +1,7 @@
 import {
   computeLedger, detectImportColumns, detectImportHeader, discoverImportInstruments, IMPORT_FIELDS,
   importMappingProblems, importOperationType, importOptionsSchema, instrumentInputSchema,
-  normalizeImportText, operationFingerprint, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, previewImport,
+  normalizeImportText, operationFingerprint, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, previewImport,
   type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationType, withKinds,
 } from '@/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -164,7 +164,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
             </div>
             <h3>Qué significa cada columna</h3>
             <p className="muted small">Los ejemplos son del archivo. Si hay varias fechas o importes posibles, elige la columna que corresponda a la operación.</p>
-            <div className="import-mapping">{fields.map((field) => <div className="field" key={field}>
+            <div className="import-mapping">{fields.filter((field) => options.columns[field] != null || !OWN_EXPORT_FIELDS.includes(field)).map((field) => <div className="field" key={field}>
               <label htmlFor={`column-${field}`}>{IMPORT_FIELDS[field]}{field === 'date' ? ' *' : ''}</label>
               <select id={`column-${field}`} className="select" value={options.columns[field] ?? ''} onChange={(e) => {
                 const columns = { ...options.columns }; if (e.target.value === '') delete columns[field]; else columns[field] = Number(e.target.value);

@@ -298,7 +298,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         message: 'El Excel es una copia de tus datos y lleva todos los importes, aunque el modo privado esté puesto.',
         confirmLabel: 'Exportar',
       }))) return;
-      await exportExcel(views, { valuation: buildModel(cartera).valuation, operations: cartera.operations });
+      await exportExcel(views, { valuation: buildModel(cartera).valuation, operations: cartera.operations, instruments: cartera.instruments });
     } catch {
       setMsg('No se pudo crear el Excel.');
     } finally {

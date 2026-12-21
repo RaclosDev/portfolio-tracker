@@ -2,7 +2,7 @@
  * Exportar a Excel (.xlsx) con el aspecto del Excel de siempre: filas amarillas con orden puesta y
  * en azul los valores en otra divisa. Las librerías se cargan solo al usarlas.
  */
-import { OPERATION_LABELS, sortOperations, type CarteraValuation, type Operation, type TaxYear, type WatchlistView } from '@/shared';
+import { IMPORT_FIELDS, OPERATION_LABELS, sortOperations, type CarteraValuation, type Instrument, type Operation, type TaxYear, type WatchlistView } from '@/shared';
 import type { Cell, Row, Sheet } from 'write-excel-file/browser';
 import { decodeCsv, parseCsv, type Cell as InCell } from './importTable.ts';
 
@@ -110,7 +110,7 @@ const sheet = (name: string, data: Row[], widths: number[]): Sheet<never> => ({
 });
 
 /** Hojas de la cartera: lo que hay, lo cerrado y el registro de operaciones. */
-function carteraSheets(v: CarteraValuation, operations: Operation[], used: Set<string>): Sheet<never>[] {
+function carteraSheets(v: CarteraValuation, operations: Operation[], instruments: readonly Instrument[], used: Set<string>): Sheet<never>[] {
   const open: Row[] = v.open.map((r) => [
     str(r.name),
     str(r.ticker),
@@ -155,20 +155,28 @@ function carteraSheets(v: CarteraValuation, operations: Operation[], used: Set<s
       [head(['Nombre', 'Ticker', 'Primera', 'Última', 'Invertido', 'Realizado', 'Cobros', 'Total']), ...closed],
       [30, 10, 11, 11, 13, 13, 12, 13],
     ),
-    registroSheet(operations, sheetName('Registro', used)),
+    registroSheet(operations, instruments, sheetName('Registro', used)),
   ];
 }
 
-/** Hoja del registro de operaciones, de la más antigua a la más reciente (el orden en que se procesan). */
-export function registroSheet(operations: Operation[], name = 'Registro'): Sheet<never> {
-  const ops: Row[] = sortOperations(operations).map((o) => [
+/**
+ * Hoja del registro de operaciones, de la más antigua a la más reciente (el orden en que se procesan). Lleva todo lo que
+ * guarda una operación para que «Importar» devuelva exactamente lo mismo (hay una prueba de ida y vuelta): los títulos
+ * tienen que estar entre los que reconoce `detectImportColumns`.
+ */
+export function registroSheet(operations: Operation[], instruments: readonly Instrument[] = [], name = 'Registro'): Sheet<never> {
+  const byTicker = new Map(instruments.map((i) => [i.ticker, i]));
+  const ops: Row[] = sortOperations(operations).map((o) => {
+    const instrument = byTicker.get(o.ticker);
+    return [
       date(o.date),
       str(o.ticker),
       str(OPERATION_LABELS[o.type]),
       num(o.shares, '#,##0.###'),
       num(o.price, PRICE),
       num(o.fees || null, PRICE),
-      num(o.fxRate !== 1 ? o.fxRate : null, '0.0000'),
+      // En un valor de otra divisa el 1 también se escribe: es lo guardado (los cobros van en euros) y sin él se pediría.
+      num(o.fxRate !== 1 || (instrument && instrument.currency !== 'EUR') ? o.fxRate : null, '0.0000'),
       num(o.amountEur, EUR),
       num(o.withholdingEs, EUR),
       num(o.withholdingForeign, EUR),
@@ -176,26 +184,36 @@ export function registroSheet(operations: Operation[], name = 'Registro'): Sheet
       str(o.broker),
       str(o.notes),
       str(o.transferRef ?? null),
-    ]);
+      str(instrument?.currency),
+      str(instrument?.isin),
+      str(instrument?.name),
+      num(o.dayOrder, '0'),
+      num(o.sourceRef, '0'),
+      num(o.lotRef, '0'),
+      str(o.needsReview ? 'Sí' : null),
+      str(o.source === 'manual' ? 'Manual' : 'Excel'),
+    ];
+  });
   return sheet(
     name,
-    [head(['Fecha', 'Ticker', 'Tipo', 'Acciones', 'Precio', 'Comisiones', 'Cambio', 'Importe €', 'Ret. España', 'Ret. origen', 'Split', 'Bróker', 'Notas', 'Referencia del traspaso']), ...ops],
-    [11, 10, 22, 10, 10, 11, 9, 13, 11, 11, 7, 12, 40, 28],
+    [head(['Fecha', 'Ticker', 'Tipo', 'Acciones', 'Precio', 'Comisiones', 'Cambio', 'Importe €', 'Ret. España', 'Ret. origen', 'Split', 'Bróker', 'Notas', 'Referencia del traspaso',
+      'Divisa', 'ISIN', 'Nombre', IMPORT_FIELDS.dayOrder, IMPORT_FIELDS.sourceRef, IMPORT_FIELDS.lotRef, IMPORT_FIELDS.needsReview, IMPORT_FIELDS.source]), ...ops],
+    [11, 10, 22, 10, 10, 11, 9, 13, 11, 11, 7, 12, 40, 28, 7, 14, 28, 13, 21, 22, 11, 8],
   );
 }
 
 /** Descarga el registro (las operaciones que se ven, con los filtros puestos) en un .xlsx de una hoja. */
-export async function exportRegistro(operations: Operation[]) {
+export async function exportRegistro(operations: Operation[], instruments: readonly Instrument[]) {
   const { default: writeXlsxFile } = await import('write-excel-file/browser');
-  await writeXlsxFile([registroSheet(operations)]).toFile(`registro-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  await writeXlsxFile([registroSheet(operations, instruments)]).toFile(`registro-${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 
 /** Descarga un .xlsx con una hoja por lista y las de la cartera. */
-export async function exportExcel(views: WatchlistView[], cartera: { valuation: CarteraValuation; operations: Operation[] } | null) {
+export async function exportExcel(views: WatchlistView[], cartera: { valuation: CarteraValuation; operations: Operation[]; instruments: readonly Instrument[] } | null) {
   const { default: writeXlsxFile } = await import('write-excel-file/browser');
   const used = new Set<string>();
   const sheets: Sheet<never>[] = views.map((v) => watchlistSheet(v, sheetName(v.list.name, used)));
-  if (cartera?.operations.length) sheets.push(...carteraSheets(cartera.valuation, cartera.operations, used));
+  if (cartera?.operations.length) sheets.push(...carteraSheets(cartera.valuation, cartera.operations, cartera.instruments, used));
   await writeXlsxFile(sheets).toFile(`portfolio-tracker-${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 

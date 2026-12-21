@@ -135,7 +135,7 @@ export function RegistroView({
     }))) return;
     setExporting(true);
     try {
-      await exportRegistro(filtered);
+      await exportRegistro(filtered, model.view.instruments);
     } catch (e) {
       toastError('No se pudo crear el Excel.')(e);
     } finally {

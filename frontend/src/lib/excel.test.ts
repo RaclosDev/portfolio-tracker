@@ -1,5 +1,10 @@
-import { computeMetrics, DEFAULT_SETTINGS, itemInputSchema, type Item, type Operation, type Quote, type WatchlistView } from '@/shared';
+import {
+  computeLedger, computeMetrics, computeTaxYears, DEFAULT_SETTINGS, detectImportColumns, detectImportHeader, discoverImportInstruments,
+  IMPORT_FIELDS, importOptionsSchema, instrumentInputSchema, itemInputSchema, previewImport, sortOperations, type Item, type Operation, type Quote, type WatchlistView,
+} from '@/shared';
+import readXlsxFile from 'read-excel-file/node';
 import { describe, expect, it } from 'vitest';
+import writeXlsxFile from 'write-excel-file/node';
 import { registroSheet, watchlistSheet } from './excel.ts';
 import { parseTable, type Cell } from './importTable.ts';
 
@@ -67,5 +72,59 @@ describe('watchlistSheet', () => {
     expect(none!.sellPrices).toBeUndefined();
     expect(onlySell).toMatchObject({ sellPrices: [20], orderActive: false, sellOrderActive: false });
     expect(onlySell!.buyPrices).toBeUndefined();
+  });
+});
+
+describe('P2-9: el Registro exportado vuelve entero', () => {
+  const instruments = [
+    { ticker: 'SAN', currency: 'EUR', isin: 'ES0113900J37', name: 'Santander' },
+    { ticker: 'KO', currency: 'USD', isin: 'US1912161007', name: 'Coca-Cola' },
+    { ticker: 'FONA', currency: 'EUR', name: 'Fondo A', kind: 'FUND' }, { ticker: 'FONB', currency: 'EUR', name: 'Fondo B', kind: 'FUND' },
+  ].map((i) => instrumentInputSchema.parse(i));
+  const operations = [
+    op({ id: 1, date: '2024-01-10', type: 'buy', shares: 100.123456, price: 4.015, fees: 1.25, amountEur: 403.25, sourceRef: 12, source: 'excel', broker: 'ING', notes: 'Con «comillas», y; signos\nen dos líneas' }),
+    op({ id: 2, date: '2024-02-10', type: 'scrip', price: null, amountEur: 0, shares: 3, lotRef: 12, source: 'excel' }),
+    op({ id: 3, date: '2024-03-10', type: 'split', shares: null, price: null, amountEur: 0, splitRatio: 1 / 3 }),
+    // El mismo día, la venta antes que la compra: solo el orden del día lo dice.
+    op({ id: 4, date: '2024-04-10', type: 'sell', shares: 10, amountEur: 150, dayOrder: 1, needsReview: true }),
+    op({ id: 5, date: '2024-04-10', type: 'buy', shares: 10, amountEur: 140, dayOrder: 2 }),
+    op({ id: 6, date: '2024-05-10', type: 'dividend', shares: null, price: null, amountEur: 100, fees: 1, withholdingEs: 19, withholdingForeign: 0 }),
+    op({ id: 7, date: '2024-06-10', type: 'issue_premium', shares: null, price: null, amountEur: 5 }),
+    op({ id: 8, date: '2024-06-11', type: 'attendance_premium', shares: null, price: null, amountEur: 2, withholdingEs: 0 }),
+    op({ id: 9, date: '2024-06-12', type: 'rights_sale', shares: null, price: null, amountEur: 7, withholdingEs: 1.33 }),
+    op({ id: 10, date: '2024-01-11', ticker: 'KO', type: 'buy', shares: 5, price: 60, fees: 2, fxRate: 1.0853, amountEur: 278.26 }),
+    // Los cobros se guardan en euros con cambio 1 también en un valor en dólares: antes, al volver se exigía el cambio.
+    op({ id: 11, date: '2024-07-01', ticker: 'KO', type: 'dividend', shares: null, price: null, amountEur: 10, fees: 0.5, withholdingEs: 1.61, withholdingForeign: 1.5 }),
+    op({ id: 12, date: '2024-07-02', ticker: 'KO', type: 'split', shares: null, price: null, amountEur: 0, splitRatio: 2 }),
+    op({ id: 13, date: '2024-01-12', ticker: 'FONA', type: 'buy', shares: 10, price: 10, amountEur: 100 }),
+    op({ id: 14, date: '2024-08-01', ticker: 'FONA', type: 'transfer_out', shares: 10, price: null, amountEur: 120, transferRef: 'T-1' }),
+    op({ id: 15, date: '2024-08-02', ticker: 'FONB', type: 'transfer_in', shares: 6, price: 20, amountEur: 120, transferRef: 'T-1' }),
+  ];
+
+  /** Exporta a un .xlsx de verdad y lo lee como lo hace «Importar», con las columnas y la divisa del importe detectadas. */
+  const roundTrip = async (existing: typeof instruments) => {
+    const file = await writeXlsxFile([registroSheet(operations, instruments)] as never).toBuffer();
+    const rows = (await readXlsxFile(file))[0]!.data as Cell[][];
+    const header = detectImportHeader(rows);
+    const options = importOptionsSchema.parse({ columns: detectImportColumns(rows[header]!), amountCurrency: 'EUR' });
+    expect(Object.keys(options.columns).sort()).toEqual(Object.keys(IMPORT_FIELDS).sort());
+    const found = discoverImportInstruments(rows.slice(header + 1), options, existing);
+    return { found, rows: previewImport(rows, header, options, found) };
+  };
+
+  it.each([['una cuenta vacía', []], ['la misma cuenta', instruments]])('en %s: cada campo de cada operación es el mismo', async (_, existing) => {
+    const { found, rows } = await roundTrip(existing as typeof instruments);
+    expect(rows.map((r) => r.errors).flat()).toEqual([]);
+    expect(rows.map((r) => r.operation)).toEqual(sortOperations(operations).map(({ id: _id, ...o }) => o));
+    expect(found.map((i) => [i.ticker, i.currency, i.isin, i.name]).sort())
+      .toEqual(instruments.map((i) => [i.ticker, i.currency, i.isin, i.name]).sort());
+  });
+
+  it('y la Renta sale igual', async () => {
+    const back = (await roundTrip([])).rows.map((r, i) => ({ id: i + 1, ...r.operation! }));
+    const taxes = (list: Operation[]) => computeTaxYears(computeLedger(list, instruments), 2024)
+      .map((y) => [y.year, y.gpBalance, y.rcmBalance, y.withholdingEs, y.withholdingForeign, y.taxEstimate, y.balanceEstimate]);
+    expect(taxes(back)).toEqual(taxes(operations));
+    expect(taxes(back)[0]![3]).toBeCloseTo(21.94, 9);
   });
 });
