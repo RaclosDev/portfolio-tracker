@@ -6,7 +6,10 @@ import type { Instrument } from './schemas.ts';
 
 export interface CarteraRowBase {
   ticker: string;
+  /** El valor (de los que reúne la posición) con cuya cotización se valora ahora; con dos bolsas cambia a lo largo del día. */
   instrument: Instrument | null;
+  /** Todos los que reúne (mismo ISIN en varias bolsas), el canónico primero. */
+  listings: Instrument[];
   quote: Quote | null;
   ledger: TickerLedger;
   name: string;
@@ -186,6 +189,7 @@ export function valueCartera(args: {
     return {
       ticker: t.ticker,
       instrument,
+      listings: [...new Set([t.ticker, ...t.members])].flatMap((m) => inst.get(m) ?? []),
       quote,
       ledger: t,
       name: instrument?.name ?? quote?.name ?? t.ticker,

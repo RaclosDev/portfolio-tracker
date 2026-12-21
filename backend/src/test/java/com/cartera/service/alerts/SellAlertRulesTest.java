@@ -22,7 +22,7 @@ class SellAlertRulesTest {
 
     private static final Instant T0 = Instant.parse("2026-12-21T10:00:00Z");
     private static final LocalDate TODAY = LocalDate.parse("2026-12-21");
-    private static final AlertRules.Prefs ALL = new AlertRules.Prefs(true, true, true);
+    private static final AlertRules.Prefs ALL = new AlertRules.Prefs(true, true, true, true, true, true);
 
     private static ItemResponse item(List<Double> sellPrices, boolean sellOrder, Double sellOrderPrice, LocalDate until) {
         return new ItemResponse(1L, 1L, "SAN.MC", "SAN", null, "Santander", List.of(), null, null, null, null,
@@ -102,5 +102,32 @@ class SellAlertRulesTest {
         Row r = row(item(List.of(12d), true, 20d, TODAY.plusDays(2)), 12.5);
         AlertRules.Summary s = AlertRules.dailySummary(List.of(r), TODAY, Map.of("reached", "En zona", "veryNear", "Muy cerca"));
         assertThat(s.body()).contains("En zona de venta: Santander").contains("(venta, 2 d)");
+    }
+
+    @Test
+    void compraYVentaSeApaganPorSeparado() {
+        Row r = row(item(List.of(12d), true, 12d, TODAY.plusDays(1)), 12.5);
+        AlertRules.Memory empty = new AlertRules.Memory(null, null, null);
+        assertThat(AlertRules.evaluate(List.of(r), empty, new AlertRules.Prefs(true, true, true, false, false, false), T0)
+                .alerts()).isEmpty();
+        assertThat(AlertRules.evaluate(List.of(r), empty, new AlertRules.Prefs(false, false, false, true, true, true), T0)
+                .alerts()).extracting(Alert::kind)
+                .containsExactly(AlertKind.sellReached, AlertKind.sellOrderTouched, AlertKind.sellOrderExpiring);
+    }
+
+    /** Ajustes guardados antes de separar los avisos: la venta hace lo que diga la compra. */
+    @Test
+    void sinElegirLaVentaSigueALaCompra() {
+        Settings.Notifications n = new Settings.Notifications(true, true, false, true, true, true, "22:00", "08:00", true, "09:15");
+        assertThat(List.of(n.sellReachedOn(), n.sellNearOn(), n.sellOrdersOn())).containsExactly(true, false, true);
+    }
+
+    @Test
+    void elResumenDiarioCuentaLoCercanoALaVentaYLoMasProximoDeLosDosLados() {
+        Map<String, String> names = Map.of("reached", "En zona", "veryNear", "Muy cerca");
+        assertThat(AlertRules.dailySummary(List.of(row(item(List.of(12d), false, null, null), 11.8)), TODAY, names).body())
+                .contains("Cerca de tu precio de venta: Santander");
+        assertThat(AlertRules.dailySummary(List.of(row(item(List.of(15d), false, null, null), 12)), TODAY, names).body())
+                .contains("Lo más próximo: Santander, a un 25");
     }
 }

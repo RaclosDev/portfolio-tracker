@@ -112,9 +112,16 @@ test('añadir una operación la suma al registro', async ({ page }) => {
   await dialog.getByRole('combobox', { name: 'Valor' }).fill('SAN');
   await dialog.getByRole('listbox', { name: 'Resultados' }).getByRole('option').first().click();
   await dialog.getByLabel('Acciones / participaciones').fill('10');
+  // Cinco euros cumple los niveles de compra que Santander tiene en Vigilar: tras guardar, la app propone ponerlos al día.
   await dialog.getByLabel(/Precio por unidad/).fill('5');
   await dialog.getByRole('button', { name: /^Guardar/ }).click();
 
-  await expect(dialog).toHaveCount(0);
   await expect(count).toHaveText(new RegExp(`^${before + 1} operaciones`));
+  await expect(dialog.getByRole('heading', { name: 'Precios de compra' })).toBeVisible();
+  // Está en dos listas con precios distintos: pregunta por cada una, diciendo cuál es.
+  await expect(dialog).toContainText('En «Bolsa española» tenías');
+  await dialog.getByRole('button', { name: 'Dejar como estaban' }).click();
+  await expect(dialog).toContainText('En «Mi vigilancia» tenías');
+  await dialog.getByRole('button', { name: 'Dejar como estaban' }).click();
+  await expect(dialog).toHaveCount(0);
 });

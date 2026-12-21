@@ -21,9 +21,9 @@ export const NOT_USER_DATA = new Set([
  * refrescando todo: cambia de todo.
  */
 export const USER_DATA = {
-  items: ['watchlist', 'lists', 'touchedOrders'],
+  items: ['watchlist', 'items', 'lists', 'touchedOrders'],
   // Borrar una lista se lleva sus valores, y con ellos sus órdenes tocadas.
-  lists: ['watchlist', 'lists', 'touchedOrders'],
+  lists: ['watchlist', 'items', 'lists', 'touchedOrders'],
   operations: ['portfolio', 'portfolio-composition', 'sparklines-1y', 'portfolio-symbol'],
 } as const satisfies Record<string, readonly string[]>;
 

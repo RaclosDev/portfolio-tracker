@@ -28,7 +28,7 @@ test('marca tu precio: la tabla de la app, y subir una compra hasta la cotizaci�
   const row = table.locator('tbody tr').filter({ hasNot: page.locator('.pill--reached') }).first();
   const name = (await row.locator('.name').first().textContent())!.trim();
   // En escritorio es la columna «1»; en el móvil, «Compra 1».
-  await row.locator('td.col-level0 button, td.col-mobile-buy:nth-child(14) button').locator('visible=true').first().click();
+  await row.locator('td.col-level0 button, td.col-mobile-buy button').locator('visible=true').first().click();
   const input = row.locator('input.cell-input');
   await input.fill('999999');
   await input.press('Enter');

@@ -59,6 +59,8 @@ interface Props {
   /** Posiciones abiertas: atajos para elegir el valor y «vender todas». */
   holdings?: Holding[];
   onClose: () => void;
+  /** Operación nueva guardada, si el borrador no trae ya su propio `onSaved`. */
+  onCreated?: (op: OperationInput, symbol: string | null, currency: string, quoteCurrency: string | null) => void;
 }
 
 export interface Holding {
@@ -86,7 +88,7 @@ const str = (v: number | null | undefined) => (v == null ? '' : String(v).replac
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Alta y edición de una operación del registro (compra, venta, dividendo…). */
-export function OperationDialog({ operation: op, draft, instruments, brokers, holdings = [], onClose }: Props) {
+export function OperationDialog({ operation: op, draft, instruments, brokers, holdings = [], onClose, onCreated }: Props) {
   const { save, remove } = useOperationMutations();
   // Un borrador con símbolo («Lo he comprado») es del valor que ya se tiene con ese símbolo, se llame como se llame su ticker.
   const initial =
@@ -289,7 +291,10 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
         instrument: { symbol: quoteSymbol.trim() || null, name, currency, ...(isin ? { isin } : {}) },
       });
       onClose();
-      if (!op) draft?.onSaved?.();
+      if (!op) {
+        if (draft?.onSaved) draft.onSaved();
+        else onCreated?.(data, quoteSymbol.trim() || null, currency, summaryHit?.currency ?? null);
+      }
     } catch (err) {
       setError(err instanceof ApiError && err.issues?.length ? err.issues.map((i) => i.message).join(' · ') : (err as Error).message);
     }

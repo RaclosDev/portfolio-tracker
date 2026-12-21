@@ -236,7 +236,8 @@ public class AlertService {
                 + AlertRules.num(s.bands().far());
         boolean rebase = !bands.equals(before.bands());
         AlertRules.Evaluation result = AlertRules.evaluate(watched,
-                before, new AlertRules.Prefs(n.reached(), n.near(), n.orders()), now);
+                before, new AlertRules.Prefs(n.reached(), n.near(), n.orders(),
+                n.sellReachedOn(), n.sellNearOn(), n.sellOrdersOn()), now);
         List<Alert> alerts = new ArrayList<>(result.alerts().stream().filter(a -> !(rebase && (a.kind() == AlertKind.near || a.kind() == AlertKind.sellNear))).toList());
         AlertRules.Evaluation priced = AlertRules.evaluatePrice(priceAlerts, priceQuotes, measure(priceAlerts, priceQuotes, now),
                 result.memory(), now);

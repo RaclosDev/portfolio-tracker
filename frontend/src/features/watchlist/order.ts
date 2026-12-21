@@ -22,11 +22,11 @@ export function savedSort(saved: { id?: string; dir?: SortDir }): Sort {
 }
 
 /**
- * Al pulsar el título de una columna: primero su orden natural (los nombres de la A a la Z, las cifras de mayor a
- * menor), después el contrario y a la tercera se vuelve al orden de siempre, que no tiene columna propia que pulsar.
+ * Al pulsar el título de una columna: primero su orden natural (los nombres de la A a la Z, las órdenes por la que
+ * caduca antes y las cifras de mayor a menor), después el contrario y a la tercera se vuelve al orden de siempre, que no tiene columna propia que pulsar.
  */
 export function nextSort(sort: Sort, id: string): Sort {
-  const first: SortDir = id === 'name' ? 'asc' : 'desc';
+  const first: SortDir = id === 'name' || id === 'order' ? 'asc' : 'desc';
   if (sort.id !== id) return { id, dir: first };
   const flipped: SortDir = sort.dir === 'asc' ? 'desc' : 'asc';
   return flipped === first ? DEFAULT_SORT : { id, dir: flipped };

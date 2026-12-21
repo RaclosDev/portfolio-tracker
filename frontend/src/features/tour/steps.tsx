@@ -9,8 +9,8 @@ export const TOUR_STEPS: TourStep[] = [
     body: (
       <>
         <p>
-          Aquí vigilas las acciones y ETF en los que quieres entrar: a qué distancia están de tus precios de compra,
-          cuánto potencial les dan los analistas y cuánto invertirías.
+          Aquí vigilas acciones y ETF: a qué distancia están de tus precios de compra y de venta, cuánto potencial les dan
+          los analistas y cuánto invertirías.
         </p>
         <p>Te enseño cada parte en un minuto. Puedes moverte con las flechas ← → del teclado o salir con Esc.</p>
       </>
@@ -21,8 +21,8 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'Listas',
     body: (
       <p>
-        Puedes tener varias listas (p. ej. "Vigilar nuevas", "Dividendos"). Cambia entre ellas con estas pestañas y crea
-        una nueva con <strong>+ Lista</strong>. El número es cuántos valores tiene cada una.
+        Puedes tener varias listas (p. ej. "Vigilar nuevas", "Dividendos"). Cambia entre ellas con este menú y crea
+        una nueva con <strong>Nueva lista…</strong>. El número es cuántos valores tiene cada una.
       </p>
     ),
   },
@@ -36,8 +36,9 @@ export const TOUR_STEPS: TourStep[] = [
           que ya vendiste, lo cobrado y el informe para la <strong>Renta</strong>. Puedes importar tu Excel de cartera.
         </p>
         <p>
-          Cuando compres algo de esta lista, ábrelo con el lápiz y pulsa <strong>«Lo he comprado»</strong>: pasa a la
-          cartera con la compra prevista ya rellenada.
+          Cuando compres algo de esta lista, abre su fila y pulsa <strong>«Lo he comprado»</strong>: pasa a la cartera con
+          la compra prevista ya rellenada. Si ya lo tienes, verás también <strong>«Lo he vendido»</strong> y{' '}
+          <strong>«Cobro»</strong>.
         </p>
       </>
     ),
@@ -73,9 +74,9 @@ export const TOUR_STEPS: TourStep[] = [
     body: (
       <>
         <p>
-          Esta línea responde a la pregunta principal: qué valores están ya <strong>en zona de compra</strong> y, si no
-          hay ninguno, cuál es el que <strong>más cerca</strong> está de tu precio. También avisa de las órdenes que
-          caducan pronto.
+          Esta línea responde a la pregunta principal: qué valores están ya <strong>en zona de compra</strong> y
+          cuáles están <strong>muy cerca</strong> de tu precio. También dice cuáles están{' '}
+          <strong>en zona de venta</strong> o a punto, y qué órdenes caducan pronto.
         </p>
         <p>Pulsa un nombre para ir directamente a su fila.</p>
       </>
@@ -89,8 +90,8 @@ export const TOUR_STEPS: TourStep[] = [
         <p>
           <strong>En zona</strong>: el precio ya está por debajo de alguno de tus niveles (parpadean para que no se te
           pasen). <strong>Cerca</strong>, <strong>Lejos</strong> y <strong>Muy lejos</strong>: según lo que le falta caer;
-          los porcentajes se cambian en Ajustes, Estados y umbrales. <strong>Con orden</strong>: las que tienes puestas
-          en el banco.
+          los porcentajes se cambian en Ajustes, Estados y umbrales. <strong>Venta</strong>: el precio ya ha
+          subido hasta alguno de tus precios de venta o le falta muy poco. <strong>Con orden</strong>: las que tienes puestas en el banco.
         </p>
         <p>El número es cuántos valores hay en cada estado. Pulsa uno para filtrar y otra vez para quitarlo.</p>
       </>
@@ -117,7 +118,7 @@ export const TOUR_STEPS: TourStep[] = [
     body: (
       <p>
         Abre el formulario para añadir una acción o ETF. Puedes buscar por nombre, ticker o ISIN y ver la cotización
-        antes de guardar. Ahí pones tus precios de compra, el objetivo del bróker, el importe y la orden.
+        antes de guardar. Ahí pones tus precios de compra y de venta, el objetivo del bróker, el importe y las órdenes.
       </p>
     ),
   },
@@ -158,7 +159,7 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'Tendencia de 3 meses',
     body: (
       <p>
-        Cómo ha ido el precio en los últimos 3 meses: verde si sube en el periodo, naranja si baja. La línea discontinua
+        Cómo ha ido el precio en los últimos 3 meses: verde si sube en el periodo, rojo si baja. La línea discontinua
         es tu compra 1, para ver si se acerca o se aleja.
       </p>
     ),
@@ -173,6 +174,17 @@ export const TOUR_STEPS: TourStep[] = [
         <span className="pill pill--reached">✓ alcanzado</span> <span className="pill pill--veryNear">muy cerca</span>{' '}
         <span className="pill pill--near">cerca</span>{' '}
         <span className="pill pill--far">lejos</span> <span className="pill pill--veryFar">muy lejos</span>
+      </p>
+    ),
+  },
+  {
+    target: cell('sell0'),
+    title: 'Precios de venta 1, 2 y 3',
+    body: (
+      <p>
+        Lo mismo para vender: a qué precio quieres hacerlo y cuánto tiene que subir la cotización para llegar. Se cambian
+        igual, pulsándolos. Al llegar, el valor pasa a <span className="pill pill--sell">zona de venta</span>. También se
+        ponen desde la ficha de lo que ya tienes, en Cartera.
       </p>
     ),
   },
@@ -212,7 +224,7 @@ export const TOUR_STEPS: TourStep[] = [
     body: (
       <p>
         <strong>Importe</strong>: lo que pagarías (acciones × precio de entrada), en euros y en su divisa.{' '}
-        <strong>Dif.</strong>: lo que ahorras frente a comprar hoy al precio actual, en euros.
+        <strong>Ahorro</strong>: lo que ahorras frente a comprar hoy al precio actual, en euros.
       </p>
     ),
   },
@@ -221,7 +233,7 @@ export const TOUR_STEPS: TourStep[] = [
     title: 'Órdenes en el banco',
     body: (
       <p>
-        Si tienes una orden de compra puesta, aquí ves el precio límite, hasta cuándo es válida y los días que quedan.
+        Si tienes una orden de compra o de venta puesta, aquí ves el precio límite, hasta cuándo es válida y los días que quedan.
         Se marca en rojo cuando caduca para que la renueves o la quites.
       </p>
     ),
@@ -271,8 +283,8 @@ export const TOUR_STEPS: TourStep[] = [
       <>
         <p>
           El servidor vigila los precios todo el día, aunque no tengas la web abierta, y te avisa con una notificación cuando
-          un valor entra en zona de compra, se pone cerca de un nivel, toca tu orden, la orden va a caducar o llega a tu
-          objetivo de venta.
+          un valor llega a uno de tus precios de compra o de venta, se queda muy cerca, toca una orden o la orden va a
+          caducar. En los ajustes eliges qué avisos quieres de cada lado.
         </p>
         <p>
           Actívalas en <strong>Ajustes → Notificaciones</strong> en cada dispositivo donde quieras recibirlas. En el móvil,

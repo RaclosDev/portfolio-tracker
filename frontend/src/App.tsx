@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, type Item, type TouchedOrder, type SymbolSearchResult, type WatchlistRow } from '@/shared';
+import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, localToday, type Item, type OperationInput, type TouchedOrder, type SymbolSearchResult, type WatchlistRow } from '@/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
@@ -30,7 +30,9 @@ import { LevelsAfterBuy, TouchedOrdersButton, touchedDraft } from './components/
 import { UpdateBanner } from './components/UpdateBanner.tsx';
 import { AndroidAppBanner } from './components/AndroidAppBanner.tsx';
 import { SymbolPicker } from './features/items/SymbolPicker.tsx';
-import { boughtDraft } from './features/items/boughtDraft.ts';
+import { boughtDraft, incomeDraft, soldDraft } from './features/items/boughtDraft.ts';
+import { holdingFinder } from './features/watchlist/HoldingInfo.tsx';
+import { afterTrade } from './features/watchlist/afterTrade.ts';
 import type { PreviewPick } from './features/search/SymbolPreview.tsx';
 import { useRecentSymbols, useRememberSymbol } from './lib/recentSymbols.ts';
 import { preloadCandleChart } from './features/watchlist/LazyCandleChart.tsx';
@@ -157,7 +159,15 @@ function AppScreen({ route }: { route: AppRoute }) {
   const [buyDraft, setBuyDraft] = useState<OperationDraft | null>(null);
   const clearDraft = useCallback(() => setBuyDraft(null), []);
   /** Tras apuntar la compra de una orden tocada: proponer cómo quedan los precios de compra. */
-  const [levelsAfter, setLevelsAfter] = useState<{ item: Item; bought: number; currency: string; side: 'buy' | 'sell' } | null>(null);
+  const [levelsAfter, setLevelsAfter] = useState<{ groups: Item[][]; named: boolean; bought: number; currency: string; side: 'buy' | 'sell' } | null>(null);
+  const proposeLevels = (symbol: string | null, op: Pick<OperationInput, 'type' | 'date' | 'price'>, currency: string) => {
+    if (op.type !== 'buy' && op.type !== 'sell') return;
+    const side = op.type;
+    void qc.fetchQuery({ queryKey: keys.items, queryFn: api.items }).then((items) => {
+      const groups = afterTrade(items, symbol, op);
+      if (groups.length) setLevelsAfter({ groups, named: groups.flat().length > 1, bought: op.price!, currency, side });
+    }, () => undefined); // la operación ya está guardada: sin esta ayuda no pasa nada
+  };
   const reviewTouched = (o: TouchedOrder) => {
     setBuyDraft({
       ...touchedDraft(o),
@@ -166,13 +176,13 @@ function AppScreen({ route }: { route: AppRoute }) {
         const sell = o.side === 'sell';
         void (async () => {
           try {
-            const item = await api.updateItem(o.itemId, sell
+            await api.updateItem(o.itemId, sell
               ? { sellOrderActive: false, sellOrderPrice: null, sellOrderUntil: null }
               : { orderActive: false, orderPrice: null, orderUntil: null });
             await api.dismissTouchedOrder(o.itemId, sell ? 'sell' : 'buy').catch(() => undefined);
-            void invalidateUserData(qc, USER_DATA.items);
-            // Se proponen los precios siguientes: de compra tras una compra, de venta tras una venta (si hay alguno).
-            if (!sell || item.sellPrices?.length) setLevelsAfter({ item, bought: o.orderPrice, currency: o.currency, side: sell ? 'sell' : 'buy' });
+            await invalidateUserData(qc, USER_DATA.items);
+            // Los precios que ha cumplido, en esa lista y en las demás donde esté el valor.
+            proposeLevels(o.symbol, { type: sell ? 'sell' : 'buy', date: localToday(), price: o.orderPrice }, o.currency);
           } catch (e) {
             toastError(`La ${sell ? 'venta' : 'compra'} se ha guardado, pero no se pudo cerrar la orden de la ficha.`)(e);
           }
@@ -181,6 +191,13 @@ function AppScreen({ route }: { route: AppRoute }) {
     });
     goCartera();
   };
+  /** Tras apuntar una compra o una venta: si ha cumplido un precio o la orden de ese valor en Vigilar, se ofrece ponerlos al día. */
+  const operationSaved = (op: OperationInput, symbol: string | null, currency: string, quoteCurrency: string | null) => {
+    // Apuntada en otra divisa que la de la cotización, su precio no se puede comparar con los tuyos.
+    if (quoteCurrency == null || quoteCurrency === currency) proposeLevels(symbol, op, currency);
+  };
+  /** Valor de Vigilar al que ir al abrir su lista («Ver en Vigilar» desde la cartera). */
+  const [locate, setLocate] = useState<number | null>(null);
   const { create: createList, rename: renameList } = useListMutations();
   const selectedList = isVisited ? visitedList : lists.find((list) => list.id === listId);
   const [listError, setListError] = useState<string | null>(null);
@@ -549,6 +566,12 @@ function AppScreen({ route }: { route: AppRoute }) {
               onRetry={() => void pf.refetch()}
               draft={buyDraft}
               onDraftUsed={clearDraft}
+              onOperationSaved={operationSaved}
+              onWatch={(value, item) => {
+                if (!item) return setPeek(value);
+                setLocate(item.id);
+                navigate(listPath(item.listId));
+              }}
             />
           </Suspense>
           </SectionBoundary>
@@ -571,6 +594,16 @@ function AppScreen({ route }: { route: AppRoute }) {
               setBuyDraft(boughtDraft(row));
               goCartera();
             }}
+            onSold={(row, holding) => {
+              setBuyDraft(soldDraft(row, holding));
+              goCartera();
+            }}
+            onIncome={(row, holding) => {
+              setBuyDraft(incomeDraft(row, holding));
+              goCartera();
+            }}
+            locate={locate}
+            onLocated={() => setLocate(null)}
             onImport={() => setShowSettings('copias')}
           />
         )}
@@ -592,7 +625,8 @@ function AppScreen({ route }: { route: AppRoute }) {
               setPrefill(undefined);
               setAddTo(null);
             }}
-            onBought={(draft) => {
+            holding={editing === 'new' ? undefined : holdingFinder(carteraModel?.valuation.open ?? [])(editing.item.symbol, editing.item.isin ?? editing.quote?.isin)}
+            onOperation={(draft) => {
               setEditing(null);
               setPrefill(undefined);
               setAddTo(null);
@@ -601,7 +635,20 @@ function AppScreen({ route }: { route: AppRoute }) {
             }}
           />
         )}
-        {levelsAfter && <LevelsAfterBuy {...levelsAfter} onClose={() => setLevelsAfter(null)} />}
+        {levelsAfter && (
+          <LevelsAfterBuy
+            key={levelsAfter.groups[0]![0]!.id}
+            items={levelsAfter.groups[0]!}
+            // En varias listas con precios distintos se pregunta por cada una, diciendo cuál es.
+            lists={levelsAfter.named
+              ? levelsAfter.groups[0]!.map((i) => `«${lists.find((l) => l.id === i.listId)?.name ?? 'otra lista'}»`).join(' y ')
+              : undefined}
+            bought={levelsAfter.bought}
+            currency={levelsAfter.currency}
+            side={levelsAfter.side}
+            onClose={() => setLevelsAfter((l) => (l && l.groups.length > 1 ? { ...l, groups: l.groups.slice(1) } : null))}
+          />
+        )}
         {peek && (
           <SymbolPreview
             pick={peek}

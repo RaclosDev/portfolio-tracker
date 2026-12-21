@@ -77,6 +77,8 @@ export function DateField({
     btn.current?.focus();
   };
   const onKeyDown = (e: KeyboardEvent) => {
+    // Esc cierra solo el calendario (lo hace el navegador), no el formulario o la ficha donde está.
+    if (e.key === 'Escape') return e.stopPropagation();
     const at = (document.activeElement as HTMLElement | null)?.dataset.date;
     if (!at) return;
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];

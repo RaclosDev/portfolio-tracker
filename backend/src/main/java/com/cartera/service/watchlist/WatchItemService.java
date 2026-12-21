@@ -42,6 +42,12 @@ public class WatchItemService {
     private final IsinLookup isins;
     private final TransactionTemplate tx;
 
+    /** Los valores de todas las listas del usuario. */
+    @Transactional(readOnly = true)
+    public List<ItemResponse> all(UUID userId) {
+        return items.findAllByUser(userId).stream().map(ItemResponse::of).toList();
+    }
+
     /**
      * Alta de un valor. El ISIN que falte se busca después, ya fuera de la transacción: la búsqueda va a la red
      * (Yahoo, Financial Hub) y no debe retener la conexión ni el bloqueo de la fila mientras tanto.

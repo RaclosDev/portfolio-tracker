@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Portfolio Tracker",
   "short_name": "Cartera",
-  "description": "Valores a vigilar, niveles de compra y cartera",
+  "description": "Valores a vigilar, precios de compra y de venta, y cartera",
   "lang": "es",
   "dir": "ltr",
   "start_url": "/",

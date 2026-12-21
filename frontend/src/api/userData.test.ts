@@ -5,6 +5,8 @@ describe('qué se vuelve a pedir tras guardar', () => {
   it('guardar un valor refresca las listas, no la cartera ni los dibujos del gráfico', () => {
     expect(isAffected('watchlist', USER_DATA.items)).toBe(true);
     expect(isAffected('lists', USER_DATA.items)).toBe(true);
+    expect(isAffected('items', USER_DATA.items)).toBe(true);
+    expect(isAffected('items', USER_DATA.lists)).toBe(true);
     expect(isAffected('touchedOrders', USER_DATA.items)).toBe(true);
     expect(isAffected('portfolio', USER_DATA.items)).toBe(false);
     expect(isAffected('drawings', USER_DATA.items)).toBe(false);

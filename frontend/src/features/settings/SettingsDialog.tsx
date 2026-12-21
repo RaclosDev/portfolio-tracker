@@ -400,8 +400,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       <>
         <h3>Estados y umbrales</h3>
         <p className="intro">
-          Cada nivel de compra se marca con un estado según cuánto le falta caer al precio para llegar a él. Se usa en
-          los colores de la tabla, los filtros y las notificaciones.
+          Cada uno de tus precios se marca con un estado según cuánto le falta a la cotización para llegar: caer, en los de
+          compra; subir, en los de venta. Se usa en los colores de la tabla, los filtros y las notificaciones.
         </p>
         <BandsEditor bands={bands} names={names} onBands={setBands} onNames={setNames} colors={colors} onColor={setColor} />
         <button

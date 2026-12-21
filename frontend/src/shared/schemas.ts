@@ -103,6 +103,10 @@ export const notificationSettingsSchema = z.object({
   /** Un aviso con el resumen del día a esta hora. */
   dailySummary: z.boolean().default(true),
   dailySummaryAt: hhmm.default('09:15'),
+  /** Los mismos tres, para la venta. Null: lo que diga la compra (ajustes de antes de separarlos). */
+  sellReached: z.boolean().nullable().default(null),
+  sellNear: z.boolean().nullable().default(null),
+  sellOrders: z.boolean().nullable().default(null),
 });
 export type NotificationSettings = z.output<typeof notificationSettingsSchema>;
 

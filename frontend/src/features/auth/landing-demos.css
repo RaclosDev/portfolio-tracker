@@ -16,6 +16,8 @@
   display: grid; gap: 14px; padding: 16px; overflow: hidden; background: var(--bg); border: 1px solid var(--border); border-radius: 16px;
   box-shadow: 0 1px 2px rgb(0 0 0 / 5%), 0 24px 48px -28px rgb(0 0 0 / 35%);
 }
+/* Sin esto, los filtros (que se deslizan) ensanchaban la columna y en el móvil la tabla salía cortada. */
+.pd-app { grid-template-columns: minmax(0, 1fr); }
 .pd-app .table-wrap { margin: 0; }
 .pd-watch { position: relative; min-width: 0; }
 /* En pantallas anchas la tabla sale de la columna de texto y usa el mismo ancho que la demo de abajo: cabe entera. */

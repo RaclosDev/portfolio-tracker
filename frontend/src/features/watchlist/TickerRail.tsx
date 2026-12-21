@@ -23,8 +23,8 @@ export interface RailItem {
   /** Preapertura o después del cierre: sol o luna junto al precio (y el precio fuera de horario al pasar el ratón). */
   phase?: 'PRE' | 'POST' | null;
   phaseTitle?: string;
-  /** Punto de aviso junto al ticker (nivel alcanzado o cerca). */
-  signal?: 'reached' | 'near' | null;
+  /** Punto de aviso junto al ticker (en zona de compra o de venta, o cerca). */
+  signal?: 'reached' | 'veryNear' | 'near' | 'sell' | 'sellNear' | null;
 }
 
 interface Props {

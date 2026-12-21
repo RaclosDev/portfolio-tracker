@@ -20,6 +20,11 @@ interface Props {
  */
 export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
   const set = <K extends keyof NotificationSettings>(k: K, v: NotificationSettings[K]) => onChange({ ...n, [k]: v });
+  /** Cambiar un aviso de compra no arrastra al de venta que nadie ha tocado: se queda como se veía. */
+  const setBuy = (k: 'reached' | 'near' | 'orders', v: boolean) => {
+    const sell = { reached: 'sellReached', near: 'sellNear', orders: 'sellOrders' } as const;
+    onChange({ ...n, [k]: v, [sell[k]]: n[sell[k]] ?? n[k] });
+  };
   const qc = useQueryClient();
   const devices = useQuery({ queryKey: ['push-devices'], queryFn: api.pushDevices });
   const key = useQuery({ queryKey: ['push-key'], queryFn: api.pushKey, staleTime: Infinity });
@@ -163,14 +168,23 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
       <Row label="Activar avisos">
         <Switch label="Activar avisos" checked={n.enabled} onChange={(v) => set('enabled', v)} />
       </Row>
-      <Row label="En zona de compra o de venta" hint="El precio baja de alguno de tus precios de compra o sube de alguno de tus precios de venta.">
-        <Switch label="Avisar en zona de compra o de venta" checked={n.reached} onChange={(v) => set('reached', v)} />
+      <Row label="En zona de compra" hint="El precio baja hasta alguno de tus precios de compra.">
+        <Switch label="Avisar en zona de compra" checked={n.reached} onChange={(v) => setBuy('reached', v)} />
       </Row>
-      <Row label="Muy cerca de un nivel" hint="De compra o de venta: cuando entra en el primer tramo de Estados y umbrales (por defecto, a menos de un 5 %).">
-        <Switch label="Avisar muy cerca" checked={n.near} onChange={(v) => set('near', v)} />
+      <Row label="Muy cerca de la compra" hint="Entra en el primer tramo de Estados y umbrales (por defecto, a menos de un 5 %).">
+        <Switch label="Avisar muy cerca de la compra" checked={n.near} onChange={(v) => setBuy('near', v)} />
       </Row>
-      <Row label="Órdenes" hint="El precio toca tu orden de compra o de venta, o la orden está a punto de caducar.">
-        <Switch label="Avisar de órdenes" checked={n.orders} onChange={(v) => set('orders', v)} />
+      <Row label="Órdenes de compra" hint="El precio toca tu orden, o está a punto de caducar.">
+        <Switch label="Avisar de órdenes de compra" checked={n.orders} onChange={(v) => setBuy('orders', v)} />
+      </Row>
+      <Row label="En zona de venta" hint="El precio sube hasta alguno de tus precios de venta.">
+        <Switch label="Avisar en zona de venta" checked={n.sellReached ?? n.reached} onChange={(v) => set('sellReached', v)} />
+      </Row>
+      <Row label="Muy cerca de la venta" hint="El mismo tramo que en la compra, pero por debajo de tu precio de venta.">
+        <Switch label="Avisar muy cerca de la venta" checked={n.sellNear ?? n.near} onChange={(v) => set('sellNear', v)} />
+      </Row>
+      <Row label="Órdenes de venta" hint="El precio toca tu orden, o está a punto de caducar.">
+        <Switch label="Avisar de órdenes de venta" checked={n.sellOrders ?? n.orders} onChange={(v) => set('sellOrders', v)} />
       </Row>
 
       <h4 className="settings-sub">Cuándo</h4>

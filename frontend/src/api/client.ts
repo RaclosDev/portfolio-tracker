@@ -317,6 +317,8 @@ export const api = {
   visit: (r: SymbolSearchResult) => request<VisitedSymbol[]>('POST', '/api/visited', r),
   unvisit: (symbol: string) => request<VisitedSymbol[]>('DELETE', `/api/visited/${encodeURIComponent(symbol)}`),
 
+  /** Los valores de todas las listas (la cartera busca aquí los precios de venta de lo que tienes). */
+  items: () => request<Item[]>('GET', '/api/items'),
   createItem: (data: ItemInput) => request<Item>('POST', '/api/items', data),
   updateItem: (id: number, patch: ItemPatch) => request<Item>('PATCH', `/api/items/${id}`, patch),
   deleteItem: (id: number) => request<void>('DELETE', `/api/items/${id}`),

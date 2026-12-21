@@ -6,10 +6,10 @@ Todo en español (la app solo está en español). Paquete: `es.raclos.cartera.tw
 
 **Nombre de la app** (27 de 30): `Portfolio Tracker · Cartera`
 
-**Descripción breve** (75 de 80):
+**Descripción breve** (73 de 80):
 
 ```
-Niveles de compra, avisos de precio y tu cartera de acciones, ETF y fondos.
+Precios de compra y venta, avisos y tu cartera de acciones, ETF y fondos.
 ```
 
 **Descripción completa** (≈2.300 de 4.000):
@@ -17,14 +17,14 @@ Niveles de compra, avisos de precio y tu cartera de acciones, ETF y fondos.
 ```
 Portfolio Tracker reúne en el móvil los valores que vigilas y la cartera que ya tienes: a qué precio quieres comprar, cuánto falta para llegar y cómo va cada posición.
 
-LISTA DE VIGILANCIA CON NIVELES DE COMPRA
+LISTA DE VIGILANCIA CON PRECIOS DE COMPRA Y VENTA
 • Busca acciones, ETF y fondos por nombre, ticker o ISIN.
-• Ponle a cada valor hasta tres precios de compra y ve de un vistazo cuáles están en zona, cerca o lejos.
+• Ponle a cada valor hasta tres precios de compra y tres de venta y ve de un vistazo cuáles están en zona, cerca o lejos.
 • Anota tus órdenes puestas en el bróker y el objetivo de los analistas.
 • Los importes se convierten a tu divisa base.
 
 AVISOS EN EL MÓVIL
-• Te llega un aviso cuando un valor entra en zona de compra, se acerca a tu nivel o toca tu orden.
+• Te llega un aviso cuando un valor entra en zona de compra o de venta, se acerca a tu precio o toca tu orden.
 • Resumen diario opcional, horas de silencio y sin avisos en fin de semana.
 • El servidor vigila los precios aunque no tengas la app abierta.
 

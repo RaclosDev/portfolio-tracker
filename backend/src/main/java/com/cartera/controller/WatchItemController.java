@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,12 +19,20 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/items")
 @RequiredArgsConstructor
 public class WatchItemController {
 
     private final WatchItemService items;
+
+    /** Los valores de todas las listas: la cartera busca aquí los precios de venta de lo que tienes. */
+    @GetMapping
+    public List<ItemResponse> all(@AuthenticationPrincipal CurrentUser user) {
+        return items.all(user.id());
+    }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

@@ -1,6 +1,12 @@
 package com.cartera;
 
+import com.cartera.dto.ItemResponse;
+import com.cartera.dto.Settings;
+import com.cartera.dto.WatchlistView.Row;
+import com.cartera.dto.market.Quote;
+import com.cartera.service.alerts.AlertService;
 import com.cartera.service.market.composition.IsinLookup;
+import com.cartera.service.watchlist.Metrics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -16,10 +22,14 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -48,6 +58,7 @@ class VisitedAndAlertsIntegrationTest {
 
     @Autowired private MockMvc mvc;
     @Autowired private JsonMapper json;
+    @Autowired private AlertService alerts;
 
     @Test
     void visitadosSonDeCadaUnoYElUltimoVaPrimero() throws Exception {
@@ -104,7 +115,80 @@ class VisitedAndAlertsIntegrationTest {
         mvc.perform(post("/api/alerts/check").header(HttpHeaders.ORIGIN, ORIGIN)).andExpect(status().isUnauthorized());
     }
 
+    /** Una orden de venta de principio a fin: se toca al subir, se ve en la lista de tocadas y se va al cerrarla. */
+    @Test
+    void ordenDeVentaTocadaHastaQueSeCierra() throws Exception {
+        String ana = register();
+        String luis = register();
+        UUID userId = UUID.fromString(json.readTree(body(get("/api/users/me"), ana)).get("id").asString());
+        long list = json.readTree(body(postJson("/api/lists", "{\"name\":\"En cartera\"}"), ana)).get("id").asLong();
+        String created = body(postJson("/api/items", "{\"listId\":" + list + ",\"symbol\":\"SAN.MC\",\"name\":\"Santander\","
+                + "\"isin\":\"ES0113900J37\",\"buyPrices\":[],\"sellPrices\":[12,14],\"sellOrderActive\":true,\"sellOrderPrice\":12}"), ana);
+        ItemResponse item = json.readValue(created, ItemResponse.class);
+
+        // La cartera busca aquí los precios de venta: salen los de todas las listas propias y de nadie más.
+        mvc.perform(auth(get("/api/items"), ana)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].symbol").value("SAN.MC"))
+                .andExpect(jsonPath("$[0].sellPrices[1]").value(14));
+        mvc.perform(auth(get("/api/items"), luis)).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
+
+        alerts.recordTouched(userId, List.of(row(item, 11.9)), Instant.now());
+        mvc.perform(auth(get("/api/orders/touched"), ana)).andExpect(jsonPath("$.length()").value(0));
+        // Dos vueltas con el precio en la orden: se apunta una vez.
+        alerts.recordTouched(userId, List.of(row(item, 12.1)), Instant.now());
+        alerts.recordTouched(userId, List.of(row(item, 12.3)), Instant.now());
+        mvc.perform(auth(get("/api/orders/touched"), ana)).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].side").value("sell"))
+                .andExpect(jsonPath("$[0].orderPrice").value(12.0))
+                .andExpect(jsonPath("$[0].price").value(12.1));
+        // Descartar la compra del mismo valor no toca la venta.
+        mvc.perform(auth(delete("/api/orders/touched/" + item.id() + "?side=buy"), ana)).andExpect(status().isNoContent());
+        mvc.perform(auth(get("/api/orders/touched"), ana)).andExpect(jsonPath("$.length()").value(1));
+
+        // Lo que hace la app al apuntar la venta: cierra la orden, la quita de las tocadas y sube los precios.
+        mvc.perform(auth(patch("/api/items/" + item.id()), ana).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sellOrderActive\":false,\"sellOrderPrice\":null,\"sellOrderUntil\":null}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.sellPrices.length()").value(2));
+        mvc.perform(auth(delete("/api/orders/touched/" + item.id() + "?side=sell"), ana)).andExpect(status().isNoContent());
+        mvc.perform(auth(get("/api/orders/touched"), ana)).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(auth(patch("/api/items/" + item.id()), ana).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sellPrices\":[14]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.sellPrices[0]").value(14))
+                .andExpect(jsonPath("$.sellPrices.length()").value(1));
+    }
+
+    /** Quien no ha tocado los avisos de venta sigue con los de la compra; después se apagan por separado. */
+    @Test
+    void losAvisosDeVentaSeApaganAparte() throws Exception {
+        String ana = register();
+        mvc.perform(auth(patch("/api/settings"), ana).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"notifications\":{\"near\":false}}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.notifications.sellNear").doesNotExist());
+        mvc.perform(auth(patch("/api/settings"), ana).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"notifications\":{\"sellNear\":true,\"sellOrders\":false}}"))
+                .andExpect(status().isOk());
+        mvc.perform(auth(get("/api/settings"), ana)).andExpect(jsonPath("$.notifications.near").value(false))
+                .andExpect(jsonPath("$.notifications.sellNear").value(true))
+                .andExpect(jsonPath("$.notifications.orders").value(true))
+                .andExpect(jsonPath("$.notifications.sellOrders").value(false));
+    }
+
     // --- ayudas ---
+
+    private static Row row(ItemResponse item, double price) {
+        Quote quote = new Quote(item.symbol(), item.name(), "EUR", price, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, false, false);
+        return new Row(item, quote, null, Metrics.compute(item, quote, null, 1d, Settings.DEFAULTS, LocalDate.now()));
+    }
+
+    private static MockHttpServletRequestBuilder postJson(String path, String body) {
+        return post(path).contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private String body(MockHttpServletRequestBuilder req, String token) throws Exception {
+        return mvc.perform(auth(req, token)).andExpect(status().is2xxSuccessful()).andReturn().getResponse().getContentAsString();
+    }
 
     private void visit(String token, String body) throws Exception {
         mvc.perform(auth(post("/api/visited"), token).contentType(MediaType.APPLICATION_JSON).content(body))

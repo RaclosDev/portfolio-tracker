@@ -5,7 +5,7 @@ export type Filter = 'all' | 'reached' | 'veryNear' | 'near' | 'far' | 'veryFar'
 export const filterRow = (f: Filter) => (r: WatchlistRow) =>
   f === 'all' ? true
     : f === 'order' ? r.item.orderActive || !!r.item.sellOrderActive
-      : f === 'sell' ? r.metrics.sellStatus === 'reached'
+      : f === 'sell' ? r.metrics.sellStatus === 'reached' || r.metrics.sellStatus === 'veryNear'
         : r.metrics.status === f;
 
 const fmt = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 });
@@ -41,7 +41,7 @@ export function StatusFilter({ rows, bands, names, value, onChange }: Props) {
   const options: { id: Filter; label: string; title: string }[] = [
     { id: 'all', label: 'Todos', title: 'Todos los valores de la lista' },
     ...STATES.map((id) => ({ id, label: names[id], title: bandText(id, bands) })),
-    { id: 'sell', label: 'Zona de venta', title: 'El precio ya está por encima de alguno de tus precios de venta' },
+    { id: 'sell', label: 'Venta', title: `El precio ya ha llegado a alguno de tus precios de venta o le falta subir como mucho un ${fmt(bands.veryNear)} %` },
     { id: 'order', label: 'Con orden', title: 'Tienes una orden de compra o de venta puesta en el banco' },
   ];
   return (

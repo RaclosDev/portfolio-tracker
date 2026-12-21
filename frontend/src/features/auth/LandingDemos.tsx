@@ -105,7 +105,7 @@ function Loading({ height, label = 'Cargando la demo…' }: { height: number; la
 
 /* ------------------------------------------------------ Marca tu precio */
 
-const TABLE_COLUMNS = ['name', 'price', 'trend', 'level0', 'level1', 'level2', 'shares', 'net', 'diff', 'order'];
+const TABLE_COLUMNS = ['name', 'price', 'trend', 'level0', 'level1', 'level2', 'sell0', 'sell1', 'shares', 'net', 'diff', 'order'];
 const SHOWN_ROWS = 7;
 
 /** El aviso que manda el servidor cuando un valor entra en zona de compra, con el mismo texto. */
@@ -116,7 +116,7 @@ const byNearest = (a: WatchlistRow, b: WatchlistRow) =>
   (nearestGap(b.metrics) ?? -Infinity) - (nearestGap(a.metrics) ?? -Infinity);
 
 /**
- * «Mi vigilancia» de la demo con la tabla de la aplicación: precio, tendencia, tus compras 1·2·3,
+ * «Mi vigilancia» de la demo con la tabla de la aplicación: precio, tendencia, tus compras 1·2·3, tus ventas,
  * compra prevista y orden. Los precios de compra se cambian pulsándolos, como en la app; si uno toca la cotización,
  * la fila sube y llega el aviso.
  */
@@ -233,7 +233,8 @@ export function WatchDemo() {
                         ? <span className="muted">Sin datos</span>
                         : <span className={`pill pill--${r.metrics.status}`}>{statusNames[r.metrics.status]}</span>}
                       {r.metrics.nearestDistancePct != null && <span className="num sub">{pct(r.metrics.nearestDistancePct)}</span>}
-                      {r.item.orderActive && <span className="pill watchlist-order-pill">Con orden</span>}
+                      {r.metrics.sellStatus === 'reached' && <span className="pill pill--sell">Zona de venta</span>}
+                      {(r.item.orderActive || r.item.sellOrderActive) && <span className="pill watchlist-order-pill">Con orden</span>}
                     </span>
                   </td>
                   {/* En el móvil la app edita las compras en su diálogo; aquí la celda se puede pulsar también. */}
@@ -256,7 +257,7 @@ export function WatchDemo() {
 /* --------------------------------------------- Pruébalo: la demo entera */
 
 const VIEWS = [
-  { id: 'watchlist', tab: 'Vigilancia', text: 'La lista con la tendencia de cada valor, tus compras 1·2·3 y cuánto falta para cada una, la compra prevista, objetivos y órdenes. Pulsa un valor para abrir su gráfico.' },
+  { id: 'watchlist', tab: 'Vigilancia', text: 'La lista con la tendencia de cada valor, tus compras y ventas 1·2·3 y cuánto falta para cada una, la compra prevista, objetivos y órdenes. Pulsa un valor para abrir su gráfico.' },
   { id: 'portfolio', tab: 'Resumen', text: 'Lo que vale la cartera, lo ganado (latente, ventas y cobros), la TIR anual y su evolución frente a un índice.' },
   { id: 'positions', tab: 'En cartera', text: 'Cada posición con su precio medio, peso, plusvalía y sus lotes; también lo que ya vendiste.' },
   { id: 'exposure', tab: 'Exposición', text: 'Cuánto tienes de verdad de cada empresa, sumando lo que llevan dentro tus fondos y ETF.' },
@@ -538,7 +539,7 @@ const FEATURES = [
   { title: 'Exposición de verdad', text: 'Suma lo que tienes de cada empresa en directo y dentro de tus fondos y ETF: así ves cuánto Apple o Microsoft llevas en realidad.', Demo: ExposureFeature },
   { title: 'Lotes y plusvalías por FIFO', text: 'Cada compra es un lote con su coste; las ventas se casan con las más antiguas y cada lote enseña su plusvalía.', Demo: LotsFeature },
   { title: 'La Renta, calculada', text: 'Ganancias y pérdidas, dividendos, retenciones y la regla de los dos meses de cada ejercicio, con lo que te saldría a pagar o a devolver.', Demo: TaxFeature },
-  { title: 'Avisos y órdenes', text: 'Una notificación en el móvil cuando un valor llega a tu compra o se queda muy cerca, y otra antes de que caduque una orden.', Demo: AlertsFeature },
+  { title: 'Avisos y órdenes', text: 'Una notificación en el móvil cuando un valor llega a tu precio de compra o de venta o se queda muy cerca, y otra antes de que caduque una orden.', Demo: AlertsFeature },
   { title: 'Tu historial, con su rentabilidad', text: 'Importa las operaciones de tu bróker desde CSV o Excel y la cartera calcula lo ganado y la TIR anual desde la primera compra.', Demo: HistoryFeature },
 ] as const;
 

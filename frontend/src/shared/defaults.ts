@@ -32,8 +32,8 @@ export const COLOR_DEFS = [
 export type ColorKey = (typeof COLOR_DEFS)[number]['key'];
 
 /**
- * Tramos según lo que le falta caer al precio hasta un nivel de compra:
- * en zona (ya está por debajo) · muy cerca (0–veryNear %) · cerca (–near %) · lejos (–far %) · muy lejos.
+ * Tramos según lo que le falta al precio hasta un nivel (caer, en la compra; subir, en la venta):
+ * en zona (ya ha llegado) · muy cerca (0–veryNear %) · cerca (–near %) · lejos (–far %) · muy lejos.
  */
 export const STATUS_DEFS = [
   { key: 'reached', name: 'En zona' },
@@ -99,6 +99,9 @@ export const DEFAULT_NOTIFICATIONS: NotificationSettings = {
   quietTo: '08:00',
   dailySummary: true,
   dailySummaryAt: '09:15',
+  sellReached: null,
+  sellNear: null,
+  sellOrders: null,
 };
 
 export const DEFAULT_BANDS: Bands = { veryNear: 5, near: 10, far: 20 };

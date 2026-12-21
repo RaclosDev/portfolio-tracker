@@ -10,6 +10,7 @@ export const keys = {
   settings: ['settings'] as const,
   prefs: ['prefs'] as const,
   lists: ['lists'] as const,
+  items: ['items'] as const,
   watchlist: (id: number) => ['watchlist', id] as const,
   portfolio: ['portfolio'] as const,
   visited: ['visited'] as const,
@@ -17,6 +18,9 @@ export const keys = {
 
 export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.settings });
 export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists });
+
+/** Los valores de todas las listas, con sus precios de compra y venta. */
+export const useItems = () => useQuery({ queryKey: keys.items, queryFn: api.items });
 
 /** Cada cuánto se piden los precios de lo que está en pantalla (lista o cartera), como el gráfico abierto. */
 export const LIVE_REFRESH_MS = 2_000;

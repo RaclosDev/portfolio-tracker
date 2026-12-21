@@ -356,7 +356,9 @@ export function averageNativePrice(t: Pick<TickerLedger, 'openLots'>, currency: 
   return native / shares;
 }
 
-const brokerKey = (b: string | null) => b?.trim() || 'Sin bróker';
+/** Clave de `sharesByBroker` para las acciones sin bróker apuntado. */
+export const NO_BROKER = 'Sin bróker';
+const brokerKey = (b: string | null) => b?.trim() || NO_BROKER;
 const held = (t: TickerLedger) => t.openLots.reduce((s, l) => s + l.shares, 0);
 
 /**

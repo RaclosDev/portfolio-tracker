@@ -31,6 +31,10 @@ describe('nextSort', () => {
     expect(nextSort({ id: 'name', dir: 'desc' }, 'name')).toEqual(DEFAULT_SORT);
   });
 
+  it('las órdenes empiezan por la que caduca antes', () => {
+    expect(nextSort(DEFAULT_SORT, 'order')).toEqual({ id: 'order', dir: 'asc' });
+  });
+
   it('el propio orden de siempre (cabecera del móvil) solo se invierte', () => {
     expect(nextSort(DEFAULT_SORT, 'near')).toEqual({ id: 'near', dir: 'asc' });
     expect(nextSort({ id: 'near', dir: 'asc' }, 'near')).toEqual(DEFAULT_SORT);

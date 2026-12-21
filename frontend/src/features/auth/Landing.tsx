@@ -109,7 +109,7 @@ export function Landing({ canRegister }: { canRegister: boolean }) {
             Ponle precio a tus <em>próximas compras.</em>
           </h1>
           <p className="fam-lede">
-            Vigila acciones, ETF y fondos con hasta tres precios de compra por valor y mira de un vistazo cuánto le
+            Vigila acciones, ETF y fondos con hasta tres precios de compra y tres de venta por valor y mira de un vistazo cuánto le
             falta a cada uno. Cuando compras, la misma aplicación lleva tu cartera.
           </p>
           <div className="fam-cta-row">
@@ -130,7 +130,7 @@ export function Landing({ canRegister }: { canRegister: boolean }) {
             <p className="pt-eyebrow">Cómo funciona</p>
             <h2 id="lp-how-title" className="fam-h2">Marca tu precio.<br />Mira cuánto falta.</h2>
             <p className="pt-lead">
-              Hasta tres precios de compra por valor. La lista enseña cuánto le falta a la cotización para llegar a
+              Hasta tres precios de compra y tres de venta por valor. La lista enseña cuánto le falta a la cotización para llegar a
               cada uno, con lo más cercano arriba, y cuando uno llega te avisa en el móvil sin tener la aplicación abierta.
             </p>
           </div>

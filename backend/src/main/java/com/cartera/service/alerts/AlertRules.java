@@ -60,7 +60,9 @@ public final class AlertRules {
         }
     }
 
-    public record Prefs(boolean reached, boolean near, boolean orders) {
+    /** Qué avisar, por separado en la compra y en la venta. */
+    public record Prefs(boolean reached, boolean near, boolean orders,
+                        boolean sellReached, boolean sellNear, boolean sellOrders) {
     }
 
     public record Evaluation(List<Alert> alerts, Memory memory) {
@@ -160,18 +162,18 @@ public final class AlertRules {
                 if (!closer) continue;
                 String noteKey = key + ":" + level.status().name();
                 if (recently.apply(noteKey)) continue;
-                if (level.status() == LevelStatus.reached && prefs.reached()) {
+                if (level.status() == LevelStatus.reached && prefs.sellReached()) {
                     push.accept(new Pending(noteKey, AlertKind.sellReached, item.id(), name + ": en zona de venta",
                             "Cotiza a %s, por encima de tu venta %d (%s).".formatted(money(price, cur), i + 1,
                                     money(level.price(), cur))));
-                } else if (level.status() == LevelStatus.veryNear && prefs.near() && level.distancePct() != null) {
+                } else if (level.status() == LevelStatus.veryNear && prefs.sellNear() && level.distancePct() != null) {
                     push.accept(new Pending(noteKey, AlertKind.sellNear, item.id(), name + ": muy cerca de tu venta " + (i + 1),
                             "Cotiza a %s; le falta subir un %s hasta %s.".formatted(money(price, cur),
                                     pct(level.distancePct()), money(level.price(), cur))));
                 }
             }
 
-            if (prefs.orders() && item.sellOrderActive()) {
+            if (prefs.sellOrders() && item.sellOrderActive()) {
                 // Precio en la orden de venta: la cotización sube hasta ella.
                 if (item.sellOrderPrice() != null && item.sellOrderPrice() != 0) {
                     String key = "sorder:" + item.id() + ":" + num(item.sellOrderPrice());
@@ -207,8 +209,8 @@ public final class AlertRules {
                 String prev = levels.put(key, st);
                 if (st.equals("reached") && !"reached".equals(prev) && !recently.apply(key + ":reached")) {
                     push.accept(new Pending(key + ":reached", AlertKind.orderTouched, item.id(),
-                            name + ": precio en tu orden",
-                            "Cotiza a %s, en tu orden de %s. Comprueba en el banco si se ha ejecutado."
+                            name + ": precio en tu orden de compra",
+                            "Cotiza a %s, en tu orden de compra de %s. Comprueba en el banco si se ha ejecutado."
                                     .formatted(money(price, cur), money(item.orderPrice(), cur))));
                 }
             }
@@ -220,7 +222,7 @@ public final class AlertRules {
                 if (!notified.containsKey(key)) {
                     String when = days < 0 ? "ha caducado" : days == 0 ? "caduca hoy" : days == 1 ? "caduca mañana"
                             : "caduca en " + days + " días";
-                    push.accept(new Pending(key, AlertKind.orderExpiring, item.id(), name + ": la orden " + when,
+                    push.accept(new Pending(key, AlertKind.orderExpiring, item.id(), name + ": la orden de compra " + when,
                             days < 0 ? "Renuévala en el banco o quítala de la app."
                                     : "Renuévala en el banco si quieres mantenerla."));
                 }
@@ -270,6 +272,7 @@ public final class AlertRules {
         List<Row> reached = rows.stream().filter(r -> r.metrics().status() == LevelStatus.reached).toList();
         List<Row> near = rows.stream().filter(r -> r.metrics().status() == LevelStatus.veryNear).toList();
         List<Row> sellReached = rows.stream().filter(r -> r.metrics().sellStatus() == LevelStatus.reached).toList();
+        List<Row> sellNear = rows.stream().filter(r -> r.metrics().sellStatus() == LevelStatus.veryNear).toList();
         List<String> expiring = new ArrayList<>();
         for (Row r : rows) {
             Long d = r.metrics().orderDaysLeft();
@@ -282,13 +285,13 @@ public final class AlertRules {
         if (!reached.isEmpty()) parts.add(names.get("reached") + ": " + named(reached) + ".");
         if (!near.isEmpty()) parts.add(names.get("veryNear") + ": " + named(near) + ".");
         if (!sellReached.isEmpty()) parts.add("En zona de venta: " + named(sellReached) + ".");
+        if (!sellNear.isEmpty()) parts.add("Cerca de tu precio de venta: " + named(sellNear) + ".");
         if (!expiring.isEmpty()) parts.add("Órdenes por caducar: " + String.join(", ", expiring) + ".");
         if (parts.isEmpty()) {
-            Row nearest = rows.stream().filter(r -> r.metrics().nearestDistancePct() != null)
-                    .max(Comparator.comparingDouble(r -> r.metrics().nearestDistancePct())).orElse(null);
+            Row nearest = rows.stream().filter(r -> gap(r) != null)
+                    .min(Comparator.comparingDouble(AlertRules::gap)).orElse(null);
             parts.add(nearest == null ? "Nada en zona ni cerca."
-                    : "Nada en zona ni cerca. Lo más próximo: %s, a un %s.".formatted(displayName(nearest),
-                    pct(nearest.metrics().nearestDistancePct())));
+                    : "Nada en zona ni cerca. Lo más próximo: %s, a un %s.".formatted(displayName(nearest), pct(gap(nearest))));
         }
         // Resultados hoy o mañana: suele haber movimientos fuertes de precio.
         List<String> earnings = new ArrayList<>();
@@ -304,6 +307,16 @@ public final class AlertRules {
         }
         if (!earnings.isEmpty()) parts.add("Resultados: " + String.join(", ", earnings) + ".");
         return new Summary("Watchlist: resumen de hoy", String.join(" ", parts));
+    }
+
+    /** Lo que falta hasta el precio más cercano, de compra o de venta (en positivo), o null sin ninguno. */
+    private static Double gap(Row r) {
+        Double buy = r.metrics().nearestDistancePct();
+        Double sell = r.metrics().sellNearestDistancePct();
+        if (buy == null && sell == null) return null;
+        double toBuy = buy == null ? Double.MAX_VALUE : Math.abs(buy);
+        double toSell = sell == null ? Double.MAX_VALUE : Math.abs(sell);
+        return Math.min(toBuy, toSell);
     }
 
     /**
