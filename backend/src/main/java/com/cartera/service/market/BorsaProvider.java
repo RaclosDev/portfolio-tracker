@@ -64,9 +64,11 @@ public class BorsaProvider implements MarketDataProvider {
         return m.matches() ? m.group(1) : null;
     }
 
+    /** Cuerpo de la respuesta; null si Borsa no tiene esa página (404): el fondo no existe, no es un fallo. */
     private String request(String path) {
         return throttle.run(() -> {
             HttpResponse<String> res = http.raw(client, ORIGIN + path, Map.of());
+            if (res.statusCode() == 404) return null;
             if (res.statusCode() / 100 != 2) throw MarketSourceException.http(res.statusCode(), "Borsa HTTP " + res.statusCode());
             return res.body();
         });
@@ -127,7 +129,9 @@ public class BorsaProvider implements MarketDataProvider {
         Cached cached = cache.get(symbol);
         if (cached != null && cached.expires() > System.currentTimeMillis()) return cached.value();
         String path = "/borsa/fondi/dettaglio/" + code + ".html?lang=it";
-        Quote value = parseFundPage(request(path), symbol, ORIGIN + path);
+        String body = request(path);
+        if (body == null) return null;
+        Quote value = parseFundPage(body, symbol, ORIGIN + path);
         if (value == null) throw new MarketSourceException("Ficha de fondo inválida: " + symbol);
         cache.put(symbol, new Cached(value, System.currentTimeMillis() + HOUR_MS));
         return value;
@@ -158,7 +162,8 @@ public class BorsaProvider implements MarketDataProvider {
             return q == null ? List.of() : List.of(new SymbolSearchResult(symbol, q.name() + " · " + q.isin(), SOURCE, "MUTUALFUND"));
         }
         if (Isin.isIsin(symbol) || query.length() < 3 || query.length() > 100) return List.of();
-        JsonNode data = http.readTree(request("/borsa/searchengine/all/json/search.html?lang=it&q=" + MarketHttp.enc(query)));
+        String body = request("/borsa/searchengine/all/json/search.html?lang=it&q=" + MarketHttp.enc(query));
+        JsonNode data = body == null ? null : http.readTree(body);
         JsonNode quotes = data == null ? null : data.get("quotes");
         if (quotes == null || !quotes.isArray()) return List.of();
         List<SymbolSearchResult> results = new ArrayList<>();

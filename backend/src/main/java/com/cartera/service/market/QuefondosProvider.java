@@ -15,6 +15,7 @@ import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -73,10 +74,21 @@ public class QuefondosProvider implements MarketDataProvider {
 
     /** dd/mm/aaaa (o mm/dd/aaaa) → AAAA-MM-DD si existe y no es futura. */
     private static String date(String value, boolean us) {
+        String iso = anyDate(value, us);
+        return iso != null && BorsaProvider.validPastDate(iso) ? iso : null;
+    }
+
+    /** dd/mm/aaaa (o mm/dd/aaaa) → AAAA-MM-DD si es una fecha que existe, aunque sea futura. */
+    private static String anyDate(String value, boolean us) {
         Matcher m = DATE.matcher(value);
         if (!m.matches()) return null;
         String iso = m.group(3) + "-" + m.group(us ? 1 : 2) + "-" + m.group(us ? 2 : 1);
-        return BorsaProvider.validPastDate(iso) ? iso : null;
+        try {
+            LocalDate.parse(iso);
+            return iso;
+        } catch (DateTimeParseException e) {
+            return null;
+        }
     }
 
     FundPage parsePage(String html, String isin, String url) {
@@ -120,9 +132,11 @@ public class QuefondosProvider implements MarketDataProvider {
             for (JsonNode item : raw) {
                 if (!item.isArray() || item.size() != 2 || !item.get(0).isString() || !item.get(1).isNumber()
                         || !Double.isFinite(item.get(1).asDouble()) || item.get(1).asDouble() <= 0) return null;
-                String t = date(item.get(0).asString(), true);
+                // Sin descartar aún las futuras: el último punto puede venir con el fin del mes en curso.
+                String t = anyDate(item.get(0).asString(), true);
                 if (t == null) return null;
-                // Algunas fichas etiquetan el último punto con una fecha posterior a la valoración: prevalece la del NAV.
+                // Algunas fichas etiquetan el último punto con una fecha posterior a la valoración (a veces futura,
+                // el último día del mes): prevalece la del NAV, que ya se comprobó que no es futura.
                 if (t.compareTo(asOf) > 0) continue;
                 points.put(t, item.get(1).asDouble());
             }
