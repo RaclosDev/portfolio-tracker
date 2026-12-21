@@ -37,9 +37,11 @@ WORKDIR /app
 # Usuario sin privilegios
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 
-# Horas de silencio, resumen diario y fechas de las órdenes, en hora de España
+# Horas de silencio, resumen diario y fechas de las órdenes, en hora de España. Antes, los parches de seguridad de
+# Alpine que la imagen base aún no trae (busybox, openssl): Trivy en la CI falla con fallos altos que tienen arreglo.
 ENV TZ=Europe/Madrid
-RUN apk add --no-cache tzdata && \
+RUN apk upgrade --no-cache && \
+    apk add --no-cache tzdata && \
     cp /usr/share/zoneinfo/$TZ /etc/localtime && \
     echo $TZ > /etc/timezone && \
     apk del tzdata
