@@ -6,12 +6,12 @@
 
 [![CI](https://github.com/RaclosDev/portfolio-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/RaclosDev/portfolio-tracker/actions/workflows/ci.yml) [![CodeQL](https://github.com/RaclosDev/portfolio-tracker/actions/workflows/codeql.yml/badge.svg)](https://github.com/RaclosDev/portfolio-tracker/actions/workflows/codeql.yml) [![Licencia MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[Arquitectura](docs/arquitectura.md) · [Instalación y uso](docs/guia.md) · [Capturas reproducibles](docs/screenshots/README.md) · [Abrir Portfolio Tracker](https://cartera.raclos.es) · [Demo con datos ficticios](https://cartera.raclos.es/demo)
+[Arquitectura](docs/arquitectura.md) · [Instalación y uso](docs/guia.md) · [Operación](docs/operacion.md) · [Cambios](CHANGELOG.md) · [Capturas reproducibles](docs/screenshots/README.md) · [Abrir Portfolio Tracker](https://cartera.raclos.es) · [Demo con datos ficticios](https://cartera.raclos.es/demo)
 
 ## Lo más destacado
 
-- **Gráficos de velas con análisis técnico:** nueve intervalos, de 1 minuto a mensual, en velas o en línea. Incluye 30 indicadores: medias (SMA, EMA, WMA, HMA y DEMA), bandas y canales (Bollinger, Donchian, Keltner, Ichimoku, SAR parabólico, SuperTrend y VWAP), osciladores (RSI y RSI estocástico, MACD, estocástico, CCI, Williams %R, ROC, Awesome Oscillator, ADX y DMI, Aroon, TRIX, momento y oscilador definitivo), ATR y volumen (volumen, OBV, MFI y Chaikin Money Flow), y 13 herramientas de dibujo: tendencias, rayos, canales, retrocesos de Fibonacci, previsiones de operación larga o corta, texto y formas, además de una regla para medir. Tus niveles de compra y los precios objetivo del bróker y del consenso se ven sobre el propio gráfico.
-- **Calculadora de la renta:** ganancias y pérdidas por ejercicio con FIFO por valor (todos los brókers juntos), regla de los dos meses en las recompras, compensación del 25 % entre saldos, arrastre de pérdidas cuatro años y cuota estimada con la escala del ahorro. Dividendos y primas con sus retenciones, y un informe listo para imprimir.
+- **Gráficos con análisis técnico:** nueve intervalos, de 1 minuto a mensual, y once tipos de gráfico (velas, velas huecas, Heikin Ashi, barras, línea, área…). Incluye 60 indicadores: medias (SMA, EMA, WMA, HMA, DEMA, TEMA, ALMA…), bandas y canales (Bollinger, Donchian, Keltner, Ichimoku, SAR parabólico, SuperTrend, VWAP…), osciladores (RSI, MACD, estocástico, CCI, ADX y DMI, Aroon, TRIX…), volatilidad (ATR, desviación típica, volatilidad histórica…) y volumen (OBV, MFI, Chaikin Money Flow, perfil de volumen…). Tiene 52 herramientas de dibujo (tendencias, canales, Fibonacci y Gann, patrones armónicos y de Elliott, previsiones de operación larga o corta, texto, formas y pincel) y una regla para medir. Tus niveles de compra y los precios objetivo del bróker y del consenso se ven sobre el propio gráfico.
+- **Calculadora de la renta:** ganancias y pérdidas por ejercicio con FIFO por valor (todos los brókers juntos), regla de recompra lote a lote (dos meses; un año en fondos de inversión), compensación del 25 % entre saldos, arrastre de pérdidas cuatro años y cuota estimada con la escala del ahorro. Dividendos y primas con sus retenciones, retención de los reembolsos de fondos y un informe listo para imprimir. El tipo de cada valor (acción, ETF o fondo), que decide los plazos y los traspasos, se guarda en el valor y se puede corregir en su ficha.
 - **Lista de vigilancia con niveles de compra:** acciones, ETF y fondos buscados por nombre, ticker o ISIN, hasta tres niveles de compra por valor, distancia al precio actual y órdenes registradas. Los importes contemplan la conversión de divisa.
 - **Exposición real, empresa a empresa:** los fondos y ETF se desglosan con su composición completa (hasta 2.000 posiciones por fondo) para ver cuánto pesa de verdad cada empresa en el conjunto de la cartera, la tengas directamente o a través de varios fondos.
 - **Registro con diez tipos de operación:** compras, ventas, dividendos, acciones liberadas (scrip), venta de derechos, primas de emisión y de asistencia, splits y traspasos entre fondos que conservan el coste y la antigüedad.
@@ -47,19 +47,20 @@ Capturas de la interfaz real en escritorio, tomadas de la [demo pública](https:
 | Problema | Implementación | Dónde verlo |
 | --- | --- | --- |
 | Calcular la renta con las reglas fiscales españolas | Motor puro y probado con casos de referencia: FIFO, regla de los dos meses, compensación entre saldos y arrastre de pérdidas | [`tax.ts`](frontend/src/shared/cartera/tax.ts) |
-| Indicadores y dibujos sobre el gráfico | 30 indicadores calculados en el cliente y un modelo de dibujos con geometría propia, ambos con pruebas unitarias | [`indicators.ts`](frontend/src/features/watchlist/indicators.ts), [`chartDrawing.ts`](frontend/src/features/watchlist/chartDrawing.ts) |
-| Reconstruir posiciones desde operaciones | Cálculo de lotes FIFO separado de la presentación, con pruebas de dominio | [`Ledger.java`](backend/src/main/java/com/cartera/service/portfolio/Ledger.java) |
+| Indicadores y dibujos sobre el gráfico | 60 indicadores calculados en el cliente y un modelo de dibujos con geometría propia, ambos con pruebas unitarias | [`indicators.ts`](frontend/src/features/watchlist/indicators.ts), [`chartDrawing.ts`](frontend/src/features/watchlist/chartDrawing.ts) |
+| Reconstruir posiciones desde operaciones | Lotes FIFO, plusvalías y regla de recompra en un motor puro del navegador; el servidor recorre el mismo registro con las mismas reglas y mensajes para no guardar uno incoherente | [`ledger.ts`](frontend/src/shared/cartera/ledger.ts), [`Ledger.java`](backend/src/main/java/com/cartera/service/portfolio/Ledger.java) |
 | Trabajar con datos de mercado externos | Varias fuentes en cadena tras una misma interfaz, con caché y pausa propia ante límites de consultas | [`service/market`](backend/src/main/java/com/cartera/service/market) |
-| Recuperar una cartera tras una importación | Copias automáticas y servicio de restauración | [`BackupService.java`](backend/src/main/java/com/cartera/service/backup/BackupService.java) |
+| Recuperar una cartera tras una importación | Copia diaria de cada cuenta (solo si algo cambió) y otra antes de importar o restaurar; restauración en una transacción. Aparte, una copia diaria cifrada de toda la base fuera de Neon ([operación](docs/operacion.md)) | [`BackupService.java`](backend/src/main/java/com/cartera/service/backup/BackupService.java) |
+| Servir la web con 0,1 CPU | Estáticos comprimidos en brotli y gzip al compilar; Spring los sirve tal cual y solo comprime la API | [`vite.config.ts`](frontend/vite.config.ts), [`SpaWebConfig.java`](backend/src/main/java/com/cartera/config/SpaWebConfig.java) |
 | Separar los datos de cada usuario | Correo y contraseña o Google, JWT de corta duración con refresco rotatorio en cookie y cada fila ligada a su cuenta | [`service/auth`](backend/src/main/java/com/cartera/service/auth), [`config`](backend/src/main/java/com/cartera/config) |
-| Evolucionar la base de datos sin perder datos | Migraciones Flyway versionadas; la V2 importa los datos de la versión anterior | [`db/migration`](backend/src/main/resources/db/migration) |
-| Probar contra la base de datos real | Tests de integración con PostgreSQL en Testcontainers y mínimo de cobertura con JaCoCo | [`backend/src/test`](backend/src/test/java/com/cartera) |
+| Evolucionar la base de datos sin perder datos | 13 migraciones Flyway (V1-V13); la V2 importó los datos de la versión anterior y las restricciones nuevas entran `NOT VALID` para no bloquear datos antiguos | [`db/migration`](backend/src/main/resources/db/migration) |
+| Probar contra la base de datos real | Tests de integración con PostgreSQL en Testcontainers, suelo de cobertura con JaCoCo y SpotBugs | [`backend/src/test`](backend/src/test/java/com/cartera) |
 
-**Stack:** Java 21 · Spring Boot 4 · Spring Security · Spring Data JPA · Flyway · PostgreSQL · React 19 · TanStack Query · Vite · Vitest · JUnit 5 · Testcontainers · Docker · GitHub Actions.
+**Stack:** Java 25 (compilado para Java 21) · Spring Boot 4 · Spring Security · Spring Data JPA · Flyway · PostgreSQL · React 19 · TanStack Query · Vite · Vitest · JUnit 5 · Testcontainers · Docker · GitHub Actions.
 
 ## Desarrollo local
 
-Requiere Java 21, Node.js 22 y Docker.
+Requiere Java 21 o posterior (la CI y la imagen usan Java 25; el código se compila con `--release 21`), Node.js 22.13 o posterior (la CI y la imagen usan Node 26) y Docker.
 
 ```bash
 docker compose up -d              # PostgreSQL en localhost:5434
@@ -70,12 +71,12 @@ cd frontend && npm ci && npm run dev   # web en http://localhost:5173 (/api va a
 La [guía de configuración](docs/guia.md) explica autenticación, notificaciones, copias y despliegue. Para comprobar los cambios:
 
 ```bash
-cd backend && ./mvnw verify       # tests (PostgreSQL en Docker) y cobertura
-cd frontend && npm run lint && npm test && npm run build
+cd backend && ./mvnw verify       # tests (PostgreSQL en Docker), cobertura y SpotBugs
+cd frontend && npm run lint && npm run test:coverage && npm run build && npm run presupuesto
 docker build -t cartera .         # la imagen de producción: web + API
 ```
 
-La [CI](.github/workflows/ci.yml) pasa lint, tipos, tests de la web y de la API y construye la imagen antes de desplegar; CodeQL analiza el código y Dependabot propone actualizaciones semanales. Las cotizaciones externas pueden tener retraso; la aplicación organiza información y no ofrece asesoramiento de inversión.
+La [CI](.github/workflows/ci.yml) pasa lint, tipos, tests con cobertura mínima, el presupuesto de peso y las pruebas de extremo a extremo de la web; los tests, la cobertura y SpotBugs de la API; y construye la imagen y la revisa con Trivy. Render solo despliega un commit de `main` con todas las comprobaciones en verde. CodeQL analiza el código y Dependabot propone actualizaciones semanales. Las cotizaciones externas pueden tener retraso; la aplicación organiza información y no ofrece asesoramiento de inversión.
 
 ## Fuentes de cotización
 
