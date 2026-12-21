@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -148,5 +149,24 @@ class CompanyLogoServiceTest {
         assertThat(CompanyLogoService.safeSvg("<html><body/></html>")).isNull();
         assertThat(CompanyLogoService.safeSvg("")).isNull();
         assertThat(CompanyLogoService.safeSvg(null)).isNull();
+    }
+
+    /** P3-21: tras un arranque, los logos de toda la lista salen de una consulta, no de una por logo. */
+    @Test
+    void laPrimeraPeticionTraeLosGuardadosEnUnaConsulta() {
+        String otro = "ES0144580Y14";
+        when(store.findRecent(CompanyLogoService.WARM_ROWS, CompanyLogoService.WARM_MAX_CHARS)).thenReturn(Map.of(
+                ISIN, new Row(SVG, URL, daysAgo(1)), otro, new Row(SVG, URL, daysAgo(1))));
+        assertThat(service.svg(ISIN)).isEqualTo(SVG);
+        assertThat(service.svg(otro)).isEqualTo(SVG);
+        verify(store, times(1)).findRecent(CompanyLogoService.WARM_ROWS, CompanyLogoService.WARM_MAX_CHARS);
+        verify(store, never()).find(anyString());
+    }
+
+    /** Lo que se trae de golpe cabe de sobra en la memoria que se les da. */
+    @Test
+    void loQueSeTraeAlArrancarTieneTope() {
+        assertThat((long) CompanyLogoService.WARM_ROWS * CompanyLogoService.WARM_MAX_CHARS).isLessThan(CompanyLogoService.MEMORY_CHARS);
+        assertThat(CompanyLogoService.MEMORY_CHARS).isLessThanOrEqualTo(16_000_000);
     }
 }
