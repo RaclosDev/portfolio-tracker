@@ -287,7 +287,8 @@ export const api = {
   checkAlerts: () => request<{ alerts: number }>('POST', '/api/alerts/check', {}),
   touchedOrders: () => request<TouchedOrder[]>('GET', '/api/orders/touched'),
   checkTouchedOrders: () => request<TouchedOrder[]>('POST', '/api/orders/touched/check', {}),
-  dismissTouchedOrder: (itemId: number) => request<void>('DELETE', `/api/orders/touched/${itemId}`),
+  dismissTouchedOrder: (itemId: number, side: 'buy' | 'sell' = 'buy') =>
+    request<void>('DELETE', `/api/orders/touched/${itemId}${side === 'sell' ? '?side=sell' : ''}`),
 
   snapshots: () => request<SnapshotInfo[]>('GET', '/api/snapshots'),
   restoreSnapshot: (id: number) =>

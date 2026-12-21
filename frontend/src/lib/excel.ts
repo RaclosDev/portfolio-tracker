@@ -38,7 +38,9 @@ function watchlistSheet(v: WatchlistView, name: string): Sheet<never> {
     'Compra 1', 'Dist. 1', 'Compra 2', 'Dist. 2', 'Compra 3', 'Dist. 3', 'Estado',
     'Objetivo bróker', 'Bróker', 'Pot. bróker', 'Consenso', 'Pot. consenso', 'Analistas',
     'Importe a invertir', 'Acciones', 'Acciones fijadas', `Importe (${base})`, `Ahorro (${base})`,
-    'Orden', 'Precio orden', 'Hasta', 'Notas',
+    'Orden', 'Precio orden', 'Hasta',
+    'Venta 1', 'Dist. V1', 'Venta 2', 'Dist. V2', 'Venta 3', 'Dist. V3', 'Estado venta',
+    'Orden venta', 'Precio orden venta', 'Venta hasta', 'Notas',
   ].map((h) => ({ value: h, ...HEADER }));
 
   const rows: Row[] = v.rows.map(({ item, quote, targets, metrics }) => {
@@ -47,6 +49,7 @@ function watchlistSheet(v: WatchlistView, name: string): Sheet<never> {
       ...(quote?.currency && quote.currency !== base ? { textColor: FX_TEXT } : {}),
     };
     const lvl = (i: number) => metrics.levels[i];
+    const sell = (i: number) => metrics.sellLevels?.[i];
     return [
       str(item.name ?? quote?.name, style),
       str(item.symbol, style),
@@ -75,11 +78,23 @@ function watchlistSheet(v: WatchlistView, name: string): Sheet<never> {
       str(item.orderActive ? 'Sí' : 'No', style),
       num(item.orderActive ? item.orderPrice : null, PRICE, style),
       date(item.orderActive ? item.orderUntil : null, style),
+      num(sell(0)?.price, PRICE, style),
+      num(sell(0)?.distancePct, PCT, style),
+      num(sell(1)?.price, PRICE, style),
+      num(sell(1)?.distancePct, PCT, style),
+      num(sell(2)?.price, PRICE, style),
+      num(sell(2)?.distancePct, PCT, style),
+      str(!metrics.sellStatus || metrics.sellStatus === 'unknown' ? null
+        : metrics.sellStatus === 'reached' ? 'En zona de venta' : v.settings.statusNames[metrics.sellStatus], style),
+      str(item.sellOrderActive ? 'Sí' : 'No', style),
+      num(item.sellOrderActive ? item.sellOrderPrice : null, PRICE, style),
+      date(item.sellOrderActive ? item.sellOrderUntil : null, style),
       str(item.notes, style),
     ];
   });
 
-  const widths = [30, 11, 10, 7, 10, 9, 10, 8, 10, 8, 10, 8, 10, 12, 10, 10, 10, 11, 9, 13, 9, 11, 13, 12, 7, 11, 11, 40];
+  const widths = [30, 11, 10, 7, 10, 9, 10, 8, 10, 8, 10, 8, 10, 12, 10, 10, 10, 11, 9, 13, 9, 11, 13, 12, 7, 11, 11,
+    10, 8, 10, 8, 10, 8, 14, 11, 15, 11, 40];
   return { sheet: name, data: [header, ...rows], columns: widths.map((width) => ({ width })), stickyRowsCount: 1, stickyColumnsCount: 2 };
 }
 

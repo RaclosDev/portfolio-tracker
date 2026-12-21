@@ -59,6 +59,17 @@ public class WatchItem {
     private Double orderPrice;
     private LocalDate orderUntil;
 
+    /** Precios de venta (venta 1, 2, 3): en zona cuando la cotización sube hasta ellos. */
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(nullable = false, columnDefinition = "double precision[]")
+    private List<Double> sellPrices = new ArrayList<>();
+
+    /** Orden de venta en el bróker, aparte de la de compra. */
+    @Column(nullable = false)
+    private boolean sellOrderActive;
+    private Double sellOrderPrice;
+    private LocalDate sellOrderUntil;
+
     private String notes;
 
     /** Avisos silenciados hasta esta fecha (incluida). */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeMetrics, daysBetween, levelStatus, roundUpShares } from './calc.ts';
+import { computeMetrics, daysBetween, levelStatus, roundUpShares, sellLevelStatus } from './calc.ts';
 import { DEFAULT_SETTINGS } from './defaults.ts';
 import type { Item, Quote } from './types.ts';
 
@@ -18,6 +18,10 @@ const item = (over: Partial<Item> = {}): Item => ({
   orderActive: false,
   orderPrice: null,
   orderUntil: null,
+  sellPrices: [],
+  sellOrderActive: false,
+  sellOrderPrice: null,
+  sellOrderUntil: null,
   notes: null,
   mutedUntil: null,
   createdAt: '',
@@ -116,4 +120,33 @@ describe('roundUpShares', () => {
 
 describe('daysBetween', () => {
   it('cuenta días naturales', () => expect(daysBetween('2026-11-07', '2026-11-06')).toBe(-1));
+});
+
+describe('venta', () => {
+  const bands = DEFAULT_SETTINGS.bands;
+  it('el nivel de venta se alcanza al subir, con los mismos tramos', () => {
+    expect(sellLevelStatus(10, 10, bands)).toBe('reached');
+    expect(sellLevelStatus(10, 12, bands)).toBe('reached');
+    expect(sellLevelStatus(10, 9.8, bands)).toBe('veryNear');
+    expect(sellLevelStatus(10, 9.2, bands)).toBe('near');
+    expect(sellLevelStatus(10, 5, bands)).toBe('veryFar');
+    expect(sellLevelStatus(10, null, bands)).toBe('unknown');
+  });
+
+  it('calcula los niveles y la orden de venta de la fila', () => {
+    const m = computeMetrics({
+      item: item({ buyPrices: [], sellPrices: [11, 12.8], sellOrderActive: true, sellOrderPrice: 12, sellOrderUntil: '2026-12-24' }),
+      quote: { price: 10.8 } as Quote,
+      targets: null,
+      fxRate: 1,
+      settings: DEFAULT_SETTINGS,
+      today: '2026-12-21',
+    });
+    expect(m.sellLevels.map((l) => l.status)).toEqual(['veryNear', 'far']);
+    expect(m.sellStatus).toBe('veryNear');
+    expect(m.sellNearestDistancePct).toBeCloseTo(0.2 / 10.8, 12);
+    expect(m.sellOrderDaysLeft).toBe(3);
+    expect(m.sellOrderExpired).toBe(false);
+    expect(m.status).toBe('unknown');
+  });
 });

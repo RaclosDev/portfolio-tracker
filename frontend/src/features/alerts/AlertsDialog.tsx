@@ -11,6 +11,10 @@ const KIND_LABEL = {
   orderTouched: 'Orden',
   orderExpiring: 'Caducidad',
   price: 'Precio',
+  sellReached: 'Zona de venta',
+  sellNear: 'Cerca de venta',
+  sellOrderTouched: 'Orden de venta',
+  sellOrderExpiring: 'Caducidad',
 } as const;
 
 const PILL = {
@@ -19,6 +23,10 @@ const PILL = {
   orderTouched: 'badge--order',
   orderExpiring: 'badge--danger',
   price: 'badge--fx',
+  sellReached: 'pill--sell',
+  sellNear: 'pill--sell-near',
+  sellOrderTouched: 'badge--order',
+  sellOrderExpiring: 'badge--danger',
 } as const;
 
 function when(iso: string) {

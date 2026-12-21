@@ -58,6 +58,14 @@ describe('paridad con el servidor: métricas de una fila', () => {
     close(m.upsideConsensusPct, e.upsideConsensusPct);
     expect(m.orderDaysLeft).toBe(e.orderDaysLeft);
     expect(m.orderExpired).toBe(e.orderExpired);
+    // Venta: solo en los casos que la traen.
+    if ('sellLevels' in e) {
+      expect(m.sellLevels.map((l) => l.status)).toEqual(e.sellLevels);
+      expect(m.sellStatus).toBe(e.sellStatus);
+      close(m.sellNearestDistancePct, e.sellNearestDistancePct ?? null);
+      expect(m.sellOrderDaysLeft).toBe(e.sellOrderDaysLeft);
+      expect(m.sellOrderExpired).toBe(e.sellOrderExpired);
+    }
   });
 });
 

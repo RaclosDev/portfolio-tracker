@@ -21,7 +21,7 @@ class MetricsTest {
     private static ItemResponse item(List<Double> buyPrices, Double investAmount, boolean orderActive, Double orderPrice,
                                      LocalDate orderUntil) {
         return new ItemResponse(1L, 1L, "SAN.MC", "SAN", null, null, buyPrices, null, null, investAmount, null,
-                orderActive, orderPrice, orderUntil, null, null, null, null);
+                orderActive, orderPrice, orderUntil, List.of(), false, null, null, null, null, null, null);
     }
 
     private static Quote quote(Double price) {

@@ -80,19 +80,30 @@ export function WatchlistPage({ view, listId, isVisited, settings, baseCurrency:
   }, [touring]);
 
   const saveItem = useSaveItem();
-  const onSaveLevel = (row: WatchlistRow, index: number, value: number | null) => {
-    const next = [...row.item.buyPrices];
+  const onSaveLevel = (row: WatchlistRow, index: number, value: number | null, side: 'buy' | 'sell' = 'buy') => {
+    const next = [...(side === 'sell' ? (row.item.sellPrices ?? []) : row.item.buyPrices)];
     if (value == null) next.splice(index, 1);
     else next[index] = value;
-    saveItem.mutate({ id: row.item.id, data: { buyPrices: next } }, { onError: toastError('No se pudo guardar el precio de compra.') });
+    saveItem.mutate(
+      { id: row.item.id, data: side === 'sell' ? { sellPrices: next } : { buyPrices: next } },
+      { onError: toastError(`No se pudo guardar el precio de ${side === 'sell' ? 'venta' : 'compra'}.`) },
+    );
   };
 
   // Si en pantalla se ve que el precio ha llegado a una orden activa, se avisa al servidor sin esperar a su vuelta.
   const touched = useTouchedOrders(!DEMO);
   const touchKey = (view?.rows ?? [])
-    .filter(({ item, quote }) => item.orderActive && item.orderPrice != null && quote && !quote.stale && quote.price != null && quote.price <= item.orderPrice)
-    .filter(({ item }) => !touched.data?.some((o) => o.itemId === item.id))
-    .map(({ item }) => `${item.id}@${item.orderPrice}`)
+    .flatMap(({ item, quote }) => {
+      const p = quote && !quote.stale ? quote.price : null;
+      if (p == null) return [];
+      const out: string[] = [];
+      const known = (side: 'buy' | 'sell') => touched.data?.some((o) => o.itemId === item.id && (o.side ?? 'buy') === side);
+      if (item.orderActive && item.orderPrice != null && p <= item.orderPrice && !known('buy')) out.push(`${item.id}@${item.orderPrice}`);
+      if (item.sellOrderActive && item.sellOrderPrice != null && p >= item.sellOrderPrice && !known('sell')) {
+        out.push(`${item.id}@v${item.sellOrderPrice}`);
+      }
+      return out;
+    })
     .join(',');
   useEffect(() => {
     if (!touchKey || DEMO || !touched.isSuccess) return;

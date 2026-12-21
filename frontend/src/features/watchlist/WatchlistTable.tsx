@@ -1,4 +1,5 @@
 import { DEFAULT_STATUS_NAMES, DEFAULT_TAG_NAMES, displayTicker, isMuted, localToday, MAX_BUY_LEVELS, type HoldingRow, type LevelView, type WatchlistRow } from '@/shared';
+import { sellStatusName } from './sell.ts';
 import { LOCALE } from '../../lib/locale.ts';
 import { useSettings } from '../../api/hooks.ts';
 import { sameRow, sameShallow } from './rowEquality.ts';
@@ -41,7 +42,8 @@ export interface CellCtx {
   /** Despliega o recoge la vista ampliada del valor. */
   onToggle: (row: WatchlistRow) => void;
   isOpen: (row: WatchlistRow) => boolean;
-  onSaveLevel: (row: WatchlistRow, index: number, value: number | null) => void;
+  /** Cambia (o quita, con null) un precio de compra o, con `side: 'sell'`, uno de venta. */
+  onSaveLevel: (row: WatchlistRow, index: number, value: number | null, side?: 'buy' | 'sell') => void;
   /** Posición en la cartera del valor, si la tiene (solo en las listas propias). */
   holdingOf: (row: WatchlistRow) => HoldingRow | undefined;
 }
@@ -85,13 +87,20 @@ function TagButton({ tag, className, title, onTag }: { tag: Tag; className: stri
 }
 
 /** Precio de compra editable en la propia celda: clic para cambiarlo, Enter guarda, Esc cancela. */
-function LevelCell({ row, index, onSave }: { row: WatchlistRow; index: number; onSave: CellCtx['onSaveLevel'] }) {
-  const level: LevelView | undefined = row.metrics.levels[index];
+function LevelCell({ row, index, onSave, side = 'buy' }: { row: WatchlistRow; index: number; onSave: CellCtx['onSaveLevel']; side?: 'buy' | 'sell' }) {
+  const sell = side === 'sell';
+  const levels = sell ? (row.metrics.sellLevels ?? []) : row.metrics.levels;
+  const level: LevelView | undefined = levels[index];
   const names = useSettings().data?.statusNames ?? DEFAULT_STATUS_NAMES;
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState('');
   // Solo se puede añadir el siguiente nivel libre (no dejar huecos: 1, 2, 3).
-  const canAdd = !level && index === row.metrics.levels.length;
+  const canAdd = !level && index === levels.length;
+  const what = sell ? 'Venta' : 'Compra';
+  // En la venta, en zona y muy cerca van con el color de venta; el resto, con los tramos de siempre.
+  const pillClass = !level ? '' : sell && level.status === 'reached' ? 'pill--sell'
+    : sell && level.status === 'veryNear' ? 'pill--sell-near' : `pill--${level.status}`;
+  const statusName = !level || level.status === 'unknown' ? undefined : sell ? sellStatusName(level.status, names) : names[level.status];
 
   const start = () => {
     setValue(level ? String(level.price).replace('.', ',') : '');
@@ -102,7 +111,7 @@ function LevelCell({ row, index, onSave }: { row: WatchlistRow; index: number; o
     const n = value.trim() ? parseDecimal(value) : null;
     if (n !== null && (!Number.isFinite(n) || n <= 0)) return;
     if (n === (level?.price ?? null)) return;
-    onSave(row, index, n);
+    onSave(row, index, n, side);
   };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') commit();
@@ -118,7 +127,7 @@ function LevelCell({ row, index, onSave }: { row: WatchlistRow; index: number; o
         className="cell-input"
         inputMode="decimal"
         autoFocus
-        aria-label={`Compra ${index + 1} de ${row.item.name ?? row.item.symbol} (vacío para quitarla)`}
+        aria-label={`${what} ${index + 1} de ${row.item.name ?? row.item.symbol} (vacío para quitarla)`}
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={onKey}
@@ -129,7 +138,7 @@ function LevelCell({ row, index, onSave }: { row: WatchlistRow; index: number; o
   }
   if (!level) {
     return canAdd ? (
-      <button type="button" className="cell-add" onClick={start} onDoubleClick={(e) => e.stopPropagation()} title="Añadir precio de compra">
+      <button type="button" className="cell-add" onClick={start} onDoubleClick={(e) => e.stopPropagation()} title={`Añadir precio de ${sell ? 'venta' : 'compra'}`}>
         Añadir
       </button>
     ) : (
@@ -145,11 +154,30 @@ function LevelCell({ row, index, onSave }: { row: WatchlistRow; index: number; o
       title="Pulsa para cambiar el precio"
     >
       <span className="num">{price(level.price, row.quote?.currency)}</span>
-      <span className={`pill pill--${level.status}`} title={level.status === 'unknown' ? undefined : names[level.status]}>
+      <span className={`pill ${pillClass}`} title={statusName}>
         {level.status === 'reached' ? '✓ ' : ''}
         {pct(level.distancePct)}
       </span>
     </button>
+  );
+}
+
+/** Una orden del banco en la columna Orden: «Compra @ 10,00 €» o «Venta @ 12,00 €», con su plazo debajo. */
+function OrderBadge({ side, expired, price: p, until, daysLeft, currency }: {
+  side: 'buy' | 'sell'; expired: boolean; price: number | null; until: string | null; daysLeft: number | null; currency?: string | null;
+}) {
+  return (
+    <>
+      <span className={`badge ${expired ? 'badge--danger' : 'badge--order'}`}>
+        {side === 'buy' ? 'Compra' : 'Venta'}{expired ? ' caducada' : ''} {p != null && `@ ${price(p, currency)}`}
+      </span>
+      {until && (
+        <span className="sub">
+          hasta {shortDate(until)}
+          {daysLeft != null && daysLeft >= 0 && ` · ${daysLeft} d`}
+        </span>
+      )}
+    </>
   );
 }
 
@@ -341,6 +369,15 @@ export const columns: Column[] = [
     sort: (r) => r.metrics.levels[i]?.distancePct ?? null,
     cell: (r, { onSaveLevel }) => <LevelCell row={r} index={i} onSave={onSaveLevel} />,
   })),
+  ...Array.from({ length: MAX_BUY_LEVELS }, (_, i): Column => ({
+    id: `sell${i}`,
+    label: `${i + 1}`,
+    group: 'Precios de venta',
+    title: `Ordena por distancia a la venta ${i + 1}`,
+    align: 'right',
+    sort: (r) => r.metrics.sellLevels?.[i]?.distancePct ?? null,
+    cell: (r, { onSaveLevel }) => <LevelCell row={r} index={i} onSave={onSaveLevel} side="sell" />,
+  })),
   {
     id: 'broker',
     label: 'Bróker',
@@ -464,18 +501,24 @@ export const columns: Column[] = [
   {
     id: 'order',
     label: 'Orden',
-    sort: (r) => (r.item.orderActive ? (r.metrics.orderDaysLeft ?? 9999) : null),
+    title: 'Órdenes puestas en el banco: de compra y de venta. Ordena por la que caduca antes',
+    sort: (r) => {
+      const days = [
+        r.item.orderActive ? (r.metrics.orderDaysLeft ?? 9999) : null,
+        r.item.sellOrderActive ? (r.metrics.sellOrderDaysLeft ?? 9999) : null,
+      ].filter((d): d is number => d != null);
+      return days.length ? Math.min(...days) : null;
+    },
     cell: ({ item, metrics, quote }) =>
-      item.orderActive ? (
+      item.orderActive || item.sellOrderActive ? (
         <div className="stack">
-          <span className={`badge ${metrics.orderExpired ? 'badge--danger' : 'badge--order'}`}>
-            {metrics.orderExpired ? 'Caducada' : 'Activa'} {item.orderPrice != null && `@ ${price(item.orderPrice, quote?.currency)}`}
-          </span>
-          {item.orderUntil && (
-            <span className="sub">
-              hasta {shortDate(item.orderUntil)}
-              {metrics.orderDaysLeft != null && metrics.orderDaysLeft >= 0 && ` · ${metrics.orderDaysLeft} d`}
-            </span>
+          {item.orderActive && (
+            <OrderBadge side="buy" expired={metrics.orderExpired} price={item.orderPrice} until={item.orderUntil}
+              daysLeft={metrics.orderDaysLeft} currency={quote?.currency} />
+          )}
+          {item.sellOrderActive && (
+            <OrderBadge side="sell" expired={metrics.sellOrderExpired} price={item.sellOrderPrice} until={item.sellOrderUntil}
+              daysLeft={metrics.sellOrderDaysLeft} currency={quote?.currency} />
           )}
         </div>
       ) : null,
@@ -606,7 +649,7 @@ const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, fin
   return (
     <tr
       id={`fila-${r.item.id}`}
-      className={`row row--${r.metrics.status}${r.item.orderActive ? ' row--order' : ''}${open ? ' row--open' : ''}`}
+      className={`row row--${r.metrics.status}${r.item.orderActive || r.item.sellOrderActive ? ' row--order' : ''}${open ? ' row--open' : ''}`}
       onClick={onRowClick}
       onDoubleClick={() => {
         h.current.onToggle(r); // deshace el despliegue del primer clic
@@ -629,13 +672,18 @@ const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, fin
             <span className={`pill pill--${r.metrics.status}`}>{statusNames[r.metrics.status]}</span>
           )}
           {r.metrics.nearestDistancePct != null && <span className="num sub">{pct(r.metrics.nearestDistancePct)}</span>}
-          {r.item.orderActive && <span className="pill watchlist-order-pill">Con orden</span>}
+          {r.metrics.sellStatus === 'reached' && <span className="pill pill--sell">Zona de venta</span>}
+          {r.metrics.sellStatus === 'veryNear' && <span className="pill pill--sell-near">Cerca de venta</span>}
+          {(r.item.orderActive || r.item.sellOrderActive) && <span className="pill watchlist-order-pill">Con orden</span>}
         </span>
       </td>
       <td className="col-mobile-buy al-right">
         <span className="stack stack--right">
           <MobileLevel row={r} index={0} />
-          {r.item.orderActive && <span className="pill watchlist-order-pill">Con orden</span>}
+          {/* En el móvil no caben las columnas de venta: si está en zona de venta o muy cerca, se dice aquí (corto). */}
+          {r.metrics.sellStatus === 'reached' && <span className="pill pill--sell" title="En zona de venta">Vender</span>}
+          {r.metrics.sellStatus === 'veryNear' && <span className="pill pill--sell-near" title="Muy cerca de un precio de venta">Casi venta</span>}
+          {(r.item.orderActive || r.item.sellOrderActive) && <span className="pill watchlist-order-pill">Con orden</span>}
         </span>
       </td>
       <td className="col-mobile-buy al-right"><MobileLevel row={r} index={1} /></td>

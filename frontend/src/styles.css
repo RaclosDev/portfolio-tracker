@@ -17,6 +17,7 @@
 
   /* Colores configurables (Ajustes → Colores). JS los sobrescribe con los guardados. */
   --c-reached: #00ff5e;
+  --c-sell: #ff7a00;
   --c-veryNear: #00ff5e;
   --c-near: #ffcb13;
   --c-far: #ff0000;
@@ -160,6 +161,8 @@
   --far-bg: color-mix(in oklab, var(--c-far) 16%, var(--surface));
   --veryFar-fg: color-mix(in oklab, var(--c-veryFar), var(--text) 45%);
   --veryFar-bg: color-mix(in oklab, var(--c-veryFar) 14%, var(--surface));
+  --sell-fg: color-mix(in oklab, var(--c-sell), var(--text) 40%);
+  --sell-bg: color-mix(in oklab, var(--c-sell) 20%, var(--surface));
   --order-edge: var(--c-order);
   --order-fg: color-mix(in oklab, var(--c-order), var(--text) 58%);
   --order-bg: color-mix(in oklab, var(--c-order) 12%, var(--surface));
@@ -380,6 +383,8 @@ button.chip { border: 0; cursor: help; }
 .hl-chip--warn { color: var(--expired-fg); background: var(--expired-bg); }
 .hl-chip--info { color: var(--text); }
 .hl-dist--reached { color: var(--reached-fg); }
+.hl-dist--sell { color: var(--sell-fg); }
+.hl-group--sell .hl-group__label { color: var(--sell-fg); font-weight: 600; }
 .hl-dist--veryNear { color: var(--veryNear-fg); }
 .hl-cell--full { flex-basis: 100%; }
 .hl-figure { font-size: var(--fs-xl); font-weight: 600; }
@@ -425,6 +430,7 @@ button.chip { border: 0; cursor: help; }
 .swatch--far { background: var(--far-fg); }
 .swatch--veryFar { background: var(--veryFar-fg); }
 .swatch--order { background: var(--order-fg); }
+.swatch--sell { background: var(--sell-fg); }
 .segmented button.on .swatch { outline: 1.5px solid var(--accent-text); }
 .icon { display: block; }
 .stale { display: inline-flex; vertical-align: -2px; margin-left: 4px; color: var(--down); cursor: help; }
@@ -533,6 +539,9 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 .pill--near { background: var(--near-bg); color: var(--near-fg); }
 .pill--far { background: var(--far-bg); color: var(--far-fg); font-weight: 500; }
 .pill--veryFar, .pill--unknown { background: var(--veryFar-bg); color: var(--veryFar-fg); font-weight: 500; }
+/* Venta: en zona con el color de venta; cerca y muy cerca, contorno del mismo color (aún no ha llegado). */
+.pill--sell { background: var(--sell-bg); color: var(--sell-fg); }
+.pill--sell-near { background: transparent; color: var(--sell-fg); box-shadow: inset 0 0 0 1px var(--sell-fg); }
 
 .badge {
   display: inline-block; font-size: var(--fs-2xs); font-weight: 600; padding: 1px 6px; border-radius: 5px;
@@ -559,6 +568,9 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 .pm-level text { font-size: var(--fs-3xs); font-weight: 700; font-variant-numeric: tabular-nums; }
 .pm-level--reached line { stroke: var(--reached-fg); }
 .pm-level--reached text { fill: var(--reached-fg); }
+.pm-sell-zone { fill: var(--sell-bg); }
+.pm-level--sell line { stroke: var(--sell-fg); }
+.pm-level--sell text { fill: var(--sell-fg); }
 .pm-level--veryNear line { stroke: var(--veryNear-fg); }
 .pm-level--veryNear text { fill: var(--veryNear-fg); }
 .pm-level--near line { stroke: var(--near-fg); }
@@ -1503,6 +1515,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .pmx-k--near { --k: var(--near-fg); --kb: var(--near-bg); }
 .pmx-k--far { --k: var(--far-fg); --kb: var(--far-bg); }
 .pmx-k--order { --k: var(--order-fg); --kb: var(--order-bg); }
+.pmx-k--sell { --k: var(--sell-fg); --kb: var(--sell-bg); }
 .pmx-k--broker { --k: color-mix(in oklab, var(--pm-broker), var(--text) 25%); --kb: color-mix(in oklab, var(--pm-broker) 12%, var(--surface)); }
 .pmx-k--consensus { --k: color-mix(in oklab, var(--pm-consensus), var(--text) 25%); --kb: color-mix(in oklab, var(--pm-consensus) 12%, var(--surface)); }
 .pmx-k--price { --k: var(--pm-price); --kb: var(--pm-price); }
@@ -1513,6 +1526,9 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .pmx-zone rect { fill: color-mix(in oklab, var(--c-reached) 16%, var(--surface-2)); }
 .pmx-zone--in rect { fill: color-mix(in oklab, var(--c-reached) 32%, var(--surface)); }
 .pmx-zone text { font-size: var(--fs-3xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; fill: var(--reached-fg); }
+.pmx-sell-zone rect { fill: color-mix(in oklab, var(--c-sell) 14%, var(--surface-2)); }
+.pmx-sell-zone--in rect { fill: color-mix(in oklab, var(--c-sell) 30%, var(--surface)); }
+.pmx-sell-zone text { font-size: var(--fs-3xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; fill: var(--sell-fg); }
 .pmx-track { stroke: var(--pm-track); stroke-width: 6; stroke-linecap: round; }
 .pmx-range line { stroke: color-mix(in oklab, var(--text-2) 70%, transparent); stroke-width: 6; stroke-linecap: round; }
 .pmx-range-labels text { font-size: var(--fs-3xs); fill: var(--text-2); paint-order: stroke; stroke: var(--surface-2); stroke-width: 4px; stroke-linejoin: round; }
@@ -1575,6 +1591,8 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .sheet-level--veryNear { --lv: var(--c-veryNear); --lv-fg: var(--veryNear-fg); }
 .sheet-level--near { --lv: var(--c-near); --lv-fg: var(--near-fg); }
 .sheet-level--far { --lv: var(--c-far); --lv-fg: var(--far-fg); }
+/* Venta: en zona y muy cerca con el color de venta (subir hasta ahí es lo bueno). */
+.sheet-levels--sell .sheet-level--reached, .sheet-levels--sell .sheet-level--veryNear { --lv: var(--c-sell); --lv-fg: var(--sell-fg); }
 .sheet-level__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lv); align-self: center; }
 .sheet-level__name { color: var(--text-2); min-width: 0; }
 .sheet-level__name small { margin-left: 6px; font-size: var(--fs-xs); color: var(--lv-fg); }

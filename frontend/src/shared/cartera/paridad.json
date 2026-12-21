@@ -63,6 +63,32 @@
         "sharesCalc": 3.1578947368421053, "shares": 4, "entryPrice": 95, "netNative": 380, "netBase": 380, "diffBase": 20,
         "upsideBrokerPct": null, "upsideConsensusPct": null, "orderDaysLeft": null, "orderExpired": false
       }
+    },
+    {
+      "name": "venta: un nivel en zona manda (precio por encima)",
+      "item": { "buyPrices": [], "investAmount": null, "sharesOverride": null, "orderActive": false, "orderPrice": null, "orderUntil": null, "brokerTarget": null, "sellPrices": [10.8, 12, 10], "sellOrderActive": true, "sellOrderPrice": 11, "sellOrderUntil": "2026-12-23" },
+      "price": 10.4, "targetMean": null, "fxRate": 1, "defaultInvest": 2500,
+      "bands": { "veryNear": 5, "near": 10, "far": 20 }, "today": "2026-12-21",
+      "expect": {
+        "levels": [], "status": "unknown", "nearestDistancePct": null,
+        "sharesCalc": null, "shares": null, "entryPrice": null, "netNative": null, "netBase": null, "diffBase": null,
+        "upsideBrokerPct": null, "upsideConsensusPct": null, "orderDaysLeft": null, "orderExpired": false,
+        "sellLevels": ["veryNear", "far", "reached"], "sellStatus": "reached", "sellNearestDistancePct": 0,
+        "sellOrderDaysLeft": 2, "sellOrderExpired": false
+      }
+    },
+    {
+      "name": "venta: cerca y muy lejos, orden de venta caducada",
+      "item": { "buyPrices": [9], "investAmount": null, "sharesOverride": null, "orderActive": false, "orderPrice": null, "orderUntil": null, "brokerTarget": null, "sellPrices": [11, 13.5], "sellOrderActive": true, "sellOrderPrice": 12, "sellOrderUntil": "2026-12-20" },
+      "price": 10.4, "targetMean": null, "fxRate": 1, "defaultInvest": 2500,
+      "bands": { "veryNear": 5, "near": 10, "far": 20 }, "today": "2026-12-21",
+      "expect": {
+        "levels": ["far"], "status": "far", "nearestDistancePct": -0.13461538461538464,
+        "sharesCalc": 277.77777777777777, "shares": 278, "entryPrice": 9, "netNative": 2502, "netBase": 2502, "diffBase": 389.2000000000001,
+        "upsideBrokerPct": null, "upsideConsensusPct": null, "orderDaysLeft": null, "orderExpired": false,
+        "sellLevels": ["near", "veryFar"], "sellStatus": "near", "sellNearestDistancePct": 0.057692307692307654,
+        "sellOrderDaysLeft": -1, "sellOrderExpired": true
+      }
     }
   ],
   "ledger": [

@@ -89,7 +89,7 @@ class AlertServiceTest {
 
     private void use(Settings settings) {
         use(settings, new ItemResponse(1L, 1L, "SAN.MC", "SAN", null, "Santander", List.of(), null, null, null,
-                null, false, null, null, null, null, null, null));
+                null, false, null, null, List.of(), false, null, null, null, null, null, null));
     }
 
     private void use(Settings settings, ItemResponse item) {
@@ -99,7 +99,7 @@ class AlertServiceTest {
 
     /** Un valor de la lista 7 con una orden activa a 12 que cotiza a 10: la orden está tocada. */
     private static final ItemResponse WITH_ORDER = new ItemResponse(1L, 7L, "SAN.MC", "SAN", null, "Santander",
-            List.of(), null, null, null, null, true, 12d, null, null, null, null, null);
+            List.of(), null, null, null, null, true, 12d, null, List.of(), false, null, null, null, null, null, null);
 
     private static Row orderRow(String marketState) {
         Row base = row(marketState);
@@ -110,9 +110,10 @@ class AlertServiceTest {
     private static Row reachedRow() {
         Row base = row("REGULAR");
         ItemResponse item = new ItemResponse(1L, 7L, "SAN.MC", "SAN", null, "Santander", List.of(11d), null, null, null,
-                null, false, null, null, null, null, null, null);
+                null, false, null, null, List.of(), false, null, null, null, null, null, null);
         RowMetrics metrics = new RowMetrics(List.of(new WatchlistView.LevelView(11d, 0d, LevelStatus.reached)),
-                LevelStatus.reached, null, null, 0, null, null, null, null, null, null, null, null, null, false);
+                LevelStatus.reached, null, null, 0, null, null, null, null, null, null, null, null, null, false,
+                List.of(), LevelStatus.unknown, null, null, false);
         return new Row(item, base.quote(), null, metrics);
     }
 
@@ -121,11 +122,11 @@ class AlertServiceTest {
 
     private static Row row(String marketState) {
         ItemResponse item = new ItemResponse(1L, 1L, "SAN.MC", "SAN", null, "Santander", List.of(), null, null, null,
-                null, false, null, null, null, null, null, null);
+                null, false, null, null, List.of(), false, null, null, null, null, null, null);
         Quote quote = new Quote("SAN.MC", "Santander", "EUR", 10d, 0d, 10d, null, null, null, null, marketState, null,
                 null, null, null, null, null, false, false);
         RowMetrics metrics = new RowMetrics(List.of(), LevelStatus.unknown, null, null, 0, null, null, null, null,
-                null, null, null, null, null, false);
+                null, null, null, null, null, false, List.of(), LevelStatus.unknown, null, null, false);
         return new Row(item, quote, null, metrics);
     }
 

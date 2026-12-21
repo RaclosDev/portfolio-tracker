@@ -101,7 +101,7 @@ export type LevelStatus = 'reached' | 'veryNear' | 'near' | 'far' | 'veryFar' | 
 
 export interface LevelView {
   price: number;
-  /** (nivel - actual) / actual. Negativo = el precio tiene que caer. */
+  /** (nivel - actual) / actual. Negativo = el precio tiene que caer; positivo (venta) = tiene que subir. */
   distancePct: number | null;
   status: LevelStatus;
 }
@@ -125,11 +125,22 @@ export interface RowMetrics {
   upsideConsensusPct: number | null;
   orderDaysLeft: number | null;
   orderExpired: boolean;
+  /** Venta: niveles (en zona al subir hasta ellos), su mejor estado y la distancia al más cercano (0 si alguno está en zona). */
+  sellLevels: LevelView[];
+  sellStatus: LevelStatus;
+  sellNearestDistancePct: number | null;
+  sellOrderDaysLeft: number | null;
+  sellOrderExpired: boolean;
 }
 
-/** Orden activa a cuyo precio ha llegado la cotización: queda pendiente hasta que se apunta la compra o se descarta. */
+/**
+ * Orden activa a cuyo precio ha llegado la cotización: queda pendiente hasta que se apunta la operación o se descarta.
+ * La de compra se toca al bajar hasta su precio; la de venta, al subir.
+ */
 export interface TouchedOrder {
   itemId: number;
+  /** Lado de la orden (las anteriores a la venta llegan sin él: son de compra). */
+  side?: 'buy' | 'sell';
   listId: number;
   symbol: string;
   ticker: string | null;

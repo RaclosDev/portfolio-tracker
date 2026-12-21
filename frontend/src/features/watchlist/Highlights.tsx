@@ -63,11 +63,17 @@ export function Highlights({ rows, base, onLocate, quoteInfo }: {
   const [expanded, setExpanded] = useState(false);
   if (!rows.length) return null;
   const reached = rows.filter((r) => r.metrics.status === 'reached');
+  const sellReached = rows.filter((r) => r.metrics.sellStatus === 'reached');
   const orders = rows.filter((r) => r.item.orderActive);
+  const sellOrders = rows.filter((r) => r.item.sellOrderActive);
   const committed = orders.reduce((s, r) => s + (r.metrics.netBase ?? 0), 0);
-  const urgentOrders = orders
-    .filter((r) => r.metrics.orderDaysLeft != null && r.metrics.orderDaysLeft <= ORDER_WARN_DAYS)
-    .sort((a, b) => a.metrics.orderDaysLeft! - b.metrics.orderDaysLeft!);
+  // Órdenes que caducan pronto, de compra y de venta, la más urgente primero.
+  const urgentOrders = [
+    ...orders.map((r) => ({ r, side: 'buy' as const, d: r.metrics.orderDaysLeft, p: r.item.orderPrice })),
+    ...sellOrders.map((r) => ({ r, side: 'sell' as const, d: r.metrics.sellOrderDaysLeft, p: r.item.sellOrderPrice })),
+  ]
+    .filter((o): o is typeof o & { d: number } => o.d != null && o.d <= ORDER_WARN_DAYS)
+    .sort((a, b) => a.d - b.d);
   const earnings = rows
     .map((r) => ({ r, d: upcoming(r).find((k) => k.kind === 'earnings' && k.days <= 7) }))
     .filter((x) => x.d)
@@ -101,11 +107,20 @@ export function Highlights({ rows, base, onLocate, quoteInfo }: {
       </li>
     );
   });
-  const orderItems = urgentOrders.map((r) => {
-    const d = r.metrics.orderDaysLeft!;
-    const text = d < 0 ? 'caducada' : d === 0 ? 'caduca hoy' : d === 1 ? 'caduca mañana' : `caduca en ${d} d`;
+  const sellItems = sellReached.map((r) => {
+    const i = (r.metrics.sellLevels ?? []).findIndex((l) => l.status === 'reached');
+    const lvl = r.metrics.sellLevels[i];
     return (
-      <li key={r.item.id} title={r.item.orderPrice != null ? `Orden a ${price(r.item.orderPrice, r.quote?.currency)}` : undefined}>
+      <li key={r.item.id} title={lvl ? `Venta ${i + 1} · ${price(lvl.price, r.quote?.currency)}` : undefined}>
+        <RowLink row={r} onLocate={onLocate}>{shortName(r)}</RowLink>
+        <span className="hl-items__fig num hl-dist--sell">{price(r.quote?.price, r.quote?.currency)}</span>
+      </li>
+    );
+  });
+  const orderItems = urgentOrders.map(({ r, side, d, p }) => {
+    const text = `${side === 'sell' ? 'venta · ' : ''}${d < 0 ? 'caducada' : d === 0 ? 'caduca hoy' : d === 1 ? 'caduca mañana' : `caduca en ${d} d`}`;
+    return (
+      <li key={`${r.item.id}-${side}`} title={p != null ? `Orden de ${side === 'sell' ? 'venta' : 'compra'} a ${price(p, r.quote?.currency)}` : undefined}>
         <RowLink row={r} onLocate={onLocate}>{shortName(r)}</RowLink>
         <span className={`hl-chip${d <= 1 ? ' hl-chip--warn' : ''}`}>{text}</span>
       </li>
@@ -117,10 +132,11 @@ export function Highlights({ rows, base, onLocate, quoteInfo }: {
       <span className={`hl-chip${d!.days <= 1 ? ' hl-chip--info' : ''}`}>{when(d!.days)}</span>
     </li>
   ));
-  const empty = !reachedItems.length && !nearItems.length && !orderItems.length && !earningItems.length;
+  const empty = !reachedItems.length && !nearItems.length && !sellItems.length && !orderItems.length && !earningItems.length;
 
   const summary = [
     reached.length ? `${reached.length} en zona de compra` : nearItems.length ? `${nearItems.length} muy cerca` : null,
+    sellReached.length ? `${sellReached.length} en zona de venta` : null,
     orderItems.length ? `${orderItems.length} ${orderItems.length === 1 ? 'orden caduca' : 'órdenes caducan'} pronto` : null,
     earningItems.length ? `${earningItems.length} con resultados` : null,
   ].filter(Boolean).join(' · ') || 'Nada que vigilar ahora';
@@ -140,8 +156,9 @@ export function Highlights({ rows, base, onLocate, quoteInfo }: {
       <section id="watchlist-highlights" className={`hl-strip${expanded ? ' highlights--open' : ''}${empty ? ' hl-strip--empty' : ''}`} aria-label="Resumen">
         <Group label={`En zona de compra · ${reached.length}`} tone="reached" items={reachedItems} />
         <Group label="Muy cerca" items={nearItems} />
+        <Group label={`En zona de venta · ${sellReached.length}`} tone="sell" items={sellItems} />
         <Group
-          label={<>Órdenes <span className="num" title={`${orders.length} activas · ${money(committed, base)}`}>({orders.length})</span></>}
+          label={<>Órdenes <span className="num" title={`${orders.length} de compra (${money(committed, base)}) · ${sellOrders.length} de venta`}>({orders.length + sellOrders.length})</span></>}
           items={orderItems}
         />
         <Group label="Resultados" items={earningItems} />

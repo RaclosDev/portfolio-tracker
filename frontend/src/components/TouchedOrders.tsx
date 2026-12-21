@@ -15,6 +15,9 @@ export const touchedKey = ['touchedOrders'] as const;
 export const useTouchedOrders = (enabled = true) =>
   useQuery({ queryKey: touchedKey, queryFn: api.touchedOrders, refetchInterval: 60_000, enabled });
 
+/** Las órdenes de antes de la venta llegan sin lado: son de compra. */
+const isSell = (o: TouchedOrder) => o.side === 'sell';
+
 /** Fecha local AAAA-MM-DD del momento en que se tocó la orden. */
 const localDate = (iso: string) => new Date(iso).toLocaleDateString('sv-SE');
 
@@ -27,14 +30,14 @@ export function TouchedOrdersButton({ onReview }: { onReview: (o: TouchedOrder) 
   const { data = [] } = useTouchedOrders();
   const [open, setOpen] = useState(false);
   // Mientras se descarta una, su botón no admite otro toque: dos seguidos mandaban el descarte dos veces.
-  const [dismissing, setDismissing] = useState<number | null>(null);
+  const [dismissing, setDismissing] = useState<string | null>(null);
   if (!data.length) return null;
 
   const dismiss = async (o: TouchedOrder) => {
     if (dismissing != null) return;
-    setDismissing(o.itemId);
+    setDismissing(`${o.itemId}-${o.side ?? 'buy'}`);
     try {
-      await api.dismissTouchedOrder(o.itemId);
+      await api.dismissTouchedOrder(o.itemId, isSell(o) ? 'sell' : 'buy');
       await qc.invalidateQueries({ queryKey: touchedKey });
       if (data.length === 1) setOpen(false);
     } catch (e) {
@@ -47,25 +50,25 @@ export function TouchedOrdersButton({ onReview }: { onReview: (o: TouchedOrder) 
   const label = data.length === 1 ? 'Orden completada' : `${data.length} órdenes completadas`;
   return (
     <>
-      <button type="button" className="order-done" title="Revisa la compra y apúntala en la cartera" onClick={() => setOpen(true)}>
+      <button type="button" className="order-done" title="Revisa la operación y apúntala en la cartera" onClick={() => setOpen(true)}>
         <Icon name="check" size={16} />
         <span className="order-done__label">{label}</span>
         <span className="order-done__count" aria-hidden="true">{data.length}</span>
       </button>
       {open && (
         <Dialog title={label} onClose={() => setOpen(false)}>
-          <p className="muted">El precio ha llegado a {data.length === 1 ? 'esta orden' : 'estas órdenes'}. Revisa la compra con los datos reales del banco y apúntala en la cartera.</p>
+          <p className="muted">El precio ha llegado a {data.length === 1 ? 'esta orden' : 'estas órdenes'}. Revisa la operación con los datos reales del banco y apúntala en la cartera.</p>
           <ul className="touched-list">
             {data.map((o) => (
-              <li key={`${o.itemId}-${o.orderPrice}`}>
+              <li key={`${o.itemId}-${o.side ?? 'buy'}-${o.orderPrice}`}>
                 <div className="touched-list__info">
                   <strong>{o.name ?? displayTicker(o)}</strong>
                   <span className="muted">
-                    {displayTicker(o)} · orden a {price(o.orderPrice, o.currency)} · cotizaba a {price(o.price, o.currency)} · {timeAgo(o.at)}
+                    {displayTicker(o)} · orden de {isSell(o) ? 'venta' : 'compra'} a {price(o.orderPrice, o.currency)} · cotizaba a {price(o.price, o.currency)} · {timeAgo(o.at)}
                   </span>
                 </div>
                 <div className="touched-list__actions">
-                  <button type="button" className="btn btn--ghost" disabled={dismissing === o.itemId} onClick={() => void dismiss(o)}>No se ejecutó</button>
+                  <button type="button" className="btn btn--ghost" disabled={dismissing === `${o.itemId}-${o.side ?? 'buy'}`} onClick={() => void dismiss(o)}>No se ejecutó</button>
                   <button
                     type="button"
                     className="btn btn--primary"
@@ -86,10 +89,10 @@ export function TouchedOrdersButton({ onReview }: { onReview: (o: TouchedOrder) 
   );
 }
 
-/** Datos con los que se abre la compra en la cartera a partir de una orden tocada. */
+/** Datos con los que se abre la operación (compra o venta) en la cartera a partir de una orden tocada. */
 export function touchedDraft(o: TouchedOrder) {
   return {
-    type: 'buy' as const,
+    type: isSell(o) ? ('sell' as const) : ('buy' as const),
     ticker: displayTicker(o),
     symbol: o.symbol,
     isin: o.isin,
@@ -99,7 +102,7 @@ export function touchedDraft(o: TouchedOrder) {
     price: o.orderPrice,
     date: localDate(o.at),
     broker: o.broker,
-    note: `Tu orden a ${price(o.orderPrice, o.currency)} se tocó el ${new Date(o.at).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}. Revisa los datos con los del banco (acciones, precio, comisión, cambio…) antes de guardar.`,
+    note: `Tu orden de ${isSell(o) ? 'venta' : 'compra'} a ${price(o.orderPrice, o.currency)} se tocó el ${new Date(o.at).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}. Revisa los datos con los del banco (acciones, precio, comisión, cambio…) antes de guardar.`,
   };
 }
 

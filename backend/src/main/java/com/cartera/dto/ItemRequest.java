@@ -29,6 +29,10 @@ public record ItemRequest(
         Boolean orderActive,
         @Positive Double orderPrice,
         LocalDate orderUntil,
+        @Size(max = MAX_BUY_LEVELS) List<@NotNull @Positive Double> sellPrices,
+        Boolean sellOrderActive,
+        @Positive Double sellOrderPrice,
+        LocalDate sellOrderUntil,
         @Size(max = 2000) String notes,
         /** Fecha AAAA-MM-DD (incluida) o {@code "always"}. */
         @Pattern(regexp = "[0-9]{4}-[0-9]{2}-[0-9]{2}|always", message = "debe ser una fecha AAAA-MM-DD o «always»")
@@ -46,16 +50,20 @@ public record ItemRequest(
         notes = notes == null || notes.isBlank() ? null : notes;
         buyPrices = buyPrices == null ? List.of() : buyPrices;
         orderActive = Boolean.TRUE.equals(orderActive);
+        sellPrices = sellPrices == null ? List.of() : sellPrices;
+        sellOrderActive = Boolean.TRUE.equals(sellOrderActive);
     }
 
     public ItemRequest withListId(Long newListId) {
         return new ItemRequest(newListId, symbol, ticker, isin, name, buyPrices, brokerTarget, brokerName, investAmount,
-                sharesOverride, orderActive, orderPrice, orderUntil, notes, mutedUntil);
+                sharesOverride, orderActive, orderPrice, orderUntil, sellPrices, sellOrderActive, sellOrderPrice, sellOrderUntil,
+                notes, mutedUntil);
     }
 
     public ItemRequest withIsin(String newIsin) {
         return new ItemRequest(listId, symbol, ticker, newIsin, name, buyPrices, brokerTarget, brokerName, investAmount,
-                sharesOverride, orderActive, orderPrice, orderUntil, notes, mutedUntil);
+                sharesOverride, orderActive, orderPrice, orderUntil, sellPrices, sellOrderActive, sellOrderPrice, sellOrderUntil,
+                notes, mutedUntil);
     }
 
     private static String trimOrNull(String s) {

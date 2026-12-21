@@ -133,8 +133,19 @@ export function WatchDemo() {
     return () => window.clearTimeout(id);
   }, [push]);
 
-  const onSaveLevel = useCallback((row: WatchlistRow, index: number, value: number | null) => {
+  const onSaveLevel = useCallback((row: WatchlistRow, index: number, value: number | null, side: 'buy' | 'sell' = 'buy') => {
     if (!data) return;
+    if (side === 'sell') {
+      // Venta en la demo: se recalcula la fila y ya (los avisos de muestra son de compra).
+      const sellPrices = [...(row.item.sellPrices ?? [])];
+      if (value == null) sellPrices.splice(index, 1);
+      else sellPrices[index] = value;
+      const item = { ...row.item, sellPrices: sellPrices.sort((a, b) => a - b) };
+      const fxRate = row.quote?.currency ? data.watch.fx[row.quote.currency] ?? null : null;
+      const metrics = computeMetrics({ item, quote: row.quote, targets: row.targets, fxRate, settings: data.settings, today: localToday() });
+      setRows((rs) => rs && rs.map((r) => (r.item.id === row.item.id ? { ...row, item, metrics } : r)));
+      return;
+    }
     const buyPrices = [...row.item.buyPrices];
     if (value == null) buyPrices.splice(index, 1);
     else buyPrices[index] = value;

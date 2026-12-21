@@ -94,7 +94,7 @@ public class WatchlistViewService {
             Instant at = Instant.parse(e.visitedAt());
             String name = e.name() == null || e.name().isEmpty() ? null : e.name();
             rows.add(new ItemResponse((long) -(i + 1), VISITED_LIST_ID, e.symbol(), null, e.isin(), name, List.of(),
-                    null, null, null, null, false, null, null, null, null, at, at));
+                    null, null, null, null, false, null, null, List.of(), false, null, null, null, null, at, at));
         }
         return build(userId, new ListResponse(VISITED_LIST_ID, VISITED_LIST_NAME, rows.size()), rows, force, maxAgeMs);
     }

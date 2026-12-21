@@ -29,6 +29,12 @@ export const itemInputSchema = z.object({
   orderActive: z.boolean().default(false),
   orderPrice: price.nullable().default(null),
   orderUntil: isoDate.nullable().default(null),
+  /** Precios de venta (venta 1, 2, 3): en zona cuando la cotización sube hasta ellos. */
+  sellPrices: z.array(price).max(MAX_BUY_LEVELS).default([]),
+  /** Orden de venta en el bróker, aparte de la de compra. */
+  sellOrderActive: z.boolean().default(false),
+  sellOrderPrice: price.nullable().default(null),
+  sellOrderUntil: isoDate.nullable().default(null),
   notes: z.string().max(2000).nullable().default(null),
   /** Avisos silenciados hasta esta fecha (incluida) o 'always'. */
   mutedUntil: mutedSchema.nullable().default(null),
@@ -56,6 +62,10 @@ export const itemPatchSchema = z.object({
   orderActive: z.boolean(),
   orderPrice: price.nullable(),
   orderUntil: isoDate.nullable(),
+  sellPrices: z.array(price).max(MAX_BUY_LEVELS),
+  sellOrderActive: z.boolean(),
+  sellOrderPrice: price.nullable(),
+  sellOrderUntil: isoDate.nullable(),
   notes: z.string().max(2000).nullable(),
   mutedUntil: mutedSchema.nullable(),
 }).partial();

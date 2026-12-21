@@ -24,6 +24,20 @@ export function levelStatus(level: number, price: number | null, bands: Bands): 
   return dist <= Math.max(bands.far, near) ? 'far' : 'veryFar';
 }
 
+/**
+ * Estado de un nivel de venta, en espejo del de compra: en zona cuando el precio sube hasta el nivel (precio ≥ nivel);
+ * cerca o lejos según el % que le falta por subir, con los mismos tramos.
+ */
+export function sellLevelStatus(level: number, price: number | null, bands: Bands): LevelStatus {
+  if (price == null || price <= 0) return 'unknown';
+  if (price >= level) return 'reached';
+  const dist = pct(level, price) * 100; // % que tiene que subir
+  const near = Math.max(bands.near, bands.veryNear);
+  if (dist <= bands.veryNear) return 'veryNear';
+  if (dist <= near) return 'near';
+  return dist <= Math.max(bands.far, near) ? 'far' : 'veryFar';
+}
+
 /** Mayor = más urgente. */
 export const STATUS_RANK: Record<LevelStatus, number> = { reached: 5, veryNear: 4, near: 3, far: 2, veryFar: 1, unknown: 0 };
 
@@ -95,6 +109,18 @@ export function computeMetrics({ item, quote, targets, fxRate, settings, today }
 
   const orderDaysLeft = item.orderActive && item.orderUntil ? daysBetween(today, item.orderUntil) : null;
 
+  // Venta (los valores guardados antes de la venta llegan sin estos campos).
+  const sellLevels: LevelView[] = (item.sellPrices ?? []).map((lp) => ({
+    price: lp,
+    distancePct: price ? pct(lp, price) : null,
+    status: sellLevelStatus(lp, price, settings.bands),
+  }));
+  const sellStatus = bestStatus(sellLevels.map((l) => l.status));
+  const sellPending = sellLevels.filter((l) => l.distancePct != null && l.status !== 'reached');
+  const sellNearestDistancePct =
+    sellStatus === 'reached' ? 0 : sellPending.length ? Math.min(...sellPending.map((l) => l.distancePct!)) : null;
+  const sellOrderDaysLeft = item.sellOrderActive && item.sellOrderUntil ? daysBetween(today, item.sellOrderUntil) : null;
+
   return {
     levels,
     status,
@@ -111,5 +137,10 @@ export function computeMetrics({ item, quote, targets, fxRate, settings, today }
     upsideConsensusPct,
     orderDaysLeft,
     orderExpired: orderDaysLeft != null && orderDaysLeft < 0,
+    sellLevels,
+    sellStatus,
+    sellNearestDistancePct,
+    sellOrderDaysLeft,
+    sellOrderExpired: sellOrderDaysLeft != null && sellOrderDaysLeft < 0,
   };
 }

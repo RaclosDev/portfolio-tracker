@@ -373,9 +373,17 @@ public class AlertService {
         else silentUntil.remove(userId);
     }
 
-    /** ¿Tiene una orden activa con precio? Son las únicas que pueden quedar tocadas. */
+    /** ¿Tiene una orden activa con precio (de compra o de venta)? Son las únicas que pueden quedar tocadas. */
     private static boolean hasOrder(ItemResponse item) {
+        return hasBuyOrder(item) || hasSellOrder(item);
+    }
+
+    private static boolean hasBuyOrder(ItemResponse item) {
         return item.orderActive() && item.orderPrice() != null && item.orderPrice() != 0;
+    }
+
+    private static boolean hasSellOrder(ItemResponse item) {
+        return item.sellOrderActive() && item.sellOrderPrice() != null && item.sellOrderPrice() != 0;
     }
 
     /** ¿Toca intentar el resumen? Tras un intento fallido se espera un rato antes del siguiente. */
@@ -456,42 +464,55 @@ public class AlertService {
         return rows;
     }
 
-    /** Apunta las órdenes activas cuyo precio ya ha tocado la cotización (una vez por orden y precio). */
+    /**
+     * Apunta las órdenes activas cuyo precio ya ha tocado la cotización (una vez por orden, lado y precio): la de
+     * compra cuando baja hasta ella, la de venta cuando sube.
+     */
     public void recordTouched(UUID userId, List<Row> rows, Instant now) {
-        Set<String> known = touchedCache.get(userId);
         for (Row row : rows) {
             ItemResponse item = row.item();
             Double price = row.quote() == null || row.quote().stale() ? null : row.quote().price();
-            Double orderPrice = item.orderPrice();
-            if (!hasOrder(item) || price == null || price > orderPrice) continue;
-            if (known == null) {
-                known = touched.findByUserIdOrderByTouchedAtAscIdAsc(userId).stream()
-                        .map(t -> touchedKey(t.getItemId(), t.getOrderPrice()))
-                        .collect(Collectors.toCollection(ConcurrentHashMap::newKeySet));
-                touchedCache.put(userId, known);
-            }
-            // Un valor puede estar en varias listas: el add evita apuntarlo dos veces en la misma vuelta.
-            if (!known.add(touchedKey(item.id(), orderPrice))) continue;
-            TouchedOrder t = new TouchedOrder();
-            t.setUserId(userId);
-            t.setItemId(item.id());
-            t.setOrderPrice(orderPrice);
-            t.setPrice(price);
-            if (row.quote().currency() != null) t.setCurrency(row.quote().currency());
-            Integer shares = item.sharesOverride() != null ? item.sharesOverride() : row.metrics().shares();
-            t.setShares(shares == null ? null : shares.doubleValue());
-            t.setTouchedAt(now);
-            try {
-                touched.saveAndFlush(t);
-                pendingCache.remove(userId);
-            } catch (DataIntegrityViolationException e) {
-                // Otra comprobación la apuntó a la vez.
+            if (price == null) continue;
+            if (hasBuyOrder(item) && price <= item.orderPrice()) recordTouched(userId, row, "buy", item.orderPrice(), price, now);
+            if (hasSellOrder(item) && price >= item.sellOrderPrice()) {
+                recordTouched(userId, row, "sell", item.sellOrderPrice(), price, now);
             }
         }
     }
 
-    private static String touchedKey(Long itemId, double orderPrice) {
-        return itemId + "@" + Double.doubleToLongBits(orderPrice);
+    private void recordTouched(UUID userId, Row row, String side, double orderPrice, double price, Instant now) {
+        ItemResponse item = row.item();
+        Set<String> known = touchedCache.get(userId);
+        if (known == null) {
+            known = touched.findByUserIdOrderByTouchedAtAscIdAsc(userId).stream()
+                    .map(t -> touchedKey(t.getItemId(), t.getSide(), t.getOrderPrice()))
+                    .collect(Collectors.toCollection(ConcurrentHashMap::newKeySet));
+            touchedCache.put(userId, known);
+        }
+        // Un valor puede estar en varias listas: el add evita apuntarlo dos veces en la misma vuelta.
+        if (!known.add(touchedKey(item.id(), side, orderPrice))) return;
+        TouchedOrder t = new TouchedOrder();
+        t.setUserId(userId);
+        t.setItemId(item.id());
+        t.setSide(side);
+        t.setOrderPrice(orderPrice);
+        t.setPrice(price);
+        if (row.quote().currency() != null) t.setCurrency(row.quote().currency());
+        // Acciones previstas solo en la compra; la venta las propone la cartera con lo que tienes.
+        Integer shares = side.equals("sell") ? null
+                : item.sharesOverride() != null ? item.sharesOverride() : row.metrics().shares();
+        t.setShares(shares == null ? null : shares.doubleValue());
+        t.setTouchedAt(now);
+        try {
+            touched.saveAndFlush(t);
+            pendingCache.remove(userId);
+        } catch (DataIntegrityViolationException e) {
+            // Otra comprobación la apuntó a la vez.
+        }
+    }
+
+    private static String touchedKey(Long itemId, String side, double orderPrice) {
+        return itemId + "@" + side + "@" + Double.doubleToLongBits(orderPrice);
     }
 
     /** Órdenes tocadas pendientes de revisar. Se olvidan solas si la orden se quita o cambia de precio. */
@@ -514,7 +535,7 @@ public class AlertService {
             WatchItem i = byId.get(t.getItemId());
             return new TouchedOrderResponse(t.getItemId(), i.getList().getId(), i.getSymbol(), i.getTicker(),
                     i.getIsin(), i.getName(), t.getCurrency(), t.getOrderPrice(), t.getPrice(), t.getShares(),
-                    i.getBrokerName(), AlertRules.iso(t.getTouchedAt()));
+                    i.getBrokerName(), AlertRules.iso(t.getTouchedAt()), t.getSide());
         }).toList();
     }
 
@@ -530,8 +551,8 @@ public class AlertService {
      * orden siga activa a ese precio, para que no vuelva a salir en la siguiente vuelta.
      */
     @Transactional
-    public void dismissTouched(UUID userId, Long itemId) {
-        touched.dismiss(userId, itemId);
+    public void dismissTouched(UUID userId, Long itemId, String side) {
+        touched.dismiss(userId, itemId, side);
         pendingCache.remove(userId);
     }
 

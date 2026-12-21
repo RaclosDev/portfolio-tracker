@@ -18,7 +18,8 @@ class IsinFieldTest {
     private static final Validator VALIDATOR = Validation.buildDefaultValidatorFactory().getValidator();
 
     private static ItemRequest item(String isin) {
-        return new ItemRequest(1L, "IWDA.AS", null, isin, null, null, null, null, null, null, null, null, null, null, null);
+        return new ItemRequest(1L, "IWDA.AS", null, isin, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null);
     }
 
     private static InstrumentRequest instrument(String isin) {

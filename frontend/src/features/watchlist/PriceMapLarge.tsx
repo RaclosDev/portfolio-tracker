@@ -1,4 +1,5 @@
 import { DEFAULT_STATUS_NAMES, type LevelStatus, type WatchlistRow } from '@/shared';
+import { sellStatusName } from './sell.ts';
 import { useSettings } from '../../api/hooks.ts';
 import { pct, price } from '../../lib/format.ts';
 import { useWidth } from '../../lib/useWidth.ts';
@@ -10,7 +11,7 @@ const BAND = 64; // franja del recorrido de precios
 const AXIS = 22; // fila de cifras del eje
 const CHAR = 7.1; // ancho medio de un carácter de las etiquetas
 
-type Kind = LevelStatus | 'order' | 'broker' | 'consensus' | 'price' | 'range';
+type Kind = LevelStatus | 'order' | 'broker' | 'consensus' | 'price' | 'range' | 'sell';
 
 interface Ref {
   value: number;
@@ -80,6 +81,16 @@ export function PriceMapLarge({ row }: { row: WatchlistRow }) {
     kind: l.status,
   }));
   if (order != null) top.push({ value: order, name: 'Orden', chip: `Orden ${fp(order)}`, note: 'Activa', kind: 'order' });
+  // Ventas y su orden, también arriba: lo que tú decides; abajo quedan el precio y los objetivos de otros.
+  (metrics.sellLevels ?? []).forEach((l, i) => top.push({
+    value: l.price,
+    name: `Venta ${i + 1}`,
+    chip: `V${i + 1} · ${fp(l.price)}`,
+    note: l.status !== 'unknown' ? sellStatusName(l.status, names) : undefined,
+    kind: 'sell',
+  }));
+  const sellOrder = item.sellOrderActive && item.sellOrderPrice ? item.sellOrderPrice : null;
+  if (sellOrder != null) top.push({ value: sellOrder, name: 'Orden de venta', chip: `Orden V ${fp(sellOrder)}`, note: 'Activa', kind: 'order' });
 
   const bottom: Ref[] = [{ value: p, name: 'Precio actual', chip: fp(p), kind: 'price' }];
   if (item.brokerTarget != null)
@@ -97,8 +108,9 @@ export function PriceMapLarge({ row }: { row: WatchlistRow }) {
   const rawMax = Math.max(...values);
   const span = rawMax - rawMin || rawMax * 0.1 || 1;
   const zoneTop = item.buyPrices.length ? Math.max(...item.buyPrices) : null;
+  const sellBottom = item.sellPrices?.length ? Math.min(...item.sellPrices) : null;
   const min = Math.min(rawMin - span * 0.06, zoneTop != null ? zoneTop - span * 0.1 : Infinity);
-  const max = rawMax + span * 0.06;
+  const max = Math.max(rawMax + span * 0.06, sellBottom != null ? sellBottom + span * 0.1 : -Infinity);
   const W = Math.max(measured, 280);
   const x = (v: number) => PAD + ((v - min) / (max - min)) * (W - PAD * 2);
 
@@ -122,6 +134,7 @@ export function PriceMapLarge({ row }: { row: WatchlistRow }) {
   const summary = [
     `Precio ${fp(p)}`,
     ...metrics.levels.map((l, i) => `Compra ${i + 1}: ${fp(l.price)}, ${pct(l.distancePct)}, ${l.status !== 'unknown' ? names[l.status] : ''}`),
+    ...(metrics.sellLevels ?? []).map((l, i) => `Venta ${i + 1}: ${fp(l.price)}, ${pct(l.distancePct)}, ${l.status !== 'unknown' ? sellStatusName(l.status, names) : ''}`),
     item.brokerTarget != null ? `Objetivo ${item.brokerName ?? 'bróker'}: ${fp(item.brokerTarget)}` : null,
     consensus != null ? `Consenso: ${fp(consensus)}` : null,
     lo != null && hi != null ? `Rango del último año: ${fp(lo)} a ${fp(hi)}` : null,
@@ -163,6 +176,14 @@ export function PriceMapLarge({ row }: { row: WatchlistRow }) {
                 <rect x={PAD} y={bandY} width={Math.max(0, x(zoneTop) - PAD)} height={BAND} rx={6} />
                 <text x={PAD + 10} y={bandY + 16}>
                   Zona de compra
+                </text>
+              </g>
+            )}
+            {sellBottom != null && (
+              <g className={`pmx-sell-zone${metrics.sellStatus === 'reached' ? ' pmx-sell-zone--in' : ''}`}>
+                <rect x={x(sellBottom)} y={bandY} width={Math.max(0, W - PAD - x(sellBottom))} height={BAND} rx={6} />
+                <text x={W - PAD - 10} y={bandY + 16} textAnchor="end">
+                  Zona de venta
                 </text>
               </g>
             )}
