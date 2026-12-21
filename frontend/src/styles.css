@@ -2443,6 +2443,21 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .topbar, .bottombar__pill, .bottombar .icon { transition: none; } }
 
+/* ---------- Alto contraste de Windows (forced-colors) ---------- */
+/* El sistema quita fondos y sombras: lo que solo se veía por ellos (el interruptor, la franja de estado de la fila,
+   el botón marcado) pasa a bordes y colores del sistema. */
+@media (forced-colors: active) {
+  .switch span { forced-color-adjust: none; border: 1px solid CanvasText; background: Canvas; }
+  .switch span::after { top: 2px; left: 2px; background: CanvasText; }
+  .switch input:checked + span { border-color: Highlight; background: Highlight; }
+  .switch input:checked + span::after { background: HighlightText; }
+  :is(.row--reached, .row--veryNear, .row--near, .row--order) td.col-name { border-left: 4px solid CanvasText; }
+  .row--reached td.col-name { border-left-color: Highlight; }
+  .row--order td.col-name { border-left-style: dashed; }
+  :is([aria-pressed='true'], .tab--active, .segmented button.on, .bottombar button.on, .settings__nav [aria-current='page']) { outline: 2px solid Highlight; outline-offset: -2px; }
+  .sync__dot { forced-color-adjust: none; background: Highlight; }
+}
+
 /* ---------- Zonas táctiles de 44 px ---------- */
 @media (pointer: coarse) {
   .xp-candles__periods button, .xp-candles__bottom .segmented button, .cartera-open__pick button { min-height: 44px; }
