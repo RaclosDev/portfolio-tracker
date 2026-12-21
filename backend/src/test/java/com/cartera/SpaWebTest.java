@@ -11,6 +11,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.endsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -34,13 +41,43 @@ class SpaWebTest {
 
     @Test
     void spaRoutesServeIndexWithoutCache() throws Exception {
-        for (String path : new String[] {"/demo", "/login", "/registro", "/cartera/SAN.MC"}) {
+        for (String path : new String[] {"/demo", "/login", "/registro", "/recuperar", "/reset-password?token=x",
+                "/lista", "/lista/4", "/lista/visitados", "/cartera", "/cartera/registro", "/cartera/", "/demo/cartera/renta",
+                "/demo/lista/4", "/demo?vista=lista", "/cartera?next=/x", "/cartera/SAN.MC", "/valor/SAN.MC"}) {
             mvc.perform(get(path)).andExpect(status().isOk())
                     .andExpect(content().string(containsString("<title>Cartera</title>")))
                     .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-cache"));
         }
         // La raíz la resuelve la página de bienvenida de Spring (un forward a index.html).
         mvc.perform(get("/")).andExpect(status().isOk());
+    }
+
+    /** P3-24: 404 de verdad, pero con la app dentro: quien se equivoca al escribir la dirección la ve igual que antes. */
+    @Test
+    void unknownRoutesAreNotFoundButStillShowTheApp() throws Exception {
+        for (String path : new String[] {"/no-existe", "/lista/0", "/lista/abc", "/lista/1/2", "/cartera/otra", "/demos",
+                "/demo/no-existe", "/login/x"}) {
+            // Dos veces: la segunda sale de la caché de recursos de Spring.
+            for (int i = 0; i < 2; i++) {
+                mvc.perform(get(path)).andExpect(status().isNotFound())
+                        .andExpect(content().contentTypeCompatibleWith("text/html"))
+                        .andExpect(content().string(containsString("<title>Cartera</title>")))
+                        .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-cache"));
+            }
+        }
+        mvc.perform(get("/robots.txt")).andExpect(status().isOk());
+    }
+
+    /** Las rutas válidas están escritas dos veces (aquí y en la web): una pestaña nueva no puede quedarse en 404. */
+    @Test
+    void everyTabOfTheWebIsAKnownRoute() throws Exception {
+        Path routes = Path.of("../frontend/src/routes.ts");
+        assumeTrue(Files.exists(routes), "sin el frontend al lado");
+        Matcher tabs = Pattern.compile("CARTERA_TABS = \\[([^]]+)]").matcher(Files.readString(routes));
+        assertThat(tabs.find()).isTrue();
+        for (String tab : tabs.group(1).replaceAll("[' ]", "").split(",")) {
+            mvc.perform(get("/cartera/" + tab)).andExpect(status().isOk());
+        }
     }
 
     @Test
@@ -60,7 +97,7 @@ class SpaWebTest {
                     .andExpect(header().doesNotExist("X-Frame-Options"));
         }
         for (String path : new String[] {"/", "/login", "/demos", "/api/health"}) {
-            mvc.perform(get(path)).andExpect(status().isOk())
+            mvc.perform(get(path)).andExpect(path.equals("/demos") ? status().isNotFound() : status().isOk())
                     .andExpect(header().string("Content-Security-Policy", endsWith("frame-ancestors 'self'")))
                     .andExpect(header().string("X-Frame-Options", "SAMEORIGIN"));
         }
