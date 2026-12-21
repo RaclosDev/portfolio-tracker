@@ -150,7 +150,7 @@ public class OnvistaProvider implements MarketDataProvider, InstrumentCatalog {
 
     private JsonNode json(String path) {
         HttpResponse<String> res = http.raw(client, API + path, Map.of("Accept", "application/json"));
-        if (res.statusCode() / 100 != 2) throw new MarketSourceException("onvista HTTP " + res.statusCode());
+        if (res.statusCode() / 100 != 2) throw MarketSourceException.http(res.statusCode(), "onvista HTTP " + res.statusCode());
         return http.readTree(res.body());
     }
 

@@ -76,4 +76,9 @@ public interface MarketDataProvider {
     default Map<String, Object> diagnostics() {
         return Map.of();
     }
+
+    /** Hasta cuándo (milisegundos) no atiende ninguna consulta por estar en pausa; null si atiende. */
+    default Long pausedUntil() {
+        return null;
+    }
 }

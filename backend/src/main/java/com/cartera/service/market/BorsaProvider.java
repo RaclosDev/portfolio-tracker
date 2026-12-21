@@ -67,7 +67,7 @@ public class BorsaProvider implements MarketDataProvider {
     private String request(String path) {
         return throttle.run(() -> {
             HttpResponse<String> res = http.raw(client, ORIGIN + path, Map.of());
-            if (res.statusCode() / 100 != 2) throw new MarketSourceException("Borsa HTTP " + res.statusCode());
+            if (res.statusCode() / 100 != 2) throw MarketSourceException.http(res.statusCode(), "Borsa HTTP " + res.statusCode());
             return res.body();
         });
     }

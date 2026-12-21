@@ -30,6 +30,16 @@ public class PublicLogoController {
 
     static final MediaType SVG = MediaType.valueOf("image/svg+xml");
 
+    /**
+     * La CSP de esta respuesta, más estricta que la global: nada de scripts ni de recursos de fuera, y «sandbox» por
+     * si alguien abre la dirección del logo directamente (ahí el SVG es un documento de nuestro dominio). Dentro de
+     * una etiqueta {@code <img>}, que es como se usa, un SVG ya no ejecuta nada. El SVG viene de fuera y se filtra
+     * con una lista de lo prohibido ({@code CompanyLogoService.safeSvg}), que puede dejarse algo: hasta ahora lo que
+     * paraba un script era la CSP global, pensada para la aplicación (permite los scripts del propio dominio).
+     * La cabecera global no pisa esta: solo se pone si la respuesta no trae ya una.
+     */
+    static final String CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; sandbox";
+
     private final CompanyLogoService logos;
 
     @GetMapping("/{isin}")
@@ -52,7 +62,8 @@ public class PublicLogoController {
         if (request.checkNotModified(etag)) {
             return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(etag).cacheControl(cache).build();
         }
-        // nosniff y la CSP sin scripts los pone SecurityConfig a todas las respuestas.
-        return ResponseEntity.ok().contentType(SVG).eTag(etag).cacheControl(cache).body(svg);
+        // nosniff lo pone SecurityConfig a todas las respuestas.
+        return ResponseEntity.ok().contentType(SVG).eTag(etag).cacheControl(cache)
+                .header("Content-Security-Policy", CSP).body(svg);
     }
 }

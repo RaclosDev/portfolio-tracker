@@ -77,4 +77,22 @@ class PublicMarketServiceTest {
         service.demoIntraday("AAPL", IntradayInterval.M15);
         verify(market, times(2)).getCandles("AAPL", IntradayInterval.M15);
     }
+
+    /** Los 24 valores por los 6 intervalos, sin sesión: lo que antes se quedaba para siempre en memoria (unos 100 MB). */
+    @Test
+    void demoIntradayKeepsAtMostItsLimitInMemory() {
+        MarketService market = mock(MarketService.class);
+        List<Candle> month = java.util.Collections.nCopies(5_000, new Candle("2026-11-20T15:30Z", 500, 502, 499, 501));
+        when(market.getCandles(any(), any())).thenReturn(new CandlesResult(month, false));
+        PublicMarketService service = new PublicMarketService(market);
+
+        for (String symbol : PublicMarketService.DEMO) {
+            for (IntradayInterval interval : IntradayInterval.values()) {
+                assertThat(service.demoIntraday(symbol, interval)).hasSize(5_000);
+            }
+        }
+
+        // 144 listas de 5.000 velas serían 720.000 puntos.
+        assertThat(service.intradayPoints()).isPositive().isLessThanOrEqualTo(PublicMarketService.INTRADAY_MAX_POINTS);
+    }
 }

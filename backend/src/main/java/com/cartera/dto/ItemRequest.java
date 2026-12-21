@@ -1,5 +1,6 @@
 package com.cartera.dto;
 
+import com.cartera.util.Isin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -18,7 +19,7 @@ public record ItemRequest(
         @NotNull @Positive Long listId,
         @NotBlank @Size(max = 32) String symbol,
         @Size(max = 32) String ticker,
-        @Size(max = 12) String isin,
+        @Size(max = 12) @Pattern(regexp = Isin.FIELD, message = Isin.FIELD_MESSAGE) String isin,
         @Size(max = 120) String name,
         @Size(max = MAX_BUY_LEVELS) List<@NotNull @Positive Double> buyPrices,
         @Positive Double brokerTarget,

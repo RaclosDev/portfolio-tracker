@@ -4,13 +4,15 @@ import com.cartera.util.AppThreads;
 import com.cartera.dto.market.Candle;
 import com.cartera.dto.market.IntradayInterval;
 import com.cartera.dto.market.Quote;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -47,12 +49,18 @@ public class PublicMarketService {
 
     public record Snapshot(Map<String, Quote> quotes, Map<String, List<Candle>> candles, long fetchedAt) {}
 
-    private record Intraday(List<Candle> candles, long fetchedAt) {}
-
     private final MarketService market;
     private volatile Snapshot landing;
     private volatile Snapshot demo;
-    private final Map<String, Intraday> intraday = new ConcurrentHashMap<>();
+    /**
+     * Tope de las velas intradía de la demo en memoria: unas 60.000 velas (una ocupa unos 150 bytes: 9 MB), que son
+     * unos treinta gráficos. Era un mapa sin tope ni caducidad: con los 24 valores y los 6 intervalos (144 peticiones
+     * sin sesión) retenía para siempre unos 100 MB en un proceso de 512 MB.
+     */
+    static final long INTRADAY_MAX_POINTS = 60_000;
+    private final Cache<String, List<Candle>> intraday = Caffeine.newBuilder()
+            .maximumWeight(INTRADAY_MAX_POINTS).weigher((String key, List<Candle> candles) -> 1 + candles.size())
+            .expireAfterWrite(Duration.ofMillis(INTRADAY_TTL_MS)).build();
     /*
      * ReentrantLock: viene de cuando las peticiones iban en hilos virtuales, que con un solo procesador (Render)
      * dejaban la app colgada (ver AppThreads). Con hilos de plataforma vale igual.
@@ -111,13 +119,19 @@ public class PublicMarketService {
     public List<Candle> demoIntraday(String symbol, IntradayInterval interval) {
         if (!DEMO.contains(symbol)) return List.of();
         String key = symbol + "|" + interval.id();
-        Intraday cached = intraday.get(key);
-        if (cached != null && System.currentTimeMillis() - cached.fetchedAt() < INTRADAY_TTL_MS) return cached.candles();
+        List<Candle> cached = intraday.getIfPresent(key);
+        if (cached != null) return cached;
         List<Candle> candles = market.getCandles(symbol, interval).candles();
         List<Candle> list = candles == null ? List.of() : List.copyOf(candles);
         // Un fallo de la fuente no se guarda: la siguiente visita lo vuelve a intentar.
-        if (!list.isEmpty()) intraday.put(key, new Intraday(list, System.currentTimeMillis()));
+        if (!list.isEmpty()) intraday.put(key, list);
         return list;
+    }
+
+    /** Velas intradía de la demo que hay ahora en memoria, ya aplicado el tope. */
+    long intradayPoints() {
+        intraday.cleanUp();
+        return intraday.policy().eviction().orElseThrow().weightedSize().orElse(0);
     }
 
     private static boolean fresh(Snapshot s) {

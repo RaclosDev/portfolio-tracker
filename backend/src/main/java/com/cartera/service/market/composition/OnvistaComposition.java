@@ -2,6 +2,7 @@ package com.cartera.service.market.composition;
 
 import com.cartera.dto.market.FundHolding;
 import com.cartera.service.market.MarketHttp;
+import com.cartera.util.Isin;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -45,8 +46,9 @@ public class OnvistaComposition implements CompositionSource {
 
     @Override
     public Result getComposition(Ref ref) {
-        if (ref.isin() == null) return null;
-        return parse(Holdings.fetchJson(http, client, "https://api.onvista.de/api/v1/funds/ISIN:" + ref.isin() + "/snapshot",
+        // Solo un ISIN de verdad, y codificado: va en la ruta de la URL.
+        if (!Isin.isIsin(ref.isin())) return null;
+        return parse(Holdings.fetchJson(http, client, "https://api.onvista.de/api/v1/funds/ISIN:" + MarketHttp.enc(ref.isin()) + "/snapshot",
                 Map.of("Accept", "application/json"), id()));
     }
 }

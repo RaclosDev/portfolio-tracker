@@ -1,7 +1,13 @@
 package com.cartera.util;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 /**
  * Hilos de la aplicación: <b>siempre de plataforma, nunca virtuales</b>.
@@ -28,6 +34,54 @@ public final class AppThreads {
      */
     public static ExecutorService perTask(String name) {
         return Executors.newThreadPerTaskExecutor(Thread.ofPlatform().daemon().name(name + "-", 1).factory());
+    }
+
+    /**
+     * Recorre {@code items} con, como mucho, {@code limit} a la vez y vuelve cuando han acabado todos. El hilo que
+     * llama también trabaja, y solo se crean los que hagan falta además de él: ninguno con un solo elemento o con
+     * límite 1, y nunca más de {@code limit - 1} por muchos elementos que haya.
+     *
+     * <p>Antes cada elemento iba en su hilo (los que sobraban del límite, parados en un semáforo): una lista de 300
+     * valores eran 300 hilos en cada refresco. No se usa un grupo fijo compartido a propósito: ahí una tarea que
+     * espera a subtareas del mismo grupo se queda bloqueada con ellas (por eso {@link #perTask} no tiene tope).
+     * Aquí los hilos son de esta llamada y mueren con ella, así que una tarea puede llamar a su vez a
+     * {@code forEach} sin esperar a nadie más.
+     *
+     * <p>Si alguna tarea falla, las demás siguen y al final se relanza el primer fallo.
+     */
+    public static <T> void forEach(String name, Collection<T> items, int limit, Consumer<? super T> task) {
+        if (items.isEmpty()) return;
+        ConcurrentLinkedQueue<T> pending = new ConcurrentLinkedQueue<>(items);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Runnable drain = () -> {
+            for (T item = pending.poll(); item != null; item = pending.poll()) {
+                try {
+                    task.accept(item);
+                } catch (Throwable e) {
+                    failure.compareAndSet(null, e);
+                }
+            }
+        };
+        int helpers = Math.min(Math.max(1, limit), items.size()) - 1;
+        List<Thread> threads = new ArrayList<>(helpers);
+        for (int i = 0; i < helpers; i++) threads.add(start(name + "-" + (i + 1), drain));
+        drain.run();
+        // La cola ya está vacía; falta que los demás terminen lo que tengan entre manos.
+        boolean interrupted = false;
+        for (Thread thread : threads) {
+            while (true) {
+                try {
+                    thread.join();
+                    break;
+                } catch (InterruptedException e) {
+                    interrupted = true;
+                }
+            }
+        }
+        if (interrupted) Thread.currentThread().interrupt();
+        Throwable error = failure.get();
+        if (error instanceof RuntimeException e) throw e;
+        if (error instanceof Error e) throw e;
     }
 
     /** Arranca una tarea en segundo plano en su propio hilo (demonio: no retiene el apagado). */

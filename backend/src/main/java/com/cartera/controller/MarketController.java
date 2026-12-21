@@ -31,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -122,7 +123,7 @@ public class MarketController {
                                   @RequestParam(required = false) @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}") String date,
                                   // La cartera pide en euros; la lista, en su divisa base.
                                   @RequestParam(required = false) @Pattern(regexp = "[A-Z]{3}") String base) {
-        LocalDate day = date != null ? LocalDate.parse(date) : null;
+        LocalDate day = date != null ? parseDay(date) : null;
         LocalDate today = LocalDate.now(MADRID);
         String baseCurrency = base != null ? base : settings.get(user.id()).baseCurrency();
         return market.getFxRates(baseCurrency, Arrays.asList(currencies.split(",")),
@@ -166,6 +167,15 @@ public class MarketController {
         Quote quote = market.getQuotes(List.of(sym), false, maxAgeMs).get(sym);
         if (quote == null) throw ApiException.notFound("Símbolo " + sym + " no encontrado en " + market.providerId());
         return quote;
+    }
+
+    /** El patrón del parámetro solo mira la forma: 2026-02-31 la cumple y no es un día (antes, un 500). */
+    private static LocalDate parseDay(String date) {
+        try {
+            return LocalDate.parse(date);
+        } catch (DateTimeParseException e) {
+            throw ApiException.badRequest("date: no es una fecha válida");
+        }
     }
 
     private static String requireText(String q) {

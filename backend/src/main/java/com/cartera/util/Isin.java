@@ -12,6 +12,16 @@ public final class Isin {
 
     public static final Pattern PATTERN = Pattern.compile("^[A-Z]{2}[A-Z0-9]{9}\\d$");
 
+    /**
+     * Lo que admite el campo «ISIN» de un valor al guardarlo: solo letras y números. No se exige la forma exacta de
+     * un ISIN porque el campo lo puede escribir el usuario a mano y hay quien guarda ahí otro código (un WKN alemán,
+     * un CUSIP): rechazarlo impediría editar o restaurar esos valores. Lo que no entra es lo que puede cambiar una
+     * URL («/», «?», «:», «.», espacios). Antes de salir a una fuente se comprueba además que sea un ISIN de verdad
+     * ({@link #isIsin}) y se codifica.
+     */
+    public static final String FIELD = "[A-Za-z0-9]*";
+    public static final String FIELD_MESSAGE = "solo puede llevar letras y números, como ES0113900J37";
+
     /** Código de bolsa de OpenFIGI → sufijo de Yahoo, en orden de preferencia. */
     public static final List<Map.Entry<String, String>> SUFFIX = List.of(
             entry("SM", ".MC"), entry("SQ", ".MC"), // España

@@ -33,11 +33,18 @@ public class MarketCacheRepository {
     private final TransactionTemplate outside;
     /** Con su esquema: ver {@link CompanyLogoRepository}. */
     private final String table;
+    /** Dónde están los símbolos que alguien tiene: sus listas, su cartera y lo que ha abierto desde el buscador. */
+    private final String watchItems;
+    private final String instruments;
+    private final String visited;
 
     public MarketCacheRepository(JdbcTemplate jdbc, JsonMapper json, PlatformTransactionManager txManager,
                                  @Value("${spring.jpa.properties.hibernate.default_schema}") String schema) {
         this.jdbc = jdbc;
         this.table = qualified(schema, "market_cache");
+        this.watchItems = qualified(schema, "watch_items");
+        this.instruments = qualified(schema, "instruments");
+        this.visited = qualified(schema, "visited_symbols");
         this.json = json;
         this.outside = new TransactionTemplate(txManager);
         this.outside.setPropagationBehavior(TransactionDefinition.PROPAGATION_NOT_SUPPORTED);
@@ -83,6 +90,50 @@ public class MarketCacheRepository {
             log.warn("No se pudo leer {}: {}", kind, reason(e));
         }
         return out;
+    }
+
+    /**
+     * Borra lo que lleva más de {@code olderThanDays} días sin renovarse y ya no sirve a nadie, como mucho
+     * {@code limit} filas de una vez. La tabla no tenía borrado: una fila por símbolo y tipo (y por año de inicio en
+     * los históricos diarios), también de lo que alguien abrió una vez desde el buscador.
+     *
+     * <p>Esta tabla es además el «último dato conocido» que se enseña cuando todas las fuentes fallan, así que la
+     * antigüedad sola no basta para borrar: un dato que lleva meses sin renovarse puede ser justo el de un valor que
+     * las fuentes han dejado de dar, y entonces es lo único que queda. Se borra una fila vieja solo si:
+     * <ul>
+     *   <li>es una marca de «la fuente no tiene» (JSON {@code null}, lista vacía o histórico sin puntos): no es un
+     *       dato, se vuelve a preguntar; o</li>
+     *   <li>no es de los tipos de {@code keptKinds} (los que se prometen como reserva y no se pueden volver a pedir
+     *       sin más) y su símbolo ya no está en la lista, la cartera ni los visitados de nadie: se puede volver a
+     *       pedir a la fuente el día que alguien lo abra. Los cambios de divisa («…=X») no están en esas tablas y
+     *       valoran las carteras: tampoco se tocan.</li>
+     * </ul>
+     *
+     * @return filas borradas (0 si la base de datos falla: se reintenta en la siguiente pasada)
+     */
+    public int purge(int olderThanDays, java.util.Collection<String> keptKinds, int limit) {
+        String kept = keptKinds.isEmpty() ? "" : "c.kind NOT IN ("
+                + String.join(",", java.util.Collections.nCopies(keptKinds.size(), "?")) + ") AND ";
+        String sql = "DELETE FROM " + table + " WHERE ctid IN (SELECT c.ctid FROM " + table + " c"
+                + " WHERE c.fetched_at < now() - make_interval(days => ?) AND ("
+                + "c.data = 'null'::jsonb OR c.data = '[]'::jsonb"
+                + " OR (jsonb_typeof(c.data) = 'object' AND c.data -> 'points' = '[]'::jsonb)"
+                + " OR (" + kept + "c.symbol NOT LIKE '%=X'"
+                + " AND NOT EXISTS (SELECT 1 FROM " + watchItems + " w WHERE upper(w.symbol) = upper(c.symbol))"
+                + " AND NOT EXISTS (SELECT 1 FROM " + instruments + " i WHERE upper(i.symbol) = upper(c.symbol))"
+                + " AND NOT EXISTS (SELECT 1 FROM " + visited + " v WHERE upper(v.symbol) = upper(c.symbol))))"
+                + " LIMIT ?)";
+        List<Object> args = new java.util.ArrayList<>();
+        args.add(olderThanDays);
+        args.addAll(keptKinds);
+        args.add(limit);
+        try {
+            Integer deleted = outside.execute(tx -> jdbc.update(sql, args.toArray()));
+            return deleted == null ? 0 : deleted;
+        } catch (DataAccessException e) {
+            log.warn("No se pudo purgar la caché de mercado: {}", reason(e));
+            return 0;
+        }
     }
 
     /** {@code esquema.tabla}. El esquema viene de la configuración, no de fuera, pero se comprueba igual. */

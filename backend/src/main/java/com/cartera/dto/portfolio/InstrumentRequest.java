@@ -1,5 +1,6 @@
 package com.cartera.dto.portfolio;
 
+import com.cartera.util.Isin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -16,7 +17,7 @@ public record InstrumentRequest(
         @Size(max = 80) String sector,
         @NotNull(message = "La divisa debe tener tres letras, como EUR o USD")
         @Pattern(regexp = "[A-Z]{3}", message = "La divisa debe tener tres letras, como EUR o USD") String currency,
-        @Size(max = 12) String isin,
+        @Size(max = 12) @Pattern(regexp = Isin.FIELD, message = Isin.FIELD_MESSAGE) String isin,
         @Size(max = 1000) String notes) {
 
     public InstrumentRequest {

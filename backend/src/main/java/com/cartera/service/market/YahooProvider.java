@@ -164,14 +164,14 @@ public class YahooProvider implements MarketDataProvider {
         } catch (CrumbException e) {
             throw e;
         } catch (MarketSourceException e) {
-            if (!e.getMessage().startsWith("HTTP 401") && !e.getMessage().startsWith("HTTP 403")) throw e;
+            if (e.status() != 401 && e.status() != 403) throw e;
         }
         try {
             return http.getJson(client, urlWithoutCrumb + sep + "crumb=" + MarketHttp.enc(crumb(true)), Map.of());
         } catch (CrumbException e) {
             throw e;
         } catch (MarketSourceException e) {
-            if (e.getMessage().startsWith("HTTP 401") || e.getMessage().startsWith("HTTP 403")) {
+            if (e.status() == 401 || e.status() == 403) {
                 throw new CrumbException("rechazada", e);
             }
             throw e;

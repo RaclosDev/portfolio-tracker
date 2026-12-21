@@ -106,6 +106,19 @@ public class FallbackProvider implements MarketDataProvider {
         return out;
     }
 
+    /** Solo si están en pausa todas las fuentes: cuándo vuelve la primera. Con una que atienda, null. */
+    @Override
+    public Long pausedUntil() {
+        long now = System.currentTimeMillis();
+        long first = Long.MAX_VALUE;
+        for (MarketDataProvider p : providers) {
+            Pause pause = pauses.get(p.id());
+            if (pause == null || pause.until() <= now) return null;
+            first = Math.min(first, pause.until());
+        }
+        return providers.isEmpty() ? null : first;
+    }
+
     @Override
     public List<Quote> getQuotes(List<String> symbols) {
         Set<String> missing = new LinkedHashSet<>();

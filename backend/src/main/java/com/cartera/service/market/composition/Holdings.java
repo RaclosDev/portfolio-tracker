@@ -71,7 +71,7 @@ final class Holdings {
     static String fetch(MarketHttp http, HttpClient client, String url, Map<String, String> headers, String source) {
         HttpResponse<String> res = http.raw(client, url, headers);
         if (res.statusCode() == 404) return null;
-        if (res.statusCode() / 100 != 2) throw new MarketSourceException(source + " HTTP " + res.statusCode());
+        if (res.statusCode() / 100 != 2) throw MarketSourceException.http(res.statusCode(), source + " HTTP " + res.statusCode());
         return res.body();
     }
 

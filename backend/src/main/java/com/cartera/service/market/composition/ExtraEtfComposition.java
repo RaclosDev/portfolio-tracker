@@ -2,6 +2,7 @@ package com.cartera.service.market.composition;
 
 import com.cartera.dto.market.FundHolding;
 import com.cartera.service.market.MarketHttp;
+import com.cartera.util.Isin;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
@@ -42,8 +43,8 @@ public class ExtraEtfComposition implements CompositionSource {
 
     @Override
     public Result getComposition(Ref ref) {
-        if (ref.isin() == null) return null;
-        return parse(Holdings.fetchJson(http, client, "https://extraetf.com/api-v2/detail/holdings/?isin=" + ref.isin(),
+        if (!Isin.isIsin(ref.isin())) return null;
+        return parse(Holdings.fetchJson(http, client, "https://extraetf.com/api-v2/detail/holdings/?isin=" + MarketHttp.enc(ref.isin()),
                 Map.of("Accept", "application/json"), id()));
     }
 }

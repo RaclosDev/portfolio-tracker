@@ -34,7 +34,6 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -49,10 +48,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -86,9 +86,12 @@ public class MarketService {
     private static final long SPARK_TTL_MS = 3 * 60 * 60_000L;
     /** Pausa entre históricos renovados en segundo plano, para no ir a ráfagas. */
     private static final long REFRESH_GAP_MS = 1_500;
-    private static final long BACKOFF_START_MS = 60_000;
-    private static final long BACKOFF_MAX_MS = 15 * 60_000L;
-    private static final Pattern RATE_LIMIT = Pattern.compile("\\b429\\b|too many requests", Pattern.CASE_INSENSITIVE);
+    /**
+     * Cuánto espera una petición el resultado que está trayendo otra (o una tarea suya) antes de seguir sin él. Las
+     * llamadas a las fuentes ya tienen plazo ({@link MarketHttp#TOTAL_TIMEOUT}), pero una carga recorre varias fuentes
+     * y páginas: sin este tope, quien esperaba a una carga atascada se quedaba atascado con ella.
+     */
+    static final long WAIT_MS = 60_000;
     private static final Pattern PREFIXED = Pattern.compile("^[A-Z]+:\\S+$", Pattern.CASE_INSENSITIVE);
     private static final Pattern ISIN_TICKER = Pattern.compile("^(?:FT:)?([A-Z]{2}[A-Z0-9]{9}\\d)[.:][A-Z]+$");
 
@@ -107,6 +110,8 @@ public class MarketService {
             "ZAc", new MinorUnit("ZAR", 100));
 
     private static final long ALL_INTRADAY_EXT_TTL_MS = 30 * 60_000L;
+    /** La historia intradía completa se guarda media hora: lo antiguo no cambia y lo nuevo llega con las recientes. */
+    private static final long ALL_INTRADAY_TTL_MS = 30 * 60_000L;
 
     private record Entry<T>(T value, long fetchedAt) {
     }
@@ -168,22 +173,23 @@ public class MarketService {
     private final Map<String, CompletableFuture<CandlesResult>> candlesPending = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<CandlesResult>> allCandlesPending = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<CandlesResult>> allIntradayPending = new ConcurrentHashMap<>();
-    /**
-     * Historia intradía completa: hasta 11.000 velas por valor e intervalo, así que va en una caché propia y pequeña
-     * (no en {@code mem}, que cuenta entradas y no tamaño) y solo en memoria.
+    /*
+     * La historia intradía completa (hasta 11.000 velas por valor e intervalo) va en {@code mem}, solo en memoria.
+     * Tuvo una caché propia de 40 entradas porque entonces {@code mem} contaba entradas y no tamaño; desde que se
+     * mide en puntos, aquella era la que quedaba sin tope de tamaño (40 × 11.000 velas, unos 66 MB más).
      */
-    private final Cache<String, Entry<List<Candle>>> intradayHistory = Caffeine.newBuilder()
-            .maximumSize(40).expireAfterWrite(Duration.ofMinutes(30)).build();
     /** Cuándo se guardaron por última vez las velas diarias de cada valor en la base de datos. */
     private final Map<String, Long> candlesPersistedAt = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<DividendsResult>> dividendsPending = new ConcurrentHashMap<>();
     private final Map<String, HistoryRange> refreshQueue = new ConcurrentHashMap<>();
     private final AtomicBoolean refreshing = new AtomicBoolean();
+    private final Map<String, CompletableFuture<AnalystTargets>> targetsPending = new ConcurrentHashMap<>();
+    /** Consensos caducados que esperan a renovarse en segundo plano, de uno en uno. */
+    private final Set<String> targetsQueue = ConcurrentHashMap.newKeySet();
+    private final AtomicBoolean targetsRefreshing = new AtomicBoolean();
     private final ExecutorService workers = AppThreads.perTask("mercado");
-
-    /** Si la fuente limita las consultas, no se le vuelve a preguntar hasta esta hora (espera creciente). */
-    private volatile long throttledUntil;
-    private volatile long backoffMs = BACKOFF_START_MS;
+    /** {@link #WAIT_MS}; los tests lo acortan. */
+    long waitMs = WAIT_MS;
 
     public MarketService(MarketDataProvider provider, MarketCacheRepository cache, JsonMapper json,
                          ObjectProvider<InstrumentCatalog> catalog, OpenFigiClient figi,
@@ -203,31 +209,30 @@ public class MarketService {
         return provider.id();
     }
 
-    /** Hora (ISO) hasta la que se pausan las consultas por límite de la fuente, o null. */
+    /*
+     * Aquí hubo una pausa global («throttledUntil»): si la fuente contestaba 429 no se le preguntaba nada durante un
+     * rato creciente. Viene de cuando había una sola fuente. Desde que hay varias, las pausas son de cada una
+     * (FallbackProvider: «un 429 de Yahoo no bloquea las alternativas») y ese proveedor nunca deja salir el 429, así
+     * que la pausa global no se activaba jamás. Lo que queda es su heredera: cuándo vuelve la primera fuente si
+     * están todas en pausa a la vez, que es lo único que de verdad deja al usuario sin datos nuevos.
+     */
+
+    /** Hora (ISO) hasta la que todas las fuentes están en pausa, o null si alguna atiende. */
     public String throttledUntilIso() {
-        return throttled() ? YahooProvider.ISO_MS.format(Instant.ofEpochMilli(throttledUntil)) : null;
+        Long until = provider.pausedUntil();
+        return until != null && until > System.currentTimeMillis() ? YahooProvider.ISO_MS.format(Instant.ofEpochMilli(until)) : null;
     }
 
     /** Estado de las fuentes (pausas y últimos fallos) para diagnosticar desde /api/health. */
     public Map<String, Object> diagnostics() {
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("throttled", throttled());
+        out.put("throttled", throttledUntilIso() != null);
         out.put("sources", provider.diagnostics());
         return out;
     }
 
-    private boolean throttled() {
-        return System.currentTimeMillis() < throttledUntil;
-    }
-
     private void onProviderError(RuntimeException error, String what) {
-        if (RATE_LIMIT.matcher(MarketSourceException.text(error)).find()) {
-            throttledUntil = System.currentTimeMillis() + backoffMs;
-            log.warn("La fuente limita las consultas: se reintenta en {} min", Math.round(backoffMs / 60_000.0));
-            backoffMs = Math.min(backoffMs * 2, BACKOFF_MAX_MS);
-        } else {
-            log.warn("{}: {}", what, MarketSourceException.summary(error));
-        }
+        log.warn("{}: {}", what, MarketSourceException.summary(error));
     }
 
     // ---------------------------------------------------------------- cotizaciones
@@ -283,7 +288,14 @@ public class MarketService {
             }
         }
         waits.forEach((sym, f) -> {
-            Quote q = join(f);
+            Quote q;
+            try {
+                q = join(f);
+            } catch (MarketSourceException e) {
+                // Quien la estaba trayendo no acaba: mejor el último precio conocido, marcado, que esperar sin fin.
+                Entry<Quote> last = lastQuote(sym);
+                q = last != null ? last.value().withStale(true) : null;
+            }
             if (q != null) out.put(sym, q);
         });
         return out;
@@ -293,13 +305,10 @@ public class MarketService {
         Map<String, Quote> out = new HashMap<>();
         long now = System.currentTimeMillis();
         List<Quote> fetched = List.of();
-        if (!throttled()) {
-            try {
-                fetched = provider.getQuotes(missing);
-                backoffMs = BACKOFF_START_MS;
-            } catch (RuntimeException e) {
-                onProviderError(e, "No se pudieron obtener cotizaciones (" + String.join(", ", missing) + ")");
-            }
+        try {
+            fetched = provider.getQuotes(missing);
+        } catch (RuntimeException e) {
+            onProviderError(e, "No se pudieron obtener cotizaciones (" + String.join(", ", missing) + ")");
         }
         Map<String, Quote> bySymbol = new HashMap<>();
         for (Quote q : fetched) bySymbol.put(q.symbol().toUpperCase(Locale.ROOT), q);
@@ -372,6 +381,16 @@ public class MarketService {
 
     // ---------------------------------------------------------------- consenso
 
+    /**
+     * Consenso de analistas de varios valores. Lo que ya se tiene se resuelve en el hilo que llama: la lista en
+     * pantalla lo pide cada dos segundos y la vuelta de avisos cada pocos, casi siempre con todo guardado, y antes
+     * cada símbolo iba en su hilo aunque no hubiera nada que pedir.
+     *
+     * <p>Un consenso caducado se sirve igualmente y se renueva por detrás, de uno en uno. Antes caducaban todos a la
+     * vez (a las 12 h de la primera carga) y los pedía en bloque quien llegara primero, fuera una petición o la vuelta
+     * de avisos, que se quedaban esperando a la fuente. Solo se espera por lo que nunca se ha visto y si lo pide el
+     * usuario ({@code force}), y ahí con una sola petición por símbolo.
+     */
     public Map<String, AnalystTargets> getTargets(List<String> symbols, boolean force) {
         Map<String, AnalystTargets> out = new ConcurrentHashMap<>();
         Set<String> nulls = ConcurrentHashMap.newKeySet();
@@ -379,34 +398,84 @@ public class MarketService {
         // Lo que no está en memoria (tras un reinicio, todo) se lee de la base de datos en una sola consulta.
         Map<String, Entry<AnalystTargets>> saved = loadAll(TARGETS_KIND, unique,
                 data -> stored.treeToValue(data, AnalystTargets.class));
-        forEach(unique, 4, sym -> {
+        List<String> toFetch = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (String sym : unique) {
             String key = TARGETS_KIND + ":" + sym;
             Entry<AnalystTargets> cached = memGet(key);
-            if (cached == null) cached = saved.get(sym);
-            if ((!force && cached != null && System.currentTimeMillis() - cached.fetchedAt() < targetsTtlMs) || throttled()) {
-                // Con la fuente parada y nada guardado, se recuerda el hueco un rato para no leer la base de datos cada vez.
-                mem.put(key, cached != null ? cached : new Entry<>(null, System.currentTimeMillis() - targetsTtlMs + TARGETS_RETRY_MS));
-                put(out, nulls, sym, cached != null ? cached.value() : null);
-                return;
+            if (cached == null) {
+                cached = saved.get(sym);
+                if (cached != null) mem.put(key, cached);
             }
+            if (cached == null || force) {
+                toFetch.add(sym);
+                continue;
+            }
+            put(out, nulls, sym, cached.value());
+            if (now - cached.fetchedAt() >= targetsTtlMs) queueTargetsRefresh(sym);
+        }
+        forEach(toFetch, 4, sym -> {
+            AnalystTargets value;
             try {
-                AnalystTargets t = provider.getTargets(sym);
-                AnalystTargets value = t != null ? t.withFetchedAt(isoNow()) : null;
-                mem.put(key, new Entry<>(value, System.currentTimeMillis()));
-                cache.save(TARGETS_KIND, sym, value);
-                put(out, nulls, sym, value);
-            } catch (RuntimeException e) {
-                onProviderError(e, "Sin consenso para " + sym);
-                // Lo que hubiera vale un rato más: no se vuelve a leer la base de datos ni a pedir en cada vuelta.
-                AnalystTargets value = cached != null ? cached.value() : null;
-                mem.put(key, new Entry<>(value, System.currentTimeMillis() - targetsTtlMs + TARGETS_RETRY_MS));
-                put(out, nulls, sym, value);
+                value = once(targetsPending, sym, () -> fetchTargets(sym));
+            } catch (MarketSourceException e) {
+                // Lo está trayendo otra petición y no acaba: la lista sale con lo que hubiera, no falla entera.
+                Entry<AnalystTargets> last = memGet(TARGETS_KIND + ":" + sym);
+                value = last != null ? last.value() : null;
             }
+            put(out, nulls, sym, value);
         });
         // El mapa admite null: «la fuente no tiene consenso» para ese valor.
         Map<String, AnalystTargets> result = new LinkedHashMap<>();
         for (String sym : new LinkedHashSet<>(symbols)) result.put(sym, nulls.contains(sym) ? null : out.get(sym));
         return result;
+    }
+
+    /** Pide el consenso a la fuente y lo guarda; si falla, vale un rato más lo que hubiera. */
+    private AnalystTargets fetchTargets(String sym) {
+        String key = TARGETS_KIND + ":" + sym;
+        Entry<AnalystTargets> cached = memGet(key);
+        try {
+            AnalystTargets t = provider.getTargets(sym);
+            AnalystTargets value = t != null ? t.withFetchedAt(isoNow()) : null;
+            mem.put(key, new Entry<>(value, System.currentTimeMillis()));
+            cache.save(TARGETS_KIND, sym, value);
+            return value;
+        } catch (RuntimeException e) {
+            onProviderError(e, "Sin consenso para " + sym);
+            // Lo que hubiera vale un rato más: no se vuelve a leer la base de datos ni a pedir en cada vuelta.
+            AnalystTargets value = cached != null ? cached.value() : null;
+            mem.put(key, new Entry<>(value, System.currentTimeMillis() - targetsTtlMs + TARGETS_RETRY_MS));
+            return value;
+        }
+    }
+
+    /** Renueva consensos caducados poco a poco, en un solo hilo y sin bloquear a quien los pidió. */
+    private void queueTargetsRefresh(String symbol) {
+        targetsQueue.add(symbol);
+        if (!targetsRefreshing.compareAndSet(false, true)) return;
+        AppThreads.start("targets-refresh", () -> {
+            try {
+                while (!targetsQueue.isEmpty()) {
+                    String sym = targetsQueue.iterator().next();
+                    targetsQueue.remove(sym);
+                    Entry<?> hit = mem.getIfPresent(TARGETS_KIND + ":" + sym);
+                    // Ya lo ha renovado otro (o un fallo reciente lo deja para más tarde).
+                    if (hit != null && System.currentTimeMillis() - hit.fetchedAt() < targetsTtlMs) continue;
+                    try {
+                        once(targetsPending, sym, () -> fetchTargets(sym));
+                    } catch (RuntimeException e) {
+                        log.debug("Sin consenso de {} en segundo plano: {}", sym, e.getMessage());
+                    }
+                    Thread.sleep(REFRESH_GAP_MS);
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } finally {
+                targetsQueue.clear();
+                targetsRefreshing.set(false);
+            }
+        });
     }
 
     private static <T> void put(Map<String, T> out, Set<String> nulls, String key, T value) {
@@ -536,7 +605,7 @@ public class MarketService {
         if (!found.isEmpty() || pairs.isEmpty()) return found;
         List<CompletableFuture<List<SymbolSearchResult>>> calls = pairs.stream()
                 .map(p -> CompletableFuture.supplyAsync(() -> safeSearch(p), workers)).toList();
-        List<List<SymbolSearchResult>> lists = calls.stream().map(MarketService::join).toList();
+        List<List<SymbolSearchResult>> lists = calls.stream().map(this::join).toList();
         return Words.rankByWords(query, lists, SymbolSearchResult::symbol, SymbolSearchResult::name);
     }
 
@@ -662,19 +731,17 @@ public class MarketService {
             mem.put(key, cached);
             return DailyHistoryResult.of(cached.value(), false);
         }
-        if (!throttled()) {
-            try {
-                DailyHistory value = provider.getDailyHistory(symbol, LocalDate.parse(start));
-                if (value == null) value = DailyHistory.EMPTY;
-                if (value.points().isEmpty() && cached != null && cached.value() != null && !cached.value().points().isEmpty()) {
-                    throw new MarketSourceException("Sin cierres diarios actualizados");
-                }
-                mem.put(key, new Entry<>(value, System.currentTimeMillis()));
-                cache.save(kind, symbol, value);
-                return DailyHistoryResult.of(value, false);
-            } catch (RuntimeException e) {
-                onProviderError(e, "Sin histórico diario de " + symbol);
+        try {
+            DailyHistory value = provider.getDailyHistory(symbol, LocalDate.parse(start));
+            if (value == null) value = DailyHistory.EMPTY;
+            if (value.points().isEmpty() && cached != null && cached.value() != null && !cached.value().points().isEmpty()) {
+                throw new MarketSourceException("Sin cierres diarios actualizados");
             }
+            mem.put(key, new Entry<>(value, System.currentTimeMillis()));
+            cache.save(kind, symbol, value);
+            return DailyHistoryResult.of(value, false);
+        } catch (RuntimeException e) {
+            onProviderError(e, "Sin histórico diario de " + symbol);
         }
         return DailyHistoryResult.of(cached != null && cached.value() != null ? cached.value() : DailyHistory.EMPTY, true);
     }
@@ -694,18 +761,16 @@ public class MarketService {
                 && System.currentTimeMillis() - hit.fetchedAt() < (hit.value().isEmpty() ? EMPTY_HISTORY_TTL_MS : HISTORY_TTL_MS)) {
             return new HistoryResult(hit.value(), false);
         }
-        if (!throttled()) {
-            try {
-                List<PricePoint> points = provider.getHistory(symbol, range);
-                if (points.isEmpty() && hit != null && hit.value() != null && !hit.value().isEmpty()) {
-                    throw new MarketSourceException("Sin cierres históricos");
-                }
-                mem.put(key, new Entry<>(points, System.currentTimeMillis()));
-                cache.save(kind, symbol, points);
-                return new HistoryResult(points, false);
-            } catch (RuntimeException e) {
-                onProviderError(e, "Sin histórico de " + symbol);
+        try {
+            List<PricePoint> points = provider.getHistory(symbol, range);
+            if (points.isEmpty() && hit != null && hit.value() != null && !hit.value().isEmpty()) {
+                throw new MarketSourceException("Sin cierres históricos");
             }
+            mem.put(key, new Entry<>(points, System.currentTimeMillis()));
+            cache.save(kind, symbol, points);
+            return new HistoryResult(points, false);
+        } catch (RuntimeException e) {
+            onProviderError(e, "Sin histórico de " + symbol);
         }
         Entry<List<PricePoint>> stored = load(kind, symbol, POINTS);
         return new HistoryResult(stored != null && stored.value() != null ? stored.value() : List.of(), true);
@@ -721,7 +786,9 @@ public class MarketService {
         List<String> unique = new ArrayList<>(new LinkedHashSet<>(symbols));
         // Una sola consulta para todo lo que no está en memoria, en vez de una por símbolo.
         Map<String, Entry<List<PricePoint>>> saved = loadAll(kind, unique, data -> stored.convertValue(data, POINTS));
-        forEach(unique, 2, sym -> {
+        // Lo guardado se resuelve aquí mismo, sin hilos; solo lo que hay que pedir se reparte, de dos en dos.
+        List<String> toFetch = new ArrayList<>();
+        for (String sym : unique) {
             String key = kind + ":" + sym;
             Entry<List<PricePoint>> hit = memGet(key);
             if (hit == null) {
@@ -733,10 +800,11 @@ public class MarketService {
             if (hit != null && hit.value() != null && (!hit.value().isEmpty() || age < EMPTY_HISTORY_TTL_MS)) {
                 out.put(sym, closes(hit.value()));
                 if (age >= SPARK_TTL_MS) queueRefresh(sym, range);
-                return;
+            } else {
+                toFetch.add(sym);
             }
-            out.put(sym, closes(getHistory(sym, range).points()));
-        });
+        }
+        forEach(toFetch, 2, sym -> out.put(sym, closes(getHistory(sym, range).points())));
         Map<String, List<Double>> ordered = new LinkedHashMap<>();
         for (String sym : unique) ordered.put(sym, out.getOrDefault(sym, List.of()));
         return ordered;
@@ -746,13 +814,13 @@ public class MarketService {
         return points.stream().map(PricePoint::c).toList();
     }
 
-    /** Renueva históricos viejos poco a poco, sin bloquear la respuesta. Se para si la fuente nos limita. */
+    /** Renueva históricos viejos poco a poco, sin bloquear la respuesta. */
     private void queueRefresh(String symbol, HistoryRange range) {
         refreshQueue.put(range.id() + ":" + symbol, range);
         if (!refreshing.compareAndSet(false, true)) return;
         AppThreads.start("market-refresh", () -> {
             try {
-                while (!refreshQueue.isEmpty() && !throttled()) {
+                while (!refreshQueue.isEmpty()) {
                     var next = refreshQueue.entrySet().iterator().next();
                     refreshQueue.remove(next.getKey());
                     HistoryRange r = next.getValue();
@@ -797,23 +865,21 @@ public class MarketService {
         if (hit != null && System.currentTimeMillis() - hit.fetchedAt() < Math.max(quoteTtlMs, 30_000)) {
             return new CandlesResult(hit.value(), false);
         }
-        if (!throttled()) {
-            try {
-                List<Candle> candles = daily
-                        ? provider.getCandles(symbol, LocalDate.now(ZoneOffset.UTC).minusDays(5 * 366))
-                        : provider.getIntradayCandles(symbol, interval);
-                if (candles != null && !candles.isEmpty()) {
-                    long now = System.currentTimeMillis();
-                    mem.put(key, new Entry<>(candles, now));
-                    if (daily && now - candlesPersistedAt.getOrDefault(symbol, 0L) >= CANDLES_PERSIST_MS) {
-                        cache.save(kind, symbol, candles);
-                        candlesPersistedAt.put(symbol, now);
-                    }
-                    return new CandlesResult(candles, false);
+        try {
+            List<Candle> candles = daily
+                    ? provider.getCandles(symbol, LocalDate.now(ZoneOffset.UTC).minusDays(5 * 366))
+                    : provider.getIntradayCandles(symbol, interval);
+            if (candles != null && !candles.isEmpty()) {
+                long now = System.currentTimeMillis();
+                mem.put(key, new Entry<>(candles, now));
+                if (daily && now - candlesPersistedAt.getOrDefault(symbol, 0L) >= CANDLES_PERSIST_MS) {
+                    cache.save(kind, symbol, candles);
+                    candlesPersistedAt.put(symbol, now);
                 }
-            } catch (RuntimeException e) {
-                onProviderError(e, "Sin velas de " + symbol);
+                return new CandlesResult(candles, false);
             }
+        } catch (RuntimeException e) {
+            onProviderError(e, "Sin velas de " + symbol);
         }
         Entry<List<Candle>> stored = hit != null ? hit : daily ? load(kind, symbol, CANDLES) : null;
         return new CandlesResult(stored != null && stored.value() != null ? stored.value() : List.of(), true);
@@ -834,17 +900,15 @@ public class MarketService {
         if (hit != null && System.currentTimeMillis() - hit.fetchedAt() < ALL_CANDLES_TTL_MS) {
             return new CandlesResult(hit.value(), false);
         }
-        if (!throttled()) {
-            try {
-                List<Candle> candles = provider.getCandles(symbol, LocalDate.of(1970, 1, 1));
-                if (candles != null && !candles.isEmpty()) {
-                    mem.put(key, new Entry<>(candles, System.currentTimeMillis()));
-                    cache.save(kind, symbol, candles);
-                    return new CandlesResult(candles, false);
-                }
-            } catch (RuntimeException e) {
-                onProviderError(e, "Sin histórico completo de " + symbol);
+        try {
+            List<Candle> candles = provider.getCandles(symbol, LocalDate.of(1970, 1, 1));
+            if (candles != null && !candles.isEmpty()) {
+                mem.put(key, new Entry<>(candles, System.currentTimeMillis()));
+                cache.save(kind, symbol, candles);
+                return new CandlesResult(candles, false);
             }
+        } catch (RuntimeException e) {
+            onProviderError(e, "Sin histórico completo de " + symbol);
         }
         Entry<List<Candle>> stored = hit != null ? hit : load(kind, symbol, CANDLES);
         return new CandlesResult(stored != null && stored.value() != null ? stored.value() : List.of(), true);
@@ -856,21 +920,23 @@ public class MarketService {
      * lo último que se tuvo o, sin nada, las recientes.
      */
     public CandlesResult getAllIntradayCandles(String symbol, IntradayInterval interval) {
-        String key = interval.name() + ":" + symbol;
-        return once(allIntradayPending, key, () -> {
-            Entry<List<Candle>> hit = intradayHistory.getIfPresent(key);
-            if (hit != null) return new CandlesResult(hit.value(), false);
-            if (!throttled()) {
-                try {
-                    List<Candle> candles = provider.getAllIntradayCandles(symbol, interval);
-                    if (candles != null && !candles.isEmpty()) {
-                        intradayHistory.put(key, new Entry<>(candles, System.currentTimeMillis()));
-                        return new CandlesResult(candles, false);
-                    }
-                } catch (RuntimeException e) {
-                    onProviderError(e, "Sin historia intradía de " + symbol);
-                }
+        String id = interval.name() + ":" + symbol;
+        String key = "candles-intraday-max:" + id;
+        return once(allIntradayPending, id, () -> {
+            Entry<List<Candle>> hit = memGet(key);
+            if (hit != null && System.currentTimeMillis() - hit.fetchedAt() < ALL_INTRADAY_TTL_MS) {
+                return new CandlesResult(hit.value(), false);
             }
+            try {
+                List<Candle> candles = provider.getAllIntradayCandles(symbol, interval);
+                if (candles != null && !candles.isEmpty()) {
+                    mem.put(key, new Entry<>(candles, System.currentTimeMillis()));
+                    return new CandlesResult(candles, false);
+                }
+            } catch (RuntimeException e) {
+                onProviderError(e, "Sin historia intradía de " + symbol);
+            }
+            if (hit != null) return new CandlesResult(hit.value(), true);
             return new CandlesResult(getCandles(symbol, interval).candles(), true);
         });
     }
@@ -886,16 +952,14 @@ public class MarketService {
             Entry<List<Candle>> hit = memGet(key);
             long ttl = all ? ALL_INTRADAY_EXT_TTL_MS : Math.max(quoteTtlMs, 30_000);
             if (hit != null && System.currentTimeMillis() - hit.fetchedAt() < ttl) return new CandlesResult(hit.value(), false);
-            if (!throttled()) {
-                try {
-                    List<Candle> candles = provider.getExtendedIntradayCandles(symbol, interval, all);
-                    if (candles != null && !candles.isEmpty()) {
-                        mem.put(key, new Entry<>(candles, System.currentTimeMillis()));
-                        return new CandlesResult(candles, false);
-                    }
-                } catch (RuntimeException e) {
-                    log.debug("Sin velas con horario ampliado de {}: {}", symbol, e.getMessage());
+            try {
+                List<Candle> candles = provider.getExtendedIntradayCandles(symbol, interval, all);
+                if (candles != null && !candles.isEmpty()) {
+                    mem.put(key, new Entry<>(candles, System.currentTimeMillis()));
+                    return new CandlesResult(candles, false);
                 }
+            } catch (RuntimeException e) {
+                log.debug("Sin velas con horario ampliado de {}: {}", symbol, e.getMessage());
             }
             if (hit != null) return new CandlesResult(hit.value(), true);
             return all ? getAllIntradayCandles(symbol, interval) : getCandles(symbol, interval);
@@ -917,16 +981,14 @@ public class MarketService {
         if (hit != null && System.currentTimeMillis() - hit.fetchedAt() < DIVIDENDS_TTL_MS) {
             return new DividendsResult(hit.value(), false);
         }
-        if (!throttled()) {
-            try {
-                List<Dividend> dividends = provider.getDividends(symbol);
-                List<Dividend> value = dividends != null ? dividends : List.of();
-                mem.put(key, new Entry<>(value, System.currentTimeMillis()));
-                if (!value.isEmpty()) cache.save(kind, symbol, value);
-                return new DividendsResult(value, false);
-            } catch (RuntimeException e) {
-                onProviderError(e, "Sin dividendos de " + symbol);
-            }
+        try {
+            List<Dividend> dividends = provider.getDividends(symbol);
+            List<Dividend> value = dividends != null ? dividends : List.of();
+            mem.put(key, new Entry<>(value, System.currentTimeMillis()));
+            if (!value.isEmpty()) cache.save(kind, symbol, value);
+            return new DividendsResult(value, false);
+        } catch (RuntimeException e) {
+            onProviderError(e, "Sin dividendos de " + symbol);
         }
         Entry<List<Dividend>> stored = hit != null ? hit : load(kind, symbol, DIVIDENDS);
         return new DividendsResult(stored != null && stored.value() != null ? stored.value() : List.of(), true);
@@ -938,7 +1000,6 @@ public class MarketService {
     public CompanyProfile getProfile(String symbol) {
         Entry<CompanyProfile> stored = load("profile", symbol, CompanyProfile.class);
         if (stored != null && System.currentTimeMillis() - stored.fetchedAt() < PROFILE_TTL_MS) return stored.value();
-        if (throttled()) return stored != null ? stored.value() : null;
         try {
             CompanyProfile profile = provider.getProfile(symbol);
             cache.save("profile", symbol, profile);
@@ -996,8 +1057,11 @@ public class MarketService {
         }
     }
 
-    /** Una sola carga por clave aunque la pidan a la vez varias peticiones: las demás esperan su resultado. */
-    private static <T> T once(Map<String, CompletableFuture<T>> pending, String key, Supplier<T> load) {
+    /**
+     * Una sola carga por clave aunque la pidan a la vez varias peticiones: las demás esperan su resultado, como mucho
+     * {@link #waitMs}.
+     */
+    private <T> T once(Map<String, CompletableFuture<T>> pending, String key, Supplier<T> load) {
         CompletableFuture<T> mine = new CompletableFuture<>();
         CompletableFuture<T> existing = pending.putIfAbsent(key, mine);
         if (existing != null) return join(existing);
@@ -1013,35 +1077,27 @@ public class MarketService {
         }
     }
 
-    private static <T> T join(CompletableFuture<T> f) {
+    /** Espera un resultado que trae otro hilo, con tope: pasado {@link #waitMs} falla en vez de seguir esperando. */
+    private <T> T join(CompletableFuture<T> f) {
         try {
-            return f.join();
-        } catch (CompletionException e) {
+            return f.get(waitMs, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            throw new MarketSourceException("La consulta en curso no ha terminado a tiempo");
+        } catch (ExecutionException e) {
             if (e.getCause() instanceof RuntimeException re) throw re;
-            throw e;
+            throw new CompletionException(e.getCause());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new MarketSourceException("Consulta interrumpida", e);
         }
     }
 
-    /** Recorre {@code items} con, como mucho, {@code limit} a la vez. */
+    /**
+     * Recorre {@code items} con, como mucho, {@code limit} a la vez (el hilo que llama es uno de ellos). Aquí solo
+     * debe llegar lo que sale a una fuente: lo que está en caché se resuelve antes, sin hilos.
+     */
     private void forEach(List<String> items, int limit, Consumer<String> fn) {
-        if (items.isEmpty()) return;
-        if (items.size() == 1) {
-            fn.accept(items.getFirst());
-            return;
-        }
-        Semaphore permits = new Semaphore(Math.max(1, limit));
-        List<CompletableFuture<Void>> tasks = new ArrayList<>();
-        for (String item : items) {
-            tasks.add(CompletableFuture.runAsync(() -> {
-                permits.acquireUninterruptibly();
-                try {
-                    fn.accept(item);
-                } finally {
-                    permits.release();
-                }
-            }, workers));
-        }
-        tasks.forEach(MarketService::join);
+        AppThreads.forEach("mercado", items, limit, fn);
     }
 
     private static String isoNow() {
