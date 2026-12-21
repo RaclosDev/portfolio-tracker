@@ -398,7 +398,8 @@ function AppScreen({ route }: { route: AppRoute }) {
         </div>
 
         <nav className="tabs" aria-label="Listas">
-          {lists.length > 0 ? (
+          {/* Sin listas todavía (cargando) no hay selector: solo la pestaña de la cartera. */}
+          {lists.length > 0 && (
             <ListMenu
               variant="tab"
               onRename={() => void renameCurrentList()}
@@ -409,20 +410,7 @@ function AppScreen({ route }: { route: AppRoute }) {
               onSelect={openList}
               onNew={newList}
             />
-          ) : lists.map((l) => (
-            <button
-              key={l.id}
-              type="button"
-              className={`tab tab--list${!onPortfolio && l.id === listId ? ' tab--active' : ''}`}
-              title={`${l.name} · doble clic para renombrar`}
-              aria-current={!onPortfolio && l.id === listId ? 'page' : undefined}
-              onClick={() => openList(l.id)}
-              onDoubleClick={() => l.id === listId && void renameCurrentList()}
-            >
-              <span className="tab__name">{l.name}</span>
-              <span className="tab__count">{l.itemCount}</span>
-            </button>
-          ))}
+          )}
           <span className="tabs__sep" aria-hidden />
           <button
             type="button"
