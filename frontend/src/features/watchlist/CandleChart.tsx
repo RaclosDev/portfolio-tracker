@@ -26,7 +26,7 @@ import {
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type CSSProperties, type MutableRefObject, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { modalHost } from '../../lib/modalHost.ts';
 import { api } from '../../api/client.ts';
@@ -92,6 +92,7 @@ import { withMoves } from './chart/alertMoves.ts';
 import { useModalFocus } from './chart/useModalFocus.ts';
 import { useRovingToolbar } from './chart/useRovingToolbar.ts';
 import { tabKeys } from './chart/keyNav.ts';
+import { legible } from './chart/legible.ts';
 import {
   defaultParams,
   IND_COLORS,
@@ -348,6 +349,28 @@ function isDarkTheme() {
   const m = resolveColor('var(--surface)').match(/\d+/g)?.map(Number) ?? [255, 255, 255];
   return 0.2126 * m[0]! + 0.7152 * m[1]! + 0.0722 * m[2]! < 128;
 }
+
+/** Qué tema se ve (claro u oscuro, piel): cambia al tocarlo en Ajustes o en el sistema. */
+const themeKey = () => {
+  const d = document.documentElement;
+  return `${d.dataset.theme ?? ''}|${d.dataset.skin ?? ''}|${d.className}|${matchMedia('(prefers-color-scheme: dark)').matches}`;
+};
+function subscribeTheme(onChange: () => void) {
+  const mo = new MutationObserver(onChange);
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-skin', 'class'] });
+  const mq = matchMedia('(prefers-color-scheme: dark)');
+  mq.addEventListener('change', onChange);
+  return () => { mo.disconnect(); mq.removeEventListener('change', onChange); };
+}
+let surfaceOf = { key: '', color: '' };
+/** El fondo resuelto se recalcula solo si cambia el tema (resolverlo toca el DOM). */
+const surfaceSnapshot = () => {
+  const key = themeKey();
+  if (key !== surfaceOf.key) surfaceOf = { key, color: resolveColor('var(--surface)') };
+  return surfaceOf.color;
+};
+/** Fondo del gráfico en el tema que se ve, resuelto a rgb: los textos de color de la leyenda se ajustan a él. */
+const useChartSurface = () => useSyncExternalStore(subscribeTheme, surfaceSnapshot);
 
 /** Colores del gráfico de TradingView (tema oscuro y claro), no los de la app: el gráfico es un calco del suyo. */
 export const TV = {
@@ -713,6 +736,9 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   CUSTOM.down = cfg.down;
   CUSTOM.grid = cfg.gridColor;
   CUSTOM.crossStyle = cfg.crossStyle;
+  const surface = useChartSurface();
+  /** Color de un texto de la leyenda o de la ventana de datos que se lee sobre el fondo del gráfico (A4). */
+  const ink = (color: string) => legible(color, cfg.bg || surface);
   const patchSettings = (patch: Partial<ChartSettings>) => setSettings((prev) => ({ ...DEFAULT_CHART_SETTINGS, ...prev, ...patch }));
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [favSteps, setFavSteps] = usePersisted<Step[]>('watchlist.velas.intervalosFavoritos', DEFAULT_FAV_STEPS, isStepList);
@@ -3346,6 +3372,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
               mainHidden={mainHidden}
               onToggleMain={() => setMainHidden(!mainHidden)}
               cfg={cfg}
+              ink={ink}
               compare={compares.length ? cmpSeries.map((c, k) => ({
                 symbol: c.symbol,
                 label: `${c.name}${BENCHMARKS.some((b) => b.symbol === c.symbol) ? '' : ` (${c.symbol})`}`,
@@ -3634,6 +3661,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
             tz={tz}
             stepLabel={effMult > 1 ? stepText : undefined}
             step={shown}
+            ink={ink}
           />
         )}
       </div>
@@ -3716,6 +3744,8 @@ interface LegendProps {
   onToggleMain: () => void;
   /** Qué enseña la línea de estado (ajustes del gráfico). */
   cfg: ChartSettings;
+  /** Color de un texto que se lee sobre el fondo del gráfico (el de cada indicador puede no llegar a 4,5:1). */
+  ink: (color: string) => string;
 }
 
 /**
@@ -3723,7 +3753,7 @@ interface LegendProps {
  * un indicador (o tocarlo, en el móvil) aparecen sus acciones, como en TradingView: ocultar o mostrar, ajustes y
  * quitar. Los ocultos siguen en la leyenda, atenuados, para poder volver a mostrarlos.
  */
-function Legend({ name, logo, step, stepLabel, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove, compare, subPanes, paneGen, moves, onDrag, maxPane, exchange, marketState, extTitle, mainHidden, onToggleMain, cfg }: LegendProps) {
+function Legend({ name, logo, step, stepLabel, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove, compare, subPanes, paneGen, moves, onDrag, maxPane, exchange, marketState, extTitle, mainHidden, onToggleMain, cfg, ink }: LegendProps) {
   // La flecha de TradingView que pliega las filas de los indicadores del panel del precio.
   const [folded, setFolded] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
@@ -3839,7 +3869,7 @@ function Legend({ name, logo, step, stepLabel, bars, flat, indicators, indData, 
         const cp = c.bars[k - 1];
         const cchg = cb && cp ? (cb.c - cp.c) / cp.c : null;
         return (
-          <div key={c.symbol} className="xp-candles__legend-ind xp-candles__legend-cmp" style={{ color: c.color }} hidden={!!maxPane && maxPane !== MAIN_PANE}>
+          <div key={c.symbol} className="xp-candles__legend-ind xp-candles__legend-cmp" style={{ color: ink(c.color) }} hidden={!!maxPane && maxPane !== MAIN_PANE}>
             <span className="xp-candles__legend-head">
               <span className="xp-candles__legend-name">{c.label}</span>
               <button type="button" className="xp-candles__legend-x" title={c.overlay ? 'Pasar a la escala en %' : 'Superponer con su propia escala'} aria-label={`${c.label}: ${c.overlay ? 'pasar a la escala en %' : 'superponer con su propia escala'}`} onClick={c.onToggleOverlay}>
@@ -3866,7 +3896,7 @@ function Legend({ name, logo, step, stepLabel, bars, flat, indicators, indData, 
             hidden={(!!maxPane && paneOf(ind) !== maxPane && !(ind.hidden && maxPane === MAIN_PANE)) || (folded && !tops.has(ind.id))}
             className={`xp-candles__legend-ind${ind.hidden ? ' is-hidden' : ''}${open === ind.id ? ' is-open' : ''}${tops.has(ind.id) ? ' is-sub' : ''}`}
             // Los osciladores, dentro de su panel (como en TradingView): arriba no se sabía qué cifra era de qué panel.
-            style={{ color: ind.color, top: tops.get(ind.id) }}
+            style={{ color: ink(ind.color), top: tops.get(ind.id) }}
           >
             {/* Solo el nombre y sus acciones reciben el puntero (y van juntos, como en TradingView): las cifras dejan
                 pasar el toque al gráfico, que si no se perdía al dibujar o mover la cruz por arriba. */}
@@ -3914,7 +3944,7 @@ function Legend({ name, logo, step, stepLabel, bars, flat, indicators, indData, 
             {cfg.indValues && !ind.hidden && def.lines.map((l) => {
               const v = values?.[l.key]?.[i];
               return (
-                <b key={l.key} style={{ color: indLineColor(ind, l) }}>
+                <b key={l.key} style={{ color: ink(indLineColor(ind, l)) }}>
                   {v == null ? '—' : def.format === 'volume' ? fmtVolume(v) : v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d })}
                 </b>
               );
@@ -4143,13 +4173,14 @@ interface SidePanelProps {
   step: Step;
   stepLabel?: string;
   tz?: string;
+  ink: (color: string) => string;
 }
 
 const ALL_STEPS = STEPS.map(([s]) => s);
 const isHiddenEverywhere = (d: ChartDrawing) => ALL_STEPS.every((s) => d.hideOn?.includes(s));
 
 /** Panel de la derecha de TradingView: árbol de objetos (dibujos e indicadores) y ventana de datos. */
-function SidePanel({ tab, onTab, onClose, drawings, selected, onSelect, onCommit, indicators, onIndicators, bars, indData, precision, setter, step, stepLabel, tz }: SidePanelProps) {
+function SidePanel({ tab, onTab, onClose, drawings, selected, onSelect, onCommit, indicators, onIndicators, bars, indData, precision, setter, step, stepLabel, tz, ink }: SidePanelProps) {
   const [hover, setHover] = useState<number | null>(null);
   useEffect(() => {
     setter.current = setHover;
@@ -4227,7 +4258,7 @@ function SidePanel({ tab, onTab, onClose, drawings, selected, onSelect, onCommit
               const v = values?.[l.key]?.[i];
               return (
                 <Fragment key={`${ind.id}-${l.key}`}>
-                  <dt style={{ color: indLineColor(ind, l) }}>{indicatorLabel(ind)}{def.lines.length > 1 ? ` · ${l.label}` : ''}</dt>
+                  <dt style={{ color: ink(indLineColor(ind, l)) }}>{indicatorLabel(ind)}{def.lines.length > 1 ? ` · ${l.label}` : ''}</dt>
                   <dd>{v == null ? '—' : def.format === 'volume' ? fmtVolume(v) : f(v, def.precision ?? precision)}</dd>
                 </Fragment>
               );
