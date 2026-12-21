@@ -100,6 +100,12 @@ export interface Sale {
   releasedLossEur: number;
   /** Lo que se declara: resultado fiscal menos la pérdida aplazada. */
   computableEur: number;
+  /**
+   * Retención española de la venta (0 si no la hay). Solo la llevan los reembolsos de fondos de inversión: la
+   * gestora retiene el 19 % de la ganancia (art. 101.6 LIRPF; art. 96 y 97 RIRPF) y se descuenta de la cuota
+   * como las demás. Un traspaso no lleva retención.
+   */
+  withholdingEs: number;
   matches: SaleMatch[];
 }
 
@@ -588,6 +594,7 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
           deferredBy: [],
           releasedLossEur: 0,
           computableEur: 0,
+          withholdingEs: op.withholdingEs ?? 0,
           matches: [],
         };
         let left = want;

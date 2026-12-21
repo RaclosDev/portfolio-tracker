@@ -205,6 +205,8 @@ export interface TaxYear {
   rcmBalance: number;
   withholdingEs: number;
   withholdingEsEstimated: number;
+  /** Parte de `withholdingEs` retenida en reembolsos de fondos (ventas): se descuenta de la cuota como las demás. */
+  salesWithholdingEs: number;
   withholdingForeign: number;
   /**
    * Deducción por doble imposición internacional estimada: lo retenido fuera hasta el tipo del convenio y
@@ -299,47 +301,44 @@ export function computeTaxYears(ledger: Ledger, lastYear = new Date().getFullYea
       gpCap -= crossCompensation;
     }
 
-    // Pérdidas de los cuatro años anteriores (las más antiguas primero).
+    // Saldos negativos de los cuatro años anteriores (los más antiguos primero), en el orden del Manual práctico de
+    // Renta de la AEAT (cap. 12, «Integración y compensación de rentas en la base imponible del ahorro», fase 2.ª):
+    //  1.º Cada uno con su saldo positivo del año: los RCM negativos pendientes con el RCM y las pérdidas pendientes
+    //      con las ganancias.
+    //  2.º Lo que quede, cruzado y con el límite del 25 %: los RCM negativos con las ganancias que queden y las
+    //      pérdidas con el RCM que quede. Ese 25 % es uno solo con la compensación cruzada del propio año.
+    // Antes, las pérdidas antiguas cruzaban contra el RCM antes de que los RCM negativos antiguos lo usaran: la base
+    // del año salía igual, pero se agotaban y caducaban saldos distintos de los que dice la AEAT.
     pending = pending.filter((p) => p.year >= year - 4 && p.amount > 0.005);
-    const carriedUsed: CarryLoss[] = [];
-    for (const p of pending) {
-      let used = 0;
-      if (gp > 0) {
-        const u = Math.min(p.amount, gp);
-        gp -= u;
-        used += u;
-      }
-      if (p.amount - used > 0.005 && rcm > 0 && rcmCap > 0) {
-        const u = Math.min(p.amount - used, rcmCap, rcm);
-        rcm -= u;
-        rcmCap -= u;
-        used += u;
-      }
-      if (used > 0.005) {
-        p.amount -= used;
-        carriedUsed.push({ year: p.year, amount: round2(used) });
-      }
-    }
-    // Saldos negativos de RCM de los cuatro años anteriores: contra RCM y, hasta el límite, contra ganancias.
     pendingRcm = pendingRcm.filter((p) => p.year >= year - 4 && p.amount > 0.005);
-    for (const p of pendingRcm) {
-      let used = 0;
-      if (rcm > 0) {
-        const u = Math.min(p.amount, rcm);
-        rcm -= u;
-        used += u;
+    const used = new Map<CarryLoss, number>();
+    const consume = (list: CarryLoss[], available: number): number => {
+      let taken = 0;
+      for (const p of list) {
+        if (available - taken <= 0.005) break;
+        const u = Math.min(p.amount, available - taken);
+        if (u <= 0) continue;
+        p.amount -= u;
+        taken += u;
+        used.set(p, (used.get(p) ?? 0) + u);
       }
-      if (p.amount - used > 0.005 && gp > 0 && gpCap > 0) {
-        const u = Math.min(p.amount - used, gpCap, gp);
-        gp -= u;
-        gpCap -= u;
-        used += u;
-      }
-      if (used > 0.005) {
-        p.amount -= used;
-        carriedUsed.push({ year: p.year, amount: round2(used), kind: 'rcm' });
-      }
+      return taken;
+    };
+    if (rcm > 0) rcm -= consume(pendingRcm, rcm);
+    if (gp > 0) gp -= consume(pending, gp);
+    if (gp > 0 && gpCap > 0) {
+      const u = consume(pendingRcm, Math.min(gpCap, gp));
+      gp -= u;
+      gpCap -= u;
     }
+    if (rcm > 0 && rcmCap > 0) {
+      const u = consume(pending, Math.min(rcmCap, rcm));
+      rcm -= u;
+      rcmCap -= u;
+    }
+    const carriedUsed: CarryLoss[] = [];
+    for (const p of pending) if ((used.get(p) ?? 0) > 0.005) carriedUsed.push({ year: p.year, amount: round2(used.get(p)!) });
+    for (const p of pendingRcm) if ((used.get(p) ?? 0) > 0.005) carriedUsed.push({ year: p.year, amount: round2(used.get(p)!), kind: 'rcm' });
     if (gp < -0.005) {
       pending.push({ year, amount: -gp });
       gp = 0;
@@ -353,7 +352,9 @@ export function computeTaxYears(ledger: Ledger, lastYear = new Date().getFullYea
 
     // La retención de la venta de derechos (ganancia desde 2017) también se descuenta; solo la apuntada, sin estimar.
     const rightsWithholding = rights.filter((r) => !rcmItems.includes(r)).reduce((s, r) => s + (r.withholdingEs ?? 0), 0);
-    const withholdingEs = rcmLines.reduce((s, l) => s + l.withholdingEs, 0) + rightsWithholding;
+    // Y la de los reembolsos de fondos: sin ella, con 950 € ya retenidos la Renta salía «a pagar 950 €».
+    const salesWithholdingEs = round2(sales.reduce((s, x) => s + x.withholdingEs, 0));
+    const withholdingEs = rcmLines.reduce((s, l) => s + l.withholdingEs, 0) + rightsWithholding + salesWithholdingEs;
     const withholdingEsEstimated = rcmLines.filter((l) => l.estimated).reduce((s, l) => s + l.withholdingEs, 0);
     const withholdingForeign = rcmItems.reduce((s, i) => s + (i.withholdingForeign ?? 0), 0);
     const gpBase = Math.max(0, gp);
@@ -392,6 +393,7 @@ export function computeTaxYears(ledger: Ledger, lastYear = new Date().getFullYea
       rcmBalance,
       withholdingEs,
       withholdingEsEstimated,
+      salesWithholdingEs,
       withholdingForeign,
       foreignDeduction,
       crossCompensation,
