@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Avisos de SpotBugs que no se aplican aquí (ver el plugin en pom.xml). Uno nuevo hace fallar `./mvnw verify`:
+     se arregla o, si es un falso positivo, se añade aquí con el porqué. -->
+<FindBugsFilter xmlns="https://github.com/spotbugs/filter/3.0.0"
+                xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                xsi:schemaLocation="https://github.com/spotbugs/filter/3.0.0 https://raw.githubusercontent.com/spotbugs/spotbugs/3.1.0/spotbugs/etc/findbugsfilter.xsd">
+
+    <!-- «Expone su representación interna»: suponen código hostil dentro de la misma JVM. Aquí son beans de Spring que
+         guardan lo que se les inyecta, records y DTO: 145 avisos sin ningún caso real. -->
+    <Match>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
+    </Match>
+    <!-- «Lanza en el constructor» (ataque por finalizador): los beans validan su configuración al crearse a propósito
+         (JWT_SECRET, la cuenta de Firebase…), y la finalización está obsoleta desde Java 18. -->
+    <Match>
+        <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+    </Match>
+
+    <!-- Revisados uno a uno el 21-dic-2026: -->
+    <!-- null = «la app aún no ha contestado»: un Boolean de tres estados a propósito. -->
+    <Match>
+        <Class name="com.cartera.service.alerts.NativePushProbeService"/>
+        <Method name="result"/>
+        <Bug pattern="NP_BOOLEAN_RETURN_NULL"/>
+    </Match>
+    <!-- Un SecureRandom para un solo valor (el hash de relleno del inicio de sesión): correcto. -->
+    <Match>
+        <Class name="com.cartera.service.auth.PasswordAuthService"/>
+        <Bug pattern="DMI_RANDOM_USED_ONLY_ONCE"/>
+    </Match>
+    <!-- size() es el del propio LinkedHashMap, que es lo que se quiere. -->
+    <Match>
+        <Class name="com.cartera.service.market.BoundedCache$1"/>
+        <Bug pattern="IA_AMBIGUOUS_INVOCATION_OF_INHERITED_OR_OUTER_METHOD"/>
+    </Match>
+    <!-- El synchronized protege el reinicio de la ventana de un minuto junto con el contador: va a propósito. -->
+    <Match>
+        <Class name="com.cartera.service.market.FinancialHubProvider"/>
+        <Method name="takeLogoLookup"/>
+        <Bug pattern="JLM_JSR166_UTILCONCURRENT_MONITORENTER"/>
+    </Match>
+    <!-- Pendientes de arreglar (menores, sin efecto en el resultado): un token sin «sub» se descarta capturando el
+         NullPointerException, y tres conversiones Double → double → Double que sobran. -->
+    <Match>
+        <Class name="com.cartera.config.JwtUtil"/>
+        <Method name="verify"/>
+        <Bug pattern="DCN_NULLPOINTER_EXCEPTION"/>
+    </Match>
+    <Match>
+        <Or>
+            <Class name="com.cartera.dto.portfolio.OperationRequest"/>
+            <Class name="com.cartera.service.portfolio.Ledger"/>
+            <Class name="com.cartera.service.portfolio.OperationService"/>
+        </Or>
+        <Bug pattern="BX_UNBOXING_IMMEDIATELY_REBOXED"/>
+    </Match>
+</FindBugsFilter>

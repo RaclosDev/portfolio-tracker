@@ -18,6 +18,8 @@ WORKDIR /app
 
 COPY backend/mvnw backend/pom.xml ./
 COPY backend/.mvn ./.mvn
+# Todas las dependencias y plugins en una capa que solo se rehace si cambia el pom.xml. La compilación de abajo va
+# sin red (-o): Maven Central respondía a veces 429 y la imagen fallaba al azar (también en Render).
 RUN sh ./mvnw dependency:go-offline -B
 
 COPY backend/src ./src
@@ -26,7 +28,7 @@ COPY backend/src ./src
 RUN rm -rf ./src/main/resources/static
 COPY --from=frontend-build /app/frontend/dist ./src/main/resources/static
 
-RUN sh ./mvnw clean package -DskipTests -B
+RUN sh ./mvnw -o clean package -DskipTests -B
 
 # Etapa 3: imagen de producción (JRE mínimo Alpine)
 FROM eclipse-temurin:25-jre-alpine@sha256:69c2a26e9894016e274c880fa542956d005b3755f84db765145185e87405bd89
@@ -35,9 +37,11 @@ WORKDIR /app
 # Usuario sin privilegios
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 
-# Horas de silencio, resumen diario y fechas de las órdenes, en hora de España
+# Horas de silencio, resumen diario y fechas de las órdenes, en hora de España. Antes, los parches de seguridad de
+# Alpine que la imagen base aún no trae (busybox, openssl): Trivy en la CI falla con fallos altos que tienen arreglo.
 ENV TZ=Europe/Madrid
-RUN apk add --no-cache tzdata && \
+RUN apk upgrade --no-cache && \
+    apk add --no-cache tzdata && \
     cp /usr/share/zoneinfo/$TZ /etc/localtime && \
     echo $TZ > /etc/timezone && \
     apk del tzdata
@@ -69,4 +73,6 @@ USER appuser:appgroup
 # compilación, GC en serie y 1 procesador.
 # Sin hilos virtuales (colgaban el servidor con un solo procesador: ver AppThreads.java). Las peticiones van en
 # hilos de plataforma, con la pila a 512 KB: es memoria reservada, solo se ocupa la que el hilo llega a usar.
-ENTRYPOINT ["java", "-Dfile.encoding=UTF-8", "-Dsun.jnu.encoding=UTF-8", "-Xss512k", "-XX:MaxRAMPercentage=45.0", "-XX:TieredStopAtLevel=1", "-XX:CICompilerCount=1", "-XX:+UseSerialGC", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=30", "-XX:MaxMetaspaceSize=192m", "-XX:ReservedCodeCacheSize=48m", "-XX:MaxDirectMemorySize=32m", "-XX:ActiveProcessorCount=1", "-jar", "app.jar"]
+# Tras un OutOfMemoryError la JVM sigue viva con hilos muertos (el vigilante de avisos, el de cuelgues, Tomcat a
+# medias): mejor terminar y que Render arranque otra, como hace HangWatchdog cuando el servidor deja de contestar.
+ENTRYPOINT ["java", "-XX:+ExitOnOutOfMemoryError", "-Dfile.encoding=UTF-8", "-Dsun.jnu.encoding=UTF-8", "-Xss512k", "-XX:MaxRAMPercentage=45.0", "-XX:TieredStopAtLevel=1", "-XX:CICompilerCount=1", "-XX:+UseSerialGC", "-XX:MinHeapFreeRatio=10", "-XX:MaxHeapFreeRatio=30", "-XX:MaxMetaspaceSize=192m", "-XX:ReservedCodeCacheSize=48m", "-XX:MaxDirectMemorySize=32m", "-XX:ActiveProcessorCount=1", "-jar", "app.jar"]
