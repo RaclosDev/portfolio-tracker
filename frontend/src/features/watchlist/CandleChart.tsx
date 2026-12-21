@@ -87,6 +87,7 @@ import { VolumeProfilePrimitive } from './VolumeProfilePrimitive.ts';
 import { adjustForDividends, type Dividend } from './dividendAdjust.ts';
 import { pricePrecision } from './pricePrecision.ts';
 import { indexAtOrBefore, type ChartSync } from './chartSync.ts';
+import { linePoints, tailUpdate, type Point } from './chart/seriesUpdate.ts';
 import {
   defaultParams,
   IND_COLORS,
@@ -171,6 +172,22 @@ function chartTime(t: string, tz?: string): Time {
   if (t.length === 10) return t as Time;
   const ms = Date.parse(t);
   return (ms / 1000 + tzOffsetMin(ms, tz) * 60) as UTCTimestamp;
+}
+const TIMES = new Map<string, Map<string, Time>>();
+/**
+ * `chartTime` recordado por zona y fecha: con zona horaria cuesta un Intl por vela, y las líneas de los indicadores
+ * lo pedían para cada punto en cada precio en directo. Se vacía si crece demasiado (muchos valores e intervalos).
+ */
+function timeOf(t: string, tz?: string): Time {
+  const key = tz ?? '';
+  let m = TIMES.get(key);
+  if (!m) TIMES.set(key, (m = new Map()));
+  let v = m.get(t);
+  if (v === undefined) {
+    if (m.size > 200_000) m.clear();
+    m.set(t, (v = chartTime(t, tz)));
+  }
+  return v;
 }
 const tzFormats = new Map<string, Intl.DateTimeFormat>();
 /** Minutos que la zona `tz` va por delante de UTC en ese instante (con su horario de verano). */
@@ -281,11 +298,6 @@ const DEFAULT_INDICATORS: Indicator[] = [VOLUME_INDICATOR];
 const VOLUME_ADDED_KEY = 'watchlist.velas.volumenAnadido';
 const IND_LIST = Object.values(INDICATOR_DEFS);
 const LEVEL_COLOR = 'rgba(140, 143, 154, 0.85)';
-/** Histogramas de TradingView: volumen al 50 % del color de la vela; el resto en cuatro tonos (sube o baja, y si
- * crece o mengua respecto a la barra anterior), como el del MACD. */
-const VOL_UP = 'rgba(8, 153, 129, 0.5)';
-const VOL_DOWN = 'rgba(242, 54, 69, 0.5)';
-const HIST = { upGrow: '#26A69A', upFall: '#B2DFDB', downGrow: '#FF5252', downFall: '#FFCDD2' };
 /** Alto de cada panel de osciladores frente al del precio. */
 const SUB_STRETCH = 0.32;
 /** Con poco alto (móvil girado) cada oscilador se quedaba en 41 px y las leyendas se pisaban: se les da más sitio. */
@@ -461,6 +473,19 @@ function prependOlder(older: Candle[] | undefined, recent: Candle[]): Candle[] {
   if (!older?.length || !first) return recent;
   const before = older.filter((c) => c.t < first);
   return before.length ? [...before, ...recent] : recent;
+}
+
+/**
+ * Fechas de las velas que solo cambian de identidad cuando cambia alguna fecha: el precio en directo cambia `bars`
+ * cada dos segundos, pero lo que solo depende de las fechas (marcas, dividendos, comparación) no tiene que rehacerse.
+ */
+function useStableDates(bars: readonly Candle[]): string[] {
+  const ref = useRef<string[]>([]);
+  return useMemo(() => {
+    const prev = ref.current;
+    if (prev.length === bars.length && bars.every((b, i) => b.t === prev[i])) return prev;
+    return (ref.current = bars.map((b) => b.t));
+  }, [bars]);
 }
 
 const sameBar = (a: Candle, b: Candle) => a.t === b.t && a.o === b.o && a.h === b.h && a.l === b.l && a.c === b.c;
@@ -812,6 +837,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     // Ruptura de línea: solo las velas que rompen el máximo o el mínimo de las tres anteriores (y los indicadores, con ellas).
     return chartType === 'linebreak' && !flat ? lineBreak(shownBars, 3) : shownBars;
   }, [allBars, replay, chartType, flat]);
+  const barDates = useStableDates(bars);
   useEffect(() => {
     if (!replay?.playing) return;
     const t = setInterval(() => {
@@ -1622,10 +1648,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     const point = (raw: Candle) => {
       const c = at.get(raw) ?? raw;
       return OHLC_TYPES.has(kind)
-        ? { time: chartTime(c.t, tzRef.current), open: c.o, high: c.h, low: c.l, close: c.c }
+        ? { time: timeOf(c.t, tzRef.current), open: c.o, high: c.h, low: c.l, close: c.c }
         : kind === 'columns'
-          ? { time: chartTime(c.t, tzRef.current), value: c.c, color: c.c >= c.o ? 'rgba(8, 153, 129, 0.5)' : 'rgba(242, 54, 69, 0.5)' }
-          : { time: chartTime(c.t, tzRef.current), value: c.c };
+          ? { time: timeOf(c.t, tzRef.current), value: c.c, color: c.c >= c.o ? 'rgba(8, 153, 129, 0.5)' : 'rgba(242, 54, 69, 0.5)' }
+          : { time: timeOf(c.t, tzRef.current), value: c.c };
     };
     // Precio en directo: solo cambia (o se añade) la última vela, que se actualiza sin volver a cargar toda la serie.
     // La primera vela se compara entera: al activar o quitar el ajuste por dividendos cambia todo lo anterior a la
@@ -1678,9 +1704,9 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const marksKey = JSON.stringify(marks ?? []);
   useEffect(() => {
     const series = seriesRef.current;
-    if (!series || !marks?.length || !bars.length) return;
+    if (!series || !marks?.length || !barDates.length) return;
     const c = themeColors();
-    const days = bars.map((b) => b.t.slice(0, 10));
+    const days = barDates.map((t) => t.slice(0, 10));
     const grouped = new Map<string, { bar: number; side: ChartMark['side']; n: number }>();
     for (const m of marks) {
       if (m.date < days[0]!) continue;
@@ -1699,7 +1725,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     const out: SeriesMarker<Time>[] = [...grouped.values()]
       .sort((a, b) => a.bar - b.bar)
       .map((g) => ({
-        time: chartTime(bars[g.bar]!.t, tzRef.current),
+        time: timeOf(barDates[g.bar]!, tzRef.current),
         position: g.side === 'buy' ? 'belowBar' : 'aboveBar',
         shape: g.side === 'buy' ? 'arrowUp' : 'arrowDown',
         color: g.side === 'buy' ? c.up : c.down,
@@ -1711,7 +1737,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     // «Object is disposed».
     return () => { if (seriesRef.current === series) plugin.detach(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bars, seriesGen, marksKey]);
+  }, [barDates, seriesGen, marksKey]);
 
   // Máximo y mínimo de lo que se ve y cierre anterior, en la escala (opciones de la escala de TradingView).
   useEffect(() => {
@@ -1764,19 +1790,19 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   useEffect(() => {
     const series = seriesRef.current;
     const list = eventsQ.data?.dividends;
-    if (!series || !cfg.dividends || !list?.length || !bars.length) return;
-    const days = bars.map((b) => b.t.slice(0, 10));
+    if (!series || !cfg.dividends || !list?.length || !barDates.length) return;
+    const days = barDates.map((t) => t.slice(0, 10));
     const out: SeriesMarker<Time>[] = [];
     for (const d of list) {
       if (d.date < days[0]! || d.date > days.at(-1)!) continue;
       const i = days.findIndex((t) => t >= d.date);
       if (i < 0) continue;
-      out.push({ time: chartTime(bars[i]!.t, tzRef.current), position: 'belowBar', shape: 'circle', color: '#2962FF', text: `D ${esFixed(d.amount, 3)}`, size: 1 });
+      out.push({ time: timeOf(barDates[i]!, tzRef.current), position: 'belowBar', shape: 'circle', color: '#2962FF', text: `D ${esFixed(d.amount, 3)}`, size: 1 });
     }
     out.sort((a, b) => Number(a.time) - Number(b.time) || String(a.time).localeCompare(String(b.time)));
     const plugin = createSeriesMarkers(series, out);
     return () => { if (seriesRef.current === series) plugin.detach(); };
-  }, [eventsQ.data, cfg.dividends, bars, seriesGen]);
+  }, [eventsQ.data, cfg.dividends, barDates, seriesGen]);
 
   // Perfil de volumen del rango visible (VRVP), como indicador: el primero visible manda.
   const profileInd = visibleInd.find((i) => i.kind === 'vpvr');
@@ -1860,7 +1886,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         band = new BandFillPrimitive();
         first.attachPrimitive(band);
       }
-      return { ind, def, lines, fill, band, pane: key };
+      return { ind, def, lines, fill, band, pane: key, points: new Map() };
     });
     paneKeysRef.current = order;
     applyStretchRef.current();
@@ -1886,32 +1912,33 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   }, [subPanes]);
 
   useEffect(() => {
-    const dates = bars.map((b) => b.t);
     // Las cifras de después de la última vela (la nube de Ichimoku proyectada) van en las fechas de las próximas
     // barras, las mismas en las que se coloca un dibujo hecho a la derecha de la última vela.
     const future: string[] = [];
     const timeAt = (i: number) => {
-      if (i < bars.length) return bars[i]!.t;
-      const k = i - bars.length;
-      while (future.length <= k) future.push(fromLogical(dates, bars.length + future.length, shown));
-      return future[k]!;
+      if (i < barDates.length) return timeOf(barDates[i]!, tzRef.current);
+      const k = i - barDates.length;
+      while (future.length <= k) future.push(fromLogical(barDates, barDates.length + future.length, shown));
+      return timeOf(future[k]!, tzRef.current);
     };
-    for (const { ind, def, lines, fill, band } of indSeriesRef.current) {
+    for (const { ind, def, lines, fill, band, points } of indSeriesRef.current) {
       const values = indData.get(ind.id);
       if (!values) continue;
       for (const [key, se] of lines) {
-        const line = def.lines.find((l) => l.key === key);
-        const hist = line?.style === 'histogram';
-        const series = values[key] ?? [];
-        const barColor = (v: number, i: number) => {
-          if (line?.tone === 'candle' && bars[i]) return bars[i].c >= bars[i].o ? VOL_UP : VOL_DOWN;
-          const prev = series[i - 1] ?? v;
-          if (line?.tone === 'rise') return v >= prev ? HIST.upGrow : HIST.downGrow;
-          return v >= 0 ? (v >= prev ? HIST.upGrow : HIST.upFall) : (v <= prev ? HIST.downGrow : HIST.downFall);
-        };
-        se.setData(series.flatMap((v, i) =>
-          v == null ? [] : [hist ? { time: chartTime(timeAt(i), tzRef.current), value: v, color: barColor(v, i) } : { time: chartTime(timeAt(i), tzRef.current), value: v }],
-        ));
+        const next = linePoints(values[key] ?? [], bars, def.lines.find((l) => l.key === key), timeAt);
+        // Con el precio en directo solo cambia el último punto (o se añade uno): se actualiza ese, sin recargar la línea.
+        const tail = tailUpdate(points.get(key), next);
+        let done = false;
+        if (tail) {
+          try {
+            for (const p of tail) se.update(p);
+            done = true;
+          } catch {
+            // Si la librería lo rechaza, se carga la línea entera.
+          }
+        }
+        if (!done) se.setData(next);
+        points.set(key, next);
       }
       if (band) {
         const [lo, hi] = def.band ?? [def.levels![0]!, def.levels![1]!];
@@ -1953,8 +1980,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   // (sin etiqueta en el eje, que se lee en la leyenda), como «Nueva escala de precios» de TradingView.
   useEffect(() => {
     const chart = chartRef.current;
-    if (!chart || !comparing || !bars.length) return;
-    const from = bars[0]!.t;
+    const from = barDates[0];
+    if (!chart || !comparing || !from) return;
     const lines = cmpSeries.filter((c) => c.bars.length).map((c) => {
       const line = chart.addSeries(LineSeries, {
         color: c.color,
@@ -1966,11 +1993,11 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         ...(c.overlay ? { priceScaleId: `cmp-${c.symbol}` } : {}),
       });
       if (c.overlay) line.priceScale().applyOptions({ scaleMargins: { top: 0.1, bottom: 0.1 } });
-      line.setData(c.bars.filter((b) => b.t >= from).map((b) => ({ time: chartTime(b.t, tzRef.current), value: b.c })));
+      line.setData(c.bars.filter((b) => b.t >= from).map((b) => ({ time: timeOf(b.t, tzRef.current), value: b.c })));
       return line;
     });
     return () => { if (chartRef.current === chart) for (const l of lines) chart.removeSeries(l); };
-  }, [comparing, cmpSeries, bars, seriesGen, hasData, kind, symbol]);
+  }, [comparing, cmpSeries, barDates, seriesGen, hasData, kind, symbol]);
 
   // La escala a un lado u otro: todas las series que iban en la escala de precios del lado contrario se pasan a
   // la del lado elegido (las superpuestas, con escala propia oculta, se quedan como están).
@@ -1985,7 +2012,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     // La leyenda se aparta del ancho de la escala izquierda (se mide ya pintada).
     const raf = requestAnimationFrame(() => setScaleLeftW(side === 'left' ? chart.priceScale('left').width() : 0));
     return () => cancelAnimationFrame(raf);
-  }, [side, seriesGen, hasData, kind, symbol, indKey, cmpSeries, comparing, bars]);
+  }, [side, seriesGen, hasData, kind, symbol, indKey, cmpSeries, comparing, barDates]);
 
   // Avisos de precio: línea de puntos con «Aviso ▲/▼»; se arrastra para cambiar el precio.
   useEffect(() => {
@@ -2059,7 +2086,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       if (from === selfRef.current || !chart || !series) return;
       const i = t == null ? -1 : indexAtOrBefore(barsRef.current, t);
       const b = barsRef.current[i];
-      if (b) chart.setCrosshairPosition(b.c, chartTime(b.t, tzRef.current), series);
+      if (b) chart.setCrosshairPosition(b.c, timeOf(b.t, tzRef.current), series);
       else chart.clearCrosshairPosition();
       // La leyenda y la ventana de datos siguen a la cruz, como en TradingView.
       legendRef.current?.(b ? i : null);
@@ -4375,6 +4402,8 @@ interface IndSeries {
   lines: Map<string, ISeriesApi<'Line' | 'Histogram'>>;
   fill: BandFillPrimitive | null;
   band: BandFillPrimitive | null;
+  /** Lo último que se cargó en cada línea: con el precio en directo solo se actualiza lo que cambia. */
+  points: Map<string, Point[]>;
 }
 
 /** Un indicador puesto: color, nombre, sus parámetros, ocultar y quitar. */
