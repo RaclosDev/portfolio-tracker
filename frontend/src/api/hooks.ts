@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useMemo } from 'react';
 import { invalidateUserData } from './bootstrap.ts';
 import { api } from './client.ts';
+import { pollInterval } from './marketPoll.ts';
 
 export const keys = {
   settings: ['settings'] as const,
@@ -21,14 +22,14 @@ export const LIVE_REFRESH_MS = 2_000;
 
 /**
  * Lista en pantalla: con `live`, precios cada dos segundos (se pausa con la pestaña en segundo plano);
- * si no, cada `refreshSeconds`.
+ * si no, cada `refreshSeconds`. Con todas sus bolsas cerradas, mucho más despacio (ver `marketPoll.ts`).
  */
 export function useWatchlist(listId: number | null, refreshSeconds: number, live = false) {
   return useQuery({
     queryKey: keys.watchlist(listId ?? 0),
     queryFn: () => api.watchlist(listId!, false, live),
     enabled: listId != null,
-    refetchInterval: live ? LIVE_REFRESH_MS : refreshSeconds * 1000,
+    refetchInterval: (query) => pollInterval(query.state.data?.rows.map((r) => r.quote), live ? LIVE_REFRESH_MS : refreshSeconds * 1000),
     placeholderData: keepPreviousData,
   });
 }
@@ -92,14 +93,15 @@ export function usePortfolio(refreshSeconds: number, enabled = true, live = fals
     queryKey: keys.portfolio,
     queryFn: () => api.portfolio(),
     enabled,
-    refetchInterval: refreshSeconds * 1000,
+    refetchInterval: (query) => pollInterval(query.state.data && Object.values(query.state.data.quotes), refreshSeconds * 1000),
     placeholderData: keepPreviousData,
   });
   const prices = useQuery({
     queryKey: [...keys.portfolio, 'quotes'],
     queryFn: api.portfolioQuotes,
     enabled: enabled && live && full.data != null,
-    refetchInterval: LIVE_REFRESH_MS,
+    // Con todas las bolsas cerradas, despacio; mira los precios más recientes (los suyos o, si aún no hay, la cartera).
+    refetchInterval: (query) => pollInterval(Object.values((query.state.data ?? full.data)?.quotes ?? {}), LIVE_REFRESH_MS),
   });
   const data = useMemo(
     () => full.data && prices.data && prices.dataUpdatedAt > full.dataUpdatedAt ? { ...full.data, ...prices.data } : full.data,
