@@ -1219,8 +1219,8 @@ export const NEEDS_VOLUME = new Set<IndKind>(['volume', 'obv', 'mfi', 'cmf', 'vw
 export const hasVolume = (bars: Candle[]) => bars.some((b) => b.v != null && b.v > 0);
 
 /** 18.612.987 → «18,61 M». */
-export const fmtVolume = (v: number) =>
-  v.toLocaleString('es-ES', { notation: 'compact', maximumFractionDigits: 2 });
+const COMPACT = new Intl.NumberFormat('es-ES', { notation: 'compact', maximumFractionDigits: 2 });
+export const fmtVolume = (v: number) => COMPACT.format(v);
 
 export const IND_COLORS = ['#f6a609', '#2962ff', '#e040fb', '#00bcd4', '#43a047', '#ef5350', '#8d6e63'];
 

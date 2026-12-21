@@ -50,3 +50,28 @@ export function tailUpdate(prev: readonly Point[] | undefined, next: readonly Po
   if (k < prev.length - 1 || prev[k]!.time !== next[k]!.time) return null;
   return next.slice(k);
 }
+
+/** Lo que se usa de una serie de la librería. */
+interface PointSeries {
+  setData(data: Point[]): void;
+  update(point: Point): void;
+}
+
+/**
+ * Deja la serie `se`, que tenía `prev`, con los puntos `next`: con el precio en directo, solo el último (o el que se
+ * añade); si no se puede, la línea entera.
+ */
+export function loadPoints(se: PointSeries, prev: readonly Point[] | undefined, next: Point[]): void {
+  const tail = tailUpdate(prev, next);
+  if (tail) {
+    try {
+      // Una copia: `update()` cambia el punto que recibe (la fecha «2026-12-22» pasa a ser un objeto) y, como `next` se
+      // guarda para comparar la próxima vez, la fecha ya no casaba y cada precio recargaba la línea entera.
+      for (const p of tail) se.update({ ...p });
+      return;
+    } catch {
+      // Si la librería lo rechaza, se carga la línea entera.
+    }
+  }
+  se.setData(next);
+}

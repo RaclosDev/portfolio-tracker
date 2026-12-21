@@ -13,7 +13,7 @@ import {
   type Indicator,
   type Series,
 } from '../indicators.ts';
-import { STEP_LABEL, fmtPct } from './constants.ts';
+import { STEP_LABEL, esFixed, fmtPct } from './constants.ts';
 import { type ChartSettings } from './theme.ts';
 
 export interface LegendProps {
@@ -152,7 +152,7 @@ export function Legend({ name, logo, step, stepLabel, bars, flat, indicators, in
   if (!bar) return null;
   const prev = bars[i - 1];
   const change = prev ? bar.c - prev.c : null;
-  const f = (v: number) => v.toLocaleString('es-ES', { minimumFractionDigits: precision, maximumFractionDigits: precision });
+  const f = (v: number) => esFixed(v, precision);
   const tone = change == null ? '' : change >= 0 ? 'up' : 'down';
   return (
     <div className="xp-candles__legend" ref={rootRef}>
@@ -198,7 +198,7 @@ export function Legend({ name, logo, step, stepLabel, bars, flat, indicators, in
                 <ChartIcon name="close" />
               </button>
             </span>
-            {cb && <b>{cb.c.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>}
+            {cb && <b>{esFixed(cb.c, 2)}</b>}
             {cchg != null && <b className={cchg >= 0 ? 'up' : 'down'}>{fmtPct(cchg)}</b>}
             {c.note && <small>{c.note}</small>}
           </div>
@@ -264,7 +264,7 @@ export function Legend({ name, logo, step, stepLabel, bars, flat, indicators, in
               const v = values?.[l.key]?.[i];
               return (
                 <b key={l.key} style={{ color: ink(indLineColor(ind, l)) }}>
-                  {v == null ? '—' : def.format === 'volume' ? fmtVolume(v) : v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d })}
+                  {v == null ? '—' : def.format === 'volume' ? fmtVolume(v) : esFixed(v, d)}
                 </b>
               );
             })}

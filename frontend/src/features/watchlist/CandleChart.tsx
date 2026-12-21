@@ -76,7 +76,7 @@ import { adjustForDividends } from './dividendAdjust.ts';
 import { pricePrecision } from './pricePrecision.ts';
 import { indexAtOrBefore, type ChartSync } from './chartSync.ts';
 import { alignCompare } from './chart/compareAlign.ts';
-import { linePoints, tailUpdate, type Point } from './chart/seriesUpdate.ts';
+import { linePoints, loadPoints, type Point } from './chart/seriesUpdate.ts';
 import { useRovingToolbar } from './chart/useRovingToolbar.ts';
 import { legible } from './chart/legible.ts';
 import {
@@ -1590,18 +1590,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       if (!values) continue;
       for (const [key, se] of lines) {
         const next = linePoints(values[key] ?? [], bars, def.lines.find((l) => l.key === key), timeAt);
-        // Con el precio en directo solo cambia el último punto (o se añade uno): se actualiza ese, sin recargar la línea.
-        const tail = tailUpdate(points.get(key), next);
-        let done = false;
-        if (tail) {
-          try {
-            for (const p of tail) se.update(p);
-            done = true;
-          } catch {
-            // Si la librería lo rechaza, se carga la línea entera.
-          }
-        }
-        if (!done) se.setData(next);
+        loadPoints(se, points.get(key), next);
         points.set(key, next);
       }
       if (band) {

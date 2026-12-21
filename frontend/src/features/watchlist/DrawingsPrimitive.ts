@@ -9,6 +9,7 @@ import type {
   SeriesType,
   Time,
 } from 'lightweight-charts';
+import { esFixed } from './chart/constants.ts';
 import { channelOffset, DEFAULT_DRAWING_COLOR, FIB_EXT_LEVELS, FIB_LEVELS, FIB_TIME, GANN_RATIOS, regression, TEXT_TYPES, toLogical, type Step } from './chartDrawing.ts';
 
 export type XY = [number, number];
@@ -66,7 +67,7 @@ function extend(a: XY, b: XY, w: number, h: number): XY {
 }
 
 /** Cifras con coma decimal, como el resto de la app («16,5851», no «16.5851»). */
-const es = (v: number, d: number) => v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
+const es = esFixed;
 const fmtDate = (t: string) =>
   t.length > 10
     ? new Date(t).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
