@@ -5,6 +5,7 @@
  * compartido que el servidor (`@watchlist/shared`), así que las pantallas se comportan igual.
  */
 import { price } from '../lib/format.ts';
+import { LOCALE } from '../lib/locale.ts';
 import { EMBED_THEME } from './embed.ts';
 import {
   bulkBrokerSchema,
@@ -104,11 +105,18 @@ const FX_PAIR = 'EURUSD=X';
 /** Dólares por euro: el real si llega con las cotizaciones; si no, uno aproximado. */
 const FX: Record<string, number> = { EUR: 1, USD: 1.09 };
 
-/** Cotizaciones y velas diarias reales de los valores del catálogo (GET /api/public/market/demo y /demo/quotes). */
+/**
+ * Cotizaciones y cierres diarios reales de los valores del catálogo (GET /api/public/market/demo/quotes y
+ * /demo/closes). Los cierres llegan compactos (primera fecha, días entre cierres y cierres; ver `DemoPayload.Closes`):
+ * la lista, la cartera y su histórico solo usan el cierre. Las velas enteras las pide el gráfico al abrirse, una por
+ * valor (`realDaily`): antes la demo bajaba las de los 24 valores de golpe (2,4 MB) aunque no se abriera ninguno.
+ */
 interface RealCandle { t: string; o: number; h: number; l: number; c: number; v?: number | null }
-interface Snapshot { quotes?: Record<string, Quote>; candles?: Record<string, RealCandle[]> }
+interface RealClose { t: string; c: number }
+interface CompactCloses { t0: string; d: number[]; c: number[] }
+interface Snapshot { quotes?: Record<string, Quote>; candles?: Record<string, RealCandle[]>; closes?: Record<string, CompactCloses> }
 const realQuotes = new Map<string, Quote>();
-const realCandles = new Map<string, RealCandle[]>();
+const realCandles = new Map<string, RealClose[]>();
 async function loadSnapshot(url: string, ms: number): Promise<Snapshot | undefined> {
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(ms) });
@@ -129,9 +137,25 @@ function applyQuotes(quotes: Snapshot['quotes']) {
     realQuotes.set(symbol, quote);
   }
 }
-function applyCandles(candles: Snapshot['candles']) {
-  for (const [symbol, list] of Object.entries(candles ?? {})) {
-    const daily = (list ?? []).filter((c) => /^\d{4}-\d{2}-\d{2}$/.test(c.t) && c.c > 0);
+/** Cierres de `/demo/closes` como lista de fechas y cierres. */
+export function expandCloses(compact: CompactCloses | undefined): RealClose[] {
+  if (!compact || !Array.isArray(compact.d) || !Array.isArray(compact.c) || compact.d.length !== compact.c.length) return [];
+  const out: RealClose[] = [];
+  let day = Date.parse(`${compact.t0}T00:00:00Z`);
+  if (Number.isNaN(day)) return [];
+  compact.d.forEach((gap, i) => {
+    day += gap * 86_400_000;
+    out.push({ t: new Date(day).toISOString().slice(0, 10), c: compact.c[i]! });
+  });
+  return out;
+}
+function applyCandles(snap: Snapshot | undefined) {
+  // La respuesta antigua (`/demo`, velas enteras) sigue valiendo si la de los cierres no llega.
+  const lists: [string, RealClose[]][] = snap?.closes
+    ? Object.entries(snap.closes).map(([symbol, compact]) => [symbol, expandCloses(compact)])
+    : Object.entries(snap?.candles ?? {}).map(([symbol, list]) => [symbol, list ?? []]);
+  for (const [symbol, list] of lists) {
+    const daily = list.filter((c) => /^\d{4}-\d{2}-\d{2}$/.test(c.t) && c.c > 0).map(({ t, c }) => ({ t, c }));
     if ((CATALOG.has(symbol) || symbol === FX_PAIR) && daily.length > 20) realCandles.set(symbol, daily);
   }
 }
@@ -217,7 +241,7 @@ function demoAlerts(): AlertRecord[] {
     } else if (q.price <= level) {
       out.push({ ...base, kind: 'reached', title: `${name}: en zona de compra`, body: `Cotiza a ${price(q.price, q.currency)}, por debajo de tu compra 1 (${price(level, q.currency)}).` });
     } else if (q.price / level - 1 <= 0.02) {
-      const gap = (1 - level / q.price).toLocaleString('es-ES', { style: 'percent', maximumFractionDigits: 1 });
+      const gap = (1 - level / q.price).toLocaleString(LOCALE, { style: 'percent', maximumFractionDigits: 1 });
       out.push({ ...base, kind: 'near', title: `${name}: muy cerca de tu compra 1`, body: `Cotiza a ${price(q.price, q.currency)}; le falta caer un ${gap} hasta ${price(level, q.currency)}.` });
     }
   }
@@ -356,17 +380,18 @@ function seedPortfolio() {
 }
 /**
  * Lo primero que se ve (las listas) solo espera a las cotizaciones, que pesan poco (el servidor las precarga
- * con la página, cabecera Link). Las velas de cinco años (450 KB), que necesitan la cartera y las gráficas, se
- * piden después: en un móvil, pedidas a la vez, se comían el ancho de banda de las cotizaciones. Si estas
- * fallan, salen de la respuesta completa.
+ * con la página, cabecera Link). Los cierres de cinco años, que necesitan la cartera y su histórico, se piden
+ * después: en un móvil, pedidos a la vez, se comían el ancho de banda de las cotizaciones. Si estas fallan, salen
+ * de la respuesta de los cierres (y si esa tampoco llega, de la completa de antes).
  */
 const quotes = loadSnapshot('/api/public/market/demo/quotes', 4000);
-const full = quotes.then(() => loadSnapshot('/api/public/market/demo', 15000));
+const full = quotes.then(async () =>
+  (await loadSnapshot('/api/public/market/demo/closes', 15000)) ?? loadSnapshot('/api/public/market/demo', 15000));
 const ready = quotes
   .then(async (snap) => applyQuotes((snap ?? (await full))?.quotes))
   .then(seedLists);
 const withHistory = Promise.all([full, ready]).then(([snap]) => {
-  applyCandles(snap?.candles);
+  applyCandles(snap);
   seedPortfolio();
 });
 const NEEDS_HISTORY = /^\/api\/(portfolio|operations|instruments|market\/(history|candles|sparklines))(\/|$)/;
@@ -444,11 +469,24 @@ function history(symbol: string, range: string) {
   for (let d = days; d >= 0; d -= step) points.push({ t: daysAgo(d), c: round(priceAt(symbol, d), 4) });
   return { points, stale: false };
 }
-/** Velas de los últimos cinco años (sesiones de lunes a viernes) con aperturas y mechas inventadas pero coherentes. */
+/**
+ * Velas de reserva, si el servidor no da las reales del valor: los cierres reales con aperturas y mechas
+ * aproximadas (la apertura, el cierre anterior) o, sin cierres, cinco años inventados pero coherentes (sesiones de
+ * lunes a viernes). Así el gráfico nunca se abre vacío.
+ */
 function candles(symbol: string) {
   if (!CATALOG.has(symbol)) throw new DemoError(404, `Símbolo ${symbol} no encontrado`);
   const real = realCandles.get(symbol);
-  if (real) return { candles: real, stale: false };
+  if (real) {
+    return {
+      candles: real.map(({ t, c }, i) => {
+        const o = i ? real[i - 1]!.c : c;
+        const wick = Math.abs(c - o) * 0.6 + c * 0.004;
+        return { t, o: tick(o), h: tick(Math.max(o, c) + wick * 0.7), l: tick(Math.min(o, c) - wick * 0.6), c };
+      }),
+      stale: false,
+    };
+  }
   const out = [];
   for (let d = 1826; d >= 0; d--) {
     const t = daysAgo(d);
@@ -462,6 +500,27 @@ function candles(symbol: string) {
     out.push({ t, o: tick(o), h: tick(Math.max(o, c) + wick * 0.7), l: tick(Math.min(o, c) - wick * 0.6), c: tick(c), v });
   }
   return { candles: out, stale: false };
+}
+/** Velas diarias reales de cada valor, pedidas una vez al abrir su gráfico (GET /api/public/market/demo/candles/…?interval=1d). */
+const realDailyCache = new Map<string, Promise<{ candles: RealCandle[]; stale: boolean } | undefined>>();
+function realDaily(symbol: string) {
+  if (!CATALOG.has(symbol)) return Promise.resolve(undefined);
+  let pending = realDailyCache.get(symbol);
+  if (!pending) {
+    pending = (async () => {
+      try {
+        const res = await fetch(`/api/public/market/demo/candles/${encodeURIComponent(symbol)}?interval=1d`, { signal: AbortSignal.timeout(8000) });
+        const list = res.status === 200 ? await res.json() as RealCandle[] : null;
+        return Array.isArray(list) && list.length > 1 ? { candles: list, stale: false } : undefined;
+      } catch {
+        // Sin conexión: el próximo gráfico lo vuelve a intentar (un 404 o un 204 se quedan: el servidor no las tiene).
+        realDailyCache.delete(symbol);
+        return undefined;
+      }
+    })();
+    realDailyCache.set(symbol, pending);
+  }
+  return pending;
 }
 /** Velas intradía reales del servidor (GET /api/public/market/demo/candles/…); undefined si no las hay. */
 async function realIntraday(symbol: string, interval: string) {
@@ -748,10 +807,19 @@ function handle(method: string, url: URL, body: unknown): unknown {
 export async function demoFetch(method: string, url: string, body?: unknown): Promise<Response> {
   const json = (status: number, data: unknown) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
   const parsed = new URL(url, window.location.origin);
-  await (NEEDS_HISTORY.test(parsed.pathname) ? withHistory : ready);
   const interval = parsed.searchParams.get('interval');
-  if (method === 'GET' && parsed.pathname.startsWith('/api/market/candles/') && interval && interval !== '1d') {
-    const real = await realIntraday(parsed.pathname.slice('/api/market/candles/'.length).toUpperCase(), interval);
+  const chartSymbol = method === 'GET' && parsed.pathname.startsWith('/api/market/candles/')
+    ? parsed.pathname.slice('/api/market/candles/'.length).toUpperCase()
+    : null;
+  // Las velas diarias del gráfico se piden ya, sin esperar a los cierres de la cartera: el gráfico no los necesita.
+  const daily = chartSymbol && (!interval || interval === '1d') ? realDaily(chartSymbol) : null;
+  if (daily) {
+    const real = await daily;
+    if (real) return json(200, real);
+  }
+  await (NEEDS_HISTORY.test(parsed.pathname) ? withHistory : ready);
+  if (chartSymbol && interval && interval !== '1d') {
+    const real = await realIntraday(chartSymbol, interval);
     if (real) return json(200, real);
   }
   try {

@@ -97,7 +97,7 @@ export function SortTable<T>({
     const prev = anchor.current;
     if (prev?.id === openId && Math.abs(top - prev.top) > 2) window.scrollBy({ top: top - prev.top, behavior: 'instant' as ScrollBehavior });
     anchor.current = { id: openId, top: openTop(openId) ?? top };
-  }, [order, openId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [order, openId]);
   useLayoutEffect(() => {
     if (!openId) return;
     const onScroll = () => {
@@ -106,7 +106,7 @@ export function SortTable<T>({
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
-  }, [openId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [openId]);
 
   return (
     <div className="table-wrap">

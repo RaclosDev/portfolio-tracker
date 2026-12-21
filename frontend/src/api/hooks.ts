@@ -2,7 +2,9 @@ import type { InstrumentInput, InstrumentPatch, ItemInput, ItemPatch, OperationI
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { invalidateUserData } from './bootstrap.ts';
+import { USER_DATA } from './userData.ts';
 import { api } from './client.ts';
+import { pollInterval } from './marketPoll.ts';
 
 export const keys = {
   settings: ['settings'] as const,
@@ -21,22 +23,25 @@ export const LIVE_REFRESH_MS = 2_000;
 
 /**
  * Lista en pantalla: con `live`, precios cada dos segundos (se pausa con la pestaña en segundo plano);
- * si no, cada `refreshSeconds`.
+ * si no, cada `refreshSeconds`. Con todas sus bolsas cerradas, mucho más despacio (ver `marketPoll.ts`).
  */
 export function useWatchlist(listId: number | null, refreshSeconds: number, live = false) {
   return useQuery({
     queryKey: keys.watchlist(listId ?? 0),
     queryFn: () => api.watchlist(listId!, false, live),
     enabled: listId != null,
-    refetchInterval: live ? LIVE_REFRESH_MS : refreshSeconds * 1000,
+    refetchInterval: (query) => pollInterval(query.state.data?.rows.map((r) => r.quote), live ? LIVE_REFRESH_MS : refreshSeconds * 1000),
     placeholderData: keepPreviousData,
   });
 }
 
-/** Invalida lo que depende de los datos guardados del usuario (no la sesión ni los datos de mercado). */
-function useInvalidateAll() {
+/**
+ * Invalida lo que depende de los datos guardados del usuario (no la sesión ni los datos de mercado); con `only`,
+ * solo lo que cambia ese guardado (ver `api/userData.ts`).
+ */
+function useInvalidateAll(only?: readonly string[]) {
   const qc = useQueryClient();
-  return () => invalidateUserData(qc);
+  return () => invalidateUserData(qc, only);
 }
 
 export function useForceRefresh() {
@@ -48,7 +53,7 @@ export function useForceRefresh() {
 }
 
 export function useSaveItem() {
-  const invalidate = useInvalidateAll();
+  const invalidate = useInvalidateAll(USER_DATA.items);
   return useMutation({
     mutationFn: ({ id, data }: { id?: number; data: ItemInput | ItemPatch }) =>
       id ? api.updateItem(id, data) : api.createItem(data as ItemInput),
@@ -57,7 +62,7 @@ export function useSaveItem() {
 }
 
 export function useDeleteItem() {
-  const invalidate = useInvalidateAll();
+  const invalidate = useInvalidateAll(USER_DATA.items);
   return useMutation({ mutationFn: api.deleteItem, onSuccess: invalidate });
 }
 
@@ -67,7 +72,7 @@ export function useUpdateSettings() {
 }
 
 export function useListMutations() {
-  const invalidate = useInvalidateAll();
+  const invalidate = useInvalidateAll(USER_DATA.lists);
   return {
     create: useMutation({ mutationFn: api.createList, onSuccess: invalidate }),
     rename: useMutation({
@@ -92,14 +97,15 @@ export function usePortfolio(refreshSeconds: number, enabled = true, live = fals
     queryKey: keys.portfolio,
     queryFn: () => api.portfolio(),
     enabled,
-    refetchInterval: refreshSeconds * 1000,
+    refetchInterval: (query) => pollInterval(query.state.data && Object.values(query.state.data.quotes), refreshSeconds * 1000),
     placeholderData: keepPreviousData,
   });
   const prices = useQuery({
     queryKey: [...keys.portfolio, 'quotes'],
     queryFn: api.portfolioQuotes,
     enabled: enabled && live && full.data != null,
-    refetchInterval: LIVE_REFRESH_MS,
+    // Con todas las bolsas cerradas, despacio; mira los precios más recientes (los suyos o, si aún no hay, la cartera).
+    refetchInterval: (query) => pollInterval(Object.values((query.state.data ?? full.data)?.quotes ?? {}), LIVE_REFRESH_MS),
   });
   const data = useMemo(
     () => full.data && prices.data && prices.dataUpdatedAt > full.dataUpdatedAt ? { ...full.data, ...prices.data } : full.data,
@@ -109,7 +115,7 @@ export function usePortfolio(refreshSeconds: number, enabled = true, live = fals
 }
 
 export function useOperationMutations() {
-  const invalidate = useInvalidateAll();
+  const invalidate = useInvalidateAll(USER_DATA.operations);
   return {
     save: useMutation({
       mutationFn: ({ id, data, instrument }: { id?: number; data: OperationInput; instrument?: Partial<InstrumentInput> }) =>

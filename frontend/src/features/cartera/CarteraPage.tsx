@@ -1,10 +1,13 @@
 import { DEFAULT_TAG_NAMES, instrumentKind, type CarteraRowBase, type Operation } from '@/shared';
+import { LOCALE } from '../../lib/locale.ts';
+import { fold } from '../../lib/fold.ts';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { flushSync } from 'react-dom';
 import { money, pct } from '../../lib/format.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { anyQuoteToday } from '../../components/QuoteAge.tsx';
+import { errorText } from '../../components/feedback.tsx';
 import { tabListKeys } from '../../lib/tabs.ts';
 import { PortfolioCharts, PortfolioMix } from './PortfolioCharts.tsx';
 import { ExposureView } from './ExposureView.tsx';
@@ -226,7 +229,7 @@ const FILTERS_KEY = 'cartera.filtros';
 const NO_FILTERS: { type: TypeFilter; currency: string } = { type: 'all', currency: 'all' };
 const isSavedFilters = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
 /** Sin tildes ni mayúsculas, para buscar «telefonica» y encontrar «Telefónica». */
-const norm = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const norm = fold;
 
 /** Cartera real a partir del registro de operaciones (FIFO), con resumen, cerradas, registro y Renta. */
 
@@ -303,10 +306,12 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
     }
   }, [draft, onDraftUsed]);
 
-  if (error)
+  // Solo sin datos: con la cartera ya pintada, un refresco fallido (un despliegue, un túnel) desmontaba la pantalla
+  // y el diálogo de operación a medio rellenar. La cabecera ya avisa de que los precios no se han renovado.
+  if (error && !full)
     return (
       <div className="error-box" role="alert">
-        No se pudo cargar la cartera: {error.message}{' '}
+        No se pudo cargar la cartera. {errorText(error, 'Vuelve a intentarlo en un momento.')}{' '}
         {onRetry && <button type="button" className="btn" onClick={onRetry}>Reintentar</button>}
       </div>
     );
@@ -483,7 +488,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
       {/* Solo en el PDF: qué es, de cuándo y el aviso legal. */}
       <div className="print-only print-head">
         <strong>Portfolio Tracker · {tab === 'abiertas' ? 'Posiciones en cartera' : 'Resumen de la cartera'}</strong>
-        <span>{printedAt.toLocaleString('es-ES', { dateStyle: 'long', timeStyle: 'short' })}</span>
+        <span>{printedAt.toLocaleString(LOCALE, { dateStyle: 'long', timeStyle: 'short' })}</span>
       </div>
       <div role="tabpanel" id="cartera-panel" aria-labelledby={`cartera-tab-${tab}`}>
       {empty ? (

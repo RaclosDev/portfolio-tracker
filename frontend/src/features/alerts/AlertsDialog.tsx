@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { LOCALE } from '../../lib/locale.ts';
 import { api } from '../../api/client.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { goToRow } from '../watchlist/Highlights.tsx';
@@ -24,8 +25,8 @@ function when(iso: string) {
   const d = new Date(iso);
   const today = new Date().toDateString() === d.toDateString();
   return today
-    ? `hoy, ${d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`
-    : d.toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    ? `hoy, ${d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}`
+    : d.toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
 /** Historial de los avisos que ha detectado el servidor. */

@@ -1,0 +1,28 @@
+import { importRatio } from '@/shared';
+import { LOCALE } from './locale.ts';
+
+/**
+ * Cuando el número escrito lleva punto o coma, cómo se ha entendido. «1.500» se lee 1,5 a propósito (el punto es la
+ * tecla decimal del teclado numérico; ver `parseDecimal`), así que el formulario lo enseña antes de guardar: quien
+ * quería mil quinientos lo ve. «64,2» se lee igual que se escribe y no se aclara. Es lo que ya hacía `ItemDialog`.
+ */
+export function understood(raw: string, n: number | null): string {
+  if (n == null || !/[.,]/.test(raw)) return '';
+  if (/^\d+(,\d+)?$/.test(raw.trim())) return '';
+  return `= ${n.toLocaleString(LOCALE, { maximumFractionDigits: 6, useGrouping: 'always' as unknown as boolean })}`;
+}
+
+/**
+ * Proporción de un split escrita a mano: un número (2, 0,5) o «nuevas:antiguas» («1:3» o «1/3» en un contrasplit de
+ * 3 a 1), con la misma función que la importación (`importRatio`). Escrita con decimales (0,3333), 300 acciones se
+ * quedaban en 99,99 y la venta de las 100 de verdad no cuadraba.
+ */
+export function splitRatio(raw: string): { value: number | null; error?: string } {
+  if (!raw.trim()) return { value: null };
+  try {
+    const value = importRatio(raw.trim(), 'auto');
+    return value != null && value > 0 ? { value } : { value: null, error: 'Escribe acciones nuevas por cada antigua: 2, 0,5 o 1:3.' };
+  } catch (e) {
+    return { value: null, error: e instanceof Error ? e.message : 'Proporción no válida.' };
+  }
+}

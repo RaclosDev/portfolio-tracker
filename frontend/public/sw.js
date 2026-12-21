@@ -2,7 +2,51 @@
 // una notificación, abre la app (o la trae al frente si ya está abierta). No guarda nada en caché:
 // los precios tienen que ser siempre los del servidor.
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (event) =>
+  event.waitUntil(
+    Promise.all([
+      self.clients.claim(),
+      // La página se pide a la vez que arranca el service worker: así gestionar la navegación no la retrasa.
+      self.registration.navigationPreload?.enable().catch(() => {}),
+    ]),
+  ),
+);
+
+// Sin conexión, abrir la app (o recargarla) daba la página de error del navegador. Ahora, solo si falla la red al
+// abrir una página, se enseña un aviso mínimo con «Reintentar». No se guarda nada: ni la app ni los datos, que
+// tienen que ser siempre los del servidor; con red, todo va al servidor exactamente igual que antes.
+const OFFLINE_PAGE = `<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sin conexión · Portfolio Tracker</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: Canvas; color: CanvasText; }
+  main { max-width: 22rem; padding: 2rem; text-align: center; }
+  h1 { font-size: 1.25rem; margin: 0 0 .5rem; }
+  p { margin: 0 0 1.5rem; opacity: .75; line-height: 1.5; }
+  button { font: inherit; padding: .7rem 1.4rem; border-radius: .6rem; border: 0; background: #2563eb; color: #fff; cursor: pointer; }
+</style></head>
+<body><main>
+  <h1>Sin conexión</h1>
+  <p>Portfolio Tracker necesita internet para enseñarte los precios al día. Cuando vuelva la conexión, reintenta.</p>
+  <button type="button" onclick="location.reload()">Reintentar</button>
+</main>
+<script>addEventListener('online', () => location.reload());</script>
+</body></html>`;
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  if (request.mode !== 'navigate' || request.method !== 'GET') return; // el resto, como si no hubiera service worker
+  event.respondWith(
+    (async () => {
+      try {
+        return (await event.preloadResponse) || (await fetch(request));
+      } catch {
+        return new Response(OFFLINE_PAGE, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+      }
+    })(),
+  );
+});
 
 // La página anota en IndexedDB la cuenta con sesión (src/lib/pushAccount.ts); aquí no hay JWT ni cookie
 // con la que preguntar a la API. Sin cuenta anotada (sesión cerrada) no se enseña nada.
@@ -53,14 +97,20 @@ self.addEventListener('push', (event) => {
   );
 });
 
+// Con la app ya abierta se trae al frente y se le pide que vaya a la dirección del aviso (`/lista/4`…): antes solo se
+// traía al frente y el aviso no llevaba a ningún sitio. Se lo pide por mensaje en vez de con `navigate()`, que
+// recarga la página y perdería lo que hubiera a medias (la página cambia de pantalla sin recargar, lib/push.ts).
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = new URL(event.notification.data?.url || '/', self.location.origin).href;
+  const target = new URL(event.notification.data?.url || '/', self.location.origin);
+  // Solo direcciones de la propia app.
+  const url = target.origin === self.location.origin ? target.href : self.location.origin + '/';
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (wins) => {
       const open = wins.find((w) => new URL(w.url).origin === self.location.origin);
-      if (open) return open.focus();
-      return self.clients.openWindow(url);
+      if (!open) return self.clients.openWindow(url);
+      const focused = await open.focus().catch(() => null);
+      (focused || open).postMessage({ type: 'notification-open', url });
     }),
   );
 });

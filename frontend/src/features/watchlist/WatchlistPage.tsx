@@ -72,6 +72,9 @@ export function WatchlistPage({ view, listId, isVisited, settings, baseCurrency:
     if (!touring) return;
     clearFilters();
     setSearch('');
+    // Solo al empezar el tour: `clearFilters` cambia en cada pintado y, con él en la lista, se borrarían los
+    // filtros en cada uno (y cada borrado vuelve a pintar).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [touring]);
 
   const saveItem = useSaveItem();

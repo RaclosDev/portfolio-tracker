@@ -9,7 +9,30 @@ export const needsHomeScreen = () =>
   /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.matchMedia('(display-mode: standalone)').matches;
 
 export function registerServiceWorker() {
-  if ('serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if (!('serviceWorker' in navigator)) return;
+  void navigator.serviceWorker.register('/sw.js').catch(() => {});
+  // Al pulsar un aviso con la app abierta, el service worker pide ir a su dirección (public/sw.js).
+  navigator.serviceWorker.addEventListener('message', (event: MessageEvent) => {
+    const path = notificationPath(event.data, location.origin);
+    if (path == null || path === location.pathname + location.search) return;
+    // Sin recargar: el enrutador (BrowserRouter) sigue el historial, así que basta con añadir la entrada y avisarle.
+    history.pushState(null, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  navigator.serviceWorker.startMessages();
+}
+
+/** Ruta de la app a la que lleva el mensaje de un aviso pulsado; null si no es eso o es de otro sitio. */
+export function notificationPath(data: unknown, origin: string): string | null {
+  if (typeof data !== 'object' || data == null || (data as { type?: unknown }).type !== 'notification-open') return null;
+  const raw = (data as { url?: unknown }).url;
+  if (typeof raw !== 'string') return null;
+  try {
+    const url = new URL(raw, origin);
+    return url.origin === origin ? url.pathname + url.search + url.hash : null;
+  } catch {
+    return null;
+  }
 }
 
 function keyToBytes(base64: string) {

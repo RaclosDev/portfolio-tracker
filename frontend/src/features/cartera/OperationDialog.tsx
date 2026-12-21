@@ -1,4 +1,6 @@
 import { invalidateUserData } from '@/api/bootstrap.ts';
+import { LOCALE } from '../../lib/locale.ts';
+import { USER_DATA } from '@/api/userData.ts';
 import { HIDDEN, isPrivate } from '../../lib/privacy.ts';
 import {
   isinInSymbol,
@@ -23,6 +25,7 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { toast } from '../../components/feedback.tsx';
 import { DateField } from '../../components/DateField.tsx';
 import { money, parseDecimal, price } from '../../lib/format.ts';
+import { splitRatio, understood } from '../../lib/typedNumber.ts';
 import { QuoteSymbolField } from './QuoteSymbolField.tsx';
 import { proposeTicker } from './proposeTicker.ts';
 import { tradeTotal } from './tradeTotal.ts';
@@ -67,8 +70,14 @@ export interface Holding {
 }
 
 const MAIN_TYPES: OperationType[] = ['buy', 'sell', 'dividend'];
+
+/** Bajo un campo de cifra: cómo se ha entendido lo escrito («1.500» → «= 1,5»), solo si no se lee igual. */
+function Seen({ raw }: { raw: string }) {
+  const text = understood(raw, parseDecimal(raw));
+  return text ? <span className="field__help num" aria-live="polite">{text}</span> : null;
+}
 // En modo privado tampoco se ve cuántas acciones tienes.
-const fmtShares = (v: number) => (isPrivate() ? HIDDEN : v.toLocaleString('es-ES', { maximumFractionDigits: 6 }));
+const fmtShares = (v: number) => (isPrivate() ? HIDDEN : v.toLocaleString(LOCALE, { maximumFractionDigits: 6 }));
 
 const str = (v: number | null | undefined) => (v == null ? '' : String(v).replace('.', ','));
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -132,6 +141,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
 
   // Importe en euros propuesto a partir de acciones, precio, comisiones y cambio (se puede corregir).
   const n = (s: string) => parseDecimal(s);
+  // «1:3» o «1/3» además de un número, como en la importación.
+  const ratioParsed = splitRatio(ratio);
   // Cambio: el que escribas; si no, el implícito en el total en € del extracto; si no, el de mercado de ese día.
   const marketFx = useQuery({
     queryKey: ['fx', 'EUR', currency, date],
@@ -226,6 +237,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     const bad = (raw: string, label: string) => (raw.trim() && n(raw) == null ? `${label}: «${raw.trim()}» no es un número válido.` : null);
     const badField = ((trade || type === 'scrip') && bad(shares, 'Acciones')) || (trade && bad(priceRaw, 'Precio')) || bad(fees, 'Comisiones');
     if (badField) return setError(badField);
+    if (type === 'split' && ratioParsed.value == null) return setError(`Proporción del split: ${ratioParsed.error ?? 'escribe acciones nuevas por cada antigua (2, 0,5 o 1:3).'}`);
     if ((trade || type === 'scrip') && !/^[A-Za-z]{3}$/.test(currency)) return setError('Indica la divisa del precio (EUR, USD, GBP…).');
     if (!quoteVerified && !withoutQuote) return setError('Comprueba la cotización o marca que quieres guardar sin precio actualizado.');
     if (trade && foreign && (fxN == null || fxN <= 0)) return setError(`Indica el cambio de la operación: cuántos ${currency} equivalían a 1 €.`);
@@ -241,7 +253,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       amountEur: type === 'scrip' || type === 'split' ? 0 : (n(amountShown) ?? 0),
       withholdingEs: income ? n(whEs) : null,
       withholdingForeign: income ? n(whForeign) : null,
-      splitRatio: type === 'split' ? n(ratio) : null,
+      splitRatio: type === 'split' ? ratioParsed.value : null,
       broker: broker.trim() || null,
       notes: notes.trim() || null,
       needsReview: review,
@@ -278,7 +290,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
         label: 'Deshacer',
         onClick: async () => {
           await api.createOperation(operationInputSchema.parse(op));
-          await invalidateUserData(qc);
+          await invalidateUserData(qc, USER_DATA.operations);
           toast('Operación recuperada.');
         },
       },
@@ -427,6 +439,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
               <div className="field">
                 <label htmlFor="op-shares">{type === 'scrip' ? 'Acciones recibidas' : 'Acciones / participaciones'}</label>
                 <input id="op-shares" inputMode="decimal" value={shares} onChange={(e) => setShares(e.target.value)} />
+                <Seen raw={shares} />
                 {held && (type === 'sell' || type === 'transfer_out') ? (
                   <span className="field__help">
                     Tienes {fmtShares(held.shares)}
@@ -439,6 +452,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                   <div className="field">
                     <label htmlFor="op-price">Precio por unidad ({currency})</label>
                     <input id="op-price" inputMode="decimal" value={priceRaw} onChange={(e) => setPrice(e.target.value)} />
+                    <Seen raw={priceRaw} />
                     {livePrice != null && n(priceRaw) !== livePrice && (
                       <span className="field__help">
                         <button type="button" className="link" onClick={() => setPrice(str(livePrice))}>Usar el actual: {price(livePrice, currency)}</button>
@@ -448,6 +462,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                   <div className="field">
                     <label htmlFor="op-fees">Comisiones {currency !== 'EUR' ? `(${currency})` : ''}</label>
                     <input id="op-fees" inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} />
+                    <Seen raw={fees} />
                   </div>
                 </>
               )}
@@ -458,6 +473,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                   <div className="field">
                     <label htmlFor="op-fx">Cambio ({currency} por 1 €)</label>
                     <input id="op-fx" inputMode="decimal" value={fxShown} onChange={(e) => setFx(e.target.value)} />
+                    {fxTouched && <Seen raw={fx} />}
                     <span className="field__help">
                       {fxTouched
                         ? 'Cambio aplicado por el bróker el día de la operación.'
@@ -485,6 +501,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                       setAmount(e.target.value);
                     }}
                   />
+                  {amountTouched && <Seen raw={amount} />}
                   <span className="field__help">
                     {transfer ? 'Importe que pasa al fondo de destino' : type === 'buy' ? 'Con comisiones' : 'Ya sin comisiones'}, como en el extracto
                     {amountTouched && suggested != null && n(amount) !== suggested && (fxTouched || impliedFx == null) && (
@@ -509,10 +526,12 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
               <div className="field">
                 <label htmlFor="op-gross">Importe bruto</label>
                 <input id="op-gross" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+                <Seen raw={amount} />
               </div>
               <div className="field">
                 <label htmlFor="op-wh-es">Retención España</label>
                 <input id="op-wh-es" inputMode="decimal" value={whEs} onChange={(e) => setWhEs(e.target.value)} />
+                <Seen raw={whEs} />
                 <span className="field__help">
                   {n(amount) && !whEs ? (
                     <button type="button" className="link" onClick={() => setWhEs(str(round2(n(amount)! * 0.19)))}>
@@ -526,6 +545,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
               <div className="field">
                 <label htmlFor="op-wh-f">Retención en origen</label>
                 <input id="op-wh-f" inputMode="decimal" value={whForeign} onChange={(e) => setWhForeign(e.target.value)} />
+                <Seen raw={whForeign} />
                 <span className="field__help">Solo valores extranjeros</span>
               </div>
             </div>
@@ -533,6 +553,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
               <div className="field">
                 <label htmlFor="op-fees2">Comisiones (€)</label>
                 <input id="op-fees2" inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} />
+                <Seen raw={fees} />
               </div>
               <div className="field">
                 <span className="label">Neto</span>
@@ -549,8 +570,13 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
             <legend>Split</legend>
             <div className="field">
               <label htmlFor="op-ratio">Acciones nuevas por cada antigua</label>
-              <input id="op-ratio" inputMode="decimal" value={ratio} onChange={(e) => setRatio(e.target.value)} />
-              <span className="field__help">2 = cada acción pasa a ser 2 · 0,1 = contrasplit 10 a 1</span>
+              {/* Texto, no decimal: el teclado numérico del móvil no tiene «:» ni «/». */}
+              <input id="op-ratio" value={ratio} onChange={(e) => setRatio(e.target.value)} />
+              <span className="field__help">
+                {ratioParsed.error ?? (ratioParsed.value != null && /[:/]/.test(ratio)
+                  ? `= ${ratioParsed.value.toLocaleString(LOCALE, { maximumFractionDigits: 6 })} por cada antigua`
+                  : '2 = cada acción pasa a ser 2 · 1:3 (o 0,5) = contrasplit')}
+              </span>
             </div>
           </fieldset>
         )}

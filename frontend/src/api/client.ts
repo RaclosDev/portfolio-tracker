@@ -1,5 +1,7 @@
 import { VISITED_LIST_ID } from '@/shared';
 import { forgetPushAccount, rememberPushAccount } from '../lib/pushAccount.ts';
+import { createDrawingsVersions } from './drawingsVersion.ts';
+import { parseBody, shapes } from './responseBody.ts';
 import type {
   TouchedOrder,
   AlertRecord,
@@ -166,17 +168,21 @@ export async function downloadFile(url: string, fallbackName: string): Promise<v
 }
 
 async function requestWithHeaders<T>(
-  method: string, url: string, body?: unknown, extra?: Record<string, string>,
+  method: string, url: string, body?: unknown, extra?: Record<string, string>, check?: (data: unknown) => boolean,
 ): Promise<{ data: T; headers: Headers }> {
   const res = await authorizedFetch(method, url, body, extra);
   if (res.status === 204) return { data: undefined as T, headers: res.headers };
-  const data = await res.json().catch(() => ({}));
+  // Un 200 que no es JSON (la página de acceso de una wifi) o sin la forma esperada es un error: antes entraba
+  // como `{}` y la pantalla se rompía después (ver `api/responseBody.ts`).
+  const parsed = parseBody(await res.text(), res.ok, check);
+  if (!parsed.ok) throw new ApiError(res.status, parsed.message);
+  const data = parsed.data as { error?: string; issues?: { path: string; message: string }[] };
   if (!res.ok) throw new ApiError(res.status, data.error ?? `Error ${res.status}`, data.issues);
   return { data: data as T, headers: res.headers };
 }
 
-async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
-  return (await requestWithHeaders<T>(method, url, body)).data;
+async function request<T>(method: string, url: string, body?: unknown, check?: (data: unknown) => boolean): Promise<T> {
+  return (await requestWithHeaders<T>(method, url, body, undefined, check)).data;
 }
 
 export interface AuthConfig { googleClientId: string | null; registrationEnabled: boolean }
@@ -198,13 +204,8 @@ export interface Bootstrap {
 /** Preferencias de uso de la interfaz guardadas en la cuenta: clave → valor (cada pantalla valida lo suyo). */
 export type Prefs = Record<string, unknown>;
 
-/** Versión (ETag) con la que se leyeron o guardaron por última vez los dibujos de cada valor. */
-const drawingsVersion = new Map<string, string>();
-function rememberDrawingsVersion(symbol: string, headers: Headers) {
-  const version = headers.get('ETag');
-  if (version) drawingsVersion.set(symbol, version);
-  else drawingsVersion.delete(symbol);
-}
+/** Versión (ETag) de los dibujos de cada valor (ver `api/drawingsVersion.ts`). */
+const drawingsVersion = createDrawingsVersions();
 
 async function loadSession(): Promise<Session> {
   // A la vez: la configuración no depende de la sesión.
@@ -236,7 +237,7 @@ export const api = {
   health: () => request<{ ok: boolean; version: string }>('GET', '/api/health'),
   /** La primera pantalla en una sola petición (ver `api/bootstrap.ts`). */
   bootstrap: (list: number | null, page: 'lista' | 'cartera') =>
-    request<Bootstrap>('GET', `/api/bootstrap?page=${page}${list != null ? `&list=${list}` : ''}`),
+    request<Bootstrap>('GET', `/api/bootstrap?page=${page}${list != null ? `&list=${list}` : ''}`, undefined, shapes.bootstrap),
   session: loadSession,
   login: (email: string, password: string) => startSession('/api/auth/password/login', { email, password }),
   register: (email: string, password: string) => startSession('/api/auth/password/register', { email, password }),
@@ -307,6 +308,8 @@ export const api = {
     request<WatchlistView>(
       'GET',
       `${id === VISITED_LIST_ID ? '/api/visited' : `/api/lists/${id}`}/watchlist${force ? '?force=1' : live ? '?live=1' : ''}`,
+      undefined,
+      shapes.watchlist,
     ),
   /** «Visitados»: lo abierto desde el buscador de la cabecera. */
   visited: () => request<VisitedSymbol[]>('GET', '/api/visited'),
@@ -317,8 +320,9 @@ export const api = {
   updateItem: (id: number, patch: ItemPatch) => request<Item>('PATCH', `/api/items/${id}`, patch),
   deleteItem: (id: number) => request<void>('DELETE', `/api/items/${id}`),
 
-  portfolio: (force = false, live = false) => request<CarteraView>('GET', `/api/portfolio${force ? '?force=1' : live ? '?live=1' : ''}`),
-  portfolioQuotes: () => request<PortfolioQuotes>('GET', '/api/portfolio/quotes'),
+  portfolio: (force = false, live = false) =>
+    request<CarteraView>('GET', `/api/portfolio${force ? '?force=1' : live ? '?live=1' : ''}`, undefined, shapes.portfolio),
+  portfolioQuotes: () => request<PortfolioQuotes>('GET', '/api/portfolio/quotes', undefined, shapes.portfolioQuotes),
   portfolioComposition: () => request<Record<string, FundComposition | null>>('GET', '/api/portfolio/composition'),
   portfolioHistory: (from: string, to: string) => request<PortfolioHistory>('GET', `/api/portfolio/history?${new URLSearchParams({ from, to })}`),
   createOperation: (operation: OperationInput, instrument?: Partial<InstrumentInput>) =>
@@ -365,17 +369,19 @@ export const api = {
   dividends: (symbol: string) =>
     request<{ dividends: { date: string; amount: number }[]; stale: boolean }>('GET', `/api/market/dividends/${encodeURIComponent(symbol)}`),
   drawings: async (symbol: string) => {
-    const { data, headers } = await requestWithHeaders<ChartDrawing[]>('GET', `/api/drawings/${encodeURIComponent(symbol)}`);
-    rememberDrawingsVersion(symbol, headers);
+    const startedAt = drawingsVersion.readStart(symbol);
+    const { data, headers } = await requestWithHeaders<ChartDrawing[]>('GET', `/api/drawings/${encodeURIComponent(symbol)}`, undefined, undefined, shapes.drawings);
+    drawingsVersion.readDone(symbol, startedAt, headers.get('ETag'));
     return data;
   },
   /** Sustituye todos los dibujos; el servidor responde 409 si desde que se leyeron los ha cambiado otro dispositivo. */
   saveDrawings: async (symbol: string, drawings: ChartDrawing[]) => {
+    drawingsVersion.writeStart(symbol);
     const version = drawingsVersion.get(symbol);
     const { data, headers } = await requestWithHeaders<ChartDrawing[]>(
-      'PUT', `/api/drawings/${encodeURIComponent(symbol)}`, drawings, version ? { 'If-Match': version } : undefined,
+      'PUT', `/api/drawings/${encodeURIComponent(symbol)}`, drawings, version ? { 'If-Match': version } : undefined, shapes.drawings,
     );
-    rememberDrawingsVersion(symbol, headers);
+    drawingsVersion.writeDone(symbol, headers.get('ETag'));
     return data;
   },
   sparklines: (symbols: string[], range: '3m' | '1y' = '3m') =>
