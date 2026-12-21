@@ -19,6 +19,8 @@ public interface PushSubscriptionRepository extends JpaRepository<PushSubscripti
 
     Optional<PushSubscription> findByEndpoint(String endpoint);
 
+    /** Con su transacción: también se llama desde fuera de una ({@code NativePushProbeService}). */
+    @Transactional
     @Modifying
     @Query("delete from PushSubscription p where p.userId = :userId and p.endpoint = :endpoint")
     int deleteByEndpoint(UUID userId, String endpoint);

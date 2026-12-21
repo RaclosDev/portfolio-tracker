@@ -4,10 +4,15 @@ import com.cartera.dto.ItemResponse;
 import com.cartera.dto.Settings;
 import com.cartera.dto.WatchlistView.Row;
 import com.cartera.dto.market.Quote;
+import com.cartera.model.PushSubscription;
+import com.cartera.repository.PushSubscriptionRepository;
 import com.cartera.service.alerts.AlertService;
+import com.cartera.service.alerts.FcmSender;
+import com.cartera.service.alerts.NativePushProbeService;
 import com.cartera.service.market.composition.IsinLookup;
 import com.cartera.service.watchlist.Metrics;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -18,6 +23,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.json.JsonMapper;
@@ -27,6 +33,12 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -59,6 +71,8 @@ class VisitedAndAlertsIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private JsonMapper json;
     @Autowired private AlertService alerts;
+    @Autowired private PushSubscriptionRepository devices;
+    @Autowired private NativePushProbeService probes;
 
     @Test
     void visitadosSonDeCadaUnoYElUltimoVaPrimero() throws Exception {
@@ -172,6 +186,32 @@ class VisitedAndAlertsIntegrationTest {
                 .andExpect(jsonPath("$.notifications.sellNear").value(true))
                 .andExpect(jsonPath("$.notifications.orders").value(true))
                 .andExpect(jsonPath("$.notifications.sellOrders").value(false));
+    }
+
+    /**
+     * P2-18: preguntar a un móvil no abre transacción (la llamada a Firebase retendría una conexión), y aun así el que
+     * ya no existe se borra.
+     */
+    @Test
+    void preguntarAUnMovilNoRetieneUnaConexionYBorraElQueYaNoExiste() throws Exception {
+        String ana = register();
+        UUID userId = UUID.fromString(json.readTree(body(get("/api/users/me"), ana)).get("id").asString());
+        String token = "dXk3:APA91bFakeTokenForTests_" + UUID.randomUUID();
+        PushSubscription s = new PushSubscription();
+        s.setUserId(userId);
+        s.setEndpoint(FcmSender.endpointFor(token));
+        s.setP256dh("fcm");
+        s.setAuth("fcm");
+        devices.save(s);
+        FcmSender fcm = mock(FcmSender.class);
+        when(fcm.isEnabled()).thenReturn(true);
+        when(fcm.sendData(anyString(), any(), anyInt())).thenAnswer(i -> {
+            assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
+            return FcmSender.Result.GONE;
+        });
+        new NativePushProbeService(devices, fcm).start(userId, token);
+        assertThat(devices.findByEndpoint(FcmSender.endpointFor(token))).isEmpty();
+        assertThat(AopUtils.isAopProxy(probes)).as("sin @Transactional, Spring no envuelve el servicio").isFalse();
     }
 
     // --- ayudas ---

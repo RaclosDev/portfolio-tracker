@@ -5,7 +5,6 @@ import com.cartera.model.PushSubscription;
 import com.cartera.repository.PushSubscriptionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -57,8 +56,10 @@ public class NativePushProbeService {
         }
     }
 
-    /** Manda la consulta al móvil de {@code token}, que tiene que estar registrado en esta cuenta. */
-    @Transactional
+    /**
+     * Manda la consulta al móvil de {@code token}, que tiene que estar registrado en esta cuenta. Sin transacción: la
+     * llamada a Firebase puede tardar segundos y retendría una de las 5 conexiones a la base de datos.
+     */
     public UUID start(UUID userId, String token) {
         if (!FcmSender.isValidToken(token) || !fcm.isEnabled()) throw ApiException.badRequest("Dispositivo no válido.");
         String endpoint = FcmSender.endpointFor(token);
