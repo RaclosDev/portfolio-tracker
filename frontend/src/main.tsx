@@ -51,6 +51,7 @@ if (typeof window !== "undefined") {
 import { installTooltips } from "./components/tooltips.ts";
 import { scrollBehavior } from "./lib/motion.ts";
 import { installErrorReporting } from "./lib/errorReporting.ts";
+import { installWebVitals } from "./lib/webVitals.ts";
 import { registerServiceWorker } from "./lib/push.ts";
 import { rememberAndroidApp } from "./lib/androidApp.ts";
 import { initAndroidGoogleSignIn } from "./lib/androidGoogleSignIn.ts";
@@ -82,6 +83,7 @@ if (!EMBED && !DEMO) {
 if (!EMBED) registerServiceWorker();
 installTooltips();
 installErrorReporting();
+if (!EMBED) installWebVitals();
 
 // Tras una publicación los trozos de la versión anterior dejan de existir: si uno no carga, se
 // recarga para coger la nueva (una vez por minuto como mucho, para no entrar en bucle). Sin conexión no: la recarga

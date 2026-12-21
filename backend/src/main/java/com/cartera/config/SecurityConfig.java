@@ -86,7 +86,7 @@ public class SecurityConfig {
                         "/api/auth/google/login", "/api/auth/passkeys/login/options", "/api/auth/passkeys/login").permitAll()
                 // Refresco y logout: se autentican con la cookie del refresh token.
                 .requestMatchers(HttpMethod.POST, "/api/auth/session/**").permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/client-errors").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/client-errors", "/api/client-errors/vitals").permitAll()
                 // La app de Android contesta si tiene los avisos activados (ver NativePushProbeService).
                 .requestMatchers(HttpMethod.POST, "/api/push/native-state").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/auth/config", "/api/health", "/api/public/**").permitAll()
