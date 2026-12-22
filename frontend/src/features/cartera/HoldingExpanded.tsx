@@ -17,6 +17,7 @@ import { sellLines } from '../watchlist/chartLines.ts';
 import type { PreviewPick } from '../search/SymbolPreview.tsx';
 import { signed, type CarteraModel } from './model.ts';
 import { SellPlan } from './SellPlan.tsx';
+import { SellSimulator } from './SellSimulator.tsx';
 import { sellListing } from './watchItem.ts';
 import { FundHoldings, InstrumentForm, LotsTable, OperationActions, OperationsTable, compositionSource, heldFor, useTicker } from './TickerParts.tsx';
 import type { OperationDraft } from './OperationDialog.tsx';
@@ -125,6 +126,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const phone = useMedia(MOBILE);
   const [fichaView, setFichaView] = useFichaView();
   const [chosen, setTab] = useAccountPref<Tab>(TAB_KEY, 'resumen', isText);
+  const [simulating, setSimulating] = useState(false);
   const [opFilter, setOpFilter] = useState<OpFilter>('all');
   const [subChosen, setSub] = useAccountPref<Sub>(SUB_KEY, 'posicion', isText);
 
@@ -266,6 +268,13 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
           </div>
         </header>
 
+        {simulating && (
+          <SellSimulator model={model} ticker={ticker} name={name} price={last} currency={cur} fxRate={fxRate} onClose={() => setSimulating(false)}
+            onSell={(draft) => {
+              setSimulating(false);
+              onAddOperation(draft);
+            }} />
+        )}
         {phone && <BackClose onBack={close} />}
         {phone && <FichaSwitch view={fichaView} onChange={setFichaView} />}
         <div className="xp__body">
@@ -361,6 +370,12 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                       </>
                     )}
                   </dl>
+
+                  {holding && (
+                    <button type="button" className="btn sell-sim__open" onClick={() => setSimulating(true)}>
+                      ¿Y si vendo? <span className="muted">Ganancia e impuestos</span>
+                    </button>
+                  )}
 
                   {/* Con la lista de valores ya cargada: si no, parecería que no hay precios puestos. */}
                   {holding && sellAt && itemsQ.data && (
