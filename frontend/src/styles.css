@@ -219,7 +219,7 @@ p, li { text-wrap: pretty; }
   border-bottom: 1px solid var(--border);
 }
 .brand { display: flex; align-items: center; gap: 8px; }
-.brand h1 { font-size: var(--fs-xl); margin: 0; letter-spacing: -0.01em; }
+.brand__name { font-weight: 700; font-size: var(--fs-xl); margin: 0; letter-spacing: -0.01em; }
 .tabs { display: flex; gap: 4px; overflow-x: auto; }
 .tab {
   display: inline-flex; align-items: center; gap: 6px;
@@ -1274,7 +1274,7 @@ fieldset.form__section { min-inline-size: 0; }
   /* Fija y opaca arriba: iOS 26/27 solo deja de difuminar el borde superior de la app instalada si encuentra ahí
      un elemento fijo de color sólido, y entonces pinta la barra de estado de ese color. */
   .topbar { position: sticky; top: 0; padding: 4px 6px 4px 8px; gap: 2px; }
-  .brand h1 { display: none; }
+  .brand__name { display: none; }
   .topbar__right { display: contents; }
   .content { padding: 12px 12px 32px; }
   .toolbar { gap: 8px; }
@@ -2313,7 +2313,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 /* Tableta: una sola línea. El nombre de la app cede el sitio al buscador. */
 @media (min-width: 701px) and (max-width: 1023px) and (min-height: 501px) {
   .topbar { flex-wrap: nowrap; }
-  .topbar .brand h1 { display: none; }
+  .topbar .brand__name { display: none; }
   .topbar .tabs { order: 0; flex: 0 1 auto; width: auto; min-width: 0; }
   .topbar__search { flex: 1 1 160px; min-width: 120px; max-width: 320px; }
   .topbar__right { flex: none; flex-wrap: nowrap; }
@@ -3034,7 +3034,7 @@ dialog select:not([multiple]) {
   .topbar .chip { white-space: nowrap; }
 }
 @media (min-width: 1024px) and (max-width: 1149px) {
-  .topbar .brand h1 { display: none; }
+  .topbar .brand__name { display: none; }
   .topbar .tabs { flex: 0 1 auto; min-width: 0; }
   .topbar .topbar__search { flex: 0 100 300px; }
 }
@@ -3249,3 +3249,12 @@ dialog select:not([multiple]) {
 .sheet-level__add + .sheet-level__dist { display: none; }
 .dividend-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .import-invalid { margin-bottom: 10px; }
+/* Secciones de la cartera en un portátil pequeño: enteras y en una línea. */
+.cartera-tabs button { white-space: nowrap; }
+@media (min-width: 1024px) and (max-width: 1180px) { .cartera-toolbar .search { flex: 0 1 150px; } .cartera-toolbar .cartera-tabs button { padding-inline: 8px; } }
+@media (min-width: 701px) { .cartera-table .col-name .sub { max-width: 100%; overflow: hidden; text-overflow: ellipsis; } }
+@media (max-width: 500px) {
+  :root[data-font='xlarge'] .watchlist-toolbar .side-filter .count { display: none; }
+  :root[data-font='xlarge'] .portfolio-chart-tabs button { padding-inline: 4px; }
+}
+:root .renta-list li > .sub.num:nth-child(3) { white-space: normal !important; }

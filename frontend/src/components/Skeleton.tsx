@@ -125,7 +125,7 @@ export function AppSkeleton({ page }: { page: 'lista' | 'cartera' }) {
       <header className="topbar">
         <div className="brand">
           <img src="/favicon.svg" alt="" width={24} height={24} />
-          <h1>Portfolio Tracker</h1>
+          <span className="brand__name">Portfolio Tracker</span>
         </div>
         <span className="skel-seg" aria-hidden="true">
           {[96, 72, 64].map((w, i) => <SkeletonBar key={i} w={w} h={14} />)}

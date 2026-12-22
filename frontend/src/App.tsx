@@ -429,17 +429,17 @@ function AppScreen({ route }: { route: AppRoute }) {
 
   return (
     <div className="app">
+      <a className="skip-link" href="#contenido">Saltar al contenido</a>
       {DEMO && !EMBED && (
         <p className="demo-banner" role="status">
           <strong>Modo demo.</strong> <span className="demo-banner__detail">Datos ficticios: los cambios se pierden al recargar.</span>
           <a href="/">Salir y crear una cuenta</a>
         </p>
       )}
-      <a className="skip-link" href="#contenido">Saltar al contenido</a>
       <header className={`topbar${searching ? ' topbar--searching' : ''}`} onKeyDown={(e) => e.key === 'Escape' && searching && closeSearch()}>
         <div className="brand">
           <img src="/favicon.svg" alt="" width={24} height={24} />
-          <h1>{APP_NAME}</h1>
+          <span className="brand__name">{APP_NAME}</span>
         </div>
 
         <nav className={`tabs${onPortfolio ? ' tabs--portfolio' : ''}`} aria-label="Listas">
@@ -560,6 +560,7 @@ function AppScreen({ route }: { route: AppRoute }) {
       </nav>
 
       <main className="content" id="contenido" tabIndex={-1}>
+        <h1 className="sr-only">{title}</h1>
         <UpdateBanner />
         {!EMBED && !DEMO && <AndroidAppBanner />}
         {!EMBED && <PushBanner />}

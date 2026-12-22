@@ -37,6 +37,11 @@ import { scrollBehavior } from '../../lib/motion.ts';
 import { currencyCode } from './currencyCode.ts';
 import { checkOperation, type OperationField, type OperationProblem } from './operationCheck.ts';
 
+/** Campo del formulario de cada dato que puede rechazar el servidor. */
+const ISSUE_FIELD: Record<string, OperationField> = {
+  shares: 'op-shares', price: 'op-price', fees: 'op-fees', fxRate: 'op-fx', amountEur: 'op-amount', splitRatio: 'op-ratio', dayOrder: 'op-dayorder', withholdingEs: 'op-wh-es', withholdingForeign: 'op-wh-f',
+};
+
 /** Datos con los que abrir el alta (p. ej. «Lo he comprado» desde la lista de vigilancia). */
 export interface OperationDraft {
   type?: OperationType;
@@ -154,7 +159,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const sent = useRef(new Set<string>());
   const [error, setError] = useState<string | null>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
-  useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() }); }, [error]);
+  useEffect(() => { if (error) { errorRef.current?.focus({ preventScroll: true }); errorRef.current?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() }); } }, [error]);
   // Error de un campo: se dice a su lado (aria-invalid y aria-describedby) y el foco va a él, que el resumen al pie no
   // decía cuál era ni lo leía el lector de pantalla al llegar al campo.
   const [fieldError, setFieldError] = useState<(OperationProblem & { field: OperationField }) | null>(null);
@@ -354,6 +359,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       // Vender más de lo que hay: el aviso, junto a las acciones y no al final del formulario.
       if (!isUnconfirmed(err) && !(err instanceof ApiError && err.status === 409) && (type === 'sell' || type === 'transfer_out') && (n(shares) ?? 0) > sellable && document.getElementById('op-shares'))
         return setFieldError({ field: 'op-shares', message: formError(err, 'No tienes tantas.') });
+      const issue = err instanceof ApiError ? err.issues?.find((i) => document.getElementById(ISSUE_FIELD[i.path] ?? '')) : undefined;
+      if (issue) return setFieldError({ field: ISSUE_FIELD[issue.path]!, message: issue.message });
       setError(isUnconfirmed(err)
         ? 'Se ha cortado la conexión y no se sabe si se ha guardado. Pulsa «Guardar» otra vez: no se duplicará.'
         : formError(err, 'No se pudo guardar la operación. Vuelve a intentarlo.'));
@@ -388,6 +395,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       title={op ? 'Editar operación' : 'Nueva operación'}
       onClose={onClose}
       dirty={dirty}
+      busy={save.isPending || remove.isPending}
       footer={
         <>
           {op && (
@@ -396,7 +404,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
             </button>
           )}
           <span className="spacer" />
-          <button type="button" className="btn" data-cancel onClick={onClose}>
+          <button type="button" className="btn" data-cancel onClick={onClose} disabled={save.isPending}>
             Cancelar
           </button>
           <button type="submit" form="op-form" className="btn btn--primary" disabled={save.isPending}>
@@ -701,7 +709,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
         </details>
 
         {error && (
-          <p className="error-box" role="alert" ref={errorRef}>
+          <p className="error-box" role="alert" tabIndex={-1} ref={errorRef}>
             {error}
           </p>
         )}

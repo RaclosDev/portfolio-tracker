@@ -427,6 +427,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
       title={item ? `Editar ${item.name ?? item.symbol}` : 'Añadir valor'}
       onClose={onClose}
       dirty={dirty}
+      busy={save.isPending}
       wide
       footer={
         <>

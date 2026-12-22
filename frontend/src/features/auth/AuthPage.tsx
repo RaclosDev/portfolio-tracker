@@ -191,6 +191,7 @@ AccessProps & {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo conectar. Inténtalo de nuevo.');
       setBusy(false);
+      requestAnimationFrame(() => document.getElementById('login-pass')?.focus()); // al desactivarse, el foco se perdía
     }
   };
 

@@ -17,16 +17,18 @@ interface Props {
   className?: string;
   /** Hay cambios sin guardar: pulsar fuera no cierra, y Escape o ✕ piden confirmación antes de descartarlos. */
   dirty?: boolean;
+  /** Guardando: no se cierra hasta saber cómo ha ido. */
+  busy?: boolean;
 }
 
 /** Modal accesible basado en <dialog> nativo (foco, Escape y fondo gestionados por el navegador). */
-export function Dialog({ title, onBack, onClose, children, footer, wide, className, dirty }: Props) {
+export function Dialog({ title, onBack, onClose, children, footer, wide, className, dirty, busy }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   useUnloadGuard(!!dirty);
   const titleId = useId(); // único: puede haber dos abiertos a la vez (la confirmación sobre un formulario)
 
   const requestClose = async () => {
-    if (dirty && !(await askDiscard())) return;
+    if (busy || (dirty && !(await askDiscard()))) return;
     onClose();
   };
   // «Atrás» (gesto del móvil incluido) cierra el diálogo como el botón ✕.

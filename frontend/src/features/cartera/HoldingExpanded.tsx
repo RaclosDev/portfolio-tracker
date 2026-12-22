@@ -287,7 +287,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const isin = inst?.isin ?? t.isin;
 
   return (
-    <div ref={box} className={`xp xp--cartera xp--active${rail ? ' xp--rail' : ''}${phone ? ` xp--show-${fichaView}` : ' xp--compact'}`} {...(phone ? { role: 'dialog', 'aria-modal': true } : { role: 'region' })} aria-labelledby={`${id}-title`}>
+    <div ref={box} tabIndex={-1} className={`xp xp--cartera xp--active${rail ? ' xp--rail' : ''}${phone ? ` xp--show-${fichaView}` : ' xp--compact'}`} {...(phone ? { role: 'dialog', 'aria-modal': true } : { role: 'region' })} aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="sr-only">Detalle de {name}</h2>
       {rail}
       <div className="xp__main">

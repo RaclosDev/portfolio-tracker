@@ -859,6 +859,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       onBack={mobile && inside ? () => setInside(false) : undefined}
       onClose={onClose}
       dirty={dirty}
+      busy={update.isPending}
       className="dialog--settings"
       // Sin cambios no hay nada que guardar.
       footer={!dirty && !failed ? undefined : (

@@ -281,3 +281,17 @@ test('la ficha de Vigilar: con el lápiz pregunta antes de perder lo escrito; ed
   await expect(page.locator('.sheet [data-edit="notes"]')).toHaveText('nota guardada al volver');
   await expect(page).toHaveURL(/\/demo\/lista\/1$/);
 });
+
+test('Escape mientras guarda no pregunta si descartar: espera y se cierra sola', async ({ page }) => {
+  const s = await mockServer(page);
+  const dialog = await fillBuy(page);
+  s.intercept = async (_route, path) => {
+    if (path === '/api/operations') await new Promise((r) => setTimeout(r, 1_000));
+    return false;
+  };
+  await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('¿Descartar los cambios?')).toHaveCount(0);
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  expect(s.ops).toHaveLength(1);
+});

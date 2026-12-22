@@ -2,7 +2,7 @@ import { DEFAULT_TAG_NAMES, instrumentKind, type CarteraRowBase, type Item, type
 import type { PreviewPick } from '../search/SymbolPreview.tsx';
 import { LOCALE } from '../../lib/locale.ts';
 import { fold } from '../../lib/fold.ts';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { flushSync } from 'react-dom';
 import { money, pct, shortDate, shortMoney } from '../../lib/format.ts';
@@ -305,7 +305,8 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
   const [extra, setExtra] = useState<ExtraFilters | null>(null);
   const withSearch = tab !== 'resumen' && tab !== 'dividendos';
   const searchable = tab === 'abiertas' || tab === 'cerradas';
-  const q = searchable ? norm(search.trim()) : '';
+  const typed = useDeferredValue(search);
+  const q = searchable ? norm(typed.trim()) : '';
   const model = useMemo(() => {
     if (!full || (!filtered && !q)) return full;
     const keep = new Set(
@@ -324,7 +325,18 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
   /** Valor desplegado bajo su fila en «En cartera» y «Cerradas», como en Vigilar. */
   const [openTicker, setOpenTicker] = useState<string | null>(null);
   // Antes de cambiar de ficha, lo que se esté editando en la abierta.
-  const toggleOpen = (t: string) => void confirmLeave().then((ok) => { if (ok) setOpenTicker((cur) => (cur === t ? null : t)); });
+  const toggleOpen = (t: string) => void confirmLeave().then((ok) => {
+    if (!ok) return;
+    if (openTicker === t) return closeOpen(t);
+    setOpenTicker(t);
+    followFocus('.xp');
+  });
+  // Con teclado, el foco sigue a la ficha: entra al abrirla y vuelve al nombre al cerrarla.
+  const followFocus = (to: string) => requestAnimationFrame(() => {
+    const at = document.activeElement;
+    if (at === document.body || !at?.isConnected || at.closest('tr')) document.querySelector<HTMLElement>(to)?.focus({ preventScroll: true });
+  });
+  const closeOpen = (t: string) => { setOpenTicker(null); followFocus(`[data-row-key="${CSS.escape(t)}"] .name-btn`); };
   const [editing, setEditing] = useState<{ op: Operation | null; draft?: OperationDraft } | null>(null);
   const [importing, setImporting] = useState(false);
 
@@ -389,14 +401,14 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
             onPick={(id) => void confirmLeave().then((ok) => { if (ok) switchTo(rows, t, String(id)); })}
           />
         ) : undefined}
-        onClose={() => setOpenTicker(null)}
+        onClose={() => closeOpen(t)}
         onWatch={onWatch}
         onEditOperation={(op) => setEditing({ op })}
         onAddOperation={(draft) => setEditing({ op: null, draft })}
       />
     ) : null;
 
-  const printable = model.view.operations.length > 0 && (tab === 'resumen' || tab === 'abiertas');
+  const printable = model.view.operations.length > 0 && (tab === 'resumen' || (tab === 'abiertas' && model.valuation.open.length > 0));
   const activeFilters = Number(filters.type !== 'all') + Number(filters.currency !== 'all') + (extra?.count ?? 0);
   const clearFilters = () => {
     setFilters({ type: 'all', currency: 'all' });
@@ -538,10 +550,10 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
         <>
           {tab === 'resumen' && <ResumenView model={model} full={full} mobile={mobile} />}
           {tab === 'abiertas' && <HoldingsView model={model} onOpen={toggleOpen} onTag={onTag} expanded={expand} />}
-          {tab === 'exposicion' && <ExposureView model={model} onOpen={setTicker} search={search} filterSlot={filterSlot} onFilters={setExtra} />}
+          {tab === 'exposicion' && <ExposureView model={model} onOpen={setTicker} search={typed} filterSlot={filterSlot} onFilters={setExtra} />}
           {tab === 'dividendos' && <DividendsView model={model} onOpen={setTicker} />}
           {tab === 'cerradas' && <ClosedView model={model} onOpen={toggleOpen} onTag={onTag} expanded={expand} />}
-          {tab === 'registro' && <RegistroView model={model} search={search} filterSlot={filterSlot} menuSlot={menuSlot} mobile={mobile} onFilters={setExtra} onImport={() => setImporting(true)} onEdit={(op) => setEditing({ op })} />}
+          {tab === 'registro' && <RegistroView model={model} search={typed} filterSlot={filterSlot} menuSlot={menuSlot} mobile={mobile} onFilters={setExtra} onImport={() => setImporting(true)} onEdit={(op) => setEditing({ op })} />}
           {tab === 'renta' && <RentaView model={full} />}
         </>
       )}

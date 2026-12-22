@@ -49,3 +49,14 @@ test('con la cartera vacía, el «+» de la barra de abajo abre una operación',
   await addOperation(page, true);
   await expect(page.getByRole('dialog', { name: 'Nueva operación' })).toBeVisible();
 });
+
+test('con el teclado, el foco entra en la ficha y vuelve al valor al cerrarla', async ({ page }) => {
+  await page.goto('/demo/cartera/abiertas');
+  const name = page.locator('tr.row .name-btn').first();
+  await name.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.xp')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.xp')).toHaveCount(0);
+  await expect(name).toBeFocused();
+});
