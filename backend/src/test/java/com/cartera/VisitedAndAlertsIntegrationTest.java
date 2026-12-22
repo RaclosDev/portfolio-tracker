@@ -22,6 +22,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -43,6 +44,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -214,7 +216,51 @@ class VisitedAndAlertsIntegrationTest {
         assertThat(AopUtils.isAopProxy(probes)).as("sin @Transactional, Spring no envuelve el servicio").isFalse();
     }
 
+    /** Dos dispositivos a la vez: cada uno cambia sus avisos de precio sin borrar los que ha creado el otro. */
+    @Test
+    void losAvisosDePrecioSeCambianDeUnoEnUno() throws Exception {
+        String ana = register();
+        putAlert(ana, "movil", 10).andExpect(status().isOk());
+        putAlert(ana, "tableta", 20).andExpect(status().isOk());
+        // Cambiar uno lo deja en su sitio; el id es el de la dirección, no el del cuerpo.
+        mvc.perform(auth(put("/api/settings/price-alerts/movil"), ana).contentType(MediaType.APPLICATION_JSON)
+                        .content(alert("tableta", 11)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.priceAlerts.length()").value(2))
+                .andExpect(jsonPath("$.priceAlerts[0].id").value("movil"))
+                .andExpect(jsonPath("$.priceAlerts[0].price").value(11))
+                .andExpect(jsonPath("$.priceAlerts[1].price").value(20));
+
+        // Borrarlo dos veces (desde los dos) no es un error, y el otro sigue.
+        for (int i = 0; i < 2; i++) {
+            mvc.perform(auth(delete("/api/settings/price-alerts/movil"), ana)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.priceAlerts.length()").value(1))
+                    .andExpect(jsonPath("$.priceAlerts[0].id").value("tableta"));
+        }
+        // Un aviso no válido se rechaza y no estropea los guardados.
+        putAlert(ana, "malo", 0).andExpect(status().isBadRequest());
+        mvc.perform(auth(put("/api/settings/price-alerts/malo"), ana).contentType(MediaType.APPLICATION_JSON).content("[]"))
+                .andExpect(status().isBadRequest());
+
+        // Las versiones anteriores de la app mandan la lista entera, y sigue valiendo.
+        mvc.perform(auth(patch("/api/settings"), ana).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"priceAlerts\":[" + alert("viejo", 5) + "]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.priceAlerts[0].id").value("viejo"));
+        mvc.perform(auth(get("/api/settings"), register())).andExpect(jsonPath("$.priceAlerts.length()").value(0));
+        mvc.perform(put("/api/settings/price-alerts/x").header(HttpHeaders.ORIGIN, ORIGIN)
+                .contentType(MediaType.APPLICATION_JSON).content(alert("x", 1))).andExpect(status().isUnauthorized());
+    }
+
     // --- ayudas ---
+
+    private ResultActions putAlert(String token, String id, double price) throws Exception {
+        return mvc.perform(auth(put("/api/settings/price-alerts/" + id), token).contentType(MediaType.APPLICATION_JSON)
+                .content(alert(id, price)));
+    }
+
+    private static String alert(String id, double price) {
+        return "{\"id\":\"" + id + "\",\"symbol\":\"SAN.MC\",\"name\":\"Santander\",\"op\":\"above\",\"price\":" + price + "}";
+    }
 
     private static Row row(ItemResponse item, double price) {
         Quote quote = new Quote(item.symbol(), item.name(), "EUR", price, null, null, null, null, null, null, null, null,

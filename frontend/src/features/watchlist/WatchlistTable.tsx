@@ -4,13 +4,16 @@ import { DEFAULT_SORT, nearestGap, nextSort, savedSort, type SortDir } from './o
 import { LOCALE } from '../../lib/locale.ts';
 import { useSettings } from '../../api/hooks.ts';
 import { sameRow, sameShallow } from './rowEquality.ts';
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { Fragment, memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { toast } from '../../components/feedback.tsx';
+import { confirmLeave } from '../../components/unsaved.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { QuoteAge } from '../../components/QuoteAge.tsx';
 import { ExtQuote, extPhase, extTitle } from '../../components/SessionMark.tsx';
 import { TagName } from '../../components/TagName.tsx';
 import {
   compact,
+  firstInvalidNumber,
   MINOR_CURRENCY,
   money,
   num,
@@ -104,15 +107,20 @@ function LevelCell({ row, index, onSave, side = 'buy' }: { row: WatchlistRow; in
     setValue(level ? String(level.price).replace('.', ',') : '');
     setEditing(true);
   };
-  const commit = () => {
+  const commit = (onInvalid: 'close' | 'keep' = 'close') => {
+    // Solo la celda vacía quita el precio: «45,2 USD» no es un número y antes lo borraba sin decir nada.
+    if (firstInvalidNumber([value])) {
+      toast(`«${value.trim()}» no es un precio: escribe solo el número. No se ha cambiado nada.`, { kind: 'error' });
+      if (onInvalid === 'close') setEditing(false);
+      return;
+    }
     setEditing(false);
-    const n = value.trim() ? parseDecimal(value) : null;
-    if (n !== null && (!Number.isFinite(n) || n <= 0)) return;
+    const n = parseDecimal(value);
     if (n === (level?.price ?? null)) return;
     onSave(row, index, n, side);
   };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') commit();
+    if (e.key === 'Enter') commit('keep'); // si está mal, se puede corregir sin volver a escribirlo
     else if (e.key === 'Escape') {
       e.stopPropagation();
       setEditing(false);
@@ -129,7 +137,7 @@ function LevelCell({ row, index, onSave, side = 'buy' }: { row: WatchlistRow; in
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={onKey}
-        onBlur={commit}
+        onBlur={() => commit()}
         onDoubleClick={(e) => e.stopPropagation()}
       />
     );
@@ -625,7 +633,14 @@ interface Props {
   onSaveLevel: CellCtx['onSaveLevel'];
   /** Valores en cartera, para marcarlos en la tabla. */
   holdings?: HoldingRow[];
+  /** Pintar todas las filas desde el principio: se va a saltar a una. */
+  allRows?: boolean;
 }
+
+/** Filas del primer pintado: llenan de sobra cualquier pantalla. */
+const FIRST_ROWS = 30;
+/** Solo se reparte la primera tabla de la visita; al volver a ella, entera de una vez, para que «Atrás» recupere el desplazamiento. */
+let firstTable = true;
 
 /** Columnas que se pueden ocultar desde Ajustes → Aspecto (todas menos "Valor"). */
 export const COLUMN_OPTIONS = columns
@@ -738,7 +753,7 @@ const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, fin
 const NO_SORT: { id?: string; dir?: SortDir } = {};
 const isSavedSort = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
 const sortKey = (listId: number) => `watchlist.orden.${listId}`;
-export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumns, extraColumns, sparks, onEdit, onBought, onSold, onIncome, onTag, onSaveLevel, holdings }: Props) {
+export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumns, extraColumns, sparks, onEdit, onBought, onSold, onIncome, onTag, onSaveLevel, holdings, allRows }: Props) {
   const [wrapRef, wrapWidth] = useWidth<HTMLDivElement>();
   const statusNames = useSettings().data?.statusNames ?? DEFAULT_STATUS_NAMES;
   const visible = useMemo(
@@ -759,6 +774,16 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
 
   const toggle = (id: string) => changeSort(nextSort(sort, id));
 
+  // Al abrir la app, primero lo que se ve y el resto justo después, sin bloquear: con 150 valores, un móvil de gama
+  // media tardaba 2,5 s en pintar la tabla entera y hasta entonces no se veía nada.
+  const [full, setFull] = useState(() => !firstTable || !!allRows);
+  useEffect(() => {
+    firstTable = false;
+    const id = window.setTimeout(() => startTransition(() => setFull(true)), 0);
+    return () => window.clearTimeout(id);
+  }, []);
+  const painted = full ? sorted : sorted.slice(0, FIRST_ROWS);
+
   // Fila de grupos: columnas consecutivas con el mismo grupo comparten encabezado.
   const groups = useMemo(() => {
     const out: { label: string; span: number }[] = [];
@@ -776,7 +801,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
   const [open, setOpen] = useState<Set<number>>(() => new Set());
   // El último valor abierto: es el que muestra el carril y el que se transforma al saltar a otro.
   const [activeId, setActiveId] = useState<number | null>(null);
-  const onToggle = (r: WatchlistRow) => {
+  const toggleRow = (r: WatchlistRow) => {
     const opening = !open.has(r.item.id);
     // Solo un valor abierto a la vez: abrir otro recoge el anterior para no ir dejando detalles por la lista.
     setOpen(opening ? new Set([r.item.id]) : new Set());
@@ -785,6 +810,8 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
       scrollToRow(r.item.id);
     }
   };
+  /** Pulsar una fila: antes de cerrar la ficha abierta, lo que se esté editando en ella. */
+  const onToggle = (r: WatchlistRow) => void confirmLeave().then((ok) => { if (ok) toggleRow(r); });
   const isOpen = (r: WatchlistRow) => open.has(r.item.id);
   useEffect(() => {
     const last = [...open].pop();
@@ -854,7 +881,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
       onBought={onBought && (() => onBought(r))}
       onSold={onSold && h && (() => onSold(r, h))}
       onIncome={onIncome && h && (() => onIncome(r, h))}
-      onClose={() => onToggle(r)}
+      onClose={() => toggleRow(r)} // la ficha ya ha preguntado
       onRecenter={() => scrollToRow(r.item.id)}
       active={r.item.id === activeId}
       rail={r.item.id === activeId && sorted.length > 1 ? (
@@ -863,7 +890,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
           currentId={r.item.id}
           onPick={(id) => {
             const to = sorted.find((x) => x.item.id === id);
-            if (to) switchTo(r, to);
+            if (to) void confirmLeave().then((ok) => { if (ok) switchTo(r, to); });
           }}
         />
       ) : undefined}
@@ -934,7 +961,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
           </tr>
         </thead>
         <tbody>
-          {sorted.map((r) => (
+          {painted.map((r) => (
             <Fragment key={r.item.id}>
             <Row
               r={r}

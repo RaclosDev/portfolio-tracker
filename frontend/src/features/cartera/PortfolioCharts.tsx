@@ -60,7 +60,7 @@ function History({ first, mode, selection, onSelection, liveValue }: {
   };
   return <>
     <div className="portfolio-periods" role="group" aria-label="Periodo del histórico">
-      {HISTORY_PERIODS.map((p) => <button type="button" key={p.id} title={p.title} aria-label={p.title} aria-pressed={period === p.id} onClick={() => onSelection({ ...selection, period: p.id })}>{p.label}</button>)}
+      {HISTORY_PERIODS.map((p) => <button type="button" key={p.id} title={p.title} aria-pressed={period === p.id} onClick={() => onSelection({ ...selection, period: p.id })}>{p.label}</button>)}
     </div>
     <div className="portfolio-dates">
       <label>Desde <DateField value={from} min={first} max={to || today} onChange={(v) => setDate('from', v)} /></label>

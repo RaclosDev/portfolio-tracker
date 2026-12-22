@@ -19,9 +19,11 @@ export function SessionIcon({ phase, size = 12, title }: { phase: 'PRE' | 'POST'
   );
 }
 
+// Uno para todas las filas: el título del precio fuera de horario se rehace en cada una con cada sondeo.
+const HHMM = new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit' });
 const hhmm = (iso?: string) => {
   const d = iso ? new Date(iso) : null;
-  return d && !Number.isNaN(d.getTime()) ? d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }) : null;
+  return d && !Number.isNaN(d.getTime()) ? HHMM.format(d) : null;
 };
 
 /** Texto del precio fuera de horario para un `title`: «Preapertura · 13:15 · 329,51 $ (+0,24 %)». */

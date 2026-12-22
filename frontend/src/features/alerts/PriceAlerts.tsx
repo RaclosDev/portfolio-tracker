@@ -2,31 +2,37 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { LOCALE } from '../../lib/locale.ts';
 import { useState } from 'react';
 import type { Settings } from '@/shared';
-import { api } from '../../api/client.ts';
+import { api, ApiError, authorizedFetch } from '../../api/client.ts';
 import { keys, useSettings } from '../../api/hooks.ts';
-import { applyAlertsUpdate, type AlertsUpdate } from './alertsUpdate.ts';
+import { parseBody } from '../../api/responseBody.ts';
+import { parseAlertPrice, typedPrice } from './alertPrice.ts';
+import { applyAlertsUpdate, type AlertChanges, type AlertsUpdate } from './alertsUpdate.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { toast, toastError } from '../../components/feedback.tsx';
-import { price as fmtPrice } from '../../lib/format.ts';
+import { parseDecimal, price as fmtPrice } from '../../lib/format.ts';
 
 export type PriceAlert = Settings['priceAlerts'][number];
 
 const MAX = 100;
-const parse = (s: string) => {
-  const n = Number(s.trim().replace(/\./g, '').replace(',', '.'));
-  return Number.isFinite(n) && n > 0 ? n : null;
-};
 /** Al tick de la bolsa: 2 decimales desde 10, 3 desde 1 y 4 por debajo. */
 export const tickRound = (v: number) => { const d = v < 1 ? 4 : v < 10 ? 3 : 2; return Math.round(v * 10 ** d) / 10 ** d; };
-const es = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 4 });
 
 const ALERTS_MUTATION = ['settings', 'priceAlerts'] as const;
 
+/** Un aviso suelto, por su id: el servidor cambia ese y deja los demás como estén. Devuelve los ajustes al día. */
+async function sendAlert(method: 'PUT' | 'DELETE', id: string, alert?: PriceAlert): Promise<Settings> {
+  const res = await authorizedFetch(method, `/api/settings/price-alerts/${encodeURIComponent(id)}`, alert);
+  const parsed = parseBody(await res.text(), res.ok, (data) => Array.isArray((data as Settings | null)?.priceAlerts));
+  if (!parsed.ok) throw new ApiError(res.status, parsed.message);
+  if (!res.ok) throw new ApiError(res.status, (parsed.data as { error?: string }).error ?? `Error ${res.status}`);
+  return parsed.data as Settings;
+}
+
 /**
  * Los avisos de precio del usuario (en sus ajustes: los vigila el servidor y llegan por push con la app cerrada).
- * El servidor guarda la lista entera, así que cada cambio sale de la lista que hay en ese momento en la caché (ver
- * `alertsUpdate.ts`), se pinta ya y los envíos van de uno en uno y en orden.
+ * Cada cambio sale de la lista que hay en ese momento en la caché (ver `alertsUpdate.ts`), se pinta ya y al servidor
+ * van solo los avisos cambiados, de uno en uno y en orden: así dos dispositivos no se pisan.
  */
 export function usePriceAlerts() {
   const qc = useQueryClient();
@@ -34,7 +40,12 @@ export function usePriceAlerts() {
   const update = useMutation({
     mutationKey: ALERTS_MUTATION,
     scope: { id: 'price-alerts' },
-    mutationFn: (next: PriceAlert[]) => api.updateSettings({ priceAlerts: next }),
+    mutationFn: async ({ put, remove }: AlertChanges) => {
+      let saved: Settings | undefined;
+      for (const a of put) saved = await sendAlert('PUT', a.id, a);
+      for (const id of remove) saved = await sendAlert('DELETE', id);
+      return saved ?? api.settings();
+    },
     // Lo guardado manda, salvo que venga otro cambio detrás: ese ya está pintado y su respuesta llegará después.
     onSuccess: (saved: Settings) => {
       if (qc.isMutating({ mutationKey: ALERTS_MUTATION }) <= 1) qc.setQueryData(keys.settings, saved);
@@ -104,9 +115,9 @@ interface DialogProps {
  */
 export function PriceAlertDialog({ symbol, name, current, currency, initial, onClose }: DialogProps) {
   const pa = usePriceAlerts();
-  const [text, setText] = useState(initial ? es(tickRound(initial)) : '');
+  const [text, setText] = useState(initial ? typedPrice(tickRound(initial)) : '');
   const [note, setNote] = useState('');
-  const value = parse(text);
+  const value = parseAlertPrice(text);
   const op: PriceAlert['op'] = current != null && value != null && value > current ? 'above' : 'below';
   const diff = current != null && value != null ? value / current - 1 : null;
   const mine = pa.alerts.filter((a) => a.symbol === symbol);
@@ -142,12 +153,12 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
         <div className="field">
           <label htmlFor="price-alert-price">Avisarme cuando el precio {value == null ? 'llegue a' : op === 'above' ? 'suba de' : 'baje de'}</label>
           <input id="price-alert-price" className="input num" inputMode="decimal" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} placeholder="Precio" autoFocus={!initial} />
-          {diff != null && <span className="field__help">{diff >= 0 ? '+' : ''}{(diff * 100).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} % desde ahora</span>}
+          {diff != null && <span className="field__help">{value != null && text.includes('.') && `= ${typedPrice(value)} · `}{diff >= 0 ? '+' : ''}{(diff * 100).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} % desde ahora</span>}
         </div>
         {quick.length > 0 && (
           <div className="price-alert__quick" role="group" aria-label="Cifras rápidas">
             {quick.map(({ p, v }) => (
-              <button key={p} type="button" className="btn btn--small" onClick={() => setText(es(v))}>
+              <button key={p} type="button" className="btn btn--small" onClick={() => setText(typedPrice(v))}>
                 {p > 0 ? '+' : '−'}{Math.abs(p * 100)} %
               </button>
             ))}
@@ -336,7 +347,7 @@ export function IndicatorAlertForm({ symbol, name, kind, params, label, peers = 
   const [level, setLevel] = useState(kind === 'rsi' ? '70' : '0');
   const [note, setNote] = useState('');
   const mine = pa.alerts.filter((a) => a.symbol === symbol && a.kind === 'indicator' && a.ind?.kind === kind);
-  const lvl = Number(level.replace(',', '.'));
+  const lvl = parseDecimal(level); // vacío o mal escrito, null: antes un nivel vacío se guardaba como 0
   const lineName = lines.find(([k]) => k === line)?.[1] ?? '';
   // Con qué puede cruzarse: las otras líneas de este indicador (la señal del MACD) y las de otros de su misma escala.
   const others: [string, Other][] = [
@@ -350,12 +361,12 @@ export function IndicatorAlertForm({ symbol, name, kind, params, label, peers = 
   ];
   const other = others.find(([k]) => k === otherKey)?.[1] ?? others[0]?.[1];
   const create = async () => {
-    if (target === 'level' && !Number.isFinite(lvl)) return;
+    if (target === 'level' && lvl == null) return;
     if (target === 'line' && !other) return;
     const full = lines.length > 1 ? `${label} · ${lineName}` : label;
     const ok = await pa
       .add({
-        symbol, name, op, price: target === 'level' ? lvl : 0, note: note.trim() || null, kind: 'indicator',
+        symbol, name, op, price: target === 'level' ? lvl! : 0, note: note.trim() || null, kind: 'indicator',
         ind: { kind: kind as 'sma', params, line: line as 'v', target, label: full.slice(0, 40), ...(target === 'line' ? { other } : {}) },
       })
       .catch(toastError('No se pudo guardar el aviso.'));
@@ -401,7 +412,7 @@ export function IndicatorAlertForm({ symbol, name, kind, params, label, peers = 
       <label className="xp-inddlg__row">Nota
         <input type="text" maxLength={80} value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
-      <button type="button" className="btn btn--small btn--primary" disabled={pa.pending || (target === 'level' && !Number.isFinite(lvl))} onClick={() => void create()}>
+      <button type="button" className="btn btn--small btn--primary" disabled={pa.pending || (target === 'level' && lvl == null)} onClick={() => void create()}>
         Crear aviso
       </button>
       <p className="muted small">Con las velas diarias y el precio de ahora, sobre el cierre sin ajustar. Avisa una vez al cruzar, con la app cerrada.</p>

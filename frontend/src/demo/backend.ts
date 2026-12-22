@@ -48,7 +48,10 @@ class DemoError extends Error {
   }
 }
 
-const today = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(new Date());
+// Un solo formateador: crearlo cuesta mucho más que usarlo, y la Cartera pide la fecha unas 16.000 veces al cargar (con
+// uno nuevo cada vez, un móvil de gama media se quedaba parado 9 s).
+const DAY = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' });
+const today = () => DAY.format(new Date());
 const daysAgo = (days: number) => shiftDate(today(), -days);
 const round = (value: number, decimals = 2) => +value.toFixed(decimals);
 /** Precio al tick de su mercado, como llega de verdad: 2 decimales desde 10, 3 desde 1 y 4 por debajo. */
@@ -713,6 +716,16 @@ function handle(method: string, url: URL, body: unknown): unknown {
     case 'POST /api/auth/google/login':
     case 'POST /api/users/me/google':
       throw new DemoError(403, NOT_IN_DEMO);
+  }
+
+  // Un aviso de precio suelto, como en el servidor: se crea o cambia por su id y los demás se quedan como estén.
+  const alertId = /^\/api\/settings\/price-alerts\/([^/]+)$/.exec(path)?.[1];
+  if (alertId && (method === 'PUT' || method === 'DELETE')) {
+    const list = settings.priceAlerts;
+    const alert = { ...(body as Settings['priceAlerts'][number] | undefined), id: alertId };
+    const priceAlerts = method === 'DELETE' ? list.filter((a) => a.id !== alertId)
+      : list.some((a) => a.id === alertId) ? list.map((a) => (a.id === alertId ? alert : a)) : [...list, alert];
+    return (settings = settingsSchema.parse({ ...settings, priceAlerts }));
   }
 
   const listId = numeric('/api/lists');
