@@ -4,14 +4,17 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, DEMO } from '../../api/client.ts';
 import { useSaveItem } from '../../api/hooks.ts';
+import { Icon } from '../../components/Icon.tsx';
+import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { errorText, toastError } from '../../components/feedback.tsx';
 import { HighlightsSkeleton, TableSkeleton } from '../../components/Skeleton.tsx';
 import { touchedKey, useTouchedOrders } from '../../components/TouchedOrders.tsx';
 import { Highlights, goToRow } from './Highlights.tsx';
-import { StatusFilter, filterRow, type Filter } from './StatusFilter.tsx';
+import { SideFilter, StatusFilter, filterRow, type Filter } from './StatusFilter.tsx';
 import { TagFilters, filterMarket, rowType, type MarketFilter, type TypeFilter } from './TagFilters.tsx';
 import { WatchlistTable, type Tag } from './WatchlistTable.tsx';
+import { filterSide, type Side } from './side.ts';
 import { activeFilterCount } from './filterState.ts';
 import { fold } from '../../lib/fold.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
@@ -44,7 +47,7 @@ interface Props {
   onImport: () => void;
 }
 
-interface SavedFilters { status?: Filter; type?: TypeFilter; currency?: string; market?: MarketFilter }
+interface SavedFilters { status?: Filter; type?: TypeFilter; currency?: string; market?: MarketFilter; side?: Side }
 const NO_FILTERS: SavedFilters = {};
 const isSavedFilters = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
 
@@ -57,8 +60,12 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   const typeFilter: TypeFilter = saved.type ?? 'all';
   const currencyFilter = saved.currency ?? 'all';
   const marketFilter: MarketFilter = saved.market ?? 'all';
+  // En «Visitados» no hay precios puestos: ahí no hay lados que separar.
+  const side: Side = isVisited ? 'all' : saved.side ?? 'all';
   const patchFilters = (patch: (f: SavedFilters) => SavedFilters) => saveFilters((f) => ({ ...f, ...patch(f) }));
   const setFilter = (status: Filter) => patchFilters(() => ({ status }));
+  // «Cerca de venta» es un estado de «Todos»: al elegir un lado se quita para no dejar la lista vacía.
+  const setSide = (v: Side) => patchFilters((f) => ({ side: v, status: v !== 'all' && f.status === 'sell' ? 'all' : f.status }));
   const setTypeFilter = (v: TypeFilter | ((t: TypeFilter) => TypeFilter)) =>
     patchFilters((f) => ({ type: typeof v === 'function' ? v(f.type ?? 'all') : v }));
   const setCurrencyFilter = (v: string | ((c: string) => string)) =>
@@ -66,6 +73,14 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   const setMarketFilter = (market: MarketFilter) => patchFilters(() => ({ market }));
   const [search, setSearch] = useState('');
   const [showFilters, setShowFilters] = useState(false);
+  const mobile = useMedia(MOBILE);
+  const [searching, setSearching] = useState(false);
+  const searchBtn = useRef<HTMLButtonElement>(null);
+  const closeSearch = () => {
+    setSearch('');
+    setSearching(false);
+    requestAnimationFrame(() => searchBtn.current?.focus());
+  };
   const [locateId, setLocateId] = useState<number | null>(null);
 
   const clearFilters = () => {
@@ -74,13 +89,19 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
     setCurrencyFilter('all');
     setMarketFilter('all');
   };
+  /** Para llegar a cualquier fila: sin filtros, sin búsqueda y con compras y ventas. */
+  const showAll = () => {
+    clearFilters();
+    setSide('all');
+    setSearch('');
+    setSearching(false);
+  };
 
 
   useEffect(() => {
     if (!touring) return;
-    clearFilters();
-    setSearch('');
-    // Solo al empezar el tour: `clearFilters` cambia en cada pintado y, con él en la lista, se borrarían los
+    showAll();
+    // Solo al empezar el tour: `showAll` cambia en cada pintado y, con él en la lista, se borrarían los
     // filtros en cada uno (y cada borrado vuelve a pintar).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [touring]);
@@ -137,12 +158,13 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
       ),
     [view, typeFilter, currencyFilter, marketFilter],
   );
+  const sided = useMemo(() => tagged.filter(filterSide(side)), [tagged, side]);
   const rows = useMemo(() => {
     const q = fold(search.trim());
-    return tagged
-      .filter(filterRow(filter))
+    return sided
+      .filter(filterRow(filter, side))
       .filter((r) => !q || fold(`${r.item.symbol} ${displayTicker(r.item)} ${r.item.isin ?? r.quote?.isin ?? ''} ${r.item.name ?? ''} ${r.item.notes ?? ''}`).includes(q));
-  }, [tagged, filter, search]);
+  }, [sided, side, filter, search]);
   const currencies = useMemo(
     () => [...new Set((view?.rows ?? []).map((r) => r.quote?.currency).filter((c): c is string => !!c))].sort(),
     [view],
@@ -157,8 +179,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
     if (rows.some((row) => row.item.id === id)) {
       goToRow(id);
     } else {
-      clearFilters();
-      setSearch('');
+      showAll();
       setLocateId(id);
     }
   };
@@ -175,9 +196,13 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locate, view]);
 
+  const sides = !isVisited && !!view && view.rows.length > 0;
+  // Con algo escrito no se esconde: parecería que faltan valores.
+  const searchOpen = mobile && (searching || !!search);
+
   const filterControls = (
     <>
-      {view && <StatusFilter rows={tagged} bands={settings.bands} names={settings.statusNames} value={filter} onChange={setFilter} />}
+      {view && <StatusFilter rows={sided} side={side} bands={settings.bands} names={settings.statusNames} value={filter} onChange={setFilter} />}
       <TagFilters type={typeFilter} onType={setTypeFilter} currency={currencyFilter} currencies={currencies} onCurrency={setCurrencyFilter} market={marketFilter} onMarket={setMarketFilter} names={settings.tagNames} />
     </>
   );
@@ -188,22 +213,38 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
         : loading ? <HighlightsSkeleton /> : null}
 
       <div className="toolbar watchlist-toolbar">
+        {sides && !searchOpen && <SideFilter rows={tagged} value={side} onChange={setSide} />}
         <div className="watchlist-desktop-filters">{filterControls}</div>
         <span className="spacer" />
-        <input
-          type="search"
-          className="search"
-          placeholder="Buscar valor"
-          aria-label="Buscar en la lista"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <button type="button" className="btn watchlist-filter-trigger" onClick={() => setShowFilters(true)}>
-          Filtros{activeFilters > 0 ? ` (${activeFilters})` : ''}
+        {(!mobile || searchOpen || !sides) && (
+          <input
+            type="search"
+            className="search"
+            placeholder="Buscar en la lista"
+            aria-label="Buscar en la lista"
+            autoFocus={searching}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => { if (mobile && e.key === 'Escape') closeSearch(); }}
+          />
+        )}
+        {mobile && sides && (searchOpen ? (
+          <button type="button" className="btn btn--icon" onClick={closeSearch} aria-label="Cerrar la búsqueda" title="Cerrar la búsqueda">
+            <Icon name="close" size={20} />
+          </button>
+        ) : (
+          <button ref={searchBtn} type="button" className="btn btn--icon watchlist-search-btn" onClick={() => setSearching(true)} aria-label="Buscar en la lista" title="Buscar en la lista">
+            <Icon name="search" size={20} />
+          </button>
+        ))}
+        <button type="button" className="btn btn--icon watchlist-filter-trigger" onClick={() => setShowFilters(true)}
+          aria-label={activeFilters > 0 ? `Filtros (${activeFilters})` : 'Filtros'} title="Filtros">
+          <Icon name="sliders" size={20} />
+          {activeFilters > 0 && <span className="count" aria-hidden>{activeFilters}</span>}
         </button>
         {!isVisited && <button
           type="button"
-          className="btn btn--primary"
+          className="btn btn--primary watchlist-add"
           data-tour="add"
           aria-label="Añadir valor"
           data-add-primary
@@ -273,6 +314,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
             onSaveLevel={isVisited ? onPeek : onSaveLevel}
             holdings={isVisited ? undefined : holdings}
             allRows={locate !== null}
+            side={side}
           />
           {rows.length === 0 && (
             <div className="empty">
@@ -280,10 +322,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
               <button
                 type="button"
                 className="btn"
-                onClick={() => {
-                  clearFilters();
-                  setSearch('');
-                }}
+                onClick={showAll}
               >
                 Quitar filtros
               </button>

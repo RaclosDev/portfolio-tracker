@@ -175,7 +175,7 @@ export function ExposureView({ model, onOpen, search, filterSlot, mobile = false
             Sin desglosar · {money(exposure.restEur, 'EUR', 2)} ({share(exposure.totalEur ? exposure.restEur / exposure.totalEur : 0)} de la cartera)
           </h3>
           <div className="table-wrap">
-            <table className="wl-table cartera-table">
+            <table className="wl-table cartera-table cartera-rest">
               <thead>
                 <tr>
                   <th>Fondo</th>

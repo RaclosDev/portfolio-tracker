@@ -121,9 +121,9 @@ const APP_ICONS: { id: Settings['appIcon']; label: string }[] = [
   { id: 'night', label: 'Noche' },
 ];
 
-function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+function Row({ label, hint, stacked, children }: { label: string; hint?: string; /** En el móvil, el control debajo del texto. */ stacked?: boolean; children: ReactNode }) {
   return (
-    <div className="setting-row">
+    <div className={`setting-row${stacked ? ' setting-row--stacked' : ''}`}>
       <div className="setting-row__label">
         <strong>{label}</strong>
         {hint && <span>{hint}</span>}
@@ -372,7 +372,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     general: (
       <>
         <h3>General</h3>
-        <p className="intro">Cálculos y actualización de precios. Se guardan con tus datos y valen para todos los PCs.</p>
+        <p className="intro">Cálculos y actualización de precios. Se guardan con tus datos y valen en todos tus dispositivos.</p>
         <Row label="Importe a invertir por defecto" hint="Se usa en los valores que no tienen un importe propio.">
           <NumberInput label="Importe por defecto" value={invest} onChange={setInvest} suffix={baseCurrency} />
         </Row>
@@ -535,7 +535,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             <option value="dark">Oscuro</option>
           </select>
         </Row>
-        <Row label="Icono" hint="El de la pestaña y el de «Añadir a pantalla de inicio».">
+        <Row label="Icono" stacked hint="El de la pestaña y el de «Añadir a pantalla de inicio».">
           <div className="icon-picker" role="radiogroup" aria-label="Icono">
             {APP_ICONS.map((i) => (
               <label key={i.id} className="icon-picker__opt">

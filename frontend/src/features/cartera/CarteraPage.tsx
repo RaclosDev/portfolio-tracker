@@ -59,7 +59,7 @@ function Breakdown({ model, className = '' }: { model: CarteraModel; className?:
       <h2>De dónde sale la ganancia total</h2>
       <div className="highlights">
         <Figure label="Latente" value={money(complete ? s.unrealizedEur : null, 'EUR', 2)} sub={pct(complete && s.costEur ? s.unrealizedEur / s.costEur : null)} delta={s.unrealizedEur} title="Ganancia o pérdida de las acciones que sigues teniendo" />
-        <Figure label="Ganancia en ventas" value={money(s.realizedEur, 'EUR', 2)} delta={s.realizedEur} title="Importe de las ventas menos el coste FIFO de las acciones vendidas" />
+        <Figure label="Ventas" value={money(s.realizedEur, 'EUR', 2)} delta={s.realizedEur} title="Importe de las ventas menos el coste FIFO de las acciones vendidas" />
         <Figure label="Cobros" value={money(s.incomeEur, 'EUR', 2)} title="Dividendos y primas (bruto − comisiones − retención en origen)" />
       </div>
     </section>
@@ -285,6 +285,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
   useEffect(() => localStorage.setItem(LS_CARTERA_TAB, tab), [tab]);
   /** Buscador común a todas las pestañas, siempre en el mismo sitio. En «En cartera» y «Cerradas» filtra los valores; Exposición y Registro lo aplican a sus filas. */
   const [search, setSearch] = useState('');
+  const [searching, setSearching] = useState(false);
   /** Hueco al final de la barra de filtros donde cada pestaña pone los suyos. */
   const [filterSlot, setFilterSlot] = useState<HTMLElement | null>(null);
   // Móvil: los filtros van en un diálogo, como en las listas, para que los datos empiecen arriba.
@@ -405,8 +406,12 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
     setFilters({ type: 'all', currency: 'all' });
     extra?.clear();
   };
+  // «En cartera» lleva la lupa junto a Latente, Hoy y Total, como la lista de Vigilar: una línea menos sobre los datos.
+  const foldSearch = mobile && tab === 'abiertas';
+  const searchOpen = searching || !!search;
   const searchBox = (
     <input
+      autoFocus={foldSearch && searching}
       type="search"
       className="search"
       placeholder={SEARCH_HINT[tab] ?? 'Buscar valor, ticker o ISIN'}
@@ -476,7 +481,16 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
 
       {!empty && tab !== 'renta' && (mobile ? (
         <>
-          {withSearch && <div className="cartera-filters no-print">{searchBox}</div>}
+          {withSearch && (!foldSearch || searchOpen) && (
+            <div className="cartera-filters no-print">
+              {searchBox}
+              {foldSearch && (
+                <button type="button" className="btn btn--icon tool-btn" onClick={() => { setSearch(''); setSearching(false); }} aria-label="Cerrar la búsqueda" title="Cerrar la búsqueda">
+                  <Icon name="close" size={20} />
+                </button>
+              )}
+            </div>
+          )}
           {showFilters && (
             <Dialog title="Filtros" className="watchlist-filter-dialog cartera-filter-dialog" onClose={() => setShowFilters(false)} footer={(
               <>
@@ -537,7 +551,11 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
       ) : (
         <>
           {tab === 'resumen' && <ResumenView model={model} full={full} mobile={mobile} />}
-          {tab === 'abiertas' && <HoldingsView model={model} onOpen={toggleOpen} onTag={onTag} expanded={expand} />}
+          {tab === 'abiertas' && <HoldingsView model={model} aside={foldSearch && !searchOpen && (
+            <button type="button" className="btn btn--icon tool-btn" onClick={() => setSearching(true)} aria-label="Buscar en la cartera" title="Buscar en la cartera">
+              <Icon name="search" size={20} />
+            </button>
+          )} onOpen={toggleOpen} onTag={onTag} expanded={expand} />}
           {tab === 'exposicion' && <ExposureView model={model} onOpen={setTicker} search={search} filterSlot={filterSlot} mobile={mobile} onFilters={setExtra} />}
           {tab === 'dividendos' && <DividendsView model={model} onOpen={setTicker} />}
           {tab === 'cerradas' && <ClosedView model={model} onOpen={toggleOpen} onTag={onTag} expanded={expand} />}

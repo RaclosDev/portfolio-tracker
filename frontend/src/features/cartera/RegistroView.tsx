@@ -198,8 +198,8 @@ export function RegistroView({
             <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} /> Por revisar ({reviewCount})
           </label>
         )}
-        {!mobile && <button type="button" className="btn cartera-filters__end" onClick={onImport}>Importar operaciones</button>}
-        {!mobile && exportButton('Exportar a Excel', 'btn')}
+        {!mobile && <button type="button" className="btn cartera-filters__end" onClick={onImport} title="Importar operaciones desde Excel o CSV">Importar</button>}
+        {!mobile && exportButton('Exportar', 'btn')}
       </>, filterSlot)}
 
       {(selected.size > 0 || (mobile && picking)) && (

@@ -83,6 +83,16 @@ export const TOUR_STEPS: TourStep[] = [
     ),
   },
   {
+    target: '.side-filter',
+    title: 'Compra o venta',
+    body: (
+      <p>
+        <strong>Compra</strong> deja solo los valores que esperas comprar y <strong>Venta</strong>, los que esperas vender,
+        ordenados por lo que les falta para llegar a esos precios. <strong>Todos</strong> los junta.
+      </p>
+    ),
+  },
+  {
     target: ['.status-filter', '.watchlist-filter-trigger'],
     title: 'Filtrar por estado',
     body: (
@@ -90,7 +100,7 @@ export const TOUR_STEPS: TourStep[] = [
         <p>
           <strong>En zona</strong>: el precio ya está por debajo de alguno de tus niveles (parpadean para que no se te
           pasen). <strong>Cerca</strong>, <strong>Lejos</strong> y <strong>Muy lejos</strong>: según lo que le falta caer;
-          los porcentajes se cambian en Ajustes, Estados y umbrales. <strong>Venta</strong>: el precio ya ha
+          los porcentajes se cambian en Ajustes, Estados y umbrales. <strong>Cerca de venta</strong>: el precio ya ha
           subido hasta alguno de tus precios de venta o le falta muy poco. <strong>Con orden</strong>: las que tienes puestas en el banco.
         </p>
         <p>El número es cuántos valores hay en cada estado. Pulsa uno para filtrar y otra vez para quitarlo.</p>
@@ -98,7 +108,7 @@ export const TOUR_STEPS: TourStep[] = [
     ),
   },
   {
-    target: '.search',
+    target: ['.search', '.watchlist-search-btn'],
     title: 'Buscar en la lista',
     body: <p>Filtra al momento por nombre, ticker o el texto de tus notas.</p>,
   },
