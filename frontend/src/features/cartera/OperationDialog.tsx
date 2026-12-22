@@ -511,8 +511,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                 <Seen raw={shares} />
                 {held && (type === 'sell' || type === 'transfer_out') ? (
                   <span className="field__help">
-                    Tienes {fmtShares(sellable)}{sellable < held.shares && ` en ${broker.trim()} (${fmtShares(held.shares)} en total)`}
-                    {n(shares) !== sellable && <>{' · '}<button type="button" className="link" onClick={() => setShares(str(sellable))}>{type === 'sell' ? 'vender todas' : 'traspasar todas'}</button></>}
+                    {fieldError?.field !== 'op-shares' && <>Tienes {fmtShares(sellable)}{sellable < held.shares && ` en ${broker.trim()} (${fmtShares(held.shares)} en total)`}{n(shares) !== sellable && ' · '}</>}
+                    {n(shares) !== sellable && <><button type="button" className="link" onClick={() => setShares(str(sellable))}>{type === 'sell' ? 'Vender todas' : 'Traspasar todas'}</button></>}
                   </span>
                 ) : null}
               </div>

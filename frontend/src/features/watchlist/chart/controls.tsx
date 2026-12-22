@@ -1,3 +1,4 @@
+import { BackClose } from '../../../components/backClose.ts';
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useMenuPopover } from '../../../components/useMenuPopover.ts';
 import { ChartIcon, type IconName } from '../chartIcons.tsx';
@@ -27,6 +28,7 @@ export function BarMenu({ label, trigger, className = 'xp-candles__tb', disabled
   label: string; trigger: ReactNode; className?: string; disabled?: boolean; minWidth?: number; onOpen?: () => void; children: (pick: Pick) => ReactNode;
 }) {
   const menu = useMenuPopover(minWidth);
+  const [open, setOpen] = useState(false);
   /** Escape solo cierra el menú: ni la pantalla completa, ni la ventana, ni la ficha de detrás. */
   const onEscape = (e: ReactKeyboardEvent) => {
     if (e.key !== 'Escape' || !menu.pop.current?.matches(':popover-open')) return false;
@@ -47,7 +49,8 @@ export function BarMenu({ label, trigger, className = 'xp-candles__tb', disabled
       <button ref={menu.btn} type="button" className={className} disabled={disabled} popoverTarget={menu.id} aria-haspopup="menu" aria-label={label} title={label} onClick={onOpen} onKeyDown={onEscape}>
         {trigger}
       </button>
-      <div {...menu.menuProps} onKeyDown={onKeyDown} data-popover aria-label={label} className="list-menu xp-candles__pop">{children(menu.pick)}</div>
+      {open && matchMedia('(pointer: coarse)').matches && <BackClose onBack={() => menu.pop.current?.hidePopover()} />}
+      <div {...menu.menuProps} onToggle={(e) => { menu.menuProps.onToggle(e); setOpen((e.nativeEvent as ToggleEvent).newState === 'open'); }} onKeyDown={onKeyDown} data-popover aria-label={label} className="list-menu xp-candles__pop">{children(menu.pick)}</div>
     </>
   );
 }

@@ -17,6 +17,8 @@ import { SymbolPicker } from '../items/SymbolPicker.tsx';
 
 const fields = Object.keys(IMPORT_FIELDS) as ImportField[];
 const PAGE_SIZE = 50;
+/** Errores que se arreglan eligiendo el orden de la fecha o el separador decimal. */
+const FORMAT_ERROR = /ambigu|no es un número|Fecha no reconocida/;
 const templateKey = (header: ReadSheet['data'][number]) => `portfolio-import-v1:${JSON.stringify(header.map(normalizeImportText))}`;
 function initialOptions(header: ReadSheet['data'][number]): { options: ImportOptions; restored: boolean } {
   try {
@@ -53,7 +55,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   const stepLabel = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     stepLabel.current?.focus({ preventScroll: true });
-    stepLabel.current?.scrollIntoView({ block: 'start' });
+    stepLabel.current?.closest('.dialog__body')?.scrollTo(0, 0);
   }, [step]);
   const rows = useMemo(() => sheets[sheetIndex]?.data ?? [], [sheets, sheetIndex]);
   const header = rows[headerIndex] ?? [];
@@ -195,7 +197,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
               {options.columns.type == null && <div className="field"><label htmlFor="import-type">Todas las filas son…</label><select id="import-type" className="select" value={options.defaultType ?? ''} onChange={(e) => patch({ defaultType: (e.target.value || undefined) as OperationType | undefined })}><option value="">Elige el tipo de operación</option>{OPERATION_TYPES.map((t) => <option key={t} value={t}>{OPERATION_LABELS[t]}</option>)}</select></div>}
               {options.columns.amount != null && <div className="field"><label htmlFor="import-amount-currency">La columna de importe está en… *</label><select id="import-amount-currency" className="select" value={options.amountCurrency ?? ''} onChange={(e) => patch({ amountCurrency: (e.target.value || undefined) as ImportOptions['amountCurrency'] })}><option value="">Indica la divisa del importe</option><option value="EUR">Euros</option><option value="instrument">La divisa de cada valor</option></select></div>}
             </div>
-            <details className="import-columns" open={mappingOpen || mappingProblems.length > 0} onToggle={(e) => setMappingOpen(e.currentTarget.open)}><summary>{Object.keys(options.columns).length} columnas reconocidas</summary>
+            <details className="import-columns" open={mappingOpen || mappingProblems.length > 0} onToggle={(e) => setMappingOpen(e.currentTarget.open)}><summary>{Object.keys(options.columns).length ? `${Object.keys(options.columns).length} columnas reconocidas` : 'No reconocemos las columnas: asígnalas'}</summary>
             <div className="import-mapping">{fields.filter((field) => options.columns[field] != null || !OWN_EXPORT_FIELDS.includes(field)).map((field) => <div className="field" key={field}>
               <label htmlFor={`column-${field}`}>{IMPORT_FIELDS[field]}{field === 'date' ? ' *' : ''}</label>
               <select id={`column-${field}`} className="select" value={options.columns[field] ?? ''} onChange={(e) => {
@@ -204,12 +206,12 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
               }}><option value="">Sin asignar</option>{header.map((h, i) => <option key={i} value={i}>{i + 1}. {String(h ?? '(sin título)')}</option>)}</select>
               {options.columns[field] != null && <span className="field__help">Ej.: {rows.slice(headerIndex + 1, headerIndex + 4).map((r) => String(r[options.columns[field]!] ?? '—')).join(' · ')}</span>}
             </div>)}</div></details>
-            <details className="import-columns" open={formatOpen ?? preview.some((r) => r.errors.length > 0)} onToggle={(e) => setFormatOpen(e.currentTarget.open)}><summary>Cómo interpretar los datos</summary><div className="info-head"><strong>Divisas e importes</strong><InfoTip label="Divisas e importes">Precio y comisiones van en la divisa del valor; retenciones, en euros. El cambio debe ser el histórico: unidades de esa divisa por 1 €. Si falta el importe de una compra o venta, se calcula con cantidad, precio y comisiones.</InfoTip></div><div className="grid-3">
+            <details className="import-columns" open={formatOpen ?? preview.some((r) => r.errors.some((e) => FORMAT_ERROR.test(e)))} onToggle={(e) => setFormatOpen(e.currentTarget.open)}><summary>Cómo interpretar los datos</summary><div className="info-head"><strong>Divisas e importes</strong><InfoTip label="Divisas e importes">Precio y comisiones van en la divisa del valor; retenciones, en euros. El cambio debe ser el histórico: unidades de esa divisa por 1 €. Si falta el importe de una compra o venta, se calcula con cantidad, precio y comisiones.</InfoTip></div><div className="grid-3">
               <div className="field"><label htmlFor="import-header">Fila de títulos</label><input id="import-header" type="number" min="1" max={rows.length} value={headerIndex + 1} onChange={(e) => { const i = Number(e.target.value) - 1; if (Number.isInteger(i) && i >= 0 && i < rows.length) configure(sheets[sheetIndex]!, i); }} /></div>
               <div className="field"><label htmlFor="import-dates">Orden de las fechas</label><select id="import-dates" className="select" value={options.dateFormat} onChange={(e) => patch({ dateFormat: e.target.value as ImportOptions['dateFormat'] })}><option value="auto">Detectar y avisar si hay dudas</option><option value="dmy">Día / mes / año</option><option value="mdy">Mes / día / año</option></select></div>
               <div className="field"><label htmlFor="import-numbers">Separador decimal</label><select id="import-numbers" className="select" value={options.numberFormat} onChange={(e) => patch({ numberFormat: e.target.value as ImportOptions['numberFormat'] })}><option value="auto">Detectar y avisar si hay dudas</option><option value="comma">Coma: 1.234,56</option><option value="dot">Punto: 1,234.56</option></select></div>
               <div className="field"><label htmlFor="import-currency">Divisa si no viene en el archivo</label><input id="import-currency" maxLength={3} value={options.defaultCurrency} onChange={(e) => patch({ defaultCurrency: e.target.value.toUpperCase() })} /></div>
-            </div></details>
+            </div><div className="import-checks"><label><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Recordar este formato en este navegador</label></div></details>
             {options.columns.amount != null && <div className="import-checks">
               <label><input type="checkbox" checked={options.amountIncludesFees} onChange={(e) => patch({ amountIncludesFees: e.target.checked })} /> El importe de compras y ventas ya incluye las comisiones</label>
               <label><input type="checkbox" checked={options.incomeIsNet} onChange={(e) => patch({ incomeIsNet: e.target.checked })} /> Los dividendos y otros cobros son netos: sumar las retenciones y comisiones indicadas para obtener el bruto</label>
@@ -225,6 +227,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
         {step === 'preview' && <>
           <h3>Operaciones</h3>
           <p role="status">{[<strong key="ok">{additions.length} {additions.length === 1 ? 'lista' : 'listas'}</strong>, invalid > 0 && `${invalid} con errores`, ignored > 0 && `${ignored} ${ignored === 1 ? 'omitida' : 'omitidas'}`, duplicateCount > 0 && `${duplicateCount} ${duplicateCount === 1 ? 'posible duplicada' : 'posibles duplicadas'}`].filter(Boolean).map((part, i) => <Fragment key={i}>{i > 0 && ' · '}{part}</Fragment>)}</p>
+          {invalid > 0 && <button type="button" className="btn import-invalid" onClick={() => { setExcluded((prev) => new Set([...prev, ...reviewed.filter((r) => r.selected && r.errors.length > 0).map((r) => r.line)])); }}>Omitir las filas con errores</button>}
           {duplicateCount > 0 && <label className="import-check"><input type="checkbox" checked={allowDuplicates} onChange={(e) => { setAllowDuplicates(e.target.checked); }} /> Añadir también las coincidencias: confirmo que son operaciones distintas</label>}
           {mobile ? (
             <ul className="import-list">
@@ -250,7 +253,6 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
               <td className="num">{r.operation ? money(r.operation.amountEur, 'EUR', 2) : '—'}</td><td>{r.operation?.broker || '—'}</td></tr>)}</tbody></table></div>
           )}
           {pages > 1 && <div className="row-actions import-pagination"><button type="button" className="btn" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Anterior</button><span>Página {page + 1} de {pages} · {reviewed.length} filas</span><button type="button" className="btn" disabled={page + 1 >= pages} onClick={() => setPage((p) => p + 1)}>Siguiente</button></div>}
-          {invalid > 0 && <div className="error-box import-invalid">Corrígelas en las columnas o déjalas fuera.<button type="button" className="btn btn--small" onClick={() => { setExcluded((prev) => new Set([...prev, ...reviewed.filter((r) => r.selected && r.errors.length > 0).map((r) => r.line)])); }}>Omitir las filas con errores</button></div>}
           {issues.length > 0 && <div className="error-box" role="alert"><strong>La cartera resultante necesita revisión:</strong><ul>{issues.slice(0, 20).map((issue, i) => <li key={i}>{issue}</li>)}</ul>{issues.length > 20 && <p>Y {issues.length - 20} incidencias más.</p>}</div>}
           <div className="info-head"><h3>Valores del archivo</h3><InfoTip label="Qué revisar en cada valor">Revisa identificadores y divisas. Un ISIN puede servir de identificador. La cotización es opcional: si no se encuentra, déjala vacía y sus operaciones se guardarán igualmente.</InfoTip></div>
           <details className="import-instruments" open={instruments.some((i) => !i.ticker || i.problem)}><summary>Revisar {instruments.length === 1 ? 'el valor y su cotización' : `${instruments.length} valores y sus cotizaciones`}</summary>
@@ -267,9 +269,6 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
             }} /></div>{i.problem && <p className="error-box">{i.problem}</p>}</fieldset>)}
           </details>
           {(additions.length > 20_000 || usedInstruments.length > 500) && <p className="error-box">Divide el archivo: se admiten hasta 20.000 operaciones y 500 valores por importación.</p>}
-          {additions.length > 0 && invalid === 0 && issues.length === 0 && <p>Tras añadirlas tendrás {combined.tickers.filter((t) => t.shares > 1e-9).length} valores con posición abierta.</p>}
-          <div className="import-checks"><label><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Recordar esta correspondencia de columnas en este navegador</label></div>
-          <p className="muted small">Se guardará una copia de la cartera antes de añadir las operaciones. Si alguna deja la cartera descuadrada, se cancelará toda la importación.</p>
         </>}
       </>}
     </Dialog>

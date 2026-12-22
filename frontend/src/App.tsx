@@ -15,6 +15,7 @@ import { toast, toastError } from './components/feedback.tsx';
 import { num, timeAgo } from './lib/format.ts';
 import { applyAppearance, applyColors } from './lib/theme.ts';
 import { usePrompt } from './components/usePrompt.tsx';
+import { openOnArrival } from './features/watchlist/Highlights.tsx';
 import { WatchlistPage } from './features/watchlist/WatchlistPage.tsx';
 import { Icon } from './components/Icon.tsx';
 import { HoverInfo } from './components/HoverInfo.tsx';
@@ -418,9 +419,11 @@ function AppScreen({ route }: { route: AppRoute }) {
   const privateMode = usePrivate();
 
   // «Añadir» de la barra de abajo: el botón principal de la pantalla (valor en la lista, operación en la cartera).
-  const addFromBar = () => {
+  const addFromBar = (tries = 50) => {
     const btn = document.querySelector<HTMLButtonElement>('[data-add-primary]');
     if (btn && !btn.disabled) btn.click();
+    // La pantalla aún carga: se abre en cuanto esté el botón, sin tener que volver a tocar.
+    else if (tries > 0 && document.querySelector('#contenido .skel')) setTimeout(addFromBar, 100, tries - 1);
     else toast('Abre una lista tuya para añadir valores.');
   };
 
@@ -545,7 +548,7 @@ function AppScreen({ route }: { route: AppRoute }) {
           onClick={() => (onPortfolio ? scrollToTop() : goCartera())}>
           <Icon name="briefcase" size={24} /><span className="sr-only">Cartera</span>
         </button>
-        <button type="button" title="Añadir" onClick={addFromBar}>
+        <button type="button" title="Añadir" onClick={() => addFromBar()}>
           <Icon name="plus" size={24} /><span className="sr-only">Añadir</span>
         </button>
         <button type="button" title="Buscar" onClick={openSearch}>
@@ -695,7 +698,14 @@ function AppScreen({ route }: { route: AppRoute }) {
           <AlertsDialog
             itemIds={new Map((view?.rows ?? []).map((r) => [r.item.symbol, r.item.id]))}
             onClose={() => setShowAlerts(false)}
-            onPeek={(symbol) => setPeek({ symbol })}
+            onPeek={(symbol) => void qc.fetchQuery({ queryKey: keys.items, queryFn: api.items }).catch(() => []).then(async (items) => {
+              const item = items.find((i) => i.symbol === symbol);
+              if (!item) return setPeek({ symbol });
+              await backSettled();
+              openOnArrival();
+              setLocate(item.id);
+              navigate(listPath(item.listId));
+            })}
           />
         )}
       </Suspense>

@@ -17,9 +17,9 @@ const TAX = 0.19;
 /** Meses del calendario a la vista; el resto, con un botón. */
 const SHOWN_MONTHS = 4;
 const monthName = (month: string, format: 'short' | 'long') =>
-  new Date(`${month}-15T12:00:00`).toLocaleDateString(LOCALE, { month: format }).replace('.', '');
+  new Date(`${month}-15T12:00:00`).toLocaleDateString(LOCALE, { month: format }).replace('.', '').replace(/^sept$/, 'sep');
 const monthTitle = (month: string) => `${monthName(month, 'long')} de ${month.slice(0, 4)}`;
-const dayLabel = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }).replace('.', '');
+const dayLabel = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }).replace('.', '').replace(/sept$/, 'sep');
 const DEFAULT_SORT = { id: 'year', dir: 'desc' } as const;
 
 function Figure({ label, value, sub }: { label: string; value: string; sub?: string }) {
@@ -95,7 +95,7 @@ export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: 
           <CompanyLogo isin={h.row.instrument?.isin ?? null} symbol={h.row.instrument?.symbol ?? null} name={h.row.name} />
           <span className="stack">
             <button type="button" className="name name-btn" onClick={(ev) => { ev.stopPropagation(); onOpen(h.row.ticker); }}>{h.row.name}</button>
-            <span className="sub"><span className="ticker">{h.row.ticker}</span> · {h.payments === 1 ? '1 pago' : `${h.payments} pagos`} al año</span>
+            <span className="sub"><span className="ticker">{h.row.ticker}</span> · <span style={{ whiteSpace: 'nowrap' }}>{h.payments === 1 ? '1 pago' : `${h.payments} pagos`}{mobile ? '' : ' al año'}</span></span>
           </span>
         </span>
       ),
@@ -144,7 +144,7 @@ export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: 
             );
           })}
         </div>
-        <p className="dividend-legend muted small"><i /> Fecha anunciada <i className="is-estimated" /> Estimado</p>
+        <p className="dividend-legend muted small"><span><i /> Fecha anunciada</span><span><i className="is-estimated" /> Estimado</span></p>
         {f.missingFx.length > 0 && <p className="muted small">Falta el cambio de divisa de {f.missingFx.join(', ')}: no suman.</p>}
         {stale && <p className="muted small">Algunos dividendos no se han podido poner al día: la previsión puede estar incompleta.</p>}
       </section>

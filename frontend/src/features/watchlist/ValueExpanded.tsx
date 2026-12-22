@@ -63,8 +63,6 @@ interface Props {
   /** Botones de la cabecera junto a cerrar (p. ej. «Añadir a Vigilar»). */
   actions?: ReactNode;
   onClose: () => void;
-  /** Vuelve a colocar el detalle bajo la cabecera, como al abrirlo. */
-  onRecenter?: () => void;
   /** Carril con los demás valores de la lista, a la izquierda (solo en escritorio). */
   rail?: ReactNode;
   /** Es el detalle que protagoniza la transición al saltar de un valor a otro. */
@@ -94,7 +92,7 @@ function useFillScreen(box: React.RefObject<HTMLDivElement | null>) {
  * Detalle de un valor bajo su fila. A la izquierda, el gráfico (con el nombre y el precio en su barra) y, en los
  * fondos, lo que llevan dentro; a la derecha, los botones y la ficha con todos sus datos.
  */
-export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIncome, onClose, onRecenter, rail, active, actions }: Props) {
+export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIncome, onClose, rail, active, actions }: Props) {
   const settings = useSettings().data;
   /** Cerrar la ficha sin llevarse por delante lo que se esté editando en ella. */
   const close = () => void confirmLeave().then((ok) => { if (ok) onClose(); });
@@ -166,8 +164,8 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
         {!phone && metrics.status !== 'unknown' && <span className={`pill pill--${metrics.status}`}>{names[metrics.status]}</span>}
         {metrics.sellStatus === 'reached' && <span className="pill pill--sell">Zona de venta</span>}
         {metrics.sellStatus === 'veryNear' && <span className="pill pill--sell-near">Cerca de venta</span>}
-        {item.orderActive && <span className="pill watchlist-order-pill">Orden de compra</span>}
-        {item.sellOrderActive && <span className="pill watchlist-order-pill">Orden de venta</span>}
+        {(!phone || fichaView === 'grafico') && item.orderActive && <span className="pill watchlist-order-pill">Orden de compra</span>}
+        {(!phone || fichaView === 'grafico') && item.sellOrderActive && <span className="pill watchlist-order-pill">Orden de venta</span>}
       </p>
   );
   const tools = (
@@ -190,11 +188,6 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
       {actions}
       {/* En escritorio el aviso se pone desde «Alerta» de la barra del gráfico: aquí estaría repetido. */}
       {phone && <PriceAlertButton symbol={item.symbol} name={item.name || item.symbol} current={row.quote?.price ?? null} currency={row.quote?.currency} />}
-      {!phone && onRecenter && (
-        <button type="button" className="icon-btn xp__recenter" onClick={onRecenter} aria-label="Centrar el detalle en pantalla" title="Centrar">
-          <Icon name="locate" />
-        </button>
-      )}
       {!phone && closeBtn}
     </div>
   );

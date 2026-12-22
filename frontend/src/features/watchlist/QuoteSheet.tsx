@@ -1,3 +1,4 @@
+import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { DEFAULT_STATUS_NAMES, isMuted, levelStatus, localToday, type WatchlistRow } from '@/shared';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useSettings } from '../../api/hooks.ts';
@@ -128,6 +129,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
   }, [ed.invalid]);
   /** Un valor que aún no está en la lista no tiene precios ni compra prevista: solo sus datos. */
   const own = editing || !!onEditField;
+  const phone = useMedia(MOBILE);
   /** Clic en un dato editable (sin contar si se está seleccionando texto para copiarlo). */
   const clickToEdit = (e: React.MouseEvent) => {
     const target = (e.target as HTMLElement).closest<HTMLElement>('[data-edit]');
@@ -331,7 +333,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
               <Upside v={distTo(d.brokerTarget)} />
             </dd>
           </div>
-        ) : (
+        ) : (own || item.brokerTarget) && (
           <Row edit={tap('brokerTarget')} label={item.brokerName ? `Bróker · ${item.brokerName}` : 'Bróker'}>
             {item.brokerTarget ? (
               <>
@@ -457,7 +459,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
       </Section>
 
       {/* Notas siempre, aunque estén vacías: la caja es la misma al leer y al escribir. */}
-      {own && <section className="sheet__section sheet__notes">
+      {own && (editing || !phone || !!item.notes?.trim()) && <section className="sheet__section sheet__notes">
         <h3>{editing ? <label htmlFor={`${uid}-notes`}>Notas</label> : 'Notas'}</h3>
         {editing ? (
           <textarea

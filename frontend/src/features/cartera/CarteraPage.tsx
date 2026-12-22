@@ -469,13 +469,13 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
             {activeFilters > 0 && <span className="count" aria-hidden>{activeFilters}</span>}
           </button>
         )}
+        {!mobile && printable && <MoreMenu actions={[{ label: 'Guardar como PDF', onClick: printReport }]} />}
+        {!mobile && !empty && tab === 'registro' && <span className="cartera-toolbar__menu" ref={setMenuSlot} />}
         {!empty && (
           <button type="button" className={`btn btn--primary cartera-add${narrow ? ' btn--icon tool-btn' : ''}`} data-tour="operation" data-add-primary aria-label="Añadir operación" title={narrow ? 'Añadir operación' : undefined} onClick={() => setEditing({ op: null })}>
             {narrow ? <Icon name="plus" size={20} /> : 'Añadir operación'}
           </button>
         )}
-        {!mobile && printable && <MoreMenu actions={[{ label: 'Guardar como PDF', onClick: printReport }]} />}
-        {!mobile && !empty && tab === 'registro' && <span className="cartera-toolbar__menu" ref={setMenuSlot} />}
       </div>
 
       {!empty && tab !== 'renta' && (

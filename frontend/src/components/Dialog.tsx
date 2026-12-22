@@ -4,7 +4,7 @@ import { useBackClose } from './backClose.ts';
 import { askDiscard, useUnloadGuard } from './unsaved.ts';
 
 /** Pantallas donde los diálogos son hojas pegadas abajo (la misma condición que en styles.css). */
-const SHEET = '(max-width: 700px) and (min-height: 501px)';
+const SHEET = '(max-width: 500px), (max-width: 700px) and (min-height: 501px)';
 
 interface Props {
   title: string;

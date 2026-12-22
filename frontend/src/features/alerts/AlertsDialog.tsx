@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { LOCALE } from '../../lib/locale.ts';
 import { api } from '../../api/client.ts';
 import { Dialog } from '../../components/Dialog.tsx';
-import { goToRow } from '../watchlist/Highlights.tsx';
+import { goToRow, openOnArrival } from '../watchlist/Highlights.tsx';
 import { PushHint } from './PushHint.tsx';
 import { PriceAlertList, usePriceAlerts } from './PriceAlerts.tsx';
 
@@ -53,7 +53,10 @@ export function AlertsDialog({ itemIds, onClose, onPeek }: {
   const open = (symbol: string) => {
     const id = itemIds.get(symbol);
     onClose();
-    if (id) setTimeout(() => goToRow(id), 50);
+    if (id) {
+      openOnArrival();
+      setTimeout(() => goToRow(id), 50);
+    }
     else onPeek?.(symbol);
   };
   // El aviso no guarda la divisa: se toma de la cotización de cada valor («Baja de 16,30 €», no «Baja de 16,30»).

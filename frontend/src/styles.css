@@ -307,7 +307,7 @@ p, li { text-wrap: pretty; }
 .date-pop__foot { display: flex; justify-content: space-between; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
 .date-pop__link { padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--accent); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
 .date-pop__link:hover { background: var(--surface-2); }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .date-pop { width: min(320px, calc(100vw - 16px)); }
   .date-pop__day { height: 40px; }
   .date-pop__nav { width: 40px; height: 40px; }
@@ -393,7 +393,7 @@ button.chip { border: 0; cursor: help; }
 .hl-figure { font-size: var(--fs-xl); font-weight: 600; }
 .hl-figure.delta { font-size: var(--fs-xl); }
 .hl-figure small { font-size: var(--fs-sm); font-weight: 500; }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   /* Cartera en el móvil: las cuatro cifras en dos columnas. */
   .highlights .hl-cell:not(.hl-cell--main):not(.hl-cell--full):has(.hl-figure) { flex-basis: calc(50% - 1px); }
 }
@@ -1001,7 +1001,7 @@ fieldset.form__section { min-inline-size: 0; }
   .bands__card { padding-inline: 12px; }
   .bands__zone { flex-basis: 48px; }
 }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .dialog--settings .dialog__footer { padding-inline: 10px; }
   /* La lista de apartados o el apartado elegido, a pantalla completa. */
   .settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
@@ -1069,7 +1069,7 @@ fieldset.form__section { min-inline-size: 0; }
 .order-done:hover { background: color-mix(in oklab, var(--c-reached) 22%, transparent); }
 .order-done:focus-visible { outline: 2px solid var(--c-reached); outline-offset: 2px; }
 .order-done__count { display: none; }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .order-done { padding: 0 10px; }
   .order-done__label { display: none; }
   .order-done__count { display: inline; }
@@ -1091,7 +1091,7 @@ fieldset.form__section { min-inline-size: 0; }
 .alert-list__text .link-btn { text-align: left; }
 @media (pointer: coarse), (max-width: 700px) { .alert-list__text .link-btn { padding-block: 12px; margin-block: -8px; } }
 /* Móvil: etiqueta y hora arriba, el aviso a todo el ancho debajo. */
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .alert-list li { grid-template-columns: 1fr auto; gap: 6px 12px; }
   .alert-list__text { grid-column: 1 / -1; grid-row: 2; }
 }
@@ -1238,7 +1238,7 @@ fieldset.form__section { min-inline-size: 0; }
 .portfolio-import .wl-table td { vertical-align: top; }
 .portfolio-import .import-row-result { min-width: 220px; max-width: 400px; white-space: normal; overflow-wrap: anywhere; }
 .import-pagination { justify-content: space-between; flex-wrap: wrap; margin: 12px 0; }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .portfolio-import .grid-3 { grid-template-columns: 1fr; }
   .portfolio-import .dialog__footer { flex-wrap: wrap; }
   .portfolio-import .dialog__footer .spacer { display: none; }
@@ -1269,7 +1269,7 @@ fieldset.form__section { min-inline-size: 0; }
 .snapshot-list li { flex-wrap: wrap; gap: 6px 12px; }
 
 /* ---------- Móvil: cabecera compacta y barra de herramientas en menos líneas ---------- */
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   /* Cabecera en una sola fila: lista (con su menú) y Cartera a la izquierda; lupa, actualizar, avisos y ajustes a la derecha. */
   /* Fija y opaca arriba: iOS 26/27 solo deja de difuminar el borde superior de la app instalada si encuentra ahí
      un elemento fijo de color sólido, y entonces pinta la barra de estado de ese color. */
@@ -1617,7 +1617,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .sheet-range__key--mean { width: 2px; height: 11px; border-radius: 1px; background: var(--pm-consensus); }
 .sheet-range__key--band { width: 14px; height: 4px; border-radius: 2px; background: color-mix(in oklab, var(--pm-consensus) 45%, transparent); }
 /* Móvil: primero los datos del valor y debajo la gráfica; la horquilla del consenso lleva su leyenda. */
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .xp__body > .xp__data { order: -1; }
   .xp__body > .xp__visual { padding-top: 12px; }
   .sheet__row dd .sheet-range__legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: var(--fs-xs); font-weight: 400; color: var(--text-2); }
@@ -1721,7 +1721,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 }
 
 /* Móvil: la fila es nombre + ticker, precio y los dos primeros precios de compra. Con logo, sin mercado. */
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-signal { display: none; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist thead tr:not(.group-row) > th.col-mobile-buy:not(#x):not(#y),
   table.wl-table.wl-table--watchlist.wl-table--watchlist tr.row > td.col-mobile-buy:not(#x):not(#y) { display: table-cell; }
@@ -1909,7 +1909,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .portfolio-history__readout strong { font-size: var(--fs-xl); }
 }
 
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .registro-desktop { display: none; }
   .registro-mobile { display: inline-block; }
   /* Las secciones, en una tira que se desliza con el dedo; el degradado avisa de que hay más. */
@@ -2159,7 +2159,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .sync__list--missing li { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (hover: none) { .sync__panel { display: none; } }
 .quote-source { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); background: color-mix(in oklab, var(--text-2), transparent 88%); }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { .topbar .quote-sources { display: none; } }
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) { .topbar .quote-sources { display: none; } }
 .exposure-filters { margin-bottom: 8px; }
 .exposure-filters__check { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); cursor: pointer; }
 .exposure-filters__count { font-size: var(--fs-sm); }
@@ -2319,7 +2319,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .topbar__right { flex: none; flex-wrap: nowrap; }
 }
 .topbar__search-toggle, .topbar__search-close { display: none; }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   /* El buscador se despliega sobre la cabecera al pulsar la lupa, en vez de ocupar una fila fija. */
   .topbar .topbar__search-toggle { display: inline-flex; }
   .topbar__search { display: none; }
@@ -2402,7 +2402,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .field input[type='file']:hover:not(:disabled)::file-selector-button { border-color: var(--text-2); }
 
 /* ---------- Móvil girado (poca altura y táctil) ---------- */
-@media (max-height: 500px) and (pointer: coarse) {
+@media (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   /* Cada píxel de alto cuenta: fuera la franja de la demo y márgenes laterales justos. La muesca o la cámara no
      tapan nada: sin viewport-fit=cover el navegador ya deja ese hueco (ver la barra de abajo). */
   .demo-banner { display: none; }
@@ -2411,7 +2411,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 
 /* ---------- Ficha en el móvil: Datos · Gráfico ---------- */
 .xp__switch { display: none; }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .xp__switch {
     display: flex; position: sticky; top: var(--topbar-h, 56px); z-index: 3; margin: 0; background: var(--surface);
     box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
@@ -2434,7 +2434,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
    valen 0. Solo los conserva la pantalla completa del gráfico. */
 :root { --nav-bottom: 24px; }
 .bottombar { display: none; }
-@media (max-width: 700px) and (min-height: 501px) {
+@media (max-width: 500px), (max-width: 700px) and (min-height: 501px) {
   /* Cápsula flotante como en Loopdeck, Ascension y porrApp: solo iconos, con el resalte que se desliza. */
   .bottombar {
     display: flex; position: fixed; z-index: 40;
@@ -2531,7 +2531,7 @@ html.is-private .topbar { box-shadow: inset 0 -3px 0 var(--accent); }
 
 /* Las cifras y el tipo de operación nunca se parten (con letra «Muy grande» salía «42,04 / €» y «Dividend / o»):
    lo que encoge es la columna del nombre. */
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .wl-table.cartera-compact > :is(tbody, tfoot) > tr > td:is(.num, .col-type) { overflow-wrap: normal; }
   .wl-table.cartera-compact > :is(tbody, tfoot) > tr > td.num { white-space: nowrap; }
   /* Con letra grande el ancho fijo del nombre (44 %) dejaba las cifras enteras sin sitio: el nombre cede. */
@@ -2542,7 +2542,7 @@ html.is-private .topbar { box-shadow: inset 0 -3px 0 var(--accent); }
 
 /* ---------- Teclado y Guardar en el móvil ---------- */
 .sheet__bottom-actions { display: none; }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .sheet__bottom-actions {
     display: flex; gap: 8px; justify-content: flex-end; position: sticky; bottom: calc(var(--nav-bottom) + 68px); z-index: 2;
     margin-top: 12px; padding: 8px; background: var(--surface); border-radius: 12px; box-shadow: 0 -2px 12px rgb(0 0 0 / 0.1);
@@ -2555,16 +2555,16 @@ html.is-private .topbar { box-shadow: inset 0 -3px 0 var(--accent); }
 /* ---------- Cartera en el móvil: más datos y menos adornos ---------- */
 .topbar__section { display: none; }
 .cartera-print { display: none; }
-@media (max-width: 700px) and (min-height: 501px) {
+@media (max-width: 500px), (max-width: 700px) and (min-height: 501px) {
   /* En la cartera, arriba pone «Cartera» y no el nombre de una lista de vigilancia. */
   .topbar .tabs--portfolio > .list-menu__btn { display: none; }
   .topbar .tabs--portfolio > .topbar__section { display: block; padding-left: 8px; font-size: var(--fs-lg); font-weight: 600; }
 }
-@media (max-width: 700px) and (min-height: 501px) {
+@media (max-width: 500px), (max-width: 700px) and (min-height: 501px) {
   /* El «+» de la barra de abajo hace lo mismo: el botón se queda (lo pulsa ella), pero no se ve. */
   :is(.cartera-toolbar .cartera-add, .watchlist-toolbar .watchlist-add) { display: none; }
 }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   /* Una fila por valor: nombre y precio. El mercado, la divisa, el tipo y el sector están en su ficha. */
   .cartera-open .col-name .sub > :not(.pill), .cartera-closed .col-name .sub > :not(.ticker) { display: none; }
   .cartera-open .col-name .stack { flex-flow: row wrap; align-items: center; gap: 0 6px; }
@@ -2667,7 +2667,7 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 }
 /* Móvil: el gráfico aprovecha el ancho (sin el marco del panel alrededor) y, con las opciones en una fila, cabe
    entero con sus periodos entre el selector Datos · Gráfico y la barra de abajo. */
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .xp--show-grafico { padding-inline: 4px; }
   .xp--show-grafico .xp__body > .xp__visual { padding: 4px 0 8px; border: 0; box-shadow: none; background: none; }
 }
@@ -2725,7 +2725,7 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 
 /* ---------- ¿Y si vendo? ---------- */
 .sell-sim__open { width: 100%; justify-content: space-between; min-height: 44px; margin: 10px 0; }
-.sell-sim__form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: end; }
+.sell-sim__form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; }
 .sell-sim__form .input { width: 100%; }
 .sell-sim__parts { display: flex; gap: 6px; margin: 10px 0 14px; }
 .sell-sim__parts .btn { flex: 1; justify-content: center; min-height: 40px; }
@@ -2826,7 +2826,7 @@ html[data-locked] #root, html[data-locked] dialog:not(.app-lock) { visibility: h
 
 /* ---------- Ficha en el móvil: una sola cabecera ---------- */
 /* La fila de la tabla repetía nombre, precio y variación justo encima: al abrir la ficha se oculta, como en escritorio. */
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .wl-table tr.row.row--open:has(+ .row-expand) { display: none !important; }
   .xp .xp__head {
     display: flex; flex-wrap: nowrap; align-items: center; gap: 10px;
@@ -2881,7 +2881,7 @@ dialog select:not([multiple]) {
   .xp--compact .xp__data > .xp__tools > .btn { padding-inline: 8px; }
   .xp--compact .xp__data > .xp__tools > .icon-btn { width: 28px; }
 }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .topbar .btn[data-tour='settings'] { color: var(--text-2); }
   .tool-btn { width: 44px; min-height: 44px; border-radius: 10px; }
   .cartera-open__pick { border-radius: 10px; }
@@ -2932,7 +2932,7 @@ dialog select:not([multiple]) {
   .toolbar .search { flex: 0 1 240px; min-width: 120px; margin-left: auto; }
   .toolbar > .segmented { flex: none; }
   .cartera-filter-btn { order: 1; }
-  .cartera-add { order: 2; }
+  .cartera-add { order: 4; }
   .cartera-toolbar > .tool-btn:not(.cartera-filter-btn, .cartera-add, [aria-label^='Buscar']), .cartera-toolbar__menu > .tool-btn { order: 3; }
   .cartera-toolbar__menu { display: contents; }
 }
@@ -2940,15 +2940,15 @@ dialog select:not([multiple]) {
   .cartera-toolbar { gap: 6px; }
   .cartera-toolbar > .cartera-tabs { flex: 0 1 auto; min-width: 0; margin-right: auto; overflow-x: auto; scrollbar-width: none; }
 }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { .tool-btn { width: 44px; } .watchlist-toolbar .btn--icon { width: 44px; } }
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) { .tool-btn { width: 44px; } .watchlist-toolbar .btn--icon { width: 44px; } }
 .sheet-level__add { color: var(--accent); font-weight: 500; }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .list-menu__item { min-height: 44px; }
   .hl-items .link-btn { padding-block: 10px; margin-block: -6px; }
   /* Guardar y Cancelar están abajo, al alcance del pulgar: arriba sobraban. */
   .sheet__edit-actions { display: none; }
 }
-@media (max-width: 380px) { .xp__tools .btn:not(.preview__add-more) > .icon { display: none; } }
+@media (max-width: 430px) { .xp__tools .btn:not(.preview__add-more) > .icon { display: none; } }
 .sheet-level--unknown .sheet-level__dot { background: none; box-shadow: inset 0 0 0 1.5px var(--text-2); opacity: 0.5; }
 /* «Visitados» no tiene precios puestos: sus columnas solo enseñaban guiones. */
 .wl-table--visited :is(th, td).col-mobile-buy { display: none !important; }
@@ -2959,7 +2959,7 @@ dialog select:not([multiple]) {
 /* ---------- Móvil: la ficha es una pantalla propia y los diálogos, hojas que salen de abajo ---------- */
 @keyframes ficha-in { from { opacity: 0; translate: 0 16px; } }
 @keyframes sheet-in { from { translate: 0 100%; } }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   html:has(.row-expand .xp) { overflow: hidden; }
   .row-expand .xp {
     position: fixed; inset: 0; z-index: 45; width: auto !important; padding: 0 14px 24px;
@@ -2983,12 +2983,12 @@ dialog select:not([multiple]) {
   .sheet__more { min-height: 44px; margin: 0; }
 }
 /* Móvil girado: cabecera y pie bajos, que el formulario ya tiene poco sitio. */
-@media (max-height: 500px) and (pointer: coarse) {
+@media (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .dialog { max-height: calc(100dvh - 8px); }
   .dialog__header { padding-block: 2px; }
   .dialog__footer { padding-block: 6px; }
 }
-@media (max-width: 700px) and (min-height: 501px) {
+@media (max-width: 500px), (max-width: 700px) and (min-height: 501px) {
   .dialog:not(.dialog--preview) {
     width: 100%; max-width: 100%; max-height: calc(100dvh - 32px - var(--kb, 0px)); margin: auto 0 var(--kb, 0px);
     border-width: 1px 0 0; border-radius: 20px 20px 0 0; animation: sheet-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -3132,7 +3132,6 @@ dialog select:not([multiple]) {
 :is(.op-more, .import-columns) > summary::after { content: ''; width: 7px; height: 7px; border: solid currentcolor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -2px; transition: rotate 150ms, translate 150ms; }
 :is(.op-more, .import-columns)[open] > summary::after { rotate: 225deg; translate: 0 2px; }
 .import-columns > summary { width: max-content; min-height: 44px; font-weight: 600; cursor: pointer; }
-.import-invalid { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 @media (max-width: 700px) { .import-row-result { min-width: 220px; white-space: normal; } }
 
 /* Ajustes: lo que no son filas también va en su tarjeta. */
@@ -3190,14 +3189,14 @@ dialog select:not([multiple]) {
 .field__help:empty { display: none; }
 .sell-sim__result { margin-top: 0; }
 /* Ficha de Vigilar en un portátil: sin los iconos, los botones y la ✕ caben en una línea. */
-@media (min-width: 1024px) and (max-width: 1439px) { .xp--compact .xp__data > .xp__tools > .btn:not(.preview__add-more) > .icon { display: none; } }
+@media (min-width: 1024px) { .xp--compact .xp__data > .xp__tools > .btn:not(.preview__add-more) > .icon { display: none; } }
 .sheet-input[aria-invalid] { border-color: var(--danger); }
 .demo-banner a { color: var(--accent); }
 /* Safari de iOS amplía la página al entrar en un campo con letra de menos de 16 px. */
 @media (pointer: coarse) {
   .field :is(input, select, textarea, .date-field), .sheet-input.sheet-input--notes, .setting-row :is(input, select) { font-size: max(16px, 1em); }
 }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   /* Al editar la ficha, el pie va pegado abajo y a todo el ancho, como en los diálogos, y sube con el teclado. */
   .sheet--editing { columns: auto !important; padding-bottom: 72px; }
   .sheet__bottom-actions, html:has(:is(input, textarea):focus) .sheet__bottom-actions {
@@ -3210,7 +3209,7 @@ dialog select:not([multiple]) {
   .sheet--editing .sheet-level > .sheet-check.sheet-level__name--wide { grid-column: 1 / 4; }
 }
 /* Móvil girado: los buscadores llenan su fila y los menús del gráfico aprovechan el alto. */
-@media (max-height: 500px) and (pointer: coarse) {
+@media (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .topbar .combo--topbar .combo__list { left: 0; right: 0; width: auto; }
   .watchlist-toolbar .search, .cartera-toolbar .search { flex: 1 1 auto; max-width: none; margin-left: 0; }
   .xp-candles__dd { max-height: calc(100dvh - 64px); }
@@ -3222,3 +3221,31 @@ dialog select:not([multiple]) {
   html.topbar-hidden .table-wrap--watchlist > .wl-table > thead th { top: 0; }
 }
 .xp__under > .xp__tools > .pill { justify-self: start; }
+.xp-rail__item--on { cursor: pointer; }
+.xp-rail__item--on .delta.down { color: color-mix(in srgb, var(--down), var(--text) 22%); }
+@media (min-width: 1024px) and (pointer: coarse) {
+  .xp--compact .xp__data > .xp__tools > .btn { min-height: 44px; }
+  .xp--compact .xp__data > .xp__tools > .icon-btn { width: 44px; height: 44px; }
+  .sheet__edit { width: 44px; height: 44px; margin: -9px -8px; }
+}
+/* La tarjeta mide lo mismo con cualquiera de sus gráficas: lo de debajo no salta al cambiar. */
+@media (min-width: 1024px) { .portfolio-charts { min-height: 470px; } }
+.renta-table tfoot :is(th, td), .portfolio-annual .cartera-table tfoot :is(th, td) { border-bottom: 0; }
+.pcard:has(> .table-wrap:last-child) { padding-bottom: 6px; }
+.badge--btn::after { inset: -4px; }
+/* Sin filas no hay columnas que titular. */
+.table-wrap--watchlist:not(:has(tbody tr.row)) thead { display: none; }
+@media (max-width: 700px) {
+  /* Hueco al final para que la última fila no quede bajo la barra ni bajo el aviso de «añadido». */
+  .content { padding-bottom: calc(var(--nav-bottom) + 150px); }
+  .dialog--preview { width: 100vw; height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+  .dialog--preview .xp { max-height: 100dvh; height: 100dvh; padding-inline: 14px; }
+}
+/* Con un diálogo abierto en el móvil, los avisos salen arriba: abajo tapaban los campos y los botones. */
+@media (max-width: 700px) { dialog .toasts { bottom: auto !important; top: calc(8px + env(safe-area-inset-top, 0px)); } }
+.op-pair + .op-pair { margin-top: 12px; }
+.sort-ind:empty { display: none; }
+.sheet-level__add { grid-column: 3 / -1; justify-self: end; }
+.sheet-level__add + .sheet-level__dist { display: none; }
+.dividend-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.import-invalid { margin-bottom: 10px; }

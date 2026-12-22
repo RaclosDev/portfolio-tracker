@@ -105,3 +105,23 @@ test('una cifra imposible se dice en su campo y se quita al corregirla', async (
   await shares.fill('5');
   await expect(dialog.locator('.field__error')).toHaveCount(0);
 });
+
+test('borrar dos operaciones seguidas no tumba la app: el segundo aviso sale con el diálogo ya cerrado', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'el Registro del escritorio abre la operación tocando su fila');
+  await page.goto('/demo/cartera/registro');
+  for (let i = 0; i < 2; i++) {
+    await page.locator('tbody tr').first().locator('td').nth(2).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Borrar' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  await expect(page.getByText('Algo ha fallado')).toHaveCount(0);
+  await expect(page.locator('tbody tr').first()).toBeVisible();
+});
+
+test('Intro justo después de escribir en el buscador elige el valor', async ({ page, isMobile }) => {
+  await page.goto('/demo/lista/2');
+  await add(page, isMobile);
+  await search(page).fill('rep.mc');
+  await search(page).press('Enter');
+  await expect(dialogOf(page).locator('.item-id')).toContainText('Repsol');
+});

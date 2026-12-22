@@ -132,6 +132,14 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
     const fromProduct = !!listings.data?.some((x) => x.symbol === l.symbol);
     pick({ symbol: l.symbol, name: product!.name, exchange: l.exchange, type: l.type ?? product!.type, isin: (fromProduct ? product!.product?.isin : l.isin) ?? null });
   };
+  const [entered, setEntered] = useState<string | null>(null);
+  const first = entered != null && entered === value && listIsCurrent ? options[0] : undefined;
+  useEffect(() => {
+    if (!first) return;
+    setEntered(null);
+    choose(first);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [first?.key]);
   useEffect(() => {
     if (only) choose(only);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -172,6 +180,11 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
           }
           // La lista se abre al escribir o con la flecha: al entrar en un campo ya relleno no hay nada que elegir.
           if (!open && e.key === 'ArrowDown') return (e.preventDefault(), setOpen(true));
+          // Intro antes de que lleguen los resultados: se elige el primero en cuanto estén.
+          if (e.key === 'Enter' && open && !product && value.trim().length >= 2 && (!listIsCurrent || (fetching && !options.length))) {
+            e.preventDefault();
+            return setEntered(value);
+          }
           if (!showList) return;
           if (e.key === 'ArrowDown') {
             e.preventDefault();
@@ -184,7 +197,6 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
             if (o?.kind === 'company' && o.more) openVenues(o.company);
           } else if (e.key === 'Enter' && options.length) {
             e.preventDefault();
-            if (!listIsCurrent) return;
             choose(options[Math.min(active, options.length - 1)]!);
           } else if (e.key === 'Escape') {
             e.stopPropagation();

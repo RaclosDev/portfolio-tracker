@@ -92,11 +92,11 @@ const pickDefaults = (keys: ColorKey[]) => Object.fromEntries(keys.map((k) => [k
 const TAG_ROWS: { color: ColorKey; name?: keyof TagNames; label: string; hint: string }[] = [
   { color: 'equity', name: 'equity', label: 'Acción', hint: 'Tipo de valor' },
   { color: 'etf', name: 'etf', label: 'ETF', hint: 'Tipo de valor' },
-  { color: 'base', label: 'Divisa base', hint: 'Cotiza en tu divisa' },
+  { color: 'base', label: 'Divisa base', hint: '' },
   { color: 'fx', label: 'Otra divisa', hint: 'USD, GBP…' },
   { color: 'order', label: 'Orden activa', hint: 'Orden puesta en el banco' },
-  { color: 'expired', label: 'Orden caducada', hint: 'Ya pasó su fecha' },
-  { color: 'muted', name: 'muted', label: 'Sin avisos', hint: 'Avisos silenciados' },
+  { color: 'expired', label: 'Orden caducada', hint: '' },
+  { color: 'muted', name: 'muted', label: 'Sin avisos', hint: '' },
 ];
 
 const TAG_CLASS: Partial<Record<ColorKey, string>> = {
@@ -417,7 +417,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     cuenta: (
       <>
         {!session?.user && <p className="intro">No has iniciado sesión.</p>}
-        {session?.user && <Row stacked label="Tu cuenta" hint={session.user.email}>
+        {session?.user && <Row stacked label={session.user.email}>
           {session.user.googleLinked ? <span className="muted small">Google vinculado</span>
             : session.googleClientId && <GoogleSignInButton clientId={session.googleClientId} text="signin_with"
               onCredential={(credential) => {
@@ -482,7 +482,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         >
           Volver a los de serie
         </button>
-        <Row label="Parpadear los valores en zona de compra" hint="Para que no se te pasen.">
+        <Row label="Parpadear los valores en zona de compra">
           <Switch label="Parpadeo" checked={blink} onChange={setBlink} />
         </Row>
       </>
@@ -502,7 +502,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
               />
               <span className="tag-row__label">
                 {t.label}
-                <small>{t.hint}</small>
+                {t.hint && <small>{t.hint}</small>}
               </span>
               {t.name ? (
                 <input

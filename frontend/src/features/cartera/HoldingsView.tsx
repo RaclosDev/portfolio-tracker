@@ -77,7 +77,7 @@ function NameCell({ r, open, onOpen, onTag, quote, status }: { r: HoldingRow | C
             onTag={onTag}
           />
         )}
-        {r.sector && <span className="muted sub-sector">{r.sector}</span>}
+        {r.sector && <span className="muted sub-sector"> · {r.sector}</span>}
         {status}
       </span>
     </div>

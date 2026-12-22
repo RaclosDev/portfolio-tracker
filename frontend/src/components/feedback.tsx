@@ -110,7 +110,8 @@ export function FeedbackHost() {
   // La zona de avisos es un popover manual que se vuelve a mostrar con cada aviso para quedar encima de ellos.
   useLayoutEffect(() => {
     const el = region.current;
-    if (!el?.showPopover) return;
+    // El diálogo que la contenía puede haberse cerrado ya: mostrarla suelta tumbaba la app entera.
+    if (!el?.showPopover || !el.isConnected) return;
     if (el.matches(':popover-open')) el.hidePopover();
     if (list.length) el.showPopover();
   }, [list, req, host]);
@@ -122,7 +123,7 @@ export function FeedbackHost() {
             <ToastView key={t.id} t={t} />
           ))}
         </div>,
-        host ?? document.body,
+        host?.isConnected ? host : document.body,
       )}
       {req && (
         <Dialog
@@ -147,7 +148,7 @@ export function FeedbackHost() {
             </>
           }
         >
-          <p className="confirm__msg">{req.message}</p>
+          {req.message && <p className="confirm__msg">{req.message}</p>}
         </Dialog>
       )}
     </>

@@ -149,137 +149,64 @@ export function EditBar({ drawing: d, locked, onPatch, onRemove, onClone, onOrde
       </form>
     </>
   );
-  if (touch) {
-    const hasColor = d.type !== 'long' && d.type !== 'short';
-    return (
-      <div className="xp-candles__edit is-touch" role="toolbar" aria-label="Dibujo seleccionado">
-        {count > 1 && <span className="xp-candles__count">{count} dibujos</span>}
-        {hasColor && (
-          <BarMenu label="Color" disabled={off} minWidth={0} trigger={<span className="xp-candles__swatch" style={{ background: color }} aria-hidden="true" />}>
-            {(pick) => (
-              <div className="xp-candles__palette" role="group" aria-label="Color">
-                {DRAWING_COLORS.map((c) => (
-                  <button key={c} type="button" role="menuitemradio" aria-checked={color === c} aria-label={`Color ${c}`} onClick={() => pick(() => onPatch({ color: c }))}>
-                    <span className={`xp-candles__swatch${color === c ? ' on' : ''}`} style={{ background: c }} aria-hidden="true" />
-                  </button>
-                ))}
-              </div>
-            )}
-          </BarMenu>
-        )}
-        {lineLike && (
-          <BarMenu label="Grosor" disabled={off} minWidth={140} trigger={<span className="num">{d.width ?? 2} px</span>}>
-            {(pick) => [1, 2, 3, 4].map((w) => (
-              <MenuRow key={w} radio label={<><i className="xp-candles__stroke" style={{ height: w }} aria-hidden="true" /> {w} px</>} on={(d.width ?? 2) === w} onClick={() => pick(() => onPatch({ width: w }))} />
-            ))}
-          </BarMenu>
-        )}
-        {textInput}
-        <span className="xp-candles__editgap" />
-        <button type="button" className="xp-candles__tb" title="Eliminar" aria-label="Eliminar" disabled={off} onClick={onRemove}>
-          <ChartIcon name="trash" />
-        </button>
-        <BarMenu label="Más opciones del dibujo" trigger={<Icon name="more" size={20} />}>
+  const hasColor = d.type !== 'long' && d.type !== 'short';
+  return (
+    <div className={`xp-candles__edit${touch ? ' is-touch' : ''}`} role="toolbar" aria-label="Dibujo seleccionado">
+      {count > 1 && <span className="xp-candles__count">{count} dibujos</span>}
+      {hasColor && (
+        <BarMenu label="Color" disabled={off} minWidth={0} trigger={<span className="xp-candles__swatch" style={{ background: color }} aria-hidden="true" />}>
           {(pick) => (
-            <>
-              {onAlert && <MenuRow icon="bell" label="Aviso al cruzar la línea" onClick={() => pick(onAlert)} />}
-              <MenuRow icon="copy" label="Clonar" disabled={off} onClick={() => pick(onClone)} />
-              <MenuRow icon="up" label="Traer al frente" onClick={() => pick(() => onOrder('front'))} />
-              <MenuRow icon="down" label="Enviar al fondo" onClick={() => pick(() => onOrder('back'))} />
-              <MenuRow icon="lock" label="Bloquear" on={!!d.locked} disabled={locked} onClick={() => pick(() => onPatch({ locked: !d.locked }))} />
-              {lineLike && (
-                <>
-                  <hr className="list-menu__sep" />
-                  {STYLES.map(([s, label]) => (
-                    <MenuRow key={s} radio label={`Línea ${label.toLowerCase()}`} on={(d.style ?? 'solid') === s} disabled={off} onClick={() => pick(() => onPatch({ style: s }))} />
-                  ))}
-                </>
-              )}
-              <hr className="list-menu__sep" />
-              {levelsInput && <label className="xp-candles__popfield">Niveles{levelsInput}</label>}
-              <details className="xp-candles__popmore">
-                <summary>Visibilidad por intervalo</summary>
-                {visibility}
-              </details>
-              <details className="xp-candles__popmore">
-                <summary>Plantillas de estilo</summary>
-                {templateList}
-              </details>
-            </>
+            <div className="xp-candles__palette" role="group" aria-label="Color">
+              {DRAWING_COLORS.map((c) => (
+                <button key={c} type="button" role="menuitemradio" aria-checked={color === c} aria-label={`Color ${c}`} onClick={() => pick(() => onPatch({ color: c }))}>
+                  <span className={`xp-candles__swatch${color === c ? ' on' : ''}`} style={{ background: c }} aria-hidden="true" />
+                </button>
+              ))}
+            </div>
           )}
         </BarMenu>
-      </div>
-    );
-  }
-  return (
-    <div className="xp-candles__edit" role="toolbar" aria-label="Dibujo seleccionado">
-      {count > 1 && <span className="xp-candles__count" title="Ctrl + clic suma o quita dibujos de la selección">{count} dibujos</span>}
-      {d.type !== 'long' && d.type !== 'short' && DRAWING_COLORS.map((c) => (
-        <button
-          key={c}
-          type="button"
-          className={`xp-candles__swatch${color === c ? ' on' : ''}`}
-          style={{ background: c }}
-          aria-label={`Color ${c}`}
-          aria-pressed={color === c}
-          disabled={off}
-          onClick={() => onPatch({ color: c })}
-        />
-      ))}
+      )}
       {lineLike && (
-        <>
-          <select aria-label="Grosor" value={d.width ?? 2} disabled={off} onChange={(e) => onPatch({ width: Number(e.target.value) })}>
-            {[1, 2, 3, 4].map((w) => <option key={w} value={w}>{w} px</option>)}
-          </select>
-          <select aria-label="Estilo de línea" value={d.style ?? 'solid'} disabled={off} onChange={(e) => onPatch({ style: e.target.value as ChartDrawing['style'] })}>
-            {STYLES.map(([s, label]) => <option key={s} value={s}>{label}</option>)}
-          </select>
-        </>
+        <BarMenu label="Grosor" disabled={off} minWidth={140} trigger={<span className="num">{d.width ?? 2} px</span>}>
+          {(pick) => [1, 2, 3, 4].map((w) => (
+            <MenuRow key={w} radio label={<><i className="xp-candles__stroke" style={{ height: w }} aria-hidden="true" /> {w} px</>} on={(d.width ?? 2) === w} onClick={() => pick(() => onPatch({ width: w }))} />
+          ))}
+        </BarMenu>
       )}
       {textInput}
-      {levelsInput}
-      {/* Visibilidad por intervalo, como en TradingView: en qué intervalos se ve el dibujo. */}
-      <details className="xp-candles__vis">
-        <summary title="Visibilidad por intervalo" aria-label="Visibilidad por intervalo"><ChartIcon name="eye" /></summary>
-        <div>
-          {visibility}
-        </div>
-      </details>
-      {/* Plantillas de estilo: guardar el de este dibujo y aplicarlo a otros del mismo tipo. */}
-      <details className="xp-candles__vis xp-candles__tpl">
-        <summary title="Plantillas de estilo" aria-label="Plantillas de estilo"><ChartIcon name="templates" /></summary>
-        <div>
-          {templateList}
-        </div>
-      </details>
-      {onAlert && (
-        <button type="button" className="icon-btn" title="Crear un aviso al cruzar esta línea" aria-label="Aviso al cruzar la línea" onClick={onAlert}>
-          <ChartIcon name="bell" />
-        </button>
-      )}
-      <button type="button" className="icon-btn" title="Clonar (Ctrl+arrastrar)" aria-label="Clonar" disabled={off} onClick={onClone}>
-        <ChartIcon name="copy" />
-      </button>
-      <button type="button" className="icon-btn" title="Traer al frente" aria-label="Traer al frente" onClick={() => onOrder('front')}>
-        <ChartIcon name="up" />
-      </button>
-      <button type="button" className="icon-btn" title="Enviar al fondo" aria-label="Enviar al fondo" onClick={() => onOrder('back')}>
-        <ChartIcon name="down" />
-      </button>
-      <button
-        type="button"
-        className={`icon-btn${d.locked ? ' on' : ''}`}
-        aria-pressed={!!d.locked}
-        title={d.locked ? 'Desbloquear' : 'Bloquear'}
-        aria-label={d.locked ? 'Desbloquear' : 'Bloquear'}
-        disabled={locked}
-        onClick={() => onPatch({ locked: !d.locked })}
-      >
-        <ChartIcon name="lock" />
-      </button>
-      <button type="button" className="icon-btn" title="Eliminar" aria-label="Eliminar" disabled={off} onClick={onRemove}>
+      <span className="xp-candles__editgap" />
+      <button type="button" className="xp-candles__tb" title="Eliminar" aria-label="Eliminar" disabled={off} onClick={onRemove}>
         <ChartIcon name="trash" />
       </button>
+      <BarMenu label="Más opciones del dibujo" trigger={<Icon name="more" size={20} />}>
+        {(pick) => (
+          <>
+            {onAlert && <MenuRow icon="bell" label="Aviso al cruzar la línea" onClick={() => pick(onAlert)} />}
+            <MenuRow icon="copy" label="Clonar" disabled={off} onClick={() => pick(onClone)} />
+            <MenuRow icon="up" label="Traer al frente" onClick={() => pick(() => onOrder('front'))} />
+            <MenuRow icon="down" label="Enviar al fondo" onClick={() => pick(() => onOrder('back'))} />
+            <MenuRow icon="lock" label="Bloquear" on={!!d.locked} disabled={locked} onClick={() => pick(() => onPatch({ locked: !d.locked }))} />
+            {lineLike && (
+              <>
+                <hr className="list-menu__sep" />
+                {STYLES.map(([s, label]) => (
+                  <MenuRow key={s} radio label={`Línea ${label.toLowerCase()}`} on={(d.style ?? 'solid') === s} disabled={off} onClick={() => pick(() => onPatch({ style: s }))} />
+                ))}
+              </>
+            )}
+            <hr className="list-menu__sep" />
+            {levelsInput && <label className="xp-candles__popfield">Niveles{levelsInput}</label>}
+            <details className="xp-candles__popmore">
+              <summary>Visibilidad por intervalo</summary>
+              {visibility}
+            </details>
+            <details className="xp-candles__popmore">
+              <summary>Plantillas de estilo</summary>
+              {templateList}
+            </details>
+          </>
+        )}
+      </BarMenu>
     </div>
   );
 }

@@ -75,7 +75,7 @@ export function ExposureView({ model, onOpen, search, filterSlot, onFilters }: {
             {(r.ticker || r.isin) && (
               <span className="sub">
                 {r.ticker && <span className="ticker">{r.ticker}</span>}
-                {r.isin && <span className="muted">{r.isin}</span>}
+                {r.isin && <span className="muted">{r.ticker && ' · '}{r.isin}</span>}
               </span>
             )}
           </span>

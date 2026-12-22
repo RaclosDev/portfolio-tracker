@@ -129,7 +129,7 @@ export function RentaView({ model }: { model: CarteraModel }) {
             {y.shortTermBalance !== 0 && <Line label="De un año o menos (a la base general)" value={y.shortTermBalance} />}
             {y.rcmFees !== 0 && <Line label="Ingresos íntegros" value={y.rcmGross} />}
             {y.rcmFees !== 0 && <Line label="Gastos (comisiones)" value={-y.rcmFees} />}
-            <Line label="Capital mobiliario" value={y.rcmBalance} strong />
+            <Line label="Capital mobiliario" value={y.rcmBalance} strong neutral />
             {y.crossCompensation !== 0 && <Line label="Compensación entre saldos (hasta el 25 %)" value={y.crossCompensation} />}
             {carriedUsed > 0 && <Line label={`Pérdidas de ${y.carriedUsed.map((c) => c.year).join(', ')}`} value={-carriedUsed} />}
             <Line label="Base imponible del ahorro" value={y.taxBase} strong neutral />

@@ -19,6 +19,7 @@ import { sellLines } from '../watchlist/chartLines.ts';
 import type { PreviewPick } from '../search/SymbolPreview.tsx';
 import { signed, type CarteraModel } from './model.ts';
 import { heldFor } from './heldFor.ts';
+import { mainBroker } from '../items/boughtDraft.ts';
 import { SellPlan } from './SellPlan.tsx';
 import { SellSimulator } from './SellSimulator.tsx';
 import { sellListing } from './watchItem.ts';
@@ -254,6 +255,12 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const tools = (
     <div className="xp__tools">
       {!phone && <span className="xp__pills">{pills}</span>}
+      {t.shares > 0 && (
+        <>
+          <button type="button" className="btn btn--small" onClick={() => onAddOperation({ ticker, type: 'buy', broker: lastBroker })}>Compra</button>
+          <button type="button" className="btn btn--small" onClick={() => onAddOperation({ ticker, type: 'sell', ...mainBroker(t) })}>Venta</button>
+        </>
+      )}
       {onWatch && sellAt && itemsQ.data && (
         <button
           type="button"
@@ -261,7 +268,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
           title={item ? 'Abrir la lista de Vigilar donde lo tienes' : 'Añadirlo a una lista para seguir su precio'}
           onClick={() => onWatch({ symbol: sellAt.symbol, name, isin: sellAt.isin }, item)}
         >
-          <Icon name="eye" size={14} /> {item ? 'Ver en Vigilar' : 'Vigilar'}
+          <Icon name="eye" size={14} /> {item && !phone ? 'Ver en Vigilar' : 'Vigilar'}
         </button>
       )}
       {/* En escritorio el aviso se pone desde «Alerta» de la barra del gráfico, como en Vigilar. */}

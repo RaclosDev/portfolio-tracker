@@ -113,7 +113,7 @@ export function importNumber(value: Cell, format: ImportOptions['numberFormat'])
     else decimal = s.includes(',') ? 'comma' : 'dot';
   }
   const pattern = decimal === 'comma' ? /^-?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/ : /^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/;
-  if (!pattern.test(s)) throw new Error(`Número «${text(value)}» no válido para el formato elegido.`);
+  if (!pattern.test(s)) throw new Error(`«${text(value)}» no es un número.`);
   s = decimal === 'comma' ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
   const n = Number(s);
   if (!Number.isFinite(n)) throw new Error('Número fuera de rango.');
@@ -278,7 +278,7 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
     // Un scrip y un split no llevan importes, y un cobro apuntado en euros sin comisiones no usa el cambio.
     const noFx = type === 'scrip' || type === 'split' || (!!type && isIncome(type) && options.amountCurrency === 'EUR' && !fees);
     const fxRate = fx ?? (instrument?.currency === 'EUR' || noFx ? 1 : null);
-    if (!fxRate || fxRate <= 0) result.errors.push('Falta un cambio histórico válido: unidades de la divisa del valor por 1 € (no el cambio actual).');
+    if (!fxRate || fxRate <= 0) result.errors.push('Falta el cambio a euros de ese día.');
     if (instrument?.currency === 'EUR' && fxRate !== 1) result.errors.push('Para un valor en EUR, el tipo de cambio debe ser 1.');
     const transfer = type === 'transfer_out' || type === 'transfer_in';
     if (type === 'buy' || type === 'sell' || transfer) {

@@ -13,9 +13,17 @@ const shortName = (r: WatchlistRow) => shortCompany(name(r));
 const when = (days: number) => (days <= 0 ? 'hoy' : days === 1 ? 'mañana' : `en ${days} d`);
 
 /** Lleva la vista a la fila de un valor y la resalta un momento. */
+let openNext = false;
+/** La próxima fila a la que se llegue se abre (al tocar un aviso, aunque antes haya que cambiar de lista). */
+export const openOnArrival = () => { openNext = true; };
+
 export function goToRow(id: number) {
   const el = document.getElementById(`fila-${id}`);
   if (!el) return;
+  if (openNext) {
+    openNext = false;
+    if (!el.classList.contains('row--open')) return el.querySelector<HTMLElement>('.name-btn')?.click();
+  }
   el.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   el.classList.remove('row--located');
   void el.getBoundingClientRect();

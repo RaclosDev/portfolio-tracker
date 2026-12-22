@@ -305,7 +305,7 @@ function ShownLevelCell({ row, column, view }: { row: WatchlistRow; column: 0 | 
       <span className={`pill ${level.status === 'reached' ? 'pill--sell' : level.status === 'veryNear' ? 'pill--sell-near' : 'pill--sell-far'}`}>
         <span className="sr-only">Venta {index + 1}: </span>
         {/* Al llegar basta con decirlo; hasta entonces, lo que le falta por subir. */}
-        {level.status === 'reached' ? '✓ En zona' : pct(level.distancePct)}
+        {level.status === 'reached' ? `✓ ${pct(level.distancePct)}` : pct(level.distancePct)}
       </span>
     </span>
   );
@@ -923,13 +923,14 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
       onSold={onSold && h && (() => onSold(r, h))}
       onIncome={onIncome && h && (() => onIncome(r, h))}
       onClose={() => toggleRow(r)} // la ficha ya ha preguntado
-      onRecenter={() => scrollToRow(r.item.id)}
       active={r.item.id === activeId}
       rail={r.item.id === activeId && sorted.length > 1 ? (
         <TickerRail
           items={railItems}
           currentId={r.item.id}
           onPick={(id) => {
+            // El que ya está abierto: se vuelve a encajar en la pantalla.
+            if (id === r.item.id) return scrollToRow(r.item.id);
             const to = sorted.find((x) => x.item.id === id);
             if (to) void confirmLeave().then((ok) => { if (ok) switchTo(r, to); });
           }}
