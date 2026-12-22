@@ -2632,3 +2632,14 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 .ind-alert > .btn { justify-self: end; }
 /* En el móvil, la ventana ocupa la pantalla y las categorías van en una fila que se desliza. */
 /* Con el dedo, los controles de las ventanas del gráfico llegan a 44 px (antes, de 28 a 32). */
+
+/* ---------- ¿Y si vendo? ---------- */
+.sell-sim__open { width: 100%; justify-content: space-between; min-height: 44px; margin: 10px 0; }
+.sell-sim__form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: end; }
+.sell-sim__form .input { width: 100%; }
+.sell-sim__parts { display: flex; gap: 6px; margin: 10px 0 14px; }
+.sell-sim__parts .btn { flex: 1; justify-content: center; min-height: 40px; }
+.sell-sim__parts .btn[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.sell-sim__result { margin: 0; }
+.sell-sim__notes { margin: 12px 0; padding-left: 18px; display: grid; gap: 6px; font-size: var(--fs-sm); }
+@media (max-width: 700px) { .sell-sim__form { grid-template-columns: 1fr 1fr; } .sell-sim__form .field:last-child { grid-column: 1 / -1; } }
