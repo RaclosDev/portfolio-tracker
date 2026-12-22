@@ -2715,6 +2715,6 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 .contribution__list li > span:last-child { text-align: right; flex: none; }
 .contribution__list .sub { display: block; }
 :is(.plan-field, .plan-add) .input {
-  min-height: 40px; padding: 6px 10px; border: 1px solid var(--border-strong, var(--border)); border-radius: 8px;
+  min-height: 40px; padding: 6px 10px; border: 1px solid var(--field-edge); border-radius: 8px;
   background: var(--surface); color: var(--text); font: inherit;
 }
