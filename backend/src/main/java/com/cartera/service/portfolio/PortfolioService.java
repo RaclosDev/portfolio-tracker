@@ -1,10 +1,12 @@
 package com.cartera.service.portfolio;
 
 import com.cartera.util.AppThreads;
+import com.cartera.dto.market.AnalystTargets;
 import com.cartera.dto.market.CompanyProfile;
 import com.cartera.event.UserDataChangedEvent;
 import com.cartera.event.UserDeletedEvent;
 import com.cartera.dto.market.DailyHistoryResult;
+import com.cartera.dto.market.DividendsResult;
 import com.cartera.dto.market.FundComposition;
 import com.cartera.dto.market.PricePoint;
 import com.cartera.dto.market.Quote;
@@ -14,6 +16,7 @@ import com.cartera.dto.portfolio.PortfolioDtos.AvailableHistory;
 import com.cartera.dto.portfolio.PortfolioDtos.CarteraView;
 import com.cartera.dto.portfolio.PortfolioDtos.ExcludedInstrument;
 import com.cartera.dto.portfolio.PortfolioDtos.HistoryPoint;
+import com.cartera.dto.portfolio.PortfolioDtos.HoldingDividends;
 import com.cartera.dto.portfolio.PortfolioDtos.PortfolioHistory;
 import com.cartera.dto.portfolio.PortfolioDtos.PortfolioQuotes;
 import com.cartera.exception.ApiException;
@@ -67,6 +70,8 @@ public class PortfolioService {
     private static final int MAX_PROFILE_MEMORY = 5000;
     /** Peticiones de históricos a la vez: una cartera importada puede tener cientos de valores. */
     private static final int HISTORY_CONCURRENCY = 2;
+    /** Meses de dividendos que recibe la web: el último año y el anterior, para saber cada cuánto paga el valor. */
+    private static final int DIVIDENDS_MONTHS = 25;
     private static final ZoneId MADRID = ZoneId.of("Europe/Madrid");
 
     private final OperationRepository operations;
@@ -286,6 +291,37 @@ public class PortfolioService {
         // El orden de la cartera y los fondos sin composición como null (el cliente distingue «no tiene» de «no es fondo»).
         Map<String, FundComposition> ordered = new LinkedHashMap<>();
         for (Fund f : funds) if (out.containsKey(f.ticker()) || none.containsKey(f.ticker())) ordered.put(f.ticker(), out.get(f.ticker()));
+        return ordered;
+    }
+
+    /**
+     * Dividendos por acción de lo que sigue en cartera, por ticker, desde hace {@link #DIVIDENDS_MONTHS} meses: con ellos
+     * la web calcula lo que se espera cobrar. Solo lo que tiene símbolo; el valor sin dividendos sale con la lista vacía.
+     */
+    public Map<String, HoldingDividends> dividends(UUID userId) {
+        List<Operation> ops = operations.findAllOrdered(userId);
+        List<Instrument> all = instruments.findByUserIdOrderByTicker(userId);
+        Set<String> open = openTickers(Ledger.compute(ops, all));
+        List<Instrument> held = all.stream().filter(i -> i.getSymbol() != null && open.contains(i.getTicker())).toList();
+        Map<String, AnalystTargets> targets = market.getTargets(
+                // Los fondos y ETF no tienen ficha de analistas: preguntar por ellos es gastar consultas.
+                held.stream().filter(i -> !"ETF".equals(i.getKind()) && !"FUND".equals(i.getKind())).map(Instrument::getSymbol).distinct().toList(), false);
+        String from = LocalDate.now(MADRID).minusMonths(DIVIDENDS_MONTHS).toString();
+        Map<String, HoldingDividends> found = new ConcurrentHashMap<>();
+        // De tres en tres, como la composición: sin nada guardado, cada valor es una consulta a la fuente.
+        try (var pool = AppThreads.perTask("cartera")) {
+            for (int i = 0; i < held.size(); i += 3) {
+                held.subList(i, Math.min(i + 3, held.size())).stream().map(h -> pool.submit(() -> {
+                    DividendsResult r = market.getDividends(h.getSymbol());
+                    AnalystTargets t = targets.get(h.getSymbol());
+                    found.put(h.getTicker(), new HoldingDividends(
+                            r.dividends().stream().filter(d -> d.date().compareTo(from) >= 0).toList(),
+                            t == null ? null : t.exDividend(), r.stale()));
+                })).toList().forEach(PortfolioService::await);
+            }
+        }
+        Map<String, HoldingDividends> ordered = new LinkedHashMap<>();
+        for (Instrument h : held) if (found.containsKey(h.getTicker())) ordered.put(h.getTicker(), found.get(h.getTicker()));
         return ordered;
     }
 

@@ -3,6 +3,7 @@ package com.cartera.controller;
 import com.cartera.config.CurrentUser;
 import com.cartera.dto.market.FundComposition;
 import com.cartera.dto.portfolio.PortfolioDtos.CarteraView;
+import com.cartera.dto.portfolio.PortfolioDtos.HoldingDividends;
 import com.cartera.dto.portfolio.PortfolioDtos.ImportRequest;
 import com.cartera.dto.portfolio.PortfolioDtos.ImportResponse;
 import com.cartera.dto.portfolio.PortfolioDtos.PortfolioHistory;
@@ -58,6 +59,12 @@ public class PortfolioController {
     @GetMapping("/composition")
     public Map<String, FundComposition> composition(@AuthenticationPrincipal CurrentUser user) {
         return portfolio.composition(user.id());
+    }
+
+    /** Dividendos por acción de los dos últimos años de lo que hay en cartera, y la próxima fecha ex si se conoce. */
+    @GetMapping("/dividends")
+    public Map<String, HoldingDividends> dividends(@AuthenticationPrincipal CurrentUser user) {
+        return portfolio.dividends(user.id());
     }
 
     /** Añade movimientos de un Excel; los repetidos solo entran si se pide expresamente. */

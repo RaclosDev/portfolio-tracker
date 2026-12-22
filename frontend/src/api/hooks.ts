@@ -159,6 +159,11 @@ export function usePortfolioComposition(enabled = true) {
   });
 }
 
+/** Dividendos por acción de lo que hay en cartera: el servidor los guarda; con abrirlos una vez basta un buen rato. */
+export function usePortfolioDividends() {
+  return useQuery({ queryKey: ['portfolio-dividends'], queryFn: api.portfolioDividends, staleTime: 60 * 60_000 });
+}
+
 /** Minigráficos de 1 año de los valores en cartera. */
 export function useSparklines1y(symbols: string[]) {
   return useQuery({

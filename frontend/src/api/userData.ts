@@ -24,7 +24,7 @@ export const USER_DATA = {
   items: ['watchlist', 'items', 'lists', 'touchedOrders'],
   // Borrar una lista se lleva sus valores, y con ellos sus órdenes tocadas.
   lists: ['watchlist', 'items', 'lists', 'touchedOrders'],
-  operations: ['portfolio', 'portfolio-composition', 'sparklines-1y', 'portfolio-symbol'],
+  operations: ['portfolio', 'portfolio-composition', 'portfolio-dividends', 'sparklines-1y', 'portfolio-symbol'],
 } as const satisfies Record<string, readonly string[]>;
 
 /** ¿Hay que volver a pedir la consulta cuya clave empieza por `key`? Sin `only`, todo lo del usuario. */

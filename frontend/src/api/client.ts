@@ -14,6 +14,7 @@ import type {
   CarteraView,
   PortfolioQuotes,
   FundComposition,
+  HoldingDividends,
   PortfolioHistory,
   Instrument,
   InstrumentInput,
@@ -384,6 +385,7 @@ export const api = {
     request<CarteraView>('GET', `/api/portfolio${force ? '?force=1' : live ? '?live=1' : ''}`, undefined, shapes.portfolio),
   portfolioQuotes: () => request<PortfolioQuotes>('GET', '/api/portfolio/quotes', undefined, shapes.portfolioQuotes),
   portfolioComposition: () => request<Record<string, FundComposition | null>>('GET', '/api/portfolio/composition'),
+  portfolioDividends: () => request<Record<string, HoldingDividends>>('GET', '/api/portfolio/dividends'),
   portfolioHistory: (from: string, to: string) => request<PortfolioHistory>('GET', `/api/portfolio/history?${new URLSearchParams({ from, to })}`),
   /** `clientId`: el mismo en cada reintento del mismo alta; el servidor devuelve la ya guardada en vez de repetirla. */
   createOperation: (operation: OperationInput, instrument?: Partial<InstrumentInput>, clientId?: string) =>
