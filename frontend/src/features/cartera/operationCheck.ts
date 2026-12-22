@@ -1,9 +1,11 @@
 import { isIncome, type OperationType } from '@/shared';
 import { parseDecimal } from '../../lib/format.ts';
+import { MAX_AMOUNT, numberProblem } from '../../lib/numberProblem.ts';
 import { splitRatio } from '../../lib/typedNumber.ts';
 
 /** Campos de «Nueva operación» que pueden llevar un error al lado (son los `id` de sus inputs). */
-export type OperationField = 'op-symbol' | 'op-shares' | 'op-price' | 'op-fees' | 'op-fees2' | 'op-ratio' | 'op-currency' | 'op-fx' | 'op-dayorder';
+export type OperationField = 'op-symbol' | 'op-shares' | 'op-price' | 'op-fees' | 'op-fees2' | 'op-ratio' | 'op-currency' | 'op-fx' | 'op-dayorder'
+  | 'op-amount' | 'op-gross' | 'op-wh-es' | 'op-wh-f' | 'op-wh-sale';
 
 /** Lo que impide guardar: el mensaje y, si es de un campo concreto, cuál (si no, va abajo, junto a los botones). */
 export interface OperationProblem {
@@ -25,6 +27,8 @@ export interface OperationDraftCheck {
   /** Cambio que se usará (escrito o propuesto); null si no hay ninguno. Solo cuenta en divisa extranjera. */
   fx: number | null;
   dayOrder: string;
+  /** Los importes en euros que se ven, con el campo de cada uno. */
+  amounts?: [OperationField, string][];
 }
 
 /**
@@ -34,14 +38,17 @@ export interface OperationDraftCheck {
 export function checkOperation(d: OperationDraftCheck): OperationProblem | null {
   const trade = d.type === 'buy' || d.type === 'sell' || d.type === 'transfer_out' || d.type === 'transfer_in';
   const withShares = trade || d.type === 'scrip';
-  const bad = (raw: string, label: string) => (raw.trim() && parseDecimal(raw) == null ? `${label}: «${raw.trim()}» no es un número válido.` : null);
+  const bad = (raw: string, zero = true) => (raw.trim() && parseDecimal(raw) == null ? 'No es un número válido.' : numberProblem(raw, { zero }));
   const at = (field: OperationField | null, message: string | null | undefined): OperationProblem | null => (message ? { field, message } : null);
 
-  if (!d.ticker) return at('op-symbol', 'Busca el valor por nombre, ISIN o ticker, o escribe su ticker.');
+  if (!d.ticker) return at('op-symbol', 'Elige un valor de la lista.');
   const badNumber =
-    (withShares && at('op-shares', bad(d.shares, 'Acciones'))) ||
-    (trade && at('op-price', bad(d.price, 'Precio'))) ||
-    at(isIncome(d.type) ? 'op-fees2' : 'op-fees', bad(d.fees, 'Comisiones'));
+    (withShares && at('op-shares', bad(d.shares, false))) ||
+    (trade && at('op-shares', d.shares.trim() ? null : 'Indica cuántas')) ||
+    (trade && at('op-price', bad(d.price))) ||
+    at(isIncome(d.type) ? 'op-fees2' : 'op-fees', bad(d.fees)) ||
+    // El bruto de un cobro puede ir en negativo (una corrección del bróker); lo demás, no.
+    d.amounts?.map(([field, raw]) => at(field, numberProblem(raw, { zero: true, negative: field === 'op-gross', max: MAX_AMOUNT }))).find(Boolean);
   if (badNumber) return badNumber;
   if (d.type === 'split') {
     const ratio = splitRatio(d.ratio);

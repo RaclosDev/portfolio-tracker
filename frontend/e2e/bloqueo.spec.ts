@@ -19,7 +19,7 @@ test('con el bloqueo puesto, al abrir la app no se ve nada hasta poner la huella
   await page.goto(`${base}/cartera`);
   await page.getByRole('button', { name: 'Ajustes' }).first().click();
   const settings = page.getByRole('dialog');
-  await settings.getByRole('button', { name: 'Cuenta', exact: true }).click();
+  await settings.getByRole('button', { name: /cuenta$/i }).click();
   await settings.getByRole('button', { name: 'Activar bloqueo' }).click();
   await expect(settings.getByRole('button', { name: 'Quitar bloqueo' })).toBeVisible();
 

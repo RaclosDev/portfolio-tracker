@@ -16,8 +16,14 @@ export const keys = {
   visited: ['visited'] as const,
 };
 
-export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.settings });
-export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists });
+/** Reintentos mientras no hay ningún dato que enseñar: cada vez más espaciados. */
+const retryPause = (failures: number) => [5_000, 10_000, 30_000][Math.min(failures, 3) - 1] ?? 5_000;
+/** Lo que se pide una sola vez: si falló al arrancar se insiste, o la cabecera se quedaba sin listas hasta recargar. */
+const untilLoaded = (query: { state: { data?: unknown; errorUpdateCount: number } }) =>
+  query.state.data == null && query.state.errorUpdateCount > 0 ? retryPause(query.state.errorUpdateCount) : false;
+
+export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.settings, refetchInterval: untilLoaded });
+export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists, refetchInterval: untilLoaded });
 
 /** Los valores de todas las listas, con sus precios de compra y venta. */
 export const useItems = () => useQuery({ queryKey: keys.items, queryFn: api.items });
@@ -34,7 +40,7 @@ export function useWatchlist(listId: number | null, refreshSeconds: number, live
     queryKey: keys.watchlist(listId ?? 0),
     queryFn: () => api.watchlist(listId!, false, live),
     enabled: listId != null,
-    refetchInterval: (query) => pollInterval(query.state.data?.rows.map((r) => r.quote), live ? LIVE_REFRESH_MS : refreshSeconds * 1000),
+    refetchInterval: (query) => untilLoaded(query) || pollInterval(query.state.data?.rows.map((r) => r.quote), live ? LIVE_REFRESH_MS : refreshSeconds * 1000),
     placeholderData: keepPreviousData,
   });
 }
@@ -101,7 +107,7 @@ export function usePortfolio(refreshSeconds: number, enabled = true, live = fals
     queryKey: keys.portfolio,
     queryFn: () => api.portfolio(),
     enabled,
-    refetchInterval: (query) => pollInterval(query.state.data && Object.values(query.state.data.quotes), refreshSeconds * 1000),
+    refetchInterval: (query) => untilLoaded(query) || pollInterval(query.state.data && Object.values(query.state.data.quotes), refreshSeconds * 1000),
     placeholderData: keepPreviousData,
   });
   const prices = useQuery({

@@ -1,4 +1,4 @@
-import { DEFAULT_STATUS_NAMES, levelStatus, STATUS_DEFS, type Bands, type Colors, type StatusKey, type StatusNames } from '@/shared';
+import { DEFAULT_STATUS_NAMES, STATUS_DEFS, type Bands, type Colors, type StatusKey, type StatusNames } from '@/shared';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { parseDecimal } from '../../lib/format.ts';
 
@@ -7,7 +7,6 @@ const EDGES: Edge[] = ['veryNear', 'near', 'far'];
 const STEP = 0.5;
 
 const fmt = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 });
-const money = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 2 });
 const snap = (v: number) => Math.round(v / STEP) * STEP;
 
 /** Cada límite queda entre el anterior y el siguiente (muy cerca ≤ cerca ≤ lejos). */
@@ -61,7 +60,7 @@ interface Props {
 
 /**
  * Arriba, la regla con los cinco estados y los límites arrastrables (también con el teclado: flechas ±0,5 %,
- * Re Pág/Av Pág ±5 %) y un ejemplo con números que cambia al moverlos. Debajo, cada estado con su color,
+ * Re Pág/Av Pág ±5 %). Debajo, cada estado con su color,
  * su nombre y su tramo.
  */
 export function BandsEditor({ bands, names, onBands, onNames, colors, onColor }: Props) {
@@ -131,11 +130,6 @@ export function BandsEditor({ bands, names, onBands, onNames, colors, onColor }:
     { key: 'veryFar', from: bands.far, to: max },
   ];
 
-  // Ejemplo con un precio de 100: el % que falta coincide con los euros, y se entiende a la primera.
-  const sampleDist = snap((bands.veryNear + bands.near) / 2) || bands.near;
-  const sampleLevel = 100 - sampleDist;
-  const sampleStatus = levelStatus(sampleLevel, 100, bands) as StatusKey;
-
   return (
     <div className="bands">
       <div className="bands__card">
@@ -173,11 +167,6 @@ export function BandsEditor({ bands, names, onBands, onNames, colors, onColor }:
             ))}
           </div>
         </div>
-        <p className="bands__hint">Arrastra los círculos o escribe los % abajo. El % es lo que le falta al precio para llegar al tuyo: caer hasta el de compra o subir hasta el de venta.</p>
-        <p className="bands__example">
-          <strong>Ejemplo.</strong> Cotiza a 100 € y tu precio de compra es {money(sampleLevel)} €: le falta caer un {fmt(sampleDist)} %, así que se
-          marca como <span className={`bands__chip bands__chip--${sampleStatus}`}>{name(sampleStatus)}</span>.
-        </p>
       </div>
 
       <ul className="bands__list" aria-label="Estados">

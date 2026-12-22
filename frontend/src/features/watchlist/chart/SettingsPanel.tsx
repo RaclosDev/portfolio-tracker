@@ -6,7 +6,7 @@ import { tabKeys } from './keyNav.ts';
 import { type ScaleMode, SCALES } from './constants.ts';
 import { isDarkTheme, type ChartSettings, CROSS_STYLES } from './theme.ts';
 
-export const SETTINGS_TABS = [['symbol', 'Símbolo'], ['status', 'Línea de estado'], ['scales', 'Escalas'], ['canvas', 'Lienzo'], ['events', 'Eventos']] as const;
+export const SETTINGS_TABS = [['symbol', 'Símbolo'], ['status', 'Leyenda'], ['scales', 'Escalas'], ['canvas', 'Lienzo'], ['events', 'Eventos']] as const;
 
 export interface SettingsPanelProps {
   cfg: ChartSettings;

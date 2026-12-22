@@ -57,7 +57,7 @@ export function TickerRail({ items, currentId, onPick, label = 'Otros valores de
   }, [label]);
 
   const pick = (id: string | number) => {
-    if (id === currentId) return;
+    if (id === currentId) return onPick(id);
     refocus = list.current?.contains(document.activeElement) ?? false;
     onPick(id);
   };

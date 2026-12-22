@@ -41,7 +41,16 @@ test('el gráfico de velas cambia de intervalo, y alterna dividendos sin errores
   // La barra del gráfico puede quedar bajo la cabecera fija: se vuelve arriba.
   await page.evaluate('window.scrollTo(0, 0)');
   for (const s of ['1 hora', 'Diario']) await pickStep(s);
-  await chart.getByRole('group', { name: 'Dividendos' }).getByRole('button').click();
+  // Lo de uso ocasional está en «⋯», con su marca: ajustar por dividendos se enciende y se apaga.
+  const more = chart.getByRole('button', { name: 'Más opciones', exact: true });
+  const dividends = chart.getByRole('menuitemcheckbox', { name: 'Ajustar por dividendos' });
+  await more.click();
+  const before = await dividends.getAttribute('aria-checked');
+  await dividends.click();
+  await more.click();
+  await expect(dividends).toHaveAttribute('aria-checked', before === 'true' ? 'false' : 'true');
+  await page.keyboard.press('Escape');
+  await expect(dividends).toBeHidden();
   await expect(canvas).toBeVisible();
 
   expect(errors).toEqual([]);
@@ -49,7 +58,8 @@ test('el gráfico de velas cambia de intervalo, y alterna dividendos sin errores
 
 // --- Con el dedo --------------------------------------------------------------------------------------------------
 
-const scrollY = (page: Page) => page.evaluate<number>('window.scrollY');
+// En el móvil la ficha ocupa la pantalla y es ella la que se desplaza, no la página.
+const scrollY = (page: Page) => page.evaluate<number>("innerWidth <= 700 ? document.querySelector('.row-expand .xp').scrollTop : scrollY");
 type XY = { x: number; y: number };
 
 /** Desliza un dedo de verdad: por CDP, el navegador decide si el gesto es de la página (`pointercancel`) o del gráfico. */
@@ -92,7 +102,7 @@ async function settled(page: Page) {
 /** Con el gráfico arriba (si no, su centro cae bajo la cabecera o la barra de navegación), dónde está. */
 async function chartBox(page: Page) {
   await settled(page);
-  await page.evaluate("window.scrollBy({ top: document.querySelector('.xp-candles__chart').getBoundingClientRect().top - 130, behavior: 'instant' })");
+  await page.evaluate("(innerWidth <= 700 ? document.querySelector('.row-expand .xp') : window).scrollBy({ top: document.querySelector('.xp-candles__chart').getBoundingClientRect().top - 130, behavior: 'instant' })");
   return settled(page);
 }
 
@@ -117,6 +127,8 @@ async function drawLine(page: Page) {
 test('con el dedo, bajar la página sobre un dibujo no lo mueve; tocarlo lo selecciona y entonces se arrastra', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'el gesto es del móvil');
   await openMobileChart(page);
+  // En una pantalla normal el gráfico cabe entero y no hay nada que bajar: se alarga la ficha para que lo haya.
+  await page.addStyleTag({ content: '.row-expand .xp { padding-bottom: 600px !important; }' });
   const { chart, edit, at } = await drawLine(page);
 
   // Deslizar en vertical desde la línea baja la página y la línea se queda donde estaba, sin seleccionar.
@@ -194,4 +206,40 @@ test('en el móvil, el gráfico cambia de intervalo y abre y cierra la pantalla 
   await chart.getByRole('button', { name: 'Salir de pantalla completa' }).click();
   await expect(chart).not.toHaveClass(/is-full/);
   expect(errors).toEqual([]);
+});
+
+test('a pantalla completa, «Salir» queda siempre dentro de la pantalla', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'es la barra del móvil');
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openMobileChart(page);
+  const chart = page.locator('.xp-candles');
+  await expect(chart.getByRole('button', { name: 'Pantalla completa' })).toBeInViewport({ ratio: 1 });
+  await chart.getByRole('button', { name: 'Pantalla completa' }).click();
+  await expect(chart.getByRole('button', { name: 'Salir de pantalla completa' })).toBeInViewport({ ratio: 1 });
+});
+
+test('con el móvil girado las opciones van en una fila y las velas ocupan casi todo', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'es el móvil girado');
+  await openMobileChart(page);
+  await page.setViewportSize({ width: 740, height: 360 });
+  const chart = page.locator('.xp-candles');
+  await expect(chart).toHaveClass(/is-row/);
+  await expect.poll(async () => (await chart.locator('.xp-candles__top').boundingBox())!.height).toBeLessThan(60);
+  await expect.poll(async () => (await chart.locator('.xp-candles__stage').boundingBox())!.height).toBeGreaterThan(270);
+  await expect(chart.getByRole('button', { name: 'Salir de pantalla completa' })).toBeInViewport({ ratio: 1 });
+});
+
+test('la barra del dibujo es una fila debajo del gráfico: no tapa la línea', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'en escritorio flota sobre el gráfico');
+  await openMobileChart(page);
+  const { edit, at } = await drawLine(page);
+  const b = await chartBox(page);
+  await page.touchscreen.tap(b.x + at.x, b.y + at.y);
+  await expect(edit).toBeVisible();
+  const bar = (await edit.boundingBox())!;
+  const stage = (await page.locator('.xp-candles__stage').boundingBox())!;
+  expect(bar.y).toBeGreaterThanOrEqual(stage.y + stage.height);
+  expect(bar.height).toBeLessThan(60);
+  await edit.getByRole('button', { name: 'Eliminar', exact: true }).click();
+  await expect(edit).toHaveCount(0);
 });

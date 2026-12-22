@@ -120,6 +120,7 @@ const PATHS = {
   latest: 'M4 5l4 4-4 4M10 5l4 4-4 4M15.5 4v10',
   pencil: 'M11.5 3.5l3 3L6 15H3v-3zM9.5 5.5l3 3',
   eyeOff: 'M1 9s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6zM3 15L15 3',
+  sun: 'M9 5.6a3.4 3.4 0 1 1 0 6.8 3.4 3.4 0 0 1 0-6.8ZM9 1.5v1.4M9 15.1v1.4M1.5 9h1.4M15.1 9h1.4M3.7 3.7l1 1M13.3 13.3l1 1M3.7 14.3l1-1M13.3 4.7l1-1',
   starOn: '',
 } as const;
 export type IconName = keyof typeof PATHS;
@@ -132,7 +133,7 @@ const DOTS: Partial<Record<IconName, [number, number][]>> = {
   hline: [[9, 9]],
   hray: [[5, 9]],
   vline: [[9, 9]],
-  line: [[6.5, 7.5], [10.5, 10.5]],
+  markers: [[6.5, 7.5], [10.5, 10.5]],
 };
 
 export function ChartIcon({ name }: { name: IconName }) {

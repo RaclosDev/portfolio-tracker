@@ -1,3 +1,4 @@
+import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { DEFAULT_STATUS_NAMES, isMuted, levelStatus, localToday, type WatchlistRow } from '@/shared';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useSettings } from '../../api/hooks.ts';
@@ -120,6 +121,15 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
     else if (el.type !== 'checkbox') el.select();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing]);
+  useEffect(() => {
+    const fields = [...(root.current?.querySelectorAll<HTMLInputElement>('input.sheet-input') ?? [])];
+    const bad = ed.invalid == null ? undefined : fields.find((f) => f.value.trim() === ed.invalid!.trim());
+    for (const f of fields) f.toggleAttribute('aria-invalid', f === bad);
+    bad?.focus();
+  }, [ed.invalid]);
+  /** Un valor que aún no está en la lista no tiene precios ni compra prevista: solo sus datos. */
+  const own = editing || !!onEditField;
+  const phone = useMedia(MOBILE);
   /** Clic en un dato editable (sin contar si se está seleccionando texto para copiarlo). */
   const clickToEdit = (e: React.MouseEvent) => {
     const target = (e.target as HTMLElement).closest<HTMLElement>('[data-edit]');
@@ -223,7 +233,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
         : { onSubmit: (e: React.FormEvent) => e.preventDefault(), onClick: clickToEdit })}
     >
       {unsaved && <BackClose onBack={() => void leaveEditing().then((ok) => { if (ok) onDone?.(); })} />}
-      <Section
+      {own && <Section
         title="Tus precios de compra"
         bare
         action={
@@ -245,15 +255,15 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
           )
         }
       >
-        {editing && ed.error && (
+        {editing && ed.error && !phone && (
           <p className="error-box sheet__error" role="alert">
             {ed.error}
           </p>
         )}
-        {/* Siempre las tres compras y la orden, con o sin datos: al editar no se mueve nada. */}
         {editing ? editLevels : (
           <ol className="sheet-levels">
-            {[0, 1, 2].map((i) => {
+            {/* Solo lo puesto y el hueco siguiente: tres filas con guiones no dicen nada. */}
+            {[0, 1, 2].slice(0, metrics.levels.length + 1).map((i) => {
               const l = metrics.levels[i];
               const st = l?.status ?? 'unknown';
               return (
@@ -263,35 +273,35 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
                     Compra {i + 1}
                     {st !== 'unknown' && <small>{names[st]}</small>}
                   </span>
-                  <span className={`sheet-level__price num${l ? '' : ' muted'}`}>{l ? pr(l.price) : '–'}</span>
+                  <span className={`sheet-level__price num${l ? '' : ' sheet-level__add'}`}>{l ? pr(l.price) : tap('l0') ? 'Añadir' : '–'}</span>
                   <span className="sheet-level__dist num">{l ? pct(l.distancePct, 1) : ''}</span>
                   {l && i === orderLevel && <span className="sheet-level__order">Orden de compra {orderTerm}</span>}
                 </li>
               );
             })}
-            {/* La orden va aparte si no está puesta o si su precio no es uno de tus niveles. */}
-            {(!item.orderActive || orderLevel < 0) && (
-              <li data-edit={tap(item.orderActive ? 'orderPrice' : 'order')} className={`sheet-level sheet-level--unknown${item.orderActive ? ' sheet-level--order' : ''}`}>
+            {/* La orden va aparte si su precio no es uno de tus niveles. */}
+            {item.orderActive && orderLevel < 0 && (
+              <li data-edit={tap('orderPrice')} className="sheet-level sheet-level--unknown sheet-level--order">
                 <span className="sheet-level__dot" />
-                <span className={`sheet-level__name${item.orderActive ? '' : ' sheet-level__name--wide'}`}>Orden de compra</span>
-                {item.orderActive && <span className="sheet-level__price num">{order != null ? pr(order) : 'Sin precio'}</span>}
-                <span className={`sheet-level__dist num${item.orderActive ? '' : ' muted'}`}>
-                  {!item.orderActive ? 'No' : order != null && quote?.price ? pct(order / quote.price - 1, 1) : ''}
+                <span className="sheet-level__name">Orden de compra</span>
+                <span className="sheet-level__price num">{order != null ? pr(order) : 'Sin precio'}</span>
+                <span className="sheet-level__dist num">
+                  {order != null && quote?.price ? pct(order / quote.price - 1, 1) : ''}
                 </span>
-                {item.orderActive && orderTerm && <span className="sheet-level__order">{orderTerm.replace(/^h/, 'H')}</span>}
+                {orderTerm && <span className="sheet-level__order">{orderTerm.replace(/^h/, 'H')}</span>}
               </li>
             )}
           </ol>
         )}
-      </Section>
+      </Section>}
 
-      <Section title="Tus precios de venta" bare>
+      {own && <Section title="Tus precios de venta" bare>
         {editing ? (
           <SellLevelsFields draft={d} onChange={ed.setSell} now={now} currency={cur} bands={settings?.bands} names={names} />
         ) : (
           <SellLevelsView item={item} metrics={metrics} now={now} currency={quote?.currency} names={names} tap={tap} />
         )}
-      </Section>
+      </Section>}
 
       <Section title="Objetivos">
         {editing ? (
@@ -323,7 +333,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
               <Upside v={distTo(d.brokerTarget)} />
             </dd>
           </div>
-        ) : (
+        ) : (own || item.brokerTarget) && (
           <Row edit={tap('brokerTarget')} label={item.brokerName ? `Bróker · ${item.brokerName}` : 'Bróker'}>
             {item.brokerTarget ? (
               <>
@@ -359,9 +369,8 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
                   <span>Máx. {pr(round2(targets.high))}</span>
                 </span>
                 <span className="sheet-range__legend">
-                  <span><i className="sheet-range__key sheet-range__key--price" /> Precio hoy</span>
-                  <span><i className="sheet-range__key sheet-range__key--mean" /> Objetivo medio</span>
-                  <span><i className="sheet-range__key sheet-range__key--band" /> Del más bajo al más alto</span>
+                  <span><i className="sheet-range__key sheet-range__key--price" /> Hoy</span>
+                  <span><i className="sheet-range__key sheet-range__key--mean" /> Media</span>
                 </span>
               </dd>
             )}
@@ -373,9 +382,9 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
         )}
       </Section>
 
-      <Section title="Compra prevista" bare>
+      {own && <Section title="Compra prevista" bare>
         <dl className="sheet-kpis">
-          <Kpi label="Acciones" edit={tap('shares')} sub={metrics.sharesCalc != null && (editing ? !d.shares.trim() : item.sharesOverride == null) ? `calc. ${num(metrics.sharesCalc, 1)}` : undefined}>
+          <Kpi label="Acciones" edit={tap('shares')}>
             {editing ? (
               <input
                 className="sheet-input sheet-input--kpi num"
@@ -392,7 +401,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
           <Kpi
             edit={tap('invest')}
             label="Importe"
-            sub={!editing && cur !== base && metrics.netNative != null ? money(metrics.netNative, cur, 0, true) : undefined}
+            sub={!editing && cur !== base && metrics.netNative != null ? money(metrics.netNative, cur) : undefined}
           >
             {editing ? (
               <input
@@ -409,9 +418,9 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
               money(metrics.netBase, base)
             )}
           </Kpi>
-          <Kpi label="Ahorro">{money(metrics.diffBase, base)}</Kpi>
+          <Kpi label="Ahorro">{metrics.diffBase != null && metrics.diffBase > 0 ? money(metrics.diffBase, base) : '–'}</Kpi>
         </dl>
-      </Section>
+      </Section>}
 
       <Section title="Empresa">
         {quote?.low52 != null && quote.high52 != null && (
@@ -450,7 +459,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
       </Section>
 
       {/* Notas siempre, aunque estén vacías: la caja es la misma al leer y al escribir. */}
-      <section className="sheet__section sheet__notes">
+      {own && (editing || !phone || !!item.notes?.trim()) && <section className="sheet__section sheet__notes">
         <h3>{editing ? <label htmlFor={`${uid}-notes`}>Notas</label> : 'Notas'}</h3>
         {editing ? (
           <textarea
@@ -467,14 +476,15 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
         )}
         {/* Al final de la ficha: no empuja nada de lo de arriba. */}
         {editing && !inline && onMore && (
-          <button type="button" className="link-btn sheet__more" onClick={onMore}>
-            Más opciones (símbolo, avisos, quitar)…
+          <button type="button" className="link-btn sheet__more" onClick={() => (unsaved ? void leaveEditing().then((ok) => { if (ok) onMore(); }) : onMore())}>
+            Más opciones
           </button>
         )}
-      </section>
+      </section>}
       {/* En el móvil, Guardar también abajo: tras rellenar las cifras el pulgar está ahí, no en la ✓ de arriba. */}
       {editing && (
         <div className="sheet__bottom-actions">
+          {phone && ed.error && <p className="error-box" role="alert">{ed.error}</p>}
           <button type="button" className="btn" onClick={onDone}>Cancelar</button>
           <button type="submit" className="btn btn--primary" disabled={ed.pending}>Guardar</button>
         </div>

@@ -7,7 +7,7 @@ export type Filter = 'all' | 'reached' | 'veryNear' | 'near' | 'far' | 'veryFar'
 export const filterRow = (f: Filter, side: Side = 'all') => (r: WatchlistRow) =>
   f === 'all' ? true
     : f === 'order' ? hasOrder(r, side)
-      : f === 'sell' ? r.metrics.sellStatus === 'reached' || r.metrics.sellStatus === 'veryNear'
+      : f === 'sell' ? ['reached', 'veryNear', 'near'].includes(r.metrics.sellStatus)
         : (side === 'sell' ? r.metrics.sellStatus : r.metrics.status) === f;
 
 const fmt = (v: number) => v.toLocaleString('es-ES', { maximumFractionDigits: 1 });
@@ -68,12 +68,12 @@ export function StatusFilter({ rows, bands, names, value, side = 'all', onChange
     ...STATES.map((id) => ({ id, label: names[id], title: bandText(id, bands, side) })),
     // Con «Compra» o «Venta» elegido fuera, este estado sobra.
     ...(side === 'all'
-      ? [{ id: 'sell' as const, label: 'Cerca de venta', title: `El precio ya ha llegado a alguno de tus precios de venta o le falta subir como mucho un ${fmt(bands.veryNear)} %` }]
+      ? [{ id: 'sell' as const, label: 'En venta o cerca', title: `El precio ya ha llegado a alguno de tus precios de venta o le falta subir como mucho un ${fmt(bands.near)} %` }]
       : []),
     { id: 'order', label: 'Con orden', title: 'Tienes una orden de compra o de venta puesta en el banco' },
   ];
   return (
-    <div className="segmented status-filter" role="group" aria-label="Filtrar por estado">
+    <div className={`segmented status-filter${side === 'sell' ? ' status-filter--sell' : ''}`} role="group" aria-label="Filtrar por estado">
       <span className="watchlist-filter-label" aria-hidden>Estado</span>
       {options.map((o) => {
         const n = rows.filter(filterRow(o.id, side)).length;

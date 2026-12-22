@@ -47,4 +47,7 @@ test('las funciones enseñan las piezas de la app con datos de la demo', async (
   await expect(features.locator('.pd-targets').getByText('Compra 1')).toBeVisible({ timeout: 15_000 });
   await expect(features.getByText(/Ejercicio \d{4}/)).toBeVisible();
   await expect(features.locator('.pd-expo li').first()).toBeVisible();
+  // Los nombres se leen también en el móvil y los tipos de operación van en español.
+  expect((await features.locator('.pd-expo__name').first().boundingBox())!.width).toBeGreaterThan(100);
+  await expect(features.locator('.pd-hist__kind').filter({ hasText: /^(Dividend|Buy|Sell)$/ })).toHaveCount(0);
 });

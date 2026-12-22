@@ -197,7 +197,7 @@ html:has(.pt-page) {
   justify-content: space-between;
   gap: 10px;
 }
-.pt-card header > span {
+.pt-card header > span:not(.logo) {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -321,6 +321,7 @@ html:has(.pt-page) {
 }
 .pt-page .fam-footer {
   margin-top: 72px;
+  padding-right: 60px; /* el sitio de la flecha */
 }
 
 /* Flecha de la portada: la misma que en las otras tres, siempre abajo a la derecha. */
@@ -505,3 +506,11 @@ html:has(.pt-page) {
 .pt-acceso-page .fam-header::before {
   display: none;
 }
+
+/* Acceso: el rojo de la app, que en oscuro sí se lee, y el foco inicial en el título, sin marco. */
+:is(.fam.pt-page, .fam-access-dialog__body) .fam-access .fam-access__error { color: var(--danger, #b91c1c); }
+:is(.fam.pt-page, .fam-access-dialog__body) .fam-access .fam-access__input[aria-invalid='true'] { border-color: var(--danger, #b91c1c); }
+.fam.pt-page .fam-access .fam-access__title:focus { outline: none; }
+
+/* Con el desenfoque sin aplicar, los botones de la portada se confundían con los del acceso. */
+.fam-access-dialog::backdrop { background: color-mix(in srgb, var(--fam-wall, #f5f5f7) 90%, transparent); }

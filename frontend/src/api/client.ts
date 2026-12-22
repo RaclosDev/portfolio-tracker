@@ -138,7 +138,8 @@ function writeError(error: unknown, method: string, url: string, offline: boolea
   if (method === 'GET' || isAuthRoute(url) || error instanceof ApiError) return error;
   // Sin red desde antes de enviar no ha salido nada.
   if (offline) return new ApiError(0, 'No hay conexión a internet: no se ha guardado. Vuelve a intentarlo cuando la tengas.');
-  return new ApiError(0, UNCONFIRMED);
+  // Cambiar o borrar lo que ya existe se puede repetir sin miedo: solo un alta podría quedar dos veces.
+  return new ApiError(0, method === 'POST' ? UNCONFIRMED : `No se pudo ${method === 'DELETE' ? 'borrar' : 'guardar'}. Vuelve a intentarlo.`);
 }
 
 /** Pide un access token con la cookie. Falso si no hay sesión; lanza si no hay conexión. */
@@ -227,7 +228,7 @@ async function requestWithHeaders<T>(
   const data = parsed.data as { error?: string; issues?: (string | Issue)[] };
   if (!res.ok) {
     if (!data.error && res.status >= 500) throw writeError(new Error(`Error ${res.status}`), method, url, false);
-    throw new ApiError(res.status, data.error ?? `Error ${res.status}`, data.issues?.map(toIssue));
+    throw new ApiError(res.status, data.error ?? (res.status === 429 ? 'Demasiados intentos. Espera un momento.' : `Error ${res.status}`), data.issues?.map(toIssue));
   }
   return { data: data as T, headers: res.headers };
 }

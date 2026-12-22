@@ -1,8 +1,10 @@
 import { localToday, simulateSale, withKinds } from '@/shared';
 import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
+import { InfoTip } from '../../components/HoverInfo.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { mainBroker } from '../items/boughtDraft.ts';
 import { firstInvalidNumber, money, parseDecimal, qty, share, shortDate } from '../../lib/format.ts';
+import { numberProblem } from '../../lib/numberProblem.ts';
 import { signed, type CarteraModel } from './model.ts';
 import type { OperationDraft } from './OperationDialog.tsx';
 
@@ -39,21 +41,27 @@ export function SellSimulator({ model, ticker, name, price, currency, fxRate, on
   const [at, setAt] = useState(price != null ? typed(price) : '');
   const [fees, setFees] = useState('');
   const bad = firstInvalidNumber([shares, at, fees]);
+  const tooBig = numberProblem(at) === 'Demasiado grande' || numberProblem(fees) === 'Demasiado grande';
   const n = parseDecimal(shares) ?? 0;
   const p = parseDecimal(at) ?? 0;
   const rate = fxRate ?? (currency === 'EUR' ? 1 : null);
-  const proceeds = rate ? Math.max(0, (n * p) / rate - (parseDecimal(fees) ?? 0)) : 0;
+  const proceeds = rate && !tooBig ? Math.max(0, (n * p) / rate - (parseDecimal(fees) ?? 0)) : 0;
   // Recalcula el registro entero: con miles de operaciones no debe frenar lo que se escribe.
   const input = useDeferredValue(useMemo(() => ({ n, proceeds }), [n, proceeds]));
   const instruments = useMemo(() => withKinds(model.view.instruments, model.view.quotes), [model.view.instruments, model.view.quotes]);
   const today = localToday();
   const year = today.slice(0, 4);
-  const r = useMemo(
+  const result = useMemo(
     () => (input.n > 0 && input.proceeds > 0
       ? simulateSale({ operations: model.view.operations, instruments, ticker, shares: input.n, proceedsEur: input.proceeds, date: today })
       : null),
     [input, model.view.operations, instruments, ticker, today],
   );
+  // Mientras se corrige un dato se queda el último resultado, atenuado: la hoja no se encoge bajo el dedo.
+  const [last, setLast] = useState(result);
+  if (result && result !== last) setLast(result);
+  const r = result ?? last;
+  const sharesBad = !!firstInvalidNumber([shares]);
   const tooMany = n > held + 1e-6;
   const part = (f: number) => {
     const v = held * f;
@@ -65,7 +73,7 @@ export function SellSimulator({ model, ticker, name, price, currency, fxRate, on
     <Dialog title={`¿Y si vendo ${name}?`} className="sell-sim" onClose={onClose} footer={(
       <>
         <button type="button" className="btn" onClick={onClose}>Cerrar</button>
-        <button type="button" className="btn btn--primary" disabled={!r || !!bad}
+        <button type="button" className="btn btn--primary" disabled={!result || !!bad || tooMany}
           onClick={() => onSell({ ticker, type: 'sell', broker: t ? mainBroker(t).broker : null, shares: n, price: p, priceIsLive: p === price })}>
           Apuntar esta venta
         </button>
@@ -74,31 +82,31 @@ export function SellSimulator({ model, ticker, name, price, currency, fxRate, on
       <div className="sell-sim__form">
         <div className="field">
           <label htmlFor="sim-shares">Acciones (tienes {qty(held)})</label>
-          <input id="sim-shares" className="input num" inputMode="decimal" autoComplete="off" value={shares} onChange={(e) => setShares(e.target.value)} />
+          <input id="sim-shares" className="input num" inputMode="decimal" autoComplete="off" value={shares} aria-invalid={tooMany || sharesBad || undefined} aria-describedby={tooMany || sharesBad ? 'sim-shares-error' : undefined} onChange={(e) => setShares(e.target.value)} />
+          {(tooMany || sharesBad) && <span id="sim-shares-error" className="field__error" role="alert">{sharesBad ? 'No es un número válido.' : `Solo tienes ${qty(held)}.`}</span>}
         </div>
         <div className="field">
           <label htmlFor="sim-price">Precio ({currency})</label>
           <input id="sim-price" className="input num" inputMode="decimal" autoComplete="off" value={at} onChange={(e) => setAt(e.target.value)} />
         </div>
-        <div className="field">
-          <label htmlFor="sim-fees">Comisión (€)</label>
-          <input id="sim-fees" className="input num" inputMode="decimal" autoComplete="off" placeholder="0" value={fees} onChange={(e) => setFees(e.target.value)} />
-        </div>
-      </div>
       <div className="sell-sim__parts" role="group" aria-label="Qué parte vender">
         {([[0.25, '25 %'], [0.5, 'Mitad'], [0.75, '75 %'], [1, 'Todo']] as const).map(([f, label]) => (
           <button key={f} type="button" className="btn btn--small" aria-pressed={shares === (f === 1 ? typed(held) : part(f))}
             onClick={() => setShares(f === 1 ? typed(held) : part(f))}>{label}</button>
         ))}
       </div>
-
+        <div className="field">
+          <label htmlFor="sim-fees">Comisión (€)</label>
+          <input id="sim-fees" className="input num" inputMode="decimal" autoComplete="off" placeholder="0" value={fees} onChange={(e) => setFees(e.target.value)} />
+        </div>
+      </div>
       <div aria-live="polite">
-        {bad ? <p className="field__error">«{bad}» no es un número.</p>
-          : tooMany ? <p className="field__error">Solo tienes {qty(held)} acciones.</p>
+        {bad && !sharesBad ? <p className="field__error">«{bad}» no es un número.</p>
+          : tooBig ? <p className="field__error">Demasiado grande</p>
             : rate == null ? <p className="field__error">Falta el cambio de {currency} a euros: no se puede calcular ahora.</p>
               : !r ? <p className="muted">Escribe cuántas acciones y a qué precio.</p>
                 : (
-                  <>
+                  <div className={result && !tooMany ? undefined : 'is-stale'}>
                     <dl className="sheet__section sell-sim__result">
                       <Row label="Recibes">{eur(r.sale.proceedsEur)}</Row>
                       <Row label="Te costaron" note={r.sale.matches.length > 0 && `compradas ${r.sale.matches.length === 1 ? 'el' : 'desde el'} ${shortDate(r.sale.matches[0]!.buyDate)}`}>{eur(r.sale.costEur)}</Row>
@@ -116,10 +124,10 @@ export function SellSimulator({ model, ticker, name, price, currency, fxRate, on
                       {r.repurchaseUntil && <li>Si vuelves a comprar hasta el {shortDate(r.repurchaseUntil)}, la pérdida se aplaza en la parte que recompres.</li>}
                       {r.pendingLossEur > 0.005 && <li>{eur(r.pendingLossEur)} de pérdida quedarían para compensar en los cuatro años siguientes.</li>}
                       {r.fundWithholdingEur > 0 && <li>La gestora te retendría unos {eur(r.fundWithholdingEur)} al reembolsar; se descuentan luego en la Renta. Un traspaso a otro fondo no paga ahora.</li>}
-                      {r.sharesLeft > 0 && <li>Te quedarían {qty(r.sharesLeft)} acciones.</li>}
+                      <li style={r.sharesLeft > 0 ? undefined : { visibility: 'hidden' }}>Te quedarían {qty(Math.max(0, r.sharesLeft))} acciones.</li>
                     </ul>
-                    <p className="muted small">Estimación con lo que llevas apuntado este año. Se venden primero las acciones más antiguas, estén en el bróker que estén.</p>
-                  </>
+                    <p className="muted small">Estimación <InfoTip label="Cómo se calcula">Con lo que llevas apuntado este año. Se venden primero las acciones más antiguas, estén en el bróker que estén.</InfoTip></p>
+                  </div>
                 )}
       </div>
     </Dialog>

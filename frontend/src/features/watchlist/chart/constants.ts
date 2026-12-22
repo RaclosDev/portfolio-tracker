@@ -88,9 +88,9 @@ export const isStepList = (v: unknown) => Array.isArray(v) && v.every((x) => STE
 
 export const STEP_LABEL: Record<Step, string> = { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '4h': '4h', D: '1D', W: '1S', M: '1M' };
 
-/** Zonas horarias del menú del reloj, como las de TradingView: la del equipo, la de la bolsa, UTC y las grandes plazas. */
+/** Zonas horarias del menú del reloj, como las de TradingView: la del dispositivo, la de la bolsa, UTC y las grandes plazas. */
 export const TIME_ZONES: [string, string][] = [
-  ['local', 'La del equipo'], ['exchange', 'La de la bolsa'], ['UTC', 'UTC'],
+  ['local', 'La del dispositivo'], ['exchange', 'La de la bolsa'], ['UTC', 'UTC'],
   ['Europe/Madrid', 'Madrid'], ['Europe/London', 'Londres'], ['Europe/Berlin', 'Fráncfort'], ['America/New_York', 'Nueva York'],
   ['America/Chicago', 'Chicago'], ['Asia/Tokyo', 'Tokio'], ['Asia/Hong_Kong', 'Hong Kong'], ['Australia/Sydney', 'Sídney'],
 ];

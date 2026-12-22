@@ -18,5 +18,5 @@ test('«¿Y si vendo?» calcula sin apuntar nada y lleva la venta al formulario'
 
   await shares.fill('2');
   await dialog.getByRole('button', { name: 'Apuntar esta venta' }).click();
-  await expect(page.getByRole('dialog').getByLabel('Acciones / participaciones')).toHaveValue('2');
+  await expect(page.getByRole('dialog').getByLabel('Acciones', { exact: true })).toHaveValue('2');
 });

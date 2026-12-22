@@ -16,3 +16,24 @@ test('importar una lista: un número con dos lecturas no se importa hasta elegir
   await expect(page.getByText('3,985 €')).toBeVisible();
   await expect(submit).toBeEnabled();
 });
+
+test('importar operaciones: se marca el paso en el que se está y lo que falla sale primero', async ({ page, isMobile }) => {
+  await page.route('**/api/**', (route) => route.abort());
+  await page.goto('/demo/cartera/registro');
+  await page.getByRole('button', { name: 'Más opciones' }).click();
+  await page.getByRole('menuitem', { name: 'Importar operaciones' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Importar operaciones' });
+  const step = dialog.locator('[aria-current="step"]');
+  await expect(step).toHaveText('1. Archivo');
+  await dialog.locator('#cartera-file').setInputFiles({
+    name: 'ops.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('Fecha;Tipo;Ticker;Cantidad;Precio\n28/03/2026;Compra;SAN;10;5\n31/02/2026;Compra;SAN;10;5'),
+  });
+  await expect(step).toHaveText('2. Columnas');
+  await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
+  await expect(step).toHaveText('3. Vista previa');
+  await expect(dialog.locator(isMobile ? '.import-list li' : 'tbody tr').first()).toContainText('no existe');
+  await expect(dialog.getByRole('button', { name: 'Añadir 1 operación' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Omitir las filas con errores' }).click();
+  await expect(dialog.getByRole('button', { name: 'Añadir 1 operación' })).toBeEnabled();
+});

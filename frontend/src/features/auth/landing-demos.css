@@ -113,7 +113,6 @@
 .pd-hist__ops li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--border); }
 .pd-hist__what { display: grid; min-width: 0; font-size: 14px; }
 .pd-hist__what span { color: var(--text-2); font-size: 12px; }
-.pd-hist__kind { text-transform: capitalize; }
 
 @media (prefers-reduced-motion: reduce) {
   .pd-push, .pd-frame { transition: none; }
@@ -122,6 +121,9 @@
 @media (max-width: 760px) {
   .pd-features { grid-template-columns: minmax(0, 1fr); }
   .pd-feature { padding: 18px; }
+  /* La barra, debajo del nombre: a su lado lo dejaba en una letra. */
+  .pd-expo li { grid-template-columns: 28px minmax(0, 1fr) auto; row-gap: 6px; }
+  .pd-expo__bar { grid-area: 2 / 2 / auto / -1; }
   .pd-app { padding: 10px; }
   .pd-live__frame { height: 640px; min-height: 0; }
   .pd-push { top: -16px; }

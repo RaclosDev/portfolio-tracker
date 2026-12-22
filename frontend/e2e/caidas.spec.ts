@@ -1,0 +1,115 @@
+import { expect, test } from '@playwright/test';
+import { mockServer } from './mockServer';
+
+/* Servidor caído al abrir, un corte breve y un doble clic que atravesaba el diálogo. */
+const market = (path: string) => path.startsWith('/api/') && !path.startsWith('/api/auth');
+
+test('con el servidor caído el error no parpadea y, al volver, vuelve todo sin recargar', async ({ page }) => {
+  const server = await mockServer(page);
+  server.intercept = async (route, path) => {
+    if (!market(path)) return false;
+    await route.fulfill({ status: 500, json: {} });
+    return true;
+  };
+  await page.goto('/lista/1');
+  const retry = page.getByRole('button', { name: 'Reintentar' });
+  await expect(retry).toBeVisible({ timeout: 10_000 });
+  // Durante los reintentos el aviso sigue en su sitio: no se cambia por el esqueleto de carga.
+  for (let i = 0; i < 12; i++) {
+    await page.waitForTimeout(500);
+    expect(await retry.isVisible()).toBe(true);
+  }
+  server.intercept = undefined;
+  await retry.click();
+  await expect(retry).toBeHidden();
+  await expect(page.locator('.topbar').getByRole('button', { name: /Mi lista/ })).toBeVisible({ timeout: 15_000 });
+});
+
+test('un corte breve con la lista ya cargada no mueve nada', async ({ page }) => {
+  const server = await mockServer(page);
+  await page.goto('/lista/1');
+  const add = page.getByRole('button', { name: 'Añadir el primer valor' });
+  const before = (await add.boundingBox())!.y;
+  let failed = 0;
+  server.intercept = async (route, path) => {
+    if (!path.endsWith('/watchlist')) return false;
+    failed++;
+    await route.fulfill({ status: 502, json: {} });
+    return true;
+  };
+  await expect.poll(() => failed, { timeout: 20_000 }).toBeGreaterThan(2);
+  await expect(page.getByText('No se pudo cargar la lista')).toHaveCount(0);
+  expect((await add.boundingBox())!.y).toBe(before);
+});
+
+test('el segundo clic de un doble clic en «Crear lista» no abre lo que hay debajo', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'el doble clic es del ratón');
+  await page.route('**/api/**', (route) => route.abort());
+  await page.goto('/demo/lista/1');
+  await expect(page.locator('tr.row').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Otras listas' }).click();
+  await page.getByRole('menuitem', { name: 'Nueva lista…' }).click();
+  await page.getByRole('dialog').getByRole('textbox').fill('Prueba');
+  await page.getByRole('button', { name: 'Crear lista' }).dblclick();
+  await expect(page).not.toHaveURL(/lista\/1$/);
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+});
+
+test('en el calendario se llega a una fecha antigua por años y meses', async ({ page, isMobile }) => {
+  await page.route('**/api/**', (route) => route.abort());
+  await page.goto('/demo/cartera');
+  if (isMobile) await page.locator('.bottombar').getByRole('button', { name: 'Añadir' }).click();
+  else await page.getByRole('button', { name: 'Añadir operación' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Nueva operación' });
+  await dialog.locator('.date-field').first().click();
+  const pop = page.locator('.date-pop:popover-open');
+  await pop.locator('.date-pop__title').click();
+  await pop.locator('.date-pop__title').click();
+  await pop.getByRole('button', { name: 'Años anteriores' }).click();
+  await pop.getByRole('button', { name: '2015', exact: true }).click();
+  await pop.getByRole('button', { name: 'dic', exact: true }).click();
+  await pop.getByRole('button', { name: '1 de diciembre de 2015', exact: true }).click();
+  await expect(dialog.locator('.date-field').first()).toContainText('01/12/2015');
+});
+
+test('al añadir un valor se va a su fila', async ({ page, isMobile }) => {
+  await page.route('**/api/**', (route) => route.abort());
+  await page.goto('/demo/lista/2');
+  await expect(page.locator('tr.row').first()).toBeVisible();
+  if (isMobile) await page.locator('.bottombar').getByRole('button', { name: 'Añadir' }).click();
+  else await page.getByRole('button', { name: 'Añadir valor' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Añadir valor' });
+  await dialog.getByRole('combobox').fill('telef');
+  await dialog.getByRole('option').first().click();
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.locator('tr.row').filter({ hasText: 'Telefónica' })).toBeInViewport();
+});
+
+test('si falla crear una lista, el nombre sigue ahí con el error debajo', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'el menú de listas del móvil se prueba aparte');
+  const server = await mockServer(page);
+  await page.goto('/lista/1');
+  await expect(page.getByRole('button', { name: 'Añadir el primer valor' })).toBeVisible();
+  server.intercept = async (route, path, method) => {
+    if (path !== '/api/lists' || method !== 'POST') return false;
+    await route.fulfill({ status: 500, json: {} });
+    return true;
+  };
+  await page.getByRole('button', { name: 'Otras listas' }).click();
+  await page.getByRole('menuitem', { name: 'Nueva lista…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nueva lista' });
+  await dialog.getByRole('textbox').fill('Dividendos');
+  await dialog.getByRole('button', { name: 'Crear lista' }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(dialog.getByRole('textbox')).toHaveValue('Dividendos');
+});
+
+test('un ticker que no encuentra el buscador se puede usar igual', async ({ page }) => {
+  await mockServer(page);
+  await page.goto('/cartera/registro');
+  await page.getByRole('button', { name: 'Añadir operación' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Nueva operación' });
+  await dialog.locator('#op-symbol').fill('raro.mc');
+  await dialog.getByRole('option', { name: 'Usar «RARO.MC»' }).click();
+  await expect(dialog.locator('.item-id')).toContainText('RARO');
+});

@@ -24,7 +24,7 @@ export function usePullToRefresh(onRefresh: () => Promise<unknown> | void, enabl
     const onStart = (e: TouchEvent) => {
       // Solo desde arriba del todo y fuera de diálogos, gráficos y listas con su propio scroll.
       const t = e.target as Element;
-      startY = window.scrollY <= 0 && e.touches.length === 1 && !t.closest('dialog, .xp-candles, [data-no-pull]') ? e.touches[0]!.clientY : null;
+      startY = window.scrollY <= 0 && e.touches.length === 1 && !t.closest('dialog, .xp, [data-no-pull]') ? e.touches[0]!.clientY : null;
     };
     const onMove = (e: TouchEvent) => {
       if (startY == null) return;

@@ -10,6 +10,7 @@ import { applyAlertsUpdate, type AlertChanges, type AlertsUpdate } from './alert
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { toast, toastError } from '../../components/feedback.tsx';
+import { PushHint } from './PushHint.tsx';
 import { parseDecimal, price as fmtPrice } from '../../lib/format.ts';
 
 export type PriceAlert = Settings['priceAlerts'][number];
@@ -140,12 +141,12 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
       title={`Aviso de precio · ${name}`}
       onClose={onClose}
       footer={
-        <div className="settings__footer-actions">
+        <>
           <button type="button" className="btn" onClick={onClose}>Cancelar</button>
           <button type="submit" form="price-alert-form" className="btn btn--primary" disabled={value == null || pa.pending}>
             Crear aviso
           </button>
-        </div>
+        </>
       }
     >
       <form id="price-alert-form" className="price-alert" onSubmit={submit}>
@@ -168,7 +169,7 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
           <label htmlFor="price-alert-note">Nota (opcional)</label>
           <input id="price-alert-note" className="input" maxLength={80} value={note} onChange={(e) => setNote(e.target.value)} placeholder="p. ej. vender la mitad" />
         </div>
-        <p className="muted small">Llega como notificación aunque tengas la app cerrada (actívalas en Ajustes → Notificaciones). Avisa una vez al cruzar el precio.</p>
+        <PushHint />
         {mine.length > 0 && (
           <>
             <h3 className="price-alert__h">Avisos de este valor</h3>
@@ -180,12 +181,14 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
   );
 }
 
-export function PriceAlertList({ alerts, currency, currencyOf, onRemove, showName }: {
+export function PriceAlertList({ alerts, currency, currencyOf, onRemove, onOpen, showName }: {
   alerts: PriceAlert[];
   currency?: string | null;
   /** En la lista de todos los avisos, la divisa de cada valor (el aviso no la guarda). */
   currencyOf?: (symbol: string) => string | null | undefined;
   onRemove: (id: string) => void;
+  /** Lleva al valor del aviso. */
+  onOpen?: (symbol: string) => void;
   showName?: boolean;
 }) {
   return (
@@ -194,7 +197,9 @@ export function PriceAlertList({ alerts, currency, currencyOf, onRemove, showNam
         <li key={a.id}>
           <span className={`delta ${a.op === 'above' ? 'up' : 'down'}`} aria-hidden="true">{a.op === 'above' ? '▲' : '▼'}</span>
           <div className="alert-list__text">
-            <strong>{showName ? `${a.name || a.symbol}: ` : ''}{alertText(a, currency)}</strong>
+            {onOpen
+              ? <button type="button" className="link-btn" onClick={() => onOpen(a.symbol)}>{showName && `${a.name || a.symbol}: `}{alertText(a, currency)}</button>
+              : <strong>{showName ? `${a.name || a.symbol}: ` : ''}{alertText(a, currency)}</strong>}
             {a.note && <span className="muted small">{a.note}</span>}
           </div>
           <button type="button" className="icon-btn" aria-label={`Borrar el aviso: ${alertText(a, currency)}`} title="Borrar" onClick={() => onRemove(a.id)}>
@@ -274,10 +279,10 @@ export function TrendAlertDialog({ symbol, name, drawing, current, currency, onC
       title={`Aviso en la línea · ${name}`}
       onClose={onClose}
       footer={
-        <div className="settings__footer-actions">
+        <>
           <button type="button" className="btn" onClick={onClose}>Cancelar</button>
           <button type="submit" form="trend-alert-form" className="btn btn--primary" disabled={pa.pending || now == null}>Crear aviso</button>
-        </div>
+        </>
       }
     >
       <form id="trend-alert-form" className="price-alert" onSubmit={submit}>
@@ -298,7 +303,8 @@ export function TrendAlertDialog({ symbol, name, drawing, current, currency, onC
           <label htmlFor="trend-alert-note">Nota (opcional)</label>
           <input id="trend-alert-note" className="input" maxLength={80} value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
-        <p className="muted small">La línea sigue su pendiente hacia el futuro. Se vigila con la app cerrada y avisa una vez al cruzarla. Si mueves la línea, crea el aviso de nuevo.</p>
+        <p className="muted small">Si mueves la línea, crea el aviso de nuevo.</p>
+        <PushHint />
       </form>
     </Dialog>
   );
@@ -415,7 +421,7 @@ export function IndicatorAlertForm({ symbol, name, kind, params, label, peers = 
       <button type="button" className="btn btn--small btn--primary" disabled={pa.pending || (target === 'level' && lvl == null)} onClick={() => void create()}>
         Crear aviso
       </button>
-      <p className="muted small">Con las velas diarias y el precio de ahora, sobre el cierre sin ajustar. Avisa una vez al cruzar, con la app cerrada.</p>
+      <PushHint />
       {mine.length > 0 && <PriceAlertList alerts={mine} onRemove={pa.remove} />}
     </div>
   );

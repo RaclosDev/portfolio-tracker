@@ -21,6 +21,7 @@ import { api, DEMO, downloadFile, reloadSession } from '../../api/client.ts';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton.tsx';
 import { buildModel } from '../cartera/model.ts';
 import { useImportBackup, useListMutations, useUpdateSettings } from '../../api/hooks.ts';
+import { BackClose } from '../../components/backClose.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { fetchHealthDetail, healthQuery } from '../../components/healthQuery.ts';
 import { confirmAction, errorText, formError, toast, toastError } from '../../components/feedback.tsx';
@@ -46,6 +47,7 @@ import { COLUMN_OPTIONS } from '../watchlist/WatchlistTable.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { Icon, type IconName } from '../../components/Icon.tsx';
 import { rotateFullEnabled, setRotateFullEnabled } from '../../lib/chartPrefs.ts';
+import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { isPrivate, setPrivate, usePrivate } from '../../lib/privacy.ts';
 
 type Section = 'general' | 'estados' | 'etiquetas' | 'tema' | 'columnas' | 'colores' | 'notificaciones' | 'listas' | 'copias' | 'cuenta';
@@ -79,6 +81,8 @@ const GROUPS: { title: string; items: { id: Section; label: string; icon: IconNa
   },
 ];
 
+const labelOf = (id: Section) => GROUPS.flatMap((g) => g.items).find((i) => i.id === id)!.label;
+
 /** Los colores de estados y etiquetas se eligen en su propio apartado; aquí quedan los demás. */
 const OTHER_COLOR_GROUPS: string[] = [...new Set<string>(COLOR_DEFS.map((c) => c.group))].filter((g) => g !== 'Estados' && g !== 'Etiquetas');
 const keysOf = (groups: string[]) => COLOR_DEFS.filter((c) => groups.includes(c.group)).map((c) => c.key);
@@ -88,11 +92,11 @@ const pickDefaults = (keys: ColorKey[]) => Object.fromEntries(keys.map((k) => [k
 const TAG_ROWS: { color: ColorKey; name?: keyof TagNames; label: string; hint: string }[] = [
   { color: 'equity', name: 'equity', label: 'Acción', hint: 'Tipo de valor' },
   { color: 'etf', name: 'etf', label: 'ETF', hint: 'Tipo de valor' },
-  { color: 'base', label: 'Divisa base', hint: 'Cotiza en tu divisa' },
+  { color: 'base', label: 'Divisa base', hint: '' },
   { color: 'fx', label: 'Otra divisa', hint: 'USD, GBP…' },
   { color: 'order', label: 'Orden activa', hint: 'Orden puesta en el banco' },
-  { color: 'expired', label: 'Orden caducada', hint: 'Ya pasó su fecha' },
-  { color: 'muted', name: 'muted', label: 'Sin avisos', hint: 'Avisos silenciados' },
+  { color: 'expired', label: 'Orden caducada', hint: '' },
+  { color: 'muted', name: 'muted', label: 'Sin avisos', hint: '' },
 ];
 
 const TAG_CLASS: Partial<Record<ColorKey, string>> = {
@@ -111,21 +115,24 @@ interface Props {
   onClose: () => void;
   /** Cierra los ajustes y abre la guía de la sección que se está viendo. */
   onStartTour: () => void;
-  /** Apartado con el que se abre (por defecto, General). */
+  /** Apartado con el que se abre. Sin él, General en el escritorio y la lista de apartados en el móvil. */
   initialSection?: Section;
 }
 
 const APP_ICONS: { id: Settings['appIcon']; label: string }[] = [
-  { id: 'ink', label: 'Papel oscuro' },
-  { id: 'paper', label: 'Papel claro' },
+  { id: 'ink', label: 'Tinta' },
+  { id: 'paper', label: 'Papel' },
   { id: 'night', label: 'Noche' },
 ];
 
-function Row({ label, hint, stacked, children }: { label: string; hint?: string; /** En el móvil, el control debajo del texto. */ stacked?: boolean; children: ReactNode }) {
+function Row({ label, hint, info, stacked, children }: {
+  label: string; hint?: string; /** Lo que hace falta saber pero no leer cada vez: tras una (i). */ info?: string;
+  /** En el móvil, el control debajo del texto. */ stacked?: boolean; children: ReactNode;
+}) {
   return (
     <div className={`setting-row${stacked ? ' setting-row--stacked' : ''}`}>
       <div className="setting-row__label">
-        <strong>{label}</strong>
+        <strong>{label}{info && <>{' '}<InfoTip label={`Más sobre «${label}»`}>{info}</InfoTip></>}</strong>
         {hint && <span>{hint}</span>}
       </div>
       <div>{children}</div>
@@ -153,8 +160,14 @@ function NumberInput({ value, onChange, suffix, label }: { value: string; onChan
 
 const str = (n: number) => String(n).replace('.', ',');
 
-export function SettingsDialog({ settings, lists, onClose, onStartTour, initialSection = 'general' }: Props) {
-  const [section, setSection] = useState<Section>(initialSection);
+export function SettingsDialog({ settings, lists, onClose, onStartTour, initialSection }: Props) {
+  const [section, setSection] = useState<Section>(initialSection ?? 'general');
+  // En el móvil no caben las dos columnas: primero la lista de apartados y, al tocar uno, su pantalla.
+  const mobile = useMedia(MOBILE);
+  const [inside, setInside] = useState(!!initialSection);
+  // Las columnas son de la tabla: en el móvil cada valor es una fila fija.
+  const phone = mobile;
+  const listOnly = mobile && !inside;
   const update = useUpdateSettings();
   const qc = useQueryClient();
   const listsM = useListMutations();
@@ -201,14 +214,6 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       danger: true,
     })) logout.mutate(true);
   };
-  // «Cerrar sesión» no va en el pie, junto a Cancelar y Guardar (los testers del móvil lo tocaban sin querer): en el
-  // escritorio, bajo la cuenta en la columna de apartados, siempre a la vista; en todos, en Cuenta, bajo el correo.
-  const logoutButton = (className: string) => (
-    <button type="button" className={className} onClick={() => void signOut()} disabled={logout.isPending}>
-      <Icon name="logout" size={16} />
-      {logout.isPending ? 'Cerrando sesión…' : 'Cerrar sesión'}
-    </button>
-  );
   const health = useQuery({ ...healthQuery, staleTime: Infinity });
   // El detalle del servidor (memoria, fuentes, vigilante de avisos) solo lo ve la cuenta propietaria, y solo al abrirlo.
   const [statusOpen, setStatusOpen] = useState(false);
@@ -253,11 +258,21 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     [],
   );
 
-  // En el móvil las pestañas son una fila que se desliza: la abierta, siempre a la vista.
+  const openSection = (id: Section) => {
+    setSection(id);
+    setInside(true);
+    setMsg(null);
+  };
+  // Al entrar en un apartado o volver a la lista desaparece lo que tenía el foco: pasa al título o al apartado dejado.
   const navRef = useRef<HTMLElement>(null);
+  const wasInside = useRef(inside);
   useEffect(() => {
-    navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-  }, [section]);
+    if (wasInside.current === inside) return;
+    wasInside.current = inside;
+    if (!mobile) return;
+    if (inside) document.querySelector<HTMLElement>('.dialog--settings .dialog__header > h2')?.focus({ preventScroll: true });
+    else navRef.current?.querySelector<HTMLElement>(`[data-section="${section}"]`)?.focus();
+  }, [inside, mobile, section]);
 
   // --- Avisos (los manda el servidor; valen para todos los dispositivos)
   const [notif, setNotif] = useState(settings.notifications ?? DEFAULT_SETTINGS.notifications);
@@ -274,8 +289,17 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const save = async () => {
     setError(null);
     if (!(bands.veryNear <= bands.near && bands.near <= bands.far)) {
-      setSection('estados');
+      openSection('estados');
       return setError('Los límites tienen que ir de menor a mayor: muy cerca ≤ cerca ≤ lejos.');
+    }
+    const seconds = parseDecimal(refresh);
+    if (seconds == null || seconds < 15 || seconds > 3600) {
+      openSection('general');
+      return setError('Las cotizaciones se actualizan cada 15 a 3600 segundos.');
+    }
+    if (parseDecimal(invest) == null) {
+      openSection('general');
+      return setError('El importe por defecto no es un número válido.');
     }
     const cleanNames = Object.fromEntries(
       STATUS_DEFS.map(({ key }) => [key, names[key].trim() || DEFAULT_STATUS_NAMES[key]]),
@@ -284,9 +308,9 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       TAG_DEFS.map(({ key }) => [key, tagNames[key].trim() || DEFAULT_TAG_NAMES[key]]),
     ) as TagNames;
     const next: Partial<Settings> = {
-      defaultInvest: parseDecimal(invest) ?? settings.defaultInvest,
+      defaultInvest: parseDecimal(invest)!,
       baseCurrency,
-      refreshSeconds: Math.min(3600, Math.max(15, Math.round(parseDecimal(refresh) ?? settings.refreshSeconds))),
+      refreshSeconds: Math.round(seconds),
       bands,
       statusNames: cleanNames,
       tagNames: cleanTags,
@@ -304,6 +328,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     try {
       const res = await update.mutateAsync(next);
       saved.current = res;
+      toast('Ajustes guardados.');
       onClose();
     } catch (e) {
       setError(formError(e, 'No se pudieron guardar los ajustes.'));
@@ -371,31 +396,28 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const panels: Record<Section, ReactNode> = {
     general: (
       <>
-        <h3>General</h3>
-        <p className="intro">Cálculos y actualización de precios. Se guardan con tus datos y valen en todos tus dispositivos.</p>
-        <Row label="Importe a invertir por defecto" hint="Se usa en los valores que no tienen un importe propio.">
+        <Row label="Importe a invertir por defecto" hint="Si el valor no tiene el suyo.">
           <NumberInput label="Importe por defecto" value={invest} onChange={setInvest} suffix={baseCurrency} />
         </Row>
-        <Row label="Divisa base" hint="Importes y diferencias se muestran convertidos a esta divisa.">
+        <Row label="Divisa base" hint="Los importes se convierten a ella.">
           <select aria-label="Divisa base" value={baseCurrency} onChange={(e) => setBaseCurrency(e.target.value)}>
             {CURRENCIES.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
         </Row>
-        <Row label="Actualizar cotizaciones cada" hint="Con la web abierta (mínimo 15 s). Los avisos se comprueban como mucho cada minuto.">
+        <Row label="Actualizar cotizaciones cada" hint="Mínimo 15 segundos.">
           <NumberInput label="Segundos entre actualizaciones" value={refresh} onChange={setRefresh} suffix="segundos" />
         </Row>
-        <Row label="Guía de la app" hint="Recorrido por la pantalla que tienes abierta: la lista o la cartera.">
+        <Row label="Guía de la app">
           <button type="button" className="btn" onClick={onStartTour}>Ver la guía</button>
         </Row>
       </>
     ),
     cuenta: (
       <>
-        <h3>Cuenta</h3>
         {!session?.user && <p className="intro">No has iniciado sesión.</p>}
-        {session?.user && <Row label="Tu cuenta" hint={session.user.email}>
+        {session?.user && <Row stacked label={session.user.email}>
           {session.user.googleLinked ? <span className="muted small">Google vinculado</span>
             : session.googleClientId && <GoogleSignInButton clientId={session.googleClientId} text="signin_with"
               onCredential={(credential) => {
@@ -418,38 +440,36 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             />
           )}
         </Row>}
-        {session?.authenticated && <Row label="Cerrar sesión" hint="En este dispositivo. Tus datos se quedan guardados.">
-          {logoutButton('btn settings__logout')}
-        </Row>}
-        {session?.authenticated && !DEMO && <Row label="Todas las sesiones" hint="Para un móvil perdido o un ordenador ajeno en el que entraste.">
-          <button type="button" className="btn" onClick={() => void signOutEverywhere()} disabled={logout.isPending}>
-            Cerrar sesión en todos los dispositivos
+        {session?.authenticated && <Row label="Este dispositivo">
+          <button type="button" className="btn settings__logout" onClick={() => void signOut()} disabled={logout.isPending}>
+            <Icon name="logout" size={16} />
+            {logout.isPending ? 'Cerrando sesión…' : 'Cerrar sesión'}
           </button>
         </Row>}
-        {session?.user && !DEMO && session.user.hasPassword !== false && <Row label="Contraseña" hint="Al cambiarla se cierran las sesiones de tus otros dispositivos.">
+        {session?.authenticated && !DEMO && <Row label="Todos los dispositivos">
+          <button type="button" className="btn" onClick={() => void signOutEverywhere()} disabled={logout.isPending}>
+            Cerrar todas
+          </button>
+        </Row>}
+        {session?.user && !DEMO && session.user.hasPassword !== false && <Row stacked label="Contraseña">
           <ChangePassword email={session.user.email} />
         </Row>}
-        {session?.user && !DEMO && <Row label="Llaves de acceso" hint="Entra con Face ID, Touch ID, la huella o Windows Hello, sin escribir la contraseña.">
+        {session?.user && !DEMO && <Row stacked label="Llaves de acceso" hint="Entra con Face ID, Touch ID, la huella o Windows Hello, sin escribir la contraseña.">
           <PasskeySettings session={session} />
         </Row>}
-        {session?.user && !DEMO && <Row label="Bloquear la app" hint="Pide la huella, la cara o el PIN al abrirla y al volver a ella. Solo en este dispositivo.">
+        {session?.user && !DEMO && <Row stacked label="Bloquear la app" hint="Pide la huella, la cara o el PIN al abrirla y al volver a ella. Solo en este dispositivo.">
           <AppLockSettings account={session.user.id} />
         </Row>}
-        {session?.user && !DEMO && androidWidgetAvailable() && <Row label="Widget" hint="El valor de tu cartera en la pantalla de inicio, a la vista de quien mire el móvil. Se desconecta al cerrar sesión.">
+        {session?.user && !DEMO && androidWidgetAvailable() && <Row stacked label="Widget" hint="El valor de tu cartera en la pantalla de inicio, a la vista de quien mire el móvil. Se desconecta al cerrar sesión.">
           <WidgetSettings />
         </Row>}
-        {session?.user && !DEMO && <Row label="Borrar la cuenta" hint="Borra la cuenta y todos sus datos de forma definitiva.">
+        {session?.user && !DEMO && <Row stacked label="Borrar la cuenta" hint="Con todos sus datos, de forma definitiva.">
           <DeleteAccount session={session} />
         </Row>}
       </>
     ),
     estados: (
       <>
-        <h3>Estados y umbrales</h3>
-        <p className="intro">
-          Cada uno de tus precios se marca con un estado según cuánto le falta a la cotización para llegar: caer, en los de
-          compra; subir, en los de venta. Se usa en los colores de la tabla, los filtros y las notificaciones.
-        </p>
         <BandsEditor bands={bands} names={names} onBands={setBands} onNames={setNames} colors={colors} onColor={setColor} />
         <button
           type="button"
@@ -460,20 +480,15 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             setColors((c) => ({ ...c, ...pickDefaults(keysOf(['Estados'])) }));
           }}
         >
-          <Icon name="reset" size={14} /> Restablecer: 5 · 10 · 20 % y los nombres y colores de serie
+          Volver a los de serie
         </button>
-        <Row label="Parpadear los valores en zona de compra" hint="Para que no se te pasen. Se desactiva si Windows tiene reducidas las animaciones.">
+        <Row label="Parpadear los valores en zona de compra">
           <Switch label="Parpadeo" checked={blink} onChange={setBlink} />
         </Row>
       </>
     ),
     etiquetas: (
       <>
-        <h3>Etiquetas</h3>
-        <p className="intro">
-          Las marcas pequeñas junto a cada valor. Pulsa una en la tabla para ver solo esos valores. Puedes cambiar el color
-          de todas y el nombre de las que no son una divisa.
-        </p>
         <div className="tag-rows">
           {TAG_ROWS.map((t) => (
             <div key={t.color} className="tag-row">
@@ -487,7 +502,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
               />
               <span className="tag-row__label">
                 {t.label}
-                <small>{t.hint}</small>
+                {t.hint && <small>{t.hint}</small>}
               </span>
               {t.name ? (
                 <input
@@ -514,14 +529,12 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             setColors((c) => ({ ...c, ...pickDefaults(keysOf(['Etiquetas'])) }));
           }}
         >
-          Volver a los nombres y colores de serie
+          Volver a los de serie
         </button>
       </>
     ),
     tema: (
       <>
-        <h3>Tema y tamaño</h3>
-        <p className="intro">Los cambios se ven al momento; si cancelas, se deshacen.</p>
         <Row label="Estilo">
           <select aria-label="Estilo" value={skin} onChange={(e) => setSkin(e.target.value as Settings['skin'])}>
             <option value="classic">Clásico</option>
@@ -529,7 +542,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
           </select>
         </Row>
         <Row label="Tema">
-          <select aria-label="Tema"value={theme} onChange={(e) => setTheme(e.target.value as Settings['theme'])}>
+          <select aria-label="Tema" value={theme} onChange={(e) => setTheme(e.target.value as Settings['theme'])}>
             <option value="system">Como el dispositivo</option>
             <option value="light">Claro</option>
             <option value="dark">Oscuro</option>
@@ -561,32 +574,20 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             <option value="xlarge">Muy grande</option>
           </select>
         </Row>
-        <Row label="Modo privado" hint="Oculta tus importes y cuántas acciones tienes; deja los % y los precios. Solo en este dispositivo; también con el ojo de arriba.">
-          <label className="check">
-            <input type="checkbox" checked={privateMode} onChange={(e) => setPrivate(e.target.checked)} />{' '}
-            Ocultar mis importes
-          </label>
+        <Row label="Modo privado" hint="Oculta tus importes. Solo en este dispositivo.">
+          <Switch label="Modo privado" checked={privateMode} onChange={setPrivate} />
         </Row>
-        <Row label="Gráfico al girar el móvil" hint="Solo en este dispositivo y se guarda al momento.">
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={rotateFull}
-              onChange={(e) => { setRotateFull(e.target.checked); setRotateFullEnabled(e.target.checked); }}
-            />{' '}
-            Pantalla completa al girar con el gráfico a la vista
-          </label>
+        <Row label="Gráfico a pantalla completa al girar el móvil" hint="Solo en este dispositivo.">
+          <Switch label="Gráfico a pantalla completa al girar el móvil" checked={rotateFull}
+            onChange={(v) => { setRotateFull(v); setRotateFullEnabled(v); }} />
         </Row>
       </>
     ),
     columnas: (
       <>
-        <h3>Columnas</h3>
-        <p className="intro">Qué columnas se ven en la tabla de cada lista.</p>
         <div className="setting-row" style={{ display: 'block' }}>
           <div className="setting-row__label">
             <strong>Columnas visibles</strong>
-            <span>Desmarca las que no uses. «Valor» siempre se muestra.</span>
           </div>
           <div className="columns-grid">
             {COLUMN_OPTIONS.filter((c) => !c.optional).map((c) => (
@@ -604,7 +605,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         <div className="setting-row" style={{ display: 'block' }}>
           <div className="setting-row__label">
             <strong>Columnas de datos</strong>
-            <span>Opcionales, vienen de Yahoo Finance y se renuevan cada 12 h. Los ETF no suelen tenerlos.</span>
+            <span>De Yahoo Finance. Los ETF no suelen tenerlos.</span>
           </div>
           <div className="columns-grid">
             {COLUMN_OPTIONS.filter((c) => c.optional).map((c) => (
@@ -627,24 +628,19 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             setExtra([]);
           }}
         >
-          Volver a las columnas de serie
+          Volver a las de serie
         </button>
       </>
     ),
     colores: (
       <>
-        <h3>Colores</h3>
-        <p className="intro">
-          Los de los estados y las etiquetas se cambian en sus apartados. La app ajusta fondos y textos para que se lean
-          bien en claro y oscuro.
-        </p>
-        <div className="color-groups" style={{ marginTop: 10 }}>
+        <div className="color-groups">
           {OTHER_COLOR_GROUPS.map((group) => (
             <div key={group} className="color-group">
               <h4>{group}</h4>
               <div className="color-grid">
                 {COLOR_DEFS.filter((c) => c.group === group).map((c) => (
-                  <label key={c.key} className="color-field">
+                  <label key={c.key} className={`color-field color-field--${c.key}`}>
                     <input type="color" value={colors[c.key]} onChange={(e) => setColor(c.key, e.target.value)} />
                     {c.label}
                   </label>
@@ -662,7 +658,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             className="btn btn--small btn--ghost"
             onClick={() => setColors((c) => ({ ...c, ...pickDefaults(keysOf(OTHER_COLOR_GROUPS)) }))}
           >
-            Volver a los colores de serie
+            Volver a los de serie
           </button>
         </div>
       </>
@@ -677,8 +673,6 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     ),
     listas: (
       <>
-        <h3>Listas</h3>
-        <p className="intro">También puedes crear una desde el selector de listas, con «+ Nueva lista…».</p>
         <ul className="list-admin">
           {lists.map((l) => (
             <li key={l.id}>
@@ -690,8 +684,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                   type="button"
                   className="btn btn--small"
                   onClick={async () => {
-                    const name = await ask('Renombrar lista', 'Nuevo nombre', l.name, 'Renombrar');
-                    if (name) listsM.rename.mutate({ id: l.id, name }, { onError: toastError('No se pudo renombrar la lista.') });
+                    await ask('Renombrar lista', 'Nuevo nombre', l.name, 'Renombrar', (name) => listsM.rename.mutateAsync({ id: l.id, name }));
                   }}
                 >
                   Renombrar
@@ -725,8 +718,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
           className="btn btn--small"
           disabled={listsM.create.isPending}
           onClick={async () => {
-            const name = await ask('Nueva lista', 'Nombre de la lista', '', 'Crear lista');
-            if (name) listsM.create.mutate(name, { onSuccess: () => toast(`Lista «${name}» creada.`), onError: toastError('No se pudo crear la lista.') });
+            const name = await ask('Nueva lista', 'Nombre de la lista', '', 'Crear lista', (n) => listsM.create.mutateAsync(n));
+            if (name) toast(`Lista «${name}» creada.`);
           }}
         >
           Nueva lista
@@ -735,12 +728,6 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     ),
     copias: (
       <>
-        <h3>Copias de seguridad y Excel</h3>
-        <p className="intro">
-          Cada día en que cambia algo se guarda una copia completa en el servidor (listas, cartera, ajustes, dibujos del
-          gráfico y preferencias), y otra antes de cada importación. También puedes descargar tus datos a un fichero o
-          cargar uno.
-        </p>
         <div className="info-head">
           <h4 className="settings-sub">Excel</h4>
           <InfoTip label="Qué hace exportar e importar Excel">
@@ -767,7 +754,13 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             }}
           />
         </div>
-        <h4 className="settings-sub">Copias en el servidor</h4>
+        <div className="info-head">
+          <h4 className="settings-sub">Copias en el servidor</h4>
+          <InfoTip label="Cuándo se hacen las copias">
+            Cada día en que cambia algo se guarda una copia completa (listas, cartera, ajustes, dibujos del gráfico y
+            preferencias), y otra antes de cada importación.
+          </InfoTip>
+        </div>
         {snapshots.isPending && <p className="muted small">Cargando…</p>}
         {snapshots.data?.length === 0 && <p className="muted small">Aún no hay copias: la primera se hace hoy.</p>}
         {snapshots.data && snapshots.data.length > 0 && (
@@ -814,7 +807,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
           </ul>
         )}
         <h4 className="settings-sub">Copia completa (JSON)</h4>
-        <div className="row-actions">
+        <div className="row-actions" style={{ justifyContent: 'flex-start' }}>
           {!DEMO && <button type="button" className="btn"
             onClick={() => void downloadFile('/api/backup', 'cartera-backup.json').catch(toastError('No se pudo exportar la copia.'))}>
             Exportar JSON
@@ -856,15 +849,22 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     ),
   };
 
+  const dirty = formState !== initialForm;
+  const failed = !!error || logout.isError;
+
   return (
+    <>
     <Dialog
-      title="Ajustes"
+      title={mobile && inside ? labelOf(section) : 'Ajustes'}
+      onBack={mobile && inside ? () => setInside(false) : undefined}
       onClose={onClose}
-      dirty={formState !== initialForm}
+      dirty={dirty}
+      busy={update.isPending}
       className="dialog--settings"
-      footer={
+      // Sin cambios no hay nada que guardar.
+      footer={!dirty && !failed ? undefined : (
         <>
-          {(error || logout.isError) && (
+          {failed && (
             <span className="settings__footer-error error-text small" role="alert">
               {logout.isError ? errorText(logout.error, 'No se pudo cerrar la sesión. Vuelve a intentarlo.') : error}
             </span>
@@ -886,18 +886,15 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             </button>
           </div>
         </>
-      }
+      )}
     >
       <div className="settings">
-        <nav ref={navRef} className="settings__nav" aria-label="Categorías de ajustes">
+        {(!mobile || listOnly) && <nav ref={navRef} className="settings__nav" aria-label="Categorías de ajustes">
           {session?.user && (
             <button
               type="button"
               className="settings__account"
-              onClick={() => {
-                setSection('cuenta');
-                setMsg(null);
-              }}
+              onClick={() => openSection('cuenta')}
             >
               <span className="settings__avatar" aria-hidden>{session.user.email.charAt(0).toUpperCase()}</span>
               <span className="settings__account-text">
@@ -906,28 +903,32 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
               </span>
             </button>
           )}
-          {session?.authenticated && logoutButton('settings__nav-logout')}
           {GROUPS.map((g) => (
             <div key={g.title} className="settings__group" role="group" aria-label={g.title}>
               <span className="settings__group-title" aria-hidden>{g.title}</span>
-              {g.items.map((s) => (
+              {/* En escritorio, con sesión, la cuenta ya está arriba del todo. */}
+              {g.items.filter((s) => (s.id !== 'cuenta' || mobile || !session?.user) && (s.id !== 'columnas' || !phone)).map((s) => (
                 <button
                   key={s.id}
                   type="button"
-                  aria-current={section === s.id ? 'page' : undefined}
-                  onClick={() => {
-                    setSection(s.id);
-                    setMsg(null);
-                  }}
+                  data-section={s.id}
+                  aria-current={!mobile && section === s.id ? 'page' : undefined}
+                  onClick={() => openSection(s.id)}
                 >
                   <Icon name={s.icon} size={16} />
                   {s.label}
+                  {mobile && <span className="settings__go"><Icon name="chevron" size={16} /></span>}
                 </button>
               ))}
             </div>
           ))}
-        </nav>
-        <div className="settings__panel">{panels[section]}</div>
+        </nav>}
+        {!listOnly && (
+          <div key={section} className="settings__panel">
+            {!mobile && <div className="settings__head"><h3>{labelOf(section)}</h3></div>}
+            {panels[section]}
+          </div>
+        )}
       </div>
       {promptEl}
       {importing && (
@@ -945,5 +946,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         />
       )}
     </Dialog>
+    {/* Detrás del diálogo para que su entrada del historial vaya encima: «Atrás» vuelve primero a la lista. */}
+    {mobile && inside && <BackClose onBack={() => setInside(false)} />}
+    </>
   );
 }

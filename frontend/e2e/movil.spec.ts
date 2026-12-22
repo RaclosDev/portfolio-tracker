@@ -54,6 +54,11 @@ test('en el Registro, la pulsación larga empieza a elegir y tocar una fila la e
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await rows.nth(2).tap();
   await expect(page.getByText('2 seleccionadas')).toBeVisible();
+  // La barra de la selección ocupa el sitio de la de navegación, también al bajar.
+  await expect(page.locator('.bottombar')).toBeHidden();
+  await page.evaluate('scrollTo(0, 1500)');
+  await expect(page.locator('.bulkbar')).toBeInViewport({ ratio: 1 });
+  await page.evaluate('scrollTo(0, 0)');
   await page.getByRole('button', { name: 'Quitar selección' }).click();
   await rows.nth(1).tap();
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -80,7 +85,7 @@ test('la ficha enseña las acciones y los periodos del gráfico en una línea, t
   await page.goto('/demo/lista/2');
   await page.locator('tr.row .name-btn').first().click();
   const actions = page.locator('.xp__tools > .btn');
-  await expect(actions).toHaveText(['Compra', 'Venta', 'Cobro', 'Aviso']);
+  await expect(actions).toHaveText(['Compra', 'Venta', 'Dividendo', 'Aviso']);
   await inOneLine(actions, 360);
   await page.locator('.xp__switch').getByText('Gráfico').click();
   await expect(page.locator('.xp-candles__periods button').first()).toBeVisible();

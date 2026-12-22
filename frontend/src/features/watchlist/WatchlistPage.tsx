@@ -1,13 +1,13 @@
 import { displayTicker, type HoldingRow, type Settings, type WatchlistRow, type WatchlistView } from '@/shared';
 import { createLevelSaver, withLevelEdits, type LevelEdits } from './levelEdits.ts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, DEMO } from '../../api/client.ts';
 import { useSaveItem } from '../../api/hooks.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { Dialog } from '../../components/Dialog.tsx';
-import { errorText, toastError } from '../../components/feedback.tsx';
+import { errorText, toast } from '../../components/feedback.tsx';
 import { HighlightsSkeleton, TableSkeleton } from '../../components/Skeleton.tsx';
 import { touchedKey, useTouchedOrders } from '../../components/TouchedOrders.tsx';
 import { Highlights, goToRow } from './Highlights.tsx';
@@ -28,6 +28,8 @@ interface Props {
   baseCurrency: string;
   /** Cargando la primera vez (aún sin filas que enseñar). */
   loading: boolean;
+  /** No hay nada que enseñar porque la carga falla (se sigue reintentando). */
+  failed: boolean;
   error: Error | null;
   onRetry: () => void;
   /** Hora de los precios, fuentes y cambios de divisa, para la tarjeta de destacados. */
@@ -52,7 +54,9 @@ const NO_FILTERS: SavedFilters = {};
 const isSavedFilters = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
 
 /** Una lista de vigilancia: destacados, filtros (recordados por lista), búsqueda y la tabla. */
-export function WatchlistPage({ view: served, listId, isVisited, settings, baseCurrency: base, loading, error, onRetry, quoteInfo, holdings, touring, onEdit, onPeek, onBought, onSold, onIncome, locate, onLocated, onImport }: Props) {
+const rowText = (r: WatchlistRow) => fold(`${r.item.symbol} ${displayTicker(r.item)} ${r.item.isin ?? r.quote?.isin ?? ''} ${r.item.name ?? ''} ${r.item.notes ?? ''}`);
+
+export function WatchlistPage({ view: served, listId, isVisited, settings, baseCurrency: base, loading, failed, error, onRetry, quoteInfo, holdings, touring, onEdit, onPeek, onBought, onSold, onIncome, locate, onLocated, onImport }: Props) {
   const qc = useQueryClient();
   // Los filtros se recuerdan por lista, en la cuenta (se restauran al volver a ella, en cualquier dispositivo).
   const [saved, saveFilters] = useAccountPref<SavedFilters>(`watchlist.filtros.${listId ?? 0}`, NO_FILTERS, isSavedFilters);
@@ -114,7 +118,17 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   useLayoutEffect(() => { save.current = saveItem; });
   const [saveLevel] = useState(() => createLevelSaver((id, data) => save.current({ id, data }), setEdits));
   const onSaveLevel = (row: WatchlistRow, index: number, value: number | null, side: 'buy' | 'sell' = 'buy') => {
-    saveLevel(row.item, side, index, value).catch(toastError(`No se pudo guardar el precio de ${side === 'sell' ? 'venta' : 'compra'}.`));
+    const field = side === 'sell' ? 'sellPrices' : 'buyPrices';
+    const before = row.item[field] ?? [];
+    saveLevel(row.item, side, index, value).then(() => {
+      if (before[index] == null) return;
+      toast(`${side === 'sell' ? 'Venta' : 'Compra'} ${index + 1} de ${row.item.name ?? row.item.symbol}: ${value == null ? 'quitada' : 'cambiada'}.`, {
+        action: { label: 'Deshacer', onClick: async () => { await save.current({ id: row.item.id, data: { [field]: before } }); } },
+      });
+    }, (e) => toast(
+      errorText(e, `No se pudo guardar el precio de ${side === 'sell' ? 'venta' : 'compra'}.`),
+      { kind: 'error', action: { label: 'Reintentar', onClick: () => onSaveLevel(row, index, value, side) } },
+    ));
   };
 
   // Si en pantalla se ve que el precio ha llegado a una orden activa, se avisa al servidor sin esperar a su vuelta.
@@ -158,13 +172,20 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
       ),
     [view, typeFilter, currencyFilter, marketFilter],
   );
+  // Con listas largas, escribir va por delante de pintar las filas.
+  const typed = useDeferredValue(search);
   const sided = useMemo(() => tagged.filter(filterSide(side)), [tagged, side]);
   const rows = useMemo(() => {
-    const q = fold(search.trim());
+    const q = fold(typed.trim());
     return sided
       .filter(filterRow(filter, side))
-      .filter((r) => !q || fold(`${r.item.symbol} ${displayTicker(r.item)} ${r.item.isin ?? r.quote?.isin ?? ''} ${r.item.name ?? ''} ${r.item.notes ?? ''}`).includes(q));
-  }, [sided, side, filter, search]);
+      .filter((r) => !q || rowText(r).includes(q));
+  }, [sided, side, filter, typed]);
+  // «Compra 9 · Venta 6» cuentan lo que se vería con el estado y la búsqueda puestos.
+  const counted = useMemo(() => {
+    const q = fold(typed.trim());
+    return tagged.filter(filterRow(filter, side)).filter((r) => !q || rowText(r).includes(q));
+  }, [tagged, filter, side, typed]);
   const currencies = useMemo(
     () => [...new Set((view?.rows ?? []).map((r) => r.quote?.currency).filter((c): c is string => !!c))].sort(),
     [view],
@@ -197,6 +218,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   }, [locate, view]);
 
   const sides = !isVisited && !!view && view.rows.length > 0;
+  const empty = !!view && view.rows.length === 0;
   // Con algo escrito no se esconde: parecería que faltan valores.
   const searchOpen = mobile && (searching || !!search);
 
@@ -212,11 +234,11 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
       {view ? <Highlights rows={view.rows} base={base} onLocate={locateRow} quoteInfo={quoteInfo} />
         : loading ? <HighlightsSkeleton /> : null}
 
-      <div className="toolbar watchlist-toolbar">
-        {sides && !searchOpen && <SideFilter rows={tagged} value={side} onChange={setSide} />}
-        <div className="watchlist-desktop-filters">{filterControls}</div>
+      {/* Sin valores no hay nada que buscar ni filtrar: el botón de añadir está en el propio hueco. */}
+      {!empty && !failed && <div className="toolbar watchlist-toolbar">
+        {sides && !searchOpen && <SideFilter rows={counted} value={side} onChange={setSide} />}
         <span className="spacer" />
-        {(!mobile || searchOpen || !sides) && (
+        {(!mobile || searchOpen) && (
           <input
             type="search"
             className="search"
@@ -228,7 +250,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
             onKeyDown={(e) => { if (mobile && e.key === 'Escape') closeSearch(); }}
           />
         )}
-        {mobile && sides && (searchOpen ? (
+        {mobile && (searchOpen ? (
           <button type="button" className="btn btn--icon" onClick={closeSearch} aria-label="Cerrar la búsqueda" title="Cerrar la búsqueda">
             <Icon name="close" size={20} />
           </button>
@@ -251,9 +273,9 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
           onClick={() => onEdit('new')}
           disabled={!listId}
         >
-          Añadir<span className="watchlist-desktop-hint"> valor</span>
+          Añadir valor
         </button>}
-      </div>
+      </div>}
       {showFilters && (
         <Dialog title="Filtros" className="watchlist-filter-dialog" onClose={() => setShowFilters(false)} footer={(
           <>
@@ -265,10 +287,10 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
         </Dialog>
       )}
 
-      {error && (
+      {failed && (
         <div className="error-box" role="alert">
           {/* «Failed to fetch» o «Error 502» no le dicen nada a nadie: el texto del servidor si lo hay, si no uno claro. */}
-          No se pudo cargar la lista. {errorText(error, 'Comprueba la conexión y vuelve a intentarlo.')}{' '}
+          No se pudo cargar la lista. {errorText(error, 'Vuelve a intentarlo en un momento.')}{' '}
           <button type="button" className="btn" onClick={onRetry}>Reintentar</button>
         </div>
       )}
@@ -283,12 +305,8 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
         // siempre desde un Excel o ver la demo con datos antes de empezar.
         <div className="empty empty--start">
           <p className="empty__title">Apunta a qué precio quieres comprar o vender</p>
-          <p className="muted">
-            Añade un valor con hasta tres precios de compra y tres de venta: la lista te dice cuánto le falta a cada uno para
-            llegar y te avisa cuando llega. Lo que ya tienes comprado va en Cartera.
-          </p>
           <div className="empty__actions">
-            <button type="button" className="btn btn--primary" onClick={() => onEdit('new')}>
+            <button type="button" className="btn btn--primary" data-add-primary onClick={() => onEdit('new')}>
               Añadir el primer valor
             </button>
             <button type="button" className="btn" onClick={onImport}>Importar desde Excel o CSV</button>
@@ -318,13 +336,13 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
           />
           {rows.length === 0 && (
             <div className="empty">
-              <p>Ningún valor coincide con los filtros.</p>
+              <p>{search.trim() ? `Sin resultados para «${search.trim()}»` : 'Ningún valor con estos filtros'}</p>
               <button
                 type="button"
                 className="btn"
                 onClick={showAll}
               >
-                Quitar filtros
+                {search.trim() && !activeFilters && side === 'all' ? 'Borrar la búsqueda' : 'Ver todos'}
               </button>
             </div>
           )}

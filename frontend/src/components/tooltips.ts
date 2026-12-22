@@ -80,7 +80,10 @@ export function installTooltips(): void {
     }, DELAY);
   });
   // Foco con el teclado: la descripción se pone ya (el lector la lee al enfocar) y la caja sale con el mismo retardo.
+  let touch = false;
   document.addEventListener('focusin', (e) => {
+    // Con el dedo no hay ratón que la quite: al volver el foco a un botón se quedaba tapando la pantalla.
+    if (touch) return;
     const focused = e.target;
     if (!(focused instanceof Element) || !focused.matches(':focus-visible')) return;
     const el = owner(focused);
@@ -109,6 +112,7 @@ export function installTooltips(): void {
   });
   document.addEventListener('pointerdown', (e) => {
     hide();
+    touch = e.pointerType !== 'mouse';
     // Al tocar (no con ratón), el «title» se pasa a «data-tip» antes de que el navegador saque su ayuda nativa,
     // que en Android se quedaba pegada tras una pulsación larga sobre las etiquetas.
     if (e.pointerType !== 'mouse') owner(e.target);
