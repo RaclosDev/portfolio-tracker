@@ -295,3 +295,49 @@ test('Escape mientras guarda no pregunta si descartar: espera y se cierra sola',
   await expect(page.locator('dialog[open]')).toHaveCount(0);
   expect(s.ops).toHaveLength(1);
 });
+
+test('si otro dispositivo cambió la operación, se dice y otro «Guardar» deja lo de aquí', async ({ page }) => {
+  const s = await mockServer(page);
+  s.ops.push({ id: 1, version: 0, date: '2025-01-10', ticker: 'SAN', type: 'buy', shares: 10, price: 4, fees: 0, fxRate: 1, amountEur: 40, needsReview: false, source: 'manual', broker: null, notes: null });
+  s.intercept = async (route, path, method) => {
+    if (method !== 'PUT' || !path.startsWith('/api/operations/')) return false;
+    const { operation } = route.request().postDataJSON() as { operation: { version: number } };
+    if (operation.version === s.ops[0]!.version) return false;
+    await route.fulfill({ status: 409, json: { error: 'La operación ha cambiado en otro dispositivo.' } });
+    return true;
+  };
+  await page.goto('/cartera/registro');
+  await page.getByRole('button', { name: /Editar SAN/ }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Editar operación' });
+  await dialog.getByLabel('Acciones', { exact: true }).fill('12');
+  s.ops[0]!.version = 3;
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Pulsa «Guardar» otra vez');
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(s.ops[0]!.shares).toBe(12);
+});
+
+test('«Deshacer» sin red deja reintentarlo', async ({ page }) => {
+  const s = await mockServer(page);
+  s.ops.push({ id: 1, version: 0, date: '2025-01-10', ticker: 'SAN', type: 'buy', shares: 10, price: 4, fees: 0, fxRate: 1, amountEur: 40, needsReview: false, source: 'manual', broker: null, notes: null });
+  await page.goto('/cartera/registro');
+  await page.getByRole('button', { name: /Editar SAN/ }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Borrar' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  s.intercept = async (route, path) => { if (path !== '/api/operations') return false; await route.abort(); return true; };
+  await page.getByRole('button', { name: 'Deshacer' }).click();
+  await expect(page.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+  s.intercept = undefined;
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect.poll(() => s.ops.length).toBe(1);
+});
+
+test('si falla la búsqueda no dice que no hay resultados', async ({ page, isMobile }) => {
+  const s = await mockServer(page);
+  s.intercept = async (route, path) => { if (!/^\/api\/market\/(search|instruments)/.test(path)) return false; await route.fulfill({ status: 500, json: {} }); return true; };
+  await page.goto('/cartera/registro');
+  await addOperation(page, isMobile);
+  await page.locator('#op-symbol').fill('telefonica');
+  await expect(page.getByText('No se pudo buscar.')).toBeVisible({ timeout: 15_000 });
+});

@@ -3,6 +3,17 @@ import { useEffect, useState } from 'react';
 /** ISIN sin logo (o con el logo roto) y hasta cuándo no se vuelven a pedir al montar otra vez la fila o el detalle. */
 const missing = new Map<string, number>();
 
+/** Por qué falló un logo, una sola petición por imagen aunque salga en varias filas. */
+const probes = new Map<string, Promise<number>>();
+function probe(src: string): Promise<number> {
+  let p = probes.get(src);
+  if (!p) {
+    p = fetch(src, { method: 'HEAD' }).then((res) => res.status).finally(() => probes.delete(src));
+    probes.set(src, p);
+  }
+  return p;
+}
+
 const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/;
 /*
  * Reintentos de un logo que aún no está en el servidor: la primera vez se descarga de la fuente, que atiende 60 por
@@ -114,7 +125,7 @@ export function CompanyLogo({ isin, symbol, name, size = 28, className = '' }: P
       decoding="async"
       onError={() => {
         // Un 404 es «la fuente no tiene logo»: no se insiste cada minuto. Lo demás (límite de la API, red) es pasajero.
-        fetch(src, { method: 'HEAD' }).then((res) => (res.status === 404 ? giveUp() : retry()), retry);
+        probe(src).then((status) => (status === 404 ? giveUp() : retry()), retry);
       }}
     />
   );

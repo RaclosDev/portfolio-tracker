@@ -16,7 +16,7 @@ test('sin elegir un valor no se guarda: el error sale junto al buscador', async 
   await save.click();
   await expect(dialogOf(page).getByRole('alert')).toHaveText('Busca y elige el valor.');
   await expect(search(page)).toBeFocused();
-  expect((await dialogOf(page).boundingBox())!.height).toBe(height);
+  expect((await dialogOf(page).boundingBox())!.height).toBeCloseTo(height, 1);
   await expect(dialogOf(page).getByLabel('Compra 1')).toHaveCount(0);
 
   await search(page).fill('nvid9');

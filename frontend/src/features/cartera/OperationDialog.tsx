@@ -157,6 +157,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const [clientId] = useState(() => crypto.randomUUID());
   /** Lo que se ha enviado y puede haberse guardado, si la respuesta se perdió (ver `useOperationMutations`). */
   const sent = useRef(new Set<string>());
+  /** Versión con la que guardar tras avisar de que otro dispositivo la cambió. */
+  const latest = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error) { errorRef.current?.focus({ preventScroll: true }); errorRef.current?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() }); } }, [error]);
@@ -217,6 +219,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   // ISIN para la ficha del valor, solo si aún no tiene uno.
   const isin = initial?.isin ? null : (draft?.isin ?? quoteIsin ?? isinInSymbol(quoteSymbol));
   const quoteVerified = !!quoteSymbol && verifiedSymbol === quoteSymbol.trim().toUpperCase();
+  const needsQuote = !(op && op.ticker === t && quoteSymbol === (initial?.symbol ?? ''));
   const savedFx = op?.fxRate;
   const priceEmpty = useRef(!priceRaw);
   useEffect(() => { priceEmpty.current = !priceRaw; });
@@ -302,7 +305,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     setError(null);
     setFieldError(null);
     const problem = checkOperation({
-      type, ticker: t, shares, price: priceRaw, fees, ratio, currency, quoteVerified, withoutQuote, fx: fxN, dayOrder,
+      type, ticker: t, shares, price: priceRaw, fees, ratio, currency, quoteVerified, withoutQuote, needsQuote, fx: fxN, dayOrder,
       amounts: income ? [['op-gross', amount], ['op-wh-es', whEs], ['op-wh-f', whForeign]] : trade ? [['op-amount', amountShown], ...(fundSale ? [['op-wh-sale', whEs] as [OperationField, string]] : [])] : [],
     });
     if (problem) {
@@ -332,7 +335,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       dayOrder: dayOrder.trim() ? Number(dayOrder.trim()) : null,
       transferRef: transfer ? transferRef.trim() || null : null,
       // La versión con la que se abrió: si otra pestaña la ha cambiado después, el servidor no la pisa (409).
-      ...(op?.version != null ? { version: op.version } : {}),
+      ...(op?.version != null ? { version: latest.current ?? op.version } : {}),
     };
     const instrument = { symbol: quoteSymbol.trim() || null, name, currency, ...(isin ? { isin } : {}) };
     const payload = JSON.stringify([data, instrument]);
@@ -356,6 +359,15 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     } catch (err) {
       // Rechazada por el servidor o sin red desde el principio: seguro que no se ha guardado.
       if (!isUnconfirmed(err)) sent.current.delete(payload);
+      // Cambiada en otro dispositivo: se dice y, con otro «Guardar», queda lo de aquí. No hace falta recargar.
+      if (op && err instanceof ApiError && err.status === 409) {
+        void invalidateUserData(qc, USER_DATA.operations);
+        const now = await api.portfolio().then((p) => p.operations.find((o) => o.id === op.id), () => undefined);
+        if (now?.version != null && now.version !== (latest.current ?? op.version)) {
+          latest.current = now.version;
+          return setError('Ha cambiado en otro dispositivo. Pulsa «Guardar» otra vez para quedarte con lo de aquí.');
+        }
+      }
       // Vender más de lo que hay: el aviso, junto a las acciones y no al final del formulario.
       if (!isUnconfirmed(err) && !(err instanceof ApiError && err.status === 409) && (type === 'sell' || type === 'transfer_out') && (n(shares) ?? 0) > sellable && document.getElementById('op-shares'))
         return setFieldError({ field: 'op-shares', message: formError(err, 'No tienes tantas.') });
@@ -483,7 +495,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
               )}
             </>
           )}
-          {t && !quoteVerified && !summaryQuote.isFetching && <label className="check">
+          {t && needsQuote && !quoteVerified && !summaryQuote.isFetching && <label className="check">
             <input type="checkbox" checked={withoutQuote} onChange={(e) => setWithoutQuote(e.target.checked)} />
             Guardar sin precio actualizado
           </label>}

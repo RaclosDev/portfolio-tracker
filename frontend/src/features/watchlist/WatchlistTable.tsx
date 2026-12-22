@@ -8,7 +8,7 @@ import { shortCompany } from '../../lib/companyName.ts';
 import { hasOrder, type Side } from './side.ts';
 import { secondGap, shownLevels, shownTitle } from './shownLevels.ts';
 import { sameRow, sameShallow } from './rowEquality.ts';
-import { Fragment, memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { Fragment, memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, Suspense, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { dismissToast, toast } from '../../components/feedback.tsx';
 import { confirmLeave } from '../../components/unsaved.ts';
 import { Icon } from '../../components/Icon.tsx';
@@ -33,11 +33,17 @@ import { PerInfo } from './PerInfo.tsx';
 import { NoteCell } from './NoteCell.tsx';
 import { HoldingInfo, holdingFinder } from './HoldingInfo.tsx';
 import { Sparkline } from './Sparkline.tsx';
-import { ValueExpanded } from './ValueExpanded.tsx';
+import { ChartSkeleton } from '../../components/Skeleton.tsx';
+import { retryableLazy, SectionBoundary } from '../../lib/sectionBoundary.tsx';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { TickerRail, type RailItem } from './TickerRail.tsx';
 import { flushSync } from 'react-dom';
 import { useWidth } from '../../lib/useWidth.ts';
+
+// La ficha, con su gráfico y sus datos, no hace falta para pintar la lista: se baja justo después.
+const loadValue = () => import('./ValueExpanded.tsx').then((m) => ({ default: m.ValueExpanded }));
+const ValueExpanded = retryableLazy(loadValue);
+export const preloadValue = () => void loadValue().catch(() => undefined);
 
 /** Lo que necesitan las celdas además de la fila (exportado: la portada pinta filas con estas mismas celdas). */
 export interface CellCtx {
@@ -915,6 +921,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
   const detailOf = (r: WatchlistRow) => {
     const h = findHolding(r.item.symbol, r.item.isin ?? r.quote?.isin);
     return (
+    <SectionBoundary label="la ficha" onReset={ValueExpanded.retry}><Suspense fallback={<ChartSkeleton height={480} />}>
     <ValueExpanded
       row={r}
       base={baseCurrency}
@@ -938,6 +945,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
         />
       ) : undefined}
     />
+    </Suspense></SectionBoundary>
     );
   };
 

@@ -91,6 +91,7 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
     : groupResults(q, tickers.data ?? [], products.data ?? [], listed).map((company) => ({ kind: 'company' as const, key: company.key, company, more: venues(company) !== 1 }));
   const fetching = product ? listings.isFetching : tickers.isFetching || products.isFetching;
   const noResults = searching && !fetching && (tickers.isFetched || tickers.isError) && found.length === 0;
+  const failed = noResults && tickers.isError && (products.isError || q.length < 3);
   // Un valor que no encuentra el buscador se puede apuntar igual con su ticker.
   const options: Option[] = noResults && typed && TICKER.test(q)
     ? [{ kind: 'typed', key: 'typed', result: { symbol: q.toUpperCase(), name: q.toUpperCase(), exchange: null, type: null } }]
@@ -227,7 +228,7 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
           })}
           {noResults && (
             <li role="presentation" className="combo__empty">
-              Sin resultados
+              {failed ? <>No se pudo buscar. <button type="button" className="link" onMouseDown={(e) => { e.preventDefault(); void tickers.refetch(); void products.refetch(); }}>Reintentar</button></> : 'Sin resultados'}
             </li>
           )}
           {noListings && <li role="presentation" className="combo__empty">Ninguna bolsa con precio.</li>}

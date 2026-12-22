@@ -482,7 +482,7 @@ html:has(.pt-page) {
   color-scheme: light;
 }
 /* La ventana (.fam-access-dialog, en family.css) está fuera de .fam: lleva los mismos colores que .fam.pt-page. */
-.auth-dialog {
+:is(.auth-dialog, .dialog--expired) {
   --fam-wall: var(--bg);
   --fam-sheet: var(--surface);
   --fam-ink: var(--text);

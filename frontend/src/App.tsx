@@ -37,6 +37,7 @@ import { afterTrade } from './features/watchlist/afterTrade.ts';
 import type { PreviewPick } from './features/search/SymbolPreview.tsx';
 import { useRecentSymbols, useRememberSymbol } from './lib/recentSymbols.ts';
 import { preloadCandleChart } from './features/watchlist/LazyCandleChart.tsx';
+import { preloadValue } from './features/watchlist/WatchlistTable.tsx';
 import { slowConnection } from './lib/connection.ts';
 import { retryableLazy, SectionBoundary } from './lib/sectionBoundary.tsx';
 
@@ -114,12 +115,13 @@ function AppScreen({ route }: { route: AppRoute }) {
   }, [listId]);
 
   // El código del gráfico de velas se baja en un rato libre tras arrancar: el primer gráfico que se abra no espera.
-  // En una conexión lenta no se adelanta: competiría con los datos de la pantalla que se está abriendo.
+  // La ficha (sin el gráfico) pesa poco y se baja siempre.
+  // En una conexión lenta el gráfico no se adelanta: competiría con los datos de la pantalla que se está abriendo.
   useEffect(() => {
-    if (slowConnection()) return;
+    const slow = slowConnection();
     const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 2000));
     const cancel = window.cancelIdleCallback ?? window.clearTimeout;
-    const id = idle(preloadCandleChart, { timeout: 5000 });
+    const id = idle(() => { preloadValue(); if (!slow) preloadCandleChart(); }, { timeout: 5000 });
     return () => cancel(id);
   }, []);
 

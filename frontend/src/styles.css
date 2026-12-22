@@ -695,7 +695,7 @@ fieldset.form__section { min-inline-size: 0; }
   .op-types button, .op-types__more.select, .chip-btn { min-height: 44px; }
   /* Los tres tipos de siempre y «Más», en una línea a 360 px. */
   .op-types button { flex: 1 0 auto; padding: 0 8px; }
-  .op-types__more.select { flex: 1 0 64px; min-width: 0; padding: 0 24px 0 12px; }
+  .op-types__more.select { flex: 1 0 84px; min-width: 0; padding: 0 24px 0 12px; }
   .op-types__more.select.on { flex-basis: 100%; }
 }
 
@@ -2893,7 +2893,7 @@ dialog select:not([multiple]) {
   .portfolio-breakdown.cartera-breakdown .hl-cell { display: block; padding: 0; border: 0; }
   .portfolio-breakdown.cartera-breakdown :is(.hl-figure, .hl-figure.delta) { font-size: var(--fs-md); white-space: nowrap; }
   .portfolio-breakdown.cartera-breakdown .hl-figure small { display: block; }
-  .portfolio-summary .cartera-totals .hl-cell { display: flex; flex-direction: column; justify-content: flex-end; }
+  .portfolio-summary .cartera-totals .hl-cell { display: flex; flex-direction: column; justify-content: flex-start; }
   .setting-row .input-suffix input { width: 72px; min-width: 0; }
   .settings__panel .setting-row--stacked { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .setting-row--stacked .icon-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -3294,3 +3294,11 @@ dialog select:not([multiple]) {
 .field > .file-btn { font-size: var(--fs-md); color: var(--text); }
 .field > .file-btn.btn--primary { color: var(--accent-text); }
 @media (max-width: 700px) { .wl-table.cartera-exposure tr.row.row--open:has(+ .row-expand) { display: table-row !important; } }
+@media (max-width: 700px) { .portfolio-summary .cartera-totals .hl-figure small { display: block; } }
+.tab__name { padding-right: 1px; }
+.sync__btn[aria-disabled] { cursor: default; }
+/* La cabecera del diálogo ya lo dice, y las condiciones se aceptaron al crear la cuenta. */
+.dialog--expired :is(.fam-access__title, .fam-access__sub, .fam-access__legal) { display: none; }
+.dialog--expired .fam-access { padding: 12px 0 0; border: 0; background: none; box-shadow: none; width: 100%; max-width: none; }
+.dialog--expired .fam-access__btn { white-space: normal; }
+.form > .error-box:last-child { margin-bottom: 12px; }
