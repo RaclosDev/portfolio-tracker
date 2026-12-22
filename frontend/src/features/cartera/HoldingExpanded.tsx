@@ -1,17 +1,13 @@
-import { useKeepScroll } from '../../lib/useKeepScroll.ts';
 import { PriceAlertButton } from '../alerts/PriceAlerts.tsx';
 import { DEFAULT_SETTINGS, OPERATION_LABELS, instrumentKind, localToday, positionStats, sellMetrics, tradingViewSymbol, type Item, type Operation } from '@/shared';
-import { CompanyLogo } from '../../components/CompanyLogo.tsx';
-import { keepTabInside } from '../../lib/keepTabInside.ts';
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { avgPrice, money, pct, price, qty, share, shortDate, shortMoney } from '../../lib/format.ts';
-import { tabListKeys } from '../../lib/tabs.ts';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { avgPrice, money, pct, qty, share, shortDate, shortMoney } from '../../lib/format.ts';
 import { useSize } from '../../lib/useSize.ts';
 import { CandleChart } from '../watchlist/LazyCandleChart.tsx';
 import { useEscape } from '../../lib/useEscape.ts';
 import { LANDSCAPE_PHONE, MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { startUnder, useFichaView } from '../../components/FichaSwitch.tsx';
-import { BackClose } from '../../components/backClose.ts';
+import { PanelTabs, ValueShell } from '../../components/ValueShell.tsx';
 import { confirmLeave } from '../../components/unsaved.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { useItems, useSettings } from '../../api/hooks.ts';
@@ -70,22 +66,6 @@ type OpFilter = 'all' | 'buy' | 'sell' | 'income';
 const BUY_TYPES = new Set<Operation['type']>(['buy', 'transfer_in', 'scrip']);
 const SELL_TYPES = new Set<Operation['type']>(['sell', 'transfer_out']);
 
-/** Alto en escritorio: lo que queda de pantalla bajo la cabecera, como el detalle de Vigilar. */
-function useFillScreen(box: React.RefObject<HTMLDivElement | null>) {
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const fit = () => {
-      const header = document.querySelector('.topbar')?.getBoundingClientRect().height ?? 0;
-      const row = el.closest('tr')?.previousElementSibling?.getBoundingClientRect().height ?? 0;
-      el.style.setProperty('--xp-fill', `${Math.round(window.innerHeight - header - row)}px`);
-    };
-    fit();
-    window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
-  }, [box]);
-}
-
 /** Al abrirlo, lo pega bajo la cabecera (en móvil, con la fila del valor encima). */
 function useScrollIntoPlace(box: React.RefObject<HTMLDivElement | null>, ticker: string) {
   useEffect(() => {
@@ -131,10 +111,8 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const [dataRef, dataSize] = useSize<HTMLElement>();
   const wide = dataSize.w >= 760;
   const tiny = dataSize.w > 0 && dataSize.w < 440;
-  useFillScreen(box);
   useScrollIntoPlace(box, ticker);
   const phone = useMedia(MOBILE);
-  useKeepScroll(phone);
   const [fichaView, setFichaView] = useFichaView();
   const [chosen, setTab] = useAccountPref<Tab>(TAB_KEY, 'resumen', isText);
   const [simulating, setSimulating] = useState(false);
@@ -198,13 +176,14 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const marks = ops.filter((o) => o.type === 'buy' || o.type === 'sell').map((o) => ({ date: o.date, side: o.type === 'buy' ? ('buy' as const) : ('sell' as const) }));
 
   // En el móvil el gráfico es una pestaña más; en escritorio está siempre a la izquierda.
-  const n = (label: string, count: number) => (phone ? label : `${label} · ${count}`);
+  // Un fondo tiene una pestaña más: sin los números caben todas.
+  const n = (label: string, count: number) => (phone || isFund ? label : `${label} · ${count}`);
   const tabs: [Tab, string][] = [
     ['resumen', 'Resumen'],
     ...(phone ? [['grafico', 'Gráfico'] as [Tab, string]] : []),
     ...(t.openLots.length ? [['lotes', n('Lotes', t.openLots.length)] as [Tab, string]] : []),
     ['operaciones', n('Operaciones', ops.length)],
-    ...(isFund ? [['fondo', 'Qué lleva'] as [Tab, string]] : []),
+    ...(isFund ? [['fondo', phone ? 'Qué lleva' : 'Fondo'] as [Tab, string]] : []),
     ['datos', 'Datos'],
   ];
   const data = chosen !== 'grafico' && tabs.some(([v]) => v === chosen) ? chosen : 'resumen';
@@ -222,23 +201,8 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
     });
   });
   const tabBar = (
-    <div className={`xp__tabs${phone ? ' xp__switch xp__switch--tabs' : ''}`} role="tablist" aria-label="Datos del valor" onKeyDown={tabListKeys}>
-      {tabs.map(([v, label]) => (
-        <button
-          key={v}
-          type="button"
-          role="tab"
-          id={`${id}-tab-${v}`}
-          aria-controls={v === 'grafico' ? `${id}-chart` : `${id}-panel`}
-          aria-selected={tab === v}
-          tabIndex={tab === v ? 0 : -1}
-          className={tab === v ? 'on' : ''}
-          onClick={(e) => choose(v, e.currentTarget.parentElement)}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
+    <PanelTabs id={id} tabs={tabs} current={tab} onChoose={choose} className={phone ? 'xp__switch xp__switch--tabs' : ''}
+      controls={(v) => (v === 'grafico' ? `${id}-chart` : `${id}-panel`)} />
   );
   const pills = (
     <>
@@ -248,13 +212,8 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
       {sell && item?.sellOrderActive && <span className="pill watchlist-order-pill">Orden de venta</span>}
     </>
   );
-  const closeBtn = (
-    <button type="button" className="icon-btn xp__close" onClick={close} aria-label="Cerrar el detalle" title="Cerrar (Esc)">
-      <Icon name="close" size={18} />
-    </button>
-  );
   const tools = (
-    <div className="xp__tools">
+    <>
       {!phone && <span className="xp__pills">{pills}</span>}
       {t.shares > 0 && (
         <>
@@ -274,8 +233,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
       )}
       {/* En escritorio el aviso se pone desde «Alerta» de la barra del gráfico, como en Vigilar. */}
       {(phone || !symbol) && <PriceAlertButton symbol={quote?.symbol ?? ticker} name={name} current={last} currency={quote?.currency} />}
-      {!phone && closeBtn}
-    </div>
+    </>
   );
   // Lo que las tablas del móvil (desde 10.000 €) y las tarjetas enseñan sin céntimos.
   const small = phone || tiny;
@@ -288,325 +246,310 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const isin = inst?.isin ?? t.isin;
 
   return (
-    <div ref={box} tabIndex={-1} className={`xp xp--cartera xp--active${rail ? ' xp--rail' : ''}${phone ? ` xp--show-${fichaView}` : ' xp--compact'}`} {...(phone ? { role: 'dialog', 'aria-modal': true, onKeyDown: keepTabInside } : { role: 'region' })} aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`} className="sr-only">Detalle de {name}</h2>
-      {rail}
-      <div className="xp__main">
-        {/* En escritorio el nombre y el precio ya los dicen el carril y el gráfico; sin gráfico, van aquí. */}
-        {(phone || !symbol) && (
-          <header className="xp__head">
-            <CompanyLogo className="xp__logo" isin={inst?.isin ?? quote?.isin} symbol={quote?.symbol} name={name} size={36} />
-            <div className="xp__id" aria-hidden>
-              <span className="xp__name" title={name}>{name}</span>
-              <span className="sub">
-                <span className="ticker">{ticker}</span>
-                {quote?.exchange && <> · {quote.exchange}</>}
-                {cur && <> · {cur}</>}
-                {kind === 'FUND' ? ' · Fondo' : kind === 'ETF' ? ' · ETF' : ''}
-              </span>
-            </div>
-            <div className="xp__quote">
-              {(last != null || t.shares > 0) && <span className="xp__price num">{price(last, cur)}</span>}
-              {change != null && <span className={`delta ${change >= 0 ? 'up' : 'down'}`}>{pct(change, 2)} hoy</span>}
-            </div>
-            {phone && closeBtn}
-          </header>
-        )}
-        {phone && (
-          <div className="xp__under">
-            <p className="xp__status">{pills}</p>
-            {tools}
+    <ValueShell
+      box={box}
+      className="xp--cartera"
+      active
+      rail={rail}
+      name={name}
+      isin={inst?.isin ?? quote?.isin}
+      symbol={quote?.symbol}
+      sub={<>
+        <span className="ticker">{ticker}</span>
+        {quote?.exchange && <> · {quote.exchange}</>}
+        {cur && <> · {cur}</>}
+        {kind === 'FUND' ? ' · Fondo' : kind === 'ETF' ? ' · ETF' : ''}
+      </>}
+      price={last ?? (t.shares > 0 ? null : undefined)}
+      currency={cur}
+      changePct={change}
+      status={pills}
+      tools={tools}
+      view={fichaView}
+      switcher={tabBar}
+      chart={symbol && (
+        <CandleChart
+          key={symbol}
+          symbol={symbol}
+          isin={inst?.isin}
+          name={name}
+          price={last}
+          lines={t.shares > 0 ? [
+            ...(avgNative && chartCur === cur ? [{ price: avgNative, title: 'Coste medio' }] : []),
+            ...(item && sellAt.symbol === symbol ? sellLines(item) : []),
+          ] : []}
+          marks={marks}
+          tvSymbol={tradingViewSymbol(symbol, quote?.quoteType)}
+        />
+      )}
+      noChart={(
+        <p className="empty">
+          Este valor no tiene símbolo de cotización, así que no hay gráfico.{' '}
+          <button type="button" className="link-btn" onClick={() => choose('datos')}>
+            Añadir el símbolo
+          </button>
+        </p>
+      )}
+      chartPanel={{ id: `${id}-chart`, 'aria-labelledby': `${id}-tab-grafico` }}
+      dataRef={dataRef}
+      onClose={close}
+    >
+      {simulating && (
+        <SellSimulator model={model} ticker={ticker} name={name} price={last} currency={cur} fxRate={fxRate} onClose={() => setSimulating(false)}
+          onSell={(draft) => {
+            setSimulating(false);
+            onAddOperation(draft);
+          }} />
+      )}
+      {!phone && tabBar}
+      <div className={`xp-tab${wide ? ' xp-tab--wide' : ''}`} role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${data}`}>
+        {data === 'resumen' && (
+          <div className="sheet">
+            <dl className={`sheet-kpis${holding ? '' : ' sheet-kpis--two'}`}>
+              {holding ? (
+                <>
+                  <Kpi label="Valoración" note={holding.weight != null ? `${share(holding.weight, 1)} ${tiny ? 'peso' : 'cartera'}` : undefined}>
+                    {eur(holding.valueEur)}
+                  </Kpi>
+                  <Kpi label="Latente" tone={signed(holding.unrealizedEur)} sub={pct(holding.unrealizedPct)} title="Si vendieras hoy: valor − coste">
+                    {eur(holding.unrealizedEur)}
+                  </Kpi>
+                  <Kpi label="Total" tone={signed(totalEur)} sub={pct(totalPct)} title="Latente + ventas + cobros; % sobre todo lo invertido">
+                    {eur(totalEur)}
+                  </Kpi>
+                  <Kpi label="Hoy" tone={signed(holding.dayChangeEur)} sub={pct(dayPct, 2)}>
+                    {eur(holding.dayChangeEur)}
+                  </Kpi>
+                  <Kpi label="Precio medio" title="Precio medio de compra y cuánto está por encima o por debajo el precio actual">
+                    {avgNative ? avgPrice(avgNative, cur) : '–'}
+                  </Kpi>
+                  {tirKpi}
+                </>
+              ) : (
+                <>
+                  <Kpi label="Resultado" tone={signed(closedTotal)} sub={pct(totalPct)} title="Ventas + cobros; % sobre todo lo invertido">
+                    {eur(closedTotal)}
+                  </Kpi>
+                  <Kpi label="Ventas" tone={signed(t.realizedEur)} note={`${st.sells} ${st.sells === 1 ? 'venta' : 'ventas'}`}>
+                    {eur(t.realizedEur)}
+                  </Kpi>
+                  <Kpi label="Cobros" note={t.income.length ? `${t.income.length} ${t.income.length === 1 ? 'cobro' : 'cobros'}` : undefined}>
+                    {eur(income)}
+                  </Kpi>
+                  <Kpi
+                    label="Invertido"
+                    note={`${st.buys} ${st.buys === 1 ? 'compra' : 'compras'}`}
+                    title={Math.abs(transferredEur) >= 0.005
+                      ? `Lo comprado en este fondo. El % del resultado ${transferredEur > 0 ? 'cuenta además' : 'no cuenta'} ${money(Math.abs(transferredEur), 'EUR', 2)} de coste ${transferredEur > 0 ? 'recibido' : 'enviado'} por traspaso`
+                      : undefined}
+                  >
+                    {eur(t.boughtEur)}
+                  </Kpi>
+                  <Kpi label="Recibido" title="Lo cobrado en las ventas, sin comisiones">
+                    {eur(st.proceedsEur)}
+                  </Kpi>
+                  {tirKpi}
+                </>
+              )}
+            </dl>
+
+            {holding && (
+              <button type="button" className="btn sell-sim__open" onClick={() => setSimulating(true)}>
+                ¿Y si vendo? <span className="muted">Ganancia e impuestos</span>
+              </button>
+            )}
+
+            {/* Con la lista de valores ya cargada: si no, parecería que no hay precios puestos. */}
+            {holding && sellAt && itemsQ.data && (
+              <SellPlan
+                key={sellAt.symbol}
+                symbol={sellAt.symbol}
+                isin={sellAt.isin}
+                name={name}
+                price={sellAt.price}
+                average={sellAt.currency === cur ? avgNative : null}
+                currency={sellAt.currency}
+                item={item}
+              />
+            )}
+
+            {/* El detalle va seguido y sin repetir las tarjetas de arriba. */}
+            {holding && (
+              <section className="sheet__section">
+                <h3>Posición</h3>
+                <dl>
+                  <Row label="Acciones">{qty(t.shares)}</Row>
+                  {brokers.length > 1 && brokers.map(([b, shares]) => (
+                    <Row key={b} label={`· en ${b}`}>
+                      {qty(shares)}
+                      <span className="sheet__sub">{share(shares / t.shares, 0)}</span>
+                    </Row>
+                  ))}
+                  {brokers.length === 1 && <Row label="Bróker">{brokers[0]![0]}</Row>}
+                  {exact}
+                  <Row label="Coste">{money(t.costEur, 'EUR', 2)}</Row>
+                  {Math.abs(t.taxCostEur - t.costEur) >= 0.5 && <Row label="Coste fiscal">{money(t.taxCostEur, 'EUR', 2)}</Row>}
+                  {Math.abs(t.investedEur - t.costEur) >= 0.5 && <Row label="Invertido en total">{money(t.investedEur, 'EUR', 2)}</Row>}
+                  {(t.sales.length > 0 || t.realizedEur !== 0) && (
+                    <Row label="Ganancia en ventas" tone={signed(t.realizedEur)}>{money(t.realizedEur, 'EUR', 2)}</Row>
+                  )}
+                  {cur !== 'EUR' && fxRate != null && <Row label="Cambio">{`1 € = ${fxRate.toLocaleString('es-ES', { maximumFractionDigits: 4 })} ${cur}`}</Row>}
+                </dl>
+              </section>
+            )}
+
+            {t.income.length > 0 && (
+              <section className="sheet__section">
+                <h3>Cobros</h3>
+                <dl>
+                  <Row label="Bruto">
+                    {money(st.grossIncomeEur, 'EUR', 2)}
+                    <span className="sheet__sub">{t.income.length} {t.income.length === 1 ? 'cobro' : 'cobros'}</span>
+                  </Row>
+                  {st.withholdingForeignEur > 0 && <Row label="Retención en origen">{money(-st.withholdingForeignEur, 'EUR', 2)}</Row>}
+                  {st.incomeFeesEur > 0 && <Row label="Comisiones">{money(-st.incomeFeesEur, 'EUR', 2)}</Row>}
+                  {/* Sin nada que descontar sería la misma cifra dos veces. */}
+                  {(Math.abs(income - st.grossIncomeEur) >= 0.005 || t.otherIncomeEur !== 0) && <Row label="Cobrado">
+                    {money(income, 'EUR', 2)}
+                    {t.otherIncomeEur !== 0 && <span className="sheet__sub">{money(t.dividendsEur, 'EUR', 2)} dividendos · {money(t.otherIncomeEur, 'EUR', 2)} otros</span>}
+                  </Row>}
+                  {st.withholdingEsEur > 0 && (
+                    <Row label="Retención en España">
+                      {money(-st.withholdingEsEur, 'EUR', 2)}
+                      <span className="sheet__sub">a cuenta de la Renta</span>
+                    </Row>
+                  )}
+                  <Row label="Últimos 12 meses">
+                    {money(st.lastYearIncomeEur, 'EUR', 2)}
+                    {holding?.valueEur && st.lastYearIncomeEur > 0 ? <span className="sheet__sub">{share(st.lastYearIncomeEur / holding.valueEur, 2)} sobre el valor</span> : null}
+                  </Row>
+                  {holding && t.incomeSinceOpenEur > 0 && Math.abs(t.incomeSinceOpenEur - income) >= 0.005 && t.costEur > 0 && t.cycleStart && (
+                    <Row label={`Desde ${shortDate(t.cycleStart)}`}>
+                      {money(t.incomeSinceOpenEur, 'EUR', 2)}
+                      <span className="sheet__sub">{share(t.incomeSinceOpenEur / t.costEur, 1)} sobre el coste</span>
+                    </Row>
+                  )}
+                  {st.lastIncome && (
+                    <Row label="Último">
+                      {money(st.lastIncome.econEur, 'EUR', 2)}
+                      <span className="sheet__sub">{shortDate(st.lastIncome.date)} · {OPERATION_LABELS[st.lastIncome.type]}</span>
+                    </Row>
+                  )}
+                </dl>
+              </section>
+            )}
+
+            {!holding && exact.length > 0 && (
+              <section className="sheet__section">
+                <h3>Importe exacto</h3>
+                <dl>{exact}</dl>
+              </section>
+            )}
+
+            <section className="sheet__section">
+              <h3>Historial</h3>
+              <dl>
+                <Row label="Primera compra">
+                  {shortDate(t.firstDate)}
+                  <span className="sheet__sub">hace {heldFor(t.firstDate)}</span>
+                </Row>
+                {holding && t.cycleStart && t.cycleStart !== t.firstDate && (
+                  <Row label="Posición actual desde">
+                    {shortDate(t.cycleStart)}
+                    <span className="sheet__sub">hace {heldFor(t.cycleStart)}</span>
+                  </Row>
+                )}
+                <Row label="Última operación">{shortDate(t.lastDate)}</Row>
+                {holding && (
+                  <Row label="Compras">
+                    {st.buys}
+                    <span className="sheet__sub">{money(t.boughtEur, 'EUR', 2)}</span>
+                  </Row>
+                )}
+                {holding && st.sells > 0 && (
+                  <Row label="Ventas">
+                    {st.sells}
+                    <span className="sheet__sub">{qty(t.soldShares)} acciones · {money(st.proceedsEur, 'EUR', 2)}</span>
+                  </Row>
+                )}
+                {!holding && t.soldShares > 0 && <Row label="Acciones vendidas">{qty(t.soldShares)}</Row>}
+                {!holding && Math.abs(transferredEur) >= 0.005 && (
+                  <Row label={transferredEur > 0 ? 'Recibido por traspaso' : 'Enviado por traspaso'}>{money(Math.abs(transferredEur), 'EUR', 2)}</Row>
+                )}
+                {st.feesEur > 0 && <Row label="Comisiones">{money(st.feesEur, 'EUR', 2)}</Row>}
+              </dl>
+            </section>
+
+            {t.sales.length > 0 && (
+              <section className="sheet__section">
+                <h3>Fiscal</h3>
+                <dl>
+                  <Row label="Resultado fiscal" tone={signed(st.taxGainEur)}>{money(st.taxGainEur, 'EUR', 2)}</Row>
+                  {st.deferredEur > 0 && (
+                    <Row label="Pérdida aplazada">
+                      {money(st.deferredEur, 'EUR', 2)}
+                      <span className="sheet__sub">regla de recompra</span>
+                    </Row>
+                  )}
+                  {Math.abs(st.computableEur - st.taxGainEur) >= 0.005 && (
+                    <Row label="A declarar" tone={signed(st.computableEur)}>{money(st.computableEur, 'EUR', 2)}</Row>
+                  )}
+                </dl>
+              </section>
+            )}
+
+            {inst?.notes && (
+              <section className="sheet__section sheet__notes">
+                <h3>Notas</h3>
+                <p>{inst.notes}</p>
+              </section>
+            )}
           </div>
         )}
-
-        {simulating && (
-          <SellSimulator model={model} ticker={ticker} name={name} price={last} currency={cur} fxRate={fxRate} onClose={() => setSimulating(false)}
-            onSell={(draft) => {
-              setSimulating(false);
-              onAddOperation(draft);
-            }} />
+        {data === 'lotes' && (
+          <>
+            <p className="xp-tab__note muted small">Al vender salen primero los más antiguos.</p>
+            <LotsTable t={t} cur={cur} fxRate={fxRate} valueEur={valueEur} compact={!wide} tiny={tiny} />
+          </>
         )}
-        <BackClose onBack={close} />
-        {phone && tabBar}
-        <div className="xp__body">
-          <section className="xp__panel xp__visual" {...(phone ? { role: 'tabpanel', id: `${id}-chart`, 'aria-labelledby': `${id}-tab-grafico` } : { 'aria-label': 'Gráfico' })}>
-            {symbol ? (
-              <CandleChart
-                key={symbol}
-                symbol={symbol}
-                name={name}
-                price={last}
-                lines={t.shares > 0 ? [
-                  ...(avgNative && chartCur === cur ? [{ price: avgNative, title: 'Coste medio' }] : []),
-                  ...(item && sellAt.symbol === symbol ? sellLines(item) : []),
-                ] : []}
-                marks={marks}
-                tvSymbol={tradingViewSymbol(symbol, quote?.quoteType)}
-              />
-            ) : (
-              <p className="empty">
-                Este valor no tiene símbolo de cotización, así que no hay gráfico.{' '}
-                <button type="button" className="link-btn" onClick={() => choose('datos')}>
-                  Añadir el símbolo
-                </button>
-              </p>
-            )}
-          </section>
-
-          <section ref={dataRef} className="xp__panel xp__data" aria-label="Datos">
-            {!phone && tools}
-            {!phone && tabBar}
-            <div className={`xp-tab${wide ? ' xp-tab--wide' : ''}`} role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${data}`}>
-              {data === 'resumen' && (
-                <div className="sheet">
-                  <dl className={`sheet-kpis${holding ? '' : ' sheet-kpis--two'}`}>
-                    {holding ? (
-                      <>
-                        <Kpi label="Valoración" note={holding.weight != null ? `${share(holding.weight, 1)} cartera` : undefined}>
-                          {eur(holding.valueEur)}
-                        </Kpi>
-                        <Kpi label="Latente" tone={signed(holding.unrealizedEur)} sub={pct(holding.unrealizedPct)} title="Si vendieras hoy: valor − coste">
-                          {eur(holding.unrealizedEur)}
-                        </Kpi>
-                        <Kpi label="Total" tone={signed(totalEur)} sub={pct(totalPct)} title="Latente + ventas + cobros; % sobre todo lo invertido">
-                          {eur(totalEur)}
-                        </Kpi>
-                        <Kpi label="Hoy" tone={signed(holding.dayChangeEur)} sub={pct(dayPct, 2)}>
-                          {eur(holding.dayChangeEur)}
-                        </Kpi>
-                        <Kpi label="Precio medio" title="Precio medio de compra y cuánto está por encima o por debajo el precio actual">
-                          {avgNative ? avgPrice(avgNative, cur) : '–'}
-                        </Kpi>
-                        {tirKpi}
-                      </>
-                    ) : (
-                      <>
-                        <Kpi label="Resultado" tone={signed(closedTotal)} sub={pct(totalPct)} title="Ventas + cobros; % sobre todo lo invertido">
-                          {eur(closedTotal)}
-                        </Kpi>
-                        <Kpi label="Ventas" tone={signed(t.realizedEur)} note={`${st.sells} ${st.sells === 1 ? 'venta' : 'ventas'}`}>
-                          {eur(t.realizedEur)}
-                        </Kpi>
-                        <Kpi label="Cobros" note={t.income.length ? `${t.income.length} ${t.income.length === 1 ? 'cobro' : 'cobros'}` : undefined}>
-                          {eur(income)}
-                        </Kpi>
-                        <Kpi
-                          label="Invertido"
-                          note={`${st.buys} ${st.buys === 1 ? 'compra' : 'compras'}`}
-                          title={Math.abs(transferredEur) >= 0.005
-                            ? `Lo comprado en este fondo. El % del resultado ${transferredEur > 0 ? 'cuenta además' : 'no cuenta'} ${money(Math.abs(transferredEur), 'EUR', 2)} de coste ${transferredEur > 0 ? 'recibido' : 'enviado'} por traspaso`
-                            : undefined}
-                        >
-                          {eur(t.boughtEur)}
-                        </Kpi>
-                        <Kpi label="Recibido" title="Lo cobrado en las ventas, sin comisiones">
-                          {eur(st.proceedsEur)}
-                        </Kpi>
-                        {tirKpi}
-                      </>
-                    )}
-                  </dl>
-
-                  {holding && (
-                    <button type="button" className="btn sell-sim__open" onClick={() => setSimulating(true)}>
-                      ¿Y si vendo? <span className="muted">Ganancia e impuestos</span>
-                    </button>
-                  )}
-
-                  {/* Con la lista de valores ya cargada: si no, parecería que no hay precios puestos. */}
-                  {holding && sellAt && itemsQ.data && (
-                    <SellPlan
-                      key={sellAt.symbol}
-                      symbol={sellAt.symbol}
-                      isin={sellAt.isin}
-                      name={name}
-                      price={sellAt.price}
-                      average={sellAt.currency === cur ? avgNative : null}
-                      currency={sellAt.currency}
-                      item={item}
-                    />
-                  )}
-
-                  {/* El detalle va seguido y sin repetir las tarjetas de arriba. */}
-                  {holding && (
-                    <section className="sheet__section">
-                      <h3>Posición</h3>
-                      <dl>
-                        <Row label="Acciones">{qty(t.shares)}</Row>
-                        {brokers.length > 1 && brokers.map(([b, shares]) => (
-                          <Row key={b} label={`· en ${b}`}>
-                            {qty(shares)}
-                            <span className="sheet__sub">{share(shares / t.shares, 0)}</span>
-                          </Row>
-                        ))}
-                        {brokers.length === 1 && <Row label="Bróker">{brokers[0]![0]}</Row>}
-                        {exact}
-                        <Row label="Coste">{money(t.costEur, 'EUR', 2)}</Row>
-                        {Math.abs(t.taxCostEur - t.costEur) >= 0.5 && <Row label="Coste fiscal">{money(t.taxCostEur, 'EUR', 2)}</Row>}
-                        {Math.abs(t.investedEur - t.costEur) >= 0.5 && <Row label="Invertido en total">{money(t.investedEur, 'EUR', 2)}</Row>}
-                        {(t.sales.length > 0 || t.realizedEur !== 0) && (
-                          <Row label="Ganancia en ventas" tone={signed(t.realizedEur)}>{money(t.realizedEur, 'EUR', 2)}</Row>
-                        )}
-                        {cur !== 'EUR' && fxRate != null && <Row label="Cambio">{`1 € = ${fxRate.toLocaleString('es-ES', { maximumFractionDigits: 4 })} ${cur}`}</Row>}
-                      </dl>
-                    </section>
-                  )}
-
-                  {t.income.length > 0 && (
-                    <section className="sheet__section">
-                      <h3>Cobros</h3>
-                      <dl>
-                        <Row label="Bruto">
-                          {money(st.grossIncomeEur, 'EUR', 2)}
-                          <span className="sheet__sub">{t.income.length} {t.income.length === 1 ? 'cobro' : 'cobros'}</span>
-                        </Row>
-                        {st.withholdingForeignEur > 0 && <Row label="Retención en origen">{money(-st.withholdingForeignEur, 'EUR', 2)}</Row>}
-                        {st.incomeFeesEur > 0 && <Row label="Comisiones">{money(-st.incomeFeesEur, 'EUR', 2)}</Row>}
-                        {/* Sin nada que descontar sería la misma cifra dos veces. */}
-                        {(Math.abs(income - st.grossIncomeEur) >= 0.005 || t.otherIncomeEur !== 0) && <Row label="Cobrado">
-                          {money(income, 'EUR', 2)}
-                          {t.otherIncomeEur !== 0 && <span className="sheet__sub">{money(t.dividendsEur, 'EUR', 2)} dividendos · {money(t.otherIncomeEur, 'EUR', 2)} otros</span>}
-                        </Row>}
-                        {st.withholdingEsEur > 0 && (
-                          <Row label="Retención en España">
-                            {money(-st.withholdingEsEur, 'EUR', 2)}
-                            <span className="sheet__sub">a cuenta de la Renta</span>
-                          </Row>
-                        )}
-                        <Row label="Últimos 12 meses">
-                          {money(st.lastYearIncomeEur, 'EUR', 2)}
-                          {holding?.valueEur && st.lastYearIncomeEur > 0 ? <span className="sheet__sub">{share(st.lastYearIncomeEur / holding.valueEur, 2)} sobre el valor</span> : null}
-                        </Row>
-                        {holding && t.incomeSinceOpenEur > 0 && Math.abs(t.incomeSinceOpenEur - income) >= 0.005 && t.costEur > 0 && t.cycleStart && (
-                          <Row label={`Desde ${shortDate(t.cycleStart)}`}>
-                            {money(t.incomeSinceOpenEur, 'EUR', 2)}
-                            <span className="sheet__sub">{share(t.incomeSinceOpenEur / t.costEur, 1)} sobre el coste</span>
-                          </Row>
-                        )}
-                        {st.lastIncome && (
-                          <Row label="Último">
-                            {money(st.lastIncome.econEur, 'EUR', 2)}
-                            <span className="sheet__sub">{shortDate(st.lastIncome.date)} · {OPERATION_LABELS[st.lastIncome.type]}</span>
-                          </Row>
-                        )}
-                      </dl>
-                    </section>
-                  )}
-
-                  {!holding && exact.length > 0 && (
-                    <section className="sheet__section">
-                      <h3>Importe exacto</h3>
-                      <dl>{exact}</dl>
-                    </section>
-                  )}
-
-                  <section className="sheet__section">
-                    <h3>Historial</h3>
-                    <dl>
-                      <Row label="Primera compra">
-                        {shortDate(t.firstDate)}
-                        <span className="sheet__sub">hace {heldFor(t.firstDate)}</span>
-                      </Row>
-                      {holding && t.cycleStart && t.cycleStart !== t.firstDate && (
-                        <Row label="Posición actual desde">
-                          {shortDate(t.cycleStart)}
-                          <span className="sheet__sub">hace {heldFor(t.cycleStart)}</span>
-                        </Row>
-                      )}
-                      <Row label="Última operación">{shortDate(t.lastDate)}</Row>
-                      {holding && (
-                        <Row label="Compras">
-                          {st.buys}
-                          <span className="sheet__sub">{money(t.boughtEur, 'EUR', 2)}</span>
-                        </Row>
-                      )}
-                      {holding && st.sells > 0 && (
-                        <Row label="Ventas">
-                          {st.sells}
-                          <span className="sheet__sub">{qty(t.soldShares)} acciones · {money(st.proceedsEur, 'EUR', 2)}</span>
-                        </Row>
-                      )}
-                      {!holding && t.soldShares > 0 && <Row label="Acciones vendidas">{qty(t.soldShares)}</Row>}
-                      {!holding && Math.abs(transferredEur) >= 0.005 && (
-                        <Row label={transferredEur > 0 ? 'Recibido por traspaso' : 'Enviado por traspaso'}>{money(Math.abs(transferredEur), 'EUR', 2)}</Row>
-                      )}
-                      {st.feesEur > 0 && <Row label="Comisiones">{money(st.feesEur, 'EUR', 2)}</Row>}
-                    </dl>
-                  </section>
-
-                  {t.sales.length > 0 && (
-                    <section className="sheet__section">
-                      <h3>Fiscal</h3>
-                      <dl>
-                        <Row label="Resultado fiscal" tone={signed(st.taxGainEur)}>{money(st.taxGainEur, 'EUR', 2)}</Row>
-                        {st.deferredEur > 0 && (
-                          <Row label="Pérdida aplazada">
-                            {money(st.deferredEur, 'EUR', 2)}
-                            <span className="sheet__sub">regla de recompra</span>
-                          </Row>
-                        )}
-                        {Math.abs(st.computableEur - st.taxGainEur) >= 0.005 && (
-                          <Row label="A declarar" tone={signed(st.computableEur)}>{money(st.computableEur, 'EUR', 2)}</Row>
-                        )}
-                      </dl>
-                    </section>
-                  )}
-
-                  {inst?.notes && (
-                    <section className="sheet__section sheet__notes">
-                      <h3>Notas</h3>
-                      <p>{inst.notes}</p>
-                    </section>
-                  )}
-                </div>
-              )}
-              {data === 'lotes' && (
-                <>
-                  <p className="xp-tab__note muted small">Al vender salen primero los más antiguos.</p>
-                  <LotsTable t={t} cur={cur} fxRate={fxRate} valueEur={valueEur} compact={!wide} tiny={tiny} />
-                </>
-              )}
-              {data === 'operaciones' && (
-                <>
-                  <div className="xp-tab__actions">
-                    <button type="button" className="btn btn--small" onClick={() => onAddOperation({ ticker, broker: lastBroker })}>Otra operación</button>
-                  </div>
-                  {opGroups.length > 2 && (
-                    <div className="segmented segmented--small xp-tab__filter" role="group" aria-label="Filtrar operaciones">
-                      {opGroups.map(([v, label, n]) => (
-                        <button key={v} type="button" className={opFilter === v ? 'on' : ''} aria-pressed={opFilter === v} onClick={() => setOpFilter(v)}>
-                          {label}
-                          <span className="count">{n}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  <OperationsTable ops={shownOps} t={t} cur={cur} onEdit={onEditOperation} compact={!wide} tiny={tiny} />
-                </>
-              )}
-              {data === 'fondo' && composition && (
-                <>
-                  <p className="xp-tab__note muted small">
-                    {composition.holdings.length} posiciones · {compositionSource(composition)}
-                  </p>
-                  <FundHoldings composition={composition} valueEur={valueEur} />
-                </>
-              )}
-              {data === 'datos' && (
-                <>
-                  {(isin || t.members.length > 1) && (
-                    <dl className="xp-tab__facts">
-                      {isin && <Row label="ISIN">{isin}</Row>}
-                      {t.members.length > 1 && <Row label="Agrupa">{t.members.join(' · ')}</Row>}
-                    </dl>
-                  )}
-                  <InstrumentForm key={ticker} model={model} ticker={ticker} compact />
-                </>
-              )}
+        {data === 'operaciones' && (
+          <>
+            <div className="xp-tab__actions">
+              <button type="button" className="btn btn--small" onClick={() => onAddOperation({ ticker, broker: lastBroker })}>Otra operación</button>
             </div>
-          </section>
-        </div>
+            {opGroups.length > 2 && (
+              <div className="segmented segmented--small xp-tab__filter" role="group" aria-label="Filtrar operaciones">
+                {opGroups.map(([v, label, n]) => (
+                  <button key={v} type="button" className={opFilter === v ? 'on' : ''} aria-pressed={opFilter === v} onClick={() => setOpFilter(v)}>
+                    {label}
+                    <span className="count">{n}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <OperationsTable ops={shownOps} t={t} cur={cur} onEdit={onEditOperation} compact={!wide} tiny={tiny} />
+          </>
+        )}
+        {data === 'fondo' && composition && (
+          <>
+            <p className="xp-tab__note muted small">
+              {composition.holdings.length} posiciones · {compositionSource(composition)}
+            </p>
+            <FundHoldings composition={composition} valueEur={valueEur} />
+          </>
+        )}
+        {data === 'datos' && (
+          <>
+            {(isin || t.members.length > 1) && (
+              <dl className="xp-tab__facts">
+                {isin && <Row label="ISIN">{isin}</Row>}
+                {t.members.length > 1 && <Row label="Agrupa">{t.members.join(' · ')}</Row>}
+              </dl>
+            )}
+            <InstrumentForm key={ticker} model={model} ticker={ticker} compact />
+          </>
+        )}
       </div>
-    </div>
+    </ValueShell>
   );
 }
