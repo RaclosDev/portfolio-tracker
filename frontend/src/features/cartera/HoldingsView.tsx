@@ -57,7 +57,7 @@ function NameCell({ r, open, onOpen, onTag, quote, status }: { r: HoldingRow | C
       {quote}
       <span className="sub">
         <span className="ticker">{r.ticker}</span>
-        {r.quote?.exchange && <> · {r.quote.exchange}</>}
+        {r.quote?.exchange && <span className="sub-exchange"> · {r.quote.exchange}</span>}
         {/* Divisa y tipo en todas las filas, como en Vigilar; la divisa distinta del euro lleva color. */}
         <Tag
           tag={{ kind: 'currency', value: r.currency }}
@@ -75,7 +75,7 @@ function NameCell({ r, open, onOpen, onTag, quote, status }: { r: HoldingRow | C
             onTag={onTag}
           />
         )}
-        {r.sector && <span className="muted">{r.sector}</span>}
+        {r.sector && <span className="muted sub-sector">{r.sector}</span>}
         {status}
       </span>
     </div>
@@ -88,17 +88,9 @@ type MobileCol = 'unrealized' | 'day' | 'historic';
 const MOBILE_COLS: [MobileCol, string][] = [['unrealized', 'Latente'], ['day', 'Hoy'], ['historic', 'Total']];
 const MOBILE_COL_KEY = 'watchlist.cartera.columnaMovil';
 const isMobileCol = (v: unknown) => MOBILE_COLS.some(([id]) => id === v);
-const isTagsPref = (v: unknown) => typeof v === 'boolean' || v === 0 || v === 1;
-
-const TAGS_KEY = 'watchlist.cartera.etiquetas';
 
 export function HoldingsView({ model, onOpen, onTag, expanded }: { model: CarteraModel; onOpen: (ticker: string) => void; onTag?: OnTag; expanded?: (ticker: string, rows: CarteraRowBase[]) => ReactNode | null }) {
   const [mobileCol, pickMobileCol] = useAccountPref<MobileCol>(MOBILE_COL_KEY, 'unrealized', isMobileCol);
-  // En el móvil, las etiquetas (divisa, tipo) y el sector de cada fila se pueden ocultar: filas más bajas, más
-  // valores en pantalla. Se recuerda en la cuenta (antes se guardaba como 0/1).
-  const [tagsPref, setTagsPref] = useAccountPref<boolean | number>(TAGS_KEY, true, isTagsPref);
-  const tags = tagsPref !== false && tagsPref !== 0;
-  const toggleTags = () => setTagsPref(!tags);
   const { open, summary: s } = model.valuation;
   // Los precios de venta que tienes puestos en Vigilar: la fila avisa si ya ha llegado o le falta poco.
   const items = useItems().data;
@@ -280,16 +272,13 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
           </button>
         ))}
       </div>
-      <button type="button" className={`btn btn--small cartera-open__tags${tags ? '' : ' is-off'}`} aria-pressed={tags} onClick={toggleTags}>
-        Etiquetas
-      </button>
       <SortTable
         rows={open}
         columns={columns}
         rowKey={(r) => r.ticker}
         storageKey="watchlist.cartera.orden.abiertas"
         defaultSort={{ id: 'value', dir: 'desc' }}
-        className={`cartera-compact cartera-open show-${mobileCol}${tags ? '' : ' hide-tags'}`}
+        className={`cartera-compact cartera-open show-${mobileCol}`}
         onRowClick={(r) => onOpen(r.ticker)}
         expanded={expanded && ((r, rows) => expanded(r.ticker, rows))}
       />

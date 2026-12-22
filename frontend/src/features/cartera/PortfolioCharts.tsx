@@ -11,6 +11,7 @@ import { ChartSkeleton } from '../../components/Skeleton.tsx';
 import { PortfolioHistoryChart, type HistoryMode } from './PortfolioHistoryChart.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { TwrChart } from './TwrChart.tsx';
+import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { mixByCurrency } from './mixByCurrency.ts';
 
@@ -49,6 +50,7 @@ function withLiveToday(points: PortfolioHistoryPoint[], today: string, live: num
 function History({ first, mode, selection, onSelection, liveValue }: {
   first: string; mode: HistoryMode | 'twr'; selection: HistorySelection; onSelection: (selection: HistorySelection) => void; liveValue: number | null;
 }) {
+  const mobile = useMedia(MOBILE);
   const today = localToday();
   const { period, custom } = selection;
   const { from, to } = period === 'custom' ? custom : { from: periodStart(period, today, first), to: today };
@@ -58,14 +60,18 @@ function History({ first, mode, selection, onSelection, liveValue }: {
   const setDate = (field: 'from' | 'to', value: string) => {
     onSelection({ custom: { from, to, [field]: value }, period: 'custom' });
   };
-  return <>
-    <div className="portfolio-periods" role="group" aria-label="Periodo del histórico">
-      {HISTORY_PERIODS.map((p) => <button type="button" key={p.id} title={p.title} aria-pressed={period === p.id} onClick={() => onSelection({ ...selection, period: p.id })}>{p.label}</button>)}
-    </div>
+  // En el móvil, debajo: los periodos de arriba bastan casi siempre y así la gráfica se ve sin bajar.
+  const dates = (
     <div className="portfolio-dates">
       <label>Desde <DateField value={from} min={first} max={to || today} onChange={(v) => setDate('from', v)} /></label>
       <label>Hasta <DateField value={to} min={from || first} max={today} onChange={(v) => setDate('to', v)} /></label>
     </div>
+  );
+  return <>
+    <div className="portfolio-periods" role="group" aria-label="Periodo del histórico">
+      {HISTORY_PERIODS.map((p) => <button type="button" key={p.id} title={p.title} aria-pressed={period === p.id} onClick={() => onSelection({ ...selection, period: p.id })}>{p.label}</button>)}
+    </div>
+    {!mobile && dates}
     {!valid ? <p role="alert" className="error-box">Elige un periodo entre tu primera operación y hoy, con la fecha inicial anterior o igual a la final.</p>
       : history.isPending ? <ChartSkeleton height={280} label="Cargando precios y cambios históricos…" />
       : history.isError ? <div className="error-box" role="alert">No se pudo cargar el histórico. <button className="btn" onClick={() => void history.refetch()}>Reintentar</button></div>
@@ -81,6 +87,7 @@ function History({ first, mode, selection, onSelection, liveValue }: {
         {history.data.stale && <p className="small muted">No se han podido actualizar todos los históricos. Se muestran los datos disponibles en caché. <button className="link-btn" onClick={() => void history.refetch()}>Reintentar</button></p>}
         {!history.data.available && history.data.missing.length > 0 && <p className="small muted">Hay huecos por falta de datos de {history.data.missing.join(', ')}. No se suman valores parciales.</p>}
       </>}
+    {mobile && dates}
   </>;
 }
 

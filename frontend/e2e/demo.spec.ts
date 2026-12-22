@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { addOperation } from './helpers';
 
 // Sin servidor: la demo tira de sus datos ficticios cuando no hay logos ni cotizaciones reales.
 test.beforeEach(async ({ page }) => {
@@ -85,9 +86,9 @@ test('«Atrás» cierra el diálogo abierto sin cambiar de pantalla', async ({ p
   await expect(page).toHaveURL(/\/demo\/lista\/1$/);
 });
 
-test('«Atrás» con cambios sin guardar pide confirmación', async ({ page }) => {
+test('«Atrás» con cambios sin guardar pide confirmación', async ({ page, isMobile }) => {
   await openDemo(page, '/demo/cartera/registro');
-  await page.getByRole('button', { name: 'Añadir operación' }).click();
+  await addOperation(page, isMobile);
   const shares = page.getByLabel('Acciones / participaciones');
   await shares.fill('3');
   await page.goBack();
@@ -102,12 +103,12 @@ test('«Atrás» con cambios sin guardar pide confirmación', async ({ page }) =
   await expect(page).toHaveURL(/\/demo\/cartera\/registro$/);
 });
 
-test('añadir una operación la suma al registro', async ({ page }) => {
+test('añadir una operación la suma al registro', async ({ page, isMobile }) => {
   await openDemo(page, '/demo/cartera/registro');
   const count = page.getByText(/^\d+ operaciones/);
   const before = Number((await count.textContent())!.match(/\d+/)![0]);
 
-  await page.getByRole('button', { name: 'Añadir operación' }).click();
+  await addOperation(page, isMobile);
   const dialog = page.locator('dialog[open]');
   await dialog.getByRole('combobox', { name: 'Valor' }).fill('SAN');
   await dialog.getByRole('listbox', { name: 'Resultados' }).getByRole('option').first().click();

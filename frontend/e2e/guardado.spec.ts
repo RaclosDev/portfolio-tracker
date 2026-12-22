@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { addOperation } from './helpers';
 
 /*
  * Guardar con mala red, con la app de verdad (no la demo) y la API simulada: reintentos que no duplican, sin conexión,
@@ -200,7 +201,7 @@ test('si la sesión caduca al guardar, se vuelve a entrar sin perder lo escrito'
   expect(s.ops).toHaveLength(1);
 });
 
-test('el precio de hoy se quita al poner una fecha pasada; el escrito a mano, no', async ({ page }) => {
+test('el precio de hoy se quita al poner una fecha pasada; el escrito a mano, no', async ({ page, isMobile }) => {
   const s = await mockServer(page);
   s.ops.push({ id: 1, version: 0, date: '2025-01-10', ticker: 'SAN', type: 'buy', shares: 10, price: 4, fees: 0, fxRate: 1, amountEur: 40, needsReview: false, source: 'manual', broker: null, notes: null });
   s.intercept = async (route, path) => {
@@ -212,7 +213,7 @@ test('el precio de hoy se quita al poner una fecha pasada; el escrito a mano, no
     return true;
   };
   await page.goto('/cartera/registro');
-  await page.getByRole('button', { name: 'Añadir operación' }).first().click();
+  await addOperation(page, isMobile);
   const dialog = dialogOf(page);
   await dialog.getByRole('button', { name: 'SAN', exact: true }).click();
   const price = dialog.getByLabel('Precio por unidad (EUR)');
