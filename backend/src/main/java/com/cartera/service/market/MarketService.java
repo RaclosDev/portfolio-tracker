@@ -14,8 +14,10 @@ import com.cartera.dto.market.HistoryResult;
 import com.cartera.dto.market.InstrumentHit;
 import com.cartera.dto.market.IntradayInterval;
 import com.cartera.dto.market.Listing;
+import com.cartera.dto.market.PriceJump;
 import com.cartera.dto.market.PricePoint;
 import com.cartera.dto.market.Quote;
+import com.cartera.dto.market.Split;
 import com.cartera.dto.market.SymbolSearchResult;
 import com.cartera.repository.MarketCacheRepository;
 import com.cartera.util.Isin;
@@ -45,6 +47,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -69,8 +72,24 @@ public class MarketService {
 
     /** Sube la versión cuando AnalystTargets gane campos: así no se sirve la caché antigua sin ellos. */
     private static final String TARGETS_KIND = "targets-v2";
-    /** Si falla la fuente del consenso, cuánto se espera para volver a pedirlo. */
+    /** Si falla la fuente del consenso, cuánto se espera para volver a pedir uno que nunca se ha visto. */
     private static final long TARGETS_RETRY_MS = 5 * 60_000;
+    /**
+     * Lo mismo al renovar uno caducado: ya se enseña el último conocido y cambia poco. Los que no se llegaron a pedir
+     * (ver {@link #queueTargetsRefresh}) vuelven antes que los que fallaron, para que unos pocos que fallan siempre no
+     * dejen a los demás sin renovar.
+     */
+    private static final long TARGETS_FAILED_MS = 60 * 60_000;
+    private static final long TARGETS_POSTPONED_MS = 20 * 60_000;
+    /** Fallos seguidos al renovar consensos con los que se deja el resto para más tarde: la fuente no los da ahora. */
+    static final int TARGETS_GIVE_UP = 3;
+    /** Un precio que se multiplica o divide por esto entre dos lecturas puede ser un split. */
+    private static final double JUMP = 1.3;
+    /** Con un último precio más viejo que esto (un puente) el salto no dice nada. */
+    private static final long JUMP_GAP_MS = 4 * 24 * 60 * 60_000L;
+    /** Días que se recuerda un salto y que se buscan splits hacia atrás. */
+    private static final int JUMP_DAYS = 7;
+    private static final long SPLIT_RECHECK_MS = 60 * 60_000L;
     private static final long HISTORY_TTL_MS = 60 * 60_000L;
     private static final long EMPTY_HISTORY_TTL_MS = 5 * 60_000L;
     private static final long PROFILE_TTL_MS = 30L * 24 * 60 * 60_000;
@@ -169,6 +188,12 @@ public class MarketService {
             .<String, Long>build().asMap();
     /** Cuánto se rechazan los precios en otra divisa antes de aceptar que la divisa del valor ha cambiado de verdad. */
     static final long CURRENCY_SWITCH_MS = 24 * 60 * 60_000L;
+    /** Saltos bruscos de precio recientes, por si son splits ({@link #recentJump}). */
+    private final Map<String, PriceJump> jumps = Caffeine.newBuilder().maximumSize(1_000)
+            .expireAfterWrite(JUMP_DAYS, TimeUnit.DAYS).<String, PriceJump>build().asMap();
+    /** Valores sin velas en ninguna fuente: el vigilante las pide en cada vuelta para los avisos de indicador. */
+    private final Cache<String, Boolean> withoutCandles = Caffeine.newBuilder().maximumSize(5_000)
+            .expireAfterWrite(EMPTY_HISTORY_TTL_MS, TimeUnit.MILLISECONDS).build();
     private final Map<String, CompletableFuture<DailyHistoryResult>> dailyPending = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<CandlesResult>> candlesPending = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<CandlesResult>> allCandlesPending = new ConcurrentHashMap<>();
@@ -190,6 +215,8 @@ public class MarketService {
     private final ExecutorService workers = AppThreads.perTask("mercado");
     /** {@link #WAIT_MS}; los tests lo acortan. */
     long waitMs = WAIT_MS;
+    /** {@link #REFRESH_GAP_MS} entre consensos; los tests lo acortan. */
+    long targetsGapMs = REFRESH_GAP_MS;
 
     public MarketService(MarketDataProvider provider, MarketCacheRepository cache, JsonMapper json,
                          ObjectProvider<InstrumentCatalog> catalog, OpenFigiClient figi,
@@ -317,6 +344,7 @@ public class MarketService {
             if (q != null && currencyChanged(sym, q, now)) q = null; // se sirve el último precio, marcado como no fresco
             if (q != null) {
                 Quote quote = q.withSymbol(sym).withStale(false);
+                noteJump(sym, quote, now);
                 mem.put("quote:" + sym, new Entry<>(quote, now));
                 // En directo llega una cada pocos segundos: se guarda en la base de datos solo de vez en cuando, como
                 // reserva para cuando la fuente falle tras un reinicio. Así el vigilante no la despierta.
@@ -361,6 +389,43 @@ public class MarketService {
             return false;
         }
         return true;
+    }
+
+    /** Apunta que el precio ha saltado de golpe desde la última lectura, si ha pasado. Se llama antes de guardarla. */
+    private void noteJump(String sym, Quote fresh, long now) {
+        Entry<Quote> last = lastQuote(sym);
+        if (last == null || now - last.fetchedAt() > JUMP_GAP_MS) return;
+        Double before = last.value().price();
+        Double after = fresh.price();
+        if (before == null || after == null || before <= 0 || after <= 0
+                || !Objects.equals(last.value().currency(), fresh.currency())) return;
+        double factor = before / after;
+        if (factor < JUMP && factor > 1 / JUMP) return;
+        jumps.put(sym, new PriceJump(before, after, Instant.ofEpochMilli(now), null, Instant.ofEpochMilli(now)));
+    }
+
+    /**
+     * El último salto brusco de un valor (una semana), o null. Si aún no se sabe si fue un split se pregunta a la
+     * fuente, como mucho una vez por hora: solo se da por split si ella lo dice y casa con el salto; una caída del 50 %
+     * de verdad se queda sin confirmar. Un salto es raro, así que casi nunca se pregunta nada.
+     */
+    public PriceJump recentJump(String sym) {
+        PriceJump jump = jumps.get(sym);
+        Instant now = Instant.now();
+        if (jump == null || jump.at().isBefore(now.minusSeconds(JUMP_DAYS * 86_400L))) return null;
+        if (jump.split() != null || now.isBefore(jump.checkAgainAt())) return jump;
+        Double confirmed = null;
+        try {
+            List<Split> splits = provider.getSplits(sym, LocalDate.now(ZoneOffset.UTC).minusDays(JUMP_DAYS));
+            for (Split s : splits != null ? splits : List.<Split>of()) {
+                // Además del split, el valor se mueve lo suyo entre las dos lecturas: se deja un margen del 25 %.
+                if (Math.abs(Math.log(s.ratio() / (jump.before() / jump.after()))) < Math.log(1.25)) confirmed = s.ratio();
+            }
+        } catch (RuntimeException e) {
+            onProviderError(e, "No se pudo comprobar si " + sym + " ha hecho un split");
+        }
+        PriceJump checked = new PriceJump(jump.before(), jump.after(), jump.at(), confirmed, now.plusMillis(SPLIT_RECHECK_MS));
+        return jumps.replace(sym, jump, checked) ? checked : jumps.get(sym);
     }
 
     /** Guarda en la base de datos las cotizaciones nuevas (cada pocas horas y al apagar). */
@@ -433,28 +498,43 @@ public class MarketService {
 
     /** Pide el consenso a la fuente y lo guarda; si falla, vale un rato más lo que hubiera. */
     private AnalystTargets fetchTargets(String sym) {
-        String key = TARGETS_KIND + ":" + sym;
-        Entry<AnalystTargets> cached = memGet(key);
         try {
-            AnalystTargets t = provider.getTargets(sym);
-            AnalystTargets value = t != null ? t.withFetchedAt(isoNow()) : null;
-            mem.put(key, new Entry<>(value, System.currentTimeMillis()));
-            cache.save(TARGETS_KIND, sym, value);
-            return value;
+            return askTargets(sym);
         } catch (RuntimeException e) {
             onProviderError(e, "Sin consenso para " + sym);
-            // Lo que hubiera vale un rato más: no se vuelve a leer la base de datos ni a pedir en cada vuelta.
-            AnalystTargets value = cached != null ? cached.value() : null;
-            mem.put(key, new Entry<>(value, System.currentTimeMillis() - targetsTtlMs + TARGETS_RETRY_MS));
-            return value;
+            return keepTargets(sym, TARGETS_RETRY_MS);
         }
     }
 
-    /** Renueva consensos caducados poco a poco, en un solo hilo y sin bloquear a quien los pidió. */
+    private AnalystTargets askTargets(String sym) {
+        AnalystTargets t = provider.getTargets(sym);
+        AnalystTargets value = t != null ? t.withFetchedAt(isoNow()) : null;
+        mem.put(TARGETS_KIND + ":" + sym, new Entry<>(value, System.currentTimeMillis()));
+        cache.save(TARGETS_KIND, sym, value);
+        return value;
+    }
+
+    /**
+     * Lo que hubiera (con la fecha en que se consiguió) vale {@code retryMs} más: no se vuelve a leer la base de datos
+     * ni a pedir en cada vuelta.
+     */
+    private AnalystTargets keepTargets(String sym, long retryMs) {
+        Entry<AnalystTargets> cached = memGet(TARGETS_KIND + ":" + sym);
+        AnalystTargets value = cached != null ? cached.value() : null;
+        mem.put(TARGETS_KIND + ":" + sym, new Entry<>(value, System.currentTimeMillis() - targetsTtlMs + retryMs));
+        return value;
+    }
+
+    /**
+     * Renueva consensos caducados poco a poco, en un solo hilo y sin bloquear a quien los pidió. Si fallan unos cuantos
+     * seguidos (Yahoo no da la credencial) no se insiste con el resto: se dejan para más tarde.
+     */
     private void queueTargetsRefresh(String symbol) {
         targetsQueue.add(symbol);
         if (!targetsRefreshing.compareAndSet(false, true)) return;
         AppThreads.start("targets-refresh", () -> {
+            int failures = 0;
+            int postponed = 0;
             try {
                 while (!targetsQueue.isEmpty()) {
                     String sym = targetsQueue.iterator().next();
@@ -462,13 +542,22 @@ public class MarketService {
                     Entry<?> hit = mem.getIfPresent(TARGETS_KIND + ":" + sym);
                     // Ya lo ha renovado otro (o un fallo reciente lo deja para más tarde).
                     if (hit != null && System.currentTimeMillis() - hit.fetchedAt() < targetsTtlMs) continue;
-                    try {
-                        once(targetsPending, sym, () -> fetchTargets(sym));
-                    } catch (RuntimeException e) {
-                        log.debug("Sin consenso de {} en segundo plano: {}", sym, e.getMessage());
+                    if (failures >= TARGETS_GIVE_UP) {
+                        keepTargets(sym, TARGETS_POSTPONED_MS);
+                        postponed++;
+                        continue;
                     }
-                    Thread.sleep(REFRESH_GAP_MS);
+                    try {
+                        once(targetsPending, sym, () -> askTargets(sym));
+                        failures = 0;
+                    } catch (RuntimeException e) {
+                        failures++;
+                        onProviderError(e, "Consenso de " + sym + " sin renovar");
+                        keepTargets(sym, TARGETS_FAILED_MS);
+                    }
+                    Thread.sleep(targetsGapMs);
                 }
+                if (postponed > 0) log.info("Consenso: {} valores más se dejan para luego; sigue el último conocido", postponed);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } finally {
@@ -865,6 +954,7 @@ public class MarketService {
         if (hit != null && System.currentTimeMillis() - hit.fetchedAt() < Math.max(quoteTtlMs, 30_000)) {
             return new CandlesResult(hit.value(), false);
         }
+        if (withoutCandles.getIfPresent(key) != null) return new CandlesResult(hit != null ? hit.value() : List.of(), true);
         try {
             List<Candle> candles = daily
                     ? provider.getCandles(symbol, LocalDate.now(ZoneOffset.UTC).minusDays(5 * 366))
@@ -878,10 +968,15 @@ public class MarketService {
                 }
                 return new CandlesResult(candles, false);
             }
+            withoutCandles.put(key, true);
         } catch (RuntimeException e) {
             onProviderError(e, "Sin velas de " + symbol);
+            // Un símbolo que ninguna fuente conoce. Un 429 o una caída no cuentan: cada fuente lleva ya su pausa.
+            if (!MarketSourceException.isRateLimit(e) && !MarketSourceException.isOutage(e)) withoutCandles.put(key, true);
         }
         Entry<List<Candle>> stored = hit != null ? hit : daily ? load(kind, symbol, CANDLES) : null;
+        // Con su hora de entonces: caducadas, pero sin volver a leerlas de la base de datos en la siguiente vuelta.
+        if (hit == null && stored != null && stored.value() != null) mem.put(key, stored);
         return new CandlesResult(stored != null && stored.value() != null ? stored.value() : List.of(), true);
     }
 

@@ -57,6 +57,16 @@ public class QuefondosProvider implements MarketDataProvider {
     private final HttpClient client = MarketHttp.noRedirectClient();
     private final Throttle throttle = new Throttle(500);
     private final BoundedCache<Cached> cache = new BoundedCache<>(512);
+    /** ISIN sin ficha (o con una que no vale): no se vuelven a pedir en cada vuelta. */
+    private final SymbolMisses misses = new SymbolMisses();
+    /**
+     * Tiempo para pedir fichas en una consulta de cotizaciones. Van de una en una cada medio segundo: con cientos de
+     * ISIN nuevos, el resto se queda para las siguientes consultas (lo ya pedido sale de la caché) en vez de tener
+     * minutos esperando a los demás valores de la cuenta.
+     */
+    static final long BATCH_MS = 5_000;
+    /** {@link #BATCH_MS}; los tests lo acortan. */
+    long batchMs = BATCH_MS;
 
     public QuefondosProvider(MarketHttp http) {
         this.http = http;
@@ -147,9 +157,15 @@ public class QuefondosProvider implements MarketDataProvider {
         }
     }
 
+    /** ¿Se contesta sin salir a la fuente? */
+    private boolean answered(String isin) {
+        Cached cached = isin == null ? null : cache.get(isin);
+        return isin == null || misses.contains(isin) || (cached != null && cached.expires() > System.currentTimeMillis());
+    }
+
     private FundPage fund(String symbol) {
         String isin = isinFor(symbol);
-        if (isin == null) return null;
+        if (isin == null || misses.contains(isin)) return null;
         Cached cached = cache.get(isin);
         if (cached != null && cached.expires() > System.currentTimeMillis()) return cached.value();
         return throttle.run(() -> {
@@ -158,9 +174,15 @@ public class QuefondosProvider implements MarketDataProvider {
             String url = ORIGIN + "/es/fondos/ficha/index.html?isin=" + MarketHttp.enc(isin);
             HttpResponse<String> res = http.raw(client, url, Map.of());
             int status = res.statusCode();
+            // No tiene ficha: un 404, una redirección a otra página o un ISIN que no acepta. Es cosa del símbolo.
+            if (status == 404 || status == 400 || status == 410 || status / 100 == 3) misses.add(isin);
             if (status / 100 != 2 && status != 404) throw MarketSourceException.http(status, "Quefondos HTTP " + status);
-            FundPage value = status == 404 ? null : parsePage(res.body(), isin, url);
-            if (status != 404 && value == null) throw new MarketSourceException("Ficha de Quefondos inválida: " + isin);
+            if (status == 404) return null;
+            FundPage value = parsePage(res.body(), isin, url);
+            if (value == null) {
+                misses.add(isin);
+                throw new MarketSourceException("Ficha de Quefondos inválida: " + isin);
+            }
             cache.put(isin, new Cached(value, System.currentTimeMillis() + HOUR_MS));
             return value;
         });
@@ -170,8 +192,15 @@ public class QuefondosProvider implements MarketDataProvider {
     public List<Quote> getQuotes(List<String> symbols) {
         List<Quote> results = new java.util.ArrayList<>();
         RuntimeException failure = null;
+        long until = System.currentTimeMillis() + batchMs;
+        boolean asked = false;
         for (String input : symbols) {
             String symbol = input.toUpperCase(Locale.ROOT);
+            if (!answered(isinFor(symbol))) {
+                // Al menos una ficha por consulta, para que siempre se avance.
+                if (asked && System.currentTimeMillis() >= until) continue;
+                asked = true;
+            }
             try {
                 FundPage data = fund(symbol);
                 if (data != null) results.add(data.quote().withSymbol(symbol));

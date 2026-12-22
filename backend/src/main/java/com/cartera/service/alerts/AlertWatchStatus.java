@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -17,6 +18,8 @@ public class AlertWatchStatus {
 
     private volatile Instant roundStartedAt;
     private volatile Thread roundThread;
+    /** Comprobaciones de un usuario en marcha, con su hilo: pueden seguir cuando la vuelta ya ha acabado. */
+    private final Map<Thread, Instant> ticks = new ConcurrentHashMap<>();
     private volatile Instant lastRoundAt;
     private volatile long lastRoundMs = -1;
     private final AtomicLong rounds = new AtomicLong();
@@ -33,6 +36,29 @@ public class AlertWatchStatus {
     public void roundStarted(Instant at) {
         roundStartedAt = at;
         roundThread = Thread.currentThread();
+    }
+
+    /** Empieza la comprobación de un usuario en este hilo. */
+    void tickStarted(Instant at) {
+        ticks.put(Thread.currentThread(), at);
+    }
+
+    void tickDone() {
+        ticks.remove(Thread.currentThread());
+    }
+
+    /**
+     * Lo que lleva más tiempo en marcha: la vuelta o la comprobación de un usuario (una atascada deja sin avisos a ese
+     * usuario aunque las vueltas sigan). null si no hay nada en marcha. A igual hora, la comprobación: es la que trabaja.
+     */
+    private Map.Entry<Thread, Instant> oldest() {
+        Map.Entry<Thread, Instant> out = null;
+        for (Map.Entry<Thread, Instant> e : ticks.entrySet()) {
+            if (out == null || e.getValue().isBefore(out.getValue())) out = Map.entry(e.getKey(), e.getValue());
+        }
+        Thread t = roundThread;
+        Instant since = roundStartedAt;
+        return t != null && since != null && (out == null || since.plusSeconds(1).isBefore(out.getValue())) ? Map.entry(t, since) : out;
     }
 
     /** Una vuelta completa del vigilante (todos los usuarios). */
@@ -67,9 +93,8 @@ public class AlertWatchStatus {
      * que de noche y en fin de semana puede ser mucho, sino cuánto lleva sin acabar una vuelta que debería durar segundos.
      */
     public boolean stalled(Instant now, java.time.Duration limit) {
-        Thread t = roundThread;
-        Instant since = roundStartedAt;
-        return t != null && since != null && now.isAfter(since.plus(limit));
+        Map.Entry<Thread, Instant> running = oldest();
+        return running != null && now.isAfter(running.getValue().plus(limit));
     }
 
     public Map<String, Object> snapshot(boolean schedulerEnabled, boolean pushEnabled) {
@@ -78,9 +103,10 @@ public class AlertWatchStatus {
         out.put("rounds", rounds.get());
         out.put("lastRoundAt", iso(lastRoundAt));
         out.put("lastRoundMs", lastRoundMs < 0 ? null : lastRoundMs);
-        Thread t = roundThread;
-        Instant since = roundStartedAt;
-        out.put("currentRoundSince", t == null ? null : iso(since));
+        Map.Entry<Thread, Instant> running = oldest();
+        Thread t = running == null ? null : running.getKey();
+        Instant since = running == null ? null : running.getValue();
+        out.put("currentRoundSince", iso(since));
         // Una vuelta dura segundos: si pasa del minuto está atascada, y la pila dice en qué (solo código, sin datos).
         if (t != null && since != null && Instant.now().isAfter(since.plusSeconds(60))) {
             out.put("currentRoundStack", java.util.Arrays.stream(t.getStackTrace()).limit(40).map(String::valueOf).toList());

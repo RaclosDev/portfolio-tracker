@@ -93,6 +93,15 @@ export function shortDate(iso: string | null | undefined) {
   return `${d}/${m}/${y!.slice(2)}`;
 }
 
+/**
+ * Fecha del consenso de analistas si es de hace más de dos días. Se renueva cada 12 h, así que uno más viejo es el
+ * último que se pudo conseguir (Yahoo limita las consultas) y conviene saber de cuándo es. null si está al día.
+ */
+export function consensusDate(fetchedAt: string | null | undefined, now = Date.now()) {
+  const at = fetchedAt ? Date.parse(fetchedAt) : NaN;
+  return now - at > 2 * 24 * 60 * 60 * 1000 ? `dato del ${shortDate(fetchedAt)}` : null;
+}
+
 export function timeAgo(iso: string | null | undefined, now = Date.now()) {
   if (!iso) return DASH;
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));

@@ -7,7 +7,11 @@ import com.cartera.dto.WatchlistView;
 import com.cartera.dto.WatchlistView.LevelStatus;
 import com.cartera.dto.WatchlistView.Row;
 import com.cartera.dto.WatchlistView.RowMetrics;
+import com.cartera.dto.alerts.AlertDtos.PushPayload;
 import com.cartera.dto.alerts.AlertDtos.SendResult;
+import com.cartera.dto.market.Candle;
+import com.cartera.dto.market.CandlesResult;
+import com.cartera.dto.market.PriceJump;
 import com.cartera.dto.market.Quote;
 import com.cartera.event.UserDataChangedEvent;
 import com.cartera.model.AlertState;
@@ -16,9 +20,12 @@ import com.cartera.repository.AlertStateRepository;
 import com.cartera.repository.TouchedOrderRepository;
 import com.cartera.repository.WatchItemRepository;
 import com.cartera.service.backup.BackupService;
+import com.cartera.service.market.MarketService;
 import com.cartera.service.watchlist.WatchlistViewService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -53,13 +60,14 @@ class AlertServiceTest {
     private final WebPushService push = mock(WebPushService.class);
     private final AlertWorkset workset = mock(AlertWorkset.class);
     private final TouchedOrderRepository touched = mock(TouchedOrderRepository.class);
+    private final MarketService market = mock(MarketService.class);
     /** Sin vigilante en marcha en esta instancia: el relevo no pregunta nada y siempre deja avisar. */
     private final AlertService service = service(new AlertLease(null, null));
 
     private AlertService service(AlertLease lease) {
         return new AlertService(mock(AlertRecordRepository.class), states, touched, mock(WatchItemRepository.class),
                 watchlist, backup, push, JsonMapper.builder().build(), mock(TransactionTemplate.class), workset,
-                mock(com.cartera.service.market.MarketService.class), lease);
+                market, lease);
     }
 
     private List<Row> rows = List.of();
@@ -338,5 +346,259 @@ class AlertServiceTest {
         leader.tick(user, NOON.plusSeconds(20), false, 9_500L);
         // Solo la primera vuelta tiene algo que guardar (el estado inicial); las demás no tocan la base de datos.
         verify(lease, org.mockito.Mockito.atMost(1)).confirm();
+    }
+
+    // --- P2-16: el resumen con su hora en las horas de silencio o durante la pausa de 5 minutos
+
+    /** Avisos encendidos, bolsas y horas a medida. */
+    private void useSummaryAt(String at, boolean quiet, String from, String to) {
+        use(custom(new Settings.Notifications(true, true, true, true, false, quiet, from, to, true, at)));
+    }
+
+    private static Settings custom(Settings.Notifications n) {
+        Settings d = Settings.DEFAULTS;
+        return new Settings(d.baseCurrency(), d.defaultInvest(), d.bands(), d.statusNames(), d.tagNames(),
+                d.blinkReached(), d.refreshSeconds(), d.colors(), d.skin(), d.theme(), d.appIcon(), d.density(),
+                d.fontSize(), d.hiddenColumns(), d.extraColumns(), n, d.priceAlerts());
+    }
+
+    private void everyMinute(Instant from, Duration length) {
+        for (Instant at = from; at.isBefore(from.plus(length)); at = at.plusSeconds(60)) tick(at);
+    }
+
+    /** 26-11-2026 a las 00:00 en Madrid. */
+    private static final Instant MIDNIGHT = Instant.parse("2026-11-25T23:00:00Z");
+
+    @Test
+    void aSummaryInsideTheQuietHoursIsSentWhenTheyEndOnceADay() {
+        useSummaryAt("22:30", true, "22:00", "08:00");
+        rows = List.of(row("REGULAR"));
+        when(push.sendAll(any(), any())).thenReturn(new SendResult(1, 0));
+        everyMinute(MIDNIGHT, Duration.ofHours(8)); // hasta las 07:59
+        verify(push, never()).sendAll(any(), any());
+        everyMinute(MIDNIGHT.plus(Duration.ofHours(8)), Duration.ofMinutes(1));
+        verify(push, times(1)).sendAll(any(), any());
+        everyMinute(MIDNIGHT.plus(Duration.ofHours(8)), Duration.ofHours(23)); // hasta las 06:59 del día siguiente
+        verify(push, times(1)).sendAll(any(), any());
+        everyMinute(MIDNIGHT.plus(Duration.ofHours(31)), Duration.ofHours(2));
+        verify(push, times(2)).sendAll(any(), any());
+    }
+
+    @Test
+    void aSummaryJustBeforeMidnightOrTheQuietHoursDoesNotGetLostInTheSlowPace() {
+        rows = List.of(row("CLOSED"));
+        when(push.sendAll(any(), any())).thenReturn(new SendResult(1, 0));
+        useSummaryAt("23:58", false, "22:00", "08:00");
+        // La última mirada, a las 23:56, deja la pausa hasta las 00:01.
+        tick(MIDNIGHT.minusSeconds(4 * 60));
+        everyMinute(MIDNIGHT.minusSeconds(3 * 60), Duration.ofMinutes(10));
+        verify(push, times(1)).sendAll(any(), any());
+
+        useSummaryAt("21:58", true, "22:00", "08:00");
+        Instant ten = MIDNIGHT.plus(Duration.ofHours(22));
+        tick(ten.minusSeconds(4 * 60));
+        everyMinute(ten.minusSeconds(3 * 60), Duration.ofMinutes(10));
+        verify(push, times(2)).sendAll(any(), any());
+    }
+
+    @Test
+    void theSlowPaceIsKeptOnceTheSummaryIsSent() {
+        useSummaryAt("09:00", false, "22:00", "08:00");
+        rows = List.of(row("CLOSED"));
+        when(push.sendAll(any(), any())).thenReturn(new SendResult(1, 0));
+        tick(NOON);
+        tick(NOON.plusSeconds(10));
+        verify(watchlist, times(1)).build(any(), any(), any(), anyBoolean(), any());
+    }
+
+    // --- P2-17: una orden tocada no se pierde si la base de datos falla
+
+    @Test
+    void aTouchedOrderThatCannotBeSavedIsRetriedAndDoesNotStopTheAlerts() {
+        use(settings(true, false), WITH_ORDER);
+        rows = List.of(orderRow("REGULAR"));
+        when(touched.findByUserIdOrderByTouchedAtAscIdAsc(user)).thenReturn(List.of());
+        when(touched.saveAndFlush(any())).thenThrow(new QueryTimeoutException("BD caída")).thenAnswer(i -> i.getArgument(0));
+        tick(NOON);
+        verify(push, times(1)).sendAll(any(), any()); // el aviso de la orden sale igual
+        tick(NOON.plusSeconds(10));
+        verify(touched, times(2)).saveAndFlush(any());
+        tick(NOON.plusSeconds(20));
+        verify(touched, times(2)).saveAndFlush(any());
+    }
+
+    // --- P3-8: un split no es una caída
+
+    private String onlyPush() {
+        ArgumentCaptor<PushPayload> payload = ArgumentCaptor.forClass(PushPayload.class);
+        verify(push).sendAll(eq(user), payload.capture());
+        return (payload.getValue().title() + " | " + payload.getValue().body()).replace('\u00a0', ' ');
+    }
+
+    @Test
+    void aConfirmedSplitIsExplainedInsteadOfAnnouncingABuy() {
+        rows = List.of(reachedRow());
+        when(market.recentJump("SAN.MC")).thenReturn(new PriceJump(20, 10, NOON, 2d, NOON));
+        tick(NOON);
+        assertThat(onlyPush()).contains("ha habido un split").contains("20,00").contains("10,00").doesNotContain("en zona de compra");
+        // Las siguientes entradas en zona, con el salto ya visto, son avisos normales.
+        assertThat(service.tick(user, NOON.plusSeconds(10), false, 9_500L)).isEmpty();
+        Row lower = reachedRow();
+        ItemResponse i = lower.item();
+        ItemResponse edited = new ItemResponse(1L, 7L, i.symbol(), i.ticker(), null, i.name(), List.of(10.5), null, null,
+                null, null, false, null, null, List.of(), false, null, null, null, null, null, null);
+        rows = List.of(new Row(edited, lower.quote(), null, new RowMetrics(List.of(new WatchlistView.LevelView(10.5, 0d, LevelStatus.reached)),
+                LevelStatus.reached, null, null, 0, null, null, null, null, null, null, null, null, null, false,
+                List.of(), LevelStatus.unknown, null, null, false)));
+        assertThat(service.tick(user, NOON.plusSeconds(20), false, 9_500L)).singleElement()
+                .satisfies(a -> assertThat(a.title()).isEqualTo("Santander: en zona de compra"));
+    }
+
+    @Test
+    void aFallThatNobodyConfirmsAsASplitIsStillAnnounced() {
+        rows = List.of(reachedRow());
+        when(market.recentJump("SAN.MC")).thenReturn(new PriceJump(20, 10, NOON, null, NOON));
+        tick(NOON);
+        assertThat(onlyPush()).startsWith("Santander: en zona de compra").contains("Ha bajado un 50 % de golpe");
+    }
+
+    @Test
+    void anOrderFromBeforeASplitIsNotTouchedByIt() {
+        use(settings(true, false), WITH_ORDER);
+        rows = List.of(orderRow("REGULAR"));
+        when(touched.findByUserIdOrderByTouchedAtAscIdAsc(user)).thenReturn(List.of());
+        when(market.recentJump("SAN.MC")).thenReturn(new PriceJump(20, 10, NOON, 2d, NOON));
+        tick(NOON);
+        verify(touched, never()).saveAndFlush(any());
+        when(market.recentJump("SAN.MC")).thenReturn(new PriceJump(20, 10, NOON, null, NOON));
+        tick(NOON.plusSeconds(10));
+        verify(touched, times(1)).saveAndFlush(any());
+    }
+
+    // --- P3-9 y P2-24: ritmo lento
+
+    private static Row fund(String type, String asOf) {
+        Row base = row("REGULAR");
+        Quote q = new Quote("ES0112611001", "Fondo", "EUR", 10d, 0d, 10d, null, null, type, null, null, null,
+                null, null, asOf, null, null, false, false);
+        return new Row(base.item(), q, null, base.metrics());
+    }
+
+    @Test
+    void aFundInTheListDoesNotCancelTheSlowPaceWithTheMarketsClosed() {
+        rows = List.of(row("CLOSED"), fund("MUTUALFUND", "2026-11-25"));
+        tick(NOON);
+        tick(NOON.plusSeconds(10));
+        verify(watchlist, times(1)).build(any(), any(), any(), anyBoolean(), any());
+        // Un valor de bolsa sin estado (la fuente no lo dice) puede estar cotizando: se sigue mirando.
+        assertThat(AlertService.allClosed(List.of(fund("ETF", "2026-11-25")))).isFalse();
+        assertThat(AlertService.allClosed(List.of(fund("MUTUALFUND", null)))).isFalse();
+    }
+
+    private void usePriceAlert(Settings.PriceAlert alert, Quote quote) {
+        Settings d = settings(true, false);
+        use(new Settings(d.baseCurrency(), d.defaultInvest(), d.bands(), d.statusNames(), d.tagNames(),
+                d.blinkReached(), d.refreshSeconds(), d.colors(), d.skin(), d.theme(), d.appIcon(), d.density(),
+                d.fontSize(), d.hiddenColumns(), d.extraColumns(), d.notifications(), List.of(alert)));
+        when(watchlist.quotes(any(), any())).thenReturn(Map.of(alert.symbol(), quote));
+    }
+
+    @Test
+    void aPriceAlertOnAnOpenMarketKeepsTheNormalPace() {
+        rows = List.of(row("CLOSED"));
+        usePriceAlert(new Settings.PriceAlert("a1", "AAPL", null, "below", 5, null, null), row("REGULAR").quote());
+        tick(NOON);
+        tick(NOON.plusSeconds(10));
+        verify(watchlist, times(2)).build(any(), any(), any(), anyBoolean(), any());
+        usePriceAlert(new Settings.PriceAlert("a1", "AAPL", null, "below", 5, null, null), row("CLOSED").quote());
+        tick(NOON.plusSeconds(20));
+        tick(NOON.plusSeconds(30));
+        verify(watchlist, times(3)).build(any(), any(), any(), anyBoolean(), any());
+    }
+
+    // --- P2-24: valores silenciados, fines de semana y cambio de tramos
+
+    @Test
+    void aMutedValueDoesNotAlertUntilTheDayAfter() {
+        Row base = reachedRow();
+        ItemResponse i = base.item();
+        ItemResponse muted = new ItemResponse(1L, 7L, i.symbol(), i.ticker(), null, i.name(), i.buyPrices(), null, null,
+                null, null, false, null, null, List.of(), false, null, null, null, "2026-11-26", null, null);
+        rows = List.of(new Row(muted, base.quote(), null, base.metrics()));
+        tick(NOON);
+        tick(MIDNIGHT.plus(Duration.ofHours(24)).minusSeconds(1)); // 23:59:59 del último día
+        verify(push, never()).sendAll(any(), any());
+        tick(MIDNIGHT.plus(Duration.ofHours(24)));
+        verify(push, times(1)).sendAll(any(), any());
+    }
+
+    @Test
+    void weekendsAreSilentOnlyIfChosen() {
+        rows = List.of(reachedRow());
+        Instant saturday = NOON.plus(Duration.ofDays(2));
+        use(custom(new Settings.Notifications(true, true, true, true, true, false, "22:00", "08:00", false, "09:00")));
+        tick(saturday);
+        tick(saturday.plus(Duration.ofDays(1)));
+        verify(push, never()).sendAll(any(), any());
+        tick(saturday.plus(Duration.ofDays(2)));
+        verify(push, times(1)).sendAll(any(), any());
+
+        UUID other = UUID.randomUUID();
+        when(states.findById(other)).thenReturn(Optional.empty());
+        AlertWorkset.UserData data = new AlertWorkset.UserData(settings(true, false),
+                List.of(new AlertWorkset.ListData(new ListResponse(7L, "Lista", 1), List.of(WITH_ORDER))));
+        when(workset.get(other)).thenReturn(data);
+        service.tick(other, saturday, false, 9_500L);
+        verify(push, times(1)).sendAll(eq(other), any());
+    }
+
+    @Test
+    void changingTheBandsDoesNotAnnounceNearButDoesAnnounceReached() {
+        Row base = reachedRow();
+        RowMetrics near = new RowMetrics(List.of(new WatchlistView.LevelView(9.8, -0.02, LevelStatus.veryNear)),
+                LevelStatus.veryNear, null, null, 0, null, null, null, null, null, null, null, null, null, false,
+                List.of(new WatchlistView.LevelView(10.2, 0.02, LevelStatus.veryNear)), LevelStatus.veryNear, null, null, false);
+        rows = List.of(new Row(base.item(), base.quote(), null, near));
+        // Primera vuelta tras cambiar los tramos (la memoria no tiene los de ahora): ni compra ni venta.
+        AlertState state = new AlertState(user);
+        state.setMemory("{\"levels\":{\"1:9.8\":\"far\",\"s:1:10.2\":\"far\"},\"notified\":{},\"bands\":\"1/2/3\"}");
+        when(states.findById(user)).thenReturn(Optional.of(state));
+        assertThat(service.tick(user, NOON, false, 9_500L)).isEmpty();
+        // Y con los mismos tramos, sí.
+        UUID other = UUID.randomUUID();
+        AlertState same = new AlertState(other);
+        var b = Settings.DEFAULTS.bands();
+        same.setMemory(state.getMemory().replace("veryNear", "far").replaceAll("\"notified\":\\{[^}]*}", "\"notified\":{}"));
+        assertThat(same.getMemory()).contains(AlertRules.num(b.veryNear()) + "/" + AlertRules.num(b.near()));
+        when(states.findById(other)).thenReturn(Optional.of(same));
+        AlertWorkset.UserData data = workset.get(user);
+        when(workset.get(other)).thenReturn(data);
+        assertThat(service.tick(other, NOON, false, 9_500L)).hasSize(2);
+        // «En zona» se avisa aunque cambien los tramos.
+        rows = List.of(reachedRow());
+        UUID third = UUID.randomUUID();
+        AlertState old = new AlertState(third);
+        old.setMemory("{\"levels\":{\"1:11\":\"far\"},\"notified\":{},\"bands\":\"1/2/3\"}");
+        when(states.findById(third)).thenReturn(Optional.of(old));
+        when(workset.get(third)).thenReturn(data);
+        assertThat(service.tick(third, NOON, false, 9_500L)).hasSize(1);
+    }
+
+    // --- P2-24: la vela de hoy en los avisos de indicador
+
+    @Test
+    void theIndicatorUsesTheLivePriceAsTodaysCandle() {
+        // Media de 2 sesiones: enseña si el precio de ahora se ha añadido detrás o ha sustituido a la última vela.
+        Settings.PriceAlert alert = new Settings.PriceAlert("i1", "SAN.MC", null, "above", 0, null, null, "indicator", null,
+                new Settings.Ind("sma", Map.of("n", 2d), "v", "price", "SMA 2"));
+        assertThat(measured(alert, "2026-11-25", "REGULAR")).isEqualTo((20 + 10) / 2d);
+        assertThat(measured(alert, "2026-11-26", "REGULAR")).isEqualTo((8 + 10) / 2d);
+        assertThat(measured(alert, "2026-11-25", "CLOSED")).isEqualTo((8 + 10) / 2d);
+    }
+
+    private double measured(Settings.PriceAlert alert, String lastCandle, String marketState) {
+        when(market.getCandles("SAN.MC", null)).thenReturn(new CandlesResult(List.of(
+                new Candle("2026-11-24", 8, 8, 8, 8, null), new Candle(lastCandle, 20, 20, 20, 20, null)), false));
+        return service.measure(List.of(alert), Map.of("SAN.MC", row(marketState).quote()), NOON).get("i1")[1];
     }
 }

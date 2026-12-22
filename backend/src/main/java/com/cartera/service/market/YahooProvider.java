@@ -10,6 +10,7 @@ import com.cartera.dto.market.HistoryRange;
 import com.cartera.dto.market.IntradayInterval;
 import com.cartera.dto.market.PricePoint;
 import com.cartera.dto.market.Quote;
+import com.cartera.dto.market.Split;
 import com.cartera.dto.market.SymbolSearchResult;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -57,6 +58,12 @@ public class YahooProvider implements MarketDataProvider {
     /** Tras un fallo de la credencial, cuánto se tarda en volver a pedirla; se duplica en cada fallo seguido. */
     private static final long CRUMB_RETRY_MS = 10 * 60_000L;
     private static final long CRUMB_RETRY_MAX_MS = 60 * 60_000L;
+    /**
+     * Si lo que contesta es 429, esperar más: Yahoo limita la dirección del servidor durante horas y volver a los diez
+     * minutos solo alarga el castigo. Mientras tanto, precios del gráfico y último consenso guardado.
+     */
+    private static final long CRUMB_LIMITED_MS = 30 * 60_000L;
+    private static final long CRUMB_LIMITED_MAX_MS = 4 * 60 * 60_000L;
     private static final int QUOTE_CHUNK = 50;
     /** Como toISOString de JavaScript: siempre con milisegundos. */
     public static final DateTimeFormatter ISO_MS =
@@ -100,6 +107,8 @@ public class YahooProvider implements MarketDataProvider {
     private final MarketHttp http;
     private final HttpClient client = MarketHttp.newClient(true);
     private final Map<String, Cached> chartCache = Collections.synchronizedMap(new LinkedHashMap<>());
+    /** Símbolos que el gráfico no conoce: sin esto se volvían a pedir uno a uno en cada refresco. */
+    private final SymbolMisses chartMisses = new SymbolMisses();
     private volatile String crumb;
     /** ReentrantLock: viene de cuando había hilos virtuales (ver AppThreads); con hilos de plataforma vale igual. */
     private final ReentrantLock crumbLock = new ReentrantLock();
@@ -137,6 +146,8 @@ public class YahooProvider implements MarketDataProvider {
 
     private String crumbLocked(boolean refresh) {
         if (crumb != null && !refresh) return crumb;
+        // Los que esperaban aquí mientras otro la pedía y se la negaban no la piden otra vez, uno detrás de otro.
+        if (System.currentTimeMillis() < quoteBlockedUntil) throw new CrumbException("en espera", null);
         try {
             try {
                 http.getText(client, "https://fc.yahoo.com", Map.of("Accept", "text/html"));
@@ -150,8 +161,10 @@ public class YahooProvider implements MarketDataProvider {
             crumb = value;
             return value;
         } catch (CrumbException e) {
+            blockCrumb(e);
             throw e;
         } catch (MarketSourceException e) {
+            blockCrumb(e);
             throw new CrumbException(e.getMessage(), e);
         }
     }
@@ -172,6 +185,7 @@ public class YahooProvider implements MarketDataProvider {
             throw e;
         } catch (MarketSourceException e) {
             if (e.status() == 401 || e.status() == 403) {
+                blockCrumb(e);
                 throw new CrumbException("rechazada", e);
             }
             throw e;
@@ -189,15 +203,18 @@ public class YahooProvider implements MarketDataProvider {
             crumbRetryMs = CRUMB_RETRY_MS;
             return res;
         } catch (CrumbException e) {
-            blockCrumb(e);
-            throw new MarketSourceException(CRUMB_FAILED, e);
+            // Sin la causa: con ella dentro, el 429 de la credencial pausaba Yahoo entero, gráfico incluido. El motivo
+            // queda en quoteError.
+            throw new MarketSourceException(CRUMB_FAILED);
         }
     }
 
     private void blockCrumb(Throwable error) {
         quoteError = new SourceError(YahooProvider.ISO_MS.format(Instant.now()), MarketSourceException.summary(error));
-        quoteBlockedUntil = System.currentTimeMillis() + crumbRetryMs;
-        crumbRetryMs = Math.min(crumbRetryMs * 2, CRUMB_RETRY_MAX_MS);
+        boolean limited = MarketSourceException.isRateLimit(error);
+        long wait = limited ? Math.max(crumbRetryMs, CRUMB_LIMITED_MS) : crumbRetryMs;
+        quoteBlockedUntil = System.currentTimeMillis() + wait;
+        crumbRetryMs = Math.min(wait * 2, limited ? CRUMB_LIMITED_MAX_MS : Math.max(wait, CRUMB_RETRY_MAX_MS));
     }
 
     // ---------------------------------------------------------------- gráfico
@@ -274,6 +291,20 @@ public class YahooProvider implements MarketDataProvider {
         return byDay.entrySet().stream().map(e -> new Dividend(e.getKey(), e.getValue())).toList();
     }
 
+    /** Splits del gráfico, por fecha en el día de la bolsa. */
+    static List<Split> splitsFromChart(JsonNode chart) {
+        ZoneId zone = zone(chart);
+        List<Split> out = new ArrayList<>();
+        for (JsonNode s : chart.path("events").path("splits")) {
+            double now = s.path("numerator").asDouble(0);
+            double before = s.path("denominator").asDouble(0);
+            long date = s.path("date").asLong(0);
+            if (now <= 0 || before <= 0 || date <= 0) continue;
+            out.add(new Split(Instant.ofEpochSecond(date).atZone(zone).toLocalDate().toString(), now / before));
+        }
+        return out;
+    }
+
     static List<Candle> candlesFromChart(JsonNode chart) {
         ZoneId zone = zone(chart);
         TreeMap<String, Candle> byDay = new TreeMap<>();
@@ -317,6 +348,11 @@ public class YahooProvider implements MarketDataProvider {
     public List<Dividend> getDividends(String symbol) {
         // Barras trimestrales de toda la historia: los dividendos salen igual y la respuesta es pequeña.
         return dividendsFromChart(chart(symbol, 0, "3mo", "div"));
+    }
+
+    @Override
+    public List<Split> getSplits(String symbol, LocalDate from) {
+        return splitsFromChart(chart(symbol, epoch(from), "1d", "split"));
     }
 
     @Override
@@ -378,11 +414,12 @@ public class YahooProvider implements MarketDataProvider {
             crumbRetryMs = CRUMB_RETRY_MS;
             return out;
         } catch (MarketSourceException e) {
-            quoteError = new SourceError(YahooProvider.ISO_MS.format(Instant.now()), MarketSourceException.summary(e));
+            boolean noCrumb = e instanceof CrumbException; // ya ha dejado su espera puesta
+            if (!noCrumb) quoteError = new SourceError(YahooProvider.ISO_MS.format(Instant.now()), MarketSourceException.summary(e));
             List<Quote> quotes = chartQuotes(symbols);
             // Sin credencial y sin nada en el gráfico (símbolos que Yahoo no conoce): no es motivo para pausar la fuente.
-            if (quotes.isEmpty() && !(e instanceof CrumbException)) throw e;
-            blockCrumb(e);
+            if (quotes.isEmpty() && !noCrumb) throw e;
+            if (!noCrumb) blockCrumb(e);
             log.warn("Yahoo no da cotizaciones ({}): se usan las del gráfico", e.getMessage());
             return quotes;
         }
@@ -416,6 +453,7 @@ public class YahooProvider implements MarketDataProvider {
                             out.add(hit.value());
                             continue;
                         }
+                        if (chartMisses.contains(symbol)) continue;
                         try {
                             long from = Instant.now().minus(10, ChronoUnit.DAYS).getEpochSecond();
                             Quote value = quoteFromChart(symbol, chart(symbol, from, "1d"), Instant.now());
@@ -426,6 +464,7 @@ public class YahooProvider implements MarketDataProvider {
                             }
                             out.add(value);
                         } catch (RuntimeException e) {
+                            if (e instanceof MarketSourceException m && m.status() == 404) chartMisses.add(symbol);
                             failure.compareAndSet(null, e);
                             chartError = new SourceError(YahooProvider.ISO_MS.format(Instant.now()), MarketSourceException.summary(e));
                         }

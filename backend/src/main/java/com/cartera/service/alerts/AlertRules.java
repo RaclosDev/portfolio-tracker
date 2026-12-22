@@ -30,6 +30,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Reglas de los avisos: qué avisar en cada comprobación y el texto del resumen diario. Sin estado. */
 public final class AlertRules {
@@ -98,8 +100,8 @@ public final class AlertRules {
      * Solo avisa cuando algo se acerca a la compra o a la venta (lejos → cerca → en zona), una vez.
      */
     public static Evaluation evaluate(List<Row> rows, Memory memory, Prefs prefs, Instant now) {
-        Map<String, String> levels = new LinkedHashMap<>(memory.levels());
-        Map<String, String> notified = new LinkedHashMap<>(memory.notified());
+        Map<String, String> levels = levelsByPrice(memory.levels());
+        Map<String, String> notified = notifiedByPrice(memory.notified());
         List<Alert> alerts = new ArrayList<>();
         Map<Long, String> symbols = new HashMap<>();
         rows.forEach(r -> symbols.putIfAbsent(r.item().id(), r.item().symbol()));
@@ -108,8 +110,6 @@ public final class AlertRules {
             String at = notified.get(key);
             return at != null && Duration.between(Instant.parse(at), now).compareTo(COOLDOWN) < 0;
         };
-        record Pending(String key, AlertKind kind, long itemId, String title, String body) {
-        }
         java.util.function.Consumer<Pending> push = p -> {
             notified.put(p.key(), nowIso);
             alerts.add(new Alert(p.kind(), p.itemId(), symbols.getOrDefault(p.itemId(), ""), p.title(), p.body()));
@@ -118,8 +118,12 @@ public final class AlertRules {
         for (Row row : rows) {
             ItemResponse item = row.item();
             Double price = row.quote() == null ? null : row.quote().price();
-            if (price == null || row.quote().stale()) continue; // sin dato fresco no se avisa
             String name = displayName(row);
+            if (price == null || row.quote().stale()) {
+                // Sin dato fresco no se avisa de nada que dependa del precio; una orden caduca igual.
+                expiring(row, name, prefs, notified.keySet(), push);
+                continue;
+            }
             String cur = row.quote().currency();
 
             // Niveles de compra
@@ -127,7 +131,7 @@ public final class AlertRules {
             for (int i = 0; i < lv.size(); i++) {
                 LevelView level = lv.get(i);
                 if (level.status() == LevelStatus.unknown) continue;
-                String key = item.id() + ":" + i + ":" + num(level.price());
+                String key = levelKey(item.id(), level.price());
                 LevelStatus prev = status(levels.get(key));
                 levels.put(key, level.status().name());
                 // Primera vez que se ve este nivel (valor nuevo o nivel editado): avisa si ya está cerca o en zona.
@@ -153,7 +157,7 @@ public final class AlertRules {
             for (int i = 0; i < sv.size(); i++) {
                 LevelView level = sv.get(i);
                 if (level.status() == LevelStatus.unknown) continue;
-                String key = "s:" + item.id() + ":" + i + ":" + num(level.price());
+                String key = "s:" + levelKey(item.id(), level.price());
                 LevelStatus prev = status(levels.get(key));
                 levels.put(key, level.status().name());
                 boolean closer = prev == null
@@ -173,37 +177,21 @@ public final class AlertRules {
                 }
             }
 
-            if (prefs.sellOrders() && item.sellOrderActive()) {
-                // Precio en la orden de venta: la cotización sube hasta ella.
-                if (item.sellOrderPrice() != null && item.sellOrderPrice() != 0) {
-                    String key = "sorder:" + item.id() + ":" + num(item.sellOrderPrice());
-                    String st = price >= item.sellOrderPrice() ? "reached" : "far";
-                    String prev = levels.put(key, st);
-                    if (st.equals("reached") && !"reached".equals(prev) && !recently.apply(key + ":reached")) {
-                        push.accept(new Pending(key + ":reached", AlertKind.sellOrderTouched, item.id(),
-                                name + ": precio en tu orden de venta",
-                                "Cotiza a %s, en tu orden de venta de %s. Comprueba en el banco si se ha ejecutado."
-                                        .formatted(money(price, cur), money(item.sellOrderPrice(), cur))));
-                    }
-                }
-                Long days = row.metrics().sellOrderDaysLeft();
-                if (item.sellOrderUntil() != null && days != null && days <= 2) {
-                    String key = "sexpira:" + item.id() + ":" + item.sellOrderUntil() + ":" + Math.max(days, -1);
-                    if (!notified.containsKey(key)) {
-                        String when = days < 0 ? "ha caducado" : days == 0 ? "caduca hoy" : days == 1 ? "caduca mañana"
-                                : "caduca en " + days + " días";
-                        push.accept(new Pending(key, AlertKind.sellOrderExpiring, item.id(),
-                                name + ": la orden de venta " + when,
-                                days < 0 ? "Renuévala en el banco o quítala de la app."
-                                        : "Renuévala en el banco si quieres mantenerla."));
-                    }
+            // Precio en la orden de venta: la cotización sube hasta ella.
+            if (prefs.sellOrders() && item.sellOrderActive() && item.sellOrderPrice() != null && item.sellOrderPrice() != 0) {
+                String key = "sorder:" + item.id() + ":" + num(item.sellOrderPrice());
+                String st = price >= item.sellOrderPrice() ? "reached" : "far";
+                String prev = levels.put(key, st);
+                if (st.equals("reached") && !"reached".equals(prev) && !recently.apply(key + ":reached")) {
+                    push.accept(new Pending(key + ":reached", AlertKind.sellOrderTouched, item.id(),
+                            name + ": precio en tu orden de venta",
+                            "Cotiza a %s, en tu orden de venta de %s. Comprueba en el banco si se ha ejecutado."
+                                    .formatted(money(price, cur), money(item.sellOrderPrice(), cur))));
                 }
             }
 
-            if (!prefs.orders() || !item.orderActive()) continue;
-
             // Precio en la orden puesta en el banco
-            if (item.orderPrice() != null && item.orderPrice() != 0) {
+            if (prefs.orders() && item.orderActive() && item.orderPrice() != null && item.orderPrice() != 0) {
                 String key = "order:" + item.id() + ":" + num(item.orderPrice());
                 String st = price <= item.orderPrice() ? "reached" : "far";
                 String prev = levels.put(key, st);
@@ -215,18 +203,7 @@ public final class AlertRules {
                 }
             }
 
-            // Orden a punto de caducar o caducada (un aviso por día restante)
-            Long days = row.metrics().orderDaysLeft();
-            if (item.orderUntil() != null && days != null && days <= 2) {
-                String key = "expira:" + item.id() + ":" + item.orderUntil() + ":" + Math.max(days, -1);
-                if (!notified.containsKey(key)) {
-                    String when = days < 0 ? "ha caducado" : days == 0 ? "caduca hoy" : days == 1 ? "caduca mañana"
-                            : "caduca en " + days + " días";
-                    push.accept(new Pending(key, AlertKind.orderExpiring, item.id(), name + ": la orden de compra " + when,
-                            days < 0 ? "Renuévala en el banco o quítala de la app."
-                                    : "Renuévala en el banco si quieres mantenerla."));
-                }
-            }
+            expiring(row, name, prefs, notified.keySet(), push);
         }
 
         // Olvidar los niveles que ya no existen (valor quitado, nivel u orden editados): si no, la memoria crece
@@ -237,11 +214,11 @@ public final class AlertRules {
         for (Row row : rows) {
             ItemResponse item = row.item();
             List<LevelView> lv = row.metrics().levels();
-            for (int i = 0; i < lv.size(); i++) current.add(item.id() + ":" + i + ":" + num(lv.get(i).price()));
+            for (LevelView level : lv) current.add(levelKey(item.id(), level.price()));
             if (item.orderPrice() != null && item.orderPrice() != 0) current.add("order:" + item.id() + ":" + num(item.orderPrice()));
             orderUntil.put(String.valueOf(item.id()), item.orderUntil() == null ? null : item.orderUntil().toString());
             List<LevelView> sv = row.metrics().sellLevels();
-            for (int i = 0; i < sv.size(); i++) current.add("s:" + item.id() + ":" + i + ":" + num(sv.get(i).price()));
+            for (LevelView level : sv) current.add("s:" + levelKey(item.id(), level.price()));
             if (item.sellOrderPrice() != null && item.sellOrderPrice() != 0) {
                 current.add("sorder:" + item.id() + ":" + num(item.sellOrderPrice()));
             }
@@ -263,6 +240,76 @@ public final class AlertRules {
             return Duration.between(Instant.parse(e.getValue()), now).compareTo(COOLDOWN) >= 0;
         });
         return new Evaluation(alerts, new Memory(levels, notified, memory.bands()));
+    }
+
+    /** Un aviso decidido, con la clave con la que se recuerda. */
+    private record Pending(String key, AlertKind kind, long itemId, String title, String body) {
+    }
+
+    /**
+     * Órdenes de compra y de venta a punto de caducar o caducadas (un aviso por día restante). No depende del precio:
+     * antes, un valor sin precio reciente se saltaba entero y su orden caducaba en silencio.
+     */
+    private static void expiring(Row row, String name, Prefs prefs, Set<String> notified,
+                                 java.util.function.Consumer<Pending> push) {
+        ItemResponse item = row.item();
+        if (prefs.sellOrders() && item.sellOrderActive()) {
+            expiring("sexpira:", item.id(), item.sellOrderUntil(), row.metrics().sellOrderDaysLeft(),
+                    AlertKind.sellOrderExpiring, name + ": la orden de venta ", notified, push);
+        }
+        if (prefs.orders() && item.orderActive()) {
+            expiring("expira:", item.id(), item.orderUntil(), row.metrics().orderDaysLeft(),
+                    AlertKind.orderExpiring, name + ": la orden de compra ", notified, push);
+        }
+    }
+
+    private static void expiring(String prefix, long itemId, LocalDate until, Long days, AlertKind kind, String title,
+                                 Set<String> notified, java.util.function.Consumer<Pending> push) {
+        if (until == null || days == null || days > 2) return;
+        String key = prefix + itemId + ":" + until + ":" + Math.max(days, -1);
+        if (notified.contains(key)) return;
+        String when = days < 0 ? "ha caducado" : days == 0 ? "caduca hoy" : days == 1 ? "caduca mañana"
+                : "caduca en " + days + " días";
+        push.accept(new Pending(key, kind, itemId, title + when,
+                days < 0 ? "Renuévala en el banco o quítala de la app." : "Renuévala en el banco si quieres mantenerla."));
+    }
+
+    /**
+     * Clave de un nivel en la memoria: el valor y el precio. Antes llevaba también su posición ({@code 1:0:12}), así
+     * que al quitar un nivel los siguientes cambiaban de clave y se volvía a avisar de lo ya avisado.
+     */
+    private static String levelKey(long itemId, double price) {
+        return itemId + ":" + num(price);
+    }
+
+    /** Una clave antigua: [s:]valor:posición:precio, con el estado detrás si es de un aviso ya enviado. */
+    private static final Pattern POSITIONED = Pattern.compile("^((?:s:)?\\d+):\\d+:(\\d+(?:\\.\\d+)?)(:[a-zA-Z]+)?$");
+
+    /** La clave sin la posición si es de las antiguas; si no, tal cual. */
+    private static String withoutPosition(String key) {
+        Matcher m = POSITIONED.matcher(key);
+        return m.matches() ? m.group(1) + ":" + m.group(2) + (m.group(3) == null ? "" : m.group(3)) : key;
+    }
+
+    /**
+     * Los estados guardados, con las claves antiguas pasadas a las nuevas: sin esto, al desplegar se repetirían todos
+     * los avisos de lo que ya estaba en zona. Si dos coinciden (el mismo precio dos veces) vale el más cercano.
+     */
+    private static Map<String, String> levelsByPrice(Map<String, String> saved) {
+        Map<String, String> out = new LinkedHashMap<>();
+        saved.forEach((key, value) -> out.merge(withoutPosition(key), value, (a, b) -> {
+            LevelStatus x = status(a);
+            LevelStatus y = status(b);
+            return x == null || (y != null && y.rank > x.rank) ? b : a;
+        }));
+        return out;
+    }
+
+    /** Igual con lo ya avisado; si dos coinciden vale el aviso más reciente. */
+    private static Map<String, String> notifiedByPrice(Map<String, String> saved) {
+        Map<String, String> out = new LinkedHashMap<>();
+        saved.forEach((key, at) -> out.merge(withoutPosition(key), at, (a, b) -> a.compareTo(b) >= 0 ? a : b));
+        return out;
     }
 
     /** Texto del resumen diario (una sola notificación con lo importante), o null sin valores. */
@@ -471,6 +518,21 @@ public final class AlertRules {
         } catch (IllegalArgumentException e) {
             return null;
         }
+    }
+
+    /** Aviso que sustituye al de un valor que ha hecho un split: no ha caído (ni subido), han cambiado las acciones. */
+    static Alert splitAlert(Alert instead, String name, com.cartera.dto.market.PriceJump jump, String currency) {
+        boolean more = jump.split() > 1;
+        return new Alert(instead.kind(), instead.itemId(), instead.symbol(), name + ": revisa tus precios, ha habido un split",
+                "La empresa ha %s sus acciones: el precio pasa de %s a %s por eso, no por una %s. Tus precios de compra y de venta y tus órdenes son los de antes."
+                        .formatted(more ? "dividido" : "agrupado", money(jump.before(), currency), money(jump.after(), currency),
+                                more ? "caída" : "subida"));
+    }
+
+    /** Lo que se añade a un aviso si el precio ha saltado de golpe y no se sabe si es por un split. */
+    static String jumpNote(com.cartera.dto.market.PriceJump jump) {
+        return " Ha %s un %s de golpe: si la empresa ha hecho un split, revisa tus precios."
+                .formatted(jump.after() < jump.before() ? "bajado" : "subido", pct(jump.after() / jump.before() - 1));
     }
 
     /** El número como lo escribe JavaScript ({@code 64}, {@code 64.2}): forma parte de las claves guardadas. */

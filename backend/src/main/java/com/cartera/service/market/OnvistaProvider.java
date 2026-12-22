@@ -67,6 +67,8 @@ public class OnvistaProvider implements MarketDataProvider, InstrumentCatalog {
     private final HttpClient client = MarketHttp.noRedirectClient();
     private final BoundedCache<Cached> instruments = new BoundedCache<>(512);
     private final BoundedCache<Cached> snapshots = new BoundedCache<>(512);
+    /** ISIN que onvista no tiene: aparte, para que muchos seguidos no echen de la caché a los que sí. */
+    private final SymbolMisses misses = new SymbolMisses();
 
     public OnvistaProvider(MarketHttp http) {
         this.http = http;
@@ -167,7 +169,12 @@ public class OnvistaProvider implements MarketDataProvider, InstrumentCatalog {
     private JsonNode instrument(String isin) {
         Cached hit = instruments.get(isin);
         if (hit != null && hit.expires() > System.currentTimeMillis()) return hit.value();
+        if (misses.contains(isin)) return null;
         JsonNode value = query(isin, 3).stream().filter(i -> isin.equals(str(i, "isin"))).findFirst().orElse(null);
+        if (value == null) {
+            misses.add(isin);
+            return null;
+        }
         instruments.put(isin, new Cached(value, System.currentTimeMillis() + INSTRUMENT_TTL_MS));
         return value;
     }

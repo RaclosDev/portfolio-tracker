@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -51,5 +52,15 @@ class LogoHeadersWebTest {
         // El resto de la aplicación sigue con la suya.
         mvc.perform(get("/login")).andExpect(status().isOk())
                 .andExpect(header().string("Content-Security-Policy", containsString("script-src 'self'")));
+    }
+
+    @Test
+    void theRecentLogosAreReadTogetherWithoutTheHugeOnes() {
+        long now = System.currentTimeMillis();
+        logos.save("ES0144580Y14", new CompanyLogoRepository.Row("<svg/>", "https://ejemplo.test/a.svg", now + 1_000));
+        logos.save("ES0113211835", new CompanyLogoRepository.Row("<svg>" + "x".repeat(200) + "</svg>", "https://ejemplo.test/b.svg", now + 2_000));
+        logos.save("ES0178430E18", new CompanyLogoRepository.Row(null, null, now + 3_000));
+        assertThat(logos.findRecent(1, 100)).containsOnlyKeys("ES0144580Y14")
+                .hasEntrySatisfying("ES0144580Y14", r -> assertThat(r.svg()).isEqualTo("<svg/>"));
     }
 }

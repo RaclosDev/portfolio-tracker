@@ -9,6 +9,7 @@ import com.cartera.dto.market.HistoryRange;
 import com.cartera.dto.market.IntradayInterval;
 import com.cartera.dto.market.PricePoint;
 import com.cartera.dto.market.Quote;
+import com.cartera.dto.market.Split;
 import com.cartera.dto.market.SymbolSearchResult;
 import com.cartera.util.Isin;
 import lombok.extern.slf4j.Slf4j;
@@ -42,8 +43,11 @@ public class FallbackProvider implements MarketDataProvider {
     private record Pause(long until, long backoff) {
     }
 
-    /** Resultado de llamar a una fuente: {@code ok=false} si falló o está en pausa. */
-    private record Call<T>(boolean ok, T value) {
+    /**
+     * Resultado de llamar a una fuente: {@code ok=false} si falló o está en pausa. {@code down}: no es cosa del
+     * símbolo, la fuente está en pausa, nos limita o no contesta.
+     */
+    private record Call<T>(boolean ok, T value, boolean down) {
     }
 
     private final List<MarketDataProvider> providers;
@@ -72,23 +76,24 @@ public class FallbackProvider implements MarketDataProvider {
 
     private <T> Call<T> call(MarketDataProvider provider, Supplier<T> run) {
         Pause pause = pauses.get(provider.id());
-        if (pause != null && pause.until() > System.currentTimeMillis()) return new Call<>(false, null);
+        if (pause != null && pause.until() > System.currentTimeMillis()) return new Call<>(false, null, true);
         try {
             T result = run.get();
             if (pause != null) pauses.remove(provider.id(), pause);
-            return new Call<>(true, result);
+            return new Call<>(true, result, false);
         } catch (RuntimeException error) {
             boolean rateLimited = MarketSourceException.isRateLimit(error);
             long backoff = rateLimited
                     ? Math.min((pause != null ? pause.backoff() : FIRST_BACKOFF_MS) * 2, MAX_BACKOFF_MS)
                     : OUTAGE_PAUSE_MS;
             // Un símbolo inexistente no debe pausar los demás valores del proveedor.
-            if (rateLimited || MarketSourceException.isOutage(error)) {
+            boolean down = rateLimited || MarketSourceException.isOutage(error);
+            if (down) {
                 pauses.put(provider.id(), new Pause(System.currentTimeMillis() + backoff, backoff));
             }
             lastErrors.put(provider.id(), new SourceError(YahooProvider.ISO_MS.format(Instant.now()), MarketSourceException.summary(error)));
             log.debug("No responde {}; se prueban las demás fuentes: {}", provider.id(), error.getMessage());
-            return new Call<>(false, null);
+            return new Call<>(false, null, down);
         }
     }
 
@@ -144,13 +149,18 @@ public class FallbackProvider implements MarketDataProvider {
 
     private <T> T first(String symbol, Function<MarketDataProvider, T> run, Predicate<T> valid) {
         boolean failed = false;
+        boolean down = false;
         for (MarketDataProvider provider : providers) {
             if (skip(provider, symbol)) continue;
             Call<T> result = call(provider, () -> run.apply(provider));
             if (!result.ok()) failed = true;
+            if (result.down()) down = true;
             if (result.value() != null && valid.test(result.value())) return result.value();
         }
-        if (failed) throw new MarketSourceException("Las fuentes disponibles no han podido completar la consulta");
+        String message = "Las fuentes disponibles no han podido completar la consulta";
+        // Quien pregunta distingue así un símbolo que no existe (no se insiste en un rato) de una caída pasajera.
+        if (down) throw MarketSourceException.unreachable(message, null);
+        if (failed) throw new MarketSourceException(message);
         return null;
     }
 
@@ -185,6 +195,12 @@ public class FallbackProvider implements MarketDataProvider {
     @Override
     public List<Dividend> getDividends(String symbol) {
         return first(symbol, p -> p.getDividends(symbol), d -> true);
+    }
+
+    @Override
+    public List<Split> getSplits(String symbol, LocalDate from) {
+        List<Split> out = first(symbol, p -> p.getSplits(symbol, from), s -> true);
+        return out != null ? out : List.of();
     }
 
     @Override

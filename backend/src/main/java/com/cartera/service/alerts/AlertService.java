@@ -1,5 +1,6 @@
 package com.cartera.service.alerts;
 
+import com.cartera.dto.market.PriceJump;
 import com.cartera.dto.market.Quote;
 import com.cartera.dto.ItemResponse;
 import com.cartera.dto.Settings;
@@ -39,6 +40,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -114,6 +116,11 @@ public class AlertService {
     private final Map<UUID, Instant> silentUntil = new ConcurrentHashMap<>();
     /** Avisos ya decididos que no llegaron a ningún dispositivo: se reintentan unas pocas veces. */
     private final Map<UUID, List<PendingPush>> pendingPush = new ConcurrentHashMap<>();
+    /**
+     * Cuándo empezó la última comprobación de cada usuario que miró sus niveles: lo que haya saltado de precio desde
+     * entonces es nuevo para él (ver {@link #explainJumps}).
+     */
+    private final Map<UUID, Instant> evaluatedAt = new ConcurrentHashMap<>();
     /** Usuarios cuya comprobación en curso ha visto que el vigilante lo lleva ya otra instancia. */
     private final Set<UUID> relieved = ConcurrentHashMap.newKeySet();
 
@@ -153,6 +160,7 @@ public class AlertService {
                 summaryTries.remove(userId);
                 backupRetryAt.remove(userId);
                 pendingPush.remove(userId);
+                evaluatedAt.remove(userId);
                 forget(userId);
                 return List.of();
             }
@@ -201,6 +209,9 @@ public class AlertService {
         Settings s = data.settings();
         Settings.Notifications n = s.notifications();
         String hhmm = AlertRules.hhmm(local.toLocalTime());
+        // Resumen del día: una vez, a partir de la hora elegida (o al acabar el silencio, si cae dentro).
+        boolean summaryNow = n.dailySummary() && hhmm.compareTo(summaryAt(n)) >= 0
+                && !today.equals(state.getLastSummaryOn()) && summaryDue(userId, today, now);
         if (!force) {
             DayOfWeek day = local.getDayOfWeek();
             boolean silenced = (n.skipWeekends() && (day == DayOfWeek.SATURDAY || day == DayOfWeek.SUNDAY))
@@ -210,17 +221,17 @@ public class AlertService {
                 return List.of();
             }
             retryPending(userId, now);
-            // Sin avisos que dar o con las bolsas cerradas, pedir precios cada vuelta no sirve de nada.
+            // Sin avisos que dar o con las bolsas cerradas, pedir precios cada vuelta no sirve de nada. El resumen no
+            // espera a que acabe la pausa: con la hora a las 23:58, al volver ya era el día siguiente y se perdía.
             Instant until = slowUntil.get(userId);
-            if (until != null && now.isBefore(until)) return List.of();
+            if (until != null && now.isBefore(until) && !(summaryNow && n.enabled())) return List.of();
         }
 
         List<Row> rows = rows(data, maxAgeMs, false);
         List<Settings.PriceAlert> priceAlerts = s.priceAlerts() == null ? List.of() : s.priceAlerts();
         Map<String, Quote> priceQuotes = priceAlerts.isEmpty() ? Map.of()
                 : watchlist.quotes(priceAlerts.stream().map(Settings.PriceAlert::symbol).distinct().toList(), maxAgeMs);
-        boolean priceOpen = priceQuotes.values().stream()
-                .anyMatch(q -> q != null && !"CLOSED".equalsIgnoreCase(q.marketState()));
+        boolean priceOpen = priceQuotes.values().stream().anyMatch(q -> q != null && !still(q));
         if (!force && (!n.enabled() || (allClosed(rows) && !priceOpen))) slowUntil.put(userId, now.plus(SLOW_INTERVAL));
         else slowUntil.remove(userId);
         // Las órdenes tocadas se apuntan siempre, también con los avisos apagados (y en horas de silencio, ver
@@ -238,14 +249,12 @@ public class AlertService {
         AlertRules.Evaluation result = AlertRules.evaluate(watched,
                 before, new AlertRules.Prefs(n.reached(), n.near(), n.orders(),
                 n.sellReachedOn(), n.sellNearOn(), n.sellOrdersOn()), now);
-        List<Alert> alerts = new ArrayList<>(result.alerts().stream().filter(a -> !(rebase && (a.kind() == AlertKind.near || a.kind() == AlertKind.sellNear))).toList());
+        List<Alert> found = new ArrayList<>(result.alerts().stream().filter(a -> !(rebase && (a.kind() == AlertKind.near || a.kind() == AlertKind.sellNear))).toList());
         AlertRules.Evaluation priced = AlertRules.evaluatePrice(priceAlerts, priceQuotes, measure(priceAlerts, priceQuotes, now),
                 result.memory(), now);
-        alerts.addAll(priced.alerts());
+        found.addAll(priced.alerts());
         AlertRules.Memory memory = priced.memory().withBands(bands);
-        // Resumen del día: una vez, a partir de la hora elegida.
-        boolean summaryNow = n.dailySummary() && hhmm.compareTo(n.dailySummaryAt()) >= 0
-                && !today.equals(state.getLastSummaryOn()) && summaryDue(userId, today, now);
+        List<Alert> alerts = explainJumps(found, rows, priceQuotes, evaluatedAt.get(userId));
         // Hay algo que avisar o que guardar: antes se confirma que el vigilante sigue siendo de esta instancia (durante
         // un despliegue conviven dos). Una vuelta sin novedades no pregunta nada y no toca la base de datos.
         boolean news = !memory.equals(before) || !alerts.isEmpty() || summaryNow;
@@ -253,6 +262,7 @@ public class AlertService {
             relieved.add(userId);
             return List.of();
         }
+        evaluatedAt.put(userId, now);
         if (!memory.equals(before)) state.setMemory(json.writeValueAsString(memory));
 
         if (!alerts.isEmpty()) {
@@ -294,6 +304,45 @@ public class AlertService {
             }
         }
         return alerts;
+    }
+
+    /**
+     * Hora a la que sale el resumen. Si la elegida cae en las horas de silencio, cuando estas acaban: dentro no se
+     * manda nada y, con la hora por la noche (22:30 con silencio de 22:00 a 08:00), al salir del silencio ya era otro
+     * día y el resumen no llegaba nunca. Sigue siendo uno al día.
+     */
+    static String summaryAt(Settings.Notifications n) {
+        boolean silenced = n.quietHours() && AlertRules.inTimeRange(n.dailySummaryAt(), n.quietFrom(), n.quietTo());
+        return silenced ? n.quietTo() : n.dailySummaryAt();
+    }
+
+    /**
+     * Avisos de valores cuyo precio acaba de saltar de golpe (la mitad, el doble…). Si la fuente confirma que ha sido
+     * un split, el valor no ha caído: los precios del usuario son los de antes, así que en vez de «en zona de compra»
+     * se le dice que los revise (una vez por valor). Si no lo confirma, el aviso sale igual, porque puede ser una caída
+     * real, y solo añade la duda.
+     */
+    private List<Alert> explainJumps(List<Alert> alerts, List<Row> rows, Map<String, Quote> priceQuotes, Instant since) {
+        List<Alert> out = new ArrayList<>();
+        Set<String> told = new HashSet<>();
+        for (Alert a : alerts) {
+            boolean byDate = a.kind() == AlertKind.orderExpiring || a.kind() == AlertKind.sellOrderExpiring;
+            PriceJump jump = byDate ? null : market.recentJump(a.symbol());
+            if (jump == null || (since != null && jump.at().isBefore(since))) {
+                out.add(a);
+                continue;
+            }
+            Row row = rows.stream().filter(r -> r.item().symbol().equals(a.symbol())).findFirst().orElse(null);
+            Quote quote = row != null ? row.quote() : priceQuotes.get(a.symbol());
+            if (jump.split() == null) {
+                out.add(new Alert(a.kind(), a.itemId(), a.symbol(), a.title(), a.body() + AlertRules.jumpNote(jump)));
+            } else if (told.add(a.symbol())) {
+                String name = row != null ? AlertRules.displayName(row)
+                        : quote != null && quote.name() != null ? quote.name() : a.symbol();
+                out.add(AlertRules.splitAlert(a, name, jump, quote == null ? null : quote.currency()));
+            }
+        }
+        return out;
     }
 
     /**
@@ -395,8 +444,17 @@ public class AlertService {
 
     /** Todos los valores con precio tienen su bolsa cerrada (o no hay valores): los precios no van a cambiar. */
     static boolean allClosed(List<Row> rows) {
-        return rows.stream().allMatch(r -> r.quote() == null
-                || "CLOSED".equalsIgnoreCase(r.quote().marketState()));
+        return rows.stream().allMatch(r -> r.quote() == null || still(r.quote()));
+    }
+
+    /**
+     * ¿Es un precio que ahora no se mueve? El de una bolsa cerrada o el valor liquidativo de un fondo, que es uno al
+     * día y no dice estado de la bolsa: tomarlo por abierta anulaba el ritmo lento de toda la lista. Otros valores sin
+     * estado (fuentes que no lo dan) pueden estar cotizando.
+     */
+    private static boolean still(Quote q) {
+        if (q.marketState() == null) return "MUTUALFUND".equals(q.quoteType()) && q.asOf() != null;
+        return "CLOSED".equalsIgnoreCase(q.marketState());
     }
 
     /**
@@ -467,17 +525,23 @@ public class AlertService {
 
     /**
      * Apunta las órdenes activas cuyo precio ya ha tocado la cotización (una vez por orden, lado y precio): la de
-     * compra cuando baja hasta ella, la de venta cuando sube.
+     * compra cuando baja hasta ella, la de venta cuando sube. Si la base de datos falla, se deja para la siguiente
+     * vuelta y la comprobación sigue: los avisos no dependen de esto.
      */
     public void recordTouched(UUID userId, List<Row> rows, Instant now) {
-        for (Row row : rows) {
-            ItemResponse item = row.item();
-            Double price = row.quote() == null || row.quote().stale() ? null : row.quote().price();
-            if (price == null) continue;
-            if (hasBuyOrder(item) && price <= item.orderPrice()) recordTouched(userId, row, "buy", item.orderPrice(), price, now);
-            if (hasSellOrder(item) && price >= item.sellOrderPrice()) {
-                recordTouched(userId, row, "sell", item.sellOrderPrice(), price, now);
+        try {
+            for (Row row : rows) {
+                ItemResponse item = row.item();
+                Double price = row.quote() == null || row.quote().stale() ? null : row.quote().price();
+                if (price == null) continue;
+                if (hasBuyOrder(item) && price <= item.orderPrice()) recordTouched(userId, row, "buy", item.orderPrice(), price, now);
+                if (hasSellOrder(item) && price >= item.sellOrderPrice()) {
+                    recordTouched(userId, row, "sell", item.sellOrderPrice(), price, now);
+                }
             }
+        } catch (RuntimeException e) {
+            // A la primera que falla se para: con la base de datos caída, cada orden esperaría su conexión.
+            log.warn("No se pudo apuntar una orden tocada; se reintentará: {}", e.toString());
         }
     }
 
@@ -491,7 +555,8 @@ public class AlertService {
             touchedCache.put(userId, known);
         }
         // Un valor puede estar en varias listas: el add evita apuntarlo dos veces en la misma vuelta.
-        if (!known.add(touchedKey(item.id(), side, orderPrice))) return;
+        String key = touchedKey(item.id(), side, orderPrice);
+        if (known.contains(key) || beforeSplit(item) || !known.add(key)) return;
         TouchedOrder t = new TouchedOrder();
         t.setUserId(userId);
         t.setItemId(item.id());
@@ -509,7 +574,16 @@ public class AlertService {
             pendingCache.remove(userId);
         } catch (DataIntegrityViolationException e) {
             // Otra comprobación la apuntó a la vez.
+        } catch (RuntimeException e) {
+            known.remove(key); // no está apuntada: si se diera por hecha, no se volvería a intentar nunca
+            throw e;
         }
+    }
+
+    /** ¿Es una orden anterior a un split confirmado? Su precio ya no se compara con el de ahora: no la ha tocado nadie. */
+    private boolean beforeSplit(ItemResponse item) {
+        PriceJump jump = market.recentJump(item.symbol());
+        return jump != null && jump.split() != null && (item.updatedAt() == null || item.updatedAt().isBefore(jump.at()));
     }
 
     private static String touchedKey(Long itemId, String side, double orderPrice) {

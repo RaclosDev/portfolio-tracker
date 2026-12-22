@@ -1,19 +1,18 @@
 package com.cartera.service.market;
 
-import com.cartera.util.AppThreads;
 import com.cartera.repository.CompanyLogoRepository;
 import com.cartera.repository.CompanyLogoRepository.Row;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 /**
@@ -32,7 +31,14 @@ public class CompanyLogoService {
     static final long RECHECK_NONE_MS = DAY_MS;
     /** Un logo es un SVG de pocos KB; algo mucho mayor no es lo que esperamos. */
     static final int MAX_SVG_CHARS = 300_000;
-    private static final int MEMORY_ENTRIES = 2_000;
+    /**
+     * Tope de los logos en memoria, en caracteres (un byte cada uno): 12 MB. Contando entradas, 2.000 logos de los
+     * grandes cabían en teoría en 600 MB, más que el servidor entero.
+     */
+    static final long MEMORY_CHARS = 12_000_000;
+    /** Logos que se traen de una vez de la base de datos con la primera petición, y el tamaño máximo de cada uno. */
+    static final int WARM_ROWS = 400;
+    static final int WARM_MAX_CHARS = 15_000;
 
     /** Lo que no puede ir en un SVG que servimos desde nuestro dominio: código o contenido HTML incrustado. */
     private static final Pattern UNSAFE = Pattern.compile(
@@ -50,17 +56,17 @@ public class CompanyLogoService {
     private final Executor background;
 
     /** Los más pedidos, para no ir a la base de datos en cada fila de cada tabla. */
-    private final Map<String, Row> memory = Collections.synchronizedMap(new LinkedHashMap<>(256, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Row> eldest) {
-            return size() > MEMORY_ENTRIES;
-        }
-    });
+    private final Map<String, Row> memory = Caffeine.newBuilder().maximumWeight(MEMORY_CHARS)
+            .weigher((String isin, Row row) -> 300 + (row.svg() == null ? 0 : row.svg().length())).<String, Row>build().asMap();
+    private final Object warming = new Object();
+    private volatile boolean warmed;
     private final Set<String> refreshing = ConcurrentHashMap.newKeySet();
 
     @Autowired
     public CompanyLogoService(FinancialHubProvider financialHub, MarketHttp http, CompanyLogoRepository store) {
-        this(financialHub, http, store, AppThreads.perTask("logos"));
+        // Un solo hilo: los logos de una lista caducan casi a la vez, y comprobarlos todos juntos se llevaba el
+        // procesador (0,1 en Render) mientras el navegador esperaba los demás.
+        this(financialHub, http, store, Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().name("logos").factory()));
     }
 
     CompanyLogoService(FinancialHubProvider financialHub, MarketHttp http, CompanyLogoRepository store, Executor background) {
@@ -78,12 +84,30 @@ public class CompanyLogoService {
         String key = isin.trim().toUpperCase(Locale.ROOT);
         Row row = memory.get(key);
         if (row == null) {
+            warmUp();
+            row = memory.get(key);
+        }
+        if (row == null) {
             row = store.find(key);
             if (row != null) memory.put(key, row);
         }
         if (row == null) return fetch(key, null).svg();
         if (stale(row, System.currentTimeMillis())) refreshLater(key, row);
         return row.svg();
+    }
+
+    /**
+     * Tras un arranque la memoria está vacía y el navegador pide los logos de toda la lista a la vez. Uno a uno eran
+     * decenas de consultas por las 5 conexiones del pool, que además hay que abrir (con 0,1 CPU, solo eso pasa del
+     * segundo). La primera petición trae los más recientes en una consulta y las demás la esperan.
+     */
+    private void warmUp() {
+        if (warmed) return;
+        synchronized (warming) {
+            if (warmed) return;
+            store.findRecent(WARM_ROWS, WARM_MAX_CHARS).forEach(memory::putIfAbsent);
+            warmed = true;
+        }
     }
 
     static boolean stale(Row row, long now) {

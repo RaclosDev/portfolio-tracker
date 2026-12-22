@@ -82,6 +82,10 @@ class OnvistaProviderTest {
         http.onFixture("searchValue=IE00B5BMR087", "onvista-query.json");
         assertThat(provider.getQuotes(List.of("IE00B5BMR087"))).isEmpty();
         assertThat(http.count("/snapshot")).isZero();
+        // Y no se vuelve a preguntar por él en cada vuelta (P2-14).
+        int asked = http.requested().size();
+        assertThat(provider.getQuotes(List.of("IE00B5BMR087"))).isEmpty();
+        assertThat(http.requested()).hasSize(asked);
     }
 
     @Test

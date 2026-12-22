@@ -5,7 +5,7 @@ import { BackClose } from '../../components/backClose.ts';
 import { askDiscard, useUnsaved } from '../../components/unsaved.ts';
 import { DateField } from '../../components/DateField.tsx';
 import { Icon } from '../../components/Icon.tsx';
-import { compact, money, num, parseDecimal, pct, price, RECOMMENDATION_ES, shortDate } from '../../lib/format.ts';
+import { compact, consensusDate, money, num, parseDecimal, pct, price, RECOMMENDATION_ES, shortDate } from '../../lib/format.ts';
 import { KEY_DATE_LABEL, upcoming } from '../../lib/keyDates.ts';
 import { SellLevelsFields, SellLevelsView } from './SellLevels.tsx';
 import { useSheetDraft } from './useSheetDraft.ts';
@@ -342,6 +342,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
                 {[
                   targets.analysts != null && `${targets.analysts} analistas`,
                   targets.recommendation && targets.recommendation !== 'none' && (RECOMMENDATION_ES[targets.recommendation] ?? targets.recommendation),
+                  consensusDate(targets.fetchedAt),
                 ]
                   .filter(Boolean)
                   .join(' · ')}

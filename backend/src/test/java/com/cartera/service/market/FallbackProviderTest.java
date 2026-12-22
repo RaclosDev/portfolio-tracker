@@ -97,4 +97,20 @@ class FallbackProviderTest {
         }
         assertThat(provider.pausedUntil()).isGreaterThan(System.currentTimeMillis());
     }
+
+    /** P2-14: quien pregunta sabe si el símbolo no existe (no insiste) o la fuente está caída (sí). */
+    @Test
+    void aFailureSaysWhetherItIsTheSymbolOrTheSource() {
+        FallbackProvider provider = fallback();
+        when(yahoo.getProfile("NOPE")).thenThrow(MarketSourceException.http(404, "HTTP 404"));
+        assertThat(failure(() -> provider.getProfile("NOPE"))).satisfies(e -> assertThat(MarketSourceException.isOutage(e)).isFalse());
+        when(yahoo.getProfile("AAPL")).thenThrow(MarketSourceException.http(429, "HTTP 429"));
+        assertThat(failure(() -> provider.getProfile("AAPL"))).satisfies(e -> assertThat(MarketSourceException.isOutage(e)).isTrue());
+        // Con Yahoo en pausa tampoco se sabe si el símbolo existe.
+        assertThat(failure(() -> provider.getProfile("NOPE"))).satisfies(e -> assertThat(MarketSourceException.isOutage(e)).isTrue());
+    }
+
+    private static Throwable failure(org.assertj.core.api.ThrowableAssert.ThrowingCallable call) {
+        return org.assertj.core.api.Assertions.catchThrowable(call);
+    }
 }

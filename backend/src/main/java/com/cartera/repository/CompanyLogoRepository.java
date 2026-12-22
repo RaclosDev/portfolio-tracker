@@ -10,7 +10,9 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.Timestamp;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Logos guardados por ISIN (tabla {@code company_logo}). Como {@link MarketCacheRepository}, va fuera de la
@@ -52,6 +54,24 @@ public class CompanyLogoRepository {
             log.warn("No se pudo leer el logo de {}: {}", isin, MarketCacheRepository.reason(e));
             return null;
         }
+    }
+
+    /**
+     * Los logos comprobados más recientemente, por ISIN, en una sola consulta. Sin los que pasan de {@code maxChars},
+     * para que lo que ocupan en memoria tenga tope. Vacío si la base de datos falla.
+     */
+    public Map<String, Row> findRecent(int limit, int maxChars) {
+        Map<String, Row> out = new HashMap<>();
+        try {
+            outside.executeWithoutResult(tx -> jdbc.query("SELECT isin, svg, source_url, checked_at FROM " + table
+                            + " WHERE svg IS NOT NULL AND length(svg) <= ? ORDER BY checked_at DESC LIMIT ?",
+                    rs -> {
+                        out.put(rs.getString(1), new Row(rs.getString(2), rs.getString(3), toMillis(rs.getTimestamp(4))));
+                    }, maxChars, limit));
+        } catch (DataAccessException e) {
+            log.warn("No se pudieron leer los logos guardados: {}", MarketCacheRepository.reason(e));
+        }
+        return out;
     }
 
     public void save(String isin, Row row) {
