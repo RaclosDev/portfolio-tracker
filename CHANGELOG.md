@@ -26,6 +26,11 @@ Arreglos de la auditoría integral del 21 de diciembre de 2026 y funciones nueva
 - Bloqueo de la app con la huella, la cara o el PIN del dispositivo, en Ajustes → Cuenta (#324).
 - Widget de Android con el valor de la cartera, en la versión 1.2.0 de la app, ya en Play; las versiones anteriores ven el aviso para actualizar (#324, #326).
 
+- Repaso completo de la web y el móvil: fichas y diálogos a pantalla completa en el móvil, tablas de tableta, menos textos, y Compra y Venta en la ficha de la cartera (#332).
+- Importar operaciones, más corto y con errores de una línea que se omiten con un botón (#332).
+- Borrar o guardar dos operaciones seguidas ya no tumba la app, «+» funciona aunque la pantalla esté cargando y cerrar mientras guarda no pregunta de más (#332).
+- Con teclado, el foco entra en la ficha y vuelve al valor; con letra muy grande ya no se pisan ni se cortan textos (#332).
+
 ### Cálculos y renta
 
 - «Última sesión» compara con el día del precio y no con hoy; precio medio e importación de valores en peniques (#311).
