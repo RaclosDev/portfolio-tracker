@@ -17,8 +17,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.HexFormat;
 import java.util.List;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -33,9 +36,14 @@ import java.util.concurrent.atomic.AtomicInteger;
  * tope está muy por encima de lo que pide la web, que ya sondea cada dos segundos; lo estricto se queda en lo que de
  * verdad cuesta (restaurar una copia, el aviso de prueba, las velas de toda la historia).
  * <p>
- * La IP sale de X-Forwarded-For contando saltos desde la derecha ({@code app.rate-limiting.trusted-proxy-hops}):
- * el primer valor lo escribe el cliente y se puede inventar, el último lo añade el proxy de Render. Se lee de la
- * petición original porque {@code ForwardedHeaderFilter} ya ha sustituido la dirección por la primera de la lista.
+ * En producción la IP es la de {@code CF-Connecting-IP} ({@code app.rate-limiting.client-ip-header}): la escribe
+ * Cloudflare, por donde entra todo el tráfico de Render, y pisa la que mande el cliente. X-Forwarded-For llega allí
+ * como «visitante, Cloudflare, proxy interno de Render»: con el último valor, todos los visitantes compartían cupo y
+ * los intentos de uno dejaban fuera al resto (medido el 22-dic-2026).
+ * <p>
+ * Sin esa cabecera, la IP sale de X-Forwarded-For contando saltos desde la derecha
+ * ({@code app.rate-limiting.trusted-proxy-hops}): el primer valor lo escribe el cliente y se puede inventar. Todo se
+ * lee de la petición original porque {@code ForwardedHeaderFilter} ya ha sustituido la dirección y quitado cabeceras.
  */
 @Component
 public class RateLimitingFilter extends OncePerRequestFilter {
@@ -97,13 +105,17 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     private final Cache<String, AtomicInteger> pushTests = window(Duration.ofMinutes(10));
 
     private final int trustedProxyHops;
+    /** Cabecera con la IP del visitante que escribe el proxy de entrada; vacía si no lo hay (en local). */
+    private final String clientIpHeader;
     private final JwtUtil jwtUtil;
 
     public RateLimitingFilter(@Value("${app.rate-limiting.enabled:true}") boolean enabled,
                               @Value("${app.rate-limiting.trusted-proxy-hops:1}") int trustedProxyHops,
+                              @Value("${app.rate-limiting.client-ip-header:}") String clientIpHeader,
                               JwtUtil jwtUtil) {
         this.enabled = enabled;
         this.trustedProxyHops = trustedProxyHops;
+        this.clientIpHeader = clientIpHeader;
         this.jwtUtil = jwtUtil;
     }
 
@@ -210,11 +222,19 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         return allowed;
     }
 
-    /** La IP del visitante: el salto que añadió el último proxy de confianza (no el que manda el navegador). */
+    /** La IP del visitante según el proxy de confianza (no la que manda el navegador); de una IPv6, solo su red. */
     public String clientIp(HttpServletRequest request) {
+        return network(address(request));
+    }
+
+    private String address(HttpServletRequest request) {
         ServletRequest original = request;
         while (original instanceof ServletRequestWrapper wrapper) original = wrapper.getRequest();
         HttpServletRequest raw = original instanceof HttpServletRequest http ? http : request;
+        if (!clientIpHeader.isBlank()) {
+            String ip = raw.getHeader(clientIpHeader);
+            if (ip != null && !ip.isBlank()) return ip.trim();
+        }
         if (trustedProxyHops > 0) {
             List<String> hops = new ArrayList<>();
             Enumeration<String> headers = raw.getHeaders("X-Forwarded-For");
@@ -226,6 +246,21 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             if (!hops.isEmpty()) return hops.get(Math.max(0, hops.size() - trustedProxyHops));
         }
         return raw.getRemoteAddr();
+    }
+
+    /**
+     * Una conexión IPv6 dispone de una red /64 entera y puede estrenar dirección en cada petición: contando por
+     * dirección, el tope no frenaría a nadie. Una IPv4 se queda como está.
+     */
+    private static String network(String ip) {
+        if (ip == null || ip.indexOf(':') < 0) return ip;
+        try {
+            // Con «:» solo puede ser una dirección escrita con cifras: no se pregunta al DNS.
+            byte[] bytes = InetAddress.getByName(ip).getAddress();
+            return bytes.length == 16 ? HexFormat.of().formatHex(bytes, 0, 8) + "/64" : ip;
+        } catch (UnknownHostException e) {
+            return ip;
+        }
     }
 
     /** Lo que manda el navegador sin sesión: errores y tiempos de carga comparten tope. */

@@ -17,7 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RateLimitingFilterTest {
 
     private final JwtUtil jwt = new JwtUtil("clave-de-prueba-0123456789-abcdefghijklmnop", 15, new MockEnvironment());
-    private final RateLimitingFilter filter = new RateLimitingFilter(true, 1, jwt);
+    private final RateLimitingFilter filter = new RateLimitingFilter(true, 1, "", jwt);
 
     @Test
     void takesTheHopAddedByTheTrustedProxy() {
@@ -33,6 +33,45 @@ class RateLimitingFilterTest {
         req.addHeader("X-Forwarded-For", "1.2.3.4");
         req.addHeader("X-Forwarded-For", "203.0.113.7");
         assertThat(filter.clientIp(req)).isEqualTo("203.0.113.7");
+    }
+
+    /** La forma real de Render: «visitante, Cloudflare, proxy interno», con la IP del visitante en CF-Connecting-IP. */
+    private static MockHttpServletRequest throughCloudflare(String path, String visitor) {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", path);
+        req.setRemoteAddr("127.0.0.1");
+        req.addHeader("X-Forwarded-For", visitor + ", 172.68.1.1, 10.17.0.2");
+        req.addHeader("CF-Connecting-IP", visitor);
+        return req;
+    }
+
+    @Test
+    void inProductionTheVisitorIsTheOneCloudflareSees() throws Exception {
+        RateLimitingFilter prod = new RateLimitingFilter(true, 1, "CF-Connecting-IP", jwt);
+        assertThat(prod.clientIp(throughCloudflare("/", "203.0.113.7"))).isEqualTo("203.0.113.7");
+        // Los intentos de un visitante no gastan el cupo de otro: antes los dos eran el proxy interno.
+        for (int i = 0; i < 10; i++) assertThat(login(prod, "203.0.113.7")).isEqualTo(200);
+        assertThat(login(prod, "203.0.113.7")).isEqualTo(429);
+        assertThat(login(prod, "203.0.113.8")).isEqualTo(200);
+    }
+
+    private static int login(RateLimitingFilter filter, String visitor) throws Exception {
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        filter.doFilter(throughCloudflare("/api/auth/password/login", visitor), res, new MockFilterChain());
+        return res.getStatus();
+    }
+
+    @Test
+    void withoutTheSettingTheCloudflareHeaderIsNotTrusted() {
+        assertThat(filter.clientIp(throughCloudflare("/", "203.0.113.7"))).isEqualTo("10.17.0.2");
+    }
+
+    @Test
+    void addressesOfTheSameIpv6NetworkShareTheLimit() {
+        RateLimitingFilter prod = new RateLimitingFilter(true, 1, "CF-Connecting-IP", jwt);
+        String one = prod.clientIp(throughCloudflare("/", "2001:db8:1:2::1"));
+        assertThat(prod.clientIp(throughCloudflare("/", "2001:db8:1:2:ffff::9"))).isEqualTo(one);
+        assertThat(prod.clientIp(throughCloudflare("/", "2001:db8:1:3::1"))).isNotEqualTo(one);
+        assertThat(prod.clientIp(throughCloudflare("/", "no:es:una:ip"))).isEqualTo("no:es:una:ip");
     }
 
     @Test
