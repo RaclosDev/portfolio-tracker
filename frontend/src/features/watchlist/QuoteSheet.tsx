@@ -255,7 +255,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
           )
         }
       >
-        {editing && ed.error && (
+        {editing && ed.error && !phone && (
           <p className="error-box sheet__error" role="alert">
             {ed.error}
           </p>
@@ -384,7 +384,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
 
       {own && <Section title="Compra prevista" bare>
         <dl className="sheet-kpis">
-          <Kpi label="Acciones" edit={tap('shares')} sub={editing && metrics.sharesCalc != null && !d.shares.trim() ? `calc. ${num(metrics.sharesCalc, 1)}` : undefined}>
+          <Kpi label="Acciones" edit={tap('shares')}>
             {editing ? (
               <input
                 className="sheet-input sheet-input--kpi num"
@@ -476,7 +476,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
         )}
         {/* Al final de la ficha: no empuja nada de lo de arriba. */}
         {editing && !inline && onMore && (
-          <button type="button" className="link-btn sheet__more" onClick={onMore}>
+          <button type="button" className="link-btn sheet__more" onClick={() => (unsaved ? void leaveEditing().then((ok) => { if (ok) onMore(); }) : onMore())}>
             Más opciones
           </button>
         )}
@@ -484,6 +484,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
       {/* En el móvil, Guardar también abajo: tras rellenar las cifras el pulgar está ahí, no en la ✓ de arriba. */}
       {editing && (
         <div className="sheet__bottom-actions">
+          {phone && ed.error && <p className="error-box" role="alert">{ed.error}</p>}
           <button type="button" className="btn" onClick={onDone}>Cancelar</button>
           <button type="submit" className="btn btn--primary" disabled={ed.pending}>Guardar</button>
         </div>

@@ -41,14 +41,17 @@ const origin = (c: FundComposition | null | undefined) =>
   c ? `${c.source}${c.asOf ? `, a ${c.asOf.split('-').reverse().join('/')}` : ''}` : '';
 
 /** Lo que se tiene de cada empresa sumando las acciones directas y las que llevan dentro los fondos y ETF. */
-export function ExposureView({ model, onOpen, search, filterSlot, onFilters }: {
+export function ExposureView({ model, onOpen, mobile, search, filterSlot, onFilters }: {
   model: CarteraModel;
   onOpen: (ticker: string) => void;
+  mobile: boolean;
   search: string;
   filterSlot: HTMLElement | null;
   onFilters?: (f: ExtraFilters | null) => void;
 }) {
   const euros = useEur();
+  /** En el móvil, de dónde sale cada empresa se ve al tocarla. */
+  const [open, setOpen] = useState<string | null>(null);
   const eur = (v: number) => <span className="num">{v ? euros(v) : '–'}</span>;
   const compositions = usePortfolioComposition(model.valuation.open.length > 0);
   const exposure = useMemo(() => computeExposure(model.valuation.open, compositions.data ?? {}), [model.valuation.open, compositions.data]);
@@ -71,7 +74,7 @@ export function ExposureView({ model, onOpen, search, filterSlot, onFilters }: {
         <span className="with-logo">
           <CompanyLogo isin={r.isin} symbol={r.symbol} name={r.name} />
           <span className="stack">
-            <span className="name">{r.name}</span>
+            {mobile ? <button type="button" className="name name-btn" aria-expanded={open === r.key}>{r.name}</button> : <span className="name">{r.name}</span>}
             {(r.ticker || r.isin) && (
               <span className="sub">
                 {r.ticker && <span className="ticker">{r.ticker}</span>}
@@ -174,6 +177,8 @@ export function ExposureView({ model, onOpen, search, filterSlot, onFilters }: {
         rows={shown}
         columns={columns}
         rowKey={(r) => r.key}
+        onRowClick={mobile ? (r) => setOpen((k) => (k === r.key ? null : r.key)) : undefined}
+        expanded={mobile ? (r) => (r.key === open ? <div className="exposure-open"><Parts parts={r.parts} onOpen={onOpen} /></div> : null) : undefined}
         storageKey="watchlist.cartera.orden.exposicion"
         defaultSort={{ id: 'total', dir: 'desc' }}
         className="cartera-compact cartera-exposure"

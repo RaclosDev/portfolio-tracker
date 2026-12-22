@@ -234,7 +234,7 @@ export function RegistroView({
         </span>
         {mobile ? menu : menuSlot && createPortal(menu, menuSlot)}
       </p>
-      {filtered.length === 0 && <NoMatch search={q} />}
+      {filtered.length === 0 && <NoMatch search={q} what="Ninguna operación" />}
       {filtered.length > 0 && <div className="table-wrap">
         <table className={`wl-table cartera-table cartera-compact registro-table${showChecks ? '' : ' no-checks'}`}>
           <thead>

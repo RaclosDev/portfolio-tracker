@@ -118,14 +118,14 @@ export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: 
           <InfoTip label="Cómo se calcula la previsión">
             Repite un año después los dividendos del último año, con las acciones que tienes hoy y al cambio de hoy. Son importes brutos y
             la empresa puede subirlos, bajarlos o quitarlos. La fecha es la ex-dividendo: necesitas las acciones el día anterior y el dinero
-            llega unos días o semanas después. Lo cobrado, neto, va sin comisiones ni retención en origen, como en el Resumen.
+            llega unos días o semanas después. En el Resumen, lo cobrado va sin comisiones ni retención en origen.
           </InfoTip>
         </div>
         <div className="highlights">
           <Figure label="Próximos 12 meses, bruto" value={eur(f.totalEur)} sub={`≈ ${mobile ? shortMoney(f.totalEur * (1 - TAX), { cents: 0 }) : money(f.totalEur * (1 - TAX), 'EUR', 0)} tras el 19 %`} />
           <Figure label="Media al mes" value={eur(f.totalEur / 12)} />
           <Figure label="Rentabilidad de la cartera" value={share(missing.length || !valueEur ? null : f.totalEur / valueEur, 2)} />
-          <Figure label="Cobrado en 12 meses, bruto" value={eur(lastYear)} sub={`${eur(lastYearNet)} neto`} />
+          <Figure label="Cobrado en 12 meses, bruto" value={eur(lastYear)} sub={lastYear - lastYearNet > 0.005 ? `${eur(lastYearNet)} sin la retención en origen` : undefined} />
         </div>
         <div className="dividend-months" role="group" aria-label="Previsión por mes">
           {f.months.map((m) => {

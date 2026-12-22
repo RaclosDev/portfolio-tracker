@@ -161,6 +161,7 @@ function LevelCell({ row, index, onSave, side = 'buy' }: { row: WatchlistRow; in
         aria-invalid={bad || undefined}
         aria-label={`${what} ${index + 1} de ${row.item.name ?? row.item.symbol} (vacío para quitarla)`}
         value={value}
+        onFocus={(e) => e.target.select()}
         onChange={(e) => { setValue(e.target.value); setBad(false); }}
         onKeyDown={onKey}
         onBlur={() => commit()}
@@ -547,7 +548,7 @@ export const columns: Column[] = [
     align: 'right',
     sort: (r) => r.metrics.diffBase,
     title: 'Lo que ahorras frente a comprar hoy: acciones × (precio actual − precio de entrada)',
-    cell: ({ metrics }, { base }) => <span className="num">{money(metrics.diffBase, base)}</span>,
+    cell: ({ metrics }, { base }) => <span className="num">{metrics.diffBase != null && metrics.diffBase > 0 ? money(metrics.diffBase, base) : '–'}</span>,
   },
   {
     id: 'order',
@@ -727,7 +728,7 @@ const Row = memo(function Row({ r, open, visible, base, sparks, findHolding, h, 
   return (
     <tr
       id={`fila-${r.item.id}`}
-      className={`row row--${r.metrics.status}${r.item.orderActive || r.item.sellOrderActive ? ' row--order' : ''}${open ? ' row--open' : ''}`}
+      className={`row row--${r.metrics.status}${r.metrics.sellStatus === 'reached' ? ' row--sell' : ''}${r.item.orderActive || r.item.sellOrderActive ? ' row--order' : ''}${open ? ' row--open' : ''}`}
       onClick={onRowClick}
       onDoubleClick={(e) => {
         if (!clicked.current || e.timeStamp - clicked.current > 1000) return;

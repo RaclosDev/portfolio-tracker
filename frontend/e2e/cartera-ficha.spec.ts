@@ -26,7 +26,7 @@ test('una búsqueda sin resultados dice lo mismo en todas las pestañas', async 
     await page.goto(`/demo/cartera/${tab}`);
     if (isMobile) await page.getByRole('button', { name: 'Buscar en la cartera' }).click();
     await page.locator('.cartera .search').fill('zzz');
-    await expect(page.getByText('Ningún valor de la cartera encaja con «zzz».')).toBeVisible();
+    await expect(page.getByText(tab === 'registro' ? 'Ninguna operación encaja con «zzz».' : 'Ningún valor de la cartera encaja con «zzz».')).toBeVisible();
     await expect(page.locator('#cartera-panel table')).toHaveCount(0);
   }
 });
@@ -59,4 +59,35 @@ test('con el teclado, el foco entra en la ficha y vuelve al valor al cerrarla', 
   await page.keyboard.press('Escape');
   await expect(page.locator('.xp')).toHaveCount(0);
   await expect(name).toBeFocused();
+});
+
+test('la guía de la cartera espera a que cargue y sale entera', async ({ page }) => {
+  const s = await mockServer(page);
+  await page.addInitScript(() => localStorage.removeItem('watchlist.cartera.tourSeen'));
+  s.ops.push({ id: 1, version: 0, date: '2025-01-10', ticker: 'SAN', type: 'buy', shares: 10, price: 4, fees: 0, fxRate: 1, amountEur: 40, needsReview: false, source: 'manual', broker: null, notes: null });
+  await page.goto('/cartera/registro');
+  await expect(page.locator('.tour__footer')).toContainText('1 / 5');
+});
+
+test('desde Dividendos y Exposición se abre la misma ficha', async ({ page }) => {
+  await page.goto('/demo/cartera/dividendos');
+  await page.locator('.cartera-table .name-btn').first().click();
+  await expect(page.locator('.xp--cartera').getByRole('tab', { name: /^Operaciones/ })).toBeVisible();
+});
+
+test('en el móvil, tocar una empresa en Exposición enseña de dónde sale', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'en escritorio es una columna');
+  await page.goto('/demo/cartera/exposicion');
+  await page.locator('.cartera-exposure .name-btn').first().click();
+  await expect(page.locator('.exposure-open .exposure-part').first()).toBeVisible();
+});
+
+test('abrir una compra desde la ficha y cancelar no pregunta por cambios que no has hecho', async ({ page }) => {
+  await page.goto('/demo/cartera/abiertas');
+  await page.locator('tr.row .name-btn').first().click();
+  await page.locator('.xp--cartera').getByRole('button', { name: 'Compra', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nueva operación' });
+  await expect(dialog.getByLabel(/Precio por unidad/)).not.toHaveValue('');
+  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
 });

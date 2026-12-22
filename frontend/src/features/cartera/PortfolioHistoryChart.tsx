@@ -153,7 +153,7 @@ export function PortfolioHistoryChart({ points, mode, shareSlot, dateSlot }: {
       <div><dt>Valor final</dt><dd>{money(selected.valueEur, 'EUR', 2)}</dd></div>
       <div><dt>Compras</dt><dd>{money(selected.purchasesEur, 'EUR', 2)}</dd></div>
       <div><dt>Ventas</dt><dd>{money(selected.salesEur, 'EUR', 2)}</dd></div>
-      <div><dt>Cobros netos</dt><dd>{money(selected.incomeEur, 'EUR', 2)}</dd></div>
+      <div><dt>Cobros</dt><dd>{money(selected.incomeEur, 'EUR', 2)}</dd></div>
     </dl>}
     {selected.missing.length > 0 && <p className="small" role="status">Datos incompletos el {dateLabel(selected.date)}: {selected.missing.join(', ')}.</p>}
   </div>;

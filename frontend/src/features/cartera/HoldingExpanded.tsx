@@ -23,7 +23,7 @@ import { mainBroker } from '../items/boughtDraft.ts';
 import { SellPlan } from './SellPlan.tsx';
 import { SellSimulator } from './SellSimulator.tsx';
 import { sellListing } from './watchItem.ts';
-import { FundHoldings, InstrumentForm, LotsTable, OperationActions, OperationsTable, compositionSource, useTicker } from './TickerParts.tsx';
+import { FundHoldings, InstrumentForm, LotsTable, OperationsTable, compositionSource, useTicker } from './TickerParts.tsx';
 import type { OperationDraft } from './OperationDialog.tsx';
 
 type Tab = 'resumen' | 'grafico' | 'lotes' | 'operaciones' | 'fondo' | 'datos';
@@ -128,7 +128,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const box = useRef<HTMLDivElement>(null);
   // Con sitio de sobra, las tablas llevan todas sus columnas (precio, bróker, coste fiscal).
   const [dataRef, dataSize] = useSize<HTMLElement>();
-  const wide = dataSize.w >= 640;
+  const wide = dataSize.w >= 760;
   const tiny = dataSize.w > 0 && dataSize.w < 440;
   useFillScreen(box);
   useScrollIntoPlace(box, ticker);
@@ -178,8 +178,8 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
     <Kpi
       label={st.tirAnnual ? 'TIR anual' : 'TIR'}
       tone={signed(st.tir == null ? null : st.tir * 100)}
-      note={st.tir == null ? undefined : st.tirAnnual ? 'desde la 1.ª compra' : 'sin anualizar'}
-      title="Rentabilidad del dinero metido según las fechas de compras, ventas y cobros (y el valor de hoy)"
+      note={st.tir != null && !st.tirAnnual ? 'sin anualizar' : undefined}
+      title="Desde la primera compra: rentabilidad del dinero metido según las fechas de compras, ventas y cobros (y el valor de hoy)"
     >
       {st.tir != null ? pct(st.tir, tiny ? 1 : 2) : '–'}
     </Kpi>
@@ -462,7 +462,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                         {st.withholdingForeignEur > 0 && <Row label="Retención en origen">{money(-st.withholdingForeignEur, 'EUR', 2)}</Row>}
                         {st.incomeFeesEur > 0 && <Row label="Comisiones">{money(-st.incomeFeesEur, 'EUR', 2)}</Row>}
                         {/* Sin nada que descontar sería la misma cifra dos veces. */}
-                        {(Math.abs(income - st.grossIncomeEur) >= 0.005 || t.otherIncomeEur !== 0) && <Row label="Neto">
+                        {(Math.abs(income - st.grossIncomeEur) >= 0.005 || t.otherIncomeEur !== 0) && <Row label="Cobrado">
                           {money(income, 'EUR', 2)}
                           {t.otherIncomeEur !== 0 && <span className="sheet__sub">{money(t.dividendsEur, 'EUR', 2)} dividendos · {money(t.otherIncomeEur, 'EUR', 2)} otros</span>}
                         </Row>}
@@ -568,7 +568,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
               {data === 'operaciones' && (
                 <>
                   <div className="xp-tab__actions">
-                    <OperationActions ticker={ticker} t={t} lastBroker={lastBroker} onAdd={onAddOperation} />
+                    <button type="button" className="btn btn--small" onClick={() => onAddOperation({ ticker, broker: lastBroker })}>Otra operación</button>
                   </div>
                   {opGroups.length > 2 && (
                     <div className="segmented segmented--small xp-tab__filter" role="group" aria-label="Filtrar operaciones">

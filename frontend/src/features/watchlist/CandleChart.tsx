@@ -3220,7 +3220,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         })()}
         {cmpOpen && (
           <SymbolSearchModal
-            title="Comparar símbolo"
+            title="Comparar"
             compare
             added={compares.map((c) => c.symbol)}
             groups={[

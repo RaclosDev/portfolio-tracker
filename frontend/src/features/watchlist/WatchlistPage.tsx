@@ -118,7 +118,14 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   useLayoutEffect(() => { save.current = saveItem; });
   const [saveLevel] = useState(() => createLevelSaver((id, data) => save.current({ id, data }), setEdits));
   const onSaveLevel = (row: WatchlistRow, index: number, value: number | null, side: 'buy' | 'sell' = 'buy') => {
-    saveLevel(row.item, side, index, value).catch((e) => toast(
+    const field = side === 'sell' ? 'sellPrices' : 'buyPrices';
+    const before = row.item[field] ?? [];
+    saveLevel(row.item, side, index, value).then(() => {
+      if (before[index] == null) return;
+      toast(`${side === 'sell' ? 'Venta' : 'Compra'} ${index + 1} de ${row.item.name ?? row.item.symbol}: ${value == null ? 'quitada' : 'cambiada'}.`, {
+        action: { label: 'Deshacer', onClick: async () => { await save.current({ id: row.item.id, data: { [field]: before } }); } },
+      });
+    }, (e) => toast(
       errorText(e, `No se pudo guardar el precio de ${side === 'sell' ? 'venta' : 'compra'}.`),
       { kind: 'error', action: { label: 'Reintentar', onClick: () => onSaveLevel(row, index, value, side) } },
     ));

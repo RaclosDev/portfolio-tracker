@@ -164,8 +164,8 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
         {!phone && metrics.status !== 'unknown' && <span className={`pill pill--${metrics.status}`}>{names[metrics.status]}</span>}
         {metrics.sellStatus === 'reached' && <span className="pill pill--sell">Zona de venta</span>}
         {metrics.sellStatus === 'veryNear' && <span className="pill pill--sell-near">Cerca de venta</span>}
-        {(!phone || fichaView === 'grafico') && item.orderActive && <span className="pill watchlist-order-pill">Orden de compra</span>}
-        {(!phone || fichaView === 'grafico') && item.sellOrderActive && <span className="pill watchlist-order-pill">Orden de venta</span>}
+        {!phone && item.orderActive && <span className="pill watchlist-order-pill">Orden de compra</span>}
+        {!phone && item.sellOrderActive && <span className="pill watchlist-order-pill">Orden de venta</span>}
       </p>
   );
   const tools = (

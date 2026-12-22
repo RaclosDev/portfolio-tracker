@@ -124,7 +124,7 @@ export function SellSimulator({ model, ticker, name, price, currency, fxRate, on
                       {r.repurchaseUntil && <li>Si vuelves a comprar hasta el {shortDate(r.repurchaseUntil)}, la pérdida se aplaza en la parte que recompres.</li>}
                       {r.pendingLossEur > 0.005 && <li>{eur(r.pendingLossEur)} de pérdida quedarían para compensar en los cuatro años siguientes.</li>}
                       {r.fundWithholdingEur > 0 && <li>La gestora te retendría unos {eur(r.fundWithholdingEur)} al reembolsar; se descuentan luego en la Renta. Un traspaso a otro fondo no paga ahora.</li>}
-                      <li>Te quedarían {qty(Math.max(0, r.sharesLeft))} acciones.</li>
+                      <li style={r.sharesLeft > 0 ? undefined : { visibility: 'hidden' }}>Te quedarían {qty(Math.max(0, r.sharesLeft))} acciones.</li>
                     </ul>
                     <p className="muted small">Estimación <InfoTip label="Cómo se calcula">Con lo que llevas apuntado este año. Se venden primero las acciones más antiguas, estén en el bróker que estén.</InfoTip></p>
                   </div>

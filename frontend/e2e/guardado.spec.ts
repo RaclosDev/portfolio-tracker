@@ -237,7 +237,7 @@ test('un valor de Londres propone el cambio en peniques', async ({ page }) => {
   const dialog = dialogOf(page);
   await dialog.getByLabel('Valor', { exact: true }).fill('vodafone');
   await page.getByRole('option', { name: /Vodafone/ }).first().click();
-  await expect(dialog.getByLabel('Precio por unidad (GBp)')).toHaveValue('520');
+  await expect(dialog.getByLabel('Precio por unidad (GBp)')).toHaveValue('520,00');
   await dialog.getByLabel('Acciones', { exact: true }).fill('100');
   await expect(dialog.getByLabel('Cambio (GBp por 1 €)')).toHaveValue('86');
   await expect(dialog.getByLabel('Total pagado (€)')).toHaveValue('604,65');

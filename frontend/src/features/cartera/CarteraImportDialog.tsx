@@ -176,7 +176,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
     <Dialog title="Importar operaciones" onClose={() => { if (!busy) onClose(); }} dirty={sheets.length > 0 && !done} wide className="dialog--xl portfolio-import"
       footer={<>
         {step === 'preview' && !done && <button className="btn" type="button" disabled={busy} onClick={() => { setStep('columns'); }}>Volver</button>}
-        <span className="spacer" /><button className="btn" type="button" onClick={onClose} disabled={busy}>{done ? 'Cerrar' : 'Cancelar'}</button>
+        <span className="spacer" />{(step === 'columns' || done) && <button className="btn" type="button" onClick={onClose} disabled={busy}>{done ? 'Cerrar' : 'Cancelar'}</button>}
         {!done && sheets.length > 0 && (step === 'columns'
           ? <button className="btn btn--primary" type="button" disabled={busy || mappingProblems.length > 0 || unresolvedTypes.length > 0} onClick={() => { setStep('preview'); setPage(0); }}>Ver vista previa</button>
           : <button className="btn btn--primary" type="button" disabled={!ready || busy} onClick={() => void submit()}>{importCartera.isPending ? 'Añadiendo…' : additions.length === 0 ? 'Añadir' : additions.length === 1 ? 'Añadir 1 operación' : `Añadir ${additions.length} operaciones`}</button>)}
@@ -185,12 +185,13 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
       {done ? <p className="import-done" role="status"><Icon name="check" size={20} />{done}</p> : <>
         <p className="small" ref={stepLabel} tabIndex={-1}>{['Archivo', 'Columnas', 'Vista previa'].map((label, i) => <Fragment key={label}>{i > 0 && ' → '}{i === stepNumber ? <strong aria-current="step">{i + 1}. {label}</strong> : `${i + 1}. ${label}`}</Fragment>)}</p>
         {step === 'columns' && <>
-          <div className="field field--wide"><div className="info-head"><label htmlFor="cartera-file">Excel o CSV</label><InfoTip label="Qué archivo vale">El historial de operaciones de tu bróker, con una fila por operación ejecutada y hasta 20.000 por hoja. No valen las órdenes pendientes ni los extractos en PDF. Lo que ya tienes guardado se conserva.</InfoTip></div>
-            <input id="cartera-file" type="file" accept=".xlsx,.csv,.tsv" disabled={busy} onChange={(e) => { const file = e.target.files?.[0]; if (file) void load(file); e.target.value = ''; }} />
+          <div className="field field--wide"><div className="info-head"><span className="label">Excel o CSV</span><InfoTip label="Qué archivo vale">El historial de operaciones de tu bróker, con una fila por operación ejecutada y hasta 20.000 por hoja. No valen las órdenes pendientes ni los extractos en PDF. Lo que ya tienes guardado se conserva.</InfoTip></div>
+            <label className={`btn file-btn${sheets.length ? '' : ' btn--primary'}`}>{fileName && sheets.length > 0 ? <><span className="file-btn__name">{fileName}</span> · Cambiar</> : 'Elegir archivo'}
+            <input id="cartera-file" className="sr-only" type="file" accept=".xlsx,.csv,.tsv" disabled={busy} onChange={(e) => { const file = e.target.files?.[0]; if (file) void load(file); e.target.value = ''; }} /></label>
           </div>
           {loading && <p role="status">Leyendo el archivo…</p>}
           {sheets.length > 0 && <>
-            <p className="small"><strong>{fileName}</strong>{restored ? ' · Formato de la última vez' : ''}</p>
+            {restored && <p className="small">Formato de la última vez</p>}
             <div className="grid-3">
               {sheets.length > 1 && <div className="field"><label htmlFor="import-sheet">Hoja</label><select id="import-sheet" className="select" value={sheetIndex} onChange={(e) => { const i = Number(e.target.value); setSheetIndex(i); configure(sheets[i]!, detectImportHeader(sheets[i]!.data)); }}>{sheets.map((s, i) => <option key={i} value={i}>{s.name}</option>)}</select></div>}
               <div className="field"><label htmlFor="import-broker">Bróker si no viene en el archivo</label><input id="import-broker" maxLength={40} value={options.defaultBroker} onChange={(e) => patch({ defaultBroker: e.target.value })} placeholder="Opcional" /></div>

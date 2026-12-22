@@ -278,7 +278,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
         <legend className="sr-only">Orden de compra</legend>
         <label className="check">
           <input type="checkbox" checked={orderActive} onChange={(e) => setOrderActive(e.target.checked)} />
-          Tengo una orden de compra puesta
+          Orden de compra puesta
         </label>
         {orderActive && (
           <div className="grid-3">
@@ -300,7 +300,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
         <legend className="sr-only">Orden de venta</legend>
         <label className="check">
           <input type="checkbox" checked={sellOrderActive} onChange={(e) => setSellOrderActive(e.target.checked)} />
-          Tengo una orden de venta puesta
+          Orden de venta puesta
         </label>
         {sellOrderActive && (
           <div className="grid-3">

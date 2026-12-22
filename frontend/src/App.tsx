@@ -280,7 +280,14 @@ function AppScreen({ route }: { route: AppRoute }) {
   const hasTourData = onPortfolio ? (pf.data?.operations.length ?? 0) > 0 : (view?.rows.length ?? 0) > 0;
   const tourKey = onPortfolio ? LS_CARTERA_TOUR : LS_TOUR;
   useEffect(() => {
-    if (!DEMO && hasTourData && !localStorage.getItem(tourKey)) setTourOpen(true);
+    if (DEMO || !hasTourData || localStorage.getItem(tourKey)) return;
+    // Con la pantalla ya pintada: si aún carga, la guía se quedaba con el único paso que encontraba.
+    const wait = setInterval(() => {
+      if (!document.querySelector('[data-add-primary]')) return;
+      clearInterval(wait);
+      setTourOpen(true);
+    }, 200);
+    return () => clearInterval(wait);
   }, [hasTourData, tourKey]);
   const closeTour = () => {
     localStorage.setItem(tourKey, '1');

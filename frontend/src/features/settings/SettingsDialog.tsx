@@ -451,7 +451,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             Cerrar todas
           </button>
         </Row>}
-        {session?.user && !DEMO && session.user.hasPassword !== false && <Row stacked label="Contraseña" hint="Al cambiarla se cierran las sesiones de tus otros dispositivos.">
+        {session?.user && !DEMO && session.user.hasPassword !== false && <Row stacked label="Contraseña">
           <ChangePassword email={session.user.email} />
         </Row>}
         {session?.user && !DEMO && <Row stacked label="Llaves de acceso" hint="Entra con Face ID, Touch ID, la huella o Windows Hello, sin escribir la contraseña.">
@@ -640,7 +640,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
               <h4>{group}</h4>
               <div className="color-grid">
                 {COLOR_DEFS.filter((c) => c.group === group).map((c) => (
-                  <label key={c.key} className="color-field">
+                  <label key={c.key} className={`color-field color-field--${c.key}`}>
                     <input type="color" value={colors[c.key]} onChange={(e) => setColor(c.key, e.target.value)} />
                     {c.label}
                   </label>

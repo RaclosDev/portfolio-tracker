@@ -23,9 +23,7 @@ import { formError } from '../../components/feedback.tsx';
 import { BackClose } from '../../components/backClose.ts';
 import { askDiscard, useUnsaved } from '../../components/unsaved.ts';
 import { heldFor } from './heldFor.ts';
-import { mainBroker } from '../items/boughtDraft.ts';
 import { QuoteSymbolField } from './QuoteSymbolField.tsx';
-import type { OperationDraft } from './OperationDialog.tsx';
 
 /** Posiciones del fondo que se ven sin desplegar la lista entera. */
 const HOLDINGS_SHOWN = 25;
@@ -212,27 +210,6 @@ export function LotsTable({ t, cur, fxRate, valueEur, compact, tiny }: { t: Tick
         )}
       </table>
     </div>
-  );
-}
-
-/** Botones para apuntar otra operación del valor, ya rellena con lo que se sabe. Una venta es de un solo bróker: el principal. */
-export function OperationActions({ ticker, t, lastBroker, onAdd }: { ticker: string; t: TickerLedger; lastBroker: string | null; onAdd: (d: OperationDraft) => void }) {
-  return (
-    <>
-      {t.shares > 0 && (
-        <>
-          <button type="button" className="btn btn--small" onClick={() => onAdd({ ticker, type: 'buy', broker: lastBroker })}>
-            Comprar más
-          </button>
-          <button type="button" className="btn btn--small" onClick={() => onAdd({ ticker, type: 'sell', ...mainBroker(t) })}>
-            Vender
-          </button>
-        </>
-      )}
-      <button type="button" className="btn btn--small" onClick={() => onAdd({ ticker, broker: lastBroker })}>
-        Otra operación
-      </button>
-    </>
   );
 }
 

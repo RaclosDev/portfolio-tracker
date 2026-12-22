@@ -174,7 +174,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const fieldMessage = (id: OperationField) =>
     fieldError?.field === id ? <span id={`${id}-error`} className="field__error">{fieldError.message}</span> : null;
   // Cambios sin guardar: solo lo que escribe el usuario (el símbolo y la divisa también los rellena la búsqueda de cotización).
-  const formState = JSON.stringify([type, date, ticker, shares, priceRaw, fees, fx, amount, whEs, whForeign, ratio, brokerTouched && broker, notes, dayOrder, transferRef, review]);
+  const formState = JSON.stringify([type, date, ticker, shares, autoPrice ? '' : priceRaw, fees, fx, amount, whEs, whForeign, ratio, brokerTouched && broker, notes, dayOrder, transferRef, review]);
   const [initialForm] = useState(formState);
   const dirty = formState !== initialForm;
   const qc = useQueryClient();
@@ -222,7 +222,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   useEffect(() => { priceEmpty.current = !priceRaw; });
   const fillPrice = useCallback((value: number) => {
     if (!priceEmpty.current) return;
-    setPriceRaw(str(value));
+    setPriceRaw(priceStr(value));
     setAutoPrice(true);
   }, []);
   const acceptQuote = useCallback((quote: Quote | null) => {
@@ -377,7 +377,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     }
     onClose();
     const undoId = crypto.randomUUID();
-    toast(`Operación de ${op.ticker} borrada.`, {
+    toast(`Operación de ${name || known?.name || op.ticker} borrada.`, {
       action: {
         label: 'Deshacer',
         onClick: async () => {
@@ -612,6 +612,12 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                 <Seen raw={amount} />
               </div>
               <div className="field">
+                <label htmlFor="op-fees2">Comisiones (€)</label>
+                <input id="op-fees2" inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} {...invalid('op-fees2')} />
+                {fieldMessage('op-fees2')}
+                <Seen raw={fees} />
+              </div>
+              <div className="field">
                 <label htmlFor="op-wh-es">Retención España</label>
                 <input id="op-wh-es" inputMode="decimal" value={whEs} onChange={(e) => setWhEs(e.target.value)} {...invalid('op-wh-es')} />
                 {fieldMessage('op-wh-es')}
@@ -635,12 +641,6 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
               </div>
             </div>
             <div className="op-pair">
-              <div className="field">
-                <label htmlFor="op-fees2">Comisiones (€)</label>
-                <input id="op-fees2" inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} {...invalid('op-fees2')} />
-                {fieldMessage('op-fees2')}
-                <Seen raw={fees} />
-              </div>
               <div className="field">
                 <span className="label">Neto</span>
                 <span className="field__value num">

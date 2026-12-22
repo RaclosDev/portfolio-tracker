@@ -2022,7 +2022,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 
 .exposure-parts { display: flex; flex-wrap: wrap; gap: 4px 6px; }
 .exposure-part {
-  display: inline-flex; align-items: baseline; gap: 4px; min-height: 24px; padding: 2px 8px; font: inherit; color: inherit; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 2px 8px; font: inherit; color: inherit; cursor: pointer;
   background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
 }
 .exposure-part:hover { border-color: var(--accent); }
@@ -3229,7 +3229,7 @@ dialog select:not([multiple]) {
   .sheet__edit { width: 44px; height: 44px; margin: -9px -8px; }
 }
 /* La tarjeta mide lo mismo con cualquiera de sus gráficas: lo de debajo no salta al cambiar. */
-@media (min-width: 1024px) { .portfolio-charts { min-height: 470px; } }
+@media (min-width: 1024px) { .portfolio-charts { min-height: 500px; } }
 .renta-table tfoot :is(th, td), .portfolio-annual .cartera-table tfoot :is(th, td) { border-bottom: 0; }
 .pcard:has(> .table-wrap:last-child) { padding-bottom: 6px; }
 .badge--btn::after { inset: -4px; }
@@ -3258,3 +3258,39 @@ dialog select:not([multiple]) {
   :root[data-font='xlarge'] .portfolio-chart-tabs button { padding-inline: 4px; }
 }
 :root .renta-list li > .sub.num:nth-child(3) { white-space: normal !important; }
+/* Marcar operaciones no mueve la tabla: la barra flota abajo. */
+@media (min-width: 701px) {
+  .bulkbar { position: fixed; top: auto; bottom: 20px; left: 50%; translate: -50%; z-index: 40; margin: 0; max-width: calc(100vw - 32px); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
+}
+.row--sell:not(.row--reached, .row--order) td.col-name { box-shadow: inset 4px 0 0 var(--sell-fg); }
+.dialog--confirm .dialog__body:empty { display: none; }
+@media (pointer: coarse) { .op-types button, .op-types__more.select, .chip-btn { min-height: 44px; } }
+@media (min-width: 701px) and (max-width: 1023px) { .cartera-toolbar .cartera-tabs button { padding-inline: 7px; } }
+.registro-table .notes { overflow: hidden; text-overflow: ellipsis; }
+.sheet__bottom-actions { flex-wrap: wrap; }
+.sheet__bottom-actions > .error-box { flex: 1 0 100%; margin: 0; }
+.xp--cartera .sell-sim__open { column-span: all; }
+.exposure-open { padding: 4px 12px 12px 44px; background: var(--surface); }
+.exposure-open .exposure-part { min-height: 44px; padding-inline: 14px; }
+.exposure-part, .exposure-part .ticker { font-size: var(--fs-sm); }
+@media (max-width: 600px) { :is(.renta-table, .ticker-lots, .ticker-ops, .portfolio-annual .cartera-table) > thead > tr > th:first-child { background: var(--surface-2); } }
+@media (max-width: 700px) {
+  .xp__switch--tabs { mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); padding-right: 20px; }
+  .xp--cartera .xp__head .sub { display: block; }
+}
+.file-btn { width: 100%; min-height: 44px; justify-content: center; cursor: pointer; }
+.file-btn__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Todos los desplegables, con la misma flecha. */
+:is(.import-instruments, .import-row-result details) > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; list-style: none; }
+:is(.import-instruments, .import-row-result details) > summary::-webkit-details-marker { display: none; }
+:is(.import-instruments, .import-row-result details) > summary::after { content: ''; width: 7px; height: 7px; border: solid currentcolor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -2px; }
+:is(.import-instruments, .import-row-result details)[open] > summary::after { rotate: 225deg; translate: 0 2px; }
+/* La muestra enseña el color como sale en la app, adaptado al tema. */
+.color-field--up input::-webkit-color-swatch { background: var(--up) !important; }
+.color-field--down input::-webkit-color-swatch { background: var(--down) !important; }
+.setting-row input[type='time'] { min-width: 124px; }
+.op-types ~ .form__section .item-id { margin-bottom: 8px; }
+.field > .file-btn { font-size: var(--fs-md); color: var(--text); }
+.field > .file-btn.btn--primary { color: var(--accent-text); }
+@media (max-width: 700px) { .wl-table.cartera-exposure tr.row.row--open:has(+ .row-expand) { display: table-row !important; } }

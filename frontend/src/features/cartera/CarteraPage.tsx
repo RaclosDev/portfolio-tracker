@@ -22,7 +22,6 @@ import { TagFilters, type TypeFilter } from '../watchlist/TagFilters.tsx';
 import { OperationDialog, type OperationDraft } from './OperationDialog.tsx';
 import { RegistroView } from './RegistroView.tsx';
 import { RentaView } from './RentaView.tsx';
-import { TickerDialog } from './TickerDialog.tsx';
 import { operationContext } from './NewOperation.tsx';
 import { HoldingExpanded } from './HoldingExpanded.tsx';
 import { TickerRail } from '../watchlist/TickerRail.tsx';
@@ -162,7 +161,7 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
                 <tr>
                   <th scope="col">Año</th>
                   <th scope="col" className="al-right">Ganancia en ventas</th>
-                  <th scope="col" className="al-right">Dividendos netos</th>
+                  <th scope="col" className="al-right">Dividendos</th>
                   {others && <th scope="col" className="al-right">Otros cobros</th>}
                   <th scope="col" className="al-right">Total</th>
                 </tr>
@@ -336,6 +335,14 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
     const at = document.activeElement;
     if (at === document.body || !at?.isConnected || at.closest('tr')) document.querySelector<HTMLElement>(to)?.focus({ preventScroll: true });
   });
+  /** La misma ficha desde Dividendos y Exposición: encima en el móvil; en escritorio, en su fila de «En cartera». */
+  const openFicha = (t: string) => {
+    if (mobile) return setTicker(t);
+    setSearch('');
+    setFilters(NO_FILTERS);
+    setOpenTicker(t);
+    navigate(carteraPath(full?.valuation.open.some((r) => r.ticker === t) ? 'abiertas' : 'cerradas'));
+  };
   const closeOpen = (t: string) => { setOpenTicker(null); followFocus(`[data-row-key="${CSS.escape(t)}"] .name-btn`); };
   const [editing, setEditing] = useState<{ op: Operation | null; draft?: OperationDraft } | null>(null);
   const [importing, setImporting] = useState(false);
@@ -422,7 +429,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
       autoFocus={foldSearch && searching}
       type="search"
       className="search"
-      placeholder={SEARCH_HINT[tab] ?? 'Buscar valor, ticker o ISIN'}
+      placeholder={narrow ? SEARCH_HINT[tab] ?? 'Buscar valor, ticker o ISIN' : 'Buscar'}
       aria-label="Buscar"
       value={search}
       onChange={(e) => setSearch(e.target.value)}
@@ -550,8 +557,8 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
         <>
           {tab === 'resumen' && <ResumenView model={model} full={full} mobile={mobile} />}
           {tab === 'abiertas' && <HoldingsView model={model} onOpen={toggleOpen} onTag={onTag} expanded={expand} />}
-          {tab === 'exposicion' && <ExposureView model={model} onOpen={setTicker} search={typed} filterSlot={filterSlot} onFilters={setExtra} />}
-          {tab === 'dividendos' && <DividendsView model={model} onOpen={setTicker} />}
+          {tab === 'exposicion' && <ExposureView model={model} onOpen={openFicha} mobile={mobile} search={typed} filterSlot={filterSlot} onFilters={setExtra} />}
+          {tab === 'dividendos' && <DividendsView model={model} onOpen={openFicha} />}
           {tab === 'cerradas' && <ClosedView model={model} onOpen={toggleOpen} onTag={onTag} expanded={expand} />}
           {tab === 'registro' && <RegistroView model={model} search={typed} filterSlot={filterSlot} menuSlot={menuSlot} mobile={mobile} onFilters={setExtra} onImport={() => setImporting(true)} onEdit={(op) => setEditing({ op })} />}
           {tab === 'renta' && <RentaView model={full} />}
@@ -567,14 +574,11 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
       </p>
       </div>
 
-      {ticker && !editing && (
-        <TickerDialog
-          model={full}
-          ticker={ticker}
-          onClose={() => void confirmLeave().then((ok) => { if (ok) setTicker(null); })}
-          onEditOperation={(op) => setEditing({ op })}
-          onAddOperation={(draft) => setEditing({ op: null, draft })}
-        />
+      {ticker && mobile && (
+        <div className="row-expand">
+          <HoldingExpanded model={full} ticker={ticker} onClose={() => setTicker(null)} onWatch={onWatch}
+            onEditOperation={(op) => setEditing({ op })} onAddOperation={(draft) => setEditing({ op: null, draft })} />
+        </div>
       )}
       {editing && (
         <OperationDialog
