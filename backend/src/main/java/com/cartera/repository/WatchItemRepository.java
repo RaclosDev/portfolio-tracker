@@ -49,4 +49,10 @@ public interface WatchItemRepository extends JpaRepository<WatchItem, Long> {
     @Modifying
     @Query("update WatchItem i set i.isin = :isin where i.id = :id and i.isin is null and i.symbol = :symbol")
     int fillIsin(Long id, String symbol, String isin);
+
+    /** El ISIN que estrena un valor tras un split, en todas las listas del usuario. */
+    @Modifying
+    @Query("update WatchItem i set i.isin = :now where i.symbol = :symbol and i.isin = :old "
+            + "and i.list.id in (select l.id from WatchList l where l.userId = :userId)")
+    int renewIsin(UUID userId, String symbol, String old, String now);
 }

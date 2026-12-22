@@ -66,6 +66,10 @@ public final class PortfolioDtos {
                                double incomeEur, List<String> missing) {
     }
 
+    /** Split sin apuntar de un valor en cartera; {@code ratio}: acciones nuevas por cada antigua (0,1 en un 10 por 1). */
+    public record PendingSplit(String ticker, String date, double ratio) {
+    }
+
     public record ExcludedInstrument(String ticker, String name) {
     }
 

@@ -482,7 +482,8 @@ function portfolioDividends() {
   }));
 }
 function portfolioHistory(query: unknown) {
-  const { from, to } = portfolioHistoryQuerySchema.parse(query);
+  const { from, to, tickers } = portfolioHistoryQuerySchema.parse(query);
+  const shown = tickers ? operations.filter((o) => tickers.includes(o.ticker)) : operations;
   if (to > today()) throw new DemoError(400, 'El histórico no admite fechas futuras');
   const dates: string[] = [];
   for (let date = shiftDate(from, -7); date <= to; date = shiftDate(date, 1)) dates.push(date);
@@ -490,7 +491,7 @@ function portfolioHistory(query: unknown) {
     currency: i.currency, points: dates.map((t) => ({ t, c: priceAt(i.symbol!, dayDiff(t, today())) })),
   }]));
   const fx = { USD: dates.map((t) => ({ t, c: fxAt(dayDiff(t, today())) })) };
-  return { from, to, points: computePortfolioHistory({ from, to, operations, instruments, prices, fx }), stale: false, missing: [] };
+  return { from, to, points: computePortfolioHistory({ from, to, operations: shown, instruments, prices, fx }), stale: false, missing: [] };
 }
 const RANGE_DAYS = { '1m': 30, '3m': 91, '6m': 182, '1y': 365, '5y': 1825 } as const;
 function history(symbol: string, range: string) {
@@ -692,6 +693,7 @@ function handle(method: string, url: URL, body: unknown): unknown {
       return { quotes, fx, generatedAt };
     }
     case 'GET /api/portfolio/history': return portfolioHistory(query);
+    case 'GET /api/portfolio/splits': return [];
     case 'GET /api/portfolio/composition': return portfolioComposition();
     case 'GET /api/portfolio/dividends': return portfolioDividends();
     case 'POST /api/operations': return saveOperation(body as { operation?: unknown; instrument?: unknown });

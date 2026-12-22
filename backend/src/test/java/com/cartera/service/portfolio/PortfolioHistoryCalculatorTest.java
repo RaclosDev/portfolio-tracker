@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -111,5 +112,39 @@ class PortfolioHistoryCalculatorTest {
         assertThat(at(points, "2024-06-05").valueEur()).isEqualTo(1_000d);
         assertThat(at(points, "2024-06-13").valueEur()).isEqualTo(600d);
         assertThat(points).allSatisfy(p -> assertThat(p.missing()).isEmpty());
+    }
+
+    @Test
+    void aSplitTheSourceOnlyAdjustedForTheLastDaysDoesNotSinkThePast() {
+        // OHLA, 10 por 1 el 22 de diciembre: la fuente solo corrigió los cierres desde el 14.
+        Instrument ohla = instrument("OHLA", "OHLA.MC", null);
+        List<Operation> ops = List.of(
+                op("2026-11-01", "OHLA", OperationType.BUY, 1000d, null),
+                op("2026-12-22", "OHLA", OperationType.SPLIT, null, 0.1));
+        List<PricePoint> closes = new ArrayList<>(flat("2026-11-20", "2026-12-13", 0.4));
+        closes.addAll(flat("2026-12-14", "2026-12-22", 4));
+
+        List<HistoryPoint> points = PortfolioHistoryCalculator.compute(ops, List.of(ohla),
+                Map.of("OHLA.MC", new DailyHistoryResult("EUR", closes, false)), Map.of(),
+                LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-22"));
+
+        assertThat(points).allSatisfy(p -> assertThat(p.valueEur()).isEqualTo(400d));
+    }
+
+    @Test
+    void aTransferWhoseOtherHalfIsLeftOutCountsAsMoneyInOrOut() {
+        Instrument a = instrument("A", "A", null);
+        Operation buy = op("2026-01-05", "A", OperationType.BUY, 10d, null);
+        Operation out = op("2026-02-05", "A", OperationType.TRANSFER_OUT, 4d, null);
+        out.setTransferRef("t1");
+        out.setAmountEur(400d);
+
+        HistoryPoint end = PortfolioHistoryCalculator.compute(List.of(buy, out), List.of(a),
+                Map.of("A", new DailyHistoryResult("EUR", flat("2026-01-25", "2026-02-10", 100), false)), Map.of(),
+                LocalDate.parse("2026-02-01"), LocalDate.parse("2026-02-10"), Set.of("t1")).getLast();
+
+        assertThat(end.valueEur()).isEqualTo(600d);
+        assertThat(end.salesEur()).isEqualTo(400d);
+        assertThat(end.resultEur()).isZero();
     }
 }

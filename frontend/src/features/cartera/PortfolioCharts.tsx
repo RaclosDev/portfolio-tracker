@@ -1,6 +1,6 @@
 import { localToday, type PortfolioHistoryPoint } from '@/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { api } from '../../api/client.ts';
 import { Donut, type Slice } from './Donut.tsx';
 import { DateField } from '../../components/DateField.tsx';
@@ -47,8 +47,8 @@ function withLiveToday(points: PortfolioHistoryPoint[], today: string, live: num
   return [...points.slice(0, -1), { ...last, valueEur: live, constantFxEur: add(last.constantFxEur), resultEur: add(last.resultEur) }];
 }
 
-function History({ first, mode, selection, onSelection, liveValue, shareSlot }: {
-  first: string; mode: HistoryMode | 'twr'; selection: HistorySelection; onSelection: (selection: HistorySelection) => void; liveValue: number | null;
+function History({ first, mode, selection, onSelection, liveValue, tickers, shareSlot }: {
+  first: string; mode: HistoryMode | 'twr'; selection: HistorySelection; onSelection: (selection: HistorySelection) => void; liveValue: number | null; tickers?: string[];
   /** Hueco de la cabecera de la tarjeta donde va el botón de la imagen. */
   shareSlot: HTMLElement | null;
 }) {
@@ -60,7 +60,7 @@ function History({ first, mode, selection, onSelection, liveValue, shareSlot }: 
   const { period, custom } = selection;
   const { from, to } = period === 'custom' ? custom : { from: periodStart(period, today, first), to: today };
   const valid = !!from && !!to && from >= first && to <= today && from <= to;
-  const history = useQuery({ queryKey: ['portfolio', 'history', from, to], queryFn: () => api.portfolioHistory(from, to),
+  const history = useQuery({ queryKey: ['portfolio', 'history', from, to, tickers?.join(',') ?? ''], queryFn: () => api.portfolioHistory(from, to, tickers),
     enabled: valid, staleTime: 5 * 60_000, retry: 1 });
   const setDate = (field: 'from' | 'to', value: string) => {
     onSelection({ custom: { from, to, [field]: value }, period: 'custom' });
@@ -106,11 +106,21 @@ function chartNote(mode: HistoryMode | 'twr'): string {
       : 'Valor de las acciones en cada fecha, sin saldo en efectivo. Una venta reduce este valor; el beneficio se conserva en Resultado.';
 }
 
-/** Evolución de la cartera en el tiempo: resultado, valor y efecto divisa del periodo elegido. */
-export function PortfolioCharts({ model }: { model: CarteraModel }) {
+/**
+ * Evolución de la cartera en el tiempo: resultado, valor y efecto divisa del periodo elegido. Con un filtro puesto, el
+ * histórico se pide solo de esos valores: con el de toda la cartera, el último punto (el valor filtrado) se desplomaba.
+ */
+export function PortfolioCharts({ model, full }: { model: CarteraModel; full: CarteraModel }) {
   const [view, setView] = useState(0);
   const [shareSlot, setShareSlot] = useState<HTMLElement | null>(null);
   const first = model.view.operations.reduce((d, o) => o.date < d ? o.date : d, localToday());
+  const tickers = useMemo(() => (model === full ? undefined : [...new Set(model.view.operations.map((o) => o.ticker))].sort()), [model, full]);
+  // Un traspaso a un fondo que el filtro esconde sigue sumando «en camino» en el resumen: ahí mandan los cierres.
+  const crossing = useMemo(() => {
+    if (!tickers) return false;
+    const refs = new Set(model.view.operations.map((o) => o.transferRef).filter(Boolean));
+    return full.view.operations.some((o) => o.transferRef && refs.has(o.transferRef) && !tickers.includes(o.ticker));
+  }, [model, full, tickers]);
   const [selection, setSelection] = useState<HistorySelection>(() => ({
     period: '1y', custom: { from: periodStart('1y', localToday(), first), to: localToday() },
   }));
@@ -124,7 +134,7 @@ export function PortfolioCharts({ model }: { model: CarteraModel }) {
       {VIEWS.map(({ label, title }, i) => <button type="button" key={label} title={title} aria-pressed={view === i} onClick={() => setView(i)}>{label}</button>)}
     </div>
     <History first={first} mode={VIEWS[view]!.mode} selection={selection} onSelection={setSelection} shareSlot={shareSlot}
-      liveValue={model.valuation.summary.missing.length ? null : model.valuation.summary.valueEur} />
+      tickers={tickers} liveValue={crossing || model.valuation.summary.missing.length ? null : model.valuation.summary.valueEur} />
   </section>;
 }
 

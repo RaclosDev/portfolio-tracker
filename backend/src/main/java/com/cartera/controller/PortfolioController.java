@@ -6,11 +6,13 @@ import com.cartera.dto.portfolio.PortfolioDtos.CarteraView;
 import com.cartera.dto.portfolio.PortfolioDtos.HoldingDividends;
 import com.cartera.dto.portfolio.PortfolioDtos.ImportRequest;
 import com.cartera.dto.portfolio.PortfolioDtos.ImportResponse;
+import com.cartera.dto.portfolio.PortfolioDtos.PendingSplit;
 import com.cartera.dto.portfolio.PortfolioDtos.PortfolioHistory;
 import com.cartera.dto.portfolio.PortfolioDtos.PortfolioQuotes;
 import com.cartera.exception.ApiException;
 import com.cartera.service.portfolio.OperationService;
 import com.cartera.service.portfolio.PortfolioService;
+import com.cartera.service.portfolio.SplitService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -24,7 +26,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Cartera real: el registro con los precios de hoy, su valor día a día y la importación desde Excel. */
 @RestController
@@ -33,6 +37,7 @@ import java.util.Map;
 public class PortfolioController {
 
     private final PortfolioService portfolio;
+    private final SplitService splits;
     private final OperationService operations;
 
     @GetMapping
@@ -51,8 +56,15 @@ public class PortfolioController {
 
     @GetMapping("/history")
     public PortfolioHistory history(@AuthenticationPrincipal CurrentUser user, @RequestParam String from,
-                                    @RequestParam String to) {
-        return portfolio.history(user.id(), date("from", from), date("to", to));
+                                    @RequestParam String to,
+                                    @RequestParam(required = false) List<String> tickers) {
+        return portfolio.history(user.id(), date("from", from), date("to", to), tickers == null ? null : Set.copyOf(tickers));
+    }
+
+    /** Splits recientes de lo que hay en cartera que todavía no están en el registro. */
+    @GetMapping("/splits")
+    public List<PendingSplit> splits(@AuthenticationPrincipal CurrentUser user) {
+        return splits.pending(user.id());
     }
 
     /** Qué lleva dentro cada fondo o ETF en cartera, por ticker (null: ninguna fuente lo sabe). */

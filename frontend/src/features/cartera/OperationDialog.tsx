@@ -55,6 +55,8 @@ export interface OperationDraft {
   /** `price` es la cotización del momento (no un precio decidido): solo vale para una operación de hoy. */
   priceIsLive?: boolean;
   date?: string;
+  /** Proporción de un split, como se escribe («1:10»). */
+  ratio?: string;
   broker?: string | null;
   /** Aviso arriba del formulario (p. ej. de qué orden viene). */
   note?: string;
@@ -145,7 +147,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const [amountTouched, setAmountTouched] = useState(!!op);
   const [whEs, setWhEs] = useState(str(op?.withholdingEs));
   const [whForeign, setWhForeign] = useState(str(op?.withholdingForeign));
-  const [ratio, setRatio] = useState(str(op?.splitRatio));
+  const [ratio, setRatio] = useState(op ? str(op.splitRatio) : (draft?.ratio ?? ''));
   // Con un solo bróker, siempre ese; si no, el que traiga el borrador (el de la posición).
   /** El bróker que pone la app al elegir un valor no es un cambio de quien escribe. */
   const [brokerTouched, setBrokerTouched] = useState(false);
