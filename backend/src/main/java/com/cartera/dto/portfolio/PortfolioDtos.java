@@ -33,6 +33,13 @@ public final class PortfolioDtos {
     public record HoldingDividends(List<Dividend> dividends, String exDividend, boolean stale) {
     }
 
+    /**
+     * Lo que enseña el widget de Android. {@code valueEur} es null si falta el precio o el cambio de algún valor;
+     * {@code today}: la variación es de la sesión de hoy y no de un cierre anterior.
+     */
+    public record WidgetSummary(Double valueEur, Double changeEur, Double changePct, boolean today, String generatedAt) {
+    }
+
     /** Cambia el bróker de varias operaciones a la vez. */
     public record BulkBrokerRequest(@NotEmpty @Size(max = 5000) List<@NotNull @Positive Long> ids,
                                     @Size(max = 40) String broker, Boolean needsReview) {

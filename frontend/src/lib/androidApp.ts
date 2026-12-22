@@ -101,6 +101,20 @@ export function openAndroidNotificationSettings(): void {
   );
 }
 
+/** Primera versión de la app que trae el widget de la pantalla de inicio. */
+const WIDGET_VERSION = 4;
+
+export function androidWidgetAvailable(): boolean {
+  return isAndroidApp() && (androidAppVersion() ?? 0) >= WIDGET_VERSION;
+}
+
+/** Le pasa a la app el permiso del widget (`WidgetSetupActivity`), que lo guarda y ofrece ponerlo en la pantalla de inicio. */
+export function openWidgetSetup(token: string): void {
+  window.location.assign(
+    `intent://widget?token=${encodeURIComponent(token)}#Intent;scheme=${ANDROID_SCHEME};package=${ANDROID_PACKAGE};end`,
+  );
+}
+
 /** Cómo llegar a mano a los ajustes de notificaciones de la app. */
 export const ANDROID_NOTIFICATION_STEPS =
   'Ajustes del móvil → Aplicaciones → Cartera → Notificaciones, y actívalas.';

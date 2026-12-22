@@ -53,7 +53,7 @@ El flujo [Comprobar despliegue](../.github/workflows/comprobar-despliegue.yml) c
 
 - Lo normal: `git revert` del commit en un pull request. Se despliega como cualquier otro cambio y `main` sigue diciendo la verdad.
 - Si corre prisa: en Render, *Events*, elige un despliegue anterior y **Rollback**. Después revierte también en `main`: el siguiente commit que pase la CI se desplegará encima. Comprueba en *Settings* que el despliegue automático sigue activo.
-- Las migraciones de Flyway no se deshacen. Una versión anterior arranca sobre el esquema nuevo si las migraciones que hay de por medio solo añaden columnas, tablas, índices o restricciones (V11 a V16 lo hacen). Si alguna cambia o borra algo (V10 cambió cómo se numeran las operaciones), no se puede volver a antes de ella sin restaurar la copia de la base.
+- Las migraciones de Flyway no se deshacen. Una versión anterior arranca sobre el esquema nuevo si las migraciones que hay de por medio solo añaden columnas, tablas, índices o restricciones (V11 a V17 lo hacen). Si alguna cambia o borra algo (V10 cambió cómo se numeran las operaciones), no se puede volver a antes de ella sin restaurar la copia de la base.
 
 ## Tareas periódicas
 

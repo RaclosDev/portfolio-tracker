@@ -323,6 +323,8 @@ export const api = {
   /** Borra la cuenta y todos sus datos: se confirma con la contraseña o, sin contraseña, con Google. */
   deleteAccount: (confirmation: { password?: string; credential?: string }) =>
     request<void>('POST', '/api/users/me/delete', confirmation),
+  /** Permiso de solo lectura para el widget de Android; dura lo que esta sesión. */
+  widgetToken: () => request<{ token: string }>('POST', '/api/auth/session/widget'),
   logout: async () => {
     try { await request<void>('POST', '/api/auth/session/logout'); } finally { setAccessToken(null); }
   },

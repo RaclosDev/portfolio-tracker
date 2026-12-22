@@ -2,6 +2,7 @@ package com.cartera.controller;
 
 import com.cartera.dto.ErrorResponse;
 import com.cartera.service.auth.SessionService;
+import com.cartera.service.auth.WidgetTokenService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -21,6 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthSessionController {
 
     private final SessionService sessions;
+    private final WidgetTokenService widgets;
+
+    /** Permiso del widget de Android para esta sesión: se enseña una vez y la web se lo pasa a la app. */
+    public record WidgetTokenResponse(String token) {
+    }
 
     /** Rota el refresh token de la cookie y devuelve un access token nuevo. */
     @PostMapping("/refresh")
@@ -29,6 +35,15 @@ public class AuthSessionController {
                 .<ResponseEntity<?>>map(tokens -> LoginResponses.withSession(HttpStatus.OK, tokens))
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                         .header(HttpHeaders.SET_COOKIE, RefreshTokenCookie.cleared())
+                        .body(new ErrorResponse("La sesión ha caducado. Vuelve a iniciar sesión.")));
+    }
+
+    /** Da al widget de la app de Android un permiso de solo lectura que dura lo que esta sesión. */
+    @PostMapping("/widget")
+    public ResponseEntity<?> widget(@CookieValue(name = RefreshTokenCookie.NAME, required = false) String refreshToken) {
+        return widgets.issue(refreshToken)
+                .<ResponseEntity<?>>map(token -> ResponseEntity.ok(new WidgetTokenResponse(token)))
+                .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                         .body(new ErrorResponse("La sesión ha caducado. Vuelve a iniciar sesión.")));
     }
 

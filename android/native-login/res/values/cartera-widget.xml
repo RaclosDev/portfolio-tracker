@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget del valor de la cartera (CarteraWidget.java). Los colores son los de frontend/src/styles.css. -->
+<resources>
+    <color name="widget_background">#FFFFFF</color>
+    <color name="widget_text">#14181E</color>
+    <color name="widget_muted">#5B6472</color>
+    <color name="widget_up">#15803D</color>
+    <color name="widget_down">#B42318</color>
+    <string name="widget_name" translatable="false">Valor de la cartera</string>
+    <string name="widget_description" translatable="false">El valor de tu cartera y su variación de hoy</string>
+    <string name="widget_loading" translatable="false">Cargando tu cartera…</string>
+    <string name="widget_connect" translatable="false">Sin conectar. En la app: Ajustes → Cuenta → Widget.</string>
+    <string name="widget_no_prices" translatable="false">Faltan precios para calcular el valor.</string>
+    <string name="widget_today" translatable="false">Hoy</string>
+    <string name="widget_last_session" translatable="false">Última sesión</string>
+    <string name="widget_refresh" translatable="false">Actualizar</string>
+    <string name="widget_connected" translatable="false">Widget conectado con tu cuenta.</string>
+    <string name="widget_add_by_hand" translatable="false">Cuenta conectada. Mantén pulsada la pantalla de inicio y añade el widget de Cartera.</string>
+    <string name="widget_sample_value" translatable="false">12.345,67 €</string>
+    <string name="widget_sample_change" translatable="false">+123,45 € (1,01 %)</string>
+</resources>

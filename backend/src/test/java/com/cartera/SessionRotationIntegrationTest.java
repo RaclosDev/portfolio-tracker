@@ -30,6 +30,7 @@ import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -62,6 +63,39 @@ class SessionRotationIntegrationTest {
     @Autowired private SessionService sessions;
     @Autowired private PlatformTransactionManager transactions;
     @Autowired private EntityManager entityManager;
+
+    /** El permiso del widget solo lee el valor de la cartera y dura lo que la sesión que lo pidió. */
+    @Test
+    void theWidgetTokenOnlyReadsTheSummaryAndDiesWithItsSession() throws Exception {
+        Session session = register();
+        String current = refresh(session.refresh).getCookie(COOKIE).getValue();
+        String token = widgetToken(current);
+        assertThat(widget(token)).isEqualTo(200);
+        assertThat(widget("otro")).isEqualTo(401);
+        assertThat(mvc.perform(get("/api/widget")).andReturn().getResponse().getStatus()).isEqualTo(401);
+        // No sirve como sesión.
+        assertThat(mvc.perform(get("/api/portfolio").header("X-Widget-Token", token)).andReturn().getResponse().getStatus()).isEqualTo(401);
+        // Sigue valiendo al rotar la sesión y pedir otro sustituye al anterior.
+        current = refresh(current).getCookie(COOKIE).getValue();
+        assertThat(widget(token)).isEqualTo(200);
+        String second = widgetToken(current);
+        assertThat(widget(token)).isEqualTo(401);
+        assertThat(widget(second)).isEqualTo(200);
+
+        sessions.end(current);
+        assertThat(widget(second)).isEqualTo(401);
+    }
+
+    private String widgetToken(String refreshToken) throws Exception {
+        var response = mvc.perform(post("/api/auth/session/widget").cookie(new Cookie(COOKIE, refreshToken))
+                .header("Origin", ORIGIN)).andReturn().getResponse();
+        assertThat(response.getStatus()).isEqualTo(200);
+        return json.readTree(response.getContentAsString()).get("token").asString();
+    }
+
+    private int widget(String token) throws Exception {
+        return mvc.perform(get("/api/widget").header("X-Widget-Token", token)).andReturn().getResponse().getStatus();
+    }
 
     /** Dos pestañas refrescan a la vez con el mismo token: las dos reciben uno y vale cualquiera de los dos. */
     @Test
