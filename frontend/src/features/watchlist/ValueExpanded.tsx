@@ -161,18 +161,18 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
   const tools = (
     <div className="xp__tools">
       {onBought && (
-        <button type="button" className="btn btn--small" onClick={onBought} title="Pasar este valor a la cartera con la compra prevista">
-          <Icon name="check" size={14} /> Lo he comprado
+        <button type="button" className="btn btn--small" onClick={onBought} title="Lo he comprado: apuntar la compra en la cartera">
+          <Icon name="buy" size={14} /> Compra
         </button>
       )}
       {onSold && (
-        <button type="button" className="btn btn--small" onClick={onSold} title="Apuntar en la cartera la venta de lo que tienes">
-          Lo he vendido
+        <button type="button" className="btn btn--small" onClick={onSold} title="Lo he vendido: apuntar la venta en la cartera">
+          <Icon name="sell" size={14} /> Venta
         </button>
       )}
       {onIncome && (
         <button type="button" className="btn btn--small" onClick={onIncome} title="Apuntar en la cartera un dividendo de este valor">
-          Cobro
+          <Icon name="wallet" size={14} /> Cobro
         </button>
       )}
       {actions}

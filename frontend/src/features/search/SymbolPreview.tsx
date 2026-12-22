@@ -158,7 +158,7 @@ export function SymbolPreview({ pick, existing, settings, lists, listId, onAdd, 
       <span ref={menu.anchor} className="preview__split">
         <button type="button" className="btn btn--primary preview__add" onClick={() => (current ? onAdd(current.id) : onNewList())}>
           <Icon name="plus" size={16} />
-          {current ? `Añadir a ${current.name}` : 'Nueva lista'}
+          <span className="preview__add-label">{current ? `Añadir a ${current.name}` : 'Nueva lista'}</span>
         </button>
         <button
           ref={menu.btn}

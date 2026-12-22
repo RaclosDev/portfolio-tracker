@@ -16,6 +16,11 @@ export interface ChartMark {
   side: 'buy' | 'sell';
 }
 
+const SHORT: Record<string, string> = { 'Orden compra': 'Orden', 'Orden venta': 'Orden', Consenso: 'Obj.', 'Coste medio': 'Coste' };
+/** El nombre de una línea para el móvil, donde la etiqueta entera tapa las velas: «Venta 1» es «V1». */
+export const shortTitle = (title: string) =>
+  SHORT[title] ?? title.replace(/^(Compra|Venta) (\d+)$/, (_, side: string, n: string) => side[0]! + n).slice(0, 8);
+
 /** Tus ventas, todas en su color (en zona o no: se distinguen de un vistazo de las compras), y la orden de venta. */
 export const sellLines = (item: Pick<Item, 'sellPrices' | 'sellOrderActive' | 'sellOrderPrice'>): ChartLine[] => [
   ...(item.sellPrices ?? []).map((p, i) => ({ price: p, title: `Venta ${i + 1}`, status: 'sell' as const })),

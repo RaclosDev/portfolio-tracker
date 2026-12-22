@@ -193,15 +193,15 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onOperation, ho
             <button
               type="button"
               className="btn"
-              title="Pasar este valor a la cartera con la compra prevista"
+              title="Lo he comprado: apuntar la compra en la cartera"
               onClick={() => row && onOperation(boughtDraft(row, quote?.isin))}
             >
-              Lo he comprado
+              Compra
             </button>
           )}
           {row && holding && onOperation && (
-            <button type="button" className="btn item-sold" title="Apuntar en la cartera la venta de lo que tienes" onClick={() => onOperation(soldDraft(row, holding))}>
-              Lo he vendido
+            <button type="button" className="btn item-sold" title="Lo he vendido: apuntar la venta en la cartera" onClick={() => onOperation(soldDraft(row, holding))}>
+              Venta
             </button>
           )}
           <span className="spacer" />

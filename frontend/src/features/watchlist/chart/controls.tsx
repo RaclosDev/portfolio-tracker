@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChartIcon } from '../chartIcons.tsx';
+import type { ScaleMode } from './constants.ts';
 import { TIME_ZONES } from './constants.ts';
 import { tzOffsetMin } from './time.ts';
 
@@ -32,6 +33,50 @@ export function GoToDate({ onGo }: { onGo: (date: string) => void }) {
           onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}
           onBlur={() => setOpen(false)}
         />
+      )}
+    </span>
+  );
+}
+
+/** En el móvil, lo que no son periodos va detrás de un botón: escala, ajuste automático y saltar a una fecha. */
+export function ScaleMenu({ scale, onScale, auto, onAuto, onGo }: {
+  scale: ScaleMode; onScale: (s: ScaleMode) => void; auto: boolean; onAuto: () => void; onGo: (date: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
+    document.addEventListener('pointerdown', away, true);
+    document.addEventListener('keydown', esc, true);
+    return () => {
+      document.removeEventListener('pointerdown', away, true);
+      document.removeEventListener('keydown', esc, true);
+    };
+  }, [open]);
+  const row = (label: string, on: boolean, run: () => void, role: 'menuitemradio' | 'menuitemcheckbox') => (
+    <div className="xp-candles__dd-row">
+      <button type="button" role={role} aria-checked={on} className={on ? 'is-on' : undefined} onClick={() => { run(); setOpen(false); }}>
+        <Check on={on} /> {label}
+      </button>
+    </div>
+  );
+  return (
+    <span className="xp-candles__scalemenu" ref={root}>
+      <button type="button" aria-label="Escala y fecha" title="Escala y fecha" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <ChartIcon name="more" />
+      </button>
+      {open && (
+        <div className="xp-candles__dd xp-candles__dd--right xp-candles__dd--up" role="menu" aria-label="Escala y fecha">
+          {row('Escala lineal', scale === 'normal', () => onScale('normal'), 'menuitemradio')}
+          {row('Escala logarítmica', scale === 'log', () => onScale('log'), 'menuitemradio')}
+          {row('Escala en %', scale === 'percent', () => onScale('percent'), 'menuitemradio')}
+          {row('Ajuste automático', auto, onAuto, 'menuitemcheckbox')}
+          <label className="xp-candles__scaledate">Ir a una fecha
+            <input type="date" onChange={(e) => { if (e.target.value) { onGo(e.target.value); setOpen(false); } }} />
+          </label>
+        </div>
       )}
     </span>
   );
