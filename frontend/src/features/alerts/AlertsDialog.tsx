@@ -84,7 +84,7 @@ export function AlertsDialog({ itemIds, onClose, onPeek }: {
       </section>
       <h3 className="price-alert__h">Historial</h3>
       {q.isPending && <p className="muted">Cargando…</p>}
-      {q.isError && <p className="error-box">No se pudo leer el historial.</p>}
+      {q.isError && <div className="error-box">No se pudo leer el historial. <button type="button" className="btn btn--small" onClick={() => void q.refetch()}>Reintentar</button></div>}
       {q.data && q.data.length === 0 && (
         <p className="muted small">Todavía no ha saltado ninguno</p>
       )}

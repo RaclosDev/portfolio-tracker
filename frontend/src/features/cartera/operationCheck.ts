@@ -24,6 +24,8 @@ export interface OperationDraftCheck {
   currency: string;
   quoteVerified: boolean;
   withoutQuote: boolean;
+  /** Al corregir una operación sin cambiar de valor, la cotización no pinta nada. */
+  needsQuote?: boolean;
   /** Cambio que se usará (escrito o propuesto); null si no hay ninguno. Solo cuenta en divisa extranjera. */
   fx: number | null;
   dayOrder: string;
@@ -56,7 +58,7 @@ export function checkOperation(d: OperationDraftCheck): OperationProblem | null 
   }
   if (withShares && !/^[A-Za-z]{3}$/.test(d.currency)) return at('op-currency', 'Indica la divisa del precio (EUR, USD, GBP…).');
   // No es de un campo: se arregla comprobando la cotización o marcando la casilla de guardar sin ella.
-  if (!d.quoteVerified && !d.withoutQuote) return at(null, 'Comprueba la cotización o marca que quieres guardar sin precio actualizado.');
+  if (d.needsQuote !== false && !d.quoteVerified && !d.withoutQuote) return at(null, 'Comprueba la cotización o marca que quieres guardar sin precio actualizado.');
   if (trade && d.currency !== 'EUR' && (d.fx == null || d.fx <= 0)) return at('op-fx', `Indica el cambio de la operación: cuántos ${d.currency} equivalían a 1 €.`);
   if (d.dayOrder.trim() && !/^[1-9]\d?$/.test(d.dayOrder.trim())) return at('op-dayorder', 'El orden en el día debe ser un número del 1 al 99.');
   return null;

@@ -39,8 +39,8 @@ export function SyncStatus({
       <button
         type="button"
         className="btn btn--ghost sync__btn"
-        onClick={onRefresh}
-        disabled={disabled}
+        onClick={disabled ? undefined : onRefresh}
+        aria-disabled={disabled || undefined}
         aria-label={`Actualizar cotizaciones. ${summary}`}
         aria-describedby="sync-panel"
       >

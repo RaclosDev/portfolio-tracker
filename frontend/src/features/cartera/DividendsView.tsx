@@ -68,9 +68,12 @@ export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: 
 
   if (query.isError && !query.data)
     return (
-      <div className="error-box" role="alert">
-        No se han podido cargar los dividendos. {errorText(query.error, 'Vuelve a intentarlo en un momento.')}{' '}
-        <button type="button" className="btn" onClick={() => void query.refetch()}>Reintentar</button>
+      <div className="dividends">
+        <div className="error-box" role="alert">
+          No se ha podido cargar la previsión. {errorText(query.error, 'Vuelve a intentarlo en un momento.')}{' '}
+          <button type="button" className="btn" onClick={() => void query.refetch()}>Reintentar</button>
+        </div>
+        {lastYear > 0 && <section className="pcard"><div className="highlights"><Figure label="Cobrado en 12 meses, bruto" value={eur(lastYear)} /></div></section>}
       </div>
     );
   if (query.isPending) return <TableSkeleton />;

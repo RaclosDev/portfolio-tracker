@@ -68,6 +68,8 @@ export const errorText = (e: unknown, fallback = 'No se pudo completar la acció
  * Con `fields`, cada uno con su campo delante.
  */
 export function formError(e: unknown, fallback?: string, fields = false): string {
+  // Se vuelve a entrar encima del formulario: el aviso viejo no pinta nada al volver.
+  if ((e as { status?: number } | null)?.status === 401) return '';
   const issues = (e as { issues?: { path: string; message: string }[] } | null)?.issues;
   const text = issues?.map((i) => (fields && i.path ? `${i.path}: ${i.message}` : i.message)).filter(Boolean).join(' · ');
   return text || errorText(e, fallback);
@@ -172,7 +174,8 @@ function ToastView({ t }: { t: Toast }) {
       dismissToast(t.id);
     } catch (e) {
       dismissToast(t.id);
-      toast(errorText(e, 'No se pudo deshacer.'), { kind: 'error' });
+      // Sin el botón, lo borrado ya no se podía recuperar.
+      toast(errorText(e, 'No se pudo deshacer.'), { kind: 'error', action: { label: 'Reintentar', onClick: t.action.onClick } });
     }
   };
 

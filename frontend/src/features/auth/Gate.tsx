@@ -164,7 +164,7 @@ export function Gate({ children }: { children: ReactNode }) {
       <main className="login">
         <div className="login__card">
           <h1>Portfolio Tracker</h1>
-          <p className="error-box">No se puede conectar con el servidor. Si acaba de arrancar, espera unos segundos: se vuelve a intentar solo.</p>
+          <p className="error-box">No se puede conectar con el servidor. Reintentando…</p>
           <button type="button" className="btn btn--primary" onClick={() => void session.refetch()}>
             Reintentar
           </button>
