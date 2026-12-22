@@ -2353,7 +2353,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   // Sin instrucciones de uso de las herramientas: solo avisos de datos o de guardado.
   const notes = [
     (intraday ? intradayQ.data?.stale : candlesQ.data?.stale) && 'Datos guardados: la fuente no responde',
-    save.state === 'rejected' && `No se ha guardado el dibujo. ${save.message}`,
     adjustDiv && !flat && dividendsQ.isError && 'No se pudieron cargar los dividendos: precios sin ajustar',
   ].filter((n): n is string => !!n);
   const toggle = (icon: IconName, label: string, on: boolean, onClick: () => void, disabled = false) => (
@@ -2939,13 +2938,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
               </div>
             );
           })}
-          {save.state === 'pending' && (
-            <p className="xp-candles__drawnote muted small" role="status">
-              {navigator.onLine ? 'No se ha podido guardar' : 'Sin conexión'}: tus dibujos están pendientes de guardar. Se
-              reintenta solo; no cierres la aplicación.
-              <button type="button" className="btn btn--small" onClick={queue.retry}>Reintentar</button>
-            </p>
-          )}
           {!drawingsReady && (
             <p className="xp-candles__drawnote muted small" role={drawingsQ.isError ? 'alert' : 'status'}>
               {drawingsQ.isError ? (
@@ -3275,6 +3267,18 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
           />
         )}
       </div>
+
+      {/* Debajo del gráfico y no encima: recién hecho un dibujo, su barra de estilo lo taparía. */}
+      {save.state === 'pending' && (
+        <p className="xp-candles__unsaved small" role="status">
+          <span>
+            {navigator.onLine ? 'No se ha podido guardar' : 'Sin conexión'}: tus dibujos están pendientes de guardar. Se
+            reintenta solo; no cierres la aplicación.
+          </span>
+          <button type="button" className="btn btn--small" onClick={queue.retry}>Reintentar</button>
+        </p>
+      )}
+      {save.state === 'rejected' && <p className="xp-candles__unsaved small" role="alert">No se ha guardado el dibujo. {save.message}</p>}
 
       {!row && (
         <div className="xp-candles__bottom">

@@ -254,6 +254,7 @@
 .xp-candles__msg[role='status'] { animation: xp-fade 200ms ease-out 250ms both; }
 .xp-candles__note { margin: 0; }
 .xp-candles__drawnote { position: absolute; left: 8px; bottom: 8px; z-index: 4; margin: 0; padding: 4px 8px; border-radius: 6px; background: var(--surface); border: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: calc(100% - 16px); }
+.xp-candles__unsaved { margin: 6px 0 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .xp-candles:fullscreen .xp-candles__stage { min-height: 0; }
 .xp-candles.is-full:not(:fullscreen) {
   position: fixed; inset: 0; z-index: 1000; background: var(--bg); overflow-y: auto;
