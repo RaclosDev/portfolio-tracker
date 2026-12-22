@@ -33,6 +33,7 @@ import { UpdateBanner } from './components/UpdateBanner.tsx';
 import { AndroidAppBanner } from './components/AndroidAppBanner.tsx';
 import { SymbolPicker } from './features/items/SymbolPicker.tsx';
 import { boughtDraft, incomeDraft, soldDraft } from './features/items/boughtDraft.ts';
+import { afterSplit } from './features/watchlist/afterSplit.ts';
 import { afterTrade } from './features/watchlist/afterTrade.ts';
 import type { PreviewPick } from './features/search/SymbolPreview.tsx';
 import { useRecentSymbols, useRememberSymbol } from './lib/recentSymbols.ts';
@@ -199,8 +200,28 @@ function AppScreen({ route }: { route: AppRoute }) {
       },
     });
   };
+  /** Tras apuntar un split: los precios de Vigilar que siguen en la escala de antes pasan a la de ahora. */
+  const adjustToSplit = async (symbol: string | null, ratio: number | null | undefined, date: string) => {
+    if (!symbol || !ratio) return;
+    try {
+      const items = (await qc.fetchQuery({ queryKey: keys.items, queryFn: api.items })).filter((i) => i.symbol === symbol.toUpperCase());
+      if (!items.length) return;
+      const now = (await api.quotes([symbol])).find((q) => q.symbol === symbol.toUpperCase())?.price;
+      const changes = items.flatMap((i) => { const c = now ? afterSplit(i, ratio, now, date) : null; return c ? [{ id: i.id, ...c }] : []; });
+      if (!changes.length) return;
+      for (const c of changes) await api.updateItem(c.id, c.patch);
+      await invalidateUserData(qc, USER_DATA.items);
+      toast('Tus precios de Vigilar, ajustados al split.', { action: { label: 'Deshacer', onClick: async () => {
+        for (const c of changes) await api.updateItem(c.id, c.before);
+        await invalidateUserData(qc, USER_DATA.items);
+      } } });
+    } catch (e) {
+      toastError('El split se ha guardado, pero no se pudieron ajustar tus precios de Vigilar.')(e);
+    }
+  };
   /** Tras apuntar una compra o una venta: si ha cumplido un precio o la orden de ese valor en Vigilar, se ofrece ponerlos al día. */
   const operationSaved = (op: OperationInput, symbol: string | null, currency: string, quoteCurrency: string | null) => {
+    if (op.type === 'split') return void adjustToSplit(symbol, op.splitRatio, op.date);
     // Apuntada en otra divisa que la de la cotización, su precio no se puede comparar con los tuyos.
     if (quoteCurrency == null || quoteCurrency === currency) proposeLevels(symbol, op, currency);
   };

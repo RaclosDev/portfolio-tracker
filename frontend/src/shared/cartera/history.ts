@@ -30,6 +30,13 @@ export interface PortfolioHistoryPoint {
   missing: string[];
 }
 
+/** Split sin apuntar de un valor en cartera. `ratio`: acciones nuevas por cada antigua (0,1 en un 10 por 1). */
+export interface PendingSplit {
+  ticker: string;
+  date: string;
+  ratio: number;
+}
+
 export interface PortfolioHistory {
   from: string;
   to: string;

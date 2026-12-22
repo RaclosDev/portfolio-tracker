@@ -14,6 +14,7 @@ import { tabListKeys } from '../../lib/tabs.ts';
 import { PortfolioCharts, PortfolioMix } from './PortfolioCharts.tsx';
 import { ExposureView } from './ExposureView.tsx';
 import { TargetsCard } from './TargetsCard.tsx';
+import { SplitNotice } from './SplitNotice.tsx';
 import { WealthCard } from './WealthCard.tsx';
 import { DividendsView } from './DividendsView.tsx';
 import { ClosedView, HoldingsView, type CarteraTag } from './HoldingsView.tsx';
@@ -148,7 +149,7 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
         <TargetsCard model={full} />
       </div>
       <div className="portfolio-analytics">
-        <PortfolioCharts model={model} />
+        <PortfolioCharts model={model} full={full} />
         <PortfolioMix model={model} byBroker={byBroker} />
         <section className="pcard portfolio-annual" aria-labelledby="annual-results-title">
           <div className="pcard__head">
@@ -530,6 +531,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
             .join(' · ')}
         </div>
       )}
+      {!empty && <SplitNotice model={full} onApply={(draft) => setEditing({ op: null, draft })} />}
       {full.ledger.inTransitEur > 0 && <p className="muted">
         Hay {money(full.ledger.inTransitEur, 'EUR', 2)} en traspasos pendientes de entrada. Este importe está incluido en el valor de la cartera.
       </p>}

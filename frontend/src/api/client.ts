@@ -15,6 +15,7 @@ import type {
   PortfolioQuotes,
   FundComposition,
   HoldingDividends,
+  PendingSplit,
   PortfolioHistory,
   Instrument,
   InstrumentInput,
@@ -389,7 +390,10 @@ export const api = {
   portfolioQuotes: () => request<PortfolioQuotes>('GET', '/api/portfolio/quotes', undefined, shapes.portfolioQuotes),
   portfolioComposition: () => request<Record<string, FundComposition | null>>('GET', '/api/portfolio/composition'),
   portfolioDividends: () => request<Record<string, HoldingDividends>>('GET', '/api/portfolio/dividends'),
-  portfolioHistory: (from: string, to: string) => request<PortfolioHistory>('GET', `/api/portfolio/history?${new URLSearchParams({ from, to })}`),
+  /** `tickers`: solo esos valores (la cartera filtrada); sin ellos, la cartera entera. */
+  portfolioHistory: (from: string, to: string, tickers?: string[]) =>
+    request<PortfolioHistory>('GET', `/api/portfolio/history?${new URLSearchParams({ from, to, ...(tickers ? { tickers: tickers.join(',') } : {}) })}`),
+  portfolioSplits: () => request<PendingSplit[]>('GET', '/api/portfolio/splits'),
   /** `clientId`: el mismo en cada reintento del mismo alta; el servidor devuelve la ya guardada en vez de repetirla. */
   createOperation: (operation: OperationInput, instrument?: Partial<InstrumentInput>, clientId?: string) =>
     request<Operation>('POST', '/api/operations', { operation, instrument, clientId }),

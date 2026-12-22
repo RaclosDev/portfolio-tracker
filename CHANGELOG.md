@@ -13,6 +13,9 @@ Arreglos de la auditoría integral del 21 de diciembre de 2026 y funciones nueva
 ### Cartera
 
 - «¿Y si vendo?» en la ficha de cada valor: ganancia, impuesto del año, lo que te queda y la regla de los dos meses, sin apuntar nada (#321).
+- Con un filtro puesto, la gráfica de Evolución es solo de esos valores: antes la línea era de toda la cartera y el último día se desplomaba (#336).
+- Los splits y contrasplits de lo que tienes se detectan, aunque la fuente no los publique, y se aplican en dos toques; tus precios de Vigilar y el ISIN se ajustan solos (#336).
+- El histórico no se hunde si la fuente no ha corregido los precios anteriores a un split, y el Excel del bróker entra con el ISIN nuevo (#336).
 - Pestaña Dividendos: lo que se espera cobrar en doce meses, por mes y por valor, con calendario y las fechas ya anunciadas aparte de las estimadas (#322).
 - Resumen: patrimonio con el efectivo de cada bróker (las operaciones que apuntes lo mueven solas), pesos objetivo y cómo repartir una aportación para acercarse sin vender (#323).
 
