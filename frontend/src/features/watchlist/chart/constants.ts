@@ -57,7 +57,17 @@ export const TOUCH_SLOP = 10;
 /** «6 jul 23»: fechas cortas para las que se ven en el gráfico. */
 export const shortDay = (t: string) => new Date(t.length > 10 ? t : `${t}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: '2-digit' });
 
-export const esFixed = (v: number, d: number) => v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
+const FIXED = new Map<number, Intl.NumberFormat>();
+/**
+ * Cifra con `d` decimales. Con el formateador guardado: `toLocaleString` hace uno nuevo cada vez, y las etiquetas de los
+ * ejes y la leyenda piden decenas por cada precio en directo (era lo que más tardaba del gráfico, más que calcular
+ * los indicadores).
+ */
+export const esFixed = (v: number, d: number) => {
+  let f = FIXED.get(d);
+  if (!f) FIXED.set(d, (f = new Intl.NumberFormat('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d })));
+  return f.format(v);
+};
 
 export const RIGHT_OFFSET = 8;
 
@@ -221,7 +231,7 @@ export const STYLES: [NonNullable<ChartDrawing['style']>, string][] = [['solid',
 
 export const isIndicators = (v: unknown) => Array.isArray(v) && v.every((i) => normalizeIndicator(i) != null);
 
-export const fmtPct = (r: number) => `${r >= 0 ? '+' : ''}${(r * 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`;
+export const fmtPct = (r: number) => `${r >= 0 ? '+' : ''}${esFixed(r * 100, 2)} %`;
 
 /** Disposiciones de TradingView: uno, dos (lado a lado o uno encima de otro), tres y cuatro gráficos. */
 export type ChartLayout = '1' | '2' | '2v' | '3' | '4';

@@ -11,7 +11,7 @@ import {
   type Indicator,
   type Series,
 } from '../indicators.ts';
-import { type DrawTool, STEPS, STEP_LABEL, TOOL_INFO, fmtPct } from './constants.ts';
+import { type DrawTool, STEPS, STEP_LABEL, TOOL_INFO, esFixed, fmtPct } from './constants.ts';
 
 export interface SidePanelProps {
   tab: 'objects' | 'data';
@@ -56,7 +56,7 @@ export function SidePanel({ tab, onTab, onClose, drawings, selected, onSelect, o
   const i = hover != null && hover < bars.length ? hover : bars.length - 1;
   const bar = bars[i];
   const prev = bars[i - 1];
-  const f = (v: number, d = precision) => v.toLocaleString('es-ES', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const f = (v: number, d = precision) => esFixed(v, d);
   const icon = (n: IconName, title: string, run: () => void, on = false) => (
     <button type="button" title={title} aria-label={title} aria-pressed={on} onClick={run}><ChartIcon name={n} /></button>
   );

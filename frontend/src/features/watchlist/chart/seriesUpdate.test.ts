@@ -1,8 +1,8 @@
 import type { Candle } from '@/shared';
 import type { Time } from 'lightweight-charts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { computeAll, defaultParams, INDICATOR_DEFS, type IndKind, type Indicator } from '../indicators.ts';
-import { linePoints, tailUpdate, type Point } from './seriesUpdate.ts';
+import { linePoints, loadPoints, tailUpdate, type Point } from './seriesUpdate.ts';
 
 /** Lo que hace `update()` de la librería: sustituye el último punto si es de la misma fecha o añade uno detrás. */
 function applyUpdate(prev: Point[], tail: Point[]): Point[] {
@@ -80,5 +80,32 @@ describe('precio en directo: actualizar el último punto da lo mismo que recarga
     expect(tailUpdate(undefined, had)).toBeNull();
     expect(tailUpdate(had, had)).toEqual([]);
     expect(tailUpdate(had, [...had.slice(0, 2), p('c', 4), p('d', 5)])).toEqual([p('c', 4), p('d', 5)]);
+  });
+
+  it('varios precios seguidos: solo se recarga la primera vez, aunque la librería cambie el punto que recibe', () => {
+    const all = (Object.keys(INDICATOR_DEFS) as IndKind[]).map((kind) => ({ id: kind, kind, params: defaultParams(kind), color: '#2962FF' }));
+    const shown = new Map<string, { data: Point[]; prev?: Point[]; setData: (d: Point[]) => void; update: (p: Point) => void }>();
+    const reloads = vi.fn<(key: string) => void>();
+    for (const bars of [base, tick, [...tick.slice(0, -1), { ...tick.at(-1)!, c: tick.at(-1)!.c - 1 }], next]) {
+      for (const [key, want] of allPoints(bars, all)) {
+        const se = shown.get(key) ?? {
+          data: [] as Point[],
+          prev: undefined as Point[] | undefined,
+          setData(d: Point[]) { reloads(key); this.data = d.map((q) => ({ ...q })); },
+          update(q: Point) {
+            this.data = applyUpdate(this.data, [{ ...q }]);
+            // Como la de verdad: «2026-12-22» pasa a ser { year, month, day } en el propio objeto.
+            q.time = { year: 2026, month: 12, day: 22 };
+          },
+        };
+        shown.set(key, se);
+        loadPoints(se, se.prev, want);
+        se.prev = want;
+        expect(se.data, key).toEqual(allPoints(bars, all.filter((x) => key.startsWith(`${x.id}:`))).get(key));
+      }
+    }
+    for (const kind of ['sma', 'ema', 'rsi', 'macd', 'volume', 'bb', 'atr'] as const) {
+      for (const l of INDICATOR_DEFS[kind].lines) expect(reloads.mock.calls.filter(([k]) => k === `${kind}:${l.key}`), `${kind}:${l.key}`).toHaveLength(1);
+    }
   });
 });

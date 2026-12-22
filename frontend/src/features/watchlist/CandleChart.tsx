@@ -1,5 +1,5 @@
 import type { Candle, ChartDrawing, ChartDrawingType, ChartPoint } from '@/shared';
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ColorType,
   createChart,
@@ -31,7 +31,8 @@ import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { PriceAlertDialog, TrendAlertDialog, usePriceAlerts, type PriceAlert } from '../alerts/PriceAlerts.tsx';
 import { BENCHMARKS } from './benchmarks.ts';
 import { canShareFiles, composeImage, downloadImage, shareImage } from '../../lib/shareImage.ts';
-import { drawingsQuery, drawingsSave } from './drawingsQuery.ts';
+import { inverse, type DrawingsChange } from './drawingsChange.ts';
+import { drawingsQuery, useDrawingsSave } from './drawingsQuery.ts';
 import { candlesQuery, intradayQuery, isIntradayInterval } from './candlesQueries.ts';
 import { ExtendedHoursPrimitive } from './ExtendedHoursPrimitive.ts';
 import { extTitle as quoteExtTitle } from '../../components/SessionMark.tsx';
@@ -68,13 +69,14 @@ import { ChartIcon, type IconName } from './chartIcons.tsx';
 import { SymbolSearchModal } from './SymbolSearchModal.tsx';
 import { DEFAULT_TEXT, DrawingsPrimitive } from './DrawingsPrimitive.ts';
 import { BandFillPrimitive } from './BandFillPrimitive.ts';
-import { CountdownPrimitive, msToClose, sessionClose } from './CountdownPrimitive.ts';
+import { CountdownPrimitive, msToClose, sessionClose, sessionZone } from './CountdownPrimitive.ts';
 import { SessionBreaksPrimitive } from './SessionBreaksPrimitive.ts';
 import { VolumeProfilePrimitive } from './VolumeProfilePrimitive.ts';
 import { adjustForDividends } from './dividendAdjust.ts';
 import { pricePrecision } from './pricePrecision.ts';
 import { indexAtOrBefore, type ChartSync } from './chartSync.ts';
-import { linePoints, tailUpdate, type Point } from './chart/seriesUpdate.ts';
+import { alignCompare } from './chart/compareAlign.ts';
+import { linePoints, loadPoints, type Point } from './chart/seriesUpdate.ts';
 import { useRovingToolbar } from './chart/useRovingToolbar.ts';
 import { legible } from './chart/legible.ts';
 import {
@@ -146,7 +148,7 @@ import {
   CHART_LAYOUTS,
   fmtPct,
 } from './chart/constants.ts';
-import { timeOf } from './chart/time.ts';
+import { crosshairTime, repeatedHour, timeOf } from './chart/time.ts';
 import {
   resolveColor,
   isDarkTheme,
@@ -223,13 +225,13 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const linesKey = JSON.stringify(lines);
   const qc = useQueryClient();
   const candlesQ = useQuery({ ...candlesQuery(symbol), refetchInterval: 60_000 });
-  const drawingsQ = useQuery(drawingsQuery(symbol));
+  const drawingsQ = useQuery(drawingsQuery(qc, symbol));
   /**
    * Hasta que los dibujos del valor se han cargado bien no se puede dibujar: guardar sobre una lista que no se
-   * conoce (cargando o fallida) sustituiría en el servidor todos los dibujos anteriores (ver `drawingsSave`).
+   * conoce (cargando o fallida) sustituiría en el servidor todos los dibujos anteriores (ver `drawingsQueue`).
    */
-  const drawingsReady = drawingsQ.isSuccess;
-  const save = useMutation(drawingsSave(qc, symbol));
+  const drawingsReady = drawingsQ.data !== undefined;
+  const { queue, save } = useDrawingsSave(qc, symbol);
   const drawings = drawingsQ.data ?? NO_DRAWINGS;
   const recent = candlesQ.data?.candles ?? NO_CANDLES;
   /** Toda la historia del valor: se pide solo al alejar el gráfico hasta el principio de los cinco años. */
@@ -476,6 +478,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     return { ...c, color: COMPARE_COLORS[i % COMPARE_COLORS.length]!, bars, error: !!cmpCandlesQs[i]?.isError };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [compares, comparing, cmpDataKey, shown]);
+  /** Lo comparado, vela a vela con las propias (ver `alignCompare`). */
+  const cmpAligned = useMemo(() => cmpSeries.map((c) => alignCompare(barDates, c.bars, shown, effMult)), [cmpSeries, barDates, shown, effMult]);
   /** Alguno en % pasa la escala del precio a porcentaje (los superpuestos llevan la suya). */
   const cmpPercent = comparing && cmpSeries.some((c) => !c.overlay);
   // Los decimales del tick del mercado (los de los cierres), como TradingView. Se miran las velas sin ajustar:
@@ -491,8 +495,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   );
   /** Cifras de cada indicador visible, por línea y alineadas con las velas. */
   const indData = useMemo(
-    () => computeAll(bars, visibleInd),
-    [bars, visibleInd],
+    () => computeAll(bars, visibleInd, sessionZone(symbol)),
+    [bars, visibleInd, symbol],
   );
   /** Barras que algún indicador visible pinta más allá de la última vela (la nube de Ichimoku, 25). */
   const ahead = useMemo(() => {
@@ -611,24 +615,27 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   /** Ventana de datos: la vela bajo el cursor, como la leyenda. */
   const dataRef = useRef<((i: number | null) => void) | null>(null);
   const [sideOpen, setSideOpen] = useState<'objects' | 'data' | null>(null);
-  const undoRef = useRef<ChartDrawing[][]>([]);
-  const redoRef = useRef<ChartDrawing[][]>([]);
+  // Lo hecho aquí, cambio a cambio (no listas enteras): deshacer no se lleva lo que haya dibujado otro dispositivo.
+  const undoRef = useRef<DrawingsChange[]>([]);
+  const redoRef = useRef<DrawingsChange[]>([]);
+  const saveChange = (change: DrawingsChange) => void queue.change(change).catch(() => {});
 
-  /** Guarda los dibujos y apunta el estado anterior para deshacer. */
+  /** Guarda los dibujos y apunta el cambio para deshacerlo. */
   const commit = (next: ChartDrawing[]) => {
     if (!drawingsReady) return;
-    undoRef.current = [...undoRef.current.slice(-99), drawings];
+    const change = { before: drawings, after: next };
+    undoRef.current = [...undoRef.current.slice(-99), change];
     redoRef.current = [];
-    save.mutate(next);
+    saveChange(change);
     rerender();
   };
   const undo = () => {
     if (!drawingsReady) return;
-    const prev = undoRef.current.at(-1);
-    if (!prev) return;
+    const last = undoRef.current.at(-1);
+    if (!last) return;
     undoRef.current = undoRef.current.slice(0, -1);
-    redoRef.current = [...redoRef.current, drawings];
-    save.mutate(prev);
+    redoRef.current = [...redoRef.current, last];
+    saveChange(inverse(last));
     setSelected(null);
     rerender();
   };
@@ -637,8 +644,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     const next = redoRef.current.at(-1);
     if (!next) return;
     redoRef.current = redoRef.current.slice(0, -1);
-    undoRef.current = [...undoRef.current, drawings];
-    save.mutate(next);
+    undoRef.current = [...undoRef.current, next];
+    saveChange(next);
     setSelected(null);
     rerender();
   };
@@ -683,7 +690,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   /** Línea de tendencia con el diálogo de aviso abierto. */
   const [lineAlert, setLineAlert] = useState<ChartDrawing | null>(null);
   const alertLinesRef = useRef(new Map<string, IPriceLine>());
-  /** Aviso elegido con el dedo: el primer toque lo elige (el gráfico deja de pasar el gesto a la página) y luego se arrastra. */
+  /** Aviso elegido con el dedo: el primer toque lo elige y luego se arrastra. */
   const [alertSel, setAlertSel] = useState<string | null>(null);
   /** Abre el menú del gráfico en un punto (lo usa la pulsación larga, que en el iPhone no da «contextmenu»). */
   const menuAtRef = useRef<(x: number, y: number) => void>(() => {});
@@ -742,10 +749,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       rightPriceScale: { borderColor: colors.scaleBorder, visible: sideRef.current === 'right' },
       leftPriceScale: { borderColor: colors.scaleBorder, visible: sideRef.current === 'left' },
       // Al girar o cambiar el tamaño se conservan las mismas fechas a la vista: «1A» sigue siendo un año.
-      timeScale: { borderColor: colors.scaleBorder, rightOffset: RIGHT_OFFSET, minBarSpacing: 0.05, lockVisibleTimeRangeOnResize: true },
+      timeScale: { borderColor: colors.scaleBorder, rightOffset: RIGHT_OFFSET, minBarSpacing: 0.05, lockVisibleTimeRangeOnResize: true, tickMarkFormatter: repeatedHour },
       handleScroll: scrollRef.current,
       crosshair: { mode: CrosshairMode.Normal, ...crosshairOptions(colors) },
-      localization: { locale: 'es-ES', percentageFormatter: (p: number) => `${esFixed(p, 2)} %` },
+      localization: { locale: 'es-ES', timeFormatter: crosshairTime, percentageFormatter: (p: number) => `${esFixed(p, 2)} %` },
     });
     const series = addMainSeries(chart, kind, colors);
     const prim = primRef.current;
@@ -952,7 +959,29 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     let sketch: ChartPoint | null = null;
     // Pincel: se pinta arrastrando; cada punto, a unos píxeles del anterior.
     let brush: { pts: ChartPoint[]; last: [number, number] } | null = null;
+    /**
+     * Suelta el gesto a medias sin guardar nada: el navegador se lo ha quedado para desplazar la página
+     * (`pointercancel`) o ha entrado un segundo dedo (pellizcar). El dibujo o el aviso vuelven a su sitio.
+     */
+    const discard = () => {
+      cancelPress();
+      down = null;
+      // Un aviso elegido al empezar a bajar la página no se queda elegido: el siguiente deslizamiento lo movería.
+      if (live.current.alertSel) act.current.setAlertSel(null);
+      if (!drag && !brush && !sketch && !alertDrag) return;
+      if (drag) prim.drawings = live.current.drawings;
+      if (alertDrag) {
+        const { id } = alertDrag;
+        const was = live.current.alerts.find((a) => a.id === id);
+        if (was) alertLinesRef.current.get(id)?.applyOptions({ price: was.price });
+      }
+      drag = brush = sketch = alertDrag = null;
+      prim.preview = null;
+      prim.update();
+      chart.applyOptions({ handleScroll: scrollRef.current, handleScale: true });
+    };
     const onDown = (e: PointerEvent) => {
+      if (!e.isPrimary) return discard();
       rootRef.current?.focus({ preventScroll: true });
       down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
       slop = e.pointerType === 'touch' ? TOUCH_SLOP : 0;
@@ -1015,6 +1044,9 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         down = null;
         return;
       }
+      // Con el dedo, el primer toque lo selecciona (al soltar, en onClick) y ya seleccionado se arrastra: deslizar la
+      // página o el gráfico empezando sobre una línea la movía y guardaba el precio nuevo.
+      if (e.pointerType === 'touch' && hit.id !== L.selected && !L.multi.includes(hit.id)) return;
       const ctrl = (e.ctrlKey || e.metaKey) && hit.handle == null;
       const inGroup = L.multi.length > 0 && (hit.id === L.selected || L.multi.includes(hit.id));
       if (!ctrl && !inGroup) setSelected(hit.id);
@@ -1097,6 +1129,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       }
     };
     const onUp = (e: PointerEvent) => {
+      if (e.type === 'pointercancel') return discard();
       cancelPress();
       if (brush) {
         const pts = brush.pts;
@@ -1105,7 +1138,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         prim.preview = null;
         prim.update();
         chart.applyOptions({ handleScroll: scrollRef.current, handleScale: true });
-        if (e.type !== 'pointercancel' && pts.length >= 2) act.current.create('brush', pts);
+        if (pts.length >= 2) act.current.create('brush', pts);
         return;
       }
       if (sketch) {
@@ -1117,7 +1150,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         down = null;
         prim.preview = null;
         prim.update();
-        if (e.type === 'pointercancel' || L.tool === 'cursor' || L.tool === 'measure' || L.tool === 'zoom') return;
+        if (L.tool === 'cursor' || L.tool === 'measure' || L.tool === 'zoom') return;
         const [x, y] = local(e);
         const end = moved ? pointAt(x, y, true) : null;
         // Un toque sin arrastrar es el primer punto, como con el ratón.
@@ -1130,7 +1163,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         alertDrag = null;
         down = null;
         chart.applyOptions({ handleScroll: scrollRef.current, handleScale: true });
-        if (to != null && e.type !== 'pointercancel') act.current.moveAlert(id, to);
+        if (to != null) act.current.moveAlert(id, to);
         act.current.setAlertSel(null);
         return;
       }
@@ -1143,7 +1176,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
           act.current.commit(live.current.drawings.map((dd) => moved.find((m) => m.id === dd.id) ?? dd));
           return;
         }
-        if (!next && clone && src && e.type !== 'pointercancel') {
+        if (!next && clone && src) {
           act.current.toggleInSelection(src);
           return;
         }
@@ -1161,6 +1194,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       const [x, y] = local(e);
       if (inPane(x, y)) onClick(x, y);
     };
+    // Mientras se arrastra un dibujo o un aviso, la página no se queda el gesto. Aquí y no con `touch-action: none` en
+    // todo el gráfico: con algo seleccionado, deslizar por cualquier otro punto tiene que seguir bajando la página.
+    const onTouchStart = (e: TouchEvent) => { if ((drag || alertDrag) && e.cancelable) e.preventDefault(); };
+    box.addEventListener('touchstart', onTouchStart, { passive: false, capture: true });
     // Un movimiento de la persona marca el encuadre como suyo (el periodo elegido deja de valer).
     const mark = () => { userMoveRef.current = performance.now() + 700; };
     box.addEventListener('pointerdown', mark, true);
@@ -1180,6 +1217,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       box.removeEventListener('wheel', mark, true);
       box.removeEventListener('pointerdown', onDown, true);
       box.removeEventListener('pointerleave', onLeave);
+      box.removeEventListener('touchstart', onTouchStart, true);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
@@ -1552,18 +1590,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       if (!values) continue;
       for (const [key, se] of lines) {
         const next = linePoints(values[key] ?? [], bars, def.lines.find((l) => l.key === key), timeAt);
-        // Con el precio en directo solo cambia el último punto (o se añade uno): se actualiza ese, sin recargar la línea.
-        const tail = tailUpdate(points.get(key), next);
-        let done = false;
-        if (tail) {
-          try {
-            for (const p of tail) se.update(p);
-            done = true;
-          } catch {
-            // Si la librería lo rechaza, se carga la línea entera.
-          }
-        }
-        if (!done) se.setData(next);
+        loadPoints(se, points.get(key), next);
         points.set(key, next);
       }
       if (band) {
@@ -1606,9 +1633,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   // (sin etiqueta en el eje, que se lee en la leyenda), como «Nueva escala de precios» de TradingView.
   useEffect(() => {
     const chart = chartRef.current;
-    const from = barDates[0];
-    if (!chart || !comparing || !from) return;
-    const lines = cmpSeries.filter((c) => c.bars.length).map((c) => {
+    if (!chart || !comparing || !barDates.length) return;
+    const lines = cmpSeries.flatMap((c, k) => (c.bars.length ? [{ ...c, aligned: cmpAligned[k]! }] : [])).map((c) => {
       const line = chart.addSeries(LineSeries, {
         color: c.color,
         lineWidth: 2,
@@ -1619,11 +1645,11 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         ...(c.overlay ? { priceScaleId: `cmp-${c.symbol}` } : {}),
       });
       if (c.overlay) line.priceScale().applyOptions({ scaleMargins: { top: 0.1, bottom: 0.1 } });
-      line.setData(c.bars.filter((b) => b.t >= from).map((b) => ({ time: timeOf(b.t, tzRef.current), value: b.c })));
+      line.setData(c.aligned.flatMap((b, i) => (b ? [{ time: timeOf(barDates[i]!, tzRef.current), value: b.c }] : [])));
       return line;
     });
     return () => { if (chartRef.current === chart) for (const l of lines) chart.removeSeries(l); };
-  }, [comparing, cmpSeries, barDates, seriesGen, hasData, kind, symbol]);
+  }, [comparing, cmpSeries, cmpAligned, barDates, seriesGen, hasData, kind, symbol]);
 
   // La escala a un lado u otro: todas las series que iban en la escala de precios del lado contrario se pasan a
   // la del lado elegido (las superpuestas, con escala propia oculta, se quedan como están).
@@ -2327,7 +2353,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   // Sin instrucciones de uso de las herramientas: solo avisos de datos o de guardado.
   const notes = [
     (intraday ? intradayQ.data?.stale : candlesQ.data?.stale) && 'Datos guardados: la fuente no responde',
-    save.isError && 'No se pudo guardar el dibujo',
     adjustDiv && !flat && dividendsQ.isError && 'No se pudieron cargar los dividendos: precios sin ajustar',
   ].filter((n): n is string => !!n);
   const toggle = (icon: IconName, label: string, on: boolean, onClick: () => void, disabled = false) => (
@@ -2799,7 +2824,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
           {/* El lienzo es una imagen con su descripción (intervalo, último cierre y variación); los mensajes y el «+» van
               fuera de ella, porque lo que hay dentro de una imagen no lo lee el lector de pantalla. */}
           <div
-            className={`xp-candles__chart${tool !== 'cursor' ? ' is-drawing' : ` is-cursor-${cursorKind}`}${selected || alertSel ? ' has-selection' : ''}`}
+            className={`xp-candles__chart${tool !== 'cursor' ? ' is-drawing' : ` is-cursor-${cursorKind}`}`}
             ref={boxRef}
             onContextMenu={hasData ? openMenu : undefined}
             aria-label={chartLabel}
@@ -2913,7 +2938,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
               </div>
             );
           })}
-          {(drawingsQ.isError || drawingsQ.isPending) && (
+          {!drawingsReady && (
             <p className="xp-candles__drawnote muted small" role={drawingsQ.isError ? 'alert' : 'status'}>
               {drawingsQ.isError ? (
                 <>
@@ -2955,7 +2980,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
                 label: `${c.name}${BENCHMARKS.some((b) => b.symbol === c.symbol) ? '' : ` (${c.symbol})`}`,
                 color: c.color,
                 overlay: !!c.overlay,
-                bars: c.bars,
+                aligned: cmpAligned[k]!,
                 note: !comparing ? 'solo en D, S y M' : c.error ? 'sin datos' : adjustDiv || k > 0 ? '' : `${symbol} sin dividendos: activa «Div.»`,
                 onRemove: () => removeCompare(c.symbol),
                 onToggleOverlay: () => toggleCompareOverlay(c.symbol),
@@ -3242,6 +3267,18 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
           />
         )}
       </div>
+
+      {/* Debajo del gráfico y no encima: recién hecho un dibujo, su barra de estilo lo taparía. */}
+      {save.state === 'pending' && (
+        <p className="xp-candles__unsaved small" role="status">
+          <span>
+            {navigator.onLine ? 'No se ha podido guardar' : 'Sin conexión'}: tus dibujos están pendientes de guardar. Se
+            reintenta solo; no cierres la aplicación.
+          </span>
+          <button type="button" className="btn btn--small" onClick={queue.retry}>Reintentar</button>
+        </p>
+      )}
+      {save.state === 'rejected' && <p className="xp-candles__unsaved small" role="alert">No se ha guardado el dibujo. {save.message}</p>}
 
       {!row && (
         <div className="xp-candles__bottom">
