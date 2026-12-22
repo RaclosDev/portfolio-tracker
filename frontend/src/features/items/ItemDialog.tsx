@@ -228,7 +228,10 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
         label: 'Deshacer',
         group: { key: 'item', text: (n) => `${n} valores quitados de la lista.` },
         onClick: async () => {
-          await api.createItem(itemInputSchema.parse(item));
+          await api.createItem(itemInputSchema.parse(item)).catch((e: unknown) => {
+            // Ya está: se había recuperado y solo se perdió la respuesta.
+            if (!(e instanceof ApiError && e.status === 409)) throw e;
+          });
           await invalidateUserData(qc);
           toast(`${label} recuperado.`);
         },

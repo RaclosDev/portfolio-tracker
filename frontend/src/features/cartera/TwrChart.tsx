@@ -133,7 +133,7 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
         <div><span className="muted small">Tu cartera</span><strong className={`num delta ${(mine[i] ?? 0) >= 0 ? 'up' : 'down'}`}>{pct(mine[i])}</strong></div>
         <div><span className="muted small">{bench.name}</span><strong className="num twr__bench">{candles.isPending ? '…' : pct(index[i])}</strong></div>
         <div><span className="muted small">Diferencia</span><strong className={`num delta ${(gap(i) ?? 0) >= 0 ? 'up' : 'down'}`}>{candles.isPending ? '…' : pp(gap(i))}</strong></div>
-        <div className="portfolio-history__asof"><span className="muted small">Hasta el {dateLabel(points[i]!.date)}</span></div>
+        {hover != null && <div className="portfolio-history__asof"><span className="muted small">{dateLabel(points[i]!.date)}</span></div>}
       </div>
       <ShareImageButton slot={shareSlot} onClick={() => void share()} />
       <svg ref={svgRef} className="portfolio-history__svg" viewBox={`0 0 ${width} ${H}`} role="img"

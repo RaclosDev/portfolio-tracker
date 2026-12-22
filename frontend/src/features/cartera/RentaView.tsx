@@ -56,7 +56,7 @@ export function RentaView({ model }: { model: CarteraModel }) {
   const [busy, setBusy] = useState(false);
   const mobile = useMedia(MOBILE);
   const y: TaxYear | undefined = years.find((x) => x.year === year);
-  if (!y) return <p className="empty">Todavía no hay nada que declarar: aquí saldrán las ganancias y pérdidas de las ventas y los dividendos y otros cobros de cada año.</p>;
+  if (!y) return <p className="empty">Todavía no hay nada que declarar.</p>;
   const name = (t: string) => model.names.get(t) ?? t;
   const carriedUsed = y.carriedUsed.reduce((s, c) => s + c.amount, 0);
   const pays = y.balanceEstimate >= 0;

@@ -7,6 +7,7 @@ import { useSaveItem } from '../../api/hooks.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { Dialog } from '../../components/Dialog.tsx';
+import { undoLevel } from './sell.ts';
 import { errorText, toast } from '../../components/feedback.tsx';
 import { HighlightsSkeleton, TableSkeleton } from '../../components/Skeleton.tsx';
 import { touchedKey, useTouchedOrders } from '../../components/TouchedOrders.tsx';
@@ -113,17 +114,22 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   // Los precios escritos en la tabla se ven al momento y el siguiente cambio parte de ellos (ver `levelEdits.ts`).
   const [edits, setEdits] = useState<LevelEdits>({});
   const view = useMemo(() => served && { ...served, rows: withLevelEdits(served.rows, edits, served.settings) }, [served, edits]);
-  const { mutateAsync: saveItem } = useSaveItem();
+  const { mutateAsync: saveItem } = useSaveItem(true);
   const save = useRef(saveItem);
   useLayoutEffect(() => { save.current = saveItem; });
+  const latest = useRef(served);
+  useLayoutEffect(() => { latest.current = served; });
   const [saveLevel] = useState(() => createLevelSaver((id, data) => save.current({ id, data }), setEdits));
   const onSaveLevel = (row: WatchlistRow, index: number, value: number | null, side: 'buy' | 'sell' = 'buy') => {
     const field = side === 'sell' ? 'sellPrices' : 'buyPrices';
-    const before = row.item[field] ?? [];
+    const was = row.item[field]?.[index];
     saveLevel(row.item, side, index, value).then(() => {
-      if (before[index] == null) return;
+      if (was == null) return;
       toast(`${side === 'sell' ? 'Venta' : 'Compra'} ${index + 1} de ${row.item.name ?? row.item.symbol}: ${value == null ? 'quitada' : 'cambiada'}.`, {
-        action: { label: 'Deshacer', onClick: async () => { await save.current({ id: row.item.id, data: { [field]: before } }); } },
+        action: { label: 'Deshacer', onClick: async () => {
+          const now = latest.current?.rows.find((r) => r.item.id === row.item.id)?.item ?? row.item;
+          await saveLevel(now, side, index, (current) => undoLevel(current, index, was, value));
+        } },
       });
     }, (e) => toast(
       errorText(e, `No se pudo guardar el precio de ${side === 'sell' ? 'venta' : 'compra'}.`),

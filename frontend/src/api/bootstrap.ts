@@ -78,11 +78,12 @@ export async function seedFirstScreen(qc: QueryClient, account?: string): Promis
  * entera: una nota cambiada repetía la primera pantalla, la sesión, la versión, las velas… (17 peticiones).
  *
  * Se espera a que lleguen los datos nuevos a propósito: así el diálogo se cierra con la pantalla ya al día y no se
- * ven un momento los datos de antes del guardado. Con la red lenta no se espera más de un segundo: ya está guardado.
+ * ven un momento los datos de antes del guardado. Con la red lenta no se espera más de un segundo: ya está guardado
+ * (con `settled` sí: quien pinta el cambio por su cuenta no lo suelta hasta tener los datos nuevos).
  */
-export async function invalidateUserData(qc: QueryClient, only?: readonly string[]): Promise<void> {
+export async function invalidateUserData(qc: QueryClient, only?: readonly string[], settled = false): Promise<void> {
   const fresh = qc.invalidateQueries({ predicate: (query) => isAffected(query.queryKey[0], only) }).then(() => refreshSnapshot(qc));
-  await Promise.race([fresh, new Promise((done) => setTimeout(done, 1000))]);
+  await (settled ? fresh : Promise.race([fresh, new Promise((done) => setTimeout(done, 1000))]));
 }
 
 /** La copia de la primera pantalla se rehace con lo que acaba de llegar, sin pedir el arranque conjunto otra vez. */

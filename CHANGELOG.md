@@ -39,6 +39,11 @@ Arreglos de la auditoría integral del 21 de diciembre de 2026 y funciones nueva
 - Sin conexión, Dividendos, Evolución, Exposición y el gráfico lo dicen y dejan reintentar en vez de quedarse cargando (#334).
 - Guardar y borrar se cierran en cuanto está hecho, aunque la red vaya lenta (#334).
 - Arranque con la forma de la pantalla que llega, tabla de Vigilar sin columnas cortadas en tableta y con letra muy grande, y menos textos (#334).
+- Un aviso de precio que no se guarda lo dice en su diálogo; antes decía que sí. Borrarlo o recuperarlo también avisa si falla (#335).
+- «Deshacer» un precio de la tabla devuelve solo ese, y los cambios de una operación también se pueden deshacer (#335).
+- Al editar una venta ya no se ofrece «Vender todas», que cambiaba las acciones y no lo cobrado (#335).
+- Al importar, las filas con errores se apartan solas y las correctas se añaden (#335).
+- Con filtros que no dan nada, «Ver todos»; en tableta, Notas y la portada completas; y la gráfica de Evolución llena su tarjeta (#335).
 
 ### Cálculos y renta
 

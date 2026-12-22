@@ -128,3 +128,22 @@ test('cerrar con ✕ y descartar no sale de la pantalla', async ({ page }) => {
   await expect(page).toHaveURL(/\/demo\/cartera\/abiertas$/);
   await expect(page.locator('tr.row').first()).toBeVisible();
 });
+
+test('deshacer dos precios seguidos devuelve los dos, cada uno el suyo', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'en el móvil los precios se cambian en la ficha');
+  const cell = (n: number) => row(page, 'Aena').locator(`.col-level${n} .num`).first();
+  const before = [await cell(0).textContent(), await cell(1).textContent()];
+  for (const [n, value] of [[0, '20'], [1, '19']] as const) {
+    await row(page, 'Aena').locator(`.col-level${n}`).getByRole('button').click();
+    await row(page, 'Aena').locator(`.col-level${n}`).getByRole('textbox').fill(value);
+    await page.keyboard.press('Enter');
+    await expect(cell(n)).toHaveText(`${value},00 €`);
+  }
+  const undo = (n: number) => page.locator('.toast').filter({ hasText: `Compra ${n} de Aena` }).getByRole('button', { name: 'Deshacer' });
+  await undo(1).click();
+  await expect(cell(0)).toHaveText(before[0]!);
+  await expect(cell(1)).toHaveText('19,00 €');
+  await undo(2).click();
+  await expect(cell(1)).toHaveText(before[1]!);
+  await expect(cell(0)).toHaveText(before[0]!);
+});

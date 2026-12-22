@@ -107,7 +107,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
   const { d } = ed;
   // «Atrás» y ✕ con algo cambiado: en la edición de un campo se guarda, como al salir de él; con el lápiz, se pregunta.
   const unsaved = editing && ed.dirty;
-  const leaveEditing = () => (inline ? ed.submit() : askDiscard());
+  const leaveEditing = () => (inline ? ed.submit() : ed.pending ? Promise.resolve(false) : askDiscard()); // guardando no hay nada que descartar
   useUnsaved(unsaved, leaveEditing);
   const uid = useId();
   const root = useRef<HTMLFormElement>(null);
@@ -418,7 +418,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
               money(metrics.netBase, base)
             )}
           </Kpi>
-          <Kpi label="Ahorro">{metrics.diffBase != null && metrics.diffBase > 0 ? money(metrics.diffBase, base) : '–'}</Kpi>
+          {metrics.diffBase != null && metrics.diffBase > 0 && <Kpi label="Ahorro">{money(metrics.diffBase, base)}</Kpi>}
         </dl>
       </Section>}
 

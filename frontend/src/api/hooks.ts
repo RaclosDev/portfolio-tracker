@@ -49,9 +49,9 @@ export function useWatchlist(listId: number | null, refreshSeconds: number, live
  * Invalida lo que depende de los datos guardados del usuario (no la sesión ni los datos de mercado); con `only`,
  * solo lo que cambia ese guardado (ver `api/userData.ts`).
  */
-function useInvalidateAll(only?: readonly string[]) {
+function useInvalidateAll(only?: readonly string[], settled?: boolean) {
   const qc = useQueryClient();
-  return () => invalidateUserData(qc, only);
+  return () => invalidateUserData(qc, only, settled);
 }
 
 export function useForceRefresh() {
@@ -62,8 +62,9 @@ export function useForceRefresh() {
   });
 }
 
-export function useSaveItem() {
-  const invalidate = useInvalidateAll(USER_DATA.items);
+/** `settled`: no termina hasta tener ya los datos nuevos (la tabla enseña lo escrito hasta entonces). */
+export function useSaveItem(settled?: boolean) {
+  const invalidate = useInvalidateAll(USER_DATA.items, settled);
   return useMutation({
     mutationFn: ({ id, data }: { id?: number; data: ItemInput | ItemPatch }) =>
       id ? api.updateItem(id, data) : api.createItem(data as ItemInput),

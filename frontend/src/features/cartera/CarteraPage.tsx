@@ -553,7 +553,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
           </div>
         </div>
       ) : (filtered || q) && tab !== 'renta' && model.view.operations.length === 0 ? (
-        <NoMatch search={q ? search : ''} />
+        <NoMatch search={q ? search : ''} onClear={() => { setSearch(''); setSearching(false); setFilters(NO_FILTERS); }} />
       ) : (
         <>
           {tab === 'resumen' && <ResumenView model={model} full={full} mobile={mobile} />}

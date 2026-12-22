@@ -2,6 +2,7 @@ import { niceTicks } from './niceTicks.ts';
 import { type PortfolioHistoryPoint } from '@/shared';
 import { createPortal } from 'react-dom';
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useMedia } from '../../lib/useMedia.ts';
 import { isPrivate } from '../../lib/privacy.ts';
 import { composeImage, shareImage, svgToCanvas } from '../../lib/shareImage.ts';
 import { toast } from '../../components/feedback.tsx';
@@ -10,7 +11,6 @@ import { ShareImageButton } from './ShareImageButton.tsx';
 import { money } from '../../lib/format.ts';
 import { signed } from './model.ts';
 
-const H = 180;
 const M = { left: 62, right: 12, top: 12, bottom: 26 };
 const dateLabel = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('es-ES');
 const shortMoney = new Intl.NumberFormat('es-ES', { notation: 'compact', maximumFractionDigits: 1 });
@@ -24,7 +24,10 @@ export function PortfolioHistoryChart({ points, mode, shareSlot, dateSlot }: {
   /** Hueco de la cabecera para el botón de la imagen, y el de «Consultar fecha» cuando se han pedido las fechas. */
   shareSlot: HTMLElement | null; dateSlot: HTMLElement | null;
 }) {
+  const wide = useMedia('(min-width: 1024px)');
   const compare = mode === 'fx';
+  // En escritorio la tarjeta no cambia de alto entre pestañas: sin el desglose del resultado, la gráfica lo llena.
+  const H = mode === 'result' || !wide ? 180 : compare ? 250 : 280;
   const field = mode === 'result' ? 'resultEur' : 'valueEur';
   const container = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
@@ -74,7 +77,7 @@ export function PortfolioHistoryChart({ points, mode, shareSlot, dateSlot }: {
       }).join(' ');
     };
     return { x, y, left, ticks, actual: path(field), fixed: path('constantFxEur'), hasValues: values.length > 0 };
-  }, [points, compare, field, mode, width, labelPx]);
+  }, [points, compare, field, mode, width, labelPx, H]);
 
   if (!selected) return <p className="chart-empty muted">No hay fechas en este periodo.</p>;
   const first = points[0]!;

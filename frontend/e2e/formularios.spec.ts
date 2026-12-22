@@ -130,3 +130,18 @@ test('Intro justo después de escribir en el buscador elige el valor', async ({ 
   await search(page).press('Enter');
   await expect(dialogOf(page).locator('.item-id')).toContainText('Repsol');
 });
+
+test('al editar una venta no se ofrece «Vender todas», y guardar los cambios se puede deshacer', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'el Registro del escritorio abre la operación tocando su fila');
+  await page.goto('/demo/cartera/registro');
+  const sale = page.locator('.registro-table tbody tr').filter({ hasText: 'Venta' }).first();
+  const before = await sale.innerText();
+  await sale.locator('td').nth(2).click();
+  const dialog = page.getByRole('dialog', { name: 'Editar operación' });
+  await expect(dialog.getByRole('button', { name: 'Vender todas' })).toHaveCount(0);
+  await dialog.locator('#op-amount').fill('999');
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await expect(sale).toContainText('999,00');
+  await page.locator('.toast').getByRole('button', { name: 'Deshacer' }).click();
+  await expect.poll(() => sale.innerText()).toBe(before);
+});

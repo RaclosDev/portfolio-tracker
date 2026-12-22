@@ -469,7 +469,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                         </Row>}
                         {st.withholdingEsEur > 0 && (
                           <Row label="Retención en España">
-                            {money(st.withholdingEsEur, 'EUR', 2)}
+                            {money(-st.withholdingEsEur, 'EUR', 2)}
                             <span className="sheet__sub">a cuenta de la Renta</span>
                           </Row>
                         )}

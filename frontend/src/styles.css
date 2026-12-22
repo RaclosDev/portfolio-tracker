@@ -2747,11 +2747,11 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 }
 .dividend-months button:disabled { color: var(--text-2); cursor: default; }
 .dividend-months button[aria-pressed='true'] { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--accent); }
-.dividend-months__value { font-size: 11px; text-align: center; }
+.dividend-months__value { font-size: var(--fs-2xs); text-align: center; }
 .dividend-months__bar { display: flex; flex-direction: column; justify-content: flex-end; width: min(100%, 34px); margin: 0 auto; border-bottom: 1px solid var(--border); }
 .dividend-months__bar i { display: block; background: var(--accent); }
 .dividend-months__bar .is-estimated, .dividend-legend .is-estimated { background: color-mix(in oklab, var(--accent) 38%, transparent); }
-.dividend-months__name { font-size: 11px; text-align: center; }
+.dividend-months__name { font-size: var(--fs-2xs); text-align: center; }
 .dividend-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--accent); }
 .dividend-calendar { display: grid; gap: 14px; }
 .dividend-calendar h3 { margin: 0 0 4px; font-size: var(--fs-sm); color: var(--text-2); font-weight: 600; }
@@ -2945,7 +2945,7 @@ dialog select:not([multiple]) {
   /* Guardar y Cancelar están abajo, al alcance del pulgar: arriba sobraban. */
   .sheet__edit-actions { display: none; }
 }
-@media (max-width: 430px) { .xp__tools .btn:not(.preview__add-more) > .icon { display: none; } }
+.xp__tools .btn:not(.preview__add-more) > .icon { display: none; }
 .sheet-level--unknown .sheet-level__dot { background: none; box-shadow: inset 0 0 0 1.5px var(--text-2); opacity: 0.5; }
 /* «Visitados» no tiene precios puestos: sus columnas solo enseñaban guiones. */
 .wl-table--visited :is(th, td).col-mobile-buy { display: none !important; }
@@ -3243,8 +3243,8 @@ dialog select:not([multiple]) {
   .dialog--preview { width: 100vw; height: 100dvh; margin: 0; border: 0; border-radius: 0; }
   .dialog--preview .xp { max-height: 100dvh; height: 100dvh; padding-inline: 14px; }
 }
-/* Con un diálogo abierto en el móvil, los avisos salen arriba: abajo tapaban los campos y los botones. */
-@media (max-width: 700px) { dialog .toasts { bottom: auto !important; top: calc(8px + env(safe-area-inset-top, 0px)); } }
+/* Con un diálogo abierto, los avisos salen arriba: abajo tapaban los campos y los botones. */
+dialog .toasts { bottom: auto !important; top: calc(8px + env(safe-area-inset-top, 0px)); }
 .op-pair + .op-pair { margin-top: 12px; }
 .sort-ind:empty { display: none; }
 .sheet-level__add { grid-column: 3 / -1; justify-self: end; }
@@ -3303,12 +3303,11 @@ dialog select:not([multiple]) {
 .dialog--expired .fam-access { padding: 12px 0 0; border: 0; background: none; box-shadow: none; width: 100%; max-width: none; }
 .dialog--expired .fam-access__btn { white-space: normal; }
 .form > .error-box:last-child { margin-bottom: 12px; }
-.pill__mark { margin-right: 3px; font-weight: 500; opacity: 0.75; }
+.pill__mark { margin-right: 3px; font-weight: 500; }
 @media (max-width: 700px) {
   .hl-strip .hl-group__label { flex-basis: 100%; }
   .hl-strip .hl-group { row-gap: 2px; }
   .topbar :is(.btn--icon, .sync__btn) { min-width: 44px; justify-content: center; }
-  .table-wrap--watchlist:not(:has(tbody tr.row)) { border: 0; }
 }
 
 /* ---------- Ajustes: acciones de una fila, y repaso de tableta ---------- */
@@ -3341,3 +3340,23 @@ dialog select:not([multiple]) {
   :root[data-font='xlarge'] .cartera-open .col-name .sub { flex-wrap: wrap; }
   :root[data-font='xlarge'] .cartera-open .col-name .sub > .sub-sector { display: none; }
 }
+.table-wrap--watchlist:not(:has(tbody tr.row)) { display: none; }
+.sheet-kpi dd.delta, .cartera-table .sheet-kpi dd.delta { font-size: 1rem; }
+.cartera-table .sheet-kpi__sub.delta { font-size: var(--fs-2xs); }
+.sheet-kpis:not(.sheet-kpis--two):has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 701px) { .toasts { width: max-content; max-width: min(640px, calc(100vw - 32px)); } }
+@media (min-width: 1024px) and (max-width: 1149px) { .wl-table--app > :is(thead, tbody) > tr:not(.row-expand) > :is(th, td):not(.col-name) { padding-inline: 4px; } }
+@media (min-width: 701px) and (max-width: 1023px) {
+  .cartera-table:has(> tbody > .row-expand) > thead th { position: static; }
+  .pd-watch .wl-table--watchlist tr:not(.group-row) > .col-mobile-buy { display: table-cell !important; width: 20%; }
+  .pd-watch td.col-mobile-buy > * { margin-left: auto; }
+  .pd-watch td.col-mobile-buy .stack { align-items: flex-end; }
+  .pd-watch .wl-table--watchlist tr:not(.group-row) > .col-name { width: 36%; }
+  .pd-watch .wl-table--watchlist tr:not(.group-row) > :is(.col-mobile-price, .col-mobile-signal) { width: 22%; }
+}
+@media (max-width: 700px) {
+  .registro__count .btn { min-height: 44px; min-width: 44px; }
+  .ticker-ops .cell-link { display: block; padding-block: 12px; margin-block: -12px; }
+  .portfolio-charts h2 { white-space: nowrap; }
+}
+@media (max-width: 700px) { html:has(.toasts:popover-open) .row-expand .xp { padding-bottom: 96px; } }

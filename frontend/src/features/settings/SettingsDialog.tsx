@@ -243,7 +243,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     if (k === 'equity' || k === 'etf' || k === 'muted') return tagNames[k].trim() || DEFAULT_TAG_NAMES[k];
     if (k === 'base') return baseCurrency;
     if (k === 'fx') return baseCurrency === 'USD' ? 'EUR' : 'USD';
-    return k === 'order' ? 'Activa @ 64,20' : 'Caducada';
+    return k === 'order' ? 'Compra @ 64,20' : 'Caducada';
   };
 
   // Vista previa en vivo del aspecto; si se cancela, se vuelve a lo guardado.
@@ -529,7 +529,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             setColors((c) => ({ ...c, ...pickDefaults(keysOf(['Etiquetas'])) }));
           }}
         >
-          Volver a los de serie
+          Volver a las de serie
         </button>
       </>
     ),
