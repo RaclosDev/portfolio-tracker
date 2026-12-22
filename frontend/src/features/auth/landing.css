@@ -79,7 +79,7 @@
 }
 @media (max-width: 480px) {
   .lp-top__name { font-size: var(--fs-lg); }
-  .lp-tabs { display: flex; }
+  .lp-tabs { display: flex; padding-right: 20px; mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
   .lp-tab { flex: 1 0 auto; padding: 0 12px; }
 }
 /* Movimiento reducido: sin desplazamientos ni recorrido; quedan los cambios de color y los fundidos cortos. */

@@ -58,7 +58,6 @@ function CashDialog({ rows, model, cash, save, onClose }: {
         </button>
       </>
     )}>
-      <p className="muted small">Lo que tienes hoy. Tus operaciones lo irán moviendo solas.</p>
       {brokers.map((b, i) => (
         <label key={b} className="plan-field">
           <span>{b}</span>

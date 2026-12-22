@@ -113,3 +113,19 @@ test('un ticker que no encuentra el buscador se puede usar igual', async ({ page
   await dialog.getByRole('option', { name: 'Usar «RARO.MC»' }).click();
   await expect(dialog.locator('.item-id')).toContainText('RARO');
 });
+
+test('sin conexión, lo que no se pudo cargar lo dice en vez de quedarse cargando', async ({ page, context }) => {
+  const server = await mockServer(page);
+  server.ops.push({ id: 1, version: 0, date: '2025-01-10', ticker: 'SAN', type: 'buy', shares: 10, price: 4, fees: 0, fxRate: 1, amountEur: 40, needsReview: false, source: 'manual', broker: null, notes: null });
+  await page.goto('/cartera/registro');
+  await expect(page.getByRole('tab', { name: 'Dividendos' })).toBeVisible();
+  server.intercept = async (route, path) => {
+    if (!market(path)) return false;
+    await route.abort();
+    return true;
+  };
+  await context.setOffline(true);
+  await page.getByRole('tab', { name: 'Dividendos' }).click();
+  await expect(page.getByText('No se ha podido cargar la previsión.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+});

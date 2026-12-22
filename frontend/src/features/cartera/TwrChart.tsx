@@ -8,6 +8,7 @@ import { BENCHMARKS } from '../watchlist/benchmarks.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { candlesQuery } from '../watchlist/candlesQueries.ts';
 import { adjustForDividends } from '../watchlist/dividendAdjust.ts';
+import { niceTicks } from './niceTicks.ts';
 import { ShareImageButton } from './ShareImageButton.tsx';
 import { timeWeighted } from './twr.ts';
 
@@ -80,7 +81,7 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
       return `${cmd}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
     }).join(' ');
   };
-  const ticks = [0, 1, 2, 3].map((n) => lo + ((hi - lo) * n) / 3);
+  const ticks = niceTicks(lo, hi);
   const i = hover ?? points.length - 1;
   const at = (e: PointerEvent<SVGSVGElement>) => {
     const m = e.currentTarget.getScreenCTM();
@@ -141,7 +142,7 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
         {ticks.map((v) => (
           <g key={v}>
             <line x1={M.left} x2={width - M.right} y1={y(v)} y2={y(v)} stroke="var(--border)" />
-            <text x={M.left - 8} y={y(v) + 4} textAnchor="end">{`${(v * 100).toLocaleString('es-ES', { maximumFractionDigits: 0 })} %`}</text>
+            <text x={M.left - 8} y={y(v) + 4} textAnchor="end">{`${(v * 100).toLocaleString('es-ES', { maximumFractionDigits: 1 })} %`}</text>
           </g>
         ))}
         <line x1={M.left} x2={width - M.right} y1={y(0)} y2={y(0)} stroke="var(--text-2)" strokeDasharray="3 4" />

@@ -55,7 +55,7 @@ test('sin conexión, «Guardar» falla al momento y lo descartado no se envía a
   let refused = 0;
   s.intercept = async (route) => { refused++; await route.abort('internetdisconnected'); return true; };
   await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toContainText('No hay conexión a internet');
+  await expect(dialog.getByRole('alert')).toContainText('Sin conexión');
   expect(refused).toBeGreaterThan(0);
   await dialog.getByRole('button', { name: 'Cancelar' }).click();
   await page.getByRole('button', { name: 'Descartar' }).click();

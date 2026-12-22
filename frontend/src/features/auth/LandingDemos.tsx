@@ -242,7 +242,7 @@ export function WatchDemo() {
       </div>
       <p className="pd-caption">
         <strong>Pulsa un precio de compra</strong> y cámbialo, como en la aplicación: súbelo hasta la cotización y
-        salta el aviso. Cotizaciones reales; listas y precios de compra de ejemplo.
+        salta el aviso. Precios de compra de ejemplo.
       </p>
     </div>
   );

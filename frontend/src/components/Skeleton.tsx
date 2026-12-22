@@ -5,7 +5,7 @@ import { lastCarteraPath, parseRoute } from '../routes.ts';
  */
 
 /** Barra gris suelta; `w` en % o cualquier medida CSS. */
-export function SkeletonBar({ w = '100%', h = 12 }: { w?: string | number; h?: number }) {
+export function SkeletonBar({ w = '100%', h = 12 }: { w?: string | number; h?: number | string }) {
   return <span className="skel" style={{ width: typeof w === 'number' ? `${w}px` : w, height: h }} aria-hidden="true" />;
 }
 
@@ -135,11 +135,12 @@ export function AppSkeleton({ page }: { page: 'lista' | 'cartera' }) {
         {page === 'cartera' ? <PortfolioSkeleton /> : (
           <>
             <HighlightsSkeleton />
-            <div className="skel-watch-bar" aria-hidden />
+            <div className="skel-watch-bar" aria-hidden><SkeletonBar w={216} h="100%" /></div>
             <TableSkeleton rows={8} cols={6} label="Cargando cotizaciones…" />
           </>
         )}
       </main>
+      <div className="bottombar" aria-hidden="true" />
     </div>
   );
 }

@@ -5,7 +5,7 @@ test('importar una lista: un número con dos lecturas no se importa hasta elegir
   await page.goto('/demo');
   await page.getByRole('button', { name: 'Ajustes' }).first().click();
   await page.getByRole('button', { name: 'Copias y Excel' }).click();
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Importar desde Excel o CSV…' }).click()]);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Importar desde Excel o CSV' }).click()]);
   await chooser.setFiles({ name: 'lista.csv', mimeType: 'text/csv', buffer: Buffer.from('Ticker;Compra 1;Hasta\nITX.MC;3.985;03/04/2027\nSAN.MC;5;31/02/2027') });
 
   await expect(page.getByText('«3.985» puede ser un número con decimales')).toBeVisible();

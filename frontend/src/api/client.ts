@@ -137,7 +137,7 @@ function writeError(error: unknown, method: string, url: string, offline: boolea
   // Las rutas de acceso no guardan nada del usuario: su pantalla ya da su propio mensaje.
   if (method === 'GET' || isAuthRoute(url) || error instanceof ApiError) return error;
   // Sin red desde antes de enviar no ha salido nada.
-  if (offline) return new ApiError(0, 'No hay conexión a internet: no se ha guardado. Vuelve a intentarlo cuando la tengas.');
+  if (offline) return new ApiError(0, 'Sin conexión: no se ha guardado.');
   // Cambiar o borrar lo que ya existe se puede repetir sin miedo: solo un alta podría quedar dos veces.
   return new ApiError(0, method === 'POST' ? UNCONFIRMED : `No se pudo ${method === 'DELETE' ? 'borrar' : 'guardar'}. Vuelve a intentarlo.`);
 }

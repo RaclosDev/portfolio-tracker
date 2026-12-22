@@ -73,6 +73,9 @@ function scrollToTop() {
   window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
 }
 
+/** Sin conexión lo dice ya la cabecera. */
+const refreshError = (e: unknown) => { if (navigator.onLine !== false) toastError('No se pudieron actualizar las cotizaciones.')(e); };
+
 export function App() {
   const { pathname } = useLocation();
   const route = parseRoute(pathname);
@@ -156,7 +159,7 @@ function AppScreen({ route }: { route: AppRoute }) {
     try {
       qc.setQueryData(keys.portfolio, await api.portfolio(true));
     } catch (e) {
-      toastError('No se pudieron actualizar las cotizaciones.')(e);
+      refreshError(e);
     } finally {
       setPfRefreshing(false);
     }
@@ -303,7 +306,7 @@ function AppScreen({ route }: { route: AppRoute }) {
     ? Object.values(pf.data?.quotes ?? {}).some((q) => q.stale)
     : view?.rows.some((r) => r.quote?.stale));
   // Tirar hacia abajo para actualizar (en la app instalada): lo mismo que el botón ↻ de la cabecera.
-  usePullToRefresh(() => (onPortfolio ? refreshPortfolio() : listId ? refresh.mutateAsync(listId).catch(toastError('No se pudieron actualizar las cotizaciones.')) : undefined));
+  usePullToRefresh(() => (onPortfolio ? refreshPortfolio() : listId ? refresh.mutateAsync(listId).catch(refreshError) : undefined));
   const fetching = onPortfolio ? pf.isFetching || pfRefreshing : wl.isFetching || refresh.isPending;
   const generatedAt = onPortfolio ? pf.data?.generatedAt : view?.generatedAt;
   const refetchFailed = onPortfolio ? pf.isRefetchError : wl.isRefetchError;
@@ -516,7 +519,7 @@ function AppScreen({ route }: { route: AppRoute }) {
             missing={missingQuotes}
             spinning={manualRefreshing}
             disabled={onPortfolio ? pfRefreshing : !listId || refresh.isPending}
-            onRefresh={() => (onPortfolio ? void refreshPortfolio() : listId && refresh.mutate(listId, { onError: toastError('No se pudieron actualizar las cotizaciones.') }))}
+            onRefresh={() => (onPortfolio ? void refreshPortfolio() : listId && refresh.mutate(listId, { onError: refreshError }))}
           />
           {!DEMO && <TouchedOrdersButton onReview={reviewTouched} />}
           <button
@@ -590,6 +593,7 @@ function AppScreen({ route }: { route: AppRoute }) {
               draft={buyDraft}
               onDraftUsed={clearDraft}
               onOperationSaved={operationSaved}
+              onOperationUndone={() => setLevelsAfter(null)}
               onWatch={(value, item) => {
                 if (!item) return setPeek(value);
                 setLocate(item.id);
@@ -658,7 +662,7 @@ function AppScreen({ route }: { route: AppRoute }) {
           />
         )}
         {buyDraft && !onPortfolio && carteraModel && (
-          <NewOperation model={carteraModel} draft={buyDraft} onClose={clearDraft} onCreated={operationSaved} />
+          <NewOperation model={carteraModel} draft={buyDraft} onClose={clearDraft} onCreated={operationSaved} onUndone={() => setLevelsAfter(null)} />
         )}
         {levelsAfter && (
           <LevelsAfterBuy

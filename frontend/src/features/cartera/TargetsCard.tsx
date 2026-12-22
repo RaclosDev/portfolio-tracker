@@ -40,14 +40,14 @@ function TargetsDialog({ targets, model, save, onClose }: {
     rows.map((r): Target => ({ ticker: r.ticker, name: r.name, weight: parseDecimal(r.pct)! / 100 })),
     { onSuccess: () => { toast('Pesos objetivo guardados'); onClose(); } },
   );
+  const changed = JSON.stringify(rows) !== JSON.stringify(initial);
   return (
-    <Dialog title="Pesos objetivo" className="plan-dialog" dirty={JSON.stringify(rows) !== JSON.stringify(initial)} onClose={onClose} footer={(
+    <Dialog title="Pesos objetivo" className="plan-dialog" dirty={changed} onClose={onClose} footer={(
       <>
         <button type="button" className="btn" onClick={onClose}>Cancelar</button>
-        <button type="button" className="btn btn--primary" disabled={!!bad || over || save.isPending} onClick={submit}>{save.isPending ? 'Guardando…' : 'Guardar'}</button>
+        <button type="button" className="btn btn--primary" disabled={!!bad || over || !changed || save.isPending} onClick={submit}>{save.isPending ? 'Guardando…' : 'Guardar'}</button>
       </>
     )}>
-      <p className="muted small">Qué parte de lo invertido quieres en cada valor. No hace falta llegar al 100 %.</p>
       {rows.map((r, i) => (
         <div key={r.ticker} className="plan-field">
           <span>{r.name}</span>

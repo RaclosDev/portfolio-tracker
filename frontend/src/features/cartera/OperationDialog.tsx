@@ -72,6 +72,8 @@ interface Props {
   onClose: () => void;
   /** Operación nueva guardada, si el borrador no trae ya su propio `onSaved`. */
   onCreated?: (op: OperationInput, symbol: string | null, currency: string, quoteCurrency: string | null) => void;
+  /** Se ha deshecho el alta: lo que se propuso al guardarla ya no vale. */
+  onUndone?: () => void;
 }
 
 export interface Holding {
@@ -102,7 +104,7 @@ const priceStr = (v: number | null | undefined) => (v == null ? '' : (Number.isI
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Alta y edición de una operación del registro (compra, venta, dividendo…). */
-export function OperationDialog({ operation: op, draft, instruments, brokers, holdings = [], onClose, onCreated }: Props) {
+export function OperationDialog({ operation: op, draft, instruments, brokers, holdings = [], onClose, onCreated, onUndone }: Props) {
   const { save, remove } = useOperationMutations();
   // Un borrador con símbolo («Lo he comprado») es del valor que ya se tiene con ese símbolo, se llame como se llame su ticker.
   const initial =
@@ -348,6 +350,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
           label: 'Deshacer',
           onClick: async () => {
             await api.deleteOperation(saved.id, saved.version);
+            onUndone?.();
             await invalidateUserData(qc, USER_DATA.operations);
           },
         },
@@ -392,6 +395,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     toast(`Operación de ${name || known?.name || op.ticker} borrada.`, {
       action: {
         label: 'Deshacer',
+        group: { key: 'operation', text: (n) => `${n} operaciones borradas.` },
         onClick: async () => {
           await api.createOperation(operationInputSchema.parse(op), undefined, undoId);
           await invalidateUserData(qc, USER_DATA.operations);
@@ -416,10 +420,10 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
             </button>
           )}
           <span className="spacer" />
-          <button type="button" className="btn" data-cancel onClick={onClose} disabled={save.isPending}>
+          <button type="button" className="btn" data-cancel onClick={onClose} disabled={save.isPending || remove.isPending}>
             Cancelar
           </button>
-          <button type="submit" form="op-form" className="btn btn--primary" disabled={save.isPending}>
+          <button type="submit" form="op-form" className="btn btn--primary" disabled={save.isPending || remove.isPending}>
             {save.isPending ? 'Guardando…' : 'Guardar'}
           </button>
         </>
@@ -706,9 +710,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
           <div className="op-pair">
             <div className="field">
               <label htmlFor="op-dayorder">Orden en el día</label>
-              <input id="op-dayorder" inputMode="numeric" value={dayOrder} onChange={(e) => setDayOrder(e.target.value)} placeholder="Opcional" {...invalid('op-dayorder')} />
+              <input id="op-dayorder" inputMode="numeric" value={dayOrder} onChange={(e) => setDayOrder(e.target.value)} placeholder="1, 2, 3…" {...invalid('op-dayorder')} />
               {fieldMessage('op-dayorder')}
-              <span className="field__help">1, 2, 3… si ese día hubo varias del mismo valor</span>
             </div>
           </div>
           <div className="field field--wide">

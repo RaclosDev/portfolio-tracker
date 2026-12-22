@@ -90,8 +90,8 @@ const pickDefaults = (keys: ColorKey[]) => Object.fromEntries(keys.map((k) => [k
 
 /** Etiquetas de las filas: color y, si lo tiene, nombre. */
 const TAG_ROWS: { color: ColorKey; name?: keyof TagNames; label: string; hint: string }[] = [
-  { color: 'equity', name: 'equity', label: 'Acción', hint: 'Tipo de valor' },
-  { color: 'etf', name: 'etf', label: 'ETF', hint: 'Tipo de valor' },
+  { color: 'equity', name: 'equity', label: 'Acción', hint: '' },
+  { color: 'etf', name: 'etf', label: 'ETF', hint: '' },
   { color: 'base', label: 'Divisa base', hint: '' },
   { color: 'fx', label: 'Otra divisa', hint: 'USD, GBP…' },
   { color: 'order', label: 'Orden activa', hint: 'Orden puesta en el banco' },
@@ -399,7 +399,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         <Row label="Importe a invertir por defecto" hint="Si el valor no tiene el suyo.">
           <NumberInput label="Importe por defecto" value={invest} onChange={setInvest} suffix={baseCurrency} />
         </Row>
-        <Row label="Divisa base" hint="Los importes se convierten a ella.">
+        <Row label="Divisa base">
           <select aria-label="Divisa base" value={baseCurrency} onChange={(e) => setBaseCurrency(e.target.value)}>
             {CURRENCIES.map((c) => (
               <option key={c}>{c}</option>
@@ -523,7 +523,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         </div>
         <button
           type="button"
-          className="btn btn--small btn--ghost"
+          className="btn btn--small btn--ghost settings__reset"
           onClick={() => {
             setTagNames(DEFAULT_TAG_NAMES);
             setColors((c) => ({ ...c, ...pickDefaults(keysOf(['Etiquetas'])) }));
@@ -728,20 +728,15 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     ),
     copias: (
       <>
-        <div className="info-head">
-          <h4 className="settings-sub">Excel</h4>
-          <InfoTip label="Qué hace exportar e importar Excel">
-            Exporta todas las listas y la cartera a un .xlsx (filas amarillas con orden puesta, en azul las de otra divisa). Al
-            importar un Excel o CSV se añaden o actualizan valores en la lista que elijas, sin borrar nada.
-          </InfoTip>
-        </div>
-        <div className="row-actions" style={{ justifyContent: 'flex-start', marginBottom: 18 }}>
-          <button type="button" className="btn" onClick={onExportExcel} disabled={exporting}>
-            {exporting ? 'Preparando…' : 'Exportar a Excel'}
-          </button>
-          <button type="button" className="btn" onClick={() => tableRef.current?.click()}>
-            Importar desde Excel o CSV…
-          </button>
+        <Row stacked label="Excel" info="Exporta todas las listas y la cartera a un .xlsx (filas amarillas con orden puesta, en azul las de otra divisa). Al importar un Excel o CSV se añaden o actualizan valores en la lista que elijas, sin borrar nada.">
+          <span className="settings-actions">
+            <button type="button" className="btn" aria-label="Exportar a Excel" onClick={onExportExcel} disabled={exporting}>
+              {exporting ? 'Preparando…' : 'Exportar'}
+            </button>
+            <button type="button" className="btn" aria-label="Importar desde Excel o CSV" onClick={() => tableRef.current?.click()}>
+              Importar
+            </button>
+          </span>
           <input
             ref={tableRef}
             type="file"
@@ -753,7 +748,29 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
               e.target.value = '';
             }}
           />
-        </div>
+        </Row>
+        <Row stacked label="Copia completa (JSON)">
+          <span className="settings-actions">
+            {!DEMO && <button type="button" className="btn" aria-label="Exportar JSON"
+              onClick={() => void downloadFile('/api/backup', 'cartera-backup.json').catch(toastError('No se pudo exportar la copia.'))}>
+              Exportar
+            </button>}
+            <button type="button" className="btn" aria-label="Importar JSON" onClick={() => fileRef.current?.click()} disabled={importM.isPending}>
+              Importar
+            </button>
+          </span>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void onImport(f);
+              e.target.value = '';
+            }}
+          />
+        </Row>
         <div className="info-head">
           <h4 className="settings-sub">Copias en el servidor</h4>
           <InfoTip label="Cuándo se hacen las copias">
@@ -806,27 +823,6 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             ))}
           </ul>
         )}
-        <h4 className="settings-sub">Copia completa (JSON)</h4>
-        <div className="row-actions" style={{ justifyContent: 'flex-start' }}>
-          {!DEMO && <button type="button" className="btn"
-            onClick={() => void downloadFile('/api/backup', 'cartera-backup.json').catch(toastError('No se pudo exportar la copia.'))}>
-            Exportar JSON
-          </button>}
-          <button type="button" className="btn" onClick={() => fileRef.current?.click()} disabled={importM.isPending}>
-            Importar JSON…
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="application/json,.json"
-            hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void onImport(f);
-              e.target.value = '';
-            }}
-          />
-        </div>
         {msg && section === 'copias' && (
           <p className="small" role="status">
             {msg}
