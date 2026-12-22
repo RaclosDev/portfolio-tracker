@@ -1,0 +1,32 @@
+import { expect, test } from '@playwright/test';
+
+test('el efectivo por bróker suma al patrimonio y propone cuánto repartir', async ({ page }) => {
+  await page.goto('/demo/cartera');
+  const wealth = page.getByRole('region', { name: 'Patrimonio' });
+  await expect(wealth.getByText('Libre para comprar')).toBeVisible();
+  await wealth.getByRole('button', { name: 'Editar efectivo' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Efectivo en ING (€)').fill('1.000');
+  await dialog.getByLabel('Efectivo en MyInvestor (€)').fill('');
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(wealth.locator('.plan-totals')).toContainText('1.000,00');
+  await expect(page.getByLabel('Aportación (€)')).toHaveValue('1000');
+});
+
+test('los pesos objetivo no pasan del 100 % y reparten la aportación', async ({ page }) => {
+  await page.goto('/demo/cartera');
+  const card = page.getByRole('region', { name: 'Pesos objetivo' });
+  await card.getByRole('button', { name: 'Editar' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Añadir un valor').fill('Oro');
+  await dialog.getByRole('button', { name: 'Añadir', exact: true }).click();
+  await dialog.getByLabel('Objetivo de Oro (%)').fill('60');
+  await expect(dialog.getByText('no pueden pasar del 100 %')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+  await dialog.getByLabel('Objetivo de Oro (%)').fill('5');
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await expect(card.locator('.target-list li')).toHaveCount(5);
+  await card.getByLabel('Aportación (€)').fill('2000');
+  await expect(card.locator('.contribution__list li').first()).toContainText('pasa al');
+});

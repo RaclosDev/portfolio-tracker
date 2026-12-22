@@ -13,6 +13,8 @@ import { confirmLeave } from '../../components/unsaved.ts';
 import { tabListKeys } from '../../lib/tabs.ts';
 import { PortfolioCharts, PortfolioMix } from './PortfolioCharts.tsx';
 import { ExposureView } from './ExposureView.tsx';
+import { TargetsCard } from './TargetsCard.tsx';
+import { WealthCard } from './WealthCard.tsx';
 import { DividendsView } from './DividendsView.tsx';
 import { ClosedView, HoldingsView, type CarteraTag } from './HoldingsView.tsx';
 import { buildModel, signed, type CarteraModel } from './model.ts';
@@ -106,7 +108,7 @@ function Totals({ model, mobile }: { model: CarteraModel; mobile: boolean }) {
   );
 }
 
-function ResumenView({ model, mobile }: { model: CarteraModel; mobile: boolean }) {
+function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin filtros: el patrimonio y los pesos son de la cartera entera. */ full: CarteraModel; mobile: boolean }) {
   const { open } = model.valuation;
   const byBroker = useMemo(() => {
     const m = new Map<string, number>();
@@ -135,6 +137,8 @@ function ResumenView({ model, mobile }: { model: CarteraModel; mobile: boolean }
       <div className="portfolio-ledger">
         <Totals model={model} mobile={mobile} />
         {mobile && <Breakdown model={model} className="pcard portfolio-breakdown" />}
+        <WealthCard model={full} />
+        <TargetsCard model={full} />
         <section className="pcard portfolio-annual" aria-labelledby="annual-results-title">
           <div className="pcard__head">
             <h2 id="annual-results-title">Ventas y cobros por año</h2>
@@ -532,7 +536,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
         <p className="muted center">{q ? `Ningún valor de la cartera encaja con «${search.trim()}».` : 'Ningún valor de la cartera encaja con estos filtros.'}</p>
       ) : (
         <>
-          {tab === 'resumen' && <ResumenView model={model} mobile={mobile} />}
+          {tab === 'resumen' && <ResumenView model={model} full={full} mobile={mobile} />}
           {tab === 'abiertas' && <HoldingsView model={model} onOpen={toggleOpen} onTag={onTag} expanded={expand} />}
           {tab === 'exposicion' && <ExposureView model={model} onOpen={setTicker} search={search} filterSlot={filterSlot} mobile={mobile} onFilters={setExtra} />}
           {tab === 'dividendos' && <DividendsView model={model} onOpen={setTicker} />}

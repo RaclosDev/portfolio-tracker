@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { computeLedger } from './ledger.ts';
+import { readCash, readTargets, splitContribution, targetRows, wealthByBroker, type CashBalances } from './plan.ts';
+import { operationInputSchema, type Operation, type OperationInput } from './schemas.ts';
+import type { HoldingRow } from './view.ts';
+
+const ops = (inputs: OperationInput[]): Operation[] => inputs.map((o, i) => ({ id: i + 1, ...operationInputSchema.parse(o) }));
+const today = '2026-12-22';
+const holding = (ticker: string, valueEur: number, price: number | null = null, kind?: string): HoldingRow =>
+  ({ ticker, name: ticker, valueEur, price, fxRate: 1, instrument: { ticker, symbol: `${ticker}.MC`, kind }, ledger: { shares: 10, members: [ticker], sharesByBroker: { ING: 4, Otro: 6 } } }) as unknown as HoldingRow;
+
+describe('efectivo por bróker', () => {
+  const base: OperationInput[] = [{ date: '2026-01-10', ticker: 'X', type: 'buy', shares: 10, amountEur: 1000, broker: 'ING' }];
+  const wealth = (more: OperationInput[], cash: CashBalances) => {
+    const operations = ops([...base, ...more]);
+    return wealthByBroker({ open: [holding('X', 1500)], operations, ledger: computeLedger(operations, []), cash, today });
+  };
+  const cash = { ING: { eur: 500, date: '2026-12-01', lastOpId: 1 } };
+
+  it('reparte los valores por bróker y no inventa el efectivo que no se ha dicho', () => {
+    expect(wealth([], cash)).toEqual([
+      { broker: 'ING', stocksEur: 600, cashEur: 500, movedEur: 0, since: '2026-12-01' },
+      { broker: 'Otro', stocksEur: 900, cashEur: null, movedEur: 0, since: null },
+    ].sort((a, b) => b.stocksEur + (b.cashEur ?? 0) - a.stocksEur - (a.cashEur ?? 0)));
+  });
+
+  it('las operaciones posteriores mueven el saldo: compras, ventas y dividendos netos', () => {
+    const r = wealth([
+      { date: '2026-12-05', ticker: 'X', type: 'buy', shares: 1, amountEur: 100, broker: 'ING' },
+      { date: '2026-12-06', ticker: 'X', type: 'sell', shares: 2, amountEur: 300, broker: 'ING' },
+      { date: '2026-12-07', ticker: 'X', type: 'dividend', amountEur: 100, withholdingEs: 19, withholdingForeign: 15, broker: 'ING' },
+      { date: '2026-12-08', ticker: 'X', type: 'buy', shares: 1, amountEur: 100, broker: 'Otro' },
+    ], cash);
+    expect(r.find((w) => w.broker === 'ING')).toMatchObject({ movedEur: 266, cashEur: 766 });
+  });
+
+  it('importar operaciones antiguas o apuntar una futura no mueve el saldo de hoy', () => {
+    const r = wealth([
+      { date: '2026-02-05', ticker: 'X', type: 'buy', shares: 1, amountEur: 100, broker: 'ING' },
+      { date: '2026-12-30', ticker: 'X', type: 'buy', shares: 1, amountEur: 100, broker: 'ING' },
+    ], cash);
+    expect(r.find((w) => w.broker === 'ING')?.cashEur).toBe(500);
+  });
+
+  it('descarta lo guardado que no se entiende', () => {
+    expect(readCash({ ING: { eur: 5, date: '2026-01-01', lastOpId: 3 }, Mal: { eur: 'x' }, Peor: null })).toEqual({ ING: { eur: 5, date: '2026-01-01', lastOpId: 3 } });
+    expect(readCash([1])).toEqual({});
+    expect(readTargets([{ ticker: 'A', name: 'A', weight: 0.1 }, { ticker: 'B', name: 'B', weight: 3 }, null])).toHaveLength(1);
+  });
+});
+
+describe('pesos objetivo', () => {
+  const targets = [{ ticker: 'A', name: 'A', weight: 0.5 }, { ticker: 'B', name: 'B', weight: 0.3 }, { ticker: 'nuevo', name: 'Nuevo', weight: 0.2 }];
+  const rows = (a: number, b: number, total = a + b) => targetRows(targets, [holding('A', a, 10), holding('B', b, 7)], total);
+
+  it('mide lo que falta o sobra', () => {
+    expect(rows(700, 300).map((r) => [r.actual, r.gapEur])).toEqual([[0.7, 200], [0.3, 0], [0, -200]]);
+  });
+
+  it('un objetivo escrito antes de comprar se une a la posición al tenerla', () => {
+    expect(targetRows([{ ticker: 'santandér', name: 'x', weight: 0.1 }], [{ ...holding('SAN', 100), name: 'Santander' }], 100)[0]!.row?.ticker).toBe('SAN');
+  });
+
+  it('con dinero de sobra para todos llega justo a los objetivos', () => {
+    const { parts, leftEur } = splitContribution(rows(500, 300), 800, 200);
+    expect(parts.map((p) => p.eur)).toEqual([0, 0, 200]);
+    expect(leftEur).toBe(0);
+  });
+
+  it('si no llega para todos, empareja los que van más retrasados y no vende', () => {
+    const { parts } = splitContribution(rows(900, 100), 1000, 100);
+    // B (100 de 30 %) y el nuevo (0 de 20 %) hasta el mismo nivel: 0,3·400 y 0,2·400.
+    expect(parts.map((p) => p.eur)).toEqual([0, 20, 80]);
+    expect(parts[1]!.shares).toBe(2);
+    expect(parts[2]!.shares).toBeNull();
+  });
+
+  it('si los objetivos no suman el 100 %, dice lo que queda sin destino', () => {
+    const only = targetRows([{ ticker: 'A', name: 'A', weight: 0.1 }], [holding('A', 50, 10)], 1000);
+    expect(splitContribution(only, 1000, 1000)).toMatchObject({ leftEur: 850, parts: [{ eur: 150, shares: 15, after: 0.1 }] });
+  });
+});
