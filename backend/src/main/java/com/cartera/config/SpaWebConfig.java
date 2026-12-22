@@ -43,19 +43,18 @@ public class SpaWebConfig implements WebMvcConfigurer {
 
     private static final String STATIC = "classpath:/static/";
     /** Lo que parece un fichero de la web y no está da 404; lo demás (/demo, /valor/SAN.MC) es una ruta de la SPA. */
-    private static final Pattern WEB_FILE = Pattern.compile(
-            ".*\\.(?i:html?|js|mjs|css|map|json|webmanifest|txt|xml|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|br|gz)$");
+    private static final Pattern WEB_EXTENSION = Pattern.compile(
+            "(?i:html?|js|mjs|css|map|json|webmanifest|txt|xml|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|br|gz)");
     /**
      * Lo que piden los escáneres de vulnerabilidades: ficheros o carpetas ocultos (/.env, /.git/config), código y
      * configuración de servidor (.php, .yml, .bak…) y documentación de API o paneles que aquí no existen. Con la SPA
      * respondían 200 y parecía que estaban. Las extensiones no chocan con los sufijos de bolsa de los símbolos
      * (SAN.MC, VUSA.L, BRK.B), que sí son rutas de la SPA.
      */
-    private static final Pattern PROBE = Pattern.compile(
-            "(?:.*/)?\\..*"
-                    + "|.*\\.(?i:php\\d?|aspx?|jspx?|cgi|env|ini|conf|cfg|config|ya?ml|toml|properties|sql|bak|old"
-                    + "|orig|swp|log|zip|tgz|tar|rar|7z|pem|key|crt)$"
-                    + "|(?i:v[23]/api-docs|swagger|wp-|cgi-bin|phpmyadmin|actuator).*");
+    private static final Pattern PROBE_EXTENSION = Pattern.compile(
+            "(?i:php\\d?|aspx?|jspx?|cgi|env|ini|conf|cfg|config|ya?ml|toml|properties|sql|bak|old"
+                    + "|orig|swp|log|zip|tgz|tar|rar|7z|pem|key|crt)");
+    private static final Pattern PROBE_START = Pattern.compile("(?i:v[23]/api-docs|swagger|wp-|cgi-bin|phpmyadmin|actuator)");
 
     /**
      * Las direcciones que la web entiende: las de {@code frontend/src/routes.ts} y {@code features/auth/safeNext.ts}, y
@@ -75,9 +74,14 @@ public class SpaWebConfig implements WebMvcConfigurer {
     }
 
     /** Lo que ni es de la API, ni parece un fichero, ni lo piden los escáneres: recibe index.html. */
-    private static boolean servesIndex(String path) {
-        return !path.startsWith("api/") && !path.equals("api") && !WEB_FILE.matcher(path).matches()
-                && !PROBE.matcher(path).matches();
+    static boolean servesIndex(String path) {
+        if (path.startsWith("api/") || path.equals("api")) return false;
+        if (path.startsWith(".") || path.contains("/.") || PROBE_START.matcher(path).lookingAt()) return false;
+        // Solo se compara lo que hay tras el último punto. Una expresión sobre la dirección entera la recorría una vez por
+        // cada «/.» que trajera: cualquiera, sin cuenta, podía mandar una larga y ocupar la CPU.
+        String extension = path.substring(path.lastIndexOf('.') + 1);
+        return extension.length() == path.length()
+                || !WEB_EXTENSION.matcher(extension).matches() && !PROBE_EXTENSION.matcher(extension).matches();
     }
 
     /**
