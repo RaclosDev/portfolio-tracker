@@ -19,7 +19,8 @@ import { signed, type CarteraModel } from './model.ts';
 import { DataBar } from './SortTable.tsx';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { formError } from '../../components/feedback.tsx';
-import { useUnsaved } from '../../components/unsaved.ts';
+import { BackClose } from '../../components/backClose.ts';
+import { askDiscard, useUnsaved } from '../../components/unsaved.ts';
 import { mainBroker } from '../items/boughtDraft.ts';
 import { QuoteSymbolField } from './QuoteSymbolField.tsx';
 import type { OperationDraft } from './OperationDialog.tsx';
@@ -308,7 +309,13 @@ function kindHelp(kind: InstrumentKind, source: 'stored' | 'quote' | 'guess') {
 }
 
 /** Datos editables del valor: nombre, símbolo de cotización, sector, divisa, tipo y notas. */
-export function InstrumentForm({ model, ticker, compact }: { model: CarteraModel; ticker: string; compact?: boolean }) {
+export function InstrumentForm(props: { model: CarteraModel; ticker: string; compact?: boolean }) {
+  // Descartar es volver a empezar con lo guardado.
+  const [round, setRound] = useState(0);
+  return <InstrumentFields key={round} {...props} onDiscard={() => setRound((n) => n + 1)} />;
+}
+
+function InstrumentFields({ model, ticker, compact, onDiscard }: { model: CarteraModel; ticker: string; compact?: boolean; onDiscard: () => void }) {
   const inst = model.view.instruments.find((i) => i.ticker === ticker);
   const { updateInstrument } = useOperationMutations();
   const [name, setName] = useState(inst?.name ?? '');
@@ -418,6 +425,7 @@ export function InstrumentForm({ model, ticker, compact }: { model: CarteraModel
 
   return (
     <form className="form" onSubmit={save} onChange={() => setDirty(true)} style={compact ? undefined : { marginTop: 10 }}>
+      {dirty && <BackClose onBack={() => void askDiscard().then((ok) => { if (ok) onDiscard(); })} />}
       {compact ? (
         fields
       ) : (

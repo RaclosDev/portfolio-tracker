@@ -6,6 +6,7 @@ import { useSettings } from '../../api/hooks.ts';
 import { sameRow, sameShallow } from './rowEquality.ts';
 import { Fragment, memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { toast } from '../../components/feedback.tsx';
+import { confirmLeave } from '../../components/unsaved.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { QuoteAge } from '../../components/QuoteAge.tsx';
 import { ExtQuote, extPhase, extTitle } from '../../components/SessionMark.tsx';
@@ -800,7 +801,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
   const [open, setOpen] = useState<Set<number>>(() => new Set());
   // El último valor abierto: es el que muestra el carril y el que se transforma al saltar a otro.
   const [activeId, setActiveId] = useState<number | null>(null);
-  const onToggle = (r: WatchlistRow) => {
+  const toggleRow = (r: WatchlistRow) => {
     const opening = !open.has(r.item.id);
     // Solo un valor abierto a la vez: abrir otro recoge el anterior para no ir dejando detalles por la lista.
     setOpen(opening ? new Set([r.item.id]) : new Set());
@@ -809,6 +810,8 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
       scrollToRow(r.item.id);
     }
   };
+  /** Pulsar una fila: antes de cerrar la ficha abierta, lo que se esté editando en ella. */
+  const onToggle = (r: WatchlistRow) => void confirmLeave().then((ok) => { if (ok) toggleRow(r); });
   const isOpen = (r: WatchlistRow) => open.has(r.item.id);
   useEffect(() => {
     const last = [...open].pop();
@@ -878,7 +881,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
       onBought={onBought && (() => onBought(r))}
       onSold={onSold && h && (() => onSold(r, h))}
       onIncome={onIncome && h && (() => onIncome(r, h))}
-      onClose={() => onToggle(r)}
+      onClose={() => toggleRow(r)} // la ficha ya ha preguntado
       onRecenter={() => scrollToRow(r.item.id)}
       active={r.item.id === activeId}
       rail={r.item.id === activeId && sorted.length > 1 ? (
@@ -887,7 +890,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
           currentId={r.item.id}
           onPick={(id) => {
             const to = sorted.find((x) => x.item.id === id);
-            if (to) switchTo(r, to);
+            if (to) void confirmLeave().then((ok) => { if (ok) switchTo(r, to); });
           }}
         />
       ) : undefined}

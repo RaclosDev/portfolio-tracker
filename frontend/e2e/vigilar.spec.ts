@@ -29,9 +29,10 @@ test('un precio mal escrito en la tabla no borra el nivel, y uno bueno se guarda
   await expect(cell.locator('.num')).toHaveText('12,50 €');
 });
 
-test('«17.50» en un aviso de precio es 17,50, y el aviso se crea y se borra', async ({ page }) => {
+test('«17.50» en un aviso de precio es 17,50, y el aviso se crea y se borra', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'en escritorio el aviso se pone desde el gráfico, con el mismo diálogo');
   await row(page, 'Iberdrola').getByRole('button', { name: 'Iberdrola', exact: true }).click();
-  await page.getByRole('button', { name: /^Aviso/ }).first().click();
+  await page.getByRole('button', { name: 'Aviso', exact: true }).first().click();
   const dialog = page.getByRole('dialog', { name: /^Aviso de precio/ });
   await dialog.getByLabel(/^Avisarme cuando el precio/).fill('17.50');
   await dialog.getByRole('button', { name: 'Crear aviso' }).click();
@@ -71,4 +72,57 @@ test('en la cartera, el nombre dice si su detalle está abierto y los periodos s
   await expect(page.locator('tr[aria-expanded]')).toHaveCount(0);
   await first.click();
   await expect(page.locator('tr.row .name-btn[aria-expanded="true"]')).toHaveCount(1);
+});
+
+test('abrir otro valor con la ficha a medias pregunta antes', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'misma lógica; en el móvil el gráfico empuja la ficha');
+  await row(page, 'Iberdrola').getByRole('button', { name: 'Iberdrola', exact: true }).click();
+  await page.getByRole('button', { name: 'Editar precios, orden, objetivos y notas' }).click();
+  const notes = page.locator('.sheet [data-field="notes"]');
+  await notes.fill('a medias');
+  const ask = page.getByRole('dialog', { name: '¿Descartar los cambios?' });
+  const other = page.locator('tr.row').getByRole('button', { name: 'Repsol', exact: true });
+  await other.click();
+  await ask.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(notes).toHaveValue('a medias');
+  await other.click();
+  await ask.getByRole('button', { name: 'Descartar' }).click();
+  await expect(notes).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Detalle de Repsol' })).toBeVisible();
+  await expect(page).toHaveURL(/\/demo\/lista\/1$/);
+});
+
+test('«Atrás» con los datos del valor a medias pregunta y no cambia de pantalla', async ({ page }) => {
+  await page.goto('/demo/cartera/abiertas');
+  await page.locator('tr.row .name-btn').first().click();
+  const data = page.getByRole('button', { name: 'Datos', exact: true });
+  if (await data.isVisible()) await data.click(); // en el móvil, el selector Datos · Gráfico
+  await page.getByRole('tab', { name: 'Datos', exact: true }).last().click();
+  const name = page.getByLabel('Nombre', { exact: true });
+  const saved = await name.inputValue();
+  await name.fill('Otro nombre');
+  const ask = page.getByRole('dialog', { name: '¿Descartar los cambios?' });
+  await page.goBack();
+  await ask.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(name).toHaveValue('Otro nombre');
+  await page.goBack();
+  await ask.getByRole('button', { name: 'Descartar' }).click();
+  await expect(name).toHaveValue(saved);
+  await expect(page).toHaveURL(/\/demo\/cartera\/abiertas$/);
+});
+
+test('cerrar con ✕ y descartar no sale de la pantalla', async ({ page }) => {
+  await page.goto('/demo/cartera/abiertas');
+  await page.locator('tr.row .name-btn').first().click();
+  const data = page.getByRole('button', { name: 'Datos', exact: true });
+  if (await data.isVisible()) await data.click();
+  await page.getByRole('tab', { name: 'Datos', exact: true }).last().click();
+  await page.getByLabel('Nombre', { exact: true }).fill('Otro nombre');
+  await page.getByRole('button', { name: 'Cerrar el detalle' }).click();
+  await page.getByRole('dialog', { name: '¿Descartar los cambios?' }).getByRole('button', { name: 'Descartar' }).click();
+  await expect(page.locator('.row-expand')).toHaveCount(0);
+  // Las vueltas atrás del historial llegan después de cerrarse: se espera a que pasen.
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/demo\/cartera\/abiertas$/);
+  await expect(page.locator('tr.row').first()).toBeVisible();
 });
