@@ -2335,10 +2335,10 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp__switch { display: none; }
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   .xp__switch {
-    display: flex; position: sticky; top: var(--topbar-h, 56px); z-index: 3; margin: 0 12px 8px; background: var(--surface);
+    display: flex; position: sticky; top: var(--topbar-h, 56px); z-index: 3; margin: 0; background: var(--surface);
     box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
   }
-  .xp__switch button { flex: 1 1 0; justify-content: center; min-height: 44px; font-size: var(--fs-sm); font-weight: 600; }
+  .xp__switch button { flex: 1 1 0; justify-content: center; min-height: 40px; font-size: var(--fs-sm); font-weight: 600; }
   .xp--show-datos .xp__body > .xp__visual, .xp--show-grafico .xp__body > .xp__data { display: none; }
   /* Con una ficha abierta, la tabla no lleva desplazamiento propio: si no, el selector no se queda fijo al bajar. */
   .table-wrap:has(.xp__switch) { overflow: visible; }
@@ -2730,3 +2730,38 @@ html[data-locked] #root, html[data-locked] dialog:not(.app-lock) { visibility: h
 .app-lock p { margin: 0; max-width: 34ch; min-height: 1.4em; }
 .app-lock .btn { min-width: 200px; min-height: 44px; justify-content: center; }
 .app-lock-settings { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---------- Ficha en el móvil: una sola cabecera ---------- */
+/* La fila de la tabla repetía nombre, precio y variación justo encima: al abrir la ficha se oculta, como en escritorio. */
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  .wl-table tr.row.row--open:has(+ .row-expand) { display: none !important; }
+  .xp .xp__head {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 10px; padding: 2px 40px 0 0;
+  }
+  .xp__head > .xp__logo { display: block; grid-row: 1; }
+  .xp__head > .xp__logo.logo--initials { display: inline-grid; }
+  .xp__head > .xp__id { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; min-width: 0; max-width: none; padding: 0; }
+  .xp__head .xp__name { font-size: var(--fs-md); font-weight: 650; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .xp__head > .xp__id .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .xp__head > .xp__quote { display: grid; grid-template-columns: 1fr auto; justify-items: end; align-items: center; gap: 1px 0; padding: 0; }
+  .xp__head .xp__price { grid-column: 1 / -1; font-size: var(--fs-lg); line-height: 1.25; }
+  .xp__head .xp__quote .delta { font-size: var(--fs-sm); }
+  .xp__head .xp__quote > :nth-child(n + 3) { margin-left: 4px; }
+  .xp__head > .xp__status { grid-column: 1 / -1; flex-wrap: wrap; gap: 6px; margin: 8px -40px 0 0; font-size: var(--fs-sm); }
+  .xp__head > .xp__status:empty { display: none; }
+  /* Las acciones, iguales y en una línea. */
+  .xp__head > .xp__tools {
+    grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin: 10px -40px 0 0;
+  }
+  .xp__head > .xp__tools > .btn { justify-content: center; gap: 6px; min-width: 0; min-height: 44px; padding: 0 4px; font-size: var(--fs-sm); white-space: nowrap; }
+  .xp__head > .xp__tools > .btn .icon { flex: none; color: var(--text-2); }
+  /* En la previa del buscador, «Añadir a <lista>» se lleva el sitio y recorta el nombre si es largo. */
+  .xp__head > .xp__tools:has(> .preview__split) { grid-auto-columns: auto; grid-template-columns: minmax(0, 1fr); }
+  .xp__tools > .preview__split { display: flex; min-width: 0; }
+  .xp__tools > .preview__split > .btn { min-height: 44px; }
+  .xp__tools .preview__add { flex: 1; justify-content: center; min-width: 0; padding: 0 10px; font-size: var(--fs-sm); }
+  .xp__tools .preview__add-more { flex: none; }
+  .preview__add-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .xp__head > .xp__tools:has(> .preview__split) > .btn { padding: 0 14px; }
+  .xp__head > .xp__tools > .icon-btn:last-child { top: 0; right: -4px; }
+}

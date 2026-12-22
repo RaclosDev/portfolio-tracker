@@ -36,8 +36,8 @@ export const TOUR_STEPS: TourStep[] = [
           que ya vendiste, lo cobrado y el informe para la <strong>Renta</strong>. Puedes importar tu Excel de cartera.
         </p>
         <p>
-          Cuando compres algo de esta lista, abre su fila y pulsa <strong>«Lo he comprado»</strong>: pasa a la cartera con
-          la compra prevista ya rellenada. Si ya lo tienes, verás también <strong>«Lo he vendido»</strong> y{' '}
+          Cuando compres algo de esta lista, abre su fila y pulsa <strong>«Compra»</strong>: pasa a la cartera con
+          la compra prevista ya rellenada. Si ya lo tienes, verás también <strong>«Venta»</strong> y{' '}
           <strong>«Cobro»</strong>.
         </p>
       </>

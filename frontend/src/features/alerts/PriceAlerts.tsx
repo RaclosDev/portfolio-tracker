@@ -214,7 +214,7 @@ export function PriceAlertButton(props: Omit<DialogProps, 'onClose' | 'initial'>
   return (
     <>
       <button type="button" className="btn btn--small" onClick={() => setOpen(true)} title="Avisarme cuando el precio suba o baje de una cifra">
-        <Icon name="bell" size={14} /> Aviso{n ? ` · ${n}` : ''}
+        <Icon name="bell" size={14} /> Aviso{n > 0 && <span className="count">{n}</span>}
       </button>
       {open && <PriceAlertDialog {...props} onClose={() => setOpen(false)} />}
     </>

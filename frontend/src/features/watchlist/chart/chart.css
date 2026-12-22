@@ -280,8 +280,8 @@
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   .xp-candles .xp-candles__steps { display: flex; width: 100%; }
   .xp-candles__steps button { flex: 1 1 0; min-width: 0; justify-content: center; padding-inline: 0; }
-  .xp-candles .xp-candles__periods { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%; overflow: visible; }
-  .xp-candles__periods button { justify-content: center; padding-inline: 2px; } }
+  .xp-candles .xp-candles__periods { display: grid; grid-template-columns: repeat(9, auto); justify-content: space-between; flex: 1; gap: 0; overflow: visible; }
+  .xp-candles__periods button { justify-content: center; padding-inline: 5px; } }
 @media (prefers-reduced-motion: reduce) {
   .xp-candles__flyout, .xp-candles__panel, .xp-candles__msg { animation: none; }
   .xp-candles :is(button, a):active { scale: none; } }
@@ -450,7 +450,7 @@
      desliza por dentro. */
   .xp-candles.is-compact .xp-candles__tools { box-sizing: border-box; height: 0; min-height: 100%; padding-top: 6px; } }
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
-  .xp--show-grafico .xp__visual .xp-candles:not(.is-full, :fullscreen) .xp-candles__stage { min-height: max(290px, calc(100dvh - 370px)); } }
+  .xp--show-grafico .xp__visual .xp-candles:not(.is-full, :fullscreen) .xp-candles__stage { min-height: max(290px, calc(100dvh - 330px)); } }
 /* La variación de la vela no se parte entre líneas: «(+0,43 %)» quedaba sola debajo. */
 .xp-candles__chg { white-space: nowrap; }
 @media (pointer: coarse) { .xp-candles kbd { display: none; } }
@@ -657,3 +657,20 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
   .xp-set__row input[type='checkbox'], .xp-inddlg__check input { width: 24px; height: 24px; }
   .xp-set__reset { padding: 12px 4px; }
   .xp-indmodal__link { padding: 12px 0; } }
+
+/* ---------- Móvil: pie en una línea y etiquetas que no se pisan ---------- */
+.xp-candles__scalemenu { position: relative; display: inline-flex; flex: none; }
+.xp-candles__scalemenu > button { all: unset; box-sizing: border-box; display: grid; place-items: center; width: 36px; height: 44px; border-radius: 8px; color: var(--text-2); cursor: pointer; }
+.xp-candles__scalemenu > button[aria-expanded='true'] { color: var(--text); background: var(--surface-2); }
+.xp-candles__scalemenu > button:focus-visible { outline: 2px solid #2962FF; }
+.xp-candles__scalemenu .xp-candles__dd { min-width: 220px; }
+.xp-candles__scalemenu .xp-candles__dd-row > button:first-child { min-height: 44px; box-sizing: border-box; }
+.xp-candles__scaledate { display: grid; gap: 6px; padding: 10px 14px 12px; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-2); }
+.xp-candles__scaledate input { box-sizing: border-box; width: 100%; height: 40px; padding: 0 10px; border: 1px solid var(--field-edge); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; color-scheme: inherit; }
+@media (max-width: 700px) and (min-height: 501px) {
+  .xp-candles:not(.is-row) .xp-candles__bottom { flex-wrap: nowrap; gap: 2px; }
+  /* La cabecera de la ficha ya dice el precio: la vela solo se detalla al señalar una. */
+  .xp-candles:not(.is-full, :fullscreen) .xp-candles__ohlc.is-last { display: none; }
+  /* Las líneas del gráfico cruzaban el texto de la leyenda y parecía tachado. */
+  .xp-candles__legend-ind, .xp-candles__ohlc { width: max-content; max-width: 100%; border-radius: 4px; background: color-mix(in srgb, var(--surface) 82%, transparent); }
+}

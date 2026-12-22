@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 /** Lo que solo pasa en el teléfono: la lista enseña los precios que tiene cada valor y la Cartera aprovecha la pantalla. */
 test.skip(({ isMobile }) => !isMobile, 'solo en el móvil');
@@ -57,4 +57,38 @@ test('en el Registro, la pulsación larga empieza a elegir y tocar una fila la e
   await page.getByRole('button', { name: 'Quitar selección' }).click();
   await rows.nth(1).tap();
   await expect(page.getByRole('dialog')).toBeVisible();
+});
+
+/** Todos a la misma altura, dentro de la pantalla y con el texto entero. */
+const inOneLine = async (buttons: Locator, width: number) => {
+  const boxes = await buttons.evaluateAll((els) => els.map((e) => {
+    const r = e.getBoundingClientRect();
+    return { top: Math.round(r.top + r.height / 2), left: r.left, right: r.right, cut: e.scrollWidth > e.clientWidth + 1 };
+  }));
+  expect(boxes.length).toBeGreaterThan(1);
+  expect(new Set(boxes.map((b) => b.top)).size).toBe(1);
+  boxes.forEach((b, i) => {
+    expect(b.cut).toBe(false);
+    expect(b.left).toBeGreaterThanOrEqual(i ? boxes[i - 1]!.right - 0.5 : 0);
+    expect(b.right).toBeLessThanOrEqual(width);
+  });
+};
+
+test('la ficha enseña las acciones y los periodos del gráfico en una línea, también a 360 px', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto('/demo/lista/2');
+  await page.locator('tr.row .name-btn').first().click();
+  const actions = page.locator('.xp__tools > .btn');
+  await expect(actions).toHaveText(['Compra', 'Venta', 'Cobro', 'Aviso']);
+  await inOneLine(actions, 360);
+  await page.locator('.xp__switch').getByText('Gráfico').click();
+  await expect(page.locator('.xp-candles__periods button').first()).toBeVisible();
+  await inOneLine(page.locator('.xp-candles__periods button'), 360);
+  await page.getByRole('button', { name: 'Escala y fecha' }).click();
+  const log = page.getByRole('menuitemradio', { name: 'Escala logarítmica' });
+  await expect(log).toBeInViewport({ ratio: 1 });
+  await log.click();
+  await expect(log).toBeHidden();
+  await page.getByRole('button', { name: 'Escala y fecha' }).click();
+  await expect(log).toHaveAttribute('aria-checked', 'true');
 });

@@ -37,7 +37,7 @@ import { candlesQuery, intradayQuery, isIntradayInterval } from './candlesQuerie
 import { ExtendedHoursPrimitive } from './ExtendedHoursPrimitive.ts';
 import { extTitle as quoteExtTitle } from '../../components/SessionMark.tsx';
 import { Icon } from '../../components/Icon.tsx';
-import type { ChartLine, ChartMark } from './chartLines.ts';
+import { shortTitle, type ChartLine, type ChartMark } from './chartLines.ts';
 import {
   aggregate,
   groupBars,
@@ -166,7 +166,7 @@ import {
   lineColor,
 } from './chart/theme.ts';
 import { heikinAshi, prependOlder, useStableDates, sameBar } from './chart/bars.ts';
-import { ChartError, GoToDate, Clock, Check } from './chart/controls.tsx';
+import { ChartError, GoToDate, Clock, Check, ScaleMenu } from './chart/controls.tsx';
 import { Legend } from './chart/Legend.tsx';
 import { tplStyle, EditBar } from './chart/EditBar.tsx';
 import { SidePanel } from './chart/SidePanel.tsx';
@@ -363,6 +363,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   /** Pantalla completa en un móvil girado: las barras en una fila y las velas con todo el alto. */
   const row = full && landscapePhone;
   const phone = useMedia(MOBILE);
+  /** Panel con sus botones a la vista (en el móvil van plegados). */
+  const [paneMenu, setPaneMenu] = useState<string | null>(null);
   /**
    * Con el dedo, las opciones van en una sola barra con todos los botones iguales (antes eran cuatro filas, casi
    * 200 px, antes de ver una vela): el tipo de gráfico es un botón que alterna, el lápiz abre las herramientas de
@@ -1675,7 +1677,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     for (const a of myAlerts) {
       lines.set(a.id, series.createPriceLine({
         price: a.price, color, lineWidth: a.id === alertSel ? 3 : 1, lineStyle: a.id === alertSel ? LineStyle.Solid : LineStyle.Dotted, axisLabelVisible: true,
-        title: `Aviso ${a.op === 'above' ? '▲' : '▼'}`,
+        title: phone ? 'Aviso' : `Aviso ${a.op === 'above' ? '▲' : '▼'}`,
       }));
     }
     alertLinesRef.current = lines;
@@ -1683,7 +1685,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       if (seriesRef.current !== series) return;
       for (const l of lines.values()) series.removePriceLine(l);
     };
-  }, [myAlerts, alertSel, seriesGen, hasData, kind, symbol]);
+  }, [myAlerts, alertSel, seriesGen, hasData, kind, symbol, phone]);
 
   // Compras de la lista y orden: líneas discontinuas fijas.
   useEffect(() => {
@@ -1695,10 +1697,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       price: l.price,
       color: lineColor(l, colors),
       lineWidth: 1,
-      lineStyle: l.style === 'dotted' ? LineStyle.Dotted : LineStyle.Dashed, axisLabelVisible: true, title: l.title,
+      lineStyle: l.style === 'dotted' ? LineStyle.Dotted : LineStyle.Dashed, axisLabelVisible: true, title: phone ? shortTitle(l.title) : l.title,
     }));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- las líneas cambian cuando cambia su contenido
-  }, [linesKey, hasData, kind]);
+  }, [linesKey, hasData, kind, phone]);
 
   // «Ver todas las líneas»: precios de las líneas fijas y de las horizontales dibujadas que la escala debe abarcar.
   const fitKey = fitLines
@@ -2382,7 +2384,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
             );
           })}
         </div>
-        {custom && rangeText && <span className="xp-candles__range num" title="Fechas a la vista">{rangeText}</span>}
+        {custom && rangeText && !(phone && !row) && <span className="xp-candles__range num" title="Fechas a la vista">{rangeText}</span>}
+        {phone && !row ? (
+          <ScaleMenu scale={scale} onScale={setScale} auto={autoOn} onAuto={autoScaleNow} onGo={goToDate} />
+        ) : (<>
         <GoToDate onGo={goToDate} />
         <Clock tz={tz} zone={zone} onZone={setZone} />
         {/* Como TradingView: «%», «log» y «auto» como interruptores de texto, abajo a la derecha. */}
@@ -2394,6 +2399,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
           ))}
           <button type="button" className={autoOn ? 'on' : ''} aria-pressed={autoOn} title="Escala automática" onClick={autoScaleNow}>auto</button>
         </div>
+        </>)}
     </>
   );
 
@@ -2923,6 +2929,9 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
           {/* Botones de cada panel al pasar el ratón, arriba a la derecha (como TradingView): subir, bajar, maximizar,
               plegar y quitar. El del precio solo se maximiza. */}
           {paneBoxes.length > 1 && paneBoxes.map((p, i) => {
+            // En el móvil tapaban los valores del indicador: van detrás de un solo botón (el del precio ya tiene pantalla completa).
+            if (phone && i === 0 && maxPane !== p.key) return null;
+            const closed = phone && i > 0 && paneMenu !== p.key;
             const isMax = maxPane === p.key;
             const isMin = collapsed.includes(p.key);
             const btn = (icon: IconName, title: string, run: () => void, disabled = false) => (
@@ -2930,11 +2939,18 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
             );
             return (
               <div key={p.key} className="xp-candles__panebar" style={{ top: p.top + 4, right: p.right + 6 }} role="toolbar" aria-label={i === 0 ? 'Panel del precio' : `Panel ${i + 1}`}>
+                {phone && i > 0 && (
+                  <button type="button" title="Opciones del panel" aria-label="Opciones del panel" aria-expanded={!closed} onClick={() => setPaneMenu(closed ? p.key : null)}>
+                    <ChartIcon name="more" />
+                  </button>
+                )}
+                {!closed && <>
                 {i > 0 && btn('up', 'Subir el panel', () => setIndicators(movePane(indicators, p.key, -1)), i === 1)}
                 {i > 0 && btn('down', 'Bajar el panel', () => setIndicators(movePane(indicators, p.key, 1)), i === paneBoxes.length - 1)}
                 {btn(isMax ? 'restore' : 'maximize', isMax ? 'Restaurar el panel' : 'Maximizar el panel', () => setMaxPane(isMax ? null : p.key))}
                 {i > 0 && btn(isMin ? 'maximize' : 'minimize', isMin ? 'Desplegar el panel' : 'Plegar el panel', () => setCollapsed(isMin ? collapsed.filter((k) => k !== p.key) : [...collapsed, p.key]))}
                 {i > 0 && btn('close', 'Quitar el panel', () => setIndicators(removePane(indicators, p.key)))}
+                </>}
               </div>
             );
           })}

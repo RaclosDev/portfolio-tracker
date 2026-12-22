@@ -162,7 +162,7 @@ export function Legend({ name, logo, step, stepLabel, bars, flat, indicators, in
             <ChartIcon name={mainHidden ? 'eyeOff' : 'eye'} />
           </button>
         </span>
-      <div aria-hidden="true" className={mainHidden ? 'is-hidden' : undefined}>
+      <div aria-hidden="true" className={`xp-candles__ohlc${mainHidden ? ' is-hidden' : ''}${hover == null ? ' is-last' : ''}`}>
         <span className="xp-candles__id">
           {logo}<strong>{name}</strong> · {stepLabel ?? STEP_LABEL[step]}{exchange ? ` · ${exchange}` : ''}
           {(marketState === 'PRE' || marketState === 'POST') && <> <SessionIcon phase={marketState} size={12} title={extTitle ?? undefined} /></>}
