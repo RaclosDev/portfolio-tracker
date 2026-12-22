@@ -4,7 +4,7 @@ import { DEFAULT_SORT, nearestGap, nextSort, savedSort, type SortDir } from './o
 import { LOCALE } from '../../lib/locale.ts';
 import { useSettings } from '../../api/hooks.ts';
 import { sameRow, sameShallow } from './rowEquality.ts';
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { Fragment, memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { toast } from '../../components/feedback.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { QuoteAge } from '../../components/QuoteAge.tsx';
@@ -632,7 +632,14 @@ interface Props {
   onSaveLevel: CellCtx['onSaveLevel'];
   /** Valores en cartera, para marcarlos en la tabla. */
   holdings?: HoldingRow[];
+  /** Pintar todas las filas desde el principio: se va a saltar a una. */
+  allRows?: boolean;
 }
+
+/** Filas del primer pintado: llenan de sobra cualquier pantalla. */
+const FIRST_ROWS = 30;
+/** Solo se reparte la primera tabla de la visita; al volver a ella, entera de una vez, para que «Atrás» recupere el desplazamiento. */
+let firstTable = true;
 
 /** Columnas que se pueden ocultar desde Ajustes → Aspecto (todas menos "Valor"). */
 export const COLUMN_OPTIONS = columns
@@ -745,7 +752,7 @@ const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, fin
 const NO_SORT: { id?: string; dir?: SortDir } = {};
 const isSavedSort = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
 const sortKey = (listId: number) => `watchlist.orden.${listId}`;
-export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumns, extraColumns, sparks, onEdit, onBought, onSold, onIncome, onTag, onSaveLevel, holdings }: Props) {
+export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumns, extraColumns, sparks, onEdit, onBought, onSold, onIncome, onTag, onSaveLevel, holdings, allRows }: Props) {
   const [wrapRef, wrapWidth] = useWidth<HTMLDivElement>();
   const statusNames = useSettings().data?.statusNames ?? DEFAULT_STATUS_NAMES;
   const visible = useMemo(
@@ -765,6 +772,16 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
   }, [rows, sort]);
 
   const toggle = (id: string) => changeSort(nextSort(sort, id));
+
+  // Al abrir la app, primero lo que se ve y el resto justo después, sin bloquear: con 150 valores, un móvil de gama
+  // media tardaba 2,5 s en pintar la tabla entera y hasta entonces no se veía nada.
+  const [full, setFull] = useState(() => !firstTable || !!allRows);
+  useEffect(() => {
+    firstTable = false;
+    const id = window.setTimeout(() => startTransition(() => setFull(true)), 0);
+    return () => window.clearTimeout(id);
+  }, []);
+  const painted = full ? sorted : sorted.slice(0, FIRST_ROWS);
 
   // Fila de grupos: columnas consecutivas con el mismo grupo comparten encabezado.
   const groups = useMemo(() => {
@@ -941,7 +958,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
           </tr>
         </thead>
         <tbody>
-          {sorted.map((r) => (
+          {painted.map((r) => (
             <Fragment key={r.item.id}>
             <Row
               r={r}

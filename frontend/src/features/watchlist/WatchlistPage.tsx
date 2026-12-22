@@ -272,6 +272,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
             onTag={onTag}
             onSaveLevel={isVisited ? onPeek : onSaveLevel}
             holdings={isVisited ? undefined : holdings}
+            allRows={locate !== null}
           />
           {rows.length === 0 && (
             <div className="empty">
