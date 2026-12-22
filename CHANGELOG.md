@@ -20,6 +20,7 @@ Arreglos de la auditoría integral del 21 de diciembre de 2026 y funciones nueva
 
 - La lista enseña los precios que tenga cada valor: de venta si solo tiene de venta, de compra si solo tiene de compra (#320).
 - «En cartera» en dos líneas por valor, Resumen con el valor de hoy y la gráfica primero, secciones que se deslizan y Registro por meses, con casillas solo al mantener pulsado (#320).
+- La ficha de un valor, rediseñada: una sola cabecera, las acciones (Compra, Venta, Cobro, Aviso) y los periodos del gráfico en una línea, etiquetas cortas que no tapan las velas, y escala y fecha en un menú (#325).
 - Bloqueo de la app con la huella, la cara o el PIN del dispositivo, en Ajustes → Cuenta (#324).
 - Widget de Android con el valor de la cartera; llega con la versión 1.2.0 de la app en Play (#324).
 

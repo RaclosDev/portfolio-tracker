@@ -213,7 +213,7 @@ export function PriceAlertButton(props: Omit<DialogProps, 'onClose' | 'initial'>
   const n = alerts.filter((a) => a.symbol === props.symbol).length;
   return (
     <>
-      <button type="button" className="btn btn--small" onClick={() => setOpen(true)} title="Avisarme cuando el precio suba o baje de una cifra">
+      <button type="button" className="btn btn--small" onClick={() => setOpen(true)} title="Avisarme cuando el precio suba o baje de una cifra" aria-label={n > 0 ? `Aviso · ${n}` : undefined}>
         <Icon name="bell" size={14} /> Aviso{n > 0 && <span className="count">{n}</span>}
       </button>
       {open && <PriceAlertDialog {...props} onClose={() => setOpen(false)} />}
