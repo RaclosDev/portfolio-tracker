@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { addOperation } from './helpers.ts';
+import { addOperation } from './helpers';
 
 // Sin servidor: la demo tira de sus datos ficticios cuando no hay logos ni cotizaciones reales.
 test.beforeEach(async ({ page }) => {

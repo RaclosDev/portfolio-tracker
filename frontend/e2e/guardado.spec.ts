@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { addOperation } from './helpers.ts';
+import { addOperation } from './helpers';
 
 /*
  * Guardar con mala red, con la app de verdad (no la demo) y la API simulada: reintentos que no duplican, sin conexión,
