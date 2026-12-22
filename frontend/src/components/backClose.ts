@@ -18,6 +18,7 @@ const stack: Entry[] = [];
 let nextId = 1;
 /** Pasos atrás que ha pedido la propia app: sus popstate no son el usuario pulsando Atrás. */
 let ownPops = 0;
+let lostPop: number | undefined;
 let scheduled = false;
 let listening = false;
 
@@ -28,6 +29,9 @@ const depth = (): number => {
 
 function sync() {
   scheduled = false;
+  // Con una vuelta atrás propia en marcha, el historial aún no dice dónde se está: pedir otra se sumaba y sacaba de la
+  // app (aceptar «Descartar» cierra la pregunta y, enseguida, lo que preguntaba). Se rehace la cuenta al llegar.
+  if (ownPops > 0) return;
   const want = stack.length;
   const have = depth();
   if (want > have) {
@@ -35,6 +39,8 @@ function sync() {
   } else if (want < have) {
     ownPops++;
     window.history.go(want - have);
+    // Si el navegador la anula (otra navegación a la vez), no se espera para siempre.
+    lostPop = window.setTimeout(() => { ownPops = 0; schedule(); }, 2000);
   }
 }
 
@@ -46,8 +52,9 @@ function schedule() {
 
 function onPopState() {
   if (ownPops > 0) {
-    // Si entre medias se ha abierto otro (la visita guiada, al cerrarse Ajustes), le falta su entrada.
-    if (--ownPops === 0) schedule();
+    window.clearTimeout(lostPop);
+    ownPops--;
+    schedule(); // lo que se haya abierto o cerrado mientras tanto
     return;
   }
   const d = depth();
