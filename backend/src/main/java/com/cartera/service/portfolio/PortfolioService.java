@@ -19,6 +19,7 @@ import com.cartera.dto.portfolio.PortfolioDtos.HistoryPoint;
 import com.cartera.dto.portfolio.PortfolioDtos.HoldingDividends;
 import com.cartera.dto.portfolio.PortfolioDtos.PortfolioHistory;
 import com.cartera.dto.portfolio.PortfolioDtos.PortfolioQuotes;
+import com.cartera.dto.portfolio.PortfolioDtos.WidgetSummary;
 import com.cartera.exception.ApiException;
 import com.cartera.model.Instrument;
 import com.cartera.model.Operation;
@@ -323,6 +324,21 @@ public class PortfolioService {
         Map<String, HoldingDividends> ordered = new LinkedHashMap<>();
         for (Instrument h : held) if (found.containsKey(h.getTicker())) ordered.put(h.getTicker(), found.get(h.getTicker()));
         return ordered;
+    }
+
+    /** Valor de la cartera y su variación, para el widget de Android. */
+    public WidgetSummary widget(UUID userId) {
+        List<Operation> ops = operations.findAllOrdered(userId);
+        List<Instrument> all = instruments.findByUserIdOrderByTicker(userId);
+        List<Ledger.Position> open = Ledger.compute(ops, all).positions().stream().filter(Ledger.Position::open).toList();
+        Set<String> members = new HashSet<>();
+        open.forEach(p -> {
+            members.add(p.ticker());
+            members.addAll(p.members());
+        });
+        List<Instrument> held = all.stream().filter(i -> members.contains(i.getTicker())).toList();
+        PortfolioQuotes p = prices(held, false, defaultMaxAgeMs());
+        return WidgetCalculator.compute(open, ops, held, p.quotes(), p.fx(), LocalDate.now(MADRID), p.generatedAt());
     }
 
     static Set<String> openTickers(Ledger ledger) {

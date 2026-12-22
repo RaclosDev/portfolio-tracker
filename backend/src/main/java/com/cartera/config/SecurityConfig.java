@@ -89,6 +89,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/client-errors", "/api/client-errors/vitals").permitAll()
                 // La app de Android contesta si tiene los avisos activados (ver NativePushProbeService).
                 .requestMatchers(HttpMethod.POST, "/api/push/native-state").permitAll()
+                // El widget de Android se autentica con su propio permiso (ver WidgetController).
+                .requestMatchers(HttpMethod.GET, "/api/widget").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/auth/config", "/api/health", "/api/public/**").permitAll()
                 .requestMatchers(HttpMethod.HEAD, "/api/health").permitAll()
                 .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()

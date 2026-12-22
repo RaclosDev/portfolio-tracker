@@ -1,0 +1,83 @@
+package com.cartera.service.portfolio;
+
+import com.cartera.dto.market.Quote;
+import com.cartera.dto.portfolio.PortfolioDtos.WidgetSummary;
+import com.cartera.model.Instrument;
+import com.cartera.model.Operation;
+import com.cartera.model.OperationType;
+import org.junit.jupiter.api.Test;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
+
+/** El widget enseña las mismas cifras que el Resumen de la web. */
+class WidgetCalculatorTest {
+
+    private static final LocalDate TODAY = LocalDate.parse("2026-12-22");
+    private long nextId = 1;
+
+    @Test
+    void sumsTheValueInEurosAndTheChangeSinceThePreviousClose() {
+        WidgetSummary s = compute(List.of(op("2025-01-10", "SAN", OperationType.BUY, 100, 500), op("2025-01-10", "KO", OperationType.BUY, 10, 400)),
+                Map.of("SAN", quote("EUR", 10, 9.5, "2026-12-22T12:00:00Z"), "KO", quote("USD", 60, 62.5, "2026-12-22T12:00:00Z")));
+        assertThat(s.valueEur()).isEqualTo(1480);
+        assertThat(s.changeEur()).isEqualTo(30);
+        assertThat(s.changePct()).isCloseTo(30.0 / 1450, within(1e-9));
+        assertThat(s.today()).isTrue();
+    }
+
+    @Test
+    void whatWasBoughtInTheSessionCountsFromItsCost() {
+        WidgetSummary s = compute(List.of(op("2025-01-10", "SAN", OperationType.BUY, 100, 500), op("2026-12-22", "SAN", OperationType.BUY, 50, 490)),
+                Map.of("SAN", quote("EUR", 10, 9.5, "2026-12-22T12:00:00Z")));
+        assertThat(s.changeEur()).isEqualTo(60);
+    }
+
+    @Test
+    void aFridayPriceIsNotTodays() {
+        WidgetSummary s = compute(List.of(op("2025-01-10", "SAN", OperationType.BUY, 100, 500), op("2026-12-21", "SAN", OperationType.BUY, 50, 490)),
+                Map.of("SAN", quote("EUR", 10, 9.5, "2026-12-18T16:35:00Z")));
+        assertThat(s.today()).isFalse();
+        assertThat(s.changeEur()).isEqualTo(50);
+        assertThat(s.valueEur()).isEqualTo(1500);
+    }
+
+    @Test
+    void withoutAPriceThereIsNoPartialTotal() {
+        WidgetSummary s = compute(List.of(op("2025-01-10", "SAN", OperationType.BUY, 100, 500), op("2025-01-10", "KO", OperationType.BUY, 10, 400)),
+                Map.of("SAN", quote("EUR", 10, 9.5, null)));
+        assertThat(s.valueEur()).isNull();
+        assertThat(s.changeEur()).isNull();
+    }
+
+    private WidgetSummary compute(List<Operation> ops, Map<String, Quote> quotes) {
+        List<Instrument> held = ops.stream().map(Operation::getTicker).distinct().map(t -> {
+            Instrument i = new Instrument(UUID.randomUUID(), t);
+            i.setSymbol(t);
+            return i;
+        }).toList();
+        List<Ledger.Position> open = Ledger.compute(ops, held).positions();
+        return WidgetCalculator.compute(open, ops, held, quotes, Map.of("USD", 1.25), TODAY, "ahora");
+    }
+
+    private static Quote quote(String currency, double price, double previous, String time) {
+        return new Quote("X", "X", currency, price, null, previous, null, null, "EQUITY", null, null, "2026-12-22T12:00:00Z",
+                null, null, null, time, null, false, false);
+    }
+
+    private Operation op(String date, String ticker, OperationType type, double shares, double amount) {
+        Operation o = new Operation();
+        o.setId(nextId++);
+        o.setDate(LocalDate.parse(date));
+        o.setTicker(ticker);
+        o.setType(type);
+        o.setShares(shares);
+        o.setAmountEur(amount);
+        return o;
+    }
+}

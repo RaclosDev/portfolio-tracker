@@ -37,6 +37,10 @@ import { ConfirmIdentityDialog } from './ConfirmIdentityDialog.tsx';
 import { ChangePassword } from './ChangePassword.tsx';
 import { DeleteAccount } from './DeleteAccount.tsx';
 import { PasskeySettings } from './PasskeySettings.tsx';
+import { AppLockSettings } from './AppLockSettings.tsx';
+import { WidgetSettings } from './WidgetSettings.tsx';
+import { saveLock } from '../../lib/appLock.ts';
+import { androidWidgetAvailable } from '../../lib/androidApp.ts';
 import { applyAppearance, applyColors } from '../../lib/theme.ts';
 import { COLUMN_OPTIONS } from '../watchlist/WatchlistTable.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
@@ -174,6 +178,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       await forgetNativeDevice();
       // Con todas cerradas ya no queda sesión que cerrar: solo falta olvidar la de este navegador.
       await (everywhere ? api.logout().catch(() => undefined) : api.logout());
+      saveLock(null);
       try {
         const registration = await navigator.serviceWorker?.getRegistration('/');
         const notifications = await registration?.getNotifications();
@@ -426,6 +431,12 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         </Row>}
         {session?.user && !DEMO && <Row label="Llaves de acceso" hint="Entra con Face ID, Touch ID, la huella o Windows Hello, sin escribir la contraseña.">
           <PasskeySettings session={session} />
+        </Row>}
+        {session?.user && !DEMO && <Row label="Bloquear la app" hint="Pide la huella, la cara o el PIN al abrirla y al volver a ella. Solo en este dispositivo.">
+          <AppLockSettings account={session.user.id} />
+        </Row>}
+        {session?.user && !DEMO && androidWidgetAvailable() && <Row label="Widget" hint="El valor de tu cartera en la pantalla de inicio, a la vista de quien mire el móvil. Se desconecta al cerrar sesión.">
+          <WidgetSettings />
         </Row>}
         {session?.user && !DEMO && <Row label="Borrar la cuenta" hint="Borra la cuenta y todos sus datos de forma definitiva.">
           <DeleteAccount session={session} />

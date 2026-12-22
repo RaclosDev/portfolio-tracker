@@ -9,6 +9,7 @@ import { forgetPushAccount, rememberPushAccount } from '../../lib/pushAccount.ts
 import { EnterSplash } from './brand.tsx';
 import { AUTH_PATHS, RECOVERY_PATHS, safeNext } from './safeNext.ts';
 import { parseRoute, rememberRoute } from '../../routes.ts';
+import { AppLock } from './AppLock.tsx';
 import { authBackground } from './authOverlay.ts';
 
 // La portada y las páginas de acceso (con el botón de Google) van aparte: quien ya tiene sesión no las descarga.
@@ -174,6 +175,7 @@ export function Gate({ children }: { children: ReactNode }) {
   const app = (
     <>
       {children}
+      {!DEMO && <AppLock />}
       {expired && data && (
         <Suspense fallback={null}>
           <SessionExpiredDialog googleClientId={data.googleClientId} onSignedIn={() => void resume()}

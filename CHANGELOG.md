@@ -6,9 +6,22 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ## 2026-12-22
 
-Arreglos de la auditoría integral del 21 de diciembre de 2026.
+Arreglos de la auditoría integral del 21 de diciembre de 2026 y funciones nuevas de cartera.
 
-**Al desplegar:** migraciones V15 (identificador de cada alta de operación) y V16 (sucesor de cada token de sesión), automáticas y compatibles con la versión anterior. Ninguna variable nueva obligatoria.
+**Al desplegar:** migraciones V15 (identificador de cada alta de operación), V16 (sucesor de cada token de sesión) y V17 (permiso del widget de Android), automáticas y compatibles con la versión anterior. Ninguna variable nueva obligatoria.
+
+### Cartera
+
+- «¿Y si vendo?» en la ficha de cada valor: ganancia, impuesto del año, lo que te queda y la regla de los dos meses, sin apuntar nada (#321).
+- Pestaña Dividendos: lo que se espera cobrar en doce meses, por mes y por valor, con calendario y las fechas ya anunciadas aparte de las estimadas (#322).
+- Resumen: patrimonio con el efectivo de cada bróker (las operaciones que apuntes lo mueven solas), pesos objetivo y cómo repartir una aportación para acercarse sin vender (#323).
+
+### Móvil y Android
+
+- La lista enseña los precios que tenga cada valor: de venta si solo tiene de venta, de compra si solo tiene de compra (#320).
+- «En cartera» en dos líneas por valor, Resumen con el valor de hoy y la gráfica primero, secciones que se deslizan y Registro por meses, con casillas solo al mantener pulsado (#320).
+- Bloqueo de la app con la huella, la cara o el PIN del dispositivo, en Ajustes → Cuenta (#324).
+- Widget de Android con el valor de la cartera; llega con la versión 1.2.0 de la app en Play (#324).
 
 ### Cálculos y renta
 

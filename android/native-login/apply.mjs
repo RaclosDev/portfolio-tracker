@@ -12,6 +12,7 @@
  * - Avisos nativos por Firebase Cloud Messaging (NativePush*.java, CarteraMessagingService.java y un
  *   LauncherActivity.java propio). Usa android/google-services.json, que se descarga de la consola de
  *   Firebase y no se sube al repositorio. Sin él la app se compila igual y los avisos van por Chrome.
+ * - Widget con el valor de la cartera (CarteraWidget.java y WidgetSetupActivity.java).
  * - Pantalla de arranque con la marca en claro y oscuro, icono adaptativo y temático, e icono pequeño
  *   de las notificaciones (res/, que sale de make_assets.py).
  *
@@ -27,6 +28,7 @@ const PACKAGE = 'es.raclos.cartera.twa';
 const SCHEME = 'cartera-app';
 const MARK = 'cartera-native';
 const PUSH_MARK = 'cartera-native-push';
+const WIDGET_MARK = 'cartera-widget';
 const MONO_MARK = 'cartera-monochrome';
 /** Fondo de la app en modo oscuro (frontend/src/styles.css, --bg). */
 const DARK_BACKGROUND = '#0B0E12';
@@ -74,6 +76,8 @@ for (const file of [
   'NativePushActivity.java',
   'CarteraMessagingService.java',
   'LauncherActivity.java',
+  'CarteraWidget.java',
+  'WidgetSetupActivity.java',
 ]) {
   copyFileSync(join(here, file), join(javaDir, file));
 }
@@ -133,6 +137,33 @@ const pushManifest = patch(
 $1</application>`,
     ),
   PUSH_MARK,
+);
+
+const widgetManifest = patch(
+  manifestFile,
+  (xml) =>
+    xml.replace(
+      /(\s*)<\/application>/,
+      `
+        <!-- ${WIDGET_MARK}: valor de la cartera en la pantalla de inicio (android/native-login). -->
+        <activity android:name=".WidgetSetupActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">${intentFilter('widget')}
+        </activity>
+        <receiver android:name=".CarteraWidget"
+            android:exported="false"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider"
+                android:resource="@xml/cartera_widget_info" />
+        </receiver>
+$1</application>`,
+    ),
+  WIDGET_MARK,
 );
 
 // Imágenes de make_assets.py: arranque claro y oscuro, icono adaptativo, capa monocroma e icono de
@@ -220,7 +251,7 @@ ${Object.entries(values)
 }
 
 console.log(
-  manifest || pushManifest || monochrome || gradle
+  manifest || pushManifest || widgetManifest || monochrome || gradle
     ? `native-login: aplicado al proyecto de Bubblewrap${firebase ? ' (con Firebase)' : ''}.`
     : `native-login: ya estaba aplicado (Java, imágenes y Firebase copiados de nuevo${firebase ? '' : ', sin Firebase'}).`,
 );

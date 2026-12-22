@@ -53,6 +53,9 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     private static final String LOGO_PREFIX = "/api/public/logo/";
     /** Logos por IP y minuto: una lista larga pide decenas a la vez, pero no cientos. */
     static final int MAX_LOGOS_PER_MINUTE = 240;
+    /** El widget de Android se pone al día cada media hora o al tocarlo. */
+    private static final String WIDGET = "/api/widget";
+    static final int MAX_WIDGET_PER_MINUTE = 20;
     private static final String CLIENT_ERRORS = "/api/client-errors";
     private static final String CLIENT_VITALS = "/api/client-errors/vitals";
     /** Informes de errores del navegador por IP y minuto: cada página manda como mucho 5. */
@@ -132,7 +135,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
 
     /** Rutas anónimas con tope por IP: los logos públicos, los informes de errores y las de entrada. */
     private static boolean limitedByIp(String method, String path) {
-        if ("GET".equalsIgnoreCase(method)) return path.startsWith(LOGO_PREFIX);
+        if ("GET".equalsIgnoreCase(method)) return path.startsWith(LOGO_PREFIX) || path.equals(WIDGET);
         if (!"POST".equalsIgnoreCase(method)) return false;
         if (isClientReport(path)) return true;
         return path.startsWith(AUTH_PREFIX) && !path.startsWith("/api/auth/session/");
@@ -200,6 +203,8 @@ public class RateLimitingFilter extends OncePerRequestFilter {
         if (path.startsWith(LOGO_PREFIX)) {
             // Logos públicos (cada ISIN desconocido cuesta una búsqueda a una API externa): tope por IP.
             allowed = take(logoRequests, ip, MAX_LOGOS_PER_MINUTE);
+        } else if (path.equals(WIDGET)) {
+            allowed = take(burst, "widget|" + ip, MAX_WIDGET_PER_MINUTE);
         } else if (isClientReport(path)) {
             // Anónimo: sin tope, cualquiera llenaría el log y la cuota de Sentry.
             allowed = take(clientErrors, ip, MAX_CLIENT_ERRORS_PER_MINUTE) && take(clientErrors, GLOBAL, 300);

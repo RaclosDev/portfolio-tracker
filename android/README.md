@@ -41,6 +41,16 @@ ajustes del móvil hasta reiniciarse. Por eso, si la app se compila con `google-
 Sin `google-services.json` o sin `FCM_SERVICE_ACCOUNT` en el servidor, la app funciona igual y los
 avisos llegan por Chrome (notificaciones delegadas de la TWA). Ver `frontend/src/lib/nativePush.ts`.
 
+**Widget de la pantalla de inicio** (`CarteraWidget.java`, `WidgetSetupActivity.java`, desde la versión 4).
+Enseña el valor de la cartera y su variación; se pone al día cada media hora y al tocar la hora. La
+sesión de la web vive en Chrome y el widget no puede usarla: en Ajustes → Cuenta → Widget la web pide
+un permiso de solo lectura (`POST /api/auth/session/widget`) y se lo pasa a la app con un `intent:`. Con
+él solo se puede leer `GET /api/widget`, y deja de valer al cerrar la sesión o cambiar la contraseña.
+
+**Bloqueo con huella.** Lo hace la web con WebAuthn (`frontend/src/lib/appLock.ts`), no el código
+nativo: al volver a la app Android reanuda la ventana de Chrome sin pasar por él. Funciona en cualquier
+versión de la app y en la web.
+
 **Sin pagos.** La app no tiene pagos, donaciones ni precios: no hay nada que ocultar dentro de la app.
 
 **Versión de la app.** La web anota en la cuenta la versión de la app con la que se entra
