@@ -23,7 +23,9 @@ export function startUnder(bar: HTMLElement | null) {
     const screen = bar?.closest('.xp');
     if (!bar || !body || !screen) return;
     const head = screen.querySelector<HTMLElement>('.xp__head')?.offsetHeight ?? 0;
-    screen.scrollBy({ top: body.getBoundingClientRect().top - screen.getBoundingClientRect().top - head - bar.offsetHeight - 4, behavior: 'instant' });
+    const top = body.getBoundingClientRect().top - screen.getBoundingClientRect().top - head - bar.offsetHeight - 4;
+    // Solo sube: con el principio ya a la vista, bajar escondía los botones de encima.
+    if (top < 0) screen.scrollBy({ top, behavior: 'instant' });
   }));
 }
 

@@ -785,11 +785,11 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
   };
   // Sin dependencias: el ancho de la tabla cambia con las filas, las columnas y la letra.
   useLayoutEffect(markMore);
-  // Si no cabe todo, sobran la tendencia (con órdenes que enseñar) y el tercer precio que nadie usa: están en la ficha.
+  // El tercer precio que nadie usa no ocupa columna (se pone en la ficha) y, si no cabe todo, la tendencia cede ante las órdenes.
   const bigFont = useSettings().data?.fontSize === 'xlarge';
   const tight = useMedia(`(min-width: 1024px) and (max-width: ${bigFont ? 1699 : 1149}px)`);
-  const spare = !tight ? '' : [
-    rows.some((r) => r.item.orderActive || r.item.sellOrderActive) && 'trend',
+  const spare = [
+    tight && rows.some((r) => r.item.orderActive || r.item.sellOrderActive) && 'trend',
     !rows.some((r) => r.metrics.levels[2]) && 'level2',
     !rows.some((r) => r.metrics.sellLevels?.[2]) && 'sell2',
   ].filter(Boolean).join(' ');
@@ -986,7 +986,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
                 aria-label={c.group ? fullLabel(c) : undefined}
               >
                 {c.sort ? (
-                  <button type="button" className="th-btn" onClick={() => toggle(sortId)} title={c.title}>
+                  <button type="button" className="th-btn" onClick={() => toggle(sortId)} title={c.title} aria-label={c.group ? fullLabel(c) : undefined}>
                     {/* En tableta no está la fila de grupos que dice si el «1» es de compra o de venta. */}
                     <span>{c.group?.startsWith('Precios') && <span className="th-side">{fullLabel(c).replace(c.label, '')}</span>}{c.label}</span>
                     <span className="sort-ind" aria-hidden>

@@ -33,7 +33,7 @@ test('importar operaciones: se marca el paso en el que se está y lo que falla s
   await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
   await expect(step).toHaveText('3. Vista previa');
   await expect(dialog.locator(isMobile ? '.import-list li' : 'tbody tr').first()).toContainText('no existe');
-  await expect(dialog.getByRole('button', { name: 'Añadir 1 operación' })).toBeDisabled();
-  await dialog.getByRole('button', { name: 'Omitir las filas con errores' }).click();
+  // La fila con error no se añade; la buena, sin tener que apartar nada.
+  await expect(dialog.getByRole('status').filter({ hasText: '1 correcta · 1 con errores' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Añadir 1 operación' })).toBeEnabled();
 });

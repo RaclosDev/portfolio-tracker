@@ -42,7 +42,7 @@ function TargetsDialog({ targets, model, save, onClose }: {
   );
   const changed = JSON.stringify(rows) !== JSON.stringify(initial);
   return (
-    <Dialog title="Pesos objetivo" className="plan-dialog" dirty={changed} onClose={onClose} footer={(
+    <Dialog title="Pesos objetivo" className="plan-dialog" dirty={changed} busy={save.isPending} onClose={onClose} footer={(
       <>
         <button type="button" className="btn" onClick={onClose}>Cancelar</button>
         <button type="button" className="btn btn--primary" disabled={!!bad || over || !changed || save.isPending} onClick={submit}>{save.isPending ? 'Guardando…' : 'Guardar'}</button>

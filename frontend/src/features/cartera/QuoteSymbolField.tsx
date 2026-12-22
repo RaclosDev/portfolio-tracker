@@ -35,7 +35,8 @@ export function QuoteSymbolField({ inputId, label = 'Cotización automática (op
       onPick?.(r);
     }} />
     <div className="field__help" role="status">
-      {symbol && checked !== symbol && <button type="button" className="link" onClick={() => setChecked(symbol)}>Comprobar cotización</button>}
+      {/* Mientras se busca por nombre no pinta nada: solo con algo que parece un código. */}
+      {symbol && checked !== symbol && (/[.^=]/.test(symbol) || value.trim() === symbol) && <button type="button" className="link" onClick={() => setChecked(symbol)}>Comprobar cotización</button>}
       {symbol && checked === symbol && <>
         {result.isFetching ? 'Comprobando…' : result.isError ? 'No se han podido consultar los precios. Prueba de nuevo más tarde.' : quote?.price != null
           ? `${quote.name ?? symbol} · ${price(quote.price, quote.currency)}${quote.asOf ? ` · VL ${shortDate(quote.asOf)}` : ''}${quote.source ? ` · ${quote.source}` : ''}${quote.isin ? ` · ${quote.isin}` : ''}${quote.stale ? ' (último precio guardado)' : ''}`

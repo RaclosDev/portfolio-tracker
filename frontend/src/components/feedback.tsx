@@ -87,7 +87,10 @@ export function formError(e: unknown, fallback?: string, fields = false): string
 }
 
 /** Aviso de error estándar, para usar en onError o en un catch. */
-export const toastError = (fallback: string) => (e: unknown) => toast(errorText(e, fallback), { kind: 'error' });
+export const toastError = (fallback: string) => (e: unknown): void => {
+  // Sin devolver nada: el número del aviso pasaba por un «ha ido bien» en `const ok = await x.catch(toastError(…))`.
+  toast(errorText(e, fallback), { kind: 'error' });
+};
 
 /** Sustituto de window.confirm() con el estilo de la app. */
 export function confirmAction(req: Omit<ConfirmRequest, 'resolve'>) {
@@ -188,7 +191,7 @@ function ToastView({ t }: { t: Toast }) {
     } catch (e) {
       dismissToast(t.id);
       // Sin el botón, lo borrado ya no se podía recuperar.
-      toast(errorText(e, 'No se pudo deshacer.'), { kind: 'error', action: { label: 'Reintentar', onClick: all } });
+      toast((e as { status?: number } | null)?.status ? errorText(e, 'No se pudo deshacer.') : 'No se pudo deshacer.', { kind: 'error', action: { label: 'Reintentar', onClick: all } });
     }
   };
 

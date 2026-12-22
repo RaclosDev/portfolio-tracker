@@ -27,7 +27,7 @@ test('crear cuenta, apuntar una compra y verla en la cartera', async ({ page }) 
   await dialog.getByLabel(/Guardar sin precio actualizado/).check();
   await dialog.getByLabel('Acciones', { exact: true }).fill('10');
   await dialog.getByLabel(/Precio por unidad/).fill('25');
-  await dialog.getByLabel('Comisiones', { exact: true }).fill('2');
+  await dialog.getByLabel('Comisiones (€)', { exact: true }).fill('2');
   await expect(dialog.getByLabel('Total pagado (€)')).toHaveValue('252,00');
   await dialog.getByRole('button', { name: 'Guardar' }).click();
   await expect(dialog).toBeHidden();

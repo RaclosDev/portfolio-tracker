@@ -9,7 +9,7 @@ import { parseAlertPrice, typedPrice } from './alertPrice.ts';
 import { applyAlertsUpdate, type AlertChanges, type AlertsUpdate } from './alertsUpdate.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icon.tsx';
-import { toast, toastError } from '../../components/feedback.tsx';
+import { formError, toast, toastError } from '../../components/feedback.tsx';
 import { PushHint } from './PushHint.tsx';
 import { parseDecimal, price as fmtPrice } from '../../lib/format.ts';
 
@@ -76,9 +76,13 @@ export function usePriceAlerts() {
     remove: async (id: string) => {
       const current = qc.getQueryData<Settings>(keys.settings)?.priceAlerts ?? alerts;
       const gone = current.find((a) => a.id === id);
-      await save((cur) => cur.filter((a) => a.id !== id));
+      try {
+        await save((cur) => cur.filter((a) => a.id !== id));
+      } catch (e) {
+        return toastError('No se pudo borrar el aviso.')(e);
+      }
       // Deshacer vuelve a poner solo el borrado: devolver la lista entera de antes deshacía también lo cambiado después.
-      if (gone) toast('Aviso borrado', { action: { label: 'Deshacer', onClick: () => void save((cur) => (cur.some((a) => a.id === id) ? cur : [...cur, gone])) } });
+      if (gone) toast('Aviso borrado', { action: { label: 'Deshacer', onClick: async () => { await save((cur) => (cur.some((a) => a.id === id) ? cur : [...cur, gone])); } } });
     },
   };
 }
@@ -118,6 +122,7 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
   const pa = usePriceAlerts();
   const [text, setText] = useState(initial ? typedPrice(tickRound(initial)) : '');
   const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const value = parseAlertPrice(text);
   const op: PriceAlert['op'] = current != null && value != null && value > current ? 'above' : 'below';
   const diff = current != null && value != null ? value / current - 1 : null;
@@ -127,9 +132,10 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (value == null) return;
+    setError(null);
     const ok = await pa
       .add({ symbol, name, op, price: Math.round(value * 10_000) / 10_000, note: note.trim() || null })
-      .catch(toastError('No se pudo guardar el aviso.'));
+      .catch((err: unknown) => setError(formError(err, 'No se pudo guardar el aviso.')));
     if (ok) {
       toast(`Te avisaremos si ${name} ${op === 'above' ? 'sube' : 'baja'} de ${fmtPrice(value, currency ?? undefined)}`);
       onClose();
@@ -140,6 +146,7 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
     <Dialog
       title={`Aviso de precio · ${name}`}
       onClose={onClose}
+      busy={pa.pending}
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>Cancelar</button>
@@ -150,6 +157,7 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
       }
     >
       <form id="price-alert-form" className="price-alert" onSubmit={submit}>
+        {error && <p className="error-box" role="alert">{error}</p>}
         {current != null && <p className="muted">Ahora cotiza a <strong className="num">{fmtPrice(current, currency ?? undefined)}</strong>.</p>}
         <div className="field">
           <label htmlFor="price-alert-price">Avisarme cuando el precio {value == null ? 'llegue a' : op === 'above' ? 'suba de' : 'baje de'}</label>

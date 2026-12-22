@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockServer } from './mockServer';
+import { mockServer, SETTINGS } from './mockServer';
 
 /* Servidor caído al abrir, un corte breve y un doble clic que atravesaba el diálogo. */
 const market = (path: string) => path.startsWith('/api/') && !path.startsWith('/api/auth');
@@ -128,4 +128,35 @@ test('sin conexión, lo que no se pudo cargar lo dice en vez de quedarse cargand
   await page.getByRole('tab', { name: 'Dividendos' }).click();
   await expect(page.getByText('No se ha podido cargar la previsión.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+});
+
+test('un aviso de precio que no se guarda lo dice en su diálogo, y no que ya está puesto', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'en escritorio el aviso se pone desde el gráfico, con el mismo diálogo');
+  const server = await mockServer(page);
+  const item = {
+    id: 1, listId: 1, symbol: 'SAN.MC', name: 'Banco Santander', isin: null, buyPrices: [10], sellPrices: [], investAmount: null, notes: null, position: 0,
+    orderActive: false, orderPrice: null, orderUntil: null, sellOrderActive: false, sellOrderPrice: null, sellOrderUntil: null, brokerTarget: null, brokerName: null,
+  };
+  const level = { price: 10, distancePct: -0.1, status: 'near' };
+  const row = {
+    item, targets: null, quote: { symbol: 'SAN.MC', name: 'Banco Santander', price: 11.15, currency: 'EUR', changePct: 0.01, quoteType: 'EQUITY' },
+    metrics: { levels: [level], sellLevels: [], status: 'near', sellStatus: 'unknown', nearestDistancePct: -0.1, fxRate: 1, shares: null, netBase: null, diffBase: null },
+  };
+  server.intercept = async (route, path, method) => {
+    if (path.startsWith('/api/settings/price-alerts')) await route.fulfill({ status: 500, json: {} });
+    else if (path === '/api/lists/1/watchlist' && method === 'GET') {
+      await route.fulfill({ json: { list: { id: 1, name: 'Mi lista', itemCount: 1 }, rows: [row], fx: {}, settings: SETTINGS, generatedAt: new Date().toISOString() } });
+    } else if (path === '/api/bootstrap') await route.fulfill({ status: 500, json: {} });
+    else return false;
+    return true;
+  };
+  await page.goto('/lista/1');
+  await page.getByRole('button', { name: 'Banco Santander' }).first().click();
+  await page.getByRole('button', { name: 'Aviso', exact: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: /^Aviso de precio/ });
+  await dialog.getByLabel(/^Avisarme cuando el precio/).fill('9');
+  await dialog.getByRole('button', { name: 'Crear aviso' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('No se pudo guardar el aviso');
+  await expect(dialog.getByLabel(/^Avisarme cuando el precio/)).toHaveValue('9');
+  await expect(page.getByText(/^Te avisaremos/)).toHaveCount(0);
 });

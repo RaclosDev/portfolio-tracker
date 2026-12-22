@@ -133,6 +133,8 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
     const fromProduct = !!listings.data?.some((x) => x.symbol === l.symbol);
     pick({ symbol: l.symbol, name: product!.name, exchange: l.exchange, type: l.type ?? product!.type, isin: (fromProduct ? product!.product?.isin : l.isin) ?? null });
   };
+  // Se ha intentado guardar sin elegir: los resultados de lo escrito vuelven a salir.
+  useEffect(() => { if (errorId && value.trim()) setOpen(true); }, [errorId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [entered, setEntered] = useState<string | null>(null);
   const first = entered != null && entered === value && listIsCurrent ? options[0] : undefined;
   useEffect(() => {
@@ -186,6 +188,8 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
             e.preventDefault();
             return setEntered(value);
           }
+          // Con la lista ya cerrada, otro Escape vacía el buscador de la cabecera.
+          if (e.key === 'Escape' && !showList && value && className?.includes('topbar')) return (e.preventDefault(), onChange(''));
           if (!showList) return;
           if (e.key === 'ArrowDown') {
             e.preventDefault();

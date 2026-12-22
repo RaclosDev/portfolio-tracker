@@ -230,6 +230,9 @@ function AppScreen({ route }: { route: AppRoute }) {
   const [ask, promptEl] = usePrompt();
 
   const view = wl.data;
+  // La lista abierta se ha borrado en otro sitio: al llegar las listas de ahora se pasa a la primera.
+  const gone = (wl.error as { status?: number } | null)?.status === 404;
+  useEffect(() => { if (gone) void qc.invalidateQueries({ queryKey: keys.lists }); }, [gone, qc]);
   // Sin datos, cada reintento volvía a «cargando»: la pantalla parpadeaba entre el error y el esqueleto.
   const wlFailed = !wl.data && wl.errorUpdateCount > 0;
   const pfFailed = !pf.data && pf.errorUpdateCount > 0;
