@@ -130,10 +130,10 @@ test('la ficha abierta con el teclado se queda con el foco, sin pasar a las fila
   await page.goto('/demo/lista/1');
   await page.locator('tr.row .name-btn').first().focus();
   await page.keyboard.press('Enter');
-  const inside = () => page.evaluate(() => !!document.activeElement?.closest('.xp'));
-  await expect.poll(inside).toBe(true);
+  const inside = page.locator('.xp:focus, .xp :focus');
+  await expect(inside).toHaveCount(1);
   for (let i = 0; i < 40; i++) {
     await page.keyboard.press('Tab');
-    expect(await inside()).toBe(true);
+    await expect(inside).toHaveCount(1);
   }
 });
