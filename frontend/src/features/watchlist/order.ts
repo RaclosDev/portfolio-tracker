@@ -1,4 +1,5 @@
 import type { RowMetrics } from '@/shared';
+import type { Side } from './side.ts';
 
 export type SortDir = 'asc' | 'desc';
 export interface Sort { id: string; dir: SortDir }
@@ -8,10 +9,11 @@ export const DEFAULT_SORT: Sort = { id: 'near', dir: 'desc' };
 
 /**
  * Lo que le falta a la cotización para llegar al precio más cercano, de compra o de venta: 0 si ya está en zona y
- * negativo si le falta (−0,05 = un 5 %). Null sin ningún precio puesto o sin cotización.
+ * negativo si le falta (−0,05 = un 5 %). Null sin ningún precio puesto o sin cotización. Mirando solo compras o solo
+ * ventas, cuentan solo esos precios.
  */
-export function nearestGap(m: Pick<RowMetrics, 'nearestDistancePct' | 'sellNearestDistancePct'>): number | null {
-  const gaps = [m.nearestDistancePct, m.sellNearestDistancePct].filter((v): v is number => v != null).map((v) => -Math.abs(v) || 0);
+export function nearestGap(m: Pick<RowMetrics, 'nearestDistancePct' | 'sellNearestDistancePct'>, view: Side = 'all'): number | null {
+  const gaps = [view === 'sell' ? null : m.nearestDistancePct, view === 'buy' ? null : m.sellNearestDistancePct].filter((v): v is number => v != null).map((v) => -Math.abs(v) || 0);
   return gaps.length ? Math.max(...gaps) : null;
 }
 

@@ -1,16 +1,14 @@
 import type { WatchlistRow } from '@/shared';
 import { useState, type ReactNode } from 'react';
+import { Icon } from '../../components/Icon.tsx';
+import { shortCompany } from '../../lib/companyName.ts';
 import { money, pct, price } from '../../lib/format.ts';
 import { upcoming } from '../../lib/keyDates.ts';
 
 const name = (r: WatchlistRow) => r.item.name ?? r.quote?.name ?? r.item.symbol;
 
 /** Nombre corto para las listas del resumen: sin la forma jurídica («Colonial SFL, Socimi S. A.» → «Colonial SFL»). */
-const shortName = (r: WatchlistRow) =>
-  name(r)
-    .split(',')[0]!
-    .replace(/\s+(S\.?\s?A\.?|N\.?V\.?|Inc\.?|Corp\.?|Corporation|plc|PLC|AG|SE|SOCIMI)$/i, '')
-    .trim();
+const shortName = (r: WatchlistRow) => shortCompany(name(r));
 
 const when = (days: number) => (days <= 0 ? 'hoy' : days === 1 ? 'mañana' : `en ${days} d`);
 
@@ -165,7 +163,7 @@ export function Highlights({ rows, base, onLocate, quoteInfo }: {
         onClick={() => setExpanded((open) => !open)}
       >
         <span><strong>Resumen</strong> · {summary}</span>
-        <span aria-hidden="true">{expanded ? '▲' : '▼'}</span>
+        <Icon name="chevron" size={18} />
       </button>
       <section id="watchlist-highlights" className={`hl-strip${expanded ? ' highlights--open' : ''}${empty ? ' hl-strip--empty' : ''}`} aria-label="Resumen">
         <Group label={`En zona de compra · ${reached.length}`} tone="reached" items={reachedItems} />

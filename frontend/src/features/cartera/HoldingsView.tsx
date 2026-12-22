@@ -1,3 +1,4 @@
+import { shortCompany } from '../../lib/companyName.ts';
 import { averageNativePrice, DEFAULT_SETTINGS, DEFAULT_TAG_NAMES, instrumentKind, localToday, sellMetrics, type CarteraRowBase, type ClosedRow, type HoldingRow } from '@/shared';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import type { ReactNode } from 'react';
@@ -53,7 +54,7 @@ function NameCell({ r, open, onOpen, onTag, quote, status }: { r: HoldingRow | C
       <button type="button" className="name name-btn" aria-expanded={open} onClick={(event) => {
         event.stopPropagation();
         onOpen(r.ticker);
-      }}>{r.name}</button>
+      }}><span className="name-btn__text">{shortCompany(r.name)}</span></button>
       {quote}
       <span className="sub">
         <span className="ticker">{r.ticker}</span>
@@ -89,7 +90,7 @@ const MOBILE_COLS: [MobileCol, string][] = [['unrealized', 'Latente'], ['day', '
 const MOBILE_COL_KEY = 'watchlist.cartera.columnaMovil';
 const isMobileCol = (v: unknown) => MOBILE_COLS.some(([id]) => id === v);
 
-export function HoldingsView({ model, onOpen, onTag, expanded }: { model: CarteraModel; onOpen: (ticker: string) => void; onTag?: OnTag; expanded?: (ticker: string, rows: CarteraRowBase[]) => ReactNode | null }) {
+export function HoldingsView({ model, aside, onOpen, onTag, expanded }: { model: CarteraModel; /** Botones a la derecha del selector de cifra (la lupa del móvil). */ aside?: ReactNode; onOpen: (ticker: string) => void; onTag?: OnTag; expanded?: (ticker: string, rows: CarteraRowBase[]) => ReactNode | null }) {
   const [mobileCol, pickMobileCol] = useAccountPref<MobileCol>(MOBILE_COL_KEY, 'unrealized', isMobileCol);
   const { open, summary: s } = model.valuation;
   // Los precios de venta que tienes puestos en Vigilar: la fila avisa si ya ha llegado o le falta poco.
@@ -132,7 +133,7 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
           )}
         </span>
       )} />,
-      total: `Total · ${open.length} valores`,
+      total: `Total · ${open.length} ${open.length === 1 ? 'valor' : 'valores'}`,
     },
     {
       id: 'shares',
@@ -265,12 +266,15 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
   return (
     <>
       {/* En el móvil caben tres columnas: la tercera la elige uno (Latente, Hoy o Total). En escritorio no se ve. */}
+      <div className="cartera-open__bar">
       <div className="segmented segmented--small cartera-open__pick" role="group" aria-label="Qué cifra ver en el móvil">
         {MOBILE_COLS.map(([id, label]) => (
           <button key={id} type="button" className={mobileCol === id ? 'on' : undefined} aria-pressed={mobileCol === id} onClick={() => pickMobileCol(id)}>
             {label}
           </button>
         ))}
+      </div>
+      {aside}
       </div>
       <SortTable
         rows={open}
@@ -292,7 +296,7 @@ export function ClosedView({ model, onOpen, onTag, expanded }: { model: CarteraM
   const max = Math.max(0, ...closed.map((r) => Math.abs(r.totalEur)));
   const sum = (f: (r: ClosedRow) => number) => closed.reduce((s, r) => s + f(r), 0);
   const columns: Column<ClosedRow>[] = [
-    { id: 'name', label: 'Valor', sort: (r) => r.name.toLowerCase(), cell: (r, open) => <NameCell r={r} open={open} onOpen={onOpen} onTag={onTag} />, total: `Total · ${closed.length} valores` },
+    { id: 'name', label: 'Valor', sort: (r) => r.name.toLowerCase(), cell: (r, open) => <NameCell r={r} open={open} onOpen={onOpen} onTag={onTag} />, total: `Total · ${closed.length} ${closed.length === 1 ? 'valor' : 'valores'}` },
     {
       id: 'dates',
       label: 'Periodo',

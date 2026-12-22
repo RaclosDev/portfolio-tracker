@@ -84,6 +84,17 @@
 .pd-expo__pct { font-size: 14px; font-weight: 600; text-align: end; }
 
 .pd-lots .table-wrap { margin: 0; overflow-x: auto; }
+/* Tablas de verdad también en el móvil: la lista en fichas pegaba unas cifras a otras. */
+:is(.pd-lots .wl-table, .pd-tax__table) { display: table; width: 100%; font-size: 13px; }
+:is(.pd-lots .wl-table, .pd-tax__table) thead { display: table-header-group; }
+:is(.pd-lots .wl-table, .pd-tax__table) tbody { display: table-row-group; }
+:is(.pd-lots .wl-table, .pd-tax__table) tfoot { display: table-footer-group; }
+:is(.pd-lots .wl-table, .pd-tax__table) tr { display: table-row; }
+:is(.pd-lots .wl-table, .pd-tax__table) :is(td, th) { display: table-cell; }
+.pd-lots .wl-table :is(td, th) { padding: 7px 5px; }
+.pd-lots .wl-table .sub { display: block; }
+/* En el móvil no cabe todo: las acciones ya van arriba, junto al nombre. */
+@media (max-width: 700px) { .pd-lots .wl-table.ticker-lots tr > :is(td, th):nth-child(2) { display: none; } }
 
 .pd-tax__year { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .pd-tax__table { width: 100%; font-size: 14px; }

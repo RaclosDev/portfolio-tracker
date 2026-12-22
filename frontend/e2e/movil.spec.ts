@@ -61,6 +61,7 @@ test('en el Registro, la pulsación larga empieza a elegir y tocar una fila la e
 
 /** Todos a la misma altura, dentro de la pantalla y con el texto entero. */
 const inOneLine = async (buttons: Locator, width: number) => {
+  await expect(buttons.first()).toBeVisible();
   const boxes = await buttons.evaluateAll((els) => els.map((e) => {
     const r = e.getBoundingClientRect();
     return { top: Math.round(r.top + r.height / 2), left: r.left, right: r.right, cut: e.scrollWidth > e.clientWidth + 1 };
@@ -91,4 +92,31 @@ test('la ficha enseña las acciones y los periodos del gráfico en una línea, t
   await expect(log).toBeHidden();
   await page.getByRole('button', { name: 'Escala y fecha' }).click();
   await expect(log).toHaveAttribute('aria-checked', 'true');
+});
+
+test('Compra y Venta separan la lista, y la lupa abre la búsqueda en la misma línea', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto('/demo/lista/2');
+  const bar = page.locator('.watchlist-toolbar');
+  await inOneLine(bar.locator('button:visible'), 360);
+  await bar.getByRole('button', { name: /^Venta/ }).click();
+  await expect(page.locator('th.col-mobile-buy').first()).toHaveText(/^Venta 1/);
+  await expect(page.locator('tr.row')).toHaveCount(6);
+  await bar.getByRole('button', { name: /^Compra/ }).click();
+  await expect(page.locator('th.col-mobile-buy').first()).toHaveText(/^Compra 1/);
+  await bar.getByRole('button', { name: 'Buscar en la lista' }).click();
+  await expect(bar.getByRole('searchbox')).toBeFocused();
+  await page.keyboard.type('visa');
+  await expect(page.locator('tr.row')).toHaveCount(1);
+  await bar.getByRole('button', { name: 'Cerrar la búsqueda' }).click();
+  await expect(page.locator('tr.row')).not.toHaveCount(1);
+  await expect(bar.getByRole('button', { name: /^Compra/ })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('un nombre largo no pasa de dos líneas en la lista', async ({ page }) => {
+  await page.goto('/demo/lista/2');
+  const name = page.locator('.name-btn__text').first();
+  const height = (text: string) => name.evaluate((e, t) => { e.textContent = t; return e.getBoundingClientRect().height; }, text);
+  const one = await height('Visa');
+  expect(await height('International Business Machines Corporation of America')).toBeLessThan(one * 2.2);
 });

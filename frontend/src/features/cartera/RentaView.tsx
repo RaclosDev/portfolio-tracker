@@ -16,13 +16,13 @@ function buyDates(dates: string[]) {
   return unique.length > 2 ? <span title={unique.map(shortDate).join(', ')}>{shown} <span className="muted">+{unique.length - 2}</span></span> : shown;
 }
 
-function Line({ label, value, strong, help }: { label: ReactNode; value: number; strong?: boolean; help?: string }) {
+function Line({ label, value, strong, neutral, help }: { label: ReactNode; value: number; strong?: boolean; /** Lo que hay que pagar no es una ganancia: sin verde. */ neutral?: boolean; help?: string }) {
   return (
     <tr className={strong ? 'renta-line--strong' : undefined}>
       <th scope="row" title={help}>
         {label}
       </th>
-      <td className={`al-right num ${strong ? `delta ${signed(value)}` : ''}`}>{eur(value || 0)}</td>
+      <td className={`al-right num ${strong && !neutral ? `delta ${signed(value)}` : ''}`}>{eur(value || 0)}</td>
     </tr>
   );
 }
@@ -175,7 +175,7 @@ export function RentaView({ model }: { model: CarteraModel }) {
                 value={-y.withholdingEs}
               />
               {y.foreignDeduction > 0 && <Line label="Doble imposición (estimada)" value={-y.foreignDeduction} />}
-              <Line label={pays ? 'A pagar' : 'A devolver'} value={Math.abs(y.balanceEstimate)} strong />
+              <Line label={pays ? 'A pagar' : 'A devolver'} value={Math.abs(y.balanceEstimate)} strong neutral={pays} />
             </tbody>
           </table>
           {y.carriedPending.length > 0 && (

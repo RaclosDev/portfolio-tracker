@@ -477,7 +477,7 @@ function TaxFeature({ data }: { data: DemoData }) {
         <tfoot>
           <tr>
             <td>{y.balanceEstimate >= 0 ? 'A pagar (estimado)' : 'A devolver (estimado)'}</td>
-            <td className={`al-right num delta ${y.balanceEstimate >= 0 ? 'down' : 'up'}`}>{money(Math.abs(y.balanceEstimate), 'EUR', 2)}</td>
+            <td className={`al-right num${y.balanceEstimate >= 0 ? '' : ' delta up'}`}>{money(Math.abs(y.balanceEstimate), 'EUR', 2)}</td>
           </tr>
         </tfoot>
       </table>

@@ -24,6 +24,14 @@ describe('precios que enseña la fila del móvil', () => {
     expect(names(row([level(99, null, 'unknown')], [level(95, null, 'unknown')]))).toEqual(['buy1', 'sell1']);
   });
 
+  it('mirando solo compras o solo ventas, enseña y ordena por ese lado', () => {
+    const both = row(buys, sells);
+    expect(shownLevels(both, 'buy').map((l) => `${l!.side}${l!.index + 1}`)).toEqual(['buy1', 'buy2']);
+    expect(shownLevels(both, 'sell').map((l) => `${l!.side}${l!.index + 1}`)).toEqual(['sell1', 'sell2']);
+    expect(shownTitle([both], 0, 'sell')).toBe('Venta 1');
+    expect(secondGap(both, 'sell')).toBe(-0.4);
+  });
+
   it('titula las columnas según lo que haya en la lista', () => {
     expect(shownTitle([row(buys), row([])], 0)).toBe('Compra 1');
     expect(shownTitle([row([], sells)], 1)).toBe('Venta 2');

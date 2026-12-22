@@ -324,7 +324,7 @@ button.chip { border: 0; cursor: help; }
 
 /* ---------- Botones ---------- */
 .btn {
-  display: inline-flex; align-items: center; gap: 6px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: 34px; padding: 0 14px;
   border: 1px solid var(--border); border-radius: 8px;
   background: var(--surface); cursor: pointer; text-decoration: none; white-space: nowrap;
@@ -1273,10 +1273,18 @@ fieldset.form__section { min-inline-size: 0; }
 
   .toolbar .btn--primary { height: 44px; }
   .watchlist-desktop-filters, .watchlist-desktop-hint { display: none; }
-  .watchlist-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; }
-  .watchlist-toolbar .search { width: 100%; min-width: 0; padding-inline: 8px; }
-  .watchlist-toolbar :is(.search, .btn) { min-height: 44px; }
-  .watchlist-toolbar .btn { padding-inline: 9px; }
+  /* Una sola línea: Todos, Compra y Venta a la izquierda; la lupa y los filtros, con su icono, a la derecha. */
+  .watchlist-toolbar { flex-wrap: nowrap; gap: 6px; }
+  .watchlist-toolbar .search { flex: 1 1 0; min-width: 0; padding-inline: 12px; }
+  .watchlist-toolbar .search::-webkit-search-cancel-button { display: none; } /* ya hay una × al lado */
+  .watchlist-toolbar .side-filter { flex: 0 1 auto; min-width: 0; margin-right: auto; border-radius: 10px; }
+  .watchlist-toolbar .side-filter button { flex: 0 1 auto; justify-content: center; padding-inline: 12px; font-size: var(--fs-sm); }
+  .watchlist-toolbar .btn { flex: none; min-height: 44px; }
+  .watchlist-toolbar .btn--icon { position: relative; width: 44px; padding: 0; justify-content: center; border-radius: 10px; }
+  .watchlist-toolbar .btn--icon .count {
+    position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+    background: var(--accent); color: var(--accent-text); font-size: var(--fs-2xs); font-weight: 700; line-height: 18px; text-align: center;
+  }
   .watchlist-filter-trigger { display: inline-flex; }
 
   /* Tarjeta del valor: tres columnas de cifras; precio y tendencia en la misma línea. */
@@ -1368,7 +1376,7 @@ fieldset.form__section { min-inline-size: 0; }
 .xp__main { display: flex; flex-direction: column; gap: 12px; flex: 1; min-width: 0; min-height: 0; }
 .xp-rail { display: none; }
 @media (min-width: 1024px) {
-  .xp--rail { display: grid; grid-template-columns: 172px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); column-gap: 18px; padding-left: 0; }
+  .xp--rail { display: grid; grid-template-columns: 188px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); column-gap: 18px; padding-left: 0; }
   /* El carril llega de borde a borde, como una tira de la propia lista. */
   .xp-rail { display: flex; flex-direction: column; min-height: 0; margin: -14px 0 -16px; border-right: 1px solid var(--border); }
 }
@@ -1644,8 +1652,11 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .wl-table--watchlist :is(th, td).col-name { position: static; min-width: 0; max-width: none; }
   /* Sin botón de editar en la fila: el nombre recupera el hueco que se le reservaba. */
   .wl-table--watchlist tr.row td.col-name { padding-right: 8px; }
+  .wl-table--watchlist .name-btn__text {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis;
+    hyphens: auto; -webkit-hyphens: auto; hyphenate-limit-chars: 12 5 4; -webkit-hyphenate-limit-before: 5; -webkit-hyphenate-limit-after: 4;
+  }
   .wl-table--watchlist .name-btn {
-    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
     max-width: 100%; font-size: var(--fs-md); line-height: 1.25; white-space: normal; text-align: left;
   }
   /* Cabeceras que ordenan: el botón ocupa los 44 px de alto de la celda. */
@@ -2476,7 +2487,7 @@ html.is-private .topbar { box-shadow: inset 0 -3px 0 var(--accent); }
 }
 @media (max-width: 700px) and (min-height: 501px) {
   /* El «+» de la barra de abajo hace lo mismo: el botón se queda (lo pulsa ella), pero no se ve. */
-  .cartera-toolbar .cartera-add { display: none; }
+  :is(.cartera-toolbar .cartera-add, .watchlist-toolbar .watchlist-add) { display: none; }
 }
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
   /* Una fila por valor: nombre y precio. El mercado, la divisa, el tipo y el sector están en su ficha. */
@@ -2765,3 +2776,52 @@ html[data-locked] #root, html[data-locked] dialog:not(.app-lock) { visibility: h
   .xp__head > .xp__tools:has(> .preview__split) > .btn { padding: 0 14px; }
   .xp__head > .xp__tools > .icon-btn:last-child { top: 0; right: -4px; }
 }
+
+/* ---------- Repaso general: detalles comunes ---------- */
+:root { accent-color: var(--accent); }
+.dialog__header > h2:focus { outline: none; }
+.highlights-toggle > .icon { flex: none; transition: transform 150ms ease-out; }
+.highlights-toggle[aria-expanded='true'] > .icon { transform: rotate(180deg); }
+.hl-figure small { display: inline-block; }
+/* Los desplegables de los formularios, con el aspecto de los campos: el iPhone los pintaba grises y con su propia flecha. */
+dialog select:not([multiple]) {
+  appearance: none; -webkit-appearance: none; padding-right: 30px; background-color: var(--surface); text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-2) 50%), linear-gradient(-45deg, transparent 50%, var(--text-2) 50%);
+  background-position: right 16px center, right 11px center; background-size: 5px 5px; background-repeat: no-repeat;
+}
+.tag-row__name { height: 32px; min-width: 0; padding: 0 10px; border: 1px solid var(--field-edge); border-radius: 8px; background: var(--surface); }
+.cartera-open__bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* En «En cartera», el aviso de venta pasa a otra línea: se montaba sobre la columna Posición. */
+@media (min-width: 1024px) {
+  .cartera-open .col-name .sub { flex-wrap: wrap; row-gap: 3px; }
+  .xp--compact .xp__data > .xp__tools { gap: 4px; }
+  .xp--compact .xp__data > .xp__tools > .btn { padding-inline: 8px; }
+  .xp--compact .xp__data > .xp__tools > .icon-btn { width: 28px; }
+}
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  .topbar .btn[data-tour='settings'] { color: var(--text-2); }
+  .tool-btn { flex: none; width: 44px; min-height: 44px; padding: 0; border-radius: 10px; }
+  .cartera-open__bar { margin-bottom: 8px; }
+  .cartera-open__bar > .cartera-open__pick { margin-bottom: 0; border-radius: 10px; }
+  .cartera-filters:has(> .tool-btn) { flex-wrap: nowrap; }
+  .cartera-filters:has(> .tool-btn) > .search { flex: 1 1 0; min-width: 0; }
+  .cartera-filters:has(> .tool-btn) > .search::-webkit-search-cancel-button { display: none; }
+  /* Nombres enteros en dos líneas como mucho, igual que en Vigilar. */
+  .cartera-compact .col-name .name-btn:has(> .name-btn__text) { white-space: normal; line-height: 1.2; }
+  .cartera-compact .name-btn__text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis; }
+  .cartera-exposure .col-name .sub > .muted { display: none; } /* el ISIN está en la ficha */
+  .cartera-table.cartera-rest tr.row { display: grid; grid-template-columns: minmax(0, 1fr) auto 60px; align-items: center; gap: 10px; }
+  .cartera-rest .name-btn { white-space: normal; }
+  .portfolio-breakdown .highlights { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; border: 0; background: none; }
+  .portfolio-breakdown.cartera-breakdown .hl-cell { display: block; padding: 0; border: 0; }
+  .portfolio-breakdown.cartera-breakdown :is(.hl-figure, .hl-figure.delta) { font-size: var(--fs-md); white-space: nowrap; }
+  .portfolio-breakdown.cartera-breakdown .hl-figure small { display: block; }
+  .portfolio-summary .cartera-totals .hl-cell { display: flex; flex-direction: column; justify-content: flex-end; }
+  .setting-row .input-suffix input { width: 72px; min-width: 0; }
+  .settings__panel .setting-row--stacked { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .setting-row--stacked .icon-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tag-row__name { height: 40px; }
+}
+@media (max-width: 700px) { .portfolio-dates { margin-top: 12px; } }
+/* En los móviles más estrechos, un punto menos de letra: «Broadcom» o «Hathaway» entran enteros. */
+@media (max-width: 380px) { table.wl-table.wl-table--watchlist.wl-table--watchlist .name-btn { font-size: var(--fs-sm); } }
