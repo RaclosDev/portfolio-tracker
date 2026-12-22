@@ -1457,11 +1457,9 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .xp-rail__item { transition: none; }
 }
 
-.xp__body { display: grid; grid-template-columns: minmax(0, 1fr) clamp(260px, 22vw, 320px); gap: 14px; align-items: stretch; }
+.xp__body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: stretch; }
 .xp__panel { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .xp__visual { padding: 0 18px 14px; display: flex; flex-direction: column; }
-.xp__view { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.xp__view > .xp-history { flex: 1; }
 /* Qué lleva dentro un fondo (pestaña del detalle): la tabla se desplaza dentro del panel. */
 .xp-composition { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .xp-composition .table-wrap { flex: 1; min-height: 0; overflow: auto; }
@@ -1479,7 +1477,6 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp__data .sheet__row { padding: 4px 0; }
 
 /* Pestañas del panel: subrayado bajo la activa, como en las fichas de los brókers. */
-.xp__tabbar { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; border-bottom: 1px solid var(--border); }
 .xp__tabs { display: flex; gap: 22px; min-width: 0; }
 .xp__recenter { margin-left: auto; display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 6px; color: var(--text-2); }
 .xp__recenter:hover { background: var(--surface-2); color: var(--text); }
@@ -1490,19 +1487,19 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp__tabs button:hover { color: var(--text); }
 .xp__tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
 
-/* Detalle de la cartera: la columna de datos es más ancha que en Vigilar porque lleva tablas
-   (lotes, operaciones), pero el gráfico sigue mandando. */
-@media (min-width: 1024px) { .xp--cartera .xp__body { grid-template-columns: minmax(0, 1.5fr) minmax(400px, 1fr); } }
 /* Datos del valor en el panel: nombre y notas a todo el ancho, el resto por parejas. */
 .xp-tab .form-pair { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); column-gap: 12px; }
 .xp-tab .form-pair > .field--wide { grid-column: 1 / -1; }
-.xp--cartera .xp__data > .xp__tabs {
-  position: sticky; top: 0; z-index: 1; column-gap: 18px; overflow-x: auto; scrollbar-width: none;
-  margin: 0 -14px 4px; padding: 0 14px; background: var(--surface); border-bottom: 1px solid var(--border);
+.xp__data > .xp__tabs {
+  position: sticky; top: 0; z-index: 1; column-gap: 11px; overflow-x: auto; scrollbar-width: none;
+  margin: 0 -10px 4px; padding: 0 10px; background: var(--surface); border-bottom: 1px solid var(--border);
 }
-.xp--cartera .xp__data .sheet { columns: auto; }
-.xp--cartera .xp__visual > .empty { padding: 48px 20px; }
-.xp--cartera .xp__tabs button { flex: none; white-space: nowrap; }
+.xp__visual > .empty { padding: 48px 20px; }
+.xp__tabs button { flex: none; white-space: nowrap; }
+.xp--compact .xp-tab .table-wrap { max-width: none; margin-inline: -10px; }
+.xp--compact .xp-tab .cartera-table :is(th, td) { padding-inline: 8px; }
+.xp--compact .xp-tab .cartera-table :is(th, td):first-child { padding-left: 10px; }
+.xp--compact .xp-tab .cartera-table :is(th, td):last-child { padding-right: 10px; }
 .xp-tab__note { margin: 12px 0 10px; }
 .xp-tab__actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 10px; }
 .xp-tab__filter { margin: 0 0 8px; }
@@ -1521,7 +1518,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-tab .cartera-table th, .xp-tab .cartera-table td { padding: 9px 10px; }
 .xp-tab--wide .cartera-table th, .xp-tab--wide .cartera-table td { padding: 11px 12px; }
 /* La tabla llega al borde del panel (la fila resaltada también) y el texto queda alineado con las pestañas. */
-.cartera .xp-tab .table-wrap { max-width: none; margin-inline: -14px; }
+.xp-tab .table-wrap { max-width: none; margin-inline: -14px; }
 .xp-tab .cartera-table :is(th, td):first-child { padding-left: 14px; }
 .xp-tab .cartera-table :is(th, td):last-child { padding-right: 14px; }
 .xp-tab .ticker-ops td:nth-child(2) { white-space: normal; min-width: 7em; }
@@ -2035,6 +2032,10 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 /* Los nombres largos parten línea en vez de empujar «Peso» y «Tu parte» fuera del panel. */
 .fund-holdings td:first-child { white-space: normal; overflow-wrap: anywhere; }
 .fund-holdings td:not(:first-child), .fund-holdings th { white-space: nowrap; }
+@media (min-width: 1024px) {
+  .xp__data .fund-holdings .databar { min-width: 0; }
+  .xp__data .fund-holdings .sub { display: block; margin-left: 0; }
+}
 
 .databar { position: relative; display: inline-flex; justify-content: flex-end; min-width: 110px; padding: 2px 0 6px; }
 /* Peso de la fila: una raya fina bajo la cifra. */
@@ -2663,7 +2664,6 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 @media (pointer: coarse) and (min-width: 1024px) and (max-width: 1279px) {
   .xp--rail { display: flex; padding-left: 20px; }
   .xp--rail > .xp-rail { display: none; }
-  .xp--cartera .xp__body { grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr); }
   /* La tabla de En cartera es más ancha que la pantalla a 1024 px: la ficha se queda en lo que se ve. */
   .xp--cartera { max-width: calc(100vw - 44px); }
 }
@@ -2697,8 +2697,7 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 .xp__head--bar .xp__status { flex: none; font-size: var(--fs-sm); }
 .xp--compact { padding-top: 10px; }
 .xp--compact .xp__visual { padding-top: 10px; }
-.xp--compact .xp__tabbar { margin-bottom: 8px; }
-.xp--compact .xp__visual > .xp__head--bar { margin-bottom: 10px; }
+.xp--compact .xp--compact .xp__visual > .xp__head--bar { margin-bottom: 10px; }
 .xp__data > .xp__tools {
   position: sticky; top: 0; z-index: 2; flex-wrap: wrap; justify-content: flex-end; margin: 0 -14px; padding: 8px 10px;
   background: var(--surface); border-bottom: 1px solid var(--border);
