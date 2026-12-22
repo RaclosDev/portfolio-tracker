@@ -553,6 +553,7 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 /* Venta: en zona con el color de venta; cerca y muy cerca, contorno del mismo color (aún no ha llegado). */
 .pill--sell { background: var(--sell-bg); color: var(--sell-fg); }
 .pill--sell-near { background: transparent; color: var(--sell-fg); box-shadow: inset 0 0 0 1px var(--sell-fg); }
+.pill--sell-far { background: var(--surface-2); color: var(--sell-fg); }
 
 .badge {
   display: inline-block; font-size: var(--fs-2xs); font-weight: 600; padding: 1px 6px; border-radius: 5px;
@@ -1680,9 +1681,9 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-signal { display: none; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist thead tr:not(.group-row) > th.col-mobile-buy:not(#x):not(#y),
   table.wl-table.wl-table--watchlist.wl-table--watchlist tr.row > td.col-mobile-buy:not(#x):not(#y) { display: table-cell; }
-  table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-name { width: 35%; }
-  table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-price { width: 22%; }
-  table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-buy { width: 21.5%; }
+  table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-name { width: 33%; }
+  table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-price { width: 21%; }
+  table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-buy { width: 23%; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist th { padding-left: 5px; padding-right: 5px; white-space: nowrap; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist tr.row td { padding-left: 5px; padding-right: 5px; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-name { padding-left: 10px; }
@@ -1717,7 +1718,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .optype--sell { color: var(--down); font-weight: 600; }
 .optype--dividend, .optype--attendance_premium, .optype--issue_premium, .optype--rights_sale { color: var(--up); }
 .registro-table .notes { max-width: 260px; }
-.cartera-tab-select, .registro-mobile { display: none; }
+.registro-mobile { display: none; }
 /* Selector de la tercera columna de En cartera: solo en el móvil, donde no caben todas. */
 .cartera-open__pick { display: none; }
 /* Precio bajo el nombre en «En cartera»: solo en el móvil, donde no cabe la columna Precio. */
@@ -1807,8 +1808,9 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .portfolio-overview { grid-template-columns: minmax(0, 1fr); }
   .portfolio-ledger, .portfolio-analytics { display: contents; }
   .portfolio-summary { order: 0; }
-  .portfolio-annual { order: 1; }
-  .portfolio-charts { order: 2; }
+  .portfolio-charts { order: 1; }
+  .portfolio-breakdown { order: 2; }
+  .portfolio-annual { order: 2; }
   .portfolio-mix { order: 3; }
   .portfolio-lifetime { order: 4; }
 }
@@ -1853,12 +1855,19 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 }
 
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
-  .cartera-toolbar .cartera-tabs, .registro-desktop { display: none; }
-  .cartera-tab-select, .registro-mobile { display: inline-block; }
-  .select-menu.cartera-tab-select { display: inline-flex; height: 44px; }
-  .cartera-tab-select { flex: 1; min-width: 0; font-size: var(--fs-lg); }
+  .registro-desktop { display: none; }
+  .registro-mobile { display: inline-block; }
+  /* Las secciones, en una tira que se desliza con el dedo; el degradado avisa de que hay más. */
+  .cartera-toolbar .cartera-tabs {
+    flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: none; border: 0; border-radius: 0; background: none;
+    position: relative; scroll-snap-type: x proximity; overscroll-behavior-x: contain;
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+    padding-right: 20px;
+  }
+  .cartera-toolbar .cartera-tabs::-webkit-scrollbar { display: none; }
+  .cartera-toolbar .cartera-tabs button { flex: none; border: 0; border-radius: 999px; padding-inline: 12px; font-size: var(--fs-sm); scroll-snap-align: center; }
   .cartera-toolbar :is(.select, .select-menu, .btn) { min-height: 44px; }
-  /* Sección, filtros y añadir en una fila; el buscador debajo y los datos enseguida. */
+  /* Secciones y filtros en una fila; el buscador debajo y los datos enseguida. */
   .cartera-toolbar { flex-wrap: nowrap; gap: 6px; margin-bottom: 6px; }
   .cartera-toolbar .btn { flex: none; padding-inline: 10px; }
   .cartera-filters { margin-bottom: 8px; }
@@ -2456,12 +2465,41 @@ html.is-private .topbar { box-shadow: inset 0 -3px 0 var(--accent); }
   html:has(:is(input:not([type=checkbox], [type=radio], [type=button], [type=submit]), textarea):focus) .sheet__bottom-actions { bottom: 8px; }
 }
 
-/* ---------- En cartera: ocultar etiquetas y sector en las filas del móvil ---------- */
-.cartera-open__tags { display: none; }
+/* ---------- Cartera en el móvil: más datos y menos adornos ---------- */
+.topbar__section { display: none; }
+.cartera-print { display: none; }
+@media (max-width: 700px) {
+  /* En la cartera, arriba pone «Cartera» y no el nombre de una lista de vigilancia. */
+  .topbar .tabs--portfolio > .list-menu__split { display: none; }
+  .topbar .tabs--portfolio > .topbar__section { display: block; padding-left: 8px; font-size: var(--fs-lg); font-weight: 600; }
+}
+@media (max-width: 700px) and (min-height: 501px) {
+  /* El «+» de la barra de abajo hace lo mismo: el botón se queda (lo pulsa ella), pero no se ve. */
+  .cartera-toolbar .cartera-add { display: none; }
+}
 @media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
-  .cartera-open__tags { display: inline-flex; min-height: 36px; margin-left: 6px; }
-  .cartera-open__tags.is-off { color: var(--text-2); text-decoration: line-through; }
-  .cartera-open.hide-tags .col-name .sub :is(.badge, .muted) { display: none; }
+  /* Una fila por valor: nombre y precio. El mercado, la divisa, el tipo y el sector están en su ficha. */
+  .cartera-open .col-name .sub > :not(.pill), .cartera-closed .col-name .sub > :not(.ticker) { display: none; }
+  .cartera-open .col-name .stack { flex-flow: row wrap; align-items: center; gap: 0 6px; }
+  .cartera-open .col-name .name-btn { flex: 1 0 100%; min-height: 24px; }
+  .cartera-compact .col-name .name-btn, .registro-table .name-btn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  .cartera-compact:is(.cartera-open, .cartera-closed) .col-name .with-logo { gap: 8px; }
+  .pcard.portfolio-breakdown { margin: 0; padding: 14px; border: 1px solid var(--border); }
+  .cartera-print { display: flex; justify-content: center; width: 100%; min-height: 44px; margin-top: 14px; }
+
+  .registro-table .col-instrument .with-logo { gap: 8px; }
+  .registro-table .name-btn { min-height: 24px; max-width: 100%; }
+  .registro-table .stack { min-width: 0; }
+  .wl-table.registro-table > :is(thead, tbody) > :is(tr, tr.row) > .col-type,
+  .wl-table.registro-table.no-checks > :is(thead, tbody) > :is(tr, tr.row) > .col-check { display: none; }
+  .wl-table.registro-table .col-amount { width: 34%; }
+  .registro-table .col-amount .optype { display: block; font-size: var(--fs-2xs); }
+  .registro-table .row { -webkit-touch-callout: none; user-select: none; }
+  .registro-table .row--picked > td { background: var(--surface-2); }
+  .wl-table.registro-table > tbody > tr.registro-month > th {
+    display: table-cell; position: static; padding: 12px 8px 6px; text-align: left; background: var(--surface-2);
+    color: var(--text-2); font-size: var(--fs-xs); font-weight: 600; border-bottom: 1px solid var(--border);
+  }
 }
 
 /* ---------- Tirar para actualizar (app instalada) ---------- */
@@ -2498,7 +2536,7 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
   .print-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #999; font-size: 12px; }
   .print-head strong { font-size: 15px; }
   .print-legal { margin-top: 16px; padding-top: 8px; border-top: 1px solid #999; font-size: 9px; color: #444; }
-  .bottombar, .cartera-tabs, .cartera-filters, .cartera-open__pick, .cartera-open__tags, .row-expand,
+  .bottombar, .cartera-tabs, .cartera-filters, .cartera-open__pick, .row-expand,
   .portfolio-history__cursor, .portfolio-history__share, .twr__pick, .xp-candles, .demo-banner, [role='tablist'] { display: none !important; }
   .row--open { box-shadow: none !important; background: none !important; }
   .pcard, .table-wrap { break-inside: avoid; box-shadow: none; }

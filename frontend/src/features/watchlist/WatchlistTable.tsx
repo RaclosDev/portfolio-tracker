@@ -3,6 +3,7 @@ import { sellStatusName } from './sell.ts';
 import { DEFAULT_SORT, nearestGap, nextSort, savedSort, type SortDir } from './order.ts';
 import { LOCALE } from '../../lib/locale.ts';
 import { useSettings } from '../../api/hooks.ts';
+import { secondGap, shownLevels, shownTitle } from './shownLevels.ts';
 import { sameRow, sameShallow } from './rowEquality.ts';
 import { Fragment, memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { toast } from '../../components/feedback.tsx';
@@ -261,24 +262,25 @@ export function MobileLevel({ row, index }: { row: WatchlistRow; index: number }
   );
 }
 
-/** Precio de venta en la fila del móvil y la tableta, para los valores que no tienen ninguno de compra. */
-function MobileSell({ row, index }: { row: WatchlistRow; index: number }) {
-  const level = row.metrics.sellLevels?.[index];
-  if (!level) return <span className="muted">–</span>;
+/** Uno de los dos precios de la fila del móvil y la tableta: el de venta lo dice, porque comparte columna con los de compra. */
+function ShownLevelCell({ row, column }: { row: WatchlistRow; column: 0 | 1 }) {
+  const shown = shownLevels(row)[column];
+  if (!shown) return <span className="muted">–</span>;
+  const { side, index, level } = shown;
+  if (side === 'buy') return <MobileLevel row={row} index={index} />;
   return (
     <span className="stack stack--right">
       <span className="num">{price(level.price, row.quote?.currency)}</span>
-      <span className={level.status === 'reached' ? 'pill pill--sell' : level.status === 'veryNear' ? 'pill pill--sell-near' : 'num sub'}>
+      <span className={`pill ${level.status === 'reached' ? 'pill--sell' : level.status === 'veryNear' ? 'pill--sell-near' : 'pill--sell-far'}`}>
         <span className="sr-only">Venta {index + 1}: </span>
-        <span aria-hidden>V{index + 1} </span>
-        {level.status === 'reached' ? '✓ ' : ''}
-        {pct(level.distancePct)}
+        {/* Al llegar basta con decirlo; hasta entonces, lo que le falta por subir. */}
+        {level.status === 'reached' ? '✓ Venta' : <><span aria-hidden>Venta </span>{pct(level.distancePct).replace('+', '')}</>}
       </span>
     </span>
   );
 }
 
-/** Solo tiene precios de venta (lo normal en lo que ya está en cartera): en pantallas estrechas ocupan el sitio de la compra. */
+/** Solo tiene precios de venta (lo normal en lo que ya está en cartera). */
 const onlySells = (r: WatchlistRow) => !r.metrics.levels.length && !!r.metrics.sellLevels?.length;
 
 export function PriceCell({ row }: { row: WatchlistRow }) {
@@ -377,7 +379,7 @@ export const columns: Column[] = [
     id: 'trend',
     label: 'Tendencia 3 m',
     title: 'Evolución de los últimos 3 meses',
-    cell: (r, { sparks }) => <Sparkline closes={sparks?.[r.item.symbol]} level={r.item.buyPrices[0]} currency={r.quote?.currency} />,
+    cell: (r, { sparks }) => <Sparkline closes={sparks?.[r.item.symbol]} level={r.item.buyPrices[0] ?? r.item.sellPrices?.[0]} currency={r.quote?.currency} />,
   },
   ...Array.from({ length: MAX_BUY_LEVELS }, (_, i): Column => ({
     id: `level${i}`,
@@ -713,7 +715,7 @@ const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, fin
       <td className="col-mobile-signal al-right">
         <span className="stack stack--right">
           {onlySells(r) ? (
-            <MobileSell row={r} index={0} />
+            <ShownLevelCell row={r} column={0} />
           ) : r.metrics.status === 'unknown' ? (
             <span className="muted">{r.metrics.levels.length ? 'Sin datos' : 'Sin nivel'}</span>
           ) : (
@@ -727,14 +729,11 @@ const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, fin
       </td>
       <td className="col-mobile-buy al-right">
         <span className="stack stack--right">
-          {onlySells(r) ? <MobileSell row={r} index={0} /> : <MobileLevel row={r} index={0} />}
-          {/* En el móvil no caben las columnas de venta: si está en zona de venta o muy cerca, se dice aquí (corto). */}
-          {!onlySells(r) && r.metrics.sellStatus === 'reached' && <span className="pill pill--sell" title="En zona de venta">Vender</span>}
-          {!onlySells(r) && r.metrics.sellStatus === 'veryNear' && <span className="pill pill--sell-near" title="Muy cerca de un precio de venta">Casi venta</span>}
+          <ShownLevelCell row={r} column={0} />
           {(r.item.orderActive || r.item.sellOrderActive) && <span className="pill watchlist-order-pill">Con orden</span>}
         </span>
       </td>
-      <td className="col-mobile-buy al-right">{onlySells(r) ? <MobileSell row={r} index={1} /> : <MobileLevel row={r} index={1} />}</td>
+      <td className="col-mobile-buy al-right"><ShownLevelCell row={r} column={1} /></td>
       <td className="col-actions">
         <button
           type="button"
@@ -767,7 +766,8 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
 
   const sorted = useMemo(() => {
     // El orden de siempre no es de ninguna columna: lo más cerca de uno de tus precios, arriba.
-    const getValue = sort.id === DEFAULT_SORT.id ? (r: WatchlistRow) => nearestGap(r.metrics) : columns.find((c) => c.id === sort.id)?.sort;
+    const getValue = sort.id === DEFAULT_SORT.id ? (r: WatchlistRow) => nearestGap(r.metrics)
+      : sort.id === 'near2' ? secondGap : columns.find((c) => c.id === sort.id)?.sort;
     if (!getValue) return rows;
     return [...rows].sort((a, b) => compare(getValue(a), getValue(b), sort.dir));
   }, [rows, sort]);
@@ -942,17 +942,17 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
             </th>
             <th className="col-mobile-signal al-right" aria-sort={sort.id === 'near' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
               <button type="button" className="th-btn" onClick={() => toggle('near')} title="Ordena por cercanía a tus precios de compra o venta">
-                Compra<span className="sort-ind" aria-hidden>{sort.id === 'near' ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
+                {shownTitle(rows, 0).replace(' 1', '')}<span className="sort-ind" aria-hidden>{sort.id === 'near' ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
               </button>
             </th>
             <th className="col-mobile-buy al-right" aria-sort={sort.id === 'near' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
               <button type="button" className="th-btn" onClick={() => toggle('near')} title="Ordena por cercanía a tus precios de compra o venta">
-                Compra 1<span className="sort-ind" aria-hidden>{sort.id === 'near' ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
+                {shownTitle(rows, 0)}<span className="sort-ind" aria-hidden>{sort.id === 'near' ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
               </button>
             </th>
-            <th className="col-mobile-buy al-right" aria-sort={sort.id === 'level1' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
-              <button type="button" className="th-btn" onClick={() => toggle('level1')} title="Ordena por distancia a la compra 2">
-                Compra 2<span className="sort-ind" aria-hidden>{sort.id === 'level1' ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
+            <th className="col-mobile-buy al-right" aria-sort={sort.id === 'near2' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+              <button type="button" className="th-btn" onClick={() => toggle('near2')} title="Ordena por cercanía al precio de esta columna">
+                {shownTitle(rows, 1)}<span className="sort-ind" aria-hidden>{sort.id === 'near2' ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
               </button>
             </th>
             <th className="col-actions">

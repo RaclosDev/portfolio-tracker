@@ -430,7 +430,9 @@ function AppScreen({ route }: { route: AppRoute }) {
           <h1>{APP_NAME}</h1>
         </div>
 
-        <nav className="tabs" aria-label="Listas">
+        <nav className={`tabs${onPortfolio ? ' tabs--portfolio' : ''}`} aria-label="Listas">
+          {/* Móvil: en la cartera, el nombre de una lista de vigilancia ahí arriba despistaba. */}
+          {onPortfolio && <span className="topbar__section">Cartera</span>}
           {/* Sin listas todavía (cargando) no hay selector: solo la pestaña de la cartera. */}
           {lists.length > 0 && (
             <ListMenu

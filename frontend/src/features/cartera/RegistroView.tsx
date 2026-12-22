@@ -1,5 +1,8 @@
 import { KNOWN_BROKERS, OPERATION_LABELS, OPERATION_TYPES, sortOperations, type Operation, type OperationType } from '@/shared';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
+import { CompanyLogo } from '../../components/CompanyLogo.tsx';
+import { useLongPress } from '../../lib/useLongPress.ts';
+import { LOCALE } from '../../lib/locale.ts';
 import { createPortal } from 'react-dom';
 import { useReportFilters, type ExtraFilters } from './extraFilters.ts';
 import { useOperationMutations } from '../../api/hooks.ts';
@@ -12,6 +15,13 @@ import { isPrivate } from '../../lib/privacy.ts';
 import { exportRegistro } from '../../lib/excel.ts';
 
 const PAGE = 200;
+
+const MONTH = new Intl.DateTimeFormat(LOCALE, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+/** «Noviembre de 2026», para separar las operaciones por meses en el móvil. */
+const monthTitle = (date: string) => {
+  const text = MONTH.format(new Date(`${date.slice(0, 7)}-01T00:00:00Z`));
+  return text[0]!.toUpperCase() + text.slice(1);
+};
 
 /** «Registro»: todas las operaciones, con filtros y cambio de bróker de varias a la vez. */
 export function RegistroView({
@@ -38,6 +48,8 @@ export function RegistroView({
   const [year, setYear] = useState('');
   const [review, setReview] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  /** Móvil: las casillas solo salen al elegir (pulsación larga o «Seleccionar»); entonces tocar una fila la marca. */
+  const [picking, setPicking] = useState(false);
   const [limit, setLimit] = useState(PAGE);
   const [newBroker, setNewBroker] = useState('');
   const { setBroker: bulk } = useOperationMutations();
@@ -84,6 +96,17 @@ export function RegistroView({
       return n;
     });
 
+  const stopPicking = () => {
+    setSelected(new Set());
+    setPicking(false);
+  };
+  const press = useLongPress<number>((id) => {
+    setPicking(true);
+    setSelected((s) => new Set(s).add(id));
+  }, mobile);
+  const showChecks = !mobile || picking;
+  const instruments = useMemo(() => new Map(model.view.instruments.map((i) => [i.ticker, i])), [model.view.instruments]);
+
   // Cambio de bróker en bloque: nunca con el campo vacío (vaciaba el bróker de todas), con confirmación si son
   // varias y con «Deshacer», que devuelve a cada operación el bróker y la marca de revisión que tenía.
   const applyBroker = async () => {
@@ -101,7 +124,7 @@ export function RegistroView({
     } catch (e) {
       return toastError('No se pudo cambiar el bróker.')(e);
     }
-    setSelected(new Set());
+    stopPicking();
     setNewBroker('');
     toast(`Bróker cambiado en ${before.length === 1 ? '1 operación' : `${before.length} operaciones`}.`, {
       action: {
@@ -179,9 +202,9 @@ export function RegistroView({
         {!mobile && exportButton('Exportar a Excel', 'btn')}
       </>, filterSlot)}
 
-      {selected.size > 0 && (
+      {(selected.size > 0 || (mobile && picking)) && (
         <div className="toolbar bulkbar" role="region" aria-label="Operaciones seleccionadas">
-          <strong>{selected.size} seleccionadas</strong>
+          <strong>{selected.size === 1 ? '1 seleccionada' : `${selected.size} seleccionadas`}</strong>
           <label htmlFor="bulk-broker">Cambiar bróker a</label>
           <input id="bulk-broker" className="search" style={{ width: 160 }} list="bulk-brokers" value={newBroker} onChange={(e) => setNewBroker(e.target.value)} />
           <datalist id="bulk-brokers">
@@ -189,10 +212,10 @@ export function RegistroView({
               <option key={b} value={b} />
             ))}
           </datalist>
-          <button type="button" className="btn btn--primary" onClick={() => void applyBroker()} disabled={bulk.isPending || !newBroker.trim()}>
+          <button type="button" className="btn btn--primary" onClick={() => void applyBroker()} disabled={bulk.isPending || !newBroker.trim() || selected.size === 0}>
             Aplicar
           </button>
-          <button type="button" className="btn" onClick={() => setSelected(new Set())}>
+          <button type="button" className="btn" onClick={stopPicking}>
             Quitar selección
           </button>
         </div>
@@ -200,16 +223,17 @@ export function RegistroView({
 
       <p className="muted small registro__count">
         <span>
-          {filtered.length === ops.length ? `${ops.length} operaciones` : `${filtered.length} de ${ops.length} operaciones`}. Pulsa
-          una fila para editarla.
+          {filtered.length === ops.length ? `${ops.length} operaciones` : `${filtered.length} de ${ops.length} operaciones`}
+          {!mobile && '. Pulsa una fila para editarla.'}
         </span>
         {mobile && <span className="registro__count-actions">
+          {!picking && filtered.length > 0 && <button type="button" className="btn btn--small" onClick={() => setPicking(true)}>Seleccionar</button>}
           <button type="button" className="btn btn--small" onClick={onImport}>Importar</button>
           {exportButton('Exportar', 'btn btn--small')}
         </span>}
       </p>
       <div className="table-wrap">
-        <table className="wl-table cartera-table cartera-compact registro-table">
+        <table className={`wl-table cartera-table cartera-compact registro-table${showChecks ? '' : ' no-checks'}`}>
           <thead>
             <tr>
               <th className="col-check">
@@ -236,8 +260,14 @@ export function RegistroView({
             </tr>
           </thead>
           <tbody>
-            {filtered.slice(0, limit).map((o) => (
-              <tr key={o.id} className={`row row--click${issues.has(o.id) ? ' row--issue' : ''}`} onClick={() => onEdit(o)}>
+            {filtered.slice(0, limit).map((o, i, shown) => (
+              <Fragment key={o.id}>
+              {mobile && o.date.slice(0, 7) !== shown[i - 1]?.date.slice(0, 7) && (
+                <tr className="registro-month"><th scope="rowgroup" colSpan={showChecks ? 3 : 2}>{monthTitle(o.date)}</th></tr>
+              )}
+              <tr className={`row row--click${issues.has(o.id) ? ' row--issue' : ''}${mobile && selected.has(o.id) ? ' row--picked' : ''}`}
+                {...press.handlers(o.id)}
+                onClick={() => { if (press.consumed()) return; if (mobile && picking) toggle(o.id); else onEdit(o); }}>
                 <td className="col-check" onClick={(e) => e.stopPropagation()}>
                   <label className="check-hit">
                     <input type="checkbox" aria-label={`Seleccionar ${o.ticker} ${o.date}`} checked={selected.has(o.id)} onChange={() => toggle(o.id)} />
@@ -248,14 +278,19 @@ export function RegistroView({
                   {o.dayOrder != null && <span className="sub" title="Orden en el día"> ·{o.dayOrder}</span>}
                 </td>
                 <td className="col-instrument">
+                  <div className="with-logo">
+                  {mobile && <CompanyLogo isin={instruments.get(o.ticker)?.isin} symbol={instruments.get(o.ticker)?.symbol ?? undefined} name={model.names.get(o.ticker) ?? o.ticker} />}
                   <div className="stack">
-                    <button type="button" className="name name-btn ticker" onClick={(event) => {
+                    <button type="button" className={`name name-btn${mobile ? '' : ' ticker'}`} onClick={(event) => {
                       event.stopPropagation();
-                      onEdit(o);
-                    }} aria-label={`Editar ${o.ticker} del ${shortDate(o.date)}`}>{o.ticker}</button>
+                      if (press.consumed()) return;
+                      if (mobile && picking) toggle(o.id);
+                      else onEdit(o);
+                    }} aria-label={`${mobile && picking ? 'Seleccionar' : 'Editar'} ${o.ticker} del ${shortDate(o.date)}`}>{mobile ? model.names.get(o.ticker) ?? o.ticker : o.ticker}</button>
                     <span className="sub registro-desktop">{model.names.get(o.ticker) !== o.ticker ? model.names.get(o.ticker) : ''}</span>
                     <span className="sub registro-mobile">{shortDate(o.date)}{o.broker ? ` · ${o.broker}` : ''}</span>
                     {o.needsReview && <span className="sub registro-mobile">Por revisar</span>}
+                  </div>
                   </div>
                 </td>
                 <td className="col-type">
@@ -264,7 +299,9 @@ export function RegistroView({
                 </td>
                 <td className="al-right num">{o.shares ? qty(o.shares) : ''}</td>
                 <td className="al-right num">{o.price ? price(o.price, currencies.get(o.ticker) ?? 'EUR') : ''}</td>
-                <td className="al-right num col-amount">{o.amountEur ? money(o.amountEur, 'EUR', 2) : o.fees ? `−${money(o.fees, 'EUR', 2)}` : ''}</td>
+                <td className="al-right num col-amount">{o.amountEur ? money(o.amountEur, 'EUR', 2) : o.fees ? `−${money(o.fees, 'EUR', 2)}` : ''}
+                  {mobile && <span className={`optype optype--${o.type}`}>{OPERATION_LABELS[o.type]}{o.type === 'split' && ` ×${num(o.splitRatio, 2)}`}</span>}
+                </td>
                 <td className="al-right num small">
                   {o.withholdingForeign
                     ? `${money(o.withholdingEs, 'EUR', 2)} / ${money(o.withholdingForeign, 'EUR', 2)}`
@@ -288,6 +325,7 @@ export function RegistroView({
                   </td>
                 )}
               </tr>
+              </Fragment>
             ))}
           </tbody>
         </table>

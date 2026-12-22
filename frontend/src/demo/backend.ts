@@ -278,11 +278,11 @@ function seedItem(listId: number, s: Security, index: number) {
   items.push({
     id: id(), createdAt: stamp(), updatedAt: stamp(),
     ...itemInputSchema.parse({
-      listId, symbol: s.symbol, name: s.name, buyPrices: [first, round(first * 0.94)],
+      listId, symbol: s.symbol, name: s.name, buyPrices: index === 7 ? [] : [first, round(first * 0.94)],
       brokerTarget: round(s.price * 1.18), brokerName: index % 2 ? 'MyInvestor' : 'ING', investAmount: 1500,
       orderActive: order, orderPrice: order ? first : null, orderUntil: order ? shiftDate(today(), 21) : null,
-      // Uno de cada tres con precios de venta, uno con orden de venta y otro, lejos de su compra, ya en zona de venta.
-      sellPrices: index % 3 === 0 || index === 8 ? [round(s.price * (index === 8 ? 0.995 : 1.06)), round(s.price * 1.15)] : [],
+      // Uno de cada tres con precios de venta, uno solo de venta (como algo que ya se tiene), uno con orden de venta y otro, lejos de su compra, ya en zona de venta.
+      sellPrices: index % 3 === 0 || index === 7 || index === 8 ? [round(s.price * (index === 8 ? 0.995 : 1.06)), round(s.price * 1.15)] : [],
       sellOrderActive: index === 3, sellOrderPrice: index === 3 ? round(s.price * 1.06) : null,
       sellOrderUntil: index === 3 ? shiftDate(today(), 30) : null,
       notes: index === 1 ? 'Esperar a los resultados del trimestre antes de ampliar.' : index === 6 ? 'Segunda compra solo si pierde el soporte.' : null,
