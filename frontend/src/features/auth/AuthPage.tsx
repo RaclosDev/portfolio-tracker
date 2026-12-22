@@ -66,6 +66,8 @@ export function AuthDialog({ background, googleClientId, registrationEnabled }: 
   useEffect(() => {
     const el = ref.current!;
     if (!el.open) el.showModal();
+    // El navegador enfoca la ✕, con su aro: mejor el título, que en el móvil tampoco abre el teclado.
+    el.querySelector<HTMLElement>('.fam-access__title')?.focus();
     return () => el.close();
   }, []);
 
@@ -226,7 +228,7 @@ AccessProps & {
 
   return (
     <div className="fam-access" inert={inert}>
-      <Heading id={titleId} className="fam-access__title">Entra en Portfolio Tracker</Heading>
+      <Heading id={titleId} tabIndex={-1} className="fam-access__title">Entra en Portfolio Tracker</Heading>
       <p className="fam-access__sub">
         {registrationEnabled ? 'Si es tu primera vez, se crea tu cuenta.' : 'Entra con tu cuenta.'}
       </p>

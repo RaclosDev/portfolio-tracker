@@ -2,16 +2,17 @@ import { computeExposure, type ExposurePart, type ExposureRow, type FundComposit
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePortfolioComposition } from '../../api/hooks.ts';
-import { money, share } from '../../lib/format.ts';
+import { count, money, share } from '../../lib/format.ts';
 import type { CarteraModel } from './model.ts';
 import { useReportFilters, type ExtraFilters } from './extraFilters.ts';
 import { DIRECT, exposureSources, filterExposure, NO_FILTER, type ExposureFilter } from './exposureFilter.ts';
+import { fold } from '../../lib/fold.ts';
+import { useEur } from './useEur.ts';
+import { NoMatch } from './NoMatch.tsx';
 import { DataBar, SortTable, type Column } from './SortTable.tsx';
 import { SelectMenu } from '../../components/SelectMenu.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
-
-const eur = (v: number) => <span className="num">{v ? money(v, 'EUR', 2) : '–'}</span>;
 
 function Parts({ parts, onOpen }: { parts: ExposurePart[]; onOpen: (ticker: string) => void }) {
   return (
@@ -39,21 +40,20 @@ const origin = (c: FundComposition | null | undefined) =>
   c ? `${c.source}${c.asOf ? `, a ${c.asOf.split('-').reverse().join('/')}` : ''}` : '';
 
 /** Lo que se tiene de cada empresa sumando las acciones directas y las que llevan dentro los fondos y ETF. */
-export function ExposureView({ model, onOpen, search, filterSlot, mobile = false, onFilters }: {
+export function ExposureView({ model, onOpen, search, filterSlot, onFilters }: {
   model: CarteraModel;
   onOpen: (ticker: string) => void;
   search: string;
   filterSlot: HTMLElement | null;
-  /** En el móvil los filtros van todos al diálogo y la explicación baja al final: primero los datos. */
-  mobile?: boolean;
   onFilters?: (f: ExtraFilters | null) => void;
 }) {
+  const euros = useEur();
+  const eur = (v: number) => <span className="num">{v ? euros(v) : '–'}</span>;
   const compositions = usePortfolioComposition(model.valuation.open.length > 0);
   const exposure = useMemo(() => computeExposure(model.valuation.open, compositions.data ?? {}), [model.valuation.open, compositions.data]);
   const [filter, setFilter] = useState<ExposureFilter>(NO_FILTER);
   const sources = useMemo(() => exposureSources(exposure.rows), [exposure.rows]);
   const shown = useMemo(() => filterExposure(exposure.rows, exposure.totalEur, { ...filter, q: search }), [exposure, filter, search]);
-  const filtered = JSON.stringify(filter) !== JSON.stringify(NO_FILTER);
   useReportFilters(onFilters, Number(filter.repeated) + Number(filter.minEur > 0) + filter.sources.length, () => setFilter(NO_FILTER));
   const set = (patch: Partial<ExposureFilter>) => setFilter((f) => ({ ...f, ...patch }));
   const toggleSource = (id: string) =>
@@ -98,7 +98,7 @@ export function ExposureView({ model, onOpen, search, filterSlot, mobile = false
       sort: (r) => r.totalEur,
       cell: (r) => (
         <DataBar value={r.totalEur} max={max}>
-          <span className="num">{money(r.totalEur, 'EUR', 2)}</span>
+          <span className="num">{euros(r.totalEur)}</span>
         </DataBar>
       ),
       total: eur(sum((r) => r.totalEur)),
@@ -115,7 +115,13 @@ export function ExposureView({ model, onOpen, search, filterSlot, mobile = false
   ];
 
   if (!exposure.rows.length && !exposure.rest.length) return <p className="empty">No hay posiciones abiertas con precio.</p>;
-  const count = shown.length === exposure.rows.length ? `${shown.length} empresas` : `${shown.length} de ${exposure.rows.length} empresas`;
+  // Lo que no se desglosa también se busca por nombre; con un filtro de empresas no pinta nada.
+  const needle = fold(search.trim());
+  const filtering = filter.repeated || filter.minEur > 0 || filter.sources.length > 0;
+  const rest = filtering ? [] : exposure.rest.filter((p) => !needle || fold(`${p.name} ${p.ticker}`).includes(needle));
+  const restEur = rest.reduce((s, p) => s + p.eur, 0);
+  const ofPortfolio = (eur: number) => share(exposure.totalEur ? eur / exposure.totalEur : 0);
+  const countText = shown.length === exposure.rows.length ? count(shown.length, 'empresa', 'empresas') : `${shown.length} de ${exposure.rows.length} empresas`;
   const loading = compositions.isLoading ? 'Cargando la composición de los fondos…' : compositions.isError ? 'No se ha podido cargar la composición de los fondos.' : '';
   const info = (
     <InfoTip label="Cómo se calcula la exposición">
@@ -151,28 +157,22 @@ export function ExposureView({ model, onOpen, search, filterSlot, mobile = false
           onChange={(minEur) => set({ minEur })}
           options={[0, 10, 50, 100, 500, 1000].map((v) => ({ value: v, label: v ? `Desde ${money(v, 'EUR', 0)}` : 'Cualquier importe' }))}
         />
-        {mobile && sourceChips && <><span className="watchlist-filter-label">De dónde sale</span>{sourceChips}</>}
-        {!mobile && <span className="muted exposure-filters__count">{count}{loading && ` · ${loading}`}{info}</span>}
-        {!mobile && filtered && (
-          <button type="button" className="btn btn--ghost btn--small" onClick={() => setFilter(NO_FILTER)}>
-            Quitar filtros
-          </button>
-        )}
+        {sourceChips && <><span className="watchlist-filter-label">De dónde sale</span>{sourceChips}</>}
       </>, filterSlot)}
-      {!mobile && sourceChips}
-      {mobile && <div className="muted small exposure__count">{count}{loading && ` · ${loading}`}{info}</div>}
-      <SortTable
+      {!shown.length && !rest.length && <NoMatch search={search} />}
+      {(shown.length > 0 || loading) && <div className="muted small exposure__count">{countText}{loading && ` · ${loading}`}{info}</div>}
+      {shown.length > 0 && <SortTable
         rows={shown}
         columns={columns}
         rowKey={(r) => r.key}
         storageKey="watchlist.cartera.orden.exposicion"
         defaultSort={{ id: 'total', dir: 'desc' }}
         className="cartera-compact cartera-exposure"
-      />
-      {exposure.rest.length > 0 && (
+      />}
+      {rest.length > 0 && (
         <>
           <h3 className="renta__h">
-            Sin desglosar · {money(exposure.restEur, 'EUR', 2)} ({share(exposure.totalEur ? exposure.restEur / exposure.totalEur : 0)} de la cartera)
+            Sin desglosar · {money(restEur, 'EUR', 2)}
           </h3>
           <div className="table-wrap">
             <table className="wl-table cartera-table cartera-rest">
@@ -180,11 +180,11 @@ export function ExposureView({ model, onOpen, search, filterSlot, mobile = false
                 <tr>
                   <th>Fondo</th>
                   <th className="al-right">Importe</th>
-                  <th className="al-right">% del fondo</th>
+                  <th className="al-right">% cartera</th>
                 </tr>
               </thead>
               <tbody>
-                {exposure.rest.map((p) => (
+                {rest.map((p) => (
                   <tr key={p.ticker} className="row row--click" onClick={() => onOpen(p.ticker)}>
                     <td>
                       <span className="stack">
@@ -196,12 +196,12 @@ export function ExposureView({ model, onOpen, search, filterSlot, mobile = false
                         <span className="sub">
                           {p.weight == null
                             ? compositions.isLoading ? 'Cargando su composición…' : 'Sin composición conocida'
-                            : `Sin desglosar · ${origin(compositions.data?.[p.ticker])}`}
+                            : `${share(p.weight)} del fondo · ${origin(compositions.data?.[p.ticker])}`}
                         </span>
                       </span>
                     </td>
-                    <td className="al-right num">{money(p.eur, 'EUR', 2)}</td>
-                    <td className="al-right num">{share(p.weight ?? 1)}</td>
+                    <td className="al-right num">{euros(p.eur)}</td>
+                    <td className="al-right num">{ofPortfolio(p.eur)}</td>
                   </tr>
                 ))}
               </tbody>

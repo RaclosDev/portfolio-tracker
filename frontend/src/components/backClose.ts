@@ -64,6 +64,11 @@ function onPopState() {
   schedule();
 }
 
+/** Espera a que acabe la vuelta atrás que lanza un diálogo al cerrarse: navegar antes (Safari) la dejaba sin efecto. */
+export async function backSettled(): Promise<void> {
+  do await new Promise((r) => window.setTimeout(r, 30)); while (ownPops > 0);
+}
+
 /** Lo mismo como componente, para montarlo solo cuando hace falta (la ficha en el móvil, la pantalla completa). */
 export function BackClose({ onBack }: { onBack: () => void }): null {
   useBackClose(onBack);

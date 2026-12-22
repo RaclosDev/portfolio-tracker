@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { api } from '../../api/client.ts';
 import { formError } from '../../components/feedback.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
+import { InfoTip } from '../../components/HoverInfo.tsx';
 import type { ReadSheet } from '../../lib/excel.ts';
 import { price, shortDate } from '../../lib/format.ts';
 import { listCreator } from './ensureList.ts';
@@ -101,6 +102,12 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
   const found = new Map<string, Quote>((quotesQ.data ?? []).map((q) => [q.symbol, q]));
   const resolved = candidates.map((c) => c.find((s) => found.has(s)) ?? null);
   const missing = quotesQ.data ? resolved.filter((s) => !s).length : 0;
+  // Lo que no se encuentra, primero. Lo corregido se queda arriba: que la fila no salte al arreglarla.
+  const order = rows.map((_, i) => i);
+  if (quotesQ.data) {
+    const attention = (i: number) => Number(!resolved[i] || edits[i] != null);
+    order.sort((a, b) => attention(b) - attention(a));
+  }
   const doubts = table?.doubts;
   const doubtful = !!(doubts?.decimal || doubts?.dates);
   const ready = rows.length > 0 && !doubtful && !quotesQ.isFetching && !!quotesQ.data;
@@ -159,10 +166,12 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
         </>
       }
     >
-      <p className="muted small">
-        {fileName}. Si un valor ya está en la lista, solo se cambian los datos que trae el fichero; lo demás (notas, avisos…)
-        se mantiene.
-      </p>
+      <div className="info-head muted small">
+        {fileName}
+        <InfoTip label="Qué pasa con lo que ya tienes">
+          Si un valor ya está en la lista, solo se cambian los datos que trae el fichero; lo demás (notas, avisos…) se mantiene.
+        </InfoTip>
+      </div>
 
       <div className="grid-3">
         {parsedSheets.length > 1 && (
@@ -246,10 +255,6 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
         </p>
       ) : (
         <>
-          <p className="small">
-            <strong>Columnas reconocidas:</strong> {recognized.join(', ')}.
-            {table.skipped > 0 && <span className="muted"> {table.skipped} filas sin ticker o repetidas se ignoran.</span>}
-          </p>
           {doubtful && (
             <p className="notice" role="status">
               {doubts?.decimal && `«${doubts.decimal}» puede ser un número con decimales o con miles: elige arriba el separador decimal. `}
@@ -264,8 +269,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
           )}
           {missing > 0 && (
             <p className="notice" role="status">
-              {missing === 1 ? '1 ticker no se encuentra' : `${missing} tickers no se encuentran`} en ninguna fuente de cotizaciones. Corrígelos en la
-              tabla (p. ej. ITX.MC) o se quedarán fuera.
+              {missing === 1 ? '1 ticker no se encuentra: corrígelo o se quedará fuera.' : `${missing} tickers no se encuentran: corrígelos o se quedarán fuera.`}
             </p>
           )}
           <div className="table-wrap import-preview">
@@ -282,7 +286,8 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r, i) => {
+                {order.map((i) => {
+                  const r = rows[i]!;
                   const sym = resolved[i];
                   const q = sym ? found.get(sym) : undefined;
                   return (
@@ -325,6 +330,10 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
               </tbody>
             </table>
           </div>
+          <p className="small">
+            <strong>Columnas reconocidas:</strong> {recognized.join(', ')}.
+            {table.skipped > 0 && <span className="muted"> {table.skipped} filas sin ticker o repetidas se ignoran.</span>}
+          </p>
         </>
       )}
       {error && (

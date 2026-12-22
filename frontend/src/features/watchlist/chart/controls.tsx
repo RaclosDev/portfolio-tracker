@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { ChartIcon } from '../chartIcons.tsx';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useMenuPopover } from '../../../components/useMenuPopover.ts';
+import { ChartIcon, type IconName } from '../chartIcons.tsx';
 import type { ScaleMode } from './constants.ts';
 import { TIME_ZONES } from './constants.ts';
 import { tzOffsetMin } from './time.ts';
@@ -13,6 +14,62 @@ export function ChartError({ text, retrying, onRetry }: { text: string; retrying
         {retrying ? 'Reintentando…' : 'Reintentar'}
       </button>
     </p>
+  );
+}
+
+type Pick = (run: () => void) => void;
+
+/**
+ * Botón con su menú, en un popover: se ve entero aunque la barra se deslice y también a pantalla completa. `pick` cierra
+ * el menú y hace la acción.
+ */
+export function BarMenu({ label, trigger, className = 'xp-candles__tb', disabled, minWidth = 220, onOpen, children }: {
+  label: string; trigger: ReactNode; className?: string; disabled?: boolean; minWidth?: number; onOpen?: () => void; children: (pick: Pick) => ReactNode;
+}) {
+  const menu = useMenuPopover(minWidth);
+  /** Escape solo cierra el menú: ni la pantalla completa, ni la ventana, ni la ficha de detrás. */
+  const onEscape = (e: ReactKeyboardEvent) => {
+    if (e.key !== 'Escape' || !menu.pop.current?.matches(':popover-open')) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    menu.pop.current.hidePopover();
+    menu.btn.current?.focus();
+    return true;
+  };
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    if (onEscape(e)) return;
+    // Las letras y las flechas son del menú, no atajos del gráfico; dentro de un campo, del campo.
+    e.stopPropagation();
+    if (!/^(INPUT|SELECT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) menu.menuProps.onKeyDown(e);
+  };
+  return (
+    <>
+      <button ref={menu.btn} type="button" className={className} disabled={disabled} popoverTarget={menu.id} aria-haspopup="menu" aria-label={label} title={label} onClick={onOpen} onKeyDown={onEscape}>
+        {trigger}
+      </button>
+      <div {...menu.menuProps} onKeyDown={onKeyDown} data-popover aria-label={label} className="list-menu xp-candles__pop">{children(menu.pick)}</div>
+    </>
+  );
+}
+
+/** Fila de un menú del gráfico: icono, texto y, si es un interruptor o una opción, su marca. */
+export function MenuRow({ icon, label, on, radio, disabled, title, onClick }: {
+  icon?: IconName; label: ReactNode; on?: boolean; radio?: boolean; disabled?: boolean; title?: string; onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role={on == null ? 'menuitem' : radio ? 'menuitemradio' : 'menuitemcheckbox'}
+      aria-checked={on}
+      className="list-menu__item"
+      disabled={disabled}
+      title={title}
+      onClick={onClick}
+    >
+      {icon && <ChartIcon name={icon} />}
+      <span className="list-menu__name">{label}</span>
+      {on != null && <Check on={on} />}
+    </button>
   );
 }
 
@@ -47,7 +104,7 @@ export function ScaleMenu({ scale, onScale, auto, onAuto, onGo }: {
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); setOpen(false); } };
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('keydown', esc, true);
     return () => {

@@ -1,9 +1,11 @@
 import { shiftDate, type PortfolioHistoryPoint } from '@/shared';
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { isPrivate } from '../../lib/privacy.ts';
-import { canShareFiles, composeImage, shareImage, svgToCanvas } from '../../lib/shareImage.ts';
+import { composeImage, shareImage, svgToCanvas } from '../../lib/shareImage.ts';
 import { toast } from '../../components/feedback.tsx';
 import { DateField } from '../../components/DateField.tsx';
+import { ShareImageButton } from './ShareImageButton.tsx';
 import { money } from '../../lib/format.ts';
 import { signed } from './model.ts';
 
@@ -16,16 +18,21 @@ const tickLabel = (v: number) => (isPrivate() ? '' : `${shortMoney.format(v)} �
 
 export type HistoryMode = 'result' | 'value' | 'fx';
 
-export function PortfolioHistoryChart({ points, mode }: { points: PortfolioHistoryPoint[]; mode: HistoryMode }) {
+export function PortfolioHistoryChart({ points, mode, shareSlot, dateSlot }: {
+  points: PortfolioHistoryPoint[]; mode: HistoryMode;
+  /** Hueco de la cabecera para el botón de la imagen, y el de «Consultar fecha» cuando se han pedido las fechas. */
+  shareSlot: HTMLElement | null; dateSlot: HTMLElement | null;
+}) {
   const compare = mode === 'fx';
   const field = mode === 'result' ? 'resultEur' : 'valueEur';
   const container = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const [shareable] = useState(canShareFiles);
   const [width, setWidth] = useState(720);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = container.current;
     if (!element) return;
+    // La medida, antes del primer pintado: con el ancho supuesto, la gráfica cambiaba de alto y todo saltaba.
+    setWidth(Math.max(260, element.clientWidth));
     const observer = new ResizeObserver(([entry]) => {
       if (entry) setWidth(Math.max(260, entry.contentRect.width));
     });
@@ -117,14 +124,11 @@ export function PortfolioHistoryChart({ points, mode }: { points: PortfolioHisto
       {compare ? <>
         <div><span className="muted small">Sin efecto divisa</span><strong className="num">{money(selected.constantFxEur, 'EUR', 2)}</strong></div>
         <div><span className="muted small">Efecto divisa</span><strong className={`num delta ${signed(selected.fxEffectEur)}`}>{money(selected.fxEffectEur, 'EUR', 2)}</strong></div>
-      </> : <div className="portfolio-history__asof"><span className="muted small">Hasta el {dateLabel(selected.date)}</span>
-        <span className="small muted">{mode === 'result' ? 'Incluye ventas y cobros' : 'Sin efectivo'}</span></div>}
+      </> : <div className="portfolio-history__asof"><span className="muted small">Hasta el {dateLabel(selected.date)}</span></div>}
     </div>
-    {geo.hasValues && <button type="button" className="btn btn--ghost btn--small portfolio-history__share" onClick={() => void share()}>
-      {shareable ? 'Compartir' : 'Descargar imagen'}
-    </button>}
+    {geo.hasValues && <ShareImageButton slot={shareSlot} onClick={() => void share()} />}
     {geo.hasValues ? <svg ref={svgRef} className="portfolio-history__svg" viewBox={`0 0 ${width} ${H}`} role="img"
-      aria-label={`${mode === 'result' ? 'Resultado económico' : 'Valor de cartera'} del ${dateLabel(first.date)} al ${dateLabel(points[points.length - 1]!.date)}${compare ? ', con y sin efecto divisa' : ''}. Consulta cada fecha en el campo inferior.`}
+      aria-label={`${mode === 'result' ? 'Resultado económico' : 'Valor de cartera'} del ${dateLabel(first.date)} al ${dateLabel(points[points.length - 1]!.date)}${compare ? ', con y sin efecto divisa' : ''}. Con «Elegir fechas» se consulta cada día.`}
       onPointerMove={hover} onPointerDown={pin} onPointerLeave={() => setHoverDate(null)} onPointerCancel={() => setHoverDate(null)}>
       {geo.ticks.map((v) => <g key={v}>
         <line x1={geo.left} x2={width - M.right} y1={geo.y(v)} y2={geo.y(v)} stroke="var(--border)" />
@@ -140,16 +144,15 @@ export function PortfolioHistoryChart({ points, mode }: { points: PortfolioHisto
       {selected[field] != null && <circle cx={geo.x(index)} cy={geo.y(selected[field])} r={4} fill="var(--accent)" />}
     </svg> : <p className="chart-empty muted">Faltan cotizaciones históricas para estas fechas. Revisa las cotizaciones de los valores o elige otro periodo.</p>}
     {compare && <div className="portfolio-history__legend" aria-label="Leyenda"><span>Con efecto divisa</span><span>Sin efecto divisa</span></div>}
-    <div className="portfolio-history__cursor">
-      <label>Consultar fecha <DateField min={first.date} max={points[points.length - 1]!.date} value={points[pinnedIndex]!.date}
-        allowed={(d) => points.some((p) => p.date === d)} onChange={(d) => { setPinnedDate(d); setHoverDate(null); }} /></label>
-    </div>
+    {dateSlot && createPortal(
+      <label>Ver el día <DateField min={first.date} max={points[points.length - 1]!.date} value={points[pinnedIndex]!.date}
+        allowed={(d) => points.some((p) => p.date === d)} onChange={(d) => { setPinnedDate(d); setHoverDate(null); }} /></label>, dateSlot)}
     {mode === 'result' && <dl className="portfolio-history__bridge" aria-label="Desglose del resultado del periodo">
       <div><dt>Valor inicial <small>{dateLabel(shiftDate(first.date, -1))}</small></dt><dd>{money(selected.startingValueEur, 'EUR', 2)}</dd></div>
       <div><dt>Valor final <small>{dateLabel(selected.date)}</small></dt><dd>{money(selected.valueEur, 'EUR', 2)}</dd></div>
       <div><dt>Compras</dt><dd>{money(selected.purchasesEur, 'EUR', 2)}</dd></div>
       <div><dt>Importe de ventas</dt><dd>{money(selected.salesEur, 'EUR', 2)}</dd></div>
-      <div><dt>Dividendos y otros cobros</dt><dd>{money(selected.incomeEur, 'EUR', 2)}</dd></div>
+      <div><dt>Cobros netos</dt><dd>{money(selected.incomeEur, 'EUR', 2)}</dd></div>
     </dl>}
     {selected.missing.length > 0 && <p className="small" role="status">Datos incompletos el {dateLabel(selected.date)}: {selected.missing.join(', ')}.</p>}
   </div>;

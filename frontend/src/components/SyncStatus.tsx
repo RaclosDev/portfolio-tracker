@@ -82,7 +82,6 @@ export function SyncStatus({
           <p className="sync__hint">Vía de reserva: la consulta habitual de esa fuente está limitada y los precios llegan por otra más lenta, sin estado del mercado. Siguen siendo precios al día.</p>
         )}
         {extra}
-        <p className="sync__foot">Pulsa para actualizar ahora.</p>
       </div>
     </div>
   );

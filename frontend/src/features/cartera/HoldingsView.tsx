@@ -10,17 +10,18 @@ import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { anyQuoteToday, QuoteAge } from '../../components/QuoteAge.tsx';
 import { avgPrice, MINOR_CURRENCY, money, num, qty, pct, price, shortDate } from '../../lib/format.ts';
 import { Sparkline } from '../watchlist/Sparkline.tsx';
+import { useEur } from './useEur.ts';
 import { signed, type CarteraModel } from './model.ts';
 import { DataBar, SortTable, type Column } from './SortTable.tsx';
 
 /** Importe con su porcentaje debajo; los dos con el color del importe (un +0,4 % no queda gris junto a +20 €). */
-const Delta = ({ v, sub, note }: { v: number | null | undefined; sub?: number | null; note?: ReactNode }) => (
-  <div className="stack stack--right">
-    <span className={`num delta ${signed(v)}`}>{money(v, 'EUR', 2)}</span>
+function Delta({ v, sub }: { v: number | null | undefined; sub?: number | null }) {
+  const eur = useEur();
+  return <div className="stack stack--right">
+    <span className={`num delta ${signed(v)}`}>{eur(v)}</span>
     {sub !== undefined && <span className={`sub num delta ${signed(v)}`}>{pct(sub)}</span>}
-    {note}
-  </div>
-);
+  </div>;
+}
 
 /** Etiqueta pulsable de una fila (divisa o tipo): filtra la tabla por ella, como en Vigilar. */
 export type CarteraTag = { kind: 'currency'; value: string } | { kind: 'type'; value: TypeFilter };
@@ -90,8 +91,9 @@ const MOBILE_COLS: [MobileCol, string][] = [['unrealized', 'Latente'], ['day', '
 const MOBILE_COL_KEY = 'watchlist.cartera.columnaMovil';
 const isMobileCol = (v: unknown) => MOBILE_COLS.some(([id]) => id === v);
 
-export function HoldingsView({ model, aside, onOpen, onTag, expanded }: { model: CarteraModel; /** Botones a la derecha del selector de cifra (la lupa del móvil). */ aside?: ReactNode; onOpen: (ticker: string) => void; onTag?: OnTag; expanded?: (ticker: string, rows: CarteraRowBase[]) => ReactNode | null }) {
+export function HoldingsView({ model, onOpen, onTag, expanded }: { model: CarteraModel; onOpen: (ticker: string) => void; onTag?: OnTag; expanded?: (ticker: string, rows: CarteraRowBase[]) => ReactNode | null }) {
   const [mobileCol, pickMobileCol] = useAccountPref<MobileCol>(MOBILE_COL_KEY, 'unrealized', isMobileCol);
+  const eur = useEur();
   const { open, summary: s } = model.valuation;
   // Los precios de venta que tienes puestos en Vigilar: la fila avisa si ya ha llegado o le falta poco.
   const items = useItems().data;
@@ -115,7 +117,6 @@ export function HoldingsView({ model, aside, onOpen, onTag, expanded }: { model:
   const histSum = priced.reduce((t, r) => t + r.historicEur!, 0);
   const investedSum = priced.reduce((t, r) => t + r.ledger.investedEur, 0);
   const incomeSum = open.reduce((t, r) => t + income(r), 0);
-  const cobros = (v: number) => (v ? <span className="sub num">{money(v, 'EUR', 2)} cobros</span> : null);
 
   const columns: Column<HoldingRow>[] = [
     {
@@ -144,14 +145,15 @@ export function HoldingsView({ model, aside, onOpen, onTag, expanded }: { model:
       cell: (r) => {
         const avg = averageNativePrice(r.ledger, r.currency, r.fxRate);
         const brokers = Object.entries(r.ledger.sharesByBroker).filter(([, n]) => n > 1e-9);
+        // Desde cuándo y en qué bróker: al pasar el ratón y en la ficha. En la fila, dos líneas.
+        const detail = [
+          ...brokers.map(([b, n]) => (brokers.length > 1 ? `${b}: ${num(n, Number.isInteger(n) ? 0 : 2)}` : `En ${b}`)),
+          ...(r.ledger.cycleStart ? [`Desde ${shortDate(r.ledger.cycleStart)}`] : []),
+        ].join('\n');
         return (
-          <div className="stack stack--right">
+          <div className="stack stack--right" title={detail || undefined}>
             <span className="num">{qty(r.ledger.shares)}</span>
-            {avg != null && <span className="sub num" title="Precio medio de compra">medio {avgPrice(avg, r.currency)}</span>}
-            {/* El reparto por bróker solo dice algo si hay más de uno; con uno, desde cuándo tienes la posición. */}
-            {brokers.length > 1
-              ? <span className="sub">{brokers.map(([b, n]) => `${b} ${num(n, Number.isInteger(n) ? 0 : 2)}`).join(' · ')}</span>
-              : r.ledger.cycleStart && <span className="sub" title={brokers[0] ? `En ${brokers[0][0]}` : undefined}>desde {shortDate(r.ledger.cycleStart)}</span>}
+            {avg != null && <span className="sub num">medio {avgPrice(avg, r.currency)}</span>}
           </div>
         );
       },
@@ -176,9 +178,10 @@ export function HoldingsView({ model, aside, onOpen, onTag, expanded }: { model:
             event.stopPropagation();
             onOpen(r.ticker);
           }}>{r.instrument?.symbol ? 'Revisar cotización' : 'Vincular cotización'}</button>
-            : <span className={`sub num delta ${signed(r.changePct)}`}>{pct(r.changePct, 2)}</span>}
-          {!r.quote?.asOf && <QuoteAge quote={r.quote} />}
-          {r.quote?.asOf && <span className="sub" title={`Valor liquidativo · ${r.quote.source ?? ''}`}>VL {shortDate(r.quote.asOf)}</span>}
+            : <span className="price-line">
+              {r.quote?.asOf ? <span className="sub" title={`Valor liquidativo · ${r.quote.source ?? ''}`}>VL {shortDate(r.quote.asOf)}</span> : <QuoteAge quote={r.quote} />}
+              <span className={`sub num delta ${signed(r.changePct)}`}>{pct(r.changePct, 2)}</span>
+            </span>}
         </div>
       ),
     },
@@ -199,10 +202,10 @@ export function HoldingsView({ model, aside, onOpen, onTag, expanded }: { model:
       cell: (r) => (
         <DataBar value={r.valueEur} max={maxValue}>
           <div className="stack stack--right">
-            <span className="num">{money(r.valueEur, 'EUR', 2)}</span>
+            <span className="num">{eur(r.valueEur)}</span>
             <span className="sub num">
               {/* En móvil no cabe el coste: queda el peso. */}
-              <span className="value-cost">coste {money(r.ledger.costEur, 'EUR', 2)}{r.weight != null && ' · '}</span>
+              <span className="value-cost">coste {eur(r.ledger.costEur)}{r.weight != null && ' · '}</span>
               {r.weight != null && <span title="Peso en la cartera">{pct(r.weight, 1).replace('+', '')}</span>}
             </span>
           </div>
@@ -210,8 +213,8 @@ export function HoldingsView({ model, aside, onOpen, onTag, expanded }: { model:
       ),
       total: (
         <div className="stack stack--right">
-          <span className="num">{money(s.valueEur, 'EUR', 2)}</span>
-          <span className="sub num">coste {money(s.costEur, 'EUR', 2)}</span>
+          <span className="num">{eur(s.valueEur)}</span>
+          <span className="sub num">coste {eur(s.costEur)}</span>
         </div>
       ),
     },
@@ -253,12 +256,12 @@ export function HoldingsView({ model, aside, onOpen, onTag, expanded }: { model:
         return (
           <span title={detail}>
             <DataBar value={r.historicEur} max={maxHist}>
-              <Delta v={r.historicEur} sub={r.historicPct} note={cobros(inc)} />
+              <Delta v={r.historicEur} sub={r.historicPct} />
             </DataBar>
           </span>
         );
       },
-      total: <Delta v={histSum} sub={investedSum > 0 ? histSum / investedSum : null} note={cobros(incomeSum)} />,
+      total: <span title={`Cobros ${money(incomeSum, 'EUR', 2)}`}><Delta v={histSum} sub={investedSum > 0 ? histSum / investedSum : null} /></span>,
     },
   ];
 
@@ -266,15 +269,12 @@ export function HoldingsView({ model, aside, onOpen, onTag, expanded }: { model:
   return (
     <>
       {/* En el móvil caben tres columnas: la tercera la elige uno (Latente, Hoy o Total). En escritorio no se ve. */}
-      <div className="cartera-open__bar">
       <div className="segmented segmented--small cartera-open__pick" role="group" aria-label="Qué cifra ver en el móvil">
         {MOBILE_COLS.map(([id, label]) => (
           <button key={id} type="button" className={mobileCol === id ? 'on' : undefined} aria-pressed={mobileCol === id} onClick={() => pickMobileCol(id)}>
             {label}
           </button>
         ))}
-      </div>
-      {aside}
       </div>
       <SortTable
         rows={open}
@@ -292,6 +292,7 @@ export function HoldingsView({ model, aside, onOpen, onTag, expanded }: { model:
 
 /** «Cerradas»: valores que ya no tienes, con lo que ganaste o perdiste en total. */
 export function ClosedView({ model, onOpen, onTag, expanded }: { model: CarteraModel; onOpen: (ticker: string) => void; onTag?: OnTag; expanded?: (ticker: string, rows: CarteraRowBase[]) => ReactNode | null }) {
+  const eur = useEur();
   const { closed } = model.valuation;
   const max = Math.max(0, ...closed.map((r) => Math.abs(r.totalEur)));
   const sum = (f: (r: ClosedRow) => number) => closed.reduce((s, r) => s + f(r), 0);
@@ -317,10 +318,10 @@ export function ClosedView({ model, onOpen, onTag, expanded }: { model: CarteraM
         const transferred = r.ledger.investedEur - r.ledger.boughtEur;
         return (
           <div className="stack stack--right">
-            <span className="num">{money(r.ledger.boughtEur, 'EUR', 2)}</span>
+            <span className="num">{eur(r.ledger.boughtEur)}</span>
             {Math.abs(transferred) >= 0.005 && (
               <span className="sub num" title="Coste de las participaciones que llegaron o se fueron por traspaso: cuenta en el porcentaje">
-                {transferred > 0 ? '+' : '−'}{money(Math.abs(transferred), 'EUR', 2)} por traspaso
+                {transferred > 0 ? '+' : '−'}{eur(Math.abs(transferred))} por traspaso
               </span>
             )}
           </div>
@@ -341,7 +342,7 @@ export function ClosedView({ model, onOpen, onTag, expanded }: { model: CarteraM
       label: 'Cobros',
       align: 'right',
       sort: (r) => r.ledger.dividendsEur + r.ledger.otherIncomeEur,
-      cell: (r) => <span className="num">{money(r.ledger.dividendsEur + r.ledger.otherIncomeEur, 'EUR', 2)}</span>,
+      cell: (r) => <span className="num">{eur(r.ledger.dividendsEur + r.ledger.otherIncomeEur)}</span>,
       total: <span className="num">{money(sum((r) => r.ledger.dividendsEur + r.ledger.otherIncomeEur), 'EUR', 2)}</span>,
     },
     {
@@ -351,7 +352,7 @@ export function ClosedView({ model, onOpen, onTag, expanded }: { model: CarteraM
       sort: (r) => r.totalEur,
       cell: (r) => (
         <DataBar value={r.totalEur} max={max}>
-          <span className={`num delta ${signed(r.totalEur)}`}>{money(r.totalEur, 'EUR', 2)}</span>
+          <span className={`num delta ${signed(r.totalEur)}`}>{eur(r.totalEur)}</span>
         </DataBar>
       ),
       total: <Delta v={sum((r) => r.totalEur)} />,

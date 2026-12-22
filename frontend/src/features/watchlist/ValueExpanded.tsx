@@ -8,6 +8,7 @@ import { Icon } from '../../components/Icon.tsx';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { pct, price } from '../../lib/format.ts';
 import { tabListKeys } from '../../lib/tabs.ts';
+import { useEscape } from '../../lib/useEscape.ts';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { FichaSwitch, useFichaView } from '../../components/FichaSwitch.tsx';
 import { BackClose } from '../../components/backClose.ts';
@@ -96,6 +97,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
   const settings = useSettings().data;
   /** Cerrar la ficha sin llevarse por delante lo que se esté editando en ella. */
   const close = () => void confirmLeave().then((ok) => { if (ok) onClose(); });
+  useEscape(close);
   const names = settings?.statusNames ?? DEFAULT_STATUS_NAMES;
   /** La ficha de la derecha en edición: todo (lápiz) o el campo pulsado (clic para editar). */
   const [editing, setEditing] = useState<{ field: string; inline: boolean } | null>(null);
@@ -183,8 +185,8 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
           <Icon name="locate" />
         </button>
       )}
-      <button type="button" className="icon-btn" onClick={close} aria-label="Cerrar el detalle" title="Cerrar">
-        ×
+      <button type="button" className="icon-btn" onClick={close} aria-label="Cerrar el detalle" title="Cerrar (Esc)">
+        <Icon name="close" size={18} />
       </button>
     </div>
   );
@@ -193,7 +195,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
   );
 
   return (
-    <div ref={box} className={`xp${rail ? ' xp--rail' : ''}${active ? ' xp--active' : ''}${phone ? ` xp--show-${fichaView}` : ' xp--compact'}`} style={width ? { width } : undefined} role="region" aria-labelledby={`${id}-title`}>
+    <div ref={box} tabIndex={-1} className={`xp${rail ? ' xp--rail' : ''}${active ? ' xp--active' : ''}${phone ? ` xp--show-${fichaView}` : ' xp--compact'}`} style={width ? { width } : undefined} role="region" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="sr-only">Detalle de {item.name ?? item.symbol}</h2>
       {rail}
       <div className="xp__main">

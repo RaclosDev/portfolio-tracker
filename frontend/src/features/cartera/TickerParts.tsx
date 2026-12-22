@@ -14,13 +14,14 @@ import {
 } from '@/shared';
 import { useCallback, useState, type FormEvent } from 'react';
 import { useOperationMutations, usePortfolioComposition } from '../../api/hooks.ts';
-import { avgPrice, money, pct, qty, price, share, shortDate } from '../../lib/format.ts';
+import { avgPrice, money, pct, qty, price, share, shortDate, shortMoney } from '../../lib/format.ts';
 import { signed, type CarteraModel } from './model.ts';
 import { DataBar } from './SortTable.tsx';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { formError } from '../../components/feedback.tsx';
 import { BackClose } from '../../components/backClose.ts';
 import { askDiscard, useUnsaved } from '../../components/unsaved.ts';
+import { heldFor } from './heldFor.ts';
 import { mainBroker } from '../items/boughtDraft.ts';
 import { QuoteSymbolField } from './QuoteSymbolField.tsx';
 import type { OperationDraft } from './OperationDialog.tsx';
@@ -122,24 +123,14 @@ export function compositionSource(c: Composition) {
   return `${c.source}${c.asOf ? ` · ${shortDate(c.asOf)}` : ''}`;
 }
 
-/** Lotes FIFO que siguen en cartera. `compact` quita las columnas que no caben en el panel estrecho; `tiny` (móvil) pone el precio medio bajo el coste. */
-/** Tiempo desde una fecha AAAA-MM-DD: «2 a 3 m», «5 m», «12 d». */
-export function heldFor(date: string, now = new Date()) {
-  const d = new Date(`${date.slice(0, 10)}T00:00:00`);
-  let months = (now.getFullYear() - d.getFullYear()) * 12 + now.getMonth() - d.getMonth();
-  if (now.getDate() < d.getDate()) months--;
-  if (months < 1) return `${Math.max(0, Math.round((now.getTime() - d.getTime()) / 86_400_000))} d`;
-  const y = Math.floor(months / 12);
-  const m = months % 12;
-  return y ? `${y} a${m ? ` ${m} m` : ''}` : `${m} m`;
-}
-
 /**
  * Lotes abiertos (FIFO) con lo que gana cada uno hoy. `valueEur` es el valor de la posición: cada lote
- * vale su parte (mismas acciones, mismo precio).
+ * vale su parte (mismas acciones, mismo precio). `compact` quita las columnas que no caben en el panel estrecho;
+ * `tiny` (móvil) deja tres y dos líneas por lote: las acciones y su precio van bajo el coste.
  */
 export function LotsTable({ t, cur, fxRate, valueEur, compact, tiny }: { t: TickerLedger; cur: string; fxRate: number | null; valueEur?: number | null; compact?: boolean; tiny?: boolean }) {
   compact ||= tiny;
+  const short = (v: number | null) => (tiny ? shortMoney(v) : money(v, 'EUR', 2));
   const lotValue = (shares: number) => (valueEur != null && t.shares > 0 ? (valueEur * shares) / t.shares : null);
   const latent = (shares: number, cost: number) => {
     const v = lotValue(shares);
@@ -149,12 +140,15 @@ export function LotsTable({ t, cur, fxRate, valueEur, compact, tiny }: { t: Tick
     const l = latent(shares, cost);
     return (
       <td className={`al-right num delta ${signed(l)}`}>
-        {money(l, 'EUR', 2)}
+        {short(l)}
         {l != null && cost > 0 && <span className="sub num">{pct(l / cost)}</span>}
       </td>
     );
   };
   const hasValue = valueEur != null;
+  // En estrecho, el bróker solo si los lotes están en varios: con uno, ya lo dice el resumen.
+  const brokers = new Set(t.openLots.map((l) => l.broker)).size > 1;
+  const under = (shares: number, avg: number | null) => <span className="sub num">{qty(shares)} × {avgPrice(avg, cur)}</span>;
   return (
     <div className="table-wrap" role="region" aria-label="Lotes abiertos" tabIndex={0}>
       <table className="wl-table cartera-table ticker-lots">
@@ -162,7 +156,7 @@ export function LotsTable({ t, cur, fxRate, valueEur, compact, tiny }: { t: Tick
           <tr>
             <th>Compra</th>
             {!compact && <th>Bróker</th>}
-            <th className="al-right">Acciones</th>
+            {!tiny && <th className="al-right">Acciones</th>}
             <th className="al-right">Coste</th>
             {!compact && <th className="al-right">Coste fiscal</th>}
             {!tiny && <th className="al-right">Precio medio</th>}
@@ -179,15 +173,15 @@ export function LotsTable({ t, cur, fxRate, valueEur, compact, tiny }: { t: Tick
               <td className="num">
                 {shortDate(l.date)}
                 <span className="sub" title={`Comprado hace ${heldFor(l.date)}`}>
-                  {heldFor(l.date)}
-                  {compact && l.broker && ` · ${l.broker}`}
+                  {tiny && brokers && l.broker ? l.broker : heldFor(l.date)}
+                  {!tiny && compact && brokers && l.broker && ` · ${l.broker}`}
                 </span>
               </td>
               {!compact && <td>{l.broker ?? '–'}</td>}
-              <td className="al-right num">{qty(l.shares)}</td>
-              <td className="al-right num" title={compact ? `Coste fiscal ${money(l.taxCostEur, 'EUR', 2)}` : undefined}>
-                {money(l.costEur, 'EUR', 2)}
-                {tiny && <span className="sub">a {avgPrice(averageNativePrice({ openLots: [l] }, cur, fxRate), cur)}</span>}
+              {!tiny && <td className="al-right num">{qty(l.shares)}</td>}
+              <td className="al-right num" title={compact ? `Coste ${money(l.costEur, 'EUR', 2)} · fiscal ${money(l.taxCostEur, 'EUR', 2)}` : undefined}>
+                {short(l.costEur)}
+                {tiny && under(l.shares, averageNativePrice({ openLots: [l] }, cur, fxRate))}
               </td>
               {!compact && (
                 <td className="al-right num" title={l.deferredLossEur ? `Incluye ${money(l.deferredLossEur, 'EUR', 2)} de pérdida aplazada` : undefined}>
@@ -204,8 +198,11 @@ export function LotsTable({ t, cur, fxRate, valueEur, compact, tiny }: { t: Tick
             <tr className="pf-total">
               <td>Total</td>
               {!compact && <td />}
-              <td className="al-right num">{qty(t.shares)}</td>
-              <td className="al-right num">{money(t.costEur, 'EUR', 2)}</td>
+              {!tiny && <td className="al-right num">{qty(t.shares)}</td>}
+              <td className="al-right num">
+                {short(t.costEur)}
+                {tiny && under(t.shares, averageNativePrice(t, cur, fxRate))}
+              </td>
               {!compact && <td className="al-right num">{money(t.taxCostEur, 'EUR', 2)}</td>}
               {!tiny && <td className="al-right num">{avgPrice(averageNativePrice(t, cur, fxRate), cur)}</td>}
               {hasValue && latentCell(t.shares, t.costEur)}

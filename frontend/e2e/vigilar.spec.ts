@@ -51,9 +51,11 @@ test('el parpadeo de lo que está en zona se acaba', async ({ page }) => {
 
 test('la visita guiada retiene el foco y «Atrás» la cierra sin cambiar de pantalla', async ({ page }) => {
   await page.getByRole('button', { name: 'Ajustes' }).click();
+  await page.getByRole('dialog', { name: 'Ajustes' }).getByRole('button', { name: 'General', exact: true }).click();
   await page.getByRole('button', { name: 'Ver la guía' }).click();
   const tour = page.locator('.tour__pop');
   await expect(tour.getByRole('button', { name: 'Siguiente' })).toBeFocused();
+  await expect(tour).toContainText('1 / 5');
   for (const key of ['Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
     await page.keyboard.press(key);
     await expect(tour.locator(':focus')).toHaveCount(1);

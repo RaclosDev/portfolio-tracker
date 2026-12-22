@@ -1,6 +1,5 @@
 import { useAccountPref } from '../lib/accountPrefs.ts';
 import { LANDSCAPE_PHONE } from '../lib/useMedia.ts';
-import { scrollBehavior } from '../lib/motion.ts';
 
 /** Qué enseña la ficha en el móvil: los datos o el gráfico (se recuerda entre fichas y visitas). */
 export type FichaView = 'datos' | 'grafico';
@@ -35,14 +34,17 @@ export function FichaSwitch({ view, onChange }: { view: FichaView; onChange: (v:
             }
             // Lo elegido empieza justo debajo del selector, sin tener que subir o bajar.
             const bar = e.currentTarget.parentElement;
-            requestAnimationFrame(() => {
+            // Sin animación: al cambiar de vista cambia el alto de la página y Safari dejaba el recorrido a medias.
+            requestAnimationFrame(() => requestAnimationFrame(() => {
               if (!bar) return;
-              // Al bajar hasta el selector la cabecera se esconde: se lleva arriba del todo, sin dejar el hueco de
-              // la cabecera (lo ocupaba la fila de botones de la ficha y le quitaba 56 px al gráfico).
-              const top = bar.getBoundingClientRect().top;
-              if (top > 64) window.scrollBy({ top: top - 4, behavior: scrollBehavior() });
-              else bar.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
-            });
+              // Se mide lo elegido, no el selector: ya pegado arriba, decía que no había que moverse y el gráfico
+              // quedaba fuera de la pantalla. Al bajar la cabecera se esconde; al subir vuelve y ocupa su sitio.
+              const body = bar.nextElementSibling;
+              if (!body) return;
+              const by = body.getBoundingClientRect().top - bar.offsetHeight - 4;
+              const header = by < 0 ? document.querySelector<HTMLElement>('.topbar')?.offsetHeight ?? 0 : 0;
+              window.scrollBy({ top: by - header, behavior: 'instant' });
+            }));
           }}
         >
           {v === 'datos' ? 'Datos' : 'Gráfico'}

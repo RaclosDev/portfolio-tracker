@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { consensusDate, firstInvalidNumber, parseDecimal } from './format.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { consensusDate, firstInvalidNumber, parseDecimal, shortMoney } from './format.ts';
+import { HIDDEN } from './privacy.ts';
 
 describe('parseDecimal', () => {
   it('lo que se teclea: el punto es decimal y la coma también', () => {
@@ -48,5 +49,28 @@ describe('consensusDate', () => {
     expect(consensusDate('2026-12-21T10:00:00.000Z', now)).toBeNull();
     expect(consensusDate('2026-12-14T08:00:00.000Z', now)).toBe('dato del 14/12/26');
     expect(consensusDate(null, now)).toBeNull();
+  });
+});
+
+describe('shortMoney', () => {
+  const text = (v: number | null, o?: { cents?: number }) => shortMoney(v, o).replace(/\s/g, ' ');
+  afterEach(() => vi.resetModules());
+  it('quita los céntimos desde 10.000 € y abrevia desde el millón', () => {
+    expect(text(9999.5)).toBe('9.999,50 €');
+    expect(text(-300000)).toBe('-300.000 €');
+    expect(text(2_790_000)).toBe('2,79 M€');
+    expect(text(-1_250_000)).toBe('-1,25 M€');
+    expect(text(999_999.7)).toBe('1 M€');
+    expect(text(59449.05, { cents: 100_000 })).toBe('59.449,05 €');
+    expect(text(null)).toBe('–');
+  });
+  it('en modo privado no enseña nada', async () => {
+    vi.resetModules();
+    vi.stubGlobal('document', { documentElement: { classList: { toggle: () => undefined } } });
+    const { setPrivate } = await import('./privacy.ts');
+    const fresh = await import('./format.ts');
+    setPrivate(true);
+    expect(fresh.shortMoney(2_790_000)).toBe(HIDDEN);
+    vi.unstubAllGlobals();
   });
 });

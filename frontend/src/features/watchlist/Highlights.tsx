@@ -81,7 +81,7 @@ export function Highlights({ rows, base, onLocate, quoteInfo }: {
     .sort((a, b) => a.d!.days - b.d!.days);
 
   // Distancia hasta un precio, como en la tabla: −0,6 % = le falta bajar un 0,6 %.
-  const dist = (v: number) => pct(Math.abs(v)).replace('+', '−');
+  const dist = (v: number) => pct(-Math.abs(v));
   const nearest = (r: WatchlistRow) => r.metrics.levels.findIndex((l) => l.distancePct === r.metrics.nearestDistancePct);
   const veryNear = rows
     .filter((r) => r.metrics.status !== 'reached' && r.metrics.nearestDistancePct != null && r.metrics.levels[nearest(r)]?.status === 'veryNear')
@@ -147,11 +147,12 @@ export function Highlights({ rows, base, onLocate, quoteInfo }: {
   const empty = !reachedItems.length && !nearItems.length && !sellItems.length && !sellNearItems.length && !orderItems.length && !earningItems.length;
 
   const summary = [
-    reached.length ? `${reached.length} en zona de compra` : nearItems.length ? `${nearItems.length} muy cerca${sellNearItems.length ? ' de compra' : ''}` : null,
-    sellReached.length ? `${sellReached.length} en zona de venta` : sellNearItems.length ? `${sellNearItems.length} muy cerca de venta` : null,
-    orderItems.length ? `${orderItems.length} ${orderItems.length === 1 ? 'orden caduca' : 'órdenes caducan'} pronto` : null,
+    reached.length ? `${reached.length} en compra` : nearItems.length ? `${nearItems.length} cerca de compra` : null,
+    sellReached.length ? `${sellReached.length} en venta` : sellNearItems.length ? `${sellNearItems.length} cerca de venta` : null,
+    orderItems.length ? `${orderItems.length} ${orderItems.length === 1 ? 'orden caduca' : 'órdenes caducan'}` : null,
     earningItems.length ? `${earningItems.length} con resultados` : null,
-  ].filter(Boolean).join(' · ') || 'Nada que vigilar ahora';
+    // Dos caben siempre en una línea; el resto está al abrirlo.
+  ].filter(Boolean).slice(0, 2).join(' · ') || 'sin novedades';
 
   return (
     <>
@@ -162,7 +163,7 @@ export function Highlights({ rows, base, onLocate, quoteInfo }: {
         aria-controls="watchlist-highlights"
         onClick={() => setExpanded((open) => !open)}
       >
-        <span><strong>Resumen</strong> · {summary}</span>
+        <span><strong>Resumen</strong>{!expanded && <> · {summary}</>}</span>
         <Icon name="chevron" size={18} />
       </button>
       <section id="watchlist-highlights" className={`hl-strip${expanded ? ' highlights--open' : ''}${empty ? ' hl-strip--empty' : ''}`} aria-label="Resumen">

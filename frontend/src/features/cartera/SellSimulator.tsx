@@ -3,6 +3,7 @@ import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { mainBroker } from '../items/boughtDraft.ts';
 import { firstInvalidNumber, money, parseDecimal, qty, share, shortDate } from '../../lib/format.ts';
+import { numberProblem } from '../../lib/numberProblem.ts';
 import { signed, type CarteraModel } from './model.ts';
 import type { OperationDraft } from './OperationDialog.tsx';
 
@@ -39,10 +40,11 @@ export function SellSimulator({ model, ticker, name, price, currency, fxRate, on
   const [at, setAt] = useState(price != null ? typed(price) : '');
   const [fees, setFees] = useState('');
   const bad = firstInvalidNumber([shares, at, fees]);
+  const tooBig = numberProblem(at) === 'Demasiado grande' || numberProblem(fees) === 'Demasiado grande';
   const n = parseDecimal(shares) ?? 0;
   const p = parseDecimal(at) ?? 0;
   const rate = fxRate ?? (currency === 'EUR' ? 1 : null);
-  const proceeds = rate ? Math.max(0, (n * p) / rate - (parseDecimal(fees) ?? 0)) : 0;
+  const proceeds = rate && !tooBig ? Math.max(0, (n * p) / rate - (parseDecimal(fees) ?? 0)) : 0;
   // Recalcula el registro entero: con miles de operaciones no debe frenar lo que se escribe.
   const input = useDeferredValue(useMemo(() => ({ n, proceeds }), [n, proceeds]));
   const instruments = useMemo(() => withKinds(model.view.instruments, model.view.quotes), [model.view.instruments, model.view.quotes]);
@@ -95,6 +97,7 @@ export function SellSimulator({ model, ticker, name, price, currency, fxRate, on
       <div aria-live="polite">
         {bad ? <p className="field__error">«{bad}» no es un número.</p>
           : tooMany ? <p className="field__error">Solo tienes {qty(held)} acciones.</p>
+            : tooBig ? <p className="field__error">Demasiado grande</p>
             : rate == null ? <p className="field__error">Falta el cambio de {currency} a euros: no se puede calcular ahora.</p>
               : !r ? <p className="muted">Escribe cuántas acciones y a qué precio.</p>
                 : (

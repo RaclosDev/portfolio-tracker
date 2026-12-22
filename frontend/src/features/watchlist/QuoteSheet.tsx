@@ -250,10 +250,10 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
             {ed.error}
           </p>
         )}
-        {/* Siempre las tres compras y la orden, con o sin datos: al editar no se mueve nada. */}
         {editing ? editLevels : (
           <ol className="sheet-levels">
-            {[0, 1, 2].map((i) => {
+            {/* Solo lo puesto y el hueco siguiente: tres filas con guiones no dicen nada. */}
+            {[0, 1, 2].slice(0, metrics.levels.length + 1).map((i) => {
               const l = metrics.levels[i];
               const st = l?.status ?? 'unknown';
               return (
@@ -263,22 +263,22 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
                     Compra {i + 1}
                     {st !== 'unknown' && <small>{names[st]}</small>}
                   </span>
-                  <span className={`sheet-level__price num${l ? '' : ' muted'}`}>{l ? pr(l.price) : '–'}</span>
+                  <span className={`sheet-level__price num${l ? '' : ' sheet-level__add'}`}>{l ? pr(l.price) : tap('l0') ? 'Añadir' : '–'}</span>
                   <span className="sheet-level__dist num">{l ? pct(l.distancePct, 1) : ''}</span>
                   {l && i === orderLevel && <span className="sheet-level__order">Orden de compra {orderTerm}</span>}
                 </li>
               );
             })}
-            {/* La orden va aparte si no está puesta o si su precio no es uno de tus niveles. */}
-            {(!item.orderActive || orderLevel < 0) && (
-              <li data-edit={tap(item.orderActive ? 'orderPrice' : 'order')} className={`sheet-level sheet-level--unknown${item.orderActive ? ' sheet-level--order' : ''}`}>
+            {/* La orden va aparte si su precio no es uno de tus niveles. */}
+            {item.orderActive && orderLevel < 0 && (
+              <li data-edit={tap('orderPrice')} className="sheet-level sheet-level--unknown sheet-level--order">
                 <span className="sheet-level__dot" />
-                <span className={`sheet-level__name${item.orderActive ? '' : ' sheet-level__name--wide'}`}>Orden de compra</span>
-                {item.orderActive && <span className="sheet-level__price num">{order != null ? pr(order) : 'Sin precio'}</span>}
-                <span className={`sheet-level__dist num${item.orderActive ? '' : ' muted'}`}>
-                  {!item.orderActive ? 'No' : order != null && quote?.price ? pct(order / quote.price - 1, 1) : ''}
+                <span className="sheet-level__name">Orden de compra</span>
+                <span className="sheet-level__price num">{order != null ? pr(order) : 'Sin precio'}</span>
+                <span className="sheet-level__dist num">
+                  {order != null && quote?.price ? pct(order / quote.price - 1, 1) : ''}
                 </span>
-                {item.orderActive && orderTerm && <span className="sheet-level__order">{orderTerm.replace(/^h/, 'H')}</span>}
+                {orderTerm && <span className="sheet-level__order">{orderTerm.replace(/^h/, 'H')}</span>}
               </li>
             )}
           </ol>
@@ -359,9 +359,8 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
                   <span>Máx. {pr(round2(targets.high))}</span>
                 </span>
                 <span className="sheet-range__legend">
-                  <span><i className="sheet-range__key sheet-range__key--price" /> Precio hoy</span>
-                  <span><i className="sheet-range__key sheet-range__key--mean" /> Objetivo medio</span>
-                  <span><i className="sheet-range__key sheet-range__key--band" /> Del más bajo al más alto</span>
+                  <span><i className="sheet-range__key sheet-range__key--price" /> Hoy</span>
+                  <span><i className="sheet-range__key sheet-range__key--mean" /> Media</span>
                 </span>
               </dd>
             )}
@@ -375,7 +374,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
 
       <Section title="Compra prevista" bare>
         <dl className="sheet-kpis">
-          <Kpi label="Acciones" edit={tap('shares')} sub={metrics.sharesCalc != null && (editing ? !d.shares.trim() : item.sharesOverride == null) ? `calc. ${num(metrics.sharesCalc, 1)}` : undefined}>
+          <Kpi label="Acciones" edit={tap('shares')} sub={editing && metrics.sharesCalc != null && !d.shares.trim() ? `calc. ${num(metrics.sharesCalc, 1)}` : undefined}>
             {editing ? (
               <input
                 className="sheet-input sheet-input--kpi num"

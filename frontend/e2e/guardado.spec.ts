@@ -13,10 +13,10 @@ async function fillBuy(page: Page, price = '5') {
   await page.goto('/cartera/registro');
   await page.getByRole('button', { name: 'Añadir operación' }).first().click();
   const dialog = dialogOf(page);
-  await dialog.locator('summary').filter({ hasText: 'Ticker' }).click();
+  await dialog.locator('summary').filter({ hasText: 'Más' }).click();
   await dialog.getByLabel('Ticker en tu cartera').fill('SAN');
   await dialog.getByLabel(/Guardar sin precio actualizado/).check();
-  await dialog.getByLabel('Acciones / participaciones').fill('100');
+  await dialog.getByLabel('Acciones', { exact: true }).fill('100');
   await dialog.getByLabel('Precio por unidad (EUR)').fill(price);
   return dialog;
 }
@@ -78,7 +78,7 @@ test('volver a la app con el servidor caído no quita el formulario', async ({ p
   // El primer intento y los dos reintentos (1 s y 2 s).
   await expect.poll(() => s.calls.filter((c) => c.path === '/api/auth/config').length, { timeout: 10_000 }).toBeGreaterThanOrEqual(4);
   await page.waitForTimeout(300);
-  await expect(dialog.getByLabel('Acciones / participaciones')).toHaveValue('100');
+  await expect(dialog.getByLabel('Acciones', { exact: true })).toHaveValue('100');
 });
 
 test('la pantalla de error del arranque se quita sola cuando el servidor vuelve', async ({ page }) => {
@@ -113,7 +113,7 @@ test('si la sesión caduca al guardar, se vuelve a entrar sin perder lo escrito'
   await expired.getByRole('button', { name: 'Continuar', exact: true }).click();
   await expect(expired).toBeHidden();
 
-  await expect(dialog.getByLabel('Acciones / participaciones')).toHaveValue('100');
+  await expect(dialog.getByLabel('Acciones', { exact: true })).toHaveValue('100');
   await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
   await expect(dialog).toBeHidden();
   expect(s.ops).toHaveLength(1);
@@ -133,7 +133,7 @@ test('el precio de hoy se quita al poner una fecha pasada; el escrito a mano, no
   await page.goto('/cartera/registro');
   await addOperation(page, isMobile);
   const dialog = dialogOf(page);
-  await dialog.getByRole('button', { name: 'SAN', exact: true }).click();
+  await dialog.locator('.op-quick button').first().click();
   const price = dialog.getByLabel('Precio por unidad (EUR)');
   await expect(price).toHaveValue('11,15');
   const pickPast = async () => {
@@ -157,14 +157,22 @@ test('borrar una operación envía la versión que se abrió', async ({ page }) 
   await expect.poll(() => s.calls.find((c) => c.method === 'DELETE')?.ifMatch).toBe('"4"');
 });
 
-test('Ajustes: «Atrás» pregunta antes de perder los cambios', async ({ page }) => {
+test('Ajustes: «Atrás» pregunta antes de perder los cambios', async ({ page, isMobile }) => {
   await mockServer(page);
   await page.goto('/lista/1');
   await page.getByRole('button', { name: 'Ajustes' }).click();
   const dialog = page.getByRole('dialog', { name: 'Ajustes' });
+  const general = dialog.getByRole('button', { name: 'General', exact: true });
+  await general.click();
   await dialog.getByLabel('Importe por defecto').fill('1234');
   await page.goBack();
+  // En el móvil, el primer «Atrás» vuelve a la lista de apartados sin perder nada.
+  if (isMobile) {
+    await expect(general).toBeFocused();
+    await page.goBack();
+  }
   await page.getByRole('dialog', { name: '¿Descartar los cambios?' }).getByRole('button', { name: 'Cancelar' }).click();
+  await general.click();
   await expect(dialog.getByLabel('Importe por defecto')).toHaveValue('1234');
 });
 
@@ -186,8 +194,10 @@ test('Ajustes → Cuenta: cambiar la contraseña y cerrar todas las sesiones', a
   await expect(change).toBeHidden();
   await expect(page.getByText('Contraseña cambiada.')).toBeVisible();
 
-  await settings.getByRole('button', { name: 'Cerrar sesión en todos los dispositivos' }).click();
-  await page.getByRole('button', { name: 'Cerrar todas' }).click();
+  // Entera en la pantalla: en el móvil salía cortada por la derecha.
+  await expect(settings.getByRole('button', { name: 'Cerrar todas' })).toBeInViewport({ ratio: 1 });
+  await settings.getByRole('button', { name: 'Cerrar todas' }).click();
+  await page.getByRole('dialog', { name: 'Cerrar sesión en todos los dispositivos' }).getByRole('button', { name: 'Cerrar todas' }).click();
   await expect.poll(() => s.calls.some((c) => c.method === 'DELETE' && c.path === '/api/users/me/sessions')).toBe(true);
   await expect.poll(() => s.calls.some((c) => c.path === '/api/auth/session/logout')).toBe(true);
 });
@@ -228,7 +238,7 @@ test('un valor de Londres propone el cambio en peniques', async ({ page }) => {
   await dialog.getByLabel('Valor', { exact: true }).fill('vodafone');
   await page.getByRole('option', { name: /Vodafone/ }).first().click();
   await expect(dialog.getByLabel('Precio por unidad (GBp)')).toHaveValue('520');
-  await dialog.getByLabel('Acciones / participaciones').fill('100');
+  await dialog.getByLabel('Acciones', { exact: true }).fill('100');
   await expect(dialog.getByLabel('Cambio (GBp por 1 €)')).toHaveValue('86');
   await expect(dialog.getByLabel('Total pagado (€)')).toHaveValue('604,65');
 });

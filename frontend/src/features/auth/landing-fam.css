@@ -505,3 +505,8 @@ html:has(.pt-page) {
 .pt-acceso-page .fam-header::before {
   display: none;
 }
+
+/* Acceso: el rojo de la app, que en oscuro sí se lee, y el foco inicial en el título, sin marco. */
+.fam.pt-page .fam-access .fam-access__error { color: var(--danger, #b91c1c); }
+.fam.pt-page .fam-access .fam-access__input[aria-invalid='true'] { border-color: var(--danger, #b91c1c); }
+.fam.pt-page .fam-access .fam-access__title:focus { outline: none; }

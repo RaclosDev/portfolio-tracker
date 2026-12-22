@@ -4,6 +4,7 @@ import {
   computeMetrics,
   DEFAULT_STATUS_NAMES,
   localToday,
+  OPERATION_LABELS,
   type AlertRecord,
   type CarteraView,
   type FundComposition,
@@ -526,7 +527,7 @@ function HistoryFeature({ data }: { data: DemoData }) {
           <li key={o.id}>
             <CompanyLogo isin={inst.get(o.ticker)?.isin ?? undefined} symbol={o.ticker} name={names.get(o.ticker) ?? o.ticker} size={24} />
             <span className="pd-hist__what"><strong>{names.get(o.ticker) ?? o.ticker}</strong><span>{shortDate(o.date)} · {o.broker ?? 'Sin bróker'}</span></span>
-            <span className={`badge pd-hist__kind pd-hist__kind--${o.type}`}>{o.type}</span>
+            <span className={`badge pd-hist__kind pd-hist__kind--${o.type}`}>{OPERATION_LABELS[o.type]}</span>
           </li>
         ))}
       </ul>

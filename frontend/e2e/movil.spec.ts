@@ -54,6 +54,11 @@ test('en el Registro, la pulsación larga empieza a elegir y tocar una fila la e
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await rows.nth(2).tap();
   await expect(page.getByText('2 seleccionadas')).toBeVisible();
+  // La barra de la selección ocupa el sitio de la de navegación, también al bajar.
+  await expect(page.locator('.bottombar')).toBeHidden();
+  await page.evaluate('scrollTo(0, 1500)');
+  await expect(page.locator('.bulkbar')).toBeInViewport({ ratio: 1 });
+  await page.evaluate('scrollTo(0, 0)');
   await page.getByRole('button', { name: 'Quitar selección' }).click();
   await rows.nth(1).tap();
   await expect(page.getByRole('dialog')).toBeVisible();

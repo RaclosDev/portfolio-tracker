@@ -5,7 +5,7 @@ import { fold } from '../../lib/fold.ts';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { flushSync } from 'react-dom';
-import { money, pct } from '../../lib/format.ts';
+import { money, pct, shortDate, shortMoney } from '../../lib/format.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { anyQuoteToday } from '../../components/QuoteAge.tsx';
 import { errorText } from '../../components/feedback.tsx';
@@ -23,12 +23,15 @@ import { OperationDialog, type OperationDraft } from './OperationDialog.tsx';
 import { RegistroView } from './RegistroView.tsx';
 import { RentaView } from './RentaView.tsx';
 import { TickerDialog } from './TickerDialog.tsx';
-import { mainBroker } from '../items/boughtDraft.ts';
+import { operationContext } from './NewOperation.tsx';
 import { HoldingExpanded } from './HoldingExpanded.tsx';
 import { TickerRail } from '../watchlist/TickerRail.tsx';
 import { PortfolioSkeleton } from '../../components/Skeleton.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
+import { useEur } from './useEur.ts';
+import { NoMatch } from './NoMatch.tsx';
+import { MoreMenu } from '../../components/MoreMenu.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import type { ExtraFilters } from './extraFilters.ts';
 import { InfoTip } from '../../components/HoverInfo.tsx';
@@ -52,15 +55,16 @@ function Figure({ label, value, sub, delta, title }: { label: string; value: str
 
 /** De dónde sale la ganancia: junto a los totales y, en el móvil, en su propia tarjeta bajo la evolución. */
 function Breakdown({ model, className = '' }: { model: CarteraModel; className?: string }) {
+  const eur = useEur();
   const s = model.valuation.summary;
   const complete = s.missing.length === 0;
   return (
     <section className={`cartera-breakdown ${className}`} aria-label="Desglose del resultado">
       <h2>De dónde sale la ganancia total</h2>
       <div className="highlights">
-        <Figure label="Latente" value={money(complete ? s.unrealizedEur : null, 'EUR', 2)} sub={pct(complete && s.costEur ? s.unrealizedEur / s.costEur : null)} delta={s.unrealizedEur} title="Ganancia o pérdida de las acciones que sigues teniendo" />
-        <Figure label="Ventas" value={money(s.realizedEur, 'EUR', 2)} delta={s.realizedEur} title="Importe de las ventas menos el coste FIFO de las acciones vendidas" />
-        <Figure label="Cobros" value={money(s.incomeEur, 'EUR', 2)} title="Dividendos y primas (bruto − comisiones − retención en origen)" />
+        <Figure label="Latente" value={eur(complete ? s.unrealizedEur : null)} sub={pct(complete && s.costEur ? s.unrealizedEur / s.costEur : null)} delta={s.unrealizedEur} title="Ganancia o pérdida de las acciones que sigues teniendo" />
+        <Figure label="Ventas" value={eur(s.realizedEur)} delta={s.realizedEur} title="Importe de las ventas menos el coste FIFO de las acciones vendidas" />
+        <Figure label="Cobros" value={eur(s.incomeEur)} title="Dividendos y primas (bruto − comisiones − retención en origen)" />
       </div>
     </section>
   );
@@ -69,15 +73,17 @@ function Breakdown({ model, className = '' }: { model: CarteraModel; className?:
 function Totals({ model, mobile }: { model: CarteraModel; mobile: boolean }) {
   const s = model.valuation.summary;
   const complete = s.missing.length === 0;
+  // En el móvil, dos cifras por línea: desde 100.000 € van sin céntimos para no tocarse.
+  const head = (v: number | null) => (mobile ? shortMoney(v, { cents: 100_000 }) : money(v, 'EUR', 2));
   return (
     <div className="pcard portfolio-summary">
     <section className="highlights cartera-totals" aria-label="Resumen de la cartera">
-      <Figure label="Valor actual en acciones" value={money(complete ? s.valueEur : null, 'EUR', 2)} title="Posiciones abiertas a precio de mercado. No incluye saldo en efectivo" />
-      <Figure label={anyQuoteToday(model.valuation.open.map((r) => r.quote)) ? 'Variación de hoy' : 'Última sesión'} value={money(complete ? s.dayChangeEur : null, 'EUR', 2)} sub={pct(complete ? s.dayChangePct : null, 2)} delta={s.dayChangeEur}
+      <Figure label="Valor actual en acciones" value={head(complete ? s.valueEur : null)} title="Posiciones abiertas a precio de mercado. No incluye saldo en efectivo" />
+      <Figure label={anyQuoteToday(model.valuation.open.map((r) => r.quote)) ? 'Variación de hoy' : 'Última sesión'} value={head(complete ? s.dayChangeEur : null)} sub={pct(complete ? s.dayChangePct : null, 2)} delta={s.dayChangeEur}
         title="Variación de precio de las acciones que tienes ahora, al cambio actual. No es el resultado diario de la cuenta ni incluye ventas o cobros de hoy" />
       <Figure
         label="Ganancia total · desde el inicio"
-        value={money(complete ? s.totalEur : null, 'EUR', 2)}
+        value={head(complete ? s.totalEur : null)}
         delta={s.totalEur}
         title="Resultado económico acumulado: latente + ganancias en ventas + cobros"
       />
@@ -109,6 +115,7 @@ function Totals({ model, mobile }: { model: CarteraModel; mobile: boolean }) {
 }
 
 function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin filtros: el patrimonio y los pesos son de la cartera entera. */ full: CarteraModel; mobile: boolean }) {
+  const eur = useEur();
   const { open } = model.valuation;
   const byBroker = useMemo(() => {
     const m = new Map<string, number>();
@@ -142,7 +149,7 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
         <section className="pcard portfolio-annual" aria-labelledby="annual-results-title">
           <div className="pcard__head">
             <h2 id="annual-results-title">Ventas y cobros por año</h2>
-            <InfoTip label="Qué incluye: ventas y cobros por año">Lo ya realizado: ganancias en ventas y cobros. No incluye la variación del latente.</InfoTip>
+            <InfoTip label="Qué incluye: ventas y cobros por año">Lo ya realizado: ganancias en ventas y cobros netos (sin comisiones ni retención en origen; en Dividendos van en bruto). No incluye la variación del latente.</InfoTip>
           </div>
           <div className="table-wrap" role="region" aria-label="Detalle anual de ventas y cobros" tabIndex={0}>
             <table className="wl-table cartera-table">
@@ -150,7 +157,7 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
                 <tr>
                   <th scope="col">Año</th>
                   <th scope="col" className="al-right">Ganancia en ventas</th>
-                  <th scope="col" className="al-right">Dividendos</th>
+                  <th scope="col" className="al-right">Dividendos netos</th>
                   <th scope="col" className="al-right">Otros cobros</th>
                   <th scope="col" className="al-right">Total</th>
                 </tr>
@@ -162,9 +169,9 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
                   return (
                     <tr key={y}>
                       <td className="num">{y}</td>
-                      <td className={`al-right num delta ${signed(v.realized)}`}>{money(v.realized, 'EUR', 2)}</td>
-                      <td className="al-right num">{money(v.dividends, 'EUR', 2)}</td>
-                      <td className="al-right num">{money(v.other, 'EUR', 2)}</td>
+                      <td className={`al-right num delta ${signed(v.realized)}`}>{eur(v.realized)}</td>
+                      <td className="al-right num">{eur(v.dividends)}</td>
+                      <td className="al-right num">{eur(v.other)}</td>
                       <td className="al-right">
                         <span className="databar">
                           <span
@@ -172,7 +179,7 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
                             style={{ width: `${(Math.abs(total) / max) * 100}%` }}
                             aria-hidden
                           />
-                          <span className={`databar__text num delta ${signed(total)}`}>{money(total, 'EUR', 2)}</span>
+                          <span className={`databar__text num delta ${signed(total)}`}>{eur(total)}</span>
                         </span>
                       </td>
                     </tr>
@@ -181,10 +188,10 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
               </tbody>
               {years.length > 0 && <tfoot><tr>
                 <th scope="row">Total</th>
-                <td className={`al-right num delta ${signed(s.realizedEur)}`}>{money(s.realizedEur, 'EUR', 2)}</td>
-                <td className="al-right num">{money(s.dividendsEur, 'EUR', 2)}</td>
-                <td className="al-right num">{money(s.otherIncomeEur, 'EUR', 2)}</td>
-                <td className={`al-right num delta ${signed(s.realizedEur + s.incomeEur)}`}>{money(s.realizedEur + s.incomeEur, 'EUR', 2)}</td>
+                <td className={`al-right num delta ${signed(s.realizedEur)}`}>{eur(s.realizedEur)}</td>
+                <td className="al-right num">{eur(s.dividendsEur)}</td>
+                <td className="al-right num">{eur(s.otherIncomeEur)}</td>
+                <td className={`al-right num delta ${signed(s.realizedEur + s.incomeEur)}`}>{eur(s.realizedEur + s.incomeEur)}</td>
               </tr></tfoot>}
             </table>
           </div>
@@ -193,33 +200,17 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
       <div className="portfolio-analytics">
         <PortfolioCharts model={model} />
         <PortfolioMix model={model} byBroker={byBroker} />
-        <section className="pcard portfolio-lifetime" aria-labelledby="lifetime-title">
-          <div className="pcard__head">
-            <h2 id="lifetime-title">Desde el principio</h2>
-          </div>
+        <details className="pcard portfolio-lifetime">
+          <summary><h2>Desde el principio</h2><Icon name="chevron" /></summary>
           <table className="renta-summary">
             <tbody>
               <tr>
                 <th scope="row">Compras acumuladas</th>
-                <td className="al-right num">{money(s.boughtEur, 'EUR', 2)}</td>
+                <td className="al-right num">{eur(s.boughtEur)}</td>
               </tr>
               <tr>
                 <th scope="row">Coste de lo que tienes</th>
                 <td className="al-right num">{money(model.ledger.tickers.reduce((sum, t) => sum + t.costEur, 0), 'EUR', 2)}</td>
-              </tr>
-              <tr>
-                <th scope="row">Dividendos</th>
-                <td className="al-right num">{money(s.dividendsEur, 'EUR', 2)}</td>
-              </tr>
-              <tr>
-                <th scope="row">Primas y derechos</th>
-                <td className="al-right num">{money(s.otherIncomeEur, 'EUR', 2)}</td>
-              </tr>
-              <tr>
-                <th scope="row">Valores en cartera / cerrados</th>
-                <td className="al-right num">
-                  {model.valuation.open.length} / {model.valuation.closed.length}
-                </td>
               </tr>
               <tr>
                 <th scope="row">Operaciones</th>
@@ -227,7 +218,7 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
               </tr>
             </tbody>
           </table>
-        </section>
+        </details>
       </div>
     </div>
   );
@@ -247,6 +238,7 @@ interface Props {
   onOperationSaved?: (op: OperationInput, symbol: string | null, currency: string, quoteCurrency: string | null) => void;
 }
 
+const NARROW = '(max-width: 1023px)';
 const FILTERS_KEY = 'cartera.filtros';
 const NO_FILTERS: { type: TypeFilter; currency: string } = { type: 'all', currency: 'all' };
 const isSavedFilters = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
@@ -290,6 +282,9 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
   const [filterSlot, setFilterSlot] = useState<HTMLElement | null>(null);
   // Móvil: los filtros van en un diálogo, como en las listas, para que los datos empiecen arriba.
   const mobile = useMedia(MOBILE);
+  const narrow = useMedia(NARROW) || mobile;
+  /** Hueco de la barra para el «⋯» del Registro (en el móvil va junto al recuento). */
+  const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
   // Las secciones se deslizan con el dedo: la abierta, siempre a la vista (también al llegar por un enlace o «Atrás»).
   const tabs = useRef<HTMLDivElement>(null);
   const loaded = !!full;
@@ -400,14 +395,14 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
       />
     ) : null;
 
-  const printable = !empty && (tab === 'resumen' || tab === 'abiertas');
+  const printable = model.view.operations.length > 0 && (tab === 'resumen' || tab === 'abiertas');
   const activeFilters = Number(filters.type !== 'all') + Number(filters.currency !== 'all') + (extra?.count ?? 0);
   const clearFilters = () => {
     setFilters({ type: 'all', currency: 'all' });
     extra?.clear();
   };
-  // «En cartera» lleva la lupa junto a Latente, Hoy y Total, como la lista de Vigilar: una línea menos sobre los datos.
-  const foldSearch = mobile && tab === 'abiertas';
+  // En el móvil y la tableta, una lupa en la barra de pestañas: el campo solo sale al pulsarla y las pestañas caben.
+  const foldSearch = narrow && !empty && withSearch && tab !== 'renta';
   const searchOpen = searching || !!search;
   const searchBox = (
     <input
@@ -460,35 +455,36 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
           ))}
         </div>
         <span className="spacer" />
-        {mobile && !empty && tab !== 'renta' && (
-          <button type="button" className="btn btn--icon cartera-filter-btn" onClick={() => setShowFilters(true)}
+        {!narrow && !empty && withSearch && tab !== 'renta' && searchBox}
+        {foldSearch && !searchOpen && (
+          <button type="button" className="btn btn--icon tool-btn" onClick={() => setSearching(true)} aria-label="Buscar en la cartera" title="Buscar en la cartera">
+            <Icon name="search" size={20} />
+          </button>
+        )}
+        {!empty && tab !== 'renta' && (
+          <button type="button" className="btn btn--icon tool-btn cartera-filter-btn" onClick={() => setShowFilters(true)}
             aria-label={activeFilters > 0 ? `Filtros (${activeFilters})` : 'Filtros'} title="Filtros">
             <Icon name="sliders" size={20} />
             {activeFilters > 0 && <span className="count" aria-hidden>{activeFilters}</span>}
           </button>
         )}
-        {!empty && tab !== 'renta' && (
-          <button type="button" className="btn btn--primary cartera-add" data-tour="operation" data-add-primary aria-label="Añadir operación" onClick={() => setEditing({ op: null })}>
-            Añadir operación
+        {!empty && (
+          <button type="button" className={`btn btn--primary cartera-add${narrow ? ' btn--icon tool-btn' : ''}`} data-tour="operation" data-add-primary aria-label="Añadir operación" title={narrow ? 'Añadir operación' : undefined} onClick={() => setEditing({ op: null })}>
+            {narrow ? <Icon name="plus" size={20} /> : 'Añadir operación'}
           </button>
         )}
-        {!mobile && printable && (
-          <button type="button" className="btn no-print" onClick={printReport} title="Guardar como PDF o imprimir, con la fecha y el aviso legal">
-            PDF
-          </button>
-        )}
+        {!mobile && printable && <MoreMenu actions={[{ label: 'Guardar como PDF', onClick: printReport }]} />}
+        {!mobile && !empty && tab === 'registro' && <span className="cartera-toolbar__menu" ref={setMenuSlot} />}
       </div>
 
-      {!empty && tab !== 'renta' && (mobile ? (
+      {!empty && tab !== 'renta' && (
         <>
-          {withSearch && (!foldSearch || searchOpen) && (
+          {foldSearch && searchOpen && (
             <div className="cartera-filters no-print">
               {searchBox}
-              {foldSearch && (
-                <button type="button" className="btn btn--icon tool-btn" onClick={() => { setSearch(''); setSearching(false); }} aria-label="Cerrar la búsqueda" title="Cerrar la búsqueda">
-                  <Icon name="close" size={20} />
-                </button>
-              )}
+              <button type="button" className="btn btn--icon tool-btn" onClick={() => { setSearch(''); setSearching(false); }} aria-label="Cerrar la búsqueda" title="Cerrar la búsqueda">
+                <Icon name="close" size={20} />
+              </button>
             </div>
           )}
           {showFilters && (
@@ -503,24 +499,13 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
             </Dialog>
           )}
         </>
-      ) : (
-        <div className="cartera-filters no-print">
-          {withSearch && searchBox}
-          {tagFilters}
-          {filtered && (
-            <button type="button" className="btn btn--ghost" onClick={() => setFilters({ type: 'all', currency: 'all' })}>
-              Quitar filtros
-            </button>
-          )}
-          <div className="cartera-filters__extra" ref={setFilterSlot} />
-        </div>
-      ))}
+      )}
       {full.ledger.issues.length > 0 && (
         <div className="error-box">
           El registro no cuadra:{' '}
           {full.ledger.issues
             .slice(0, 3)
-            .map((i) => `${i.ticker} ${i.date}: ${i.message}`)
+            .map((i) => `${i.ticker} ${shortDate(i.date)}: ${i.message}`)
             .join(' · ')}
         </div>
       )}
@@ -541,25 +526,21 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
             <button type="button" className="btn btn--primary" onClick={() => setImporting(true)}>
               Importar operaciones
             </button>
-            <button type="button" className="btn" data-tour="operation" onClick={() => setEditing({ op: null })}>
+            <button type="button" className="btn" data-tour="operation" data-add-primary onClick={() => setEditing({ op: null })}>
               Añadir operación
             </button>
           </div>
         </div>
       ) : (filtered || q) && tab !== 'renta' && model.view.operations.length === 0 ? (
-        <p className="muted center">{q ? `Ningún valor de la cartera encaja con «${search.trim()}».` : 'Ningún valor de la cartera encaja con estos filtros.'}</p>
+        <NoMatch search={q ? search : ''} />
       ) : (
         <>
           {tab === 'resumen' && <ResumenView model={model} full={full} mobile={mobile} />}
-          {tab === 'abiertas' && <HoldingsView model={model} aside={foldSearch && !searchOpen && (
-            <button type="button" className="btn btn--icon tool-btn" onClick={() => setSearching(true)} aria-label="Buscar en la cartera" title="Buscar en la cartera">
-              <Icon name="search" size={20} />
-            </button>
-          )} onOpen={toggleOpen} onTag={onTag} expanded={expand} />}
-          {tab === 'exposicion' && <ExposureView model={model} onOpen={setTicker} search={search} filterSlot={filterSlot} mobile={mobile} onFilters={setExtra} />}
+          {tab === 'abiertas' && <HoldingsView model={model} onOpen={toggleOpen} onTag={onTag} expanded={expand} />}
+          {tab === 'exposicion' && <ExposureView model={model} onOpen={setTicker} search={search} filterSlot={filterSlot} onFilters={setExtra} />}
           {tab === 'dividendos' && <DividendsView model={model} onOpen={setTicker} />}
           {tab === 'cerradas' && <ClosedView model={model} onOpen={toggleOpen} onTag={onTag} expanded={expand} />}
-          {tab === 'registro' && <RegistroView model={model} search={search} filterSlot={filterSlot} mobile={mobile} onFilters={setExtra} onImport={() => setImporting(true)} onEdit={(op) => setEditing({ op })} />}
+          {tab === 'registro' && <RegistroView model={model} search={search} filterSlot={filterSlot} menuSlot={menuSlot} mobile={mobile} onFilters={setExtra} onImport={() => setImporting(true)} onEdit={(op) => setEditing({ op })} />}
           {tab === 'renta' && <RentaView model={full} />}
         </>
       )}
@@ -586,13 +567,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
         <OperationDialog
           operation={editing.op}
           draft={editing.draft}
-          // Un valor sin operaciones (se borraron) no manda: su símbolo guardado puede ser de otra cosa.
-          instruments={full.view.instruments.filter((i) => full.view.operations.some((o) => o.ticker === i.ticker))}
-          brokers={full.brokers}
-          holdings={full.valuation.open.map((r) => ({
-            ticker: r.ticker, members: r.ledger.members, name: r.name, shares: r.ledger.shares, price: r.price, currency: r.currency,
-            broker: mainBroker(r.ledger).broker, sharesByBroker: r.ledger.sharesByBroker,
-          }))}
+          {...operationContext(full)}
           onClose={() => setEditing(null)}
           onCreated={onOperationSaved}
         />

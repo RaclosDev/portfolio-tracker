@@ -18,7 +18,8 @@ import { usePrompt } from './components/usePrompt.tsx';
 import { WatchlistPage } from './features/watchlist/WatchlistPage.tsx';
 import { Icon } from './components/Icon.tsx';
 import { HoverInfo } from './components/HoverInfo.tsx';
-import { MOBILE } from './lib/useMedia.ts';
+import { MOBILE, useMedia } from './lib/useMedia.ts';
+import { backSettled } from './components/backClose.ts';
 import { setPrivate, usePrivate } from './lib/privacy.ts';
 import { usePullToRefresh } from './lib/usePullToRefresh.ts';
 import { ListMenu } from './components/ListMenu.tsx';
@@ -43,6 +44,7 @@ import { retryableLazy, SectionBoundary } from './lib/sectionBoundary.tsx';
 // (sin conexión), el siguiente intento la vuelve a pedir (ver `lib/sectionBoundary.tsx`).
 const loadCartera = () => import('./features/cartera/CarteraPage.tsx').then((m) => ({ default: m.CarteraPage }));
 const CarteraPage = retryableLazy(loadCartera);
+const NewOperation = retryableLazy(() => import('./features/cartera/NewOperation.tsx').then((m) => ({ default: m.NewOperation })));
 const ItemDialog = retryableLazy(() => import('./features/items/ItemDialog.tsx').then((m) => ({ default: m.ItemDialog })));
 const SettingsDialog = retryableLazy(() => import('./features/settings/SettingsDialog.tsx').then((m) => ({ default: m.SettingsDialog })));
 const AlertsDialog = retryableLazy(() => import('./features/alerts/AlertsDialog.tsx').then((m) => ({ default: m.AlertsDialog })));
@@ -158,6 +160,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   };
   const [buyDraft, setBuyDraft] = useState<OperationDraft | null>(null);
   const clearDraft = useCallback(() => setBuyDraft(null), []);
+  const phone = useMedia(MOBILE);
   /** Tras apuntar la compra de una orden tocada: proponer cómo quedan los precios de compra. */
   const [levelsAfter, setLevelsAfter] = useState<{ groups: Item[][]; named: boolean; bought: number; currency: string; side: 'buy' | 'sell' } | null>(null);
   const proposeLevels = (symbol: string | null, op: Pick<OperationInput, 'type' | 'date' | 'price'>, currency: string) => {
@@ -189,7 +192,6 @@ function AppScreen({ route }: { route: AppRoute }) {
         })();
       },
     });
-    goCartera();
   };
   /** Tras apuntar una compra o una venta: si ha cumplido un precio o la orden de ese valor en Vigilar, se ofrece ponerlos al día. */
   const operationSaved = (op: OperationInput, symbol: string | null, currency: string, quoteCurrency: string | null) => {
@@ -223,6 +225,12 @@ function AppScreen({ route }: { route: AppRoute }) {
   const [ask, promptEl] = usePrompt();
 
   const view = wl.data;
+  // Sin datos, cada reintento volvía a «cargando»: la pantalla parpadeaba entre el error y el esqueleto.
+  const wlFailed = !wl.data && wl.errorUpdateCount > 0;
+  const pfFailed = !pf.data && pf.errorUpdateCount > 0;
+  const [lastError, setLastError] = useState<Error | null>(null);
+  const failure = onPortfolio ? pf.error : wl.error;
+  useEffect(() => { if (failure) setLastError(failure); }, [failure]);
   const base = view?.settings.baseCurrency ?? settings.baseCurrency;
 
   // Móvil: el buscador de la cabecera se despliega sobre ella al pulsar la lupa.
@@ -231,6 +239,17 @@ function AppScreen({ route }: { route: AppRoute }) {
     flushSync(() => setSearching(true)); // el foco va en el mismo toque: así el iPhone abre el teclado
     document.getElementById('buscar-cualquier-valor')?.focus();
   };
+  // «/» lleva al buscador, como en casi cualquier web.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable]') || document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      openSearch();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   // El gráfico pide el buscador (su caja del símbolo, o empezar a escribir sobre él, como en TradingView).
   useEffect(() => {
     const onSearch = (e: Event) => {
@@ -328,6 +347,7 @@ function AppScreen({ route }: { route: AppRoute }) {
       setListError(null);
       try {
         const { id } = await createList.mutateAsync(name);
+        await backSettled();
         navigate(listPath(id));
         return id;
       } catch (e) {
@@ -403,6 +423,7 @@ function AppScreen({ route }: { route: AppRoute }) {
     setShowAlerts(false);
     setTourOpen(false);
     setLevelsAfter(null);
+    setBuyDraft(null);
   };
 
   // Al cambiar el modo privado se vuelve a pintar todo: los importes se formatean con él.
@@ -412,7 +433,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   const addFromBar = () => {
     const btn = document.querySelector<HTMLButtonElement>('[data-add-primary]');
     if (btn && !btn.disabled) btn.click();
-    else toast('Aquí no hay nada que añadir: ve a la lista o a la cartera.');
+    else toast('Abre una lista tuya para añadir valores.');
   };
 
   return (
@@ -436,7 +457,7 @@ function AppScreen({ route }: { route: AppRoute }) {
           {/* Sin listas todavía (cargando) no hay selector: solo la pestaña de la cartera. */}
           {lists.length > 0 && (
             <ListMenu
-              variant="tab"
+              variant={phone ? 'title' : 'tab'}
               onRename={() => void renameCurrentList()}
               lists={menuLists}
               currentId={listId ?? null}
@@ -485,7 +506,8 @@ function AppScreen({ route }: { route: AppRoute }) {
             </span>
           </button>
           {fxBadges}
-          {(anyStale || refetchFailed) && <span className="updated updated--stale">{updateLabel}</span>}
+          {/* Un corte de segundos lo dice el botón de actualizar; el texto, cuando los precios ya son viejos. */}
+          {(anyStale || (refetchFailed && now - Date.parse(generatedAt ?? '') > 60_000)) && <span className="updated updated--stale">{updateLabel}</span>}
           <span className="sr-only" role="status">{offlineAnnouncement}</span>
           <SyncStatus
             label={updateLabel}
@@ -514,11 +536,10 @@ function AppScreen({ route }: { route: AppRoute }) {
               <Icon name="bell" size={20} />
             </span>
           </button>
-          <button type="button" className="btn btn--ghost" data-tour="settings" aria-label="Ajustes" title="Ajustes" onClick={() => setShowSettings(true)}>
+          <button type="button" className="btn btn--ghost btn--icon" data-tour="settings" aria-label="Ajustes" title="Ajustes" onClick={() => setShowSettings(true)}>
             <span className="btn__icon">
               <Icon name="gear" size={20} />
             </span>
-            <span className="btn__label">Ajustes</span>
           </button>
         </div>
       </header>
@@ -563,8 +584,8 @@ function AppScreen({ route }: { route: AppRoute }) {
           <Suspense fallback={<PortfolioSkeleton />}>
             <CarteraPage
               model={carteraModel}
-              isPending={pf.isPending}
-              error={pf.error}
+              isPending={pf.isPending && !pfFailed}
+              error={pfFailed ? pf.error ?? lastError : pf.error}
               onRetry={() => void pf.refetch()}
               draft={buyDraft}
               onDraftUsed={clearDraft}
@@ -584,8 +605,9 @@ function AppScreen({ route }: { route: AppRoute }) {
             isVisited={isVisited}
             settings={settings}
             baseCurrency={base}
-            loading={wl.isPending && listId != null}
-            error={wl.isError ? (wl.error as Error) : null}
+            loading={wl.isPending && listId != null && !wlFailed}
+            failed={wlFailed}
+            error={wl.error ?? lastError}
             onRetry={() => void wl.refetch()}
             quoteInfo={<>{updateLabel} {sources} {fxBadges}</>}
             holdings={carteraModel?.valuation.open}
@@ -594,15 +616,12 @@ function AppScreen({ route }: { route: AppRoute }) {
             onPeek={peekRow}
             onBought={(row) => {
               setBuyDraft(boughtDraft(row));
-              goCartera();
             }}
             onSold={(row, holding) => {
               setBuyDraft(soldDraft(row, holding));
-              goCartera();
             }}
             onIncome={(row, holding) => {
               setBuyDraft(incomeDraft(row, holding));
-              goCartera();
             }}
             locate={locate}
             onLocated={() => setLocate(null)}
@@ -627,15 +646,26 @@ function AppScreen({ route }: { route: AppRoute }) {
               setPrefill(undefined);
               setAddTo(null);
             }}
+            onAdded={(id) => {
+              // A la fila nueva: en una lista ordenada por cercanía quedaba fuera de la pantalla y parecía no haberse añadido.
+              // Tras cerrarse del todo el diálogo: su vuelta atrás en el historial repone el desplazamiento.
+              const to = addTo ?? ownListId;
+              void backSettled().then(() => {
+                if (to != null && (onPortfolio || to !== listId)) navigate(listPath(to));
+                setLocate(id);
+              });
+            }}
             holding={editing === 'new' ? undefined : holdingFinder(carteraModel?.valuation.open ?? [])(editing.item.symbol, editing.item.isin ?? editing.quote?.isin)}
             onOperation={(draft) => {
               setEditing(null);
               setPrefill(undefined);
               setAddTo(null);
               setBuyDraft(draft);
-              goCartera();
             }}
           />
+        )}
+        {buyDraft && !onPortfolio && carteraModel && (
+          <NewOperation model={carteraModel} draft={buyDraft} onClose={clearDraft} onCreated={operationSaved} />
         )}
         {levelsAfter && (
           <LevelsAfterBuy
@@ -685,6 +715,7 @@ function AppScreen({ route }: { route: AppRoute }) {
           <AlertsDialog
             itemIds={new Map((view?.rows ?? []).map((r) => [r.item.symbol, r.item.id]))}
             onClose={() => setShowAlerts(false)}
+            onPeek={(symbol) => setPeek({ symbol })}
           />
         )}
       </Suspense>

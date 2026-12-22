@@ -8,7 +8,7 @@ import { hasOrder, type Side } from './side.ts';
 import { secondGap, shownLevels, shownTitle } from './shownLevels.ts';
 import { sameRow, sameShallow } from './rowEquality.ts';
 import { Fragment, memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
-import { toast } from '../../components/feedback.tsx';
+import { dismissToast, toast } from '../../components/feedback.tsx';
 import { confirmLeave } from '../../components/unsaved.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { QuoteAge } from '../../components/QuoteAge.tsx';
@@ -98,12 +98,16 @@ function LevelCell({ row, index, onSave, side = 'buy' }: { row: WatchlistRow; in
   const names = useSettings().data?.statusNames ?? DEFAULT_STATUS_NAMES;
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState('');
+  /** El aviso de «no es un precio»: se quita en cuanto se guarda uno bueno. */
+  const invalid = useRef<number | null>(null);
+  const cell = useRef<HTMLButtonElement>(null);
+  const back = () => requestAnimationFrame(() => cell.current?.focus());
   // Solo se puede añadir el siguiente nivel libre (no dejar huecos: 1, 2, 3).
   const canAdd = !level && index === levels.length;
   const what = sell ? 'Venta' : 'Compra';
-  // En la venta, en zona y muy cerca van con el color de venta; el resto, con los tramos de siempre.
-  const pillClass = !level ? '' : sell && level.status === 'reached' ? 'pill--sell'
-    : sell && level.status === 'veryNear' ? 'pill--sell-near' : `pill--${level.status}`;
+  // La venta va siempre con su color, para no confundirla con una compra.
+  const pillClass = !level ? '' : !sell || level.status === 'unknown' ? `pill--${level.status}`
+    : level.status === 'reached' ? 'pill--sell' : level.status === 'veryNear' ? 'pill--sell-near' : 'pill--sell-far';
   const statusName = !level || level.status === 'unknown' ? undefined : sell ? sellStatusName(level.status, names) : names[level.status];
 
   const start = () => {
@@ -113,20 +117,24 @@ function LevelCell({ row, index, onSave, side = 'buy' }: { row: WatchlistRow; in
   const commit = (onInvalid: 'close' | 'keep' = 'close') => {
     // Solo la celda vacía quita el precio: «45,2 USD» no es un número y antes lo borraba sin decir nada.
     if (firstInvalidNumber([value])) {
-      toast(`«${value.trim()}» no es un precio: escribe solo el número. No se ha cambiado nada.`, { kind: 'error' });
+      if (invalid.current != null) dismissToast(invalid.current);
+      invalid.current = toast(`«${value.trim()}» no es un precio. Escribe solo el número.`, { kind: 'error' });
       if (onInvalid === 'close') setEditing(false);
       return;
     }
+    if (invalid.current != null) dismissToast(invalid.current);
+    invalid.current = null;
     setEditing(false);
     const n = parseDecimal(value);
     if (n === (level?.price ?? null)) return;
     onSave(row, index, n, side);
   };
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') commit('keep'); // si está mal, se puede corregir sin volver a escribirlo
+    if (e.key === 'Enter') { commit('keep'); back(); } // si está mal, se puede corregir sin volver a escribirlo
     else if (e.key === 'Escape') {
       e.stopPropagation();
       setEditing(false);
+      back();
     }
   };
 
@@ -147,15 +155,16 @@ function LevelCell({ row, index, onSave, side = 'buy' }: { row: WatchlistRow; in
   }
   if (!level) {
     return canAdd ? (
-      <button type="button" className="cell-add" onClick={start} onDoubleClick={(e) => e.stopPropagation()} title={`Añadir precio de ${sell ? 'venta' : 'compra'}`}>
+      <button ref={cell} type="button" className="cell-add" onClick={start} onDoubleClick={(e) => e.stopPropagation()} title={`Añadir precio de ${sell ? 'venta' : 'compra'}`}>
         Añadir
       </button>
     ) : (
-      <span className="muted">–</span>
+      null
     );
   }
   return (
     <button
+      ref={cell}
       type="button"
       className="cell-edit stack stack--right"
       onClick={start}
@@ -250,12 +259,16 @@ function scrollToRow(id: number) {
 }
 
 /** Nivel de compra en la fila del móvil: precio y distancia, sin edición (se edita en la ficha). */
+/** Precio de una celda estrecha: desde 10.000 sin decimales, que se montaban sobre la columna de al lado. */
+const cellPrice = (v: number | null | undefined, currency?: string | null) =>
+  price(v != null && Math.abs(v) >= 10_000 ? Math.round(v) : v, currency).replace(/,00(?=\D*$)/, (m) => (v != null && Math.abs(v) >= 10_000 ? '' : m));
+
 export function MobileLevel({ row, index }: { row: WatchlistRow; index: number }) {
   const level: LevelView | undefined = row.metrics.levels[index];
   if (!level) return <span className="muted">–</span>;
   return (
     <span className="stack stack--right">
-      <span className="num">{price(level.price, row.quote?.currency)}</span>
+      <span className="num">{cellPrice(level.price, row.quote?.currency)}</span>
       <span className={`pill pill--${level.status}`}>
         {level.status === 'reached' ? '✓ ' : ''}
         {pct(level.distancePct)}
@@ -272,11 +285,11 @@ function ShownLevelCell({ row, column, view }: { row: WatchlistRow; column: 0 | 
   if (side === 'buy') return <MobileLevel row={row} index={index} />;
   return (
     <span className="stack stack--right">
-      <span className="num">{price(level.price, row.quote?.currency)}</span>
+      <span className="num">{cellPrice(level.price, row.quote?.currency)}</span>
       <span className={`pill ${level.status === 'reached' ? 'pill--sell' : level.status === 'veryNear' ? 'pill--sell-near' : 'pill--sell-far'}`}>
         <span className="sr-only">Venta {index + 1}: </span>
         {/* Al llegar basta con decirlo; hasta entonces, lo que le falta por subir. */}
-        {level.status === 'reached' ? (view === 'sell' ? '✓ En zona' : '✓ Venta') : <>{view !== 'sell' && <span aria-hidden>Venta </span>}{pct(level.distancePct).replace('+', '')}</>}
+        {level.status === 'reached' ? (view === 'sell' ? '✓ En zona' : '✓ Venta') : pct(level.distancePct).replace('+', '')}
       </span>
     </span>
   );
@@ -292,7 +305,7 @@ export function PriceCell({ row }: { row: WatchlistRow }) {
     <div className="stack stack--right">
       <span className="num strong">
         {mkt && <span className={`mkt ${mkt.cls}`} role="img" aria-label={mkt.label} title={`${mkt.label}${quote?.exchange ? ` · ${quote.exchange}` : ''}`} />}
-        {price(quote?.price, quote?.currency)}
+        {cellPrice(quote?.price, quote?.currency)}
         {quote?.stale && (
           <span className="stale" title={`Sin conexión: dato guardado del ${new Date(quote.fetchedAt).toLocaleString(LOCALE)}`}>
             <Icon name="alert" label="Dato sin actualizar" />
@@ -372,7 +385,7 @@ export const columns: Column[] = [
   },
   {
     id: 'price',
-    label: 'Precio',
+    label: 'Hoy',
     align: 'right',
     sort: (r) => r.quote?.changePct ?? null,
     title: 'Ordena por variación de hoy (%)',
@@ -696,7 +709,10 @@ const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, fin
     holdingOf: (row) => findHolding(row.item.symbol, row.item.isin ?? row.quote?.isin),
   }), [base, sparks, open, findHolding, h]);
   const sellOnly = view === 'sell' || (view === 'all' && onlySells(r));
+  /** Cuándo empezó un clic en esta fila: el segundo de un doble clic en «Crear lista» caía aquí y abría su edición. */
+  const clicked = useRef(0);
   const onRowClick = (e: MouseEvent<HTMLTableRowElement>) => {
+    if (e.detail === 1) clicked.current = e.timeStamp;
     // Los botones, campos y etiquetas de la fila hacen lo suyo; el segundo clic de un doble clic, tampoco.
     if (e.detail > 1 || (e.target as HTMLElement).closest('button, a, input, select, textarea, label')) return;
     h.current.onToggle(r);
@@ -706,7 +722,8 @@ const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, fin
       id={`fila-${r.item.id}`}
       className={`row row--${r.metrics.status}${r.item.orderActive || r.item.sellOrderActive ? ' row--order' : ''}${open ? ' row--open' : ''}`}
       onClick={onRowClick}
-      onDoubleClick={() => {
+      onDoubleClick={(e) => {
+        if (!clicked.current || e.timeStamp - clicked.current > 1000) return;
         h.current.onToggle(r); // deshace el despliegue del primer clic
         h.current.onEdit(r);
       }}
@@ -771,15 +788,24 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
   const [saved, changeSort] = useAccountPref<{ id?: string; dir?: SortDir }>(sortKey(listId), NO_SORT, isSavedSort);
   const sort = useMemo(() => savedSort(saved), [saved]);
 
+  // Con una ficha abierta las filas no se mueven: guardar un precio en ella la mandaba a otra parte de la lista.
+  const [frozen, setFrozen] = useState<number[] | null>(null);
   const sorted = useMemo(() => {
+    if (frozen) {
+      const at = new Map(frozen.map((id, i) => [id, i]));
+      return [...rows].sort((a, b) => (at.get(a.item.id) ?? Infinity) - (at.get(b.item.id) ?? Infinity) || 0);
+    }
     // El orden de siempre no es de ninguna columna: lo más cerca de uno de tus precios, arriba.
     const getValue = sort.id === DEFAULT_SORT.id ? (r: WatchlistRow) => nearestGap(r.metrics, side)
       : sort.id === 'near2' ? (r: WatchlistRow) => secondGap(r, side) : columns.find((c) => c.id === sort.id)?.sort;
     if (!getValue) return rows;
     return [...rows].sort((a, b) => compare(getValue(a), getValue(b), sort.dir));
-  }, [rows, sort, side]);
+  }, [rows, sort, side, frozen]);
 
-  const toggle = (id: string) => changeSort(nextSort(sort, id));
+  const toggle = (id: string) => {
+    setFrozen(null);
+    changeSort(nextSort(sort, id));
+  };
 
   // Al abrir la app, primero lo que se ve y el resto justo después, sin bloquear: con 150 valores, un móvil de gama
   // media tardaba 2,5 s en pintar la tabla entera y hasta entonces no se veía nada.
@@ -812,10 +838,18 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
     const opening = !open.has(r.item.id);
     // Solo un valor abierto a la vez: abrir otro recoge el anterior para no ir dejando detalles por la lista.
     setOpen(opening ? new Set([r.item.id]) : new Set());
+    setFrozen(opening ? sorted.map((x) => x.item.id) : null);
     if (opening) {
       setActiveId(r.item.id);
       scrollToRow(r.item.id);
     }
+    // Con teclado, el foco sigue a la ficha: entra al abrirla y vuelve al nombre al cerrarla.
+    requestAnimationFrame(() => {
+      const at = document.activeElement;
+      if (at !== document.body && !at?.closest(`#fila-${r.item.id}, #detalle-${r.item.id}`)) return;
+      const to = opening ? `#detalle-${r.item.id} .xp` : `#fila-${r.item.id} .name-btn`;
+      document.querySelector<HTMLElement>(to)?.focus({ preventScroll: true });
+    });
   };
   /** Pulsar una fila: antes de cerrar la ficha abierta, lo que se esté editando en ella. */
   const onToggle = (r: WatchlistRow) => void confirmLeave().then((ok) => { if (ok) toggleRow(r); });
@@ -907,7 +941,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
 
   return (
     <div className="table-wrap table-wrap--watchlist" ref={wrapRef}>
-      <table className={`wl-table wl-table--watchlist${blink ? ' wl-table--blink' : ''}`}>
+      <table className={`wl-table wl-table--watchlist${blink ? ' wl-table--blink' : ''}${onBought ? '' : ' wl-table--visited'}`}>
         <thead>
           {hasGroups && (
             <tr className="group-row">
@@ -944,7 +978,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
             })}
             <th className="col-mobile-price al-right" aria-sort={sort.id === 'price' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
               <button type="button" className="th-btn" onClick={() => toggle('price')} title="Ordena por variación de hoy (%)">
-                Precio<span className="sort-ind" aria-hidden>{sort.id === 'price' ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
+                Hoy<span className="sort-ind" aria-hidden>{sort.id === 'price' ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
               </button>
             </th>
             <th className="col-mobile-signal al-right" aria-sort={sort.id === 'near' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>

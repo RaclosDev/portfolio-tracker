@@ -31,7 +31,7 @@ export function SellLevelsView({ item, metrics, now, currency, names, tap, note 
     : '';
   return (
     <ol className="sheet-levels sheet-levels--sell">
-      {[0, 1, 2].map((i) => {
+      {[0, 1, 2].slice(0, (metrics.sellLevels?.length ?? 0) + 1).map((i) => {
         const l = metrics.sellLevels?.[i];
         const st = l?.status ?? 'unknown';
         return (
@@ -39,25 +39,25 @@ export function SellLevelsView({ item, metrics, now, currency, names, tap, note 
             <span className="sheet-level__dot" />
             <span className="sheet-level__name">
               Venta {i + 1}
-              {st !== 'unknown' && <small>{sellStatusName(st, names)}</small>}
+              {st !== 'unknown' && <small>{st === 'reached' ? 'En zona' : sellStatusName(st, names)}</small>}
             </span>
-            <span className={`sheet-level__price num${l ? '' : ' muted'}`}>{l ? pr(l.price) : '–'}</span>
+            <span className={`sheet-level__price num${l ? '' : ' sheet-level__add'}`}>{l ? pr(l.price) : tap?.('s0') ? 'Añadir' : '–'}</span>
             <span className="sheet-level__dist num">{l ? pct(l.distancePct, 1) : ''}</span>
             {l && note?.(l.price) && <span className="sheet-level__order">{note(l.price)}</span>}
             {l && i === orderLevel && <span className="sheet-level__order">Orden de venta {orderTerm}</span>}
           </li>
         );
       })}
-      {/* La orden va aparte si no está puesta o si su precio no es uno de tus niveles. */}
-      {(!item.sellOrderActive || orderLevel < 0) && (
-        <li data-edit={tap?.(item.sellOrderActive ? 'sellOrderPrice' : 'sellOrder')} className={`sheet-level sheet-level--unknown${item.sellOrderActive ? ' sheet-level--order' : ''}`}>
+      {/* La orden va aparte si su precio no es uno de tus niveles. */}
+      {item.sellOrderActive && orderLevel < 0 && (
+        <li data-edit={tap?.('sellOrderPrice')} className="sheet-level sheet-level--unknown sheet-level--order">
           <span className="sheet-level__dot" />
-          <span className={`sheet-level__name${item.sellOrderActive ? '' : ' sheet-level__name--wide'}`}>Orden de venta</span>
-          {item.sellOrderActive && <span className="sheet-level__price num">{order != null ? pr(order) : 'Sin precio'}</span>}
-          <span className={`sheet-level__dist num${item.sellOrderActive ? '' : ' muted'}`}>
-            {!item.sellOrderActive ? 'No' : order != null && now ? pct(order / now - 1, 1) : ''}
+          <span className="sheet-level__name">Orden de venta</span>
+          <span className="sheet-level__price num">{order != null ? pr(order) : 'Sin precio'}</span>
+          <span className="sheet-level__dist num">
+            {order != null && now ? pct(order / now - 1, 1) : ''}
           </span>
-          {item.sellOrderActive && orderTerm && <span className="sheet-level__order">{orderTerm.replace(/^h/, 'H')}</span>}
+          {orderTerm && <span className="sheet-level__order">{orderTerm.replace(/^h/, 'H')}</span>}
         </li>
       )}
     </ol>

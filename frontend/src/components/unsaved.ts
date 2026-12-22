@@ -31,9 +31,20 @@ export function trackUnsaved(leave: Leave = askDiscard): () => void {
   return () => { pending.delete(leave); };
 }
 
+/** Recargar o cerrar la pestaña con algo a medias: que lo pregunte el navegador. */
+export function useUnloadGuard(dirty: boolean): void {
+  useEffect(() => {
+    if (!dirty) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [dirty]);
+}
+
 /** Mientras `dirty`, cerrar la ficha pasa antes por `leave`. */
 export function useUnsaved(dirty: boolean, leave: Leave = askDiscard): void {
   const latest = useRef(leave);
   useEffect(() => { latest.current = leave; });
+  useUnloadGuard(dirty);
   useEffect(() => (dirty ? trackUnsaved(() => latest.current()) : undefined), [dirty]);
 }

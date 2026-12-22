@@ -11,7 +11,7 @@ import { nativeRemoved, noteDeviceRemoved, restoreNativeDevice, startNativePush 
 interface Props {
   value: NotificationSettings;
   onChange: (v: NotificationSettings) => void;
-  Row: (p: { label: string; hint?: string; children: ReactNode }) => ReactNode;
+  Row: (p: { label: string; hint?: string; info?: string; stacked?: boolean; children: ReactNode }) => ReactNode;
   Switch: (p: { label: string; checked: boolean; onChange: (v: boolean) => void }) => ReactNode;
 }
 
@@ -96,11 +96,6 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
 
   return (
     <>
-      <h3>Notificaciones</h3>
-      <p className="intro">
-        El servidor vigila los precios aunque no tengas la web abierta y envía los avisos a los dispositivos activados.
-      </p>
-
       <h4 className="settings-sub">Dispositivos</h4>
       {native ? (
         <>
@@ -138,7 +133,7 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
           </div>
         </>
       ) : key.data && !key.data.enabled ? (
-        <p className="notice">El servidor todavía no tiene las claves de notificaciones (VAPID_PUBLIC_KEY y VAPID_PRIVATE_KEY).</p>
+        <p className="notice">Las notificaciones no están disponibles.</p>
       ) : !pushSupported() ? (
         <p className="muted small">Este navegador no admite notificaciones. Prueba con Chrome, Edge o Safari actualizados.</p>
       ) : (
@@ -203,33 +198,30 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
       <Row label="Activar avisos">
         <Switch label="Activar avisos" checked={n.enabled} onChange={(v) => set('enabled', v)} />
       </Row>
-      <Row label="En zona de compra" hint="El precio baja hasta alguno de tus precios de compra.">
+      <Row label="En zona de compra">
         <Switch label="Avisar en zona de compra" checked={n.reached} onChange={(v) => setBuy('reached', v)} />
       </Row>
-      <Row label="Muy cerca de la compra" hint="Entra en el primer tramo de Estados y umbrales (por defecto, a menos de un 5 %).">
+      <Row label="Muy cerca de la compra">
         <Switch label="Avisar muy cerca de la compra" checked={n.near} onChange={(v) => setBuy('near', v)} />
       </Row>
-      <Row label="Órdenes de compra" hint="El precio toca tu orden, o está a punto de caducar.">
+      <Row label="Órdenes de compra">
         <Switch label="Avisar de órdenes de compra" checked={n.orders} onChange={(v) => setBuy('orders', v)} />
       </Row>
-      <Row label="En zona de venta" hint="El precio sube hasta alguno de tus precios de venta.">
+      <Row label="En zona de venta">
         <Switch label="Avisar en zona de venta" checked={n.sellReached ?? n.reached} onChange={(v) => set('sellReached', v)} />
       </Row>
-      <Row label="Muy cerca de la venta" hint="El mismo tramo que en la compra, pero por debajo de tu precio de venta.">
+      <Row label="Muy cerca de la venta">
         <Switch label="Avisar muy cerca de la venta" checked={n.sellNear ?? n.near} onChange={(v) => set('sellNear', v)} />
       </Row>
-      <Row label="Órdenes de venta" hint="El precio toca tu orden, o está a punto de caducar.">
+      <Row label="Órdenes de venta">
         <Switch label="Avisar de órdenes de venta" checked={n.sellOrders ?? n.orders} onChange={(v) => set('sellOrders', v)} />
       </Row>
 
       <h4 className="settings-sub">Cuándo</h4>
-      <Row label="Frecuencia" hint="El servidor comprueba los precios cada 10 segundos, también con la app cerrada.">
-        <span>10 s</span>
-      </Row>
-      <Row label="No avisar en fin de semana" hint="Los mercados están cerrados.">
+      <Row label="No avisar en fin de semana">
         <Switch label="Saltar fin de semana" checked={n.skipWeekends} onChange={(v) => set('skipWeekends', v)} />
       </Row>
-      <Row label="Horas de silencio" hint="Hora de España. Lo que pase en ese tramo se avisa al terminar.">
+      <Row stacked label="Horas de silencio" info="Hora de España. Lo que pase en ese tramo se avisa al terminar.">
         <span className="input-suffix">
           <Switch label="Horas de silencio" checked={n.quietHours} onChange={(v) => set('quietHours', v)} />
           <input type="time" aria-label="Silencio desde" value={n.quietFrom} disabled={!n.quietHours} onChange={(e) => set('quietFrom', e.target.value)} />
@@ -237,7 +229,7 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
           <input type="time" aria-label="Silencio hasta" value={n.quietTo} disabled={!n.quietHours} onChange={(e) => set('quietTo', e.target.value)} />
         </span>
       </Row>
-      <Row label="Resumen diario" hint="Un aviso con lo que está en zona, cerca, las órdenes por caducar y los resultados del día.">
+      <Row label="Resumen diario">
         <span className="input-suffix">
           <Switch label="Resumen diario" checked={n.dailySummary} onChange={(v) => set('dailySummary', v)} />
           <input type="time" aria-label="Hora del resumen" value={n.dailySummaryAt} disabled={!n.dailySummary} onChange={(e) => set('dailySummaryAt', e.target.value)} />

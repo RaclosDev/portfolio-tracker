@@ -68,10 +68,24 @@ export function money(v: number | null | undefined, currency = 'EUR', digits = 0
   }
 }
 
+/**
+ * Importe en euros para sitios estrechos: sin céntimos desde `cents` y abreviado desde el millón (2,79 M€). El exacto
+ * va en la ficha.
+ */
+export function shortMoney(v: number | null | undefined, { cents = 10_000 }: { cents?: number } = {}) {
+  if (v == null) return DASH;
+  if (isPrivate()) return HIDDEN;
+  if (Math.round(Math.abs(v)) < 1_000_000) return money(v, 'EUR', Math.abs(v) < cents ? 2 : 0);
+  return nf('mM', { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 2 }).format(v).replace(/\s€$/, '€');
+}
+
 export function num(v: number | null | undefined, digits = 0) {
   if (v == null) return DASH;
   return nf(`n${digits}`, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v);
 }
+
+/** «1 operación», «1.204 operaciones». */
+export const count = (n: number, one: string, many: string) => `${num(n)} ${n === 1 ? one : many}`;
 
 /** Porcentaje con signo: +12,3 % / −4,1 % */
 export function pct(v: number | null | undefined, digits = 1) {

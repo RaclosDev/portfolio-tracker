@@ -22,10 +22,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, isUnconfirmed } from '../../api/client.ts';
 import { useOperationMutations } from '../../api/hooks.ts';
+import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { formError, toast } from '../../components/feedback.tsx';
 import { DateField } from '../../components/DateField.tsx';
+import { shortCompany } from '../../lib/companyName.ts';
 import { MINOR_CURRENCY, money, parseDecimal, price } from '../../lib/format.ts';
+import { numberProblem } from '../../lib/numberProblem.ts';
 import { splitRatio, understood } from '../../lib/typedNumber.ts';
 import { QuoteSymbolField } from './QuoteSymbolField.tsx';
 import { proposeTicker } from './proposeTicker.ts';
@@ -175,7 +178,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const transfer = type === 'transfer_out' || type === 'transfer_in';
   const trade = type === 'buy' || type === 'sell' || transfer;
   // Reembolso de un fondo: la gestora retiene el 19 % de la ganancia y la Renta lo descuenta de la cuota.
-  const fundSale = type === 'sell' && (op?.withholdingEs != null || instrumentKind(known ?? { ticker: t, symbol: quoteSymbol || null, name }) === 'FUND');
+  const fund = instrumentKind(known ?? { ticker: t, symbol: quoteSymbol || null, name }) === 'FUND';
+  const fundSale = type === 'sell' && (op?.withholdingEs != null || fund);
 
   // Importe en euros propuesto a partir de acciones, precio, comisiones y cambio (se puede corregir).
   const n = (s: string) => parseDecimal(s);
@@ -199,7 +203,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const fxN = foreign ? n(fxShown) : 1;
   // Un cambio muy distinto del de mercado suele ser un error (el inverso, o un 1 que se quedó puesto).
   const fxOff = foreign && fxN && marketFx ? (Math.abs(fxN / marketFx - 1) > 0.05 ? Math.abs(fxN / marketFx - 1) : null) : null;
-  const suggested = trade ? tradeTotal(type === 'buy' || type === 'transfer_in' ? 'buy' : 'sell', n(shares), n(priceRaw), n(fees) ?? 0, currency, fxN) : null;
+  const suggested = trade && !numberProblem(shares) && !numberProblem(priceRaw, { zero: true }) ? tradeTotal(type === 'buy' || type === 'transfer_in' ? 'buy' : 'sell', n(shares), n(priceRaw), n(fees) ?? 0, currency, fxN) : null;
   const amountShown = amountTouched ? amount : suggested != null ? str(suggested) : amount;
   // ISIN para la ficha del valor, solo si aún no tiene uno.
   const isin = initial?.isin ? null : (draft?.isin ?? quoteIsin ?? isinInSymbol(quoteSymbol));
@@ -284,6 +288,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     setFieldError(null);
     const problem = checkOperation({
       type, ticker: t, shares, price: priceRaw, fees, ratio, currency, quoteVerified, withoutQuote, fx: fxN, dayOrder,
+      amounts: income ? [['op-gross', amount], ['op-wh-es', whEs], ['op-wh-f', whForeign]] : trade ? [['op-amount', amountShown], ...(fundSale ? [['op-wh-sale', whEs] as [OperationField, string]] : [])] : [],
     });
     if (problem) {
       // Si el campo no está a la vista (p. ej. comisiones en un split), el aviso va abajo como siempre.
@@ -378,7 +383,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
         </>
       }
     >
-      <form id="op-form" className="form" onSubmit={submit} noValidate>
+      <form id="op-form" className="form" onSubmit={submit} onInput={() => fieldError && setFieldError(null)} noValidate>
         {!op && draft?.note && <p className="notice notice--order">{draft.note}</p>}
         <div className="op-types" role="group" aria-label="Tipo de operación">
           {MAIN_TYPES.map((k) => (
@@ -392,7 +397,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
             value={MAIN_TYPES.includes(type) ? '' : type}
             onChange={(e) => e.target.value && setType(e.target.value as OperationType)}
           >
-            <option value="">Otros tipos…</option>
+            <option value="">Más</option>
             {OPERATION_TYPES.filter((k) => !MAIN_TYPES.includes(k)).map((k) => (
               <option key={k} value={k}>{OPERATION_LABELS[k]}</option>
             ))}
@@ -403,6 +408,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
           <legend className="sr-only">Valor</legend>
           {!changing && t ? (
             <div className="item-id">
+              <CompanyLogo isin={known?.isin ?? isin ?? quoteIsin} symbol={quoteSymbol} name={name || known?.name || t} size={36} />
               <div className="item-id__text">
                 <strong>{name || known?.name || held?.name || t}</strong>
                 <span className="muted">
@@ -424,7 +430,6 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                   autoFocus={!op && !draft}
                   value={quoteSymbol}
                   errorId={fieldError?.field === 'op-symbol' ? 'op-symbol-error' : undefined}
-                  help=""
                   onChange={(value) => { setSymbol(value); setName(null); setVerifiedSymbol(null); setWithoutQuote(false); }}
                   onPick={pickValue}
                   onQuote={acceptQuote}
@@ -434,45 +439,25 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
               {holdings.length > 0 && (
                 <div className="op-quick">
                   <span className="op-quick__label">Tus valores</span>
-                  {[...holdings].sort((a, b) => a.ticker.localeCompare(b.ticker)).map((h) => (
-                    <button key={h.ticker} type="button" className="chip-btn" title={h.name} aria-pressed={held?.ticker === h.ticker}
+                  {[...holdings].sort((a, b) => a.name.localeCompare(b.name)).map((h) => {
+                    const inst = instruments.find((i) => h.members.includes(i.ticker) || i.ticker === h.ticker);
+                    return (
+                    <button key={h.ticker} type="button" className="chip-btn" title={h.ticker} aria-pressed={held?.ticker === h.ticker}
                       onClick={() => { chooseTicker(h.members.find((m) => instruments.some((i) => i.ticker === m)) ?? h.ticker); setChanging(false); }}>
-                      {h.ticker}
+                      <CompanyLogo isin={inst?.isin} symbol={inst?.symbol} name={h.name} size={20} />
+                      {shortCompany(h.name)}
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </>
           )}
           {t && !quoteVerified && !summaryQuote.isFetching && <label className="check">
             <input type="checkbox" checked={withoutQuote} onChange={(e) => setWithoutQuote(e.target.checked)} />
-            Guardar sin precio actualizado (no se podrá valorar esta posición)
+            Guardar sin precio actualizado
           </label>}
-          <details className="item-id__more" open={!known && !!t && !changing}>
-            <summary>Ticker{trade || type === 'scrip' ? ' y divisa' : ''}</summary>
-            <div className="grid-3">
-              <div className="field">
-                <label htmlFor="op-ticker">Ticker en tu cartera</label>
-                <input id="op-ticker" list="op-tickers" value={ticker} onChange={(e) => { chooseTicker(e.target.value); }} autoComplete="off" />
-                <datalist id="op-tickers">
-                  {instruments.map((i) => (
-                    <option key={i.ticker} value={i.ticker}>
-                      {i.name ?? i.ticker}
-                    </option>
-                  ))}
-                </datalist>
-                <span className="field__help">{known ? (known.name ?? known.symbol ?? ' ') : t ? 'Valor nuevo' : 'Se rellena al elegir el valor'}</span>
-              </div>
-              {(trade || type === 'scrip') && <div className="field">
-                <label htmlFor="op-currency">Divisa del precio</label>
-                <input id="op-currency" list="op-currencies" maxLength={3} value={currencyRaw} onChange={(e) => { setCurrency(e.target.value); setFx(''); }} onBlur={() => setCurrency(currency)} {...invalid('op-currency')} />
-                {fieldMessage('op-currency')}
-                <datalist id="op-currencies">{['EUR', 'USD', 'GBP', 'GBp', 'CHF', 'JPY', 'CAD'].map((c) => <option key={c} value={c} />)}</datalist>
-                <span className="field__help">{MINOR_CURRENCY[currency] ? `${MINOR_CURRENCY[currency]}. Escribe el precio en esa unidad.` : 'La de la cotización. Comprueba que es la de tu compra.'}</span>
-              </div>}
-            </div>
-          </details>
-          <div className="grid-3">
+          <div className="op-pair">
             <div className="field">
               <label htmlFor="op-date">Fecha</label>
               <DateField id="op-date" value={date} max={localToday()} onChange={changeDate} />
@@ -491,14 +476,14 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
         {transfer && <div className="field">
           <label htmlFor="op-transfer-ref">Referencia del traspaso</label>
           <input id="op-transfer-ref" value={transferRef} onChange={(e) => setTransferRef(e.target.value)} maxLength={100} />
-          <span className="field__help">Usa la misma referencia en la salida y la entrada. Solo para traspasos de fondos con diferimiento fiscal: conserva el coste y la fecha de adquisición. Registra primero la salida.</span>
+          <span className="field__help">La misma en la salida y en la entrada. Apunta primero la salida.</span>
         </div>}
         {(trade || type === 'scrip') && (
           <fieldset className="form__section">
-            <legend>Importe {foreign && <span className="muted">({currency} y cambio del día)</span>}</legend>
-            <div className="grid-3">
+            <legend className="sr-only">Importe</legend>
+            <div className="op-pair">
               <div className="field">
-                <label htmlFor="op-shares">{type === 'scrip' ? 'Acciones recibidas' : 'Acciones / participaciones'}</label>
+                <label htmlFor="op-shares">{type === 'scrip' ? 'Acciones recibidas' : fund ? 'Participaciones' : 'Acciones'}</label>
                 <input id="op-shares" inputMode="decimal" value={shares} onChange={(e) => setShares(e.target.value)} {...invalid('op-shares')} />
                 {fieldMessage('op-shares')}
                 <Seen raw={shares} />
@@ -507,7 +492,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                     Tienes {fmtShares(sellable)}{sellable < held.shares && ` en ${broker.trim()} (${fmtShares(held.shares)} en total)`}
                     {n(shares) !== sellable && <>{' · '}<button type="button" className="link" onClick={() => setShares(str(sellable))}>{type === 'sell' ? 'vender todas' : 'traspasar todas'}</button></>}
                   </span>
-                ) : held && <span className="field__help">Tienes {fmtShares(held.shares)}</span>}
+                ) : null}
               </div>
               {trade && (
                 <>
@@ -522,32 +507,24 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                       </span>
                     )}
                   </div>
-                  <div className="field">
-                    <label htmlFor="op-fees">Comisiones {currency !== 'EUR' ? `(${currency})` : ''}</label>
-                    <input id="op-fees" inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} {...invalid('op-fees')} />
-                    {fieldMessage('op-fees')}
-                    <Seen raw={fees} />
-                  </div>
                 </>
               )}
             </div>
             {trade && (
-              <div className="grid-3">
+              <div className="op-pair">
+                <div className="field">
+                  <label htmlFor="op-fees">Comisiones {currency !== 'EUR' ? `(${currency})` : ''}</label>
+                  <input id="op-fees" inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} {...invalid('op-fees')} />
+                  {fieldMessage('op-fees')}
+                  <Seen raw={fees} />
+                </div>
                 {foreign && (
                   <div className="field">
                     <label htmlFor="op-fx">Cambio ({currency} por 1 €)</label>
                     <input id="op-fx" inputMode="decimal" value={fxShown} onChange={(e) => setFx(e.target.value)} {...invalid('op-fx')} />
                     {fieldMessage('op-fx')}
                     {fxTouched && <Seen raw={fx} />}
-                    <span className="field__help">
-                      {fxTouched
-                        ? 'Cambio aplicado por el bróker el día de la operación.'
-                        : impliedFx != null
-                          ? 'Calculado con el total en € que has puesto.'
-                          : fxAuto != null
-                            ? 'Cambio de mercado de ese día; pon el de tu bróker si lo tienes.'
-                            : 'Cambio aplicado por el bróker el día de la operación.'}
-                    </span>
+                    {!fxTouched && fxAuto != null && <span className="field__help">{impliedFx != null ? 'Según el total en €' : 'El de mercado'}</span>}
                     {fxOff && (
                       <span className="field__help" role="alert" style={{ color: 'var(--expired-fg)' }}>
                         Se aleja un {Math.round(fxOff * 100)} % del cambio de mercado de ese día ({str(Math.round(marketFx! * 10000) / 10000)}). Revisa que no sea el inverso o un 1 por defecto.
@@ -555,7 +532,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                     )}
                   </div>
                 )}
-                <div className="field op-total">
+                <div className={`field op-total${foreign ? ' op-total--wide' : ''}`}>
                   <label htmlFor="op-amount">{transfer ? 'Total traspasado (€)' : type === 'buy' ? 'Total pagado (€)' : 'Total recibido (€)'}</label>
                   <input
                     id="op-amount"
@@ -565,10 +542,12 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                       setAmountTouched(true);
                       setAmount(e.target.value);
                     }}
+                    {...invalid('op-amount')}
                   />
+                  {fieldMessage('op-amount')}
                   {amountTouched && <Seen raw={amount} />}
                   <span className="field__help">
-                    {transfer ? 'Importe que pasa al fondo de destino' : type === 'buy' ? 'Con comisiones' : 'Ya sin comisiones'}, como en el extracto
+                    {transfer ? 'Lo que pasa al otro fondo' : type === 'buy' ? 'Con comisiones' : 'Ya sin comisiones'}
                     {amountTouched && suggested != null && n(amount) !== suggested && (fxTouched || impliedFx == null) && (
                       <>
                         {' · '}
@@ -582,8 +561,9 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                 {fundSale && (
                   <div className="field">
                     <label htmlFor="op-wh-sale">Retención España (€)</label>
-                    <input id="op-wh-sale" inputMode="decimal" value={whEs} onChange={(e) => setWhEs(e.target.value)} />
-                    <span className="field__help">La del reembolso (19 % de la ganancia). El total recibido va sin restarla.</span>
+                    <input id="op-wh-sale" inputMode="decimal" value={whEs} onChange={(e) => setWhEs(e.target.value)} {...invalid('op-wh-sale')} />
+                    {fieldMessage('op-wh-sale')}
+                    <span className="field__help">19 % de la ganancia. No la restes del total.</span>
                   </div>
                 )}
               </div>
@@ -594,15 +574,17 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
         {income && (
           <fieldset className="form__section">
             <legend>Cobro (en euros)</legend>
-            <div className="grid-3">
+            <div className="op-pair">
               <div className="field">
                 <label htmlFor="op-gross">Importe bruto</label>
-                <input id="op-gross" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+                <input id="op-gross" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} {...invalid('op-gross')} />
+                {fieldMessage('op-gross')}
                 <Seen raw={amount} />
               </div>
               <div className="field">
                 <label htmlFor="op-wh-es">Retención España</label>
-                <input id="op-wh-es" inputMode="decimal" value={whEs} onChange={(e) => setWhEs(e.target.value)} />
+                <input id="op-wh-es" inputMode="decimal" value={whEs} onChange={(e) => setWhEs(e.target.value)} {...invalid('op-wh-es')} />
+                {fieldMessage('op-wh-es')}
                 <Seen raw={whEs} />
                 <span className="field__help">
                   {n(amount) && !whEs ? (
@@ -616,12 +598,13 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
               </div>
               <div className="field">
                 <label htmlFor="op-wh-f">Retención en origen</label>
-                <input id="op-wh-f" inputMode="decimal" value={whForeign} onChange={(e) => setWhForeign(e.target.value)} />
+                <input id="op-wh-f" inputMode="decimal" value={whForeign} onChange={(e) => setWhForeign(e.target.value)} {...invalid('op-wh-f')} />
+                {fieldMessage('op-wh-f')}
                 <Seen raw={whForeign} />
-                <span className="field__help">Solo valores extranjeros</span>
+                <span className="field__help">Solo extranjeros</span>
               </div>
             </div>
-            <div className="grid-3">
+            <div className="op-pair">
               <div className="field">
                 <label htmlFor="op-fees2">Comisiones (€)</label>
                 <input id="op-fees2" inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} {...invalid('op-fees2')} />
@@ -656,8 +639,29 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
         )}
 
         <details className="op-more" open={!!(op?.notes || op?.dayOrder != null || op?.needsReview)}>
-          <summary>Notas, orden en el día y revisión</summary>
-          <div className="grid-3">
+          <summary>Más</summary>
+          <div className="op-pair">
+            <div className="field">
+              <label htmlFor="op-ticker">Ticker en tu cartera</label>
+              <input id="op-ticker" list="op-tickers" value={ticker} onChange={(e) => { chooseTicker(e.target.value); }} autoComplete="off" />
+              <datalist id="op-tickers">
+                {instruments.map((i) => (
+                  <option key={i.ticker} value={i.ticker}>
+                    {i.name ?? i.ticker}
+                  </option>
+                ))}
+              </datalist>
+              <span className="field__help">{known ? (known.name ?? known.symbol ?? ' ') : t ? 'Valor nuevo' : 'Se rellena al elegir el valor'}</span>
+            </div>
+            {(trade || type === 'scrip') && <div className="field">
+              <label htmlFor="op-currency">Divisa del precio</label>
+              <input id="op-currency" list="op-currencies" maxLength={3} value={currencyRaw} onChange={(e) => { setCurrency(e.target.value); setFx(''); }} onBlur={() => setCurrency(currency)} {...invalid('op-currency')} />
+              {fieldMessage('op-currency')}
+              <datalist id="op-currencies">{['EUR', 'USD', 'GBP', 'GBp', 'CHF', 'JPY', 'CAD'].map((c) => <option key={c} value={c} />)}</datalist>
+              <span className="field__help">{MINOR_CURRENCY[currency] ? `${MINOR_CURRENCY[currency]}. Escribe el precio en esa unidad.` : 'La de tu compra'}</span>
+            </div>}
+          </div>
+          <div className="op-pair">
             <div className="field">
               <label htmlFor="op-dayorder">Orden en el día</label>
               <input id="op-dayorder" inputMode="numeric" value={dayOrder} onChange={(e) => setDayOrder(e.target.value)} placeholder="Opcional" {...invalid('op-dayorder')} />
