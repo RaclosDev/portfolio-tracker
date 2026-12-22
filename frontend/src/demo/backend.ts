@@ -260,7 +260,15 @@ function demoAlerts(): AlertRecord[] {
 // Estado en memoria -------------------------------------------------------------------------------
 const stamp = () => new Date().toISOString();
 /** Preferencias de uso (ver `lib/accountPrefs.ts`): en la demo, solo en memoria. */
-let prefs: Record<string, unknown> = {};
+let prefs: Record<string, unknown> = {
+  'cartera.efectivo': {
+    ING: { eur: 1850, date: today(), lastOpId: 0 }, MyInvestor: { eur: 620.4, date: today(), lastOpId: 0 },
+  },
+  'cartera.objetivos': [
+    { ticker: 'SXR8.DE', name: 'S&P 500', weight: 0.3 }, { ticker: 'VWCE.DE', name: 'FTSE All-World', weight: 0.2 },
+    { ticker: 'SAN.MC', name: 'Banco Santander', weight: 0.1 }, { ticker: 'IBE.MC', name: 'Iberdrola', weight: 0.1 },
+  ],
+};
 let settings: Settings = { ...DEFAULT_SETTINGS, ...(EMBED_THEME ? { theme: EMBED_THEME } : {}) };
 // «Mi vigilancia» va primera y mezcla bolsa española y estadounidense: es la que abre la portada.
 let lists = [{ id: 4, name: 'Mi vigilancia' }, { id: 1, name: 'Bolsa española' }, { id: 2, name: 'S&P 500' }, { id: 3, name: 'ETF' }];

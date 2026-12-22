@@ -1,0 +1,140 @@
+import { readTargets, splitContribution, targetRows, type Target } from '@/shared';
+import { useMemo, useState } from 'react';
+import { Dialog } from '../../components/Dialog.tsx';
+import { formError, toast } from '../../components/feedback.tsx';
+import { InfoTip } from '../../components/HoverInfo.tsx';
+import { Icon } from '../../components/Icon.tsx';
+import { money, parseDecimal, qty, share } from '../../lib/format.ts';
+import { useSavedPref } from '../../lib/savedPref.ts';
+import type { CarteraModel } from './model.ts';
+import { useWealth } from './WealthCard.tsx';
+
+const KEY = 'cartera.objetivos';
+const eur = (v: number) => money(v, 'EUR', 2);
+/** Menos de medio punto de diferencia es estar en el objetivo. */
+const CLOSE = 0.005;
+
+interface Draft { ticker: string; name: string; pct: string }
+
+function TargetsDialog({ targets, model, save, onClose }: {
+  targets: Target[]; model: CarteraModel; save: ReturnType<typeof useSavedPref>['save']; onClose: () => void;
+}) {
+  const initial = useMemo<Draft[]>(() => targets.map((t) => ({ ticker: t.ticker, name: t.name, pct: String(+(t.weight * 100).toFixed(4)).replace('.', ',') })), [targets]);
+  const [rows, setRows] = useState(initial);
+  const [added, setAdded] = useState('');
+  const { open } = model.valuation;
+  const left = open.filter((r) => !rows.some((t) => t.ticker === r.ticker));
+  const bad = rows.find((r) => !((parseDecimal(r.pct) ?? 0) > 0));
+  const sum = rows.reduce((s, r) => s + (parseDecimal(r.pct) ?? 0), 0);
+  const over = sum > 100.005;
+  const add = () => {
+    const text = added.trim();
+    if (!text) return;
+    const row = left.find((r) => r.name === text || r.ticker.toLowerCase() === text.toLowerCase());
+    const next = row ? { ticker: row.ticker, name: row.name } : { ticker: text, name: text };
+    if (!rows.some((r) => r.ticker === next.ticker)) setRows([...rows, { ...next, pct: '' }]);
+    setAdded('');
+  };
+  const submit = () => save.mutate(
+    rows.map((r): Target => ({ ticker: r.ticker, name: r.name, weight: parseDecimal(r.pct)! / 100 })),
+    { onSuccess: () => { toast('Pesos objetivo guardados'); onClose(); } },
+  );
+  return (
+    <Dialog title="Pesos objetivo" className="plan-dialog" dirty={JSON.stringify(rows) !== JSON.stringify(initial)} onClose={onClose} footer={(
+      <>
+        <button type="button" className="btn" onClick={onClose}>Cancelar</button>
+        <button type="button" className="btn btn--primary" disabled={!!bad || over || save.isPending} onClick={submit}>{save.isPending ? 'Guardando…' : 'Guardar'}</button>
+      </>
+    )}>
+      <p className="muted small">Qué parte de lo invertido quieres en cada valor. No hace falta llegar al 100 %.</p>
+      {rows.map((r, i) => (
+        <div key={r.ticker} className="plan-field">
+          <span>{r.name}</span>
+          <span className="plan-pct">
+            <input className="input num" inputMode="decimal" autoComplete="off" aria-label={`Objetivo de ${r.name} (%)`} autoFocus={!r.pct} value={r.pct}
+              onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, pct: e.target.value } : x)))} /> %
+          </span>
+          <button type="button" className="icon-btn" aria-label={`Quitar ${r.name}`} title="Quitar" onClick={() => setRows(rows.filter((_, k) => k !== i))}><Icon name="trash" /></button>
+        </div>
+      ))}
+      <div className="plan-add">
+        <input className="input" list="plan-values" placeholder="Añadir otro valor" aria-label="Añadir un valor" maxLength={80} value={added}
+          onChange={(e) => setAdded(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
+        <datalist id="plan-values">{left.map((r) => <option key={r.ticker} value={r.name}>{r.ticker}</option>)}</datalist>
+        <button type="button" className="btn" disabled={!added.trim()} onClick={add}>Añadir</button>
+      </div>
+      {rows.length > 0 && <p className={over ? 'field__error' : 'muted small'} role="status">
+        {over ? `Suman ${share(sum / 100)}: no pueden pasar del 100 %.` : `Suman ${share(sum / 100)}.`}
+      </p>}
+      {save.isError && <p className="field__error" role="alert">{formError(save.error, 'No se ha podido guardar. Vuelve a intentarlo.')}</p>}
+    </Dialog>
+  );
+}
+
+/** Cuánto pesa cada valor frente a lo que se quiere, y cómo repartir dinero nuevo para acercarse sin vender. */
+export function TargetsCard({ model }: { model: CarteraModel }) {
+  const { value, ready, save } = useSavedPref(KEY);
+  const targets = useMemo(() => readTargets(value), [value]);
+  const { cashEur } = useWealth(model);
+  const [editing, setEditing] = useState(false);
+  const [typedAmount, setAmount] = useState<string | null>(null);
+  const { valueEur, missing } = model.valuation.summary;
+  const rows = useMemo(() => targetRows(targets, model.valuation.open, valueEur), [targets, model.valuation.open, valueEur]);
+  const amount = typedAmount ?? (cashEur && cashEur > 0 ? String(Math.floor(cashEur)) : '');
+  const n = parseDecimal(amount, { thousandsDot: true });
+  const plan = n && n > 0 && !missing.length ? splitContribution(rows, valueEur, n) : null;
+  const buys = plan?.parts.filter((p) => p.eur >= 0.01).sort((a, b) => b.eur - a.eur) ?? [];
+  return (
+    <section className="pcard portfolio-targets" aria-labelledby="targets-title">
+      <div className="pcard__head">
+        <h2 id="targets-title">Pesos objetivo</h2>
+        <InfoTip label="Cómo se calculan los pesos">
+          El peso es sobre el valor de tus acciones y fondos, sin contar el efectivo. El reparto solo compra: pone el dinero en lo que va más
+          retrasado respecto a su objetivo.
+        </InfoTip>
+        <button type="button" className="btn btn--small plan-edit" disabled={!ready} onClick={() => setEditing(true)}>{targets.length ? 'Editar' : 'Elegir pesos'}</button>
+      </div>
+      {!targets.length ? <p className="muted">Di qué peso quieres para cada valor (por ejemplo, 10 % Santander y 30 % S&amp;P 500) y verás cuánto te desvías y cómo repartir lo próximo que inviertas.</p>
+        : missing.length > 0 ? <p className="muted">Faltan precios de {missing.join(', ')}: los pesos se verán cuando lleguen.</p> : (
+          <>
+            <ul className="target-list">
+              {rows.map((r) => {
+                const diff = r.actual - r.weight;
+                const scale = Math.max(...rows.map((x) => Math.max(x.actual, x.weight)));
+                return (
+                  <li key={r.ticker}>
+                    <span className="target-list__name">{r.row?.name ?? r.name}</span>
+                    <span className="target-list__weights num">{share(r.actual)} <span className="muted">de {share(r.weight)}</span></span>
+                    <span className="target-bar" aria-hidden><i style={{ width: `${(r.actual / scale) * 100}%` }} /><b style={{ left: `${(r.weight / scale) * 100}%` }} /></span>
+                    <span className="sub">{Math.abs(diff) < CLOSE ? 'En su objetivo' : diff > 0 ? `Sobran ${eur(r.gapEur)}` : `Faltan ${eur(-r.gapEur)}`}</span>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="contribution">
+              <label className="plan-field">
+                <span>Repartir una aportación de</span>
+                <span className="plan-pct"><input className="input num" inputMode="decimal" autoComplete="off" aria-label="Aportación (€)" placeholder="1000" value={amount} onChange={(e) => setAmount(e.target.value)} /> €</span>
+              </label>
+              <div aria-live="polite">
+                {amount.trim() && !(n && n > 0) && <p className="field__error">«{amount}» no es un importe.</p>}
+                {plan && (
+                  <ul className="contribution__list">
+                    {buys.map((p) => (
+                      <li key={p.target.ticker}>
+                        <span>{p.target.row?.name ?? p.target.name}</span>
+                        <span className="num"><strong>{eur(p.eur)}</strong>
+                          <span className="sub">{p.shares != null && (p.shares > 0 ? `${qty(p.shares)} ${p.shares === 1 ? 'acción' : 'acciones'} · ` : 'No llega a una acción · ')}pasa al {share(p.after)}</span></span>
+                      </li>
+                    ))}
+                    {plan.leftEur >= 0.01 && <li><span className="muted">Sin destino</span><span className="num"><strong>{eur(plan.leftEur)}</strong><span className="sub">tus objetivos ya quedan cubiertos</span></span></li>}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </>
+        )}
+      {editing && <TargetsDialog targets={targets} model={model} save={save} onClose={() => { save.reset(); setEditing(false); }} />}
+    </section>
+  );
+}
