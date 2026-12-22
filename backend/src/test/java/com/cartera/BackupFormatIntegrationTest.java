@@ -1,5 +1,6 @@
 package com.cartera;
 
+import com.cartera.service.Quotas;
 import com.cartera.service.backup.BackupService;
 import com.cartera.service.market.composition.IsinLookup;
 import org.junit.jupiter.api.Test;
@@ -13,15 +14,18 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.LocalDate;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -136,6 +140,82 @@ class BackupFormatIntegrationTest {
                 + "\"ticker\":\"SINVALOR\",\"type\":\"buy\",\"shares\":1,\"price\":10,\"fees\":0,\"amountEur\":10}]}}");
         assertThat(jdbc.queryForObject("SELECT currency FROM cartera.instruments WHERE user_id = ? AND ticker = 'SINVALOR'",
                 String.class, userId(token))).isEqualTo("EUR");
+    }
+
+    /** P3-5: el nombre largo daba «Ya tienes una lista con ese nombre». */
+    @Test
+    void unNombreDeListaDemasiadoLargoORepetidoSeExplica() throws Exception {
+        String token = register("nombre-" + UUID.randomUUID() + "@test.invalid");
+        rejected(token, "{\"version\":2,\"lists\":[{\"name\":\"" + "x".repeat(61) + "\",\"items\":[]}]}", 400)
+                .andExpect(jsonPath("$.error").value(containsString("demasiado largo")));
+        rejected(token, "{\"version\":2,\"lists\":[{\"name\":\"Bancos\",\"items\":[]},{\"name\":\"Bancos \",\"items\":[]}]}", 400)
+                .andExpect(jsonPath("$.error").value(containsString("mismo nombre")));
+        restore(token, "{\"version\":2,\"lists\":[{\"name\":\"" + "x".repeat(60) + "\",\"items\":[]}]}");
+    }
+
+    /** P3-5: se guarda lo mismo que al dibujar. Lo que ya no se entiende se descarta sin perder el resto de la copia. */
+    @Test
+    void losDibujosRestauradosPasanLasMismasReglas() throws Exception {
+        String token = register("dibujos-" + UUID.randomUUID() + "@test.invalid");
+        String good = LINE.substring(1, LINE.length() - 1);
+        String legacy = "{\"id\":\"viejo\",\"type\":\"hline\",\"price\":7.5}";
+        String unknown = "{\"id\":\"b\",\"type\":\"no-existe\",\"points\":[{\"t\":\"2026-01-02\",\"p\":1}]}";
+        String huge = "{\"id\":\"c\",\"type\":\"text\",\"points\":[{\"t\":\"2026-01-02\",\"p\":1}],\"text\":\"" + "x".repeat(5000) + "\"}";
+        restore(token, "{\"version\":2," + ONE_LIST + ",\"drawings\":{\"AMZN\":[" + String.join(",", good, legacy, unknown, huge) + "]}}");
+        mvc.perform(auth(get("/api/drawings/AMZN"), token)).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value("a"))
+                .andExpect(jsonPath("$[1].points[0].p").value(7.5));
+
+        StringBuilder many = new StringBuilder();
+        for (int i = 0; i <= Quotas.MAX_DRAWING_SYMBOLS; i++) many.append(i == 0 ? "" : ",").append("\"S").append(i).append("\":").append(LINE);
+        rejected(token, "{\"version\":2,\"lists\":[],\"drawings\":{" + many + "}}", 422);
+        // Se ha deshecho todo: siguen la lista y los dibujos de antes.
+        mvc.perform(auth(get("/api/lists"), token)).andExpect(jsonPath("$[0].name").value("Bancos"));
+        mvc.perform(auth(get("/api/drawings/AMZN"), token)).andExpect(jsonPath("$.length()").value(2));
+    }
+
+    /** P3-6: lo desmedido no entra por ninguna puerta, y lo que ya estaba guardado se puede restaurar y corregir. */
+    @Test
+    void fechasEImportesFueraDeLoRazonable() throws Exception {
+        String token = register("limites-" + UUID.randomUUID() + "@test.invalid");
+        String soon = LocalDate.now().plusMonths(3).toString();
+        String[] wrong = {operation("0001-01-01", "10"), operation("1899-12-31", "10"),
+                operation(LocalDate.now().plusYears(3).toString(), "10"), operation("2026-01-05", "1e308")};
+        for (String op : wrong) {
+            mvc.perform(auth(post("/api/operations"), token).contentType(MediaType.APPLICATION_JSON).content("{\"operation\":" + op + "}"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.issues.length()").value(1));
+            mvc.perform(auth(post("/api/portfolio/import"), token).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"instruments\":[],\"operations\":[" + op + "]}")).andExpect(status().isBadRequest());
+            rejected(token, copyWith(op), 400);
+        }
+        // Una fecha futura cercana (un cobro anunciado) sí.
+        mvc.perform(auth(post("/api/operations"), token).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"operation\":" + operation(soon, "10") + "}")).andExpect(status().isCreated());
+
+        // Una de antes de haber límites: su copia vuelve a entrar en la cuenta y se puede cambiar lo demás.
+        UUID user = userId(token);
+        jdbc.update("UPDATE cartera.operations SET date = DATE '0201-01-05' WHERE user_id = ?", user);
+        Long snapshot = backup.snapshot(user, "prueba", false);
+        String copy = mvc.perform(auth(get("/api/backup"), token)).andReturn().getResponse().getContentAsString();
+        restore(token, copy);
+        Long id = jdbc.queryForObject("SELECT id FROM cartera.operations WHERE user_id = ?", Long.class, user);
+        mvc.perform(auth(put("/api/operations/" + id), token).contentType(MediaType.APPLICATION_JSON)
+                .content(operation("0201-01-05", "12"))).andExpect(status().isOk());
+        restore(token, "{\"version\":1,\"lists\":[],\"portfolio\":{\"instruments\":[],\"operations\":[]}}");
+        mvc.perform(auth(post("/api/snapshots/" + snapshot + "/restore"), token)).andExpect(status().isOk());
+    }
+
+    private static String operation(String date, String amount) {
+        return "{\"date\":\"" + date + "\",\"ticker\":\"LIMITE\",\"type\":\"buy\",\"shares\":1,\"price\":10,\"fees\":0,\"amountEur\":" + amount + "}";
+    }
+
+    private static String copyWith(String operation) {
+        return "{\"version\":1,\"lists\":[],\"portfolio\":{\"instruments\":[],\"operations\":[" + operation + "]}}";
+    }
+
+    private ResultActions rejected(String token, String body, int status) throws Exception {
+        return mvc.perform(auth(post("/api/backup"), token).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().is(status));
     }
 
     private void restore(String token, String body) throws Exception {

@@ -1,6 +1,8 @@
 package com.cartera;
 
+import com.cartera.service.auth.SessionService;
 import com.cartera.service.market.composition.IsinLookup;
+import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,13 +16,20 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -50,6 +59,9 @@ class SessionRotationIntegrationTest {
     @Autowired private MockMvc mvc;
     @Autowired private JsonMapper json;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private SessionService sessions;
+    @Autowired private PlatformTransactionManager transactions;
+    @Autowired private EntityManager entityManager;
 
     /** Dos pestañas refrescan a la vez con el mismo token: las dos reciben uno y vale cualquiera de los dos. */
     @Test
@@ -117,7 +129,130 @@ class SessionRotationIntegrationTest {
         assertThat(refresh(intruderNext).getStatus()).isEqualTo(401);
     }
 
+    /** P2-20: dos respuestas perdidas seguidas; el tercer intento sale a los 43 s, fuera del margen, y tiene que valer. */
+    @Test
+    void twoLostResponsesInARowDoNotEndTheSession() throws Exception {
+        Session session = register();
+        String lost = refresh(session.refresh).getCookie(COOKIE).getValue();
+        passTime(session.userId, 21);
+        refresh(session.refresh);
+        passTime(session.userId, 22);
+        MockHttpServletResponse third = refresh(session.refresh);
+        assertThat(third.getStatus()).isEqualTo(200);
+        String kept = third.getCookie(COOKIE).getValue();
+
+        passTime(session.userId, 15 * 60);
+        assertThat(refresh(kept).getStatus()).isEqualTo(200);
+        // Uno de los perdidos aparece después: alguien lo tenía. Se cierra la sesión.
+        assertThat(refresh(lost).getStatus()).isEqualTo(401);
+        assertThat(tokensOf(session)).isZero();
+    }
+
+    /** La respuesta se pierde al cerrar la app y vuelve horas después, y otra vez se pierde. */
+    @Test
+    void theOldTokenWorksForAsLongAsItsReplacementIsUnused() throws Exception {
+        Session session = register();
+        for (int i = 0; i < 3; i++) {
+            assertThat(refresh(session.refresh).getStatus()).isEqualTo(200);
+            passTime(session.userId, 6 * 3600);
+        }
+        assertThat(refresh(session.refresh).getStatus()).isEqualTo(200);
+    }
+
+    /** En cuanto el nuevo se usa, volver a ver el viejo es una copia: se cierra la familia, como siempre. */
+    @Test
+    void theOldTokenIsAReuseOnceItsReplacementHasBeenUsed() throws Exception {
+        Session session = register();
+        String next = refresh(session.refresh).getCookie(COOKIE).getValue();
+        passTime(session.userId, 60);
+        String current = refresh(next).getCookie(COOKIE).getValue();
+        passTime(session.userId, 60);
+        assertThat(refresh(session.refresh).getStatus()).isEqualTo(401);
+        assertThat(refresh(current).getStatus()).isEqualTo(401);
+    }
+
+    /** Robo: el intruso usa el token viejo antes de que el dueño use el nuevo. El dueño lo destapa al volver. */
+    @Test
+    void aStolenOldTokenIsDiscoveredWhenTheOwnerComesBack() throws Exception {
+        Session session = register();
+        String owner = refresh(session.refresh).getCookie(COOKIE).getValue();
+        passTime(session.userId, 3600);
+        String intruder = refresh(session.refresh).getCookie(COOKIE).getValue();
+        passTime(session.userId, 3600);
+        assertThat(refresh(owner).getStatus()).isEqualTo(401);
+        assertThat(refresh(intruder).getStatus()).isEqualTo(401);
+    }
+
+    /** Los tokens de antes de la migración no dicen a cuál sustituyen: con ellos sigue valiendo solo el margen. */
+    @Test
+    void tokensFromBeforeTheMigrationKeepTheOldRule() throws Exception {
+        Session session = register();
+        refresh(session.refresh);
+        jdbc.update("update refresh_tokens set parent_id = null where user_id = ?", session.userId);
+        passTime(session.userId, 60);
+        assertThat(refresh(session.refresh).getStatus()).isEqualTo(401);
+    }
+
+    /**
+     * P3-4: el refresco ya ha creado su token pero no ha confirmado cuando se cierran todas las sesiones (un cambio de
+     * contraseña). Antes el borrado no lo veía y la sesión sobrevivía.
+     */
+    @Test
+    void aRefreshInProgressDoesNotSurviveClosingAllSessions() throws Exception {
+        Session session = register();
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        CountDownLatch issued = new CountDownLatch(1);
+        CountDownLatch commit = new CountDownLatch(1);
+        CompletableFuture<Void> refreshing = CompletableFuture.runAsync(() -> tx.executeWithoutResult(status -> {
+            assertThat(sessions.refresh(session.refresh)).isPresent();
+            entityManager.flush();
+            issued.countDown();
+            await(commit);
+        }));
+        assertThat(issued.await(10, TimeUnit.SECONDS)).isTrue();
+        CompletableFuture<Void> closing = CompletableFuture.runAsync(() -> sessions.endAll(session.userId));
+        assertThatThrownBy(() -> closing.get(700, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+        commit.countDown();
+        refreshing.get(10, TimeUnit.SECONDS);
+        closing.get(10, TimeUnit.SECONDS);
+        assertThat(tokensOf(session)).isZero();
+    }
+
+    /** Al revés: el refresco llega mientras se cierran las sesiones. Espera y no encuentra nada que renovar. */
+    @Test
+    void aRefreshDuringTheClosingFindsNoSession() throws Exception {
+        Session session = register();
+        TransactionTemplate tx = new TransactionTemplate(transactions);
+        CountDownLatch closed = new CountDownLatch(1);
+        CountDownLatch commit = new CountDownLatch(1);
+        CompletableFuture<Void> closing = CompletableFuture.runAsync(() -> tx.executeWithoutResult(status -> {
+            sessions.endAll(session.userId);
+            closed.countDown();
+            await(commit);
+        }));
+        assertThat(closed.await(10, TimeUnit.SECONDS)).isTrue();
+        CompletableFuture<Boolean> refreshing = CompletableFuture.supplyAsync(() -> sessions.refresh(session.refresh).isPresent());
+        assertThatThrownBy(() -> refreshing.get(700, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+        commit.countDown();
+        closing.get(10, TimeUnit.SECONDS);
+        assertThat(refreshing.get(10, TimeUnit.SECONDS)).isFalse();
+        assertThat(tokensOf(session)).isZero();
+    }
+
     // --- ayudas ---
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(20, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private int tokensOf(Session session) {
+        return jdbc.queryForObject("select count(*) from refresh_tokens where user_id = ?", Integer.class, session.userId);
+    }
 
     private record Session(UUID userId, String refresh) {
     }

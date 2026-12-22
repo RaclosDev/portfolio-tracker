@@ -2,15 +2,21 @@ package com.cartera.config;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.resource.EncodedResourceResolver;
 import org.springframework.web.servlet.resource.PathResourceResolver;
+import org.springframework.web.servlet.resource.ResourceHttpRequestHandler;
 import org.springframework.web.servlet.resource.ResourceResolverChain;
+import org.springframework.web.util.UrlPathHelper;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -24,7 +30,8 @@ import java.util.stream.Stream;
 /**
  * La web compilada (frontend/dist, copiada a static/ en el Dockerfile). Los ficheros con hash de assets/ no cambian
  * nunca; index.html y el service worker se revalidan siempre. Las rutas de la SPA (/demo…) devuelven index.html;
- * la API, los ficheros que no existen y lo que piden los escáneres (/.env, /v3/api-docs…) dan un 404 de verdad.
+ * la API, los ficheros que no existen y lo que piden los escáneres (/.env, /v3/api-docs…) dan un 404 de verdad. Cualquier
+ * otra dirección también responde 404, pero con la página de la app ({@link UnknownRouteStatus}).
  *
  * <p>Precomprimidos: el build de Vite deja junto a cada fichero un .br y un .gz, y {@link BrotliFirstResolver} sirve
  * el que acepte el navegador (brotli antes que gzip). Así no se comprime en cada petición con 0,1 CPU, y
@@ -50,6 +57,45 @@ public class SpaWebConfig implements WebMvcConfigurer {
                     + "|orig|swp|log|zip|tgz|tar|rar|7z|pem|key|crt)$"
                     + "|(?i:v[23]/api-docs|swagger|wp-|cgi-bin|phpmyadmin|actuator).*");
 
+    /**
+     * Las direcciones que la web entiende: las de {@code frontend/src/routes.ts} y {@code features/auth/safeNext.ts}, y
+     * las mismas dentro de la demo. SpaWebTest comprueba que las pestañas de la cartera sean las de ese fichero. Se
+     * admiten además /valor/SAN.MC y /cartera/SAN.MC, enlaces antiguos a la ficha de un valor: la web los lleva a la
+     * última pantalla.
+     */
+    private static final Pattern SPA_ROUTE = Pattern.compile(
+            "(?:demo(?:/|$))?(?:|login|registro|recuperar|reset-password"
+                    + "|lista(?:/(?:visitados|0*[1-9]\\d*))?"
+                    + "|cartera(?:/(?:resumen|abiertas|exposicion|cerradas|registro|renta))?"
+                    + "|(?:cartera|valor)/(?:\\^|%5E)?[A-Z0-9][A-Z0-9.=-]{0,30})/?");
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(new UnknownRouteStatus());
+    }
+
+    /** Lo que ni es de la API, ni parece un fichero, ni lo piden los escáneres: recibe index.html. */
+    private static boolean servesIndex(String path) {
+        return !path.startsWith("api/") && !path.equals("api") && !WEB_FILE.matcher(path).matches()
+                && !PROBE.matcher(path).matches();
+    }
+
+    /**
+     * Una dirección que no existe responde 404 en vez de 200, con la misma página: quien se equivoca al escribirla ve la
+     * app igual que antes (la portada o su última pantalla), y el service worker enseña la respuesta tal cual, sea cual
+     * sea su estado. Se pone antes de servir la página porque quien la sirve no toca el estado.
+     */
+    static final class UnknownRouteStatus implements HandlerInterceptor {
+        @Override
+        public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+            if (handler instanceof ResourceHttpRequestHandler) {
+                String path = UrlPathHelper.defaultInstance.getPathWithinApplication(request).replaceFirst("^/+", "");
+                if (servesIndex(path) && !SPA_ROUTE.matcher(path).matches()) response.setStatus(HttpStatus.NOT_FOUND.value());
+            }
+            return true;
+        }
+    }
+
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         registry.addResourceHandler("/assets/**")
@@ -73,10 +119,7 @@ public class SpaWebConfig implements WebMvcConfigurer {
         protected Resource getResource(String path, Resource location) throws IOException {
             Resource found = super.getResource(path, location);
             if (found != null) return found;
-            if (path.startsWith("api/") || path.equals("api") || WEB_FILE.matcher(path).matches()
-                    || PROBE.matcher(path).matches()) {
-                return null;
-            }
+            if (!servesIndex(path)) return null;
             return super.getResource("index.html", location);
         }
     }

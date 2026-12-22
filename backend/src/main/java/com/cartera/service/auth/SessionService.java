@@ -35,7 +35,14 @@ import java.util.UUID;
  *   <li>Esa bifurcación no dura: al refrescar con un token vigente, los demás vigentes de la familia que ya han
  *       cumplido el margen se dan por gastados. Si quien los tiene es otra persona (copió el token y lo usó dentro
  *       del margen), su siguiente refresco es una reutilización.</li>
- *   <li>Un token gastado hace más significa que alguien tiene una copia: se borra la familia entera.</li>
+ *   <li>Pasado el margen, un token gastado sigue valiendo mientras ninguno de los que lo sustituyeron se haya usado:
+ *       la respuesta se perdió (dos veces seguidas en una red mala, o al cerrar la app) y el navegador solo tiene el
+ *       de antes. Al volver a usarlo, los que se perdieron se dan por gastados: nunca quedan dos cadenas vivas.</li>
+ *   <li>En cuanto uno de los nuevos se usa, volver a ver el anterior significa que alguien tiene una copia: se borra
+ *       la familia entera. Lo mismo con un token retirado sin haberse usado (el que se perdió, o el de la cadena
+ *       paralela).</li>
+ *   <li>Cada operación bloquea antes la fila del usuario: un refresco a medias no puede dejar un token nuevo después
+ *       de que un cambio de contraseña haya cerrado todas las sesiones.</li>
  *   <li>En la base solo está el SHA-256 del token; con 256 bits aleatorios no hace falta un hash lento.</li>
  * </ul>
  */
@@ -61,14 +68,17 @@ public class SessionService {
     /** Abre una sesión nueva. */
     @Transactional
     public SessionTokens start(User user) {
-        return issue(user, UUID.randomUUID(), Instant.now());
+        return issue(user, UUID.randomUUID(), null, Instant.now());
     }
 
     /** Gasta el refresh token y entrega el siguiente; vacío si no vale (desconocido, caducado o reutilizado). */
     @Transactional
     public Optional<SessionTokens> refresh(String refreshToken) {
         if (refreshToken == null || refreshToken.isBlank()) return Optional.empty();
-        Optional<RefreshToken> found = tokens.findByTokenHashForUpdate(hash(refreshToken));
+        String hash = hash(refreshToken);
+        if (!lockOwner(hash)) return Optional.empty();
+        // Se lee con el bloqueo ya cogido: si otra petición acaba de cerrar las sesiones, aquí ya no está.
+        Optional<RefreshToken> found = tokens.findByTokenHashForUpdate(hash);
         if (found.isEmpty()) return Optional.empty();
         RefreshToken token = found.get();
         Instant now = Instant.now();
@@ -78,7 +88,12 @@ public class SessionService {
         if (token.getRotatedAt() != null) {
             if (now.isBefore(token.getRotatedAt().plus(REUSE_GRACE))) {
                 log.info("Reintento de refresco dentro del margen (familia {}).", token.getFamilyId());
-                return Optional.of(issue(user.get(), token.getFamilyId(), now));
+                return Optional.of(issue(user.get(), token, now));
+            }
+            if (tokens.replacementsNeverUsed(token.getId())) {
+                log.info("Refresco repetido: el token que lo sustituyó no se ha usado (familia {}).", token.getFamilyId());
+                retireSiblings(token, now);
+                return Optional.of(issue(user.get(), token, now));
             }
             log.warn("Reutilización de un refresh token ya rotado (usuario {}): se cierra la sesión.", token.getUserId());
             tokens.deleteFamily(token.getFamilyId());
@@ -86,7 +101,23 @@ public class SessionService {
         }
         token.setRotatedAt(now);
         retireSiblings(token, now);
-        return Optional.of(issue(user.get(), token.getFamilyId(), now));
+        return Optional.of(issue(user.get(), token, now));
+    }
+
+    /**
+     * Bloquea la fila del dueño del token hasta el final de la transacción. Va siempre antes que la del token, en el
+     * mismo orden que {@link #endAll}: al revés, un refresco y un cambio de contraseña podrían esperarse uno a otro.
+     */
+    private boolean lockOwner(String hash) {
+        Optional<UUID> owner = tokens.findUserIdByTokenHash(hash);
+        owner.ifPresent(this::lockUser);
+        return owner.isPresent();
+    }
+
+    /** {@code NO KEY}: no frena las altas de otras tablas que apuntan al usuario (operaciones, listas…). */
+    private void lockUser(UUID userId) {
+        entityManager.createNativeQuery("select 1 from {h-schema}users where id = :id for no key update")
+                .setParameter("id", userId).getResultList();
     }
 
     /**
@@ -112,12 +143,19 @@ public class SessionService {
     @Transactional
     public void end(String refreshToken) {
         if (refreshToken == null || refreshToken.isBlank()) return;
-        tokens.findByTokenHashForUpdate(hash(refreshToken)).ifPresent(t -> tokens.deleteFamily(t.getFamilyId()));
+        String hash = hash(refreshToken);
+        if (!lockOwner(hash)) return;
+        tokens.findByTokenHashForUpdate(hash).ifPresent(t -> tokens.deleteFamily(t.getFamilyId()));
     }
 
-    /** Cierra todas las sesiones del usuario (en todos sus dispositivos). Los access tokens ya emitidos caducan solos. */
+    /**
+     * Cierra todas las sesiones del usuario (en todos sus dispositivos). Los access tokens ya emitidos caducan solos.
+     * El bloqueo espera a un refresco que esté a medias, para borrar también el token que acaba de crear; sin él, el
+     * borrado no lo veía y esa sesión sobrevivía al cambio de contraseña.
+     */
     @Transactional
     public void endAll(UUID userId) {
+        lockUser(userId);
         tokens.deleteAllOf(userId);
     }
 
@@ -139,7 +177,12 @@ public class SessionService {
         if (deleted > 0) log.info("Borrados {} refresh tokens caducados o rotados.", deleted);
     }
 
-    private SessionTokens issue(User user, UUID familyId, Instant now) {
+    /** El siguiente de {@code previous}, en su misma familia. */
+    private SessionTokens issue(User user, RefreshToken previous, Instant now) {
+        return issue(user, previous.getFamilyId(), previous.getId(), now);
+    }
+
+    private SessionTokens issue(User user, UUID familyId, Long parentId, Instant now) {
         byte[] raw = new byte[TOKEN_BYTES];
         RANDOM.nextBytes(raw);
         String refreshToken = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
@@ -147,6 +190,7 @@ public class SessionService {
         tokens.save(RefreshToken.builder()
                 .userId(user.getId())
                 .familyId(familyId)
+                .parentId(parentId)
                 .tokenHash(hash(refreshToken))
                 .expiresAt(expiresAt)
                 .createdAt(now)

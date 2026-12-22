@@ -39,6 +39,8 @@ final class NativePush {
     private static final String PREFS = "cartera-avisos";
     private static final String KEY_TOKEN = "token";
     private static final String KEY_ASKED = "permiso-pedido";
+    private static final String KEY_ACCOUNT = "cuenta";
+    private static final String KEY_ACCOUNT_AT = "cuenta-desde";
     private static final String STATE_PARAM = "avisos";
     private static final String TOKEN_FRAGMENT = "avisos-token=";
 
@@ -83,6 +85,28 @@ final class NativePush {
 
     static void saveToken(Context context, String token) {
         if (token != null && !token.isEmpty()) prefs(context).edit().putString(KEY_TOKEN, token).apply();
+    }
+
+    /**
+     * La cuenta con la sesión abierta en la web, que llega con la consulta silenciosa del servidor.
+     * {@code sentTime} es la hora de envío de ese mensaje: los mensajes pueden llegar desordenados.
+     */
+    static void saveAccount(Context context, String account, long sentTime) {
+        if (account == null || account.isEmpty()) return;
+        if (sentTime < prefs(context).getLong(KEY_ACCOUNT_AT, 0)) return;
+        prefs(context).edit().putString(KEY_ACCOUNT, account).putLong(KEY_ACCOUNT_AT, sentTime).apply();
+    }
+
+    /**
+     * Si un aviso es de la cuenta anterior de este móvil: se envió antes de saber que hay otra abierta y llega tarde
+     * (el móvil estaba apagado o sin red). Uno de otra cuenta enviado después no lo es: el servidor solo envía a la
+     * cuenta que tiene registrado el móvil, así que la app aún no se ha enterado del cambio. Sin cuenta conocida o en
+     * un aviso sin cuenta, se enseña.
+     */
+    static boolean fromPreviousAccount(Context context, String account, long sentTime) {
+        String current = prefs(context).getString(KEY_ACCOUNT, null);
+        return current != null && account != null && !account.isEmpty() && !current.equals(account)
+                && sentTime < prefs(context).getLong(KEY_ACCOUNT_AT, 0);
     }
 
     static boolean firebaseReady(Context context) {

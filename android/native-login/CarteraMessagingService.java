@@ -25,7 +25,8 @@ import java.util.regex.Pattern;
  * {@code frontend/public/sw.js}.
  *
  * <p>También contesta a las consultas silenciosas del servidor ({@code estado}): la web quiere saber
- * si los avisos siguen activados al volver de los ajustes del móvil.
+ * si los avisos siguen activados al volver de los ajustes del móvil. La consulta trae también qué
+ * cuenta tiene la sesión abierta ({@code cuenta}), para no enseñar avisos atrasados de la anterior.
  *
  * <p>Este archivo vive en {@code android/native-login/} del repositorio: {@code apply.mjs} lo copia
  * al proyecto que genera Bubblewrap.
@@ -47,6 +48,7 @@ public class CarteraMessagingService extends FirebaseMessagingService {
         String probe = message.getData().get("estado");
         if (probe != null) {
             if (PROBE.matcher(probe).matches()) {
+                NativePush.saveAccount(this, message.getData().get("cuenta"), message.getSentTime());
                 post("/api/push/native-state",
                         "{\"probe\":\"" + probe + "\",\"enabled\":" + NativePush.enabled(this) + "}");
             }
@@ -61,6 +63,8 @@ public class CarteraMessagingService extends FirebaseMessagingService {
             Log.w(TAG, "Aviso con un formato que no se entiende");
             return;
         }
+
+        if (NativePush.fromPreviousAccount(this, data.optString("accountId", ""), message.getSentTime())) return;
 
         NativePush.ensureChannel(this);
         String tag = data.optString("tag", "");

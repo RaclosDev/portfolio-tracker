@@ -202,8 +202,8 @@ describe('nativePush', () => {
 
   it('registra el móvil en el servidor una sola vez y lo olvida al cerrar sesión', async () => {
     const push = await launch(`/?app=android&version=1&avisos=si#avisos-token=${TOKEN}`);
-    expect(await push.syncNativeDevice()).toBe(true);
-    expect(await push.syncNativeDevice()).toBe(true);
+    expect(await push.syncNativeDevice('ana')).toBe(true);
+    expect(await push.syncNativeDevice('ana')).toBe(true);
     expect(api.nativeSubscribe).toHaveBeenCalledTimes(1);
     expect(push.nativeRegistered()).toBe(true);
     await push.forgetNativeDevice();
@@ -211,14 +211,67 @@ describe('nativePush', () => {
     expect(push.nativeRegistered()).toBe(false);
   });
 
+  it('al entrar con otra cuenta sin haber cerrado la sesión, el móvil pasa a ella', async () => {
+    let push = await launch(`/?app=android&version=1&avisos=si#avisos-token=${TOKEN}`);
+    await push.syncNativeDevice('ana');
+    vi.resetModules();
+    push = await launch('/?app=android&version=1&avisos=si');
+    expect(push.nativeRegistered()).toBe(false);
+    expect(await push.syncNativeDevice('luis')).toBe(true);
+    expect(api.nativeSubscribe).toHaveBeenCalledTimes(2);
+  });
+
+  it('un móvil quitado de la lista de dispositivos se vuelve a registrar al abrir la app', async () => {
+    let push = await launch(`/?app=android&version=1&avisos=si#avisos-token=${TOKEN}`);
+    await push.syncNativeDevice('ana');
+    vi.resetModules(); // otra carga: el navegador recuerda el registro, pero en el servidor ya no está
+    push = await launch('/?app=android&version=1&avisos=si');
+    expect(await push.syncNativeDevice('ana')).toBe(true);
+    expect(api.nativeSubscribe).toHaveBeenCalledTimes(2);
+  });
+
+  it('quitado en este mismo móvil, no se vuelve a registrar al abrir la app hasta que se pide', async () => {
+    let push = await launch(`/?app=android&version=1&avisos=si#avisos-token=${TOKEN}`);
+    await push.syncNativeDevice('ana');
+    // Se quita otro dispositivo: este sigue registrado.
+    expect(await push.noteDeviceRemoved('ana')).toBe(false);
+    expect(push.nativeRemoved('ana')).toBe(false);
+    api.nativeProbe.mockRejectedValueOnce(Object.assign(new Error('no'), { status: 404 }));
+    expect(await push.noteDeviceRemoved('ana')).toBe(true);
+
+    vi.resetModules();
+    push = await launch('/?app=android&version=1&avisos=si');
+    expect(await push.syncNativeDevice('ana')).toBe(false);
+    expect(api.nativeSubscribe).toHaveBeenCalledTimes(1);
+    // Solo vale para esa cuenta, y se deshace con el botón.
+    expect(push.nativeRemoved('luis')).toBe(false);
+    expect(await push.restoreNativeDevice('ana')).toBe(true);
+    expect(api.nativeSubscribe).toHaveBeenCalledTimes(2);
+    expect(push.nativeRemoved('ana')).toBe(false);
+  });
+
+  it('sin poder comprobar qué dispositivo se ha quitado, no se da este por quitado', async () => {
+    const push = await launch(`/?app=android&version=1&avisos=si#avisos-token=${TOKEN}`);
+    await push.syncNativeDevice('ana');
+    api.nativeProbe.mockRejectedValueOnce(Object.assign(new Error('no'), { status: 503 }));
+    await expect(push.noteDeviceRemoved('ana')).rejects.toThrow();
+    expect(push.nativeRemoved('ana')).toBe(false);
+  });
+
+  it('cierra bien la sesión con el registro que guardaba la versión anterior (solo el token)', async () => {
+    const push = await launch('/?app=android&version=1&avisos=si');
+    localStorage.setItem('watchlist.avisosTokenRegistrado', TOKEN);
+    await push.forgetNativeDevice();
+    expect(api.nativeUnsubscribe).toHaveBeenCalledWith(TOKEN);
+  });
+
   it('al volver de los ajustes pregunta a la app y avisa si ha cambiado', async () => {
     vi.useFakeTimers();
     try {
       const push = await launch(`/?app=android&version=1&avisos=si#avisos-token=${TOKEN}`);
-      await push.syncNativeDevice();
-      const done = push.recheckNativeState();
+      // Al registrarlo por primera vez ya se le pregunta, y con eso la app aprende qué cuenta hay abierta.
+      await push.syncNativeDevice('ana');
       await vi.runAllTimersAsync();
-      await done;
       expect(api.nativeProbe).toHaveBeenCalledWith(TOKEN);
       expect(push.nativePermission()).toBe('denied');
       expect(dispatched).toContain(push.NATIVE_PUSH_CHANGED);
