@@ -11,7 +11,7 @@ import { APP_NAME, lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, 
 import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
 import { useCarteraModel } from './features/cartera/model.ts';
-import { errorText, toast, toastError } from './components/feedback.tsx';
+import { toast, toastError } from './components/feedback.tsx';
 import { num, timeAgo } from './lib/format.ts';
 import { applyAppearance, applyColors } from './lib/theme.ts';
 import { usePrompt } from './components/usePrompt.tsx';
@@ -32,7 +32,6 @@ import { UpdateBanner } from './components/UpdateBanner.tsx';
 import { AndroidAppBanner } from './components/AndroidAppBanner.tsx';
 import { SymbolPicker } from './features/items/SymbolPicker.tsx';
 import { boughtDraft, incomeDraft, soldDraft } from './features/items/boughtDraft.ts';
-import { holdingFinder } from './features/watchlist/HoldingInfo.tsx';
 import { afterTrade } from './features/watchlist/afterTrade.ts';
 import type { PreviewPick } from './features/search/SymbolPreview.tsx';
 import { useRecentSymbols, useRememberSymbol } from './lib/recentSymbols.ts';
@@ -202,7 +201,6 @@ function AppScreen({ route }: { route: AppRoute }) {
   const [locate, setLocate] = useState<number | null>(null);
   const { create: createList, rename: renameList } = useListMutations();
   const selectedList = isVisited ? visitedList : lists.find((list) => list.id === listId);
-  const [listError, setListError] = useState<string | null>(null);
   // El título nombra la pantalla: se distingue en las pestañas, en el historial y lo anuncia el lector de pantalla.
   const title = routeTitle(route, selectedList?.name);
   useEffect(() => {
@@ -342,18 +340,12 @@ function AppScreen({ route }: { route: AppRoute }) {
   const throttleMin = throttleLeftMs > 3 * 60_000 ? Math.ceil(throttleLeftMs / 60_000) : null;
 
   const newList = async (): Promise<number | undefined> => {
-    const name = await ask('Nueva lista', 'Nombre de la lista', '', 'Crear lista');
-    if (name) {
-      setListError(null);
-      try {
-        const { id } = await createList.mutateAsync(name);
-        await backSettled();
-        navigate(listPath(id));
-        return id;
-      } catch (e) {
-        setListError(errorText(e, 'No se ha podido crear la lista. Vuelve a intentarlo.'));
-      }
-    }
+    let id: number | undefined;
+    const name = await ask('Nueva lista', 'Nombre de la lista', '', 'Crear lista', async (n) => { ({ id } = await createList.mutateAsync(n)); });
+    if (!name || id == null) return;
+    await backSettled();
+    navigate(listPath(id));
+    return id;
   };
 
   /** Lista propia donde se añade por defecto (en «Visitados», la primera). */
@@ -372,14 +364,8 @@ function AppScreen({ route }: { route: AppRoute }) {
 
   const renameCurrentList = async () => {
     if (!selectedList || isVisited) return;
-    const name = await ask('Renombrar lista', 'Nuevo nombre', selectedList.name, 'Renombrar');
-    if (!name || name === selectedList.name) return;
-    setListError(null);
-    try {
-      await renameList.mutateAsync({ id: selectedList.id, name });
-    } catch (e) {
-      setListError(errorText(e, 'No se ha podido cambiar el nombre de la lista. Vuelve a intentarlo.'));
-    }
+    const { id, name } = selectedList;
+    await ask('Renombrar lista', 'Nuevo nombre', name, 'Renombrar', async (n) => { if (n !== name) await renameList.mutateAsync({ id, name: n }); });
   };
 
   // En el móvil la cabecera se esconde al bajar y vuelve al subir (deja más pantalla para la lista y el gráfico).
@@ -572,7 +558,6 @@ function AppScreen({ route }: { route: AppRoute }) {
         <UpdateBanner />
         {!EMBED && !DEMO && <AndroidAppBanner />}
         {!EMBED && <PushBanner />}
-        {listError && <p className="error-box" role="alert">{listError}</p>}
         {throttleMin != null && (
           <p className="notice" role="status">
             La fuente de precios ha pedido ir más despacio. Mientras tanto ves los últimos precios guardados; se vuelve a consultar en{' '}
@@ -654,13 +639,6 @@ function AppScreen({ route }: { route: AppRoute }) {
                 if (to != null && (onPortfolio || to !== listId)) navigate(listPath(to));
                 setLocate(id);
               });
-            }}
-            holding={editing === 'new' ? undefined : holdingFinder(carteraModel?.valuation.open ?? [])(editing.item.symbol, editing.item.isin ?? editing.quote?.isin)}
-            onOperation={(draft) => {
-              setEditing(null);
-              setPrefill(undefined);
-              setAddTo(null);
-              setBuyDraft(draft);
             }}
           />
         )}

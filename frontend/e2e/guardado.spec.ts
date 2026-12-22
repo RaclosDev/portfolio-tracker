@@ -161,7 +161,7 @@ test('Ajustes: «Atrás» pregunta antes de perder los cambios', async ({ page, 
   await mockServer(page);
   await page.goto('/lista/1');
   await page.getByRole('button', { name: 'Ajustes' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Ajustes' });
+  const dialog = page.locator('.dialog--settings');
   const general = dialog.getByRole('button', { name: 'General', exact: true });
   await general.click();
   await dialog.getByLabel('Importe por defecto').fill('1234');
@@ -171,7 +171,7 @@ test('Ajustes: «Atrás» pregunta antes de perder los cambios', async ({ page, 
     await expect(general).toBeFocused();
     await page.goBack();
   }
-  await page.getByRole('dialog', { name: '¿Descartar los cambios?' }).getByRole('button', { name: 'Cancelar' }).click();
+  await page.getByRole('dialog', { name: '¿Descartar los cambios?' }).getByRole('button', { name: 'Seguir editando' }).click();
   await general.click();
   await expect(dialog.getByLabel('Importe por defecto')).toHaveValue('1234');
 });
@@ -180,7 +180,7 @@ test('Ajustes → Cuenta: cambiar la contraseña y cerrar todas las sesiones', a
   const s = await mockServer(page);
   await page.goto('/lista/1');
   await page.getByRole('button', { name: 'Ajustes' }).click();
-  const settings = page.getByRole('dialog', { name: 'Ajustes' });
+  const settings = page.locator('.dialog--settings');
   await settings.getByRole('button', { name: 'Cuenta', exact: true }).click();
 
   await settings.getByRole('button', { name: 'Cambiar contraseña…' }).click();
@@ -206,7 +206,7 @@ test('Ajustes: al importar una copia se dice qué falla', async ({ page }) => {
   const s = await mockServer(page);
   await page.goto('/lista/1');
   await page.getByRole('button', { name: 'Ajustes' }).click();
-  const settings = page.getByRole('dialog', { name: 'Ajustes' });
+  const settings = page.locator('.dialog--settings');
   await settings.getByRole('button', { name: 'Copias y Excel' }).click();
   const load = async (content: string) => {
     await settings.locator('input[accept*="json"]').setInputFiles({ name: 'copia.json', mimeType: 'application/json', buffer: Buffer.from(content) });
@@ -253,7 +253,7 @@ test('los precios de venta a medio escribir no se pierden con «Atrás» ni con 
   await field.fill('999');
   const ask = page.getByRole('dialog', { name: '¿Descartar los cambios?' });
   await page.goBack();
-  await ask.getByRole('button', { name: 'Cancelar' }).click();
+  await ask.getByRole('button', { name: 'Seguir editando' }).click();
   await expect(field).toHaveValue('999');
   await page.getByRole('button', { name: 'Cerrar el detalle' }).click();
   await ask.getByRole('button', { name: 'Descartar' }).click();
@@ -269,7 +269,7 @@ test('la ficha de Vigilar: con el lápiz pregunta antes de perder lo escrito; ed
   const notes = page.locator('.sheet [data-field="notes"]');
   await notes.fill('a medias');
   await page.getByRole('button', { name: 'Cerrar el detalle' }).click();
-  await page.getByRole('dialog', { name: '¿Descartar los cambios?' }).getByRole('button', { name: 'Cancelar' }).click();
+  await page.getByRole('dialog', { name: '¿Descartar los cambios?' }).getByRole('button', { name: 'Seguir editando' }).click();
   await expect(notes).toHaveValue('a medias');
   await page.goBack();
   await page.getByRole('dialog', { name: '¿Descartar los cambios?' }).getByRole('button', { name: 'Descartar' }).click();

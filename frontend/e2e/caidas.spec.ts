@@ -84,3 +84,32 @@ test('al añadir un valor se va a su fila', async ({ page, isMobile }) => {
   await dialog.getByRole('button', { name: 'Guardar' }).click();
   await expect(page.locator('tr.row').filter({ hasText: 'Telefónica' })).toBeInViewport();
 });
+
+test('si falla crear una lista, el nombre sigue ahí con el error debajo', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'el menú de listas del móvil se prueba aparte');
+  const server = await mockServer(page);
+  await page.goto('/lista/1');
+  await expect(page.getByRole('button', { name: 'Añadir el primer valor' })).toBeVisible();
+  server.intercept = async (route, path, method) => {
+    if (path !== '/api/lists' || method !== 'POST') return false;
+    await route.fulfill({ status: 500, json: {} });
+    return true;
+  };
+  await page.getByRole('button', { name: 'Otras listas' }).click();
+  await page.getByRole('menuitem', { name: 'Nueva lista…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nueva lista' });
+  await dialog.getByRole('textbox').fill('Dividendos');
+  await dialog.getByRole('button', { name: 'Crear lista' }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(dialog.getByRole('textbox')).toHaveValue('Dividendos');
+});
+
+test('un ticker que no encuentra el buscador se puede usar igual', async ({ page }) => {
+  await mockServer(page);
+  await page.goto('/cartera/registro');
+  await page.getByRole('button', { name: 'Añadir operación' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Nueva operación' });
+  await dialog.locator('#op-symbol').fill('raro.mc');
+  await dialog.getByRole('option', { name: 'Usar «RARO.MC»' }).click();
+  await expect(dialog.locator('.item-id')).toContainText('RARO');
+});

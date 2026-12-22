@@ -1,4 +1,5 @@
-import { shiftDate, type PortfolioHistoryPoint } from '@/shared';
+import { niceTicks } from './niceTicks.ts';
+import { type PortfolioHistoryPoint } from '@/shared';
 import { createPortal } from 'react-dom';
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { isPrivate } from '../../lib/privacy.ts';
@@ -58,7 +59,7 @@ export function PortfolioHistoryChart({ points, mode, shareSlot, dateSlot }: {
     const pad = (maxValue - minValue || Math.abs(maxValue) * 0.1 || 1) * 0.12;
     const min = mode === 'result' ? minValue - pad : Math.max(0, minValue - pad);
     const max = maxValue + pad;
-    const ticks = [0, 1, 2, 3].map((n) => min + (max - min) * n / 3);
+    const ticks = niceTicks(min, max);
     // Margen izquierdo: lo que ocupa la etiqueta más larga (≈0,56 em por carácter) más el hueco hasta la gráfica.
     const left = Math.max(M.left, Math.ceil(Math.max(...ticks.map((v) => tickLabel(v).length)) * labelPx * 0.56) + 14);
     const x = (i: number) => left + i / Math.max(1, points.length - 1) * (width - left - M.right);
@@ -119,12 +120,12 @@ export function PortfolioHistoryChart({ points, mode, shareSlot, dateSlot }: {
 
   return <div className="portfolio-history" ref={container}>
     <div className="portfolio-history__readout">
-      <div><span className="muted small">{mode === 'result' ? 'Ganancia / pérdida del periodo' : compare ? 'Con efecto divisa' : 'Valor de las acciones'}</span>
+      <div>{mode !== 'result' && <span className="muted small">{compare ? 'Con efecto divisa' : 'Valor de las acciones'}</span>}
         <strong className={`num${mode === 'result' ? ` delta ${signed(selected.resultEur)}` : ''}`}>{money(selected[field], 'EUR', 2)}</strong></div>
       {compare ? <>
         <div><span className="muted small">Sin efecto divisa</span><strong className="num">{money(selected.constantFxEur, 'EUR', 2)}</strong></div>
         <div><span className="muted small">Efecto divisa</span><strong className={`num delta ${signed(selected.fxEffectEur)}`}>{money(selected.fxEffectEur, 'EUR', 2)}</strong></div>
-      </> : <div className="portfolio-history__asof"><span className="muted small">Hasta el {dateLabel(selected.date)}</span></div>}
+      </> : selected !== points[points.length - 1] && <div className="portfolio-history__asof"><span className="muted small">{dateLabel(selected.date)}</span></div>}
     </div>
     {geo.hasValues && <ShareImageButton slot={shareSlot} onClick={() => void share()} />}
     {geo.hasValues ? <svg ref={svgRef} className="portfolio-history__svg" viewBox={`0 0 ${width} ${H}`} role="img"
@@ -148,10 +149,10 @@ export function PortfolioHistoryChart({ points, mode, shareSlot, dateSlot }: {
       <label>Ver el día <DateField min={first.date} max={points[points.length - 1]!.date} value={points[pinnedIndex]!.date}
         allowed={(d) => points.some((p) => p.date === d)} onChange={(d) => { setPinnedDate(d); setHoverDate(null); }} /></label>, dateSlot)}
     {mode === 'result' && <dl className="portfolio-history__bridge" aria-label="Desglose del resultado del periodo">
-      <div><dt>Valor inicial <small>{dateLabel(shiftDate(first.date, -1))}</small></dt><dd>{money(selected.startingValueEur, 'EUR', 2)}</dd></div>
-      <div><dt>Valor final <small>{dateLabel(selected.date)}</small></dt><dd>{money(selected.valueEur, 'EUR', 2)}</dd></div>
+      <div><dt>Valor inicial</dt><dd>{money(selected.startingValueEur, 'EUR', 2)}</dd></div>
+      <div><dt>Valor final</dt><dd>{money(selected.valueEur, 'EUR', 2)}</dd></div>
       <div><dt>Compras</dt><dd>{money(selected.purchasesEur, 'EUR', 2)}</dd></div>
-      <div><dt>Importe de ventas</dt><dd>{money(selected.salesEur, 'EUR', 2)}</dd></div>
+      <div><dt>Ventas</dt><dd>{money(selected.salesEur, 'EUR', 2)}</dd></div>
       <div><dt>Cobros netos</dt><dd>{money(selected.incomeEur, 'EUR', 2)}</dd></div>
     </dl>}
     {selected.missing.length > 0 && <p className="small" role="status">Datos incompletos el {dateLabel(selected.date)}: {selected.missing.join(', ')}.</p>}

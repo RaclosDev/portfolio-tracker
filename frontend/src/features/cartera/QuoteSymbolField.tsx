@@ -29,7 +29,7 @@ export function QuoteSymbolField({ inputId, label = 'Cotización automática (op
   useEffect(() => { onQuote?.(quote?.price != null ? quote : null); }, [quote, onQuote]);
   return <>
     <label htmlFor={inputId}>{label}</label>
-    <SymbolPicker inputId={inputId} autoFocus={autoFocus} errorId={errorId} value={value} onChange={onChange} onPick={(r) => {
+    <SymbolPicker typed inputId={inputId} autoFocus={autoFocus} errorId={errorId} value={value} onChange={onChange} onPick={(r) => {
       onChange(r.symbol);
       setChecked(r.symbol);
       onPick?.(r);

@@ -85,7 +85,7 @@ test('abrir otro valor con la ficha a medias pregunta antes', async ({ page, isM
   const ask = page.getByRole('dialog', { name: '¿Descartar los cambios?' });
   const other = page.locator('tr.row').getByRole('button', { name: 'Repsol', exact: true });
   await other.click();
-  await ask.getByRole('button', { name: 'Cancelar' }).click();
+  await ask.getByRole('button', { name: 'Seguir editando' }).click();
   await expect(notes).toHaveValue('a medias');
   await other.click();
   await ask.getByRole('button', { name: 'Descartar' }).click();
@@ -105,7 +105,7 @@ test('«Atrás» con los datos del valor a medias pregunta y no cambia de pantal
   await name.fill('Otro nombre');
   const ask = page.getByRole('dialog', { name: '¿Descartar los cambios?' });
   await page.goBack();
-  await ask.getByRole('button', { name: 'Cancelar' }).click();
+  await ask.getByRole('button', { name: 'Seguir editando' }).click();
   await expect(name).toHaveValue('Otro nombre');
   await page.goBack();
   await ask.getByRole('button', { name: 'Descartar' }).click();

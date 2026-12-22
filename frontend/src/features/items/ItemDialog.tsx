@@ -1,21 +1,20 @@
 import { invalidateUserData } from '@/api/bootstrap.ts';
-import { displayTicker, isinInSymbol, itemInputSchema, localToday, tickerFromSymbol, MAX_BUY_LEVELS, roundUpShares, type HoldingRow, type ItemInput, type Settings, type WatchlistRow } from '@/shared';
+import { displayTicker, isinInSymbol, itemInputSchema, localToday, tickerFromSymbol, MAX_BUY_LEVELS, roundUpShares, type ItemInput, type Settings, type WatchlistRow, type WatchlistView } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, api } from '../../api/client.ts';
-import { useDeleteItem, useSaveItem } from '../../api/hooks.ts';
+import { keys, useDeleteItem, useSaveItem } from '../../api/hooks.ts';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { formError, toast } from '../../components/feedback.tsx';
 import { DateField } from '../../components/DateField.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { MINOR_CURRENCY, money, num, parseDecimal, pct, price, shortDate } from '../../lib/format.ts';
+import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
 import { numberProblem } from '../../lib/numberProblem.ts';
 import { understood } from '../../lib/typedNumber.ts';
-import type { OperationDraft } from '../cartera/OperationDialog.tsx';
 import { SymbolPicker } from './SymbolPicker.tsx';
-import { boughtDraft, soldDraft } from './boughtDraft.ts';
 
 interface Props {
   listId: number;
@@ -25,10 +24,6 @@ interface Props {
   onClose: () => void;
   /** Valor nuevo guardado: su id, para llevar a su fila. */
   onAdded?: (id: number) => void;
-  /** «Lo he comprado» y «Lo he vendido»: abre el alta en la cartera con los datos ya rellenos. */
-  onOperation?: (draft: OperationDraft) => void;
-  /** Su posición en la cartera, si lo tienes: sin ella no se puede vender. */
-  holding?: HoldingRow;
   /** Alta desde el buscador de la cabecera: el valor ya viene elegido. */
   prefill?: { symbol: string; name?: string | null; isin?: string | null };
 }
@@ -37,7 +32,7 @@ const str = (v: number | null | undefined) => (v == null ? '' : String(v).replac
 
 const joinHelp = (...parts: string[]) => parts.filter(Boolean).join(' · ') || ' ';
 
-export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, onOperation, holding, prefill }: Props) {
+export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefill }: Props) {
   const item = row?.item;
   const [symbol, setSymbol] = useState(item?.symbol ?? prefill?.symbol ?? '');
   /** Lo escrito en el buscador: no es el valor hasta que se elige un resultado (o se comprueba que cotiza). */
@@ -92,8 +87,10 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, onOper
   // Hay cambios sin guardar si el formulario difiere de como se abrió (para no perderlos al cerrar sin querer).
   const formState = JSON.stringify([query, symbol, ticker, isin, name, levels, brokerTarget, brokerName, invest, shares, orderActive, orderPrice, orderUntil, sellLevels, sellOrderActive, sellOrderPrice, sellOrderUntil, notes, muted]);
   const [initialForm] = useState(formState);
-  const dirty = formState !== initialForm;
+  // Una búsqueda a medias no es nada que perder.
+  const dirty = !!symbol && formState !== initialForm;
 
+  const recent = useRecentSymbols();
   const qc = useQueryClient();
   const save = useSaveItem();
   const del = useDeleteItem();
@@ -129,6 +126,10 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, onOper
 
   /** Fija el valor elegido y lleva al primer precio. */
   const choose = (r: { symbol: string; name?: string | null; isin?: string | null }) => {
+    const rows = qc.getQueryData<WatchlistView>(keys.watchlist(listId))?.rows;
+    if (rows?.some((x) => x.item.symbol === r.symbol && x.item.id !== item?.id)) {
+      return setFieldError({ id: 'symbol', message: `${r.name ?? r.symbol} ya está en esta lista.` });
+    }
     setSymbol(r.symbol);
     setTicker(tickerFromSymbol(r.symbol));
     setIsin(r.isin ?? isinInSymbol(r.symbol) ?? '');
@@ -203,7 +204,10 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, onOper
     try {
       const saved = await save.mutateAsync({ id: item?.id, data: payload });
       onClose();
-      if (!item && saved?.id) onAdded?.(saved.id);
+      if (!item && saved?.id) {
+        toast(`${name || symbol} añadido.`);
+        onAdded?.(saved.id);
+      }
     } catch (err) {
       setError(formError(err, 'No se pudo guardar.', true));
     }
@@ -271,7 +275,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, onOper
   const sections: { key: string; filled: boolean; content: ReactNode }[] = [
     { key: 'order', filled: !!item?.orderActive, content: (
       <fieldset className={`form__section${orderActive ? ' form__section--order' : ''}`}>
-        <legend>Orden de compra en el banco</legend>
+        <legend className="sr-only">Orden de compra</legend>
         <label className="check">
           <input type="checkbox" checked={orderActive} onChange={(e) => setOrderActive(e.target.checked)} />
           Tengo una orden de compra puesta
@@ -293,7 +297,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, onOper
     ) },
     { key: 'sellOrder', filled: !!item?.sellOrderActive, content: (
       <fieldset className={`form__section${sellOrderActive ? ' form__section--order' : ''}`}>
-        <legend>Orden de venta en el banco</legend>
+        <legend className="sr-only">Orden de venta</legend>
         <label className="check">
           <input type="checkbox" checked={sellOrderActive} onChange={(e) => setSellOrderActive(e.target.checked)} />
           Tengo una orden de venta puesta
@@ -431,21 +435,6 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, onOper
               Quitar de la lista
             </button>
           )}
-          {item && onOperation && (
-            <button
-              type="button"
-              className="btn"
-              title="Lo he comprado: apuntar la compra en la cartera"
-              onClick={() => row && onOperation(boughtDraft(row, quote?.isin))}
-            >
-              Compra
-            </button>
-          )}
-          {row && holding && onOperation && (
-            <button type="button" className="btn item-sold" title="Lo he vendido: apuntar la venta en la cartera" onClick={() => onOperation(soldDraft(row, holding))}>
-              Venta
-            </button>
-          )}
           <span className="spacer" />
           <button type="button" className="btn" data-cancel onClick={onClose}>
             Cancelar
@@ -461,7 +450,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, onOper
           <div className={`field item-search${symbol ? '' : ' item-search--only'}`}>
             <label htmlFor="symbol">Nombre, ticker, ISIN o WKN</label>
             <div className="item-search__row">
-              <SymbolPicker value={query} autoFocus placeholder="" errorId={fieldError?.id === 'symbol' ? 'symbol-error' : undefined}
+              <SymbolPicker value={query} autoFocus placeholder="" recent={recent} errorId={fieldError?.id === 'symbol' ? 'symbol-error' : undefined}
                 onChange={setQuery} onPick={choose} />
               {symbol && (
                 <button type="button" className="icon-btn" aria-label="Dejar el valor que había" title="Dejar el valor que había" onClick={() => { setChanging(false); setQuery(''); setFieldError(null); }}>
@@ -498,7 +487,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, onOper
             </fieldset>
             {render(true)}
             <details className="op-more">
-              <summary>Más</summary>
+              <summary>Más datos</summary>
               {render(false)}
             </details>
           </>

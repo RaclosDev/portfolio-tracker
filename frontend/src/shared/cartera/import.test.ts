@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  detectImportColumns, detectImportHeader, discoverImportInstruments, importDate, importMappingProblems,
+  detectImportColumns, detectImportHeader, discoverImportInstruments, importDate, dateOrder, importMappingProblems,
   importNumber, importOptionsSchema, importRatio, operationFingerprint, previewImport, type Cell, type ImportOptions,
 } from './import.ts';
 import { computeLedger } from './ledger.ts';
@@ -57,6 +57,14 @@ describe('reconocimiento de columnas y valores', () => {
 });
 
 describe('fechas y números de exportaciones', () => {
+  it('deduce el orden de las fechas de la columna y, sin pistas, día/mes', () => {
+    expect(dateOrder(['Fecha', '03/04/2026', '25/12/2026'])).toBe('dmy');
+    expect(dateOrder(['03/04/2026', '12/25/2026'])).toBe('mdy');
+    expect(dateOrder(['01/02/2026'])).toBe('dmy');
+    expect(dateOrder(['25/12/2026', '12/25/2026'])).toBe('auto');
+    expect(dateOrder(['2026-02-01'])).toBe('auto');
+  });
+
   it('pide aclarar fechas ambiguas y rechaza fechas imposibles', () => {
     expect(() => importDate('03/04/2026', 'auto')).toThrow('ambigua');
     expect(importDate('03/04/2026', 'dmy')).toBe('2026-04-03');

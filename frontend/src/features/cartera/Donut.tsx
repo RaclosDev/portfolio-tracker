@@ -50,7 +50,6 @@ export function Donut({ title, slices }: { title: string; slices: Slice[] }) {
         </svg>
         <div className="donut__center" aria-hidden>
           <span className="num">{money(total, 'EUR', 0)}</span>
-          <small>{sorted.length} {sorted.length === 1 ? 'parte' : 'partes'}</small>
         </div>
       </div>
       <table className="donut__legend">

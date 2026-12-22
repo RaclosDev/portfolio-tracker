@@ -120,8 +120,8 @@ interface Props {
 }
 
 const APP_ICONS: { id: Settings['appIcon']; label: string }[] = [
-  { id: 'ink', label: 'Papel oscuro' },
-  { id: 'paper', label: 'Papel claro' },
+  { id: 'ink', label: 'Tinta' },
+  { id: 'paper', label: 'Papel' },
   { id: 'night', label: 'Noche' },
 ];
 
@@ -263,13 +263,12 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   };
   // Al entrar en un apartado o volver a la lista desaparece lo que tenía el foco: pasa al título o al apartado dejado.
   const navRef = useRef<HTMLElement>(null);
-  const headRef = useRef<HTMLHeadingElement>(null);
   const wasInside = useRef(inside);
   useEffect(() => {
     if (wasInside.current === inside) return;
     wasInside.current = inside;
     if (!mobile) return;
-    if (inside) headRef.current?.focus({ preventScroll: true });
+    if (inside) document.querySelector<HTMLElement>('.dialog--settings .dialog__header > h2')?.focus({ preventScroll: true });
     else navRef.current?.querySelector<HTMLElement>(`[data-section="${section}"]`)?.focus();
   }, [inside, mobile, section]);
 
@@ -291,6 +290,15 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       openSection('estados');
       return setError('Los límites tienen que ir de menor a mayor: muy cerca ≤ cerca ≤ lejos.');
     }
+    const seconds = parseDecimal(refresh);
+    if (seconds == null || seconds < 15 || seconds > 3600) {
+      openSection('general');
+      return setError('Las cotizaciones se actualizan cada 15 a 3600 segundos.');
+    }
+    if (parseDecimal(invest) == null) {
+      openSection('general');
+      return setError('El importe por defecto no es un número válido.');
+    }
     const cleanNames = Object.fromEntries(
       STATUS_DEFS.map(({ key }) => [key, names[key].trim() || DEFAULT_STATUS_NAMES[key]]),
     ) as StatusNames;
@@ -298,9 +306,9 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       TAG_DEFS.map(({ key }) => [key, tagNames[key].trim() || DEFAULT_TAG_NAMES[key]]),
     ) as TagNames;
     const next: Partial<Settings> = {
-      defaultInvest: parseDecimal(invest) ?? settings.defaultInvest,
+      defaultInvest: parseDecimal(invest)!,
       baseCurrency,
-      refreshSeconds: Math.min(3600, Math.max(15, Math.round(parseDecimal(refresh) ?? settings.refreshSeconds))),
+      refreshSeconds: Math.round(seconds),
       bands,
       statusNames: cleanNames,
       tagNames: cleanTags,
@@ -318,6 +326,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     try {
       const res = await update.mutateAsync(next);
       saved.current = res;
+      toast('Ajustes guardados.');
       onClose();
     } catch (e) {
       setError(formError(e, 'No se pudieron guardar los ajustes.'));
@@ -471,7 +480,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         >
           <Icon name="reset" size={14} /> Restablecer: 5 · 10 · 20 % y los nombres y colores de serie
         </button>
-        <Row label="Parpadear los valores en zona de compra" hint="Para que no se te pasen. Se desactiva si Windows tiene reducidas las animaciones.">
+        <Row label="Parpadear los valores en zona de compra" hint="Para que no se te pasen.">
           <Switch label="Parpadeo" checked={blink} onChange={setBlink} />
         </Row>
       </>
@@ -673,8 +682,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                   type="button"
                   className="btn btn--small"
                   onClick={async () => {
-                    const name = await ask('Renombrar lista', 'Nuevo nombre', l.name, 'Renombrar');
-                    if (name) listsM.rename.mutate({ id: l.id, name }, { onError: toastError('No se pudo renombrar la lista.') });
+                    await ask('Renombrar lista', 'Nuevo nombre', l.name, 'Renombrar', (name) => listsM.rename.mutateAsync({ id: l.id, name }));
                   }}
                 >
                   Renombrar
@@ -708,8 +716,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
           className="btn btn--small"
           disabled={listsM.create.isPending}
           onClick={async () => {
-            const name = await ask('Nueva lista', 'Nombre de la lista', '', 'Crear lista');
-            if (name) listsM.create.mutate(name, { onSuccess: () => toast(`Lista «${name}» creada.`), onError: toastError('No se pudo crear la lista.') });
+            const name = await ask('Nueva lista', 'Nombre de la lista', '', 'Crear lista', (n) => listsM.create.mutateAsync(n));
+            if (name) toast(`Lista «${name}» creada.`);
           }}
         >
           Nueva lista
@@ -845,12 +853,13 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   return (
     <>
     <Dialog
-      title="Ajustes"
+      title={mobile && inside ? labelOf(section) : 'Ajustes'}
+      onBack={mobile && inside ? () => setInside(false) : undefined}
       onClose={onClose}
       dirty={dirty}
       className="dialog--settings"
-      // En la lista de apartados del móvil no hay nada que guardar hasta que se cambia algo.
-      footer={listOnly && !dirty && !failed ? undefined : (
+      // Sin cambios no hay nada que guardar.
+      footer={!dirty && !failed ? undefined : (
         <>
           {failed && (
             <span className="settings__footer-error error-text small" role="alert">
@@ -912,14 +921,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         </nav>}
         {!listOnly && (
           <div key={section} className="settings__panel">
-            <div className="settings__head">
-              {mobile && (
-                <button type="button" className="icon-btn settings__back" onClick={() => setInside(false)} aria-label="Volver a los apartados">
-                  <Icon name="chevron" size={20} />
-                </button>
-              )}
-              <h3 ref={headRef} tabIndex={-1}>{labelOf(section)}</h3>
-            </div>
+            {!mobile && <div className="settings__head"><h3>{labelOf(section)}</h3></div>}
             {panels[section]}
           </div>
         )}

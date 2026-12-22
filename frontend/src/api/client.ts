@@ -227,7 +227,7 @@ async function requestWithHeaders<T>(
   const data = parsed.data as { error?: string; issues?: (string | Issue)[] };
   if (!res.ok) {
     if (!data.error && res.status >= 500) throw writeError(new Error(`Error ${res.status}`), method, url, false);
-    throw new ApiError(res.status, data.error ?? `Error ${res.status}`, data.issues?.map(toIssue));
+    throw new ApiError(res.status, data.error ?? (res.status === 429 ? 'Demasiados intentos. Espera un momento.' : `Error ${res.status}`), data.issues?.map(toIssue));
   }
   return { data: data as T, headers: res.headers };
 }

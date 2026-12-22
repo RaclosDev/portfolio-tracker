@@ -130,6 +130,11 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
   const view = phone ? 'velas' : views.some(([v]) => v === chosen) ? chosen : 'velas';
   const choose = (v: View) => setView(v);
 
+  const closeBtn = (
+    <button type="button" className="icon-btn xp__close" onClick={close} aria-label="Cerrar el detalle" title="Cerrar (Esc)">
+      <Icon name="close" size={18} />
+    </button>
+  );
   // El nombre, el precio y la zona del valor solo en el móvil: en escritorio ya los dicen el carril de la izquierda,
   // el símbolo de la barra del gráfico y su leyenda. Los botones van arriba de la ficha de la derecha.
   const ident = (
@@ -151,6 +156,10 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
         )}
         <ExtQuote quote={quote} iconAlone />
       </div>
+      {phone && closeBtn}
+    </>
+  );
+  const status = (
       <p className="xp__status">
         {metrics.status !== 'unknown' && <span className={`pill pill--${metrics.status}`}>{names[metrics.status]}</span>}
         {metrics.sellStatus === 'reached' && <span className="pill pill--sell">Zona de venta</span>}
@@ -158,7 +167,6 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
         {item.orderActive && <span className="pill watchlist-order-pill">Orden de compra</span>}
         {item.sellOrderActive && <span className="pill watchlist-order-pill">Orden de venta</span>}
       </p>
-    </>
   );
   const tools = (
     <div className="xp__tools">
@@ -185,9 +193,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
           <Icon name="locate" />
         </button>
       )}
-      <button type="button" className="icon-btn" onClick={close} aria-label="Cerrar el detalle" title="Cerrar (Esc)">
-        <Icon name="close" size={18} />
-      </button>
+      {!phone && closeBtn}
     </div>
   );
   const chart = (
@@ -195,18 +201,21 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
   );
 
   return (
-    <div ref={box} tabIndex={-1} className={`xp${rail ? ' xp--rail' : ''}${active ? ' xp--active' : ''}${phone ? ` xp--show-${fichaView}` : ' xp--compact'}`} style={width ? { width } : undefined} role="region" aria-labelledby={`${id}-title`}>
+    <div ref={box} tabIndex={-1} className={`xp${rail ? ' xp--rail' : ''}${active ? ' xp--active' : ''}${phone ? ` xp--show-${fichaView}` : ' xp--compact'}`} style={width ? { width } : undefined} {...(phone ? { role: 'dialog', 'aria-modal': true } : { role: 'region' })} aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="sr-only">Detalle de {item.name ?? item.symbol}</h2>
       {rail}
       <div className="xp__main">
       {phone && (
-        <header className="xp__head">
-          {ident}
-          {tools}
-        </header>
+        <>
+          <header className="xp__head">{ident}</header>
+          <div className="xp__under">
+            {status}
+            {tools}
+          </div>
+        </>
       )}
 
-      {phone && <BackClose onBack={close} />}
+      <BackClose onBack={close} />
       {phone && <FichaSwitch view={fichaView} onChange={setFichaView} />}
       <div className="xp__body">
         <section className="xp__panel xp__visual">

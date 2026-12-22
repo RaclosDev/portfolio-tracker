@@ -1,5 +1,5 @@
 import {
-  computeLedger, detectImportColumns, detectImportHeader, discoverImportInstruments, IMPORT_FIELDS,
+  computeLedger, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, IMPORT_FIELDS,
   importMappingProblems, importOperationType, importOptionsSchema, instrumentInputSchema,
   normalizeImportText, operationFingerprint, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, previewImport,
   type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationType, withKinds,
@@ -41,6 +41,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   const [allowDuplicates, setAllowDuplicates] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [page, setPage] = useState(0);
+  const [mappingOpen, setMappingOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -55,6 +56,9 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   const patch = (next: Partial<ImportOptions>) => { setOptions((o) => ({ ...o, ...next })); setConfirmed(false); };
   const configure = (sheet: ReadSheet, index: number) => {
     const detected = initialOptions(sheet.data[index] ?? []);
+    const dates = detected.options.columns.date;
+    if (detected.options.dateFormat === 'auto' && dates != null) detected.options.dateFormat = dateOrder(sheet.data.slice(index + 1).map((r) => r[dates]));
+    setMappingOpen(false);
     setHeaderIndex(index); setOptions(detected.options); setRestored(detected.restored);
     setOverrides({}); setExcluded(new Set()); setAllowDuplicates(false); setConfirmed(false); setPage(0); setStep('columns');
   };
@@ -160,13 +164,13 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
           </div>
           {loading && <p role="status">Leyendo el archivo…</p>}
           {sheets.length > 0 && <>
-            <p className="small"><strong>{fileName}</strong>{restored ? ' · Formato recuperado de este navegador; revisa la correspondencia.' : ' · Columnas reconocidas por sus títulos; revisa las que falten.'}</p>
+            <p className="small"><strong>{fileName}</strong>{restored ? ' · Formato de la última vez' : ''}</p>
             <div className="grid-3">
-              <div className="field"><label htmlFor="import-sheet">Hoja</label><select id="import-sheet" className="select" value={sheetIndex} onChange={(e) => { const i = Number(e.target.value); setSheetIndex(i); configure(sheets[i]!, detectImportHeader(sheets[i]!.data)); }}>{sheets.map((s, i) => <option key={i} value={i}>{s.name}</option>)}</select></div>
+              {sheets.length > 1 && <div className="field"><label htmlFor="import-sheet">Hoja</label><select id="import-sheet" className="select" value={sheetIndex} onChange={(e) => { const i = Number(e.target.value); setSheetIndex(i); configure(sheets[i]!, detectImportHeader(sheets[i]!.data)); }}>{sheets.map((s, i) => <option key={i} value={i}>{s.name}</option>)}</select></div>}
               <div className="field"><label htmlFor="import-header">Fila de títulos</label><input id="import-header" type="number" min="1" max={rows.length} value={headerIndex + 1} onChange={(e) => { const i = Number(e.target.value) - 1; if (Number.isInteger(i) && i >= 0 && i < rows.length) configure(sheets[sheetIndex]!, i); }} /></div>
               <div className="field"><label htmlFor="import-broker">Bróker si no viene en el archivo</label><input id="import-broker" maxLength={40} value={options.defaultBroker} onChange={(e) => patch({ defaultBroker: e.target.value })} placeholder="Opcional" /></div>
             </div>
-            <h3>Qué significa cada columna</h3>
+            <details className="import-columns" open={mappingOpen || mappingProblems.length > 0} onToggle={(e) => setMappingOpen(e.currentTarget.open)}><summary>{Object.keys(options.columns).length} columnas reconocidas</summary>
             <div className="import-mapping">{fields.filter((field) => options.columns[field] != null || !OWN_EXPORT_FIELDS.includes(field)).map((field) => <div className="field" key={field}>
               <label htmlFor={`column-${field}`}>{IMPORT_FIELDS[field]}{field === 'date' ? ' *' : ''}</label>
               <select id={`column-${field}`} className="select" value={options.columns[field] ?? ''} onChange={(e) => {
@@ -174,7 +178,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
                 patch({ columns, ...(field === 'type' ? { typeMap: {} } : {}) });
               }}><option value="">Sin asignar</option>{header.map((h, i) => <option key={i} value={i}>{i + 1}. {String(h ?? '(sin título)')}</option>)}</select>
               {options.columns[field] != null && <span className="field__help">Ej.: {rows.slice(headerIndex + 1, headerIndex + 4).map((r) => String(r[options.columns[field]!] ?? '—')).join(' · ')}</span>}
-            </div>)}</div>
+            </div>)}</div></details>
             <div className="info-head"><h3>Cómo interpretar los datos</h3><InfoTip label="Divisas e importes">Precio y comisiones van en la divisa del valor; retenciones, en euros. El cambio debe ser el histórico: unidades de esa divisa por 1 €. Si falta el importe de una compra o venta, se calcula con cantidad, precio y comisiones.</InfoTip></div><div className="grid-3">
               <div className="field"><label htmlFor="import-dates">Orden de las fechas</label><select id="import-dates" className="select" value={options.dateFormat} onChange={(e) => patch({ dateFormat: e.target.value as ImportOptions['dateFormat'] })}><option value="auto">Detectar y avisar si hay dudas</option><option value="dmy">Día / mes / año</option><option value="mdy">Mes / día / año</option></select></div>
               <div className="field"><label htmlFor="import-numbers">Separador decimal</label><select id="import-numbers" className="select" value={options.numberFormat} onChange={(e) => patch({ numberFormat: e.target.value as ImportOptions['numberFormat'] })}><option value="auto">Detectar y avisar si hay dudas</option><option value="comma">Coma: 1.234,56</option><option value="dot">Punto: 1,234.56</option></select></div>
@@ -203,7 +207,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
               <td><input type="checkbox" aria-label={`Añadir fila ${r.line}`} checked={r.selected} disabled={busy || r.skipped || (r.duplicate && !allowDuplicates)} onChange={(e) => {
                 setExcluded((prev) => { const next = new Set(prev); if (e.target.checked) next.delete(r.line); else next.add(r.line); return next; }); setConfirmed(false);
               }} /></td><td>{r.line}</td><td>{r.operation?.ticker || r.label || 'Sin valor'}</td>
-              <td className="import-row-result">{r.errors.length ? r.errors.join(' ') : r.skipped ? 'Tipo excluido' : r.duplicate ? 'Posible duplicada' : r.selected ? 'Se añadirá' : 'Excluida'}
+              <td className="import-row-result">{r.errors.length ? r.errors.map((e) => <div key={e}>{e}</div>) : r.skipped ? 'Tipo excluido' : r.duplicate ? 'Posible duplicada' : r.selected ? 'Se añadirá' : 'Excluida'}
                 <details><summary>Ver detalle</summary>
                   {r.operation && <>
                     <strong>Operación interpretada</strong>
@@ -220,8 +224,8 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
               <td>{r.operation ? shortDate(r.operation.date) : '—'}</td>
               <td>{r.operation ? OPERATION_LABELS[r.operation.type] : '—'}</td><td>{r.operation?.shares ?? '—'}</td><td>{r.operation?.price ?? '—'}</td>
               <td className="num">{r.operation ? money(r.operation.amountEur, 'EUR', 2) : '—'}</td><td>{r.operation?.broker || '—'}</td></tr>)}</tbody></table></div>
-          <div className="row-actions import-pagination"><button type="button" className="btn" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Anterior</button><span>Página {page + 1} de {pages} · {reviewed.length} filas</span><button type="button" className="btn" disabled={page + 1 >= pages} onClick={() => setPage((p) => p + 1)}>Siguiente</button></div>
-          {invalid > 0 && <p className="error-box">Vuelve a las columnas para corregir las filas con errores, o desmárcalas.</p>}
+          {pages > 1 && <div className="row-actions import-pagination"><button type="button" className="btn" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Anterior</button><span>Página {page + 1} de {pages} · {reviewed.length} filas</span><button type="button" className="btn" disabled={page + 1 >= pages} onClick={() => setPage((p) => p + 1)}>Siguiente</button></div>}
+          {invalid > 0 && <div className="error-box import-invalid">Corrígelas en las columnas o déjalas fuera.<button type="button" className="btn btn--small" onClick={() => { setExcluded((prev) => new Set([...prev, ...reviewed.filter((r) => r.selected && r.errors.length > 0).map((r) => r.line)])); setConfirmed(false); }}>Omitir las filas con errores</button></div>}
           {issues.length > 0 && <div className="error-box" role="alert"><strong>La cartera resultante necesita revisión:</strong><ul>{issues.slice(0, 20).map((issue, i) => <li key={i}>{issue}</li>)}</ul>{issues.length > 20 && <p>Y {issues.length - 20} incidencias más.</p>}</div>}
           <div className="info-head"><h3>Valores del archivo</h3><InfoTip label="Qué revisar en cada valor">Revisa identificadores y divisas. Un ISIN puede servir de identificador. La cotización es opcional: si no se encuentra, déjala vacía y sus operaciones se guardarán igualmente.</InfoTip></div>
           <details className="import-instruments" open={instruments.some((i) => !i.ticker || i.problem)}><summary>Revisar {instruments.length === 1 ? 'el valor y su cotización' : `${instruments.length} valores y sus cotizaciones`}</summary>

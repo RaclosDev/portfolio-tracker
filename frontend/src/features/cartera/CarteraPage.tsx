@@ -82,17 +82,17 @@ function Totals({ model, mobile }: { model: CarteraModel; mobile: boolean }) {
       <Figure label={anyQuoteToday(model.valuation.open.map((r) => r.quote)) ? 'Variación de hoy' : 'Última sesión'} value={head(complete ? s.dayChangeEur : null)} sub={pct(complete ? s.dayChangePct : null, 2)} delta={s.dayChangeEur}
         title="Variación de precio de las acciones que tienes ahora, al cambio actual. No es el resultado diario de la cuenta ni incluye ventas o cobros de hoy" />
       <Figure
-        label="Ganancia total · desde el inicio"
+        label="Ganancia total"
         value={head(complete ? s.totalEur : null)}
         delta={s.totalEur}
         title="Resultado económico acumulado: latente + ganancias en ventas + cobros"
       />
       {s.flowDays != null && s.flowDays < 365 && s.xirr != null ? (
         // Con menos de un año no se anualiza (norma de presentación de rentabilidades): se enseña la del periodo.
-        <Figure label="Rentabilidad (TIR) · desde el inicio" value={pct((1 + s.xirr) ** (s.flowDays / 365) - 1, 2)} sub="sin anualizar" delta={s.xirr}
+        <Figure label="Rentabilidad (TIR)" value={pct((1 + s.xirr) ** (s.flowDays / 365) - 1, 2)} sub="sin anualizar" delta={s.xirr}
           title="Rentabilidad del dinero invertido según las fechas de compras, ventas y cobros, y el valor actual. Con menos de un año de historia no se anualiza" />
       ) : (
-        <Figure label="TIR anual · desde el inicio" value={pct(s.xirr, 2)} delta={s.xirr} title="Rentabilidad anualizada del dinero invertido según las fechas de compras, ventas y cobros, y el valor actual de las acciones" />
+        <Figure label="TIR anual" value={pct(s.xirr, 2)} delta={s.xirr} title="Rentabilidad anualizada del dinero invertido según las fechas de compras, ventas y cobros, y el valor actual de las acciones" />
       )}
       {s.missing.length > 0 && (
         <div className="hl-cell hl-cell--full">
@@ -136,6 +136,7 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
     }
     return [...m].sort((a, b) => b[0] - a[0]);
   }, [model.ledger]);
+  const others = years.some(([, v]) => Math.abs(v.other) >= 0.005);
   const max = Math.max(1, ...years.map(([, v]) => Math.abs(v.realized + v.dividends + v.other)));
   const s = model.valuation.summary;
 
@@ -158,7 +159,7 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
                   <th scope="col">Año</th>
                   <th scope="col" className="al-right">Ganancia en ventas</th>
                   <th scope="col" className="al-right">Dividendos netos</th>
-                  <th scope="col" className="al-right">Otros cobros</th>
+                  {others && <th scope="col" className="al-right">Otros cobros</th>}
                   <th scope="col" className="al-right">Total</th>
                 </tr>
               </thead>
@@ -171,7 +172,7 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
                       <td className="num">{y}</td>
                       <td className={`al-right num delta ${signed(v.realized)}`}>{eur(v.realized)}</td>
                       <td className="al-right num">{eur(v.dividends)}</td>
-                      <td className="al-right num">{eur(v.other)}</td>
+                      {others && <td className="al-right num">{eur(v.other)}</td>}
                       <td className="al-right">
                         <span className="databar">
                           <span
@@ -190,7 +191,7 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
                 <th scope="row">Total</th>
                 <td className={`al-right num delta ${signed(s.realizedEur)}`}>{eur(s.realizedEur)}</td>
                 <td className="al-right num">{eur(s.dividendsEur)}</td>
-                <td className="al-right num">{eur(s.otherIncomeEur)}</td>
+                {others && <td className="al-right num">{eur(s.otherIncomeEur)}</td>}
                 <td className={`al-right num delta ${signed(s.realizedEur + s.incomeEur)}`}>{eur(s.realizedEur + s.incomeEur)}</td>
               </tr></tfoot>}
             </table>
@@ -521,8 +522,8 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
       <div role="tabpanel" id="cartera-panel" aria-labelledby={`cartera-tab-${tab}`}>
       {empty ? (
         <div className="empty">
-          <p>Todavía no hay operaciones. Importa un Excel o CSV de tu bróker o añade la primera compra.</p>
-          <div className="row-actions" style={{ justifyContent: 'center' }}>
+          <p className="empty__title">Todavía no hay operaciones</p>
+          <div className="empty__actions">
             <button type="button" className="btn btn--primary" onClick={() => setImporting(true)}>
               Importar operaciones
             </button>

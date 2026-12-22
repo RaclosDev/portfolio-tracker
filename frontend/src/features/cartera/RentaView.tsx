@@ -4,6 +4,7 @@ import { exportRenta } from '../../lib/excel.ts';
 import { isPrivate } from '../../lib/privacy.ts';
 import { confirmAction } from '../../components/feedback.tsx';
 import { money, qty, shortDate } from '../../lib/format.ts';
+import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { signed, type CarteraModel } from './model.ts';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { SelectMenu } from '../../components/SelectMenu.tsx';
@@ -28,11 +29,32 @@ function Line({ label, value, strong, neutral, help }: { label: ReactNode; value
   );
 }
 
+/** Una venta o un cobro en el móvil: el resultado siempre a la vista, sin deslizar la tabla. */
+function Entry({ name, value, neutral, left, right }: { name: string; value: number; neutral?: boolean; left?: ReactNode; right?: ReactNode }) {
+  return (
+    <li>
+      <span className="renta-list__name">{name}</span>
+      <strong className={`num ${neutral ? '' : `delta ${signed(value)}`}`}>{eur(value || 0)}</strong>
+      <span className="sub num">{left}</span>
+      <span className="sub num">{right}</span>
+    </li>
+  );
+}
+
+function Withheld({ es, estimated, foreign }: { es?: number | null; estimated?: boolean; foreign?: number | null }) {
+  return <>
+    {es ? <>Ret. España {eur(es)}{estimated && ' (est.)'}</> : null}
+    {es && foreign ? <br /> : null}
+    {foreign ? <>Ret. origen {eur(foreign)}</> : null}
+  </>;
+}
+
 /** «Renta»: lo que hay que declarar cada año en la base del ahorro, con exportación a Excel e impresión. */
 export function RentaView({ model }: { model: CarteraModel }) {
   const years = [...model.taxYears].reverse();
   const [year, setYear] = useState(() => years.find((y) => y.year < new Date().getFullYear())?.year ?? years[0]?.year);
   const [busy, setBusy] = useState(false);
+  const mobile = useMedia(MOBILE);
   const y: TaxYear | undefined = years.find((x) => x.year === year);
   if (!y) return <p className="empty">Todavía no hay nada que declarar: aquí saldrán las ganancias y pérdidas de las ventas y los dividendos y otros cobros de cada año.</p>;
   const name = (t: string) => model.names.get(t) ?? t;
@@ -165,6 +187,19 @@ export function RentaView({ model }: { model: CarteraModel }) {
         </div>
         {sales === 0 ? (
           <p className="pcard__note">Sin ventas en {y.year}.</p>
+        ) : mobile ? (
+          <ul className="renta-list">
+            {y.sales.map((s) => (
+              <Entry key={`s${s.id}`} name={name(s.ticker)} value={showComputable ? s.computableEur : s.taxGainEur}
+                left={<>{shortDate(s.date)} · {qty(s.shares)} {s.shares === 1 ? 'acción' : 'acciones'}<br />Compra: {buyDates(s.matches.map((m) => m.buyDate))}</>}
+                right={<>{eur(s.proceedsEur)}<br />− {eur(s.taxCostEur)}{s.deferredLossEur > 0 && <><br />aplazados {eur(s.deferredLossEur)}</>}</>} />
+            ))}
+            {y.rights.map((r) => (
+              <Entry key={`r${r.id}`} name={name(r.ticker)} value={r.gainEur} left={<>{shortDate(r.date)} · venta de derechos</>}
+                right={r.feesEur ? <>{eur(r.grossEur)}<br />− {eur(r.feesEur)}</> : null} />
+            ))}
+            <Entry name="Total" value={showComputable ? y.gpBalance : salesTotals.gain} right={<>{eur(salesTotals.proceeds)}<br />− {eur(salesTotals.cost)}</>} />
+          </ul>
         ) : (
           <div className="table-wrap">
             <table className="wl-table cartera-table renta-table">
@@ -240,6 +275,15 @@ export function RentaView({ model }: { model: CarteraModel }) {
         </div>
         {y.rcmLines.length === 0 ? (
           <p className="pcard__note">Sin cobros en {y.year}.</p>
+        ) : mobile ? (
+          <ul className="renta-list">
+            {y.rcmLines.map(({ item: i, withholdingEs, estimated }) => (
+              <Entry key={i.id} name={name(i.ticker)} value={i.rcmEur} neutral
+                left={<>{shortDate(i.date)}{i.type !== 'dividend' && ` · ${OPERATION_LABELS[i.type].toLowerCase()}`}{i.feesEur ? <><br />Comisiones {eur(i.feesEur)}</> : null}</>}
+                right={<Withheld es={withholdingEs} estimated={estimated} foreign={i.withholdingForeign} />} />
+            ))}
+            <Entry name="Total" value={y.rcmBalance} neutral right={<Withheld es={y.withholdingEs} foreign={y.withholdingForeign} />} />
+          </ul>
         ) : (
           <div className="table-wrap">
             <table className="wl-table cartera-table renta-table">

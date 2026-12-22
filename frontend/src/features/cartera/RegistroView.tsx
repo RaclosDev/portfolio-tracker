@@ -252,13 +252,13 @@ export function RegistroView({
               <th className="col-date">Fecha</th>
               <th className="col-instrument">Valor<span className="registro-mobile"> y fecha</span></th>
               <th className="col-type">Tipo</th>
-              <th className="al-right">Acciones</th>
-              <th className="al-right">Precio</th>
+              <th className="al-right col-shares">Acciones</th>
+              <th className="al-right col-price">Precio</th>
               <th className="al-right col-amount">Importe €</th>
               <th className="al-right" title="Retención en España / en origen">
                 Retenciones
               </th>
-              <th>Bróker</th>
+              <th className="col-broker">Bróker</th>
               {showNotes && <th>Notas</th>}
             </tr>
           </thead>
@@ -300,8 +300,8 @@ export function RegistroView({
                   <span className={`optype optype--${o.type}`}>{OPERATION_LABELS[o.type]}</span>
                   {o.type === 'split' && <span className="sub"> ×{num(o.splitRatio, 2)}</span>}
                 </td>
-                <td className="al-right num">{o.shares ? qty(o.shares) : ''}</td>
-                <td className="al-right num">{o.price ? price(o.price, currencies.get(o.ticker) ?? 'EUR') : ''}</td>
+                <td className="al-right num col-shares">{o.shares ? qty(o.shares) : ''}</td>
+                <td className="al-right num col-price">{o.price ? price(o.price, currencies.get(o.ticker) ?? 'EUR') : ''}</td>
                 <td className="al-right num col-amount">{o.amountEur ? eur(o.amountEur) : o.fees ? `−${eur(o.fees)}` : ''}
                   {mobile && <span className={`optype optype--${o.type}`}>{OPERATION_LABELS[o.type]}{o.type === 'split' && ` ×${num(o.splitRatio, 2)}`}</span>}
                 </td>
@@ -312,7 +312,7 @@ export function RegistroView({
                       ? money(o.withholdingEs, 'EUR', 2)
                       : ''}
                 </td>
-                <td>
+                <td className="col-broker">
                   {o.broker ?? <span className="muted">–</span>}
                   {o.needsReview && (
                     <span className="badge badge--danger" title="Marcada para revisar">

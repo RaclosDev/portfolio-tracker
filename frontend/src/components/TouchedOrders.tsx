@@ -156,10 +156,8 @@ export function LevelsAfterBuy({ items, lists, bought, currency, side = 'buy', o
       }
     >
       <p className="muted">
-        {sell ? 'Venta' : 'Compra'} de {item.name ?? displayTicker(item)} apuntada. {lists ? `En ${lists} tenías` : 'Antes tenías'}{' '}
-        {current.length ? current.map((l) => price(l, currency)).join(' · ') : 'ningún nivel'}.
-        {current.length && shifted.length === current.length ? ' La operación no ha llegado a ninguno: se quedan igual, salvo que quieras cambiarlos.'
-          : shifted.length ? ` Te proponemos quitar el que se ha cumplido y subir los demás; puedes cambiar cualquiera.` : ' Puedes poner niveles nuevos.'}
+        {item.name ?? displayTicker(item)}{lists ? ` · ${lists}` : ''}.{' '}
+        {!current.length ? 'Puedes poner precios nuevos.' : shifted.length < current.length ? 'Quitamos el precio cumplido.' : 'No se ha cumplido ningún precio.'}
       </p>
       <div className="form">
         {values.map((v, i) => (

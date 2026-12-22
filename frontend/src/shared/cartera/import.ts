@@ -136,6 +136,19 @@ export function importRatio(value: Cell, format: ImportOptions['numberFormat']):
 // Uno para todas las filas del archivo: crear el formateador cuesta mucho más que usarlo.
 const MADRID_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' });
 
+/** El orden de las fechas de una columna: lo dice cualquiera que pase de 12; si ninguna lo dice, día/mes, como en España. */
+export function dateOrder(values: readonly unknown[]): 'auto' | 'dmy' | 'mdy' {
+  let local = false, dmy = false, mdy = false;
+  for (const v of values) {
+    const m = typeof v === 'string' && v.trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-]\d{4}/);
+    if (!m) continue;
+    local = true;
+    if (+m[1]! > 12) dmy = true;
+    if (+m[2]! > 12) mdy = true;
+  }
+  return !local || (dmy && mdy) ? 'auto' : mdy ? 'mdy' : 'dmy';
+}
+
 export function importDate(value: Cell, format: ImportOptions['dateFormat']): string {
   let y: number, m: number, d: number;
   if (typeof value === 'number' && value > 0 && value < 100000) value = new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86400000);

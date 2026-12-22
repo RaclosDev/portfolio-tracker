@@ -25,6 +25,7 @@ interface ConfirmRequest {
   title: string;
   message: string;
   confirmLabel?: string;
+  cancelLabel?: string;
   danger?: boolean;
   resolve: (ok: boolean) => void;
 }
@@ -44,7 +45,8 @@ export function toast(message: string, opts: { kind?: 'ok' | 'error'; action?: T
   // Con acción (Deshacer) o error se deja más tiempo para leerlo y reaccionar: en el móvil, 8 s no daban.
   const duration = opts.duration ?? (opts.action ? 15000 : kind === 'error' ? 7000 : 3500);
   const t: Toast = { id: nextId++, message, kind, action: opts.action, duration };
-  toasts = [...toasts.slice(-2), t]; // como mucho 3 a la vez
+  // El mismo aviso otra vez sustituye al anterior en lugar de apilarse.
+  toasts = [...toasts.filter((x) => x.message !== message).slice(-2), t]; // como mucho 3 a la vez
   emit();
   return t.id;
 }
@@ -130,12 +132,13 @@ export function FeedbackHost() {
           footer={
             <>
               <span className="spacer" />
-              <button type="button" className="btn" onClick={() => finishConfirm(false)}>
-                Cancelar
+              {/* Si se pierde algo, el foco va a la opción segura: Escape e Intro seguidos borraban lo escrito. */}
+              <button type="button" className="btn" data-autofocus={req.danger || undefined} onClick={() => finishConfirm(false)}>
+                {req.cancelLabel ?? 'Cancelar'}
               </button>
               <button
                 type="button"
-                data-autofocus
+                data-autofocus={!req.danger || undefined}
                 className={`btn ${req.danger ? 'btn--danger' : 'btn--primary'}`}
                 onClick={() => finishConfirm(true)}
               >

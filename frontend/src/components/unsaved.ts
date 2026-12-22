@@ -14,8 +14,9 @@ const pending = new Set<Leave>();
 export const askDiscard = () =>
   confirmAction({
     title: '¿Descartar los cambios?',
-    message: 'Has hecho cambios que todavía no se han guardado.',
+    message: 'Se perderá lo que has escrito.',
     confirmLabel: 'Descartar',
+    cancelLabel: 'Seguir editando',
     danger: true,
   });
 

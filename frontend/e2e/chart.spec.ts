@@ -58,7 +58,8 @@ test('el gráfico de velas cambia de intervalo, y alterna dividendos sin errores
 
 // --- Con el dedo --------------------------------------------------------------------------------------------------
 
-const scrollY = (page: Page) => page.evaluate<number>('window.scrollY');
+// En el móvil la ficha ocupa la pantalla y es ella la que se desplaza, no la página.
+const scrollY = (page: Page) => page.evaluate<number>("innerWidth <= 700 ? document.querySelector('.row-expand .xp').scrollTop : scrollY");
 type XY = { x: number; y: number };
 
 /** Desliza un dedo de verdad: por CDP, el navegador decide si el gesto es de la página (`pointercancel`) o del gráfico. */
@@ -101,7 +102,7 @@ async function settled(page: Page) {
 /** Con el gráfico arriba (si no, su centro cae bajo la cabecera o la barra de navegación), dónde está. */
 async function chartBox(page: Page) {
   await settled(page);
-  await page.evaluate("window.scrollBy({ top: document.querySelector('.xp-candles__chart').getBoundingClientRect().top - 130, behavior: 'instant' })");
+  await page.evaluate("(innerWidth <= 700 ? document.querySelector('.row-expand .xp') : window).scrollBy({ top: document.querySelector('.xp-candles__chart').getBoundingClientRect().top - 130, behavior: 'instant' })");
   return settled(page);
 }
 
@@ -126,6 +127,8 @@ async function drawLine(page: Page) {
 test('con el dedo, bajar la página sobre un dibujo no lo mueve; tocarlo lo selecciona y entonces se arrastra', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'el gesto es del móvil');
   await openMobileChart(page);
+  // En una pantalla normal el gráfico cabe entero y no hay nada que bajar: se alarga la ficha para que lo haya.
+  await page.addStyleTag({ content: '.row-expand .xp { padding-bottom: 600px !important; }' });
   const { chart, edit, at } = await drawLine(page);
 
   // Deslizar en vertical desde la línea baja la página y la línea se queda donde estaba, sin seleccionar.

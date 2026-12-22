@@ -26,7 +26,7 @@ describe('checkOperation', () => {
   });
 
   it('cada cifra mal escrita señala su propio campo', () => {
-    expect(check({ shares: '1O' })).toEqual({ field: 'op-shares', message: 'Acciones: «1O» no es un número válido.' });
+    expect(check({ shares: '1O' })).toEqual({ field: 'op-shares', message: 'No es un número válido.' });
     expect(check({ price: '16,4217,10' })?.field).toBe('op-price');
     expect(check({ fees: 'x' })?.field).toBe('op-fees');
   });

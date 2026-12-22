@@ -7,8 +7,8 @@ import { PushHint } from './PushHint.tsx';
 import { PriceAlertList, usePriceAlerts } from './PriceAlerts.tsx';
 
 const KIND_LABEL = {
-  reached: 'En zona',
-  near: 'Muy cerca',
+  reached: 'Zona de compra',
+  near: 'Cerca de compra',
   orderTouched: 'Orden de compra',
   orderExpiring: 'Caduca compra',
   price: 'Precio',
@@ -29,6 +29,9 @@ const PILL = {
   sellOrderTouched: 'badge--order',
   sellOrderExpiring: 'badge--danger',
 } as const;
+
+/** «Iberdrola: en zona de compra» → «Iberdrola»: qué ha pasado ya lo dice la etiqueta. */
+const subject = (a: { kind: string; title: string }) => (a.kind === 'price' ? a.title : a.title.split(': ')[0]!);
 
 function when(iso: string) {
   const d = new Date(iso);
@@ -68,11 +71,11 @@ export function AlertsDialog({ itemIds, onClose, onPeek }: {
   return (
     <Dialog title="Avisos" onClose={onClose} wide>
       <section className="price-alert__section">
-        <h3 className="price-alert__h">Avisos de precio</h3>
-        {pa.alerts.length ? (
-          <PriceAlertList alerts={pa.alerts} currencyOf={currencyOf} onRemove={(id) => void pa.remove(id)} onOpen={onPeek ? open : undefined} showName />
-        ) : (
-          <p className="muted small">Sin avisos de precio</p>
+        {pa.alerts.length > 0 && (
+          <>
+            <h3 className="price-alert__h">Avisos de precio</h3>
+            <PriceAlertList alerts={pa.alerts} currencyOf={currencyOf} onRemove={(id) => void pa.remove(id)} onOpen={onPeek ? open : undefined} showName />
+          </>
         )}
         <PushHint />
       </section>
@@ -91,10 +94,10 @@ export function AlertsDialog({ itemIds, onClose, onPeek }: {
                 <div className="alert-list__text">
                   {itemIds.has(a.symbol) || onPeek ? (
                     <button type="button" className="link-btn" onClick={() => open(a.symbol)}>
-                      {a.title}
+                      {subject(a)}
                     </button>
                   ) : (
-                    <strong>{a.title}</strong>
+                    <strong>{subject(a)}</strong>
                   )}
                   <span className="muted small">{a.body}</span>
                 </div>

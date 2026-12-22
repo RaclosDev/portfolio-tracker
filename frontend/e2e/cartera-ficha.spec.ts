@@ -45,7 +45,7 @@ test('con la cartera vacía, el «+» de la barra de abajo abre una operación',
   test.skip(!isMobile, 'la barra de abajo es del móvil');
   await mockServer(page);
   await page.goto('/cartera');
-  await expect(page.getByText('Todavía no hay operaciones.')).toBeVisible();
+  await expect(page.getByText('Todavía no hay operaciones')).toBeVisible();
   await addOperation(page, true);
   await expect(page.getByRole('dialog', { name: 'Nueva operación' })).toBeVisible();
 });

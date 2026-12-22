@@ -408,7 +408,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
               money(metrics.netBase, base)
             )}
           </Kpi>
-          <Kpi label="Ahorro">{money(metrics.diffBase, base)}</Kpi>
+          <Kpi label="Ahorro">{metrics.diffBase != null && metrics.diffBase > 0 ? money(metrics.diffBase, base) : '–'}</Kpi>
         </dl>
       </Section>
 
@@ -467,7 +467,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
         {/* Al final de la ficha: no empuja nada de lo de arriba. */}
         {editing && !inline && onMore && (
           <button type="button" className="link-btn sheet__more" onClick={onMore}>
-            Más opciones (símbolo, avisos, quitar)…
+            Más opciones
           </button>
         )}
       </section>

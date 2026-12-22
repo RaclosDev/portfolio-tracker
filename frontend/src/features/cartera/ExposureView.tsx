@@ -1,4 +1,4 @@
-import { computeExposure, type ExposurePart, type ExposureRow, type FundComposition } from '@/shared';
+import { computeExposure, instrumentKind, type ExposurePart, type ExposureRow, type FundComposition } from '@/shared';
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { usePortfolioComposition } from '../../api/hooks.ts';
@@ -11,6 +11,7 @@ import { useEur } from './useEur.ts';
 import { NoMatch } from './NoMatch.tsx';
 import { DataBar, SortTable, type Column } from './SortTable.tsx';
 import { SelectMenu } from '../../components/SelectMenu.tsx';
+import { TableSkeleton } from '../../components/Skeleton.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 
@@ -114,6 +115,8 @@ export function ExposureView({ model, onOpen, search, filterSlot, onFilters }: {
     { id: 'parts', label: 'De dónde sale', cell: (r) => <Parts parts={r.parts} onOpen={onOpen} /> },
   ];
 
+  // Con fondos se espera a saber qué llevan: la tabla crecía y cambiaba de orden delante de los ojos.
+  if (compositions.isLoading && model.valuation.open.some((h) => ['ETF', 'FUND'].includes(instrumentKind(h.instrument ?? { ticker: h.ticker, name: h.name }, h.quote?.quoteType)))) return <TableSkeleton />;
   if (!exposure.rows.length && !exposure.rest.length) return <p className="empty">No hay posiciones abiertas con precio.</p>;
   // Lo que no se desglosa también se busca por nombre; con un filtro de empresas no pinta nada.
   const needle = fold(search.trim());
@@ -160,7 +163,13 @@ export function ExposureView({ model, onOpen, search, filterSlot, onFilters }: {
         {sourceChips && <><span className="watchlist-filter-label">De dónde sale</span>{sourceChips}</>}
       </>, filterSlot)}
       {!shown.length && !rest.length && <NoMatch search={search} />}
-      {(shown.length > 0 || loading) && <div className="muted small exposure__count">{countText}{loading && ` · ${loading}`}{info}</div>}
+      {(shown.length > 0 || loading) && (
+        <div className="muted small exposure__count">
+          {countText}{loading && ` · ${loading}`}
+          {compositions.isError && <button type="button" className="btn btn--small" onClick={() => void compositions.refetch()}>Reintentar</button>}
+          {info}
+        </div>
+      )}
       {shown.length > 0 && <SortTable
         rows={shown}
         columns={columns}

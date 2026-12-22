@@ -1,13 +1,13 @@
 import { displayTicker, type HoldingRow, type Settings, type WatchlistRow, type WatchlistView } from '@/shared';
 import { createLevelSaver, withLevelEdits, type LevelEdits } from './levelEdits.ts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, DEMO } from '../../api/client.ts';
 import { useSaveItem } from '../../api/hooks.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { Dialog } from '../../components/Dialog.tsx';
-import { errorText, toastError } from '../../components/feedback.tsx';
+import { errorText, toast } from '../../components/feedback.tsx';
 import { HighlightsSkeleton, TableSkeleton } from '../../components/Skeleton.tsx';
 import { touchedKey, useTouchedOrders } from '../../components/TouchedOrders.tsx';
 import { Highlights, goToRow } from './Highlights.tsx';
@@ -116,7 +116,10 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   useLayoutEffect(() => { save.current = saveItem; });
   const [saveLevel] = useState(() => createLevelSaver((id, data) => save.current({ id, data }), setEdits));
   const onSaveLevel = (row: WatchlistRow, index: number, value: number | null, side: 'buy' | 'sell' = 'buy') => {
-    saveLevel(row.item, side, index, value).catch(toastError(`No se pudo guardar el precio de ${side === 'sell' ? 'venta' : 'compra'}.`));
+    saveLevel(row.item, side, index, value).catch((e) => toast(
+      errorText(e, `No se pudo guardar el precio de ${side === 'sell' ? 'venta' : 'compra'}.`),
+      { kind: 'error', action: { label: 'Reintentar', onClick: () => onSaveLevel(row, index, value, side) } },
+    ));
   };
 
   // Si en pantalla se ve que el precio ha llegado a una orden activa, se avisa al servidor sin esperar a su vuelta.
@@ -160,13 +163,15 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
       ),
     [view, typeFilter, currencyFilter, marketFilter],
   );
+  // Con listas largas, escribir va por delante de pintar las filas.
+  const typed = useDeferredValue(search);
   const sided = useMemo(() => tagged.filter(filterSide(side)), [tagged, side]);
   const rows = useMemo(() => {
-    const q = fold(search.trim());
+    const q = fold(typed.trim());
     return sided
       .filter(filterRow(filter, side))
       .filter((r) => !q || fold(`${r.item.symbol} ${displayTicker(r.item)} ${r.item.isin ?? r.quote?.isin ?? ''} ${r.item.name ?? ''} ${r.item.notes ?? ''}`).includes(q));
-  }, [sided, side, filter, search]);
+  }, [sided, side, filter, typed]);
   const currencies = useMemo(
     () => [...new Set((view?.rows ?? []).map((r) => r.quote?.currency).filter((c): c is string => !!c))].sort(),
     [view],
@@ -271,7 +276,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
       {failed && (
         <div className="error-box" role="alert">
           {/* «Failed to fetch» o «Error 502» no le dicen nada a nadie: el texto del servidor si lo hay, si no uno claro. */}
-          No se pudo cargar la lista. {errorText(error, 'Comprueba la conexión y vuelve a intentarlo.')}{' '}
+          No se pudo cargar la lista. {errorText(error, 'Vuelve a intentarlo en un momento.')}{' '}
           <button type="button" className="btn" onClick={onRetry}>Reintentar</button>
         </div>
       )}

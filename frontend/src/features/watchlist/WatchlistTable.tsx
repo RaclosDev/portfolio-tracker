@@ -1,3 +1,4 @@
+import { MOBILE } from '../../lib/useMedia.ts';
 import { DEFAULT_STATUS_NAMES, DEFAULT_TAG_NAMES, displayTicker, isMuted, localToday, MAX_BUY_LEVELS, type HoldingRow, type LevelView, type WatchlistRow } from '@/shared';
 import { sellStatusName } from './sell.ts';
 import { DEFAULT_SORT, nearestGap, nextSort, savedSort, type SortDir } from './order.ts';
@@ -155,8 +156,8 @@ function LevelCell({ row, index, onSave, side = 'buy' }: { row: WatchlistRow; in
   }
   if (!level) {
     return canAdd ? (
-      <button ref={cell} type="button" className="cell-add" onClick={start} onDoubleClick={(e) => e.stopPropagation()} title={`Añadir precio de ${sell ? 'venta' : 'compra'}`}>
-        Añadir
+      <button ref={cell} type="button" className="cell-add" onClick={start} onDoubleClick={(e) => e.stopPropagation()} title={`Añadir precio de ${sell ? 'venta' : 'compra'}`} aria-label={`Añadir ${what.toLowerCase()} ${index + 1}`}>
+        <span className="cell-add__text">Añadir</span>
       </button>
     ) : (
       null
@@ -289,14 +290,11 @@ function ShownLevelCell({ row, column, view }: { row: WatchlistRow; column: 0 | 
       <span className={`pill ${level.status === 'reached' ? 'pill--sell' : level.status === 'veryNear' ? 'pill--sell-near' : 'pill--sell-far'}`}>
         <span className="sr-only">Venta {index + 1}: </span>
         {/* Al llegar basta con decirlo; hasta entonces, lo que le falta por subir. */}
-        {level.status === 'reached' ? (view === 'sell' ? '✓ En zona' : '✓ Venta') : pct(level.distancePct).replace('+', '')}
+        {level.status === 'reached' ? '✓ En zona' : pct(level.distancePct)}
       </span>
     </span>
   );
 }
-
-/** Solo tiene precios de venta (lo normal en lo que ya está en cartera). */
-const onlySells = (r: WatchlistRow) => !r.metrics.levels.length && !!r.metrics.sellLevels?.length;
 
 export function PriceCell({ row }: { row: WatchlistRow }) {
   const { quote } = row;
@@ -352,20 +350,20 @@ export const columns: Column[] = [
               {displayTicker(item)}
             </span>
             {quote?.exchange && <span className="sub-exchange"> · {quote.exchange}</span>}
-            {/* Etiquetas de divisa y tipo en todas las filas; la divisa distinta de la base lleva color. */}
-            {quote?.currency && (
+            {/* Solo la excepción: otra divisa o lo que no es una acción. Los demás se filtran en Filtros. */}
+            {quote?.currency && quote.currency !== base && (
               <TagButton
                 tag={{ kind: 'currency', value: quote.currency }}
-                className={quote.currency !== base ? 'badge--fx' : ''}
+                className="badge--fx"
                 title={`${MINOR_CURRENCY[quote.currency] ? MINOR_CURRENCY[quote.currency] + '. ' : ''}Pulsa para ver solo ${quote.currency}`}
                 onTag={onTag}
               />
             )}
-            {(quote?.quoteType === 'ETF' || quote?.quoteType === 'EQUITY') && (
+            {quote?.quoteType === 'ETF' && (
               <TagButton
-                tag={{ kind: 'type', value: quote.quoteType }}
-                className={quote.quoteType === 'ETF' ? 'badge--etf' : 'badge--equity'}
-                title={`Pulsa para ver solo ${quote.quoteType === 'ETF' ? 'ETF' : 'acciones'}`}
+                tag={{ kind: 'type', value: 'ETF' }}
+                className="badge--etf"
+                title="Pulsa para ver solo ETF"
                 onTag={onTag}
               />
             )}
@@ -505,13 +503,9 @@ export const columns: Column[] = [
     align: 'right',
     sort: (r) => r.metrics.shares,
     cell: ({ item, metrics }) => (
-      <div className="stack stack--right">
+      <div className="stack stack--right" title={metrics.sharesCalc != null ? `Calculado: ${money(metrics.investAmount)} / precio de entrada = ${num(metrics.sharesCalc, 1)}` : undefined}>
         <span className="num">{num(metrics.shares)}</span>
-        {metrics.sharesCalc != null && (
-          <span className="sub" title={`Calculado: ${money(metrics.investAmount)} / precio de entrada`}>
-            {item.sharesOverride != null ? `calc. ${num(metrics.sharesCalc, 1)}` : 'auto'}
-          </span>
-        )}
+        {item.sharesOverride != null && <span className="sub">a mano</span>}
       </div>
     ),
   },
@@ -682,7 +676,6 @@ interface RowProps {
   r: WatchlistRow;
   open: boolean;
   visible: Column[];
-  statusNames: typeof DEFAULT_STATUS_NAMES;
   base: string;
   sparks: Record<string, number[]> | undefined;
   findHolding: ReturnType<typeof holdingFinder>;
@@ -697,7 +690,7 @@ interface RowProps {
  * cambiado: antes se repintaban todas, y con una lista larga la pantalla iba a tirones aunque no se tocase nada.
  * La comparación salta el `fetchedAt` de la cotización, que cambia en cada sondeo (ver `rowEquality.ts`).
  */
-const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, findHolding, h, view }: RowProps) {
+const Row = memo(function Row({ r, open, visible, base, sparks, findHolding, h, view }: RowProps) {
   const ctx = useMemo<CellCtx>(() => ({
     base,
     sparks,
@@ -708,7 +701,6 @@ const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, fin
     onSaveLevel: (row, index, value, side) => h.current.onSaveLevel(row, index, value, side),
     holdingOf: (row) => findHolding(row.item.symbol, row.item.isin ?? row.quote?.isin),
   }), [base, sparks, open, findHolding, h]);
-  const sellOnly = view === 'sell' || (view === 'all' && onlySells(r));
   /** Cuándo empezó un clic en esta fila: el segundo de un doble clic en «Crear lista» caía aquí y abría su edición. */
   const clicked = useRef(0);
   const onRowClick = (e: MouseEvent<HTMLTableRowElement>) => {
@@ -736,21 +728,6 @@ const Row = memo(function Row({ r, open, visible, statusNames, base, sparks, fin
         </Fragment>
       ))}
       <td className="col-mobile-price al-right"><PriceCell row={r} /></td>
-      <td className="col-mobile-signal al-right">
-        <span className="stack stack--right">
-          {sellOnly ? (
-            <ShownLevelCell row={r} column={0} view={view} />
-          ) : r.metrics.status === 'unknown' ? (
-            <span className="muted">{r.metrics.levels.length ? 'Sin datos' : 'Sin nivel'}</span>
-          ) : (
-            <span className={`pill pill--${r.metrics.status}`}>{statusNames[r.metrics.status]}</span>
-          )}
-          {!sellOnly && r.metrics.nearestDistancePct != null && <span className="num sub">{pct(r.metrics.nearestDistancePct)}</span>}
-          {view === 'all' && !sellOnly && r.metrics.sellStatus === 'reached' && <span className="pill pill--sell">Zona de venta</span>}
-          {view === 'all' && !sellOnly && r.metrics.sellStatus === 'veryNear' && <span className="pill pill--sell-near">Cerca de venta</span>}
-          {hasOrder(r, view) && <span className="pill watchlist-order-pill">Con orden</span>}
-        </span>
-      </td>
       <td className="col-mobile-buy al-right">
         <span className="stack stack--right">
           <ShownLevelCell row={r} column={0} view={view} />
@@ -778,7 +755,14 @@ const isSavedSort = (v: unknown) => typeof v === 'object' && v != null && !Array
 const sortKey = (listId: number) => `watchlist.orden.${listId}`;
 export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumns, extraColumns, sparks, onEdit, onBought, onSold, onIncome, onTag, onSaveLevel, holdings, allRows, side = 'all' }: Props) {
   const [wrapRef, wrapWidth] = useWidth<HTMLDivElement>();
-  const statusNames = useSettings().data?.statusNames ?? DEFAULT_STATUS_NAMES;
+  const table = useRef<HTMLTableElement>(null);
+  /** Si quedan columnas por ver a la derecha: el borde lleva sombra. */
+  const markMore = () => {
+    const wrap = table.current?.parentElement;
+    wrap?.classList.toggle('has-more', wrap.scrollWidth - wrap.clientWidth - wrap.scrollLeft > 2);
+  };
+  // Sin dependencias: el ancho de la tabla cambia con las filas, las columnas y la letra.
+  useLayoutEffect(markMore);
   const visible = useMemo(
     () => columns.filter((c) => isColumnVisible(c, hiddenColumns, extraColumns)),
     [hiddenColumns, extraColumns],
@@ -841,7 +825,8 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
     setFrozen(opening ? sorted.map((x) => x.item.id) : null);
     if (opening) {
       setActiveId(r.item.id);
-      scrollToRow(r.item.id);
+      // En el móvil la ficha es una pantalla propia: la lista no se mueve y al cerrarla se sigue donde se estaba.
+      if (!matchMedia(MOBILE).matches) scrollToRow(r.item.id);
     }
     // Con teclado, el foco sigue a la ficha: entra al abrirla y vuelve al nombre al cerrarla.
     requestAnimationFrame(() => {
@@ -939,9 +924,13 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
     );
   };
 
+  // Columnas que ninguna fila usa: el CSS las estrecha donde la tabla no cabe.
+  const unused = `${rows.some((r) => r.metrics.levels[2]) ? '' : ' no-level2'}${rows.some((r) => r.metrics.sellLevels?.[2]) ? '' : ' no-sell2'}${
+    rows.some((r) => r.item.orderActive || r.item.sellOrderActive) ? '' : ' no-order'}`;
+
   return (
-    <div className="table-wrap table-wrap--watchlist" ref={wrapRef}>
-      <table className={`wl-table wl-table--watchlist${blink ? ' wl-table--blink' : ''}${onBought ? '' : ' wl-table--visited'}`}>
+    <div className="table-wrap table-wrap--watchlist" ref={wrapRef} onScroll={markMore}>
+      <table ref={table} className={`wl-table wl-table--watchlist wl-table--app view-${side}${blink ? ' wl-table--blink' : ''}${onBought ? '' : ' wl-table--visited'}${unused}`}>
         <thead>
           {hasGroups && (
             <tr className="group-row">
@@ -965,7 +954,8 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
               >
                 {c.sort ? (
                   <button type="button" className="th-btn" onClick={() => toggle(sortId)} title={c.title}>
-                    {c.label}
+                    {/* En tableta no está la fila de grupos que dice si el «1» es de compra o de venta. */}
+                    <span>{c.group?.startsWith('Precios') && <span className="th-side">{fullLabel(c).replace(c.label, '')}</span>}{c.label}</span>
                     <span className="sort-ind" aria-hidden>
                       {sort.id === sortId ? (sort.dir === 'asc' ? '▲' : '▼') : ''}
                     </span>
@@ -979,11 +969,6 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
             <th className="col-mobile-price al-right" aria-sort={sort.id === 'price' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
               <button type="button" className="th-btn" onClick={() => toggle('price')} title="Ordena por variación de hoy (%)">
                 Hoy<span className="sort-ind" aria-hidden>{sort.id === 'price' ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
-              </button>
-            </th>
-            <th className="col-mobile-signal al-right" aria-sort={sort.id === 'near' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
-              <button type="button" className="th-btn" onClick={() => toggle('near')} title="Ordena por cercanía a tus precios de compra o venta">
-                {shownTitle(rows, 0, side).replace(' 1', '')}<span className="sort-ind" aria-hidden>{sort.id === 'near' ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
               </button>
             </th>
             <th className="col-mobile-buy al-right" aria-sort={sort.id === 'near' ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
@@ -1008,7 +993,6 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
               r={r}
               open={isOpen(r)}
               visible={visible}
-              statusNames={statusNames}
               base={baseCurrency}
               sparks={sparks}
               findHolding={findHolding}
@@ -1018,7 +1002,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
             />
             {isOpen(r) && (
               <tr className="row-expand" id={`detalle-${r.item.id}`}>
-                <td colSpan={visible.length + 5}>
+                <td colSpan={visible.length + 4}>
                   {detailOf(r)}
                 </td>
               </tr>

@@ -1,5 +1,5 @@
 import type { Candle } from '@/shared';
-import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { SessionIcon } from '../../../components/SessionMark.tsx';
 import { type Step } from '../chartDrawing.ts';
 import { ChartIcon } from '../chartIcons.tsx';
@@ -174,9 +174,10 @@ export function Legend({ name, logo, step, stepLabel, bars, flat, indicators, in
           )}
           {' '}
         </span>
-        {cfg.statusOhlc && !flat && <>A <b className={tone}>{f(bar.o)}</b> M <b className={tone}>{f(bar.h)}</b> m <b className={tone}>{f(bar.l)}</b></>}
-        {cfg.statusOhlc && <>{' '}C <b className={tone}>{f(bar.c)}</b></>}
-        {cfg.statusVolume && bar.v != null && <>{' '}Vol <b className={tone}>{fmtVolume(bar.v)}</b></>}
+        {/* Cada letra va con su cifra: al partirse la línea no se separan. */}
+        {cfg.statusOhlc && !flat && ([['A', bar.o], ['M', bar.h], ['m', bar.l]] as const).map(([k, v]) => <Fragment key={k}><span className="xp-candles__ov">{k} <b className={tone}>{f(v)}</b></span>{' '}</Fragment>)}
+        {cfg.statusOhlc && <span className="xp-candles__ov">C <b className={tone}>{f(bar.c)}</b></span>}
+        {cfg.statusVolume && bar.v != null && <>{' '}<span className="xp-candles__ov">Vol <b className={tone}>{fmtVolume(bar.v)}</b></span></>}
         {cfg.statusChange && change != null && prev && <b className={`${tone} xp-candles__chg`}><span className="xp-candles__abs"> {change >= 0 ? '+' : ''}{f(change)}</span> ({fmtPct(change / prev.c)})</b>}
       </div>
       </div>

@@ -204,7 +204,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   // Un cambio muy distinto del de mercado suele ser un error (el inverso, o un 1 que se quedó puesto).
   const fxOff = foreign && fxN && marketFx ? (Math.abs(fxN / marketFx - 1) > 0.05 ? Math.abs(fxN / marketFx - 1) : null) : null;
   const suggested = trade && !numberProblem(shares) && !numberProblem(priceRaw, { zero: true }) ? tradeTotal(type === 'buy' || type === 'transfer_in' ? 'buy' : 'sell', n(shares), n(priceRaw), n(fees) ?? 0, currency, fxN) : null;
-  const amountShown = amountTouched ? amount : suggested != null ? str(suggested) : amount;
+  const amountShown = amountTouched ? amount : suggested != null ? suggested.toFixed(2).replace('.', ',') : amount;
   // ISIN para la ficha del valor, solo si aún no tiene uno.
   const isin = initial?.isin ? null : (draft?.isin ?? quoteIsin ?? isinInSymbol(quoteSymbol));
   const quoteVerified = !!quoteSymbol && verifiedSymbol === quoteSymbol.trim().toUpperCase();
@@ -268,7 +268,13 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   };
 
   // Al elegir el valor en el buscador: si ya lo tienes, es ese; si es nuevo, se propone su ticker (salvo que hayas escrito uno).
+  /** Tras elegir el valor, al primer dato que falta: con el teclado el foco se perdía al desaparecer el buscador. */
+  const focusData = () => requestAnimationFrame(() => {
+    if (document.activeElement && document.activeElement !== document.body && document.activeElement.tagName !== 'DIALOG') return;
+    document.querySelector<HTMLElement>(':is(#op-shares, #op-gross, #op-amount)')?.focus();
+  });
   const pickValue = (r: SymbolSearchResult) => {
+    focusData();
     const s = r.symbol.trim().toUpperCase();
     const owned = instruments.find((i) => i.symbol?.toUpperCase() === s || (!!r.isin && i.isin === r.isin && !i.symbol));
     setChanging(false);
@@ -332,6 +338,9 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     } catch (err) {
       // Rechazada por el servidor o sin red desde el principio: seguro que no se ha guardado.
       if (!isUnconfirmed(err)) sent.current.delete(payload);
+      // Vender más de lo que hay: el aviso, junto a las acciones y no al final del formulario.
+      if (!isUnconfirmed(err) && (type === 'sell' || type === 'transfer_out') && (n(shares) ?? 0) > sellable && document.getElementById('op-shares'))
+        return setFieldError({ field: 'op-shares', message: formError(err, 'No tienes tantas.') });
       setError(isUnconfirmed(err)
         ? 'Se ha cortado la conexión y no se sabe si se ha guardado. Pulsa «Guardar» otra vez: no se duplicará.'
         : formError(err, 'No se pudo guardar la operación. Vuelve a intentarlo.'));
@@ -397,7 +406,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
             value={MAIN_TYPES.includes(type) ? '' : type}
             onChange={(e) => e.target.value && setType(e.target.value as OperationType)}
           >
-            <option value="">Más</option>
+            <option value="">Otras</option>
             {OPERATION_TYPES.filter((k) => !MAIN_TYPES.includes(k)).map((k) => (
               <option key={k} value={k}>{OPERATION_LABELS[k]}</option>
             ))}
@@ -443,7 +452,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                     const inst = instruments.find((i) => h.members.includes(i.ticker) || i.ticker === h.ticker);
                     return (
                     <button key={h.ticker} type="button" className="chip-btn" title={h.ticker} aria-pressed={held?.ticker === h.ticker}
-                      onClick={() => { chooseTicker(h.members.find((m) => instruments.some((i) => i.ticker === m)) ?? h.ticker); setChanging(false); }}>
+                      onClick={() => { chooseTicker(h.members.find((m) => instruments.some((i) => i.ticker === m)) ?? h.ticker); setChanging(false); focusData(); }}>
                       <CompanyLogo isin={inst?.isin} symbol={inst?.symbol} name={h.name} size={20} />
                       {shortCompany(h.name)}
                     </button>
@@ -547,7 +556,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                   {fieldMessage('op-amount')}
                   {amountTouched && <Seen raw={amount} />}
                   <span className="field__help">
-                    {transfer ? 'Lo que pasa al otro fondo' : type === 'buy' ? 'Con comisiones' : 'Ya sin comisiones'}
+                    {transfer ? 'Lo que pasa al otro fondo' : !(n(fees) ?? 0) ? '' : type === 'buy' ? 'Con comisiones' : 'Ya sin comisiones'}
                     {amountTouched && suggested != null && n(amount) !== suggested && (fxTouched || impliedFx == null) && (
                       <>
                         {' · '}
@@ -639,7 +648,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
         )}
 
         <details className="op-more" open={!!(op?.notes || op?.dayOrder != null || op?.needsReview)}>
-          <summary>Más</summary>
+          <summary>Más datos</summary>
           <div className="op-pair">
             <div className="field">
               <label htmlFor="op-ticker">Ticker en tu cartera</label>
@@ -658,7 +667,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
               <input id="op-currency" list="op-currencies" maxLength={3} value={currencyRaw} onChange={(e) => { setCurrency(e.target.value); setFx(''); }} onBlur={() => setCurrency(currency)} {...invalid('op-currency')} />
               {fieldMessage('op-currency')}
               <datalist id="op-currencies">{['EUR', 'USD', 'GBP', 'GBp', 'CHF', 'JPY', 'CAD'].map((c) => <option key={c} value={c} />)}</datalist>
-              <span className="field__help">{MINOR_CURRENCY[currency] ? `${MINOR_CURRENCY[currency]}. Escribe el precio en esa unidad.` : 'La de tu compra'}</span>
+              <span className="field__help">{MINOR_CURRENCY[currency] ? `${MINOR_CURRENCY[currency]}. Escribe el precio en esa unidad.` : ''}</span>
             </div>}
           </div>
           <div className="op-pair">

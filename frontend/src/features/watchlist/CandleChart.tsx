@@ -364,6 +364,23 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   /** Pantalla completa en un móvil girado: las barras en una fila y las velas con todo el alto. */
   const row = full && landscapePhone;
   const phone = useMedia(MOBILE);
+  /** Lo que cabe en las barras según el ancho del propio gráfico (en la ficha de una tableta es la mitad de la pantalla). */
+  const [chartWidth, setChartWidth] = useState(1440);
+  useLayoutEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    // En tramos de 20 px: arrastrar el borde de la ventana no repinta el gráfico a cada píxel.
+    const measure = () => { if (el.clientWidth) setChartWidth(Math.floor(el.clientWidth / 20) * 20); };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const below = (mouse: number, finger: number) => !phone && chartWidth < (touch ? finger : mouse);
+  const noClock = phone || below(600, 720);
+  const noScales = below(440, 600);
+  const oneStep = below(640, 700);
+  const noUndo = below(420, 0);
   /** Panel con sus botones a la vista (en el móvil van plegados). */
   const [paneMenu, setPaneMenu] = useState<string | null>(null);
   /** En el móvil, también girado, el intervalo es un desplegable en vez de nueve botones. */
@@ -2387,10 +2404,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
           <ScaleMenu scale={scale} onScale={setScale} auto={autoOn} onAuto={autoScaleNow} onGo={goToDate} />
         ) : (<>
         <GoToDate onGo={goToDate} />
-        <Clock tz={tz} zone={zone} onZone={setZone} />
+        {!noClock && <Clock tz={tz} zone={zone} onZone={setZone} />}
         {/* Como TradingView: «%», «log» y «auto» como interruptores de texto, abajo a la derecha. */}
         <div className="xp-candles__scales" role="group" aria-label="Escala">
-          {SCALES.filter(([s]) => s === 'log' || s === 'percent').map(([s, label, title]) => (
+          {!noScales && SCALES.filter(([s]) => s === 'log' || s === 'percent').map(([s, label, title]) => (
             <button key={s} type="button" className={scale === s ? 'on' : ''} aria-pressed={scale === s} title={title} onClick={() => setScale(scale === s ? 'normal' : s)}>
               {label}
             </button>
@@ -2425,7 +2442,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
 
   return (
     <div
-      className={`xp-candles${full ? ' is-full' : ''}${row ? ' is-row' : ''}${touch ? ' is-compact' : ''}`}
+      className={`xp-candles${full ? ' is-full' : ''}${row ? ' is-row' : ''}${touch ? ' is-compact' : ''}${chartWidth < 560 ? ' is-narrow' : ''}${oneStep ? ' is-onestep' : ''}`}
       ref={rootRef}
       tabIndex={-1}
       onKeyDown={onKeyDown}
@@ -2605,7 +2622,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         >
           <ChartIcon name="compare" /><span className="xp-candles__lbl"> Comparar</span>
         </button>}
-        {!touch && (
+        {!touch && !noUndo && (
         <div className="xp-candles__icons">
           <button type="button" title="Deshacer (Ctrl+Z)" aria-label="Deshacer" disabled={!undoRef.current.length} onClick={undo}><ChartIcon name="undo" /></button>
           <button type="button" title="Rehacer (Ctrl+Y)" aria-label="Rehacer" disabled={!redoRef.current.length} onClick={redo}><ChartIcon name="redo" /></button>
@@ -2620,6 +2637,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
                 {stepSelect && <MenuRow icon="search" label="Buscar otro valor" onClick={() => pick(() => (onPickSymbol ? onPickSymbol() : setSymSearch('')))} />}
                 <MenuRow icon="bell" label="Crear aviso de precio" onClick={() => pick(() => setAlertAt(bars.at(-1)?.c ?? null))} />
                 <MenuRow icon="templates" label="Plantillas de indicadores" onClick={() => pick(() => setTopMenu('templates'))} />
+                {noUndo && <>
+                  <MenuRow icon="undo" label="Deshacer" disabled={!undoRef.current.length} onClick={() => pick(undo)} />
+                  <MenuRow icon="redo" label="Rehacer" disabled={!redoRef.current.length} onClick={() => pick(redo)} />
+                </>}
                 <hr className="list-menu__sep" />
                 <MenuRow
                   icon="percent"
@@ -2647,18 +2668,18 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
                 />
                 <MenuRow icon="layers" label="Objetos" on={sideOpen === 'objects'} onClick={() => pick(() => setSideOpen(sideOpen === 'objects' ? null : 'objects'))} />
                 <MenuRow icon="dataWindow" label="Ventana de datos" on={sideOpen === 'data'} onClick={() => pick(() => setSideOpen(sideOpen === 'data' ? null : 'data'))} />
-                {row && (
+                {(row || noScales) && (
                   <>
                     <hr className="list-menu__sep" />
                     <MenuRow label="Escala logarítmica" on={scale === 'log'} onClick={() => pick(() => setScale(scale === 'log' ? 'normal' : 'log'))} />
                     <MenuRow label="Escala en %" on={scale === 'percent'} onClick={() => pick(() => setScale(scale === 'percent' ? 'normal' : 'percent'))} />
-                    <MenuRow label="Ajuste automático" on={autoOn} onClick={() => pick(autoScaleNow)} />
-                    <label className="xp-candles__popfield">Ir a una fecha
+                    {row && <MenuRow label="Ajuste automático" on={autoOn} onClick={() => pick(autoScaleNow)} />}
+                    {row && <label className="xp-candles__popfield">Ir a una fecha
                       <input type="date" onChange={(e) => { if (e.target.value) goToDate(e.target.value); }} />
-                    </label>
+                    </label>}
                   </>
                 )}
-                {phone && (
+                {noClock && (
                   <label className="xp-candles__popfield">Zona horaria
                     <select value={zone} onChange={(e) => setZone(e.target.value)}>
                       {TIME_ZONES.map(([z, label]) => <option key={z} value={z}>{label}</option>)}

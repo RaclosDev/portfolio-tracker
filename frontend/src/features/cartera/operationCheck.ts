@@ -38,15 +38,15 @@ export interface OperationDraftCheck {
 export function checkOperation(d: OperationDraftCheck): OperationProblem | null {
   const trade = d.type === 'buy' || d.type === 'sell' || d.type === 'transfer_out' || d.type === 'transfer_in';
   const withShares = trade || d.type === 'scrip';
-  const bad = (raw: string, label: string, zero = true) => (raw.trim() && parseDecimal(raw) == null ? `${label}: «${raw.trim()}» no es un número válido.` : numberProblem(raw, { zero }));
+  const bad = (raw: string, zero = true) => (raw.trim() && parseDecimal(raw) == null ? 'No es un número válido.' : numberProblem(raw, { zero }));
   const at = (field: OperationField | null, message: string | null | undefined): OperationProblem | null => (message ? { field, message } : null);
 
-  if (!d.ticker) return at('op-symbol', 'Busca el valor por nombre, ISIN o ticker, o escribe su ticker.');
+  if (!d.ticker) return at('op-symbol', 'Elige un valor de la lista.');
   const badNumber =
-    (withShares && at('op-shares', bad(d.shares, 'Acciones', false))) ||
+    (withShares && at('op-shares', bad(d.shares, false))) ||
     (trade && at('op-shares', d.shares.trim() ? null : 'Indica cuántas')) ||
-    (trade && at('op-price', bad(d.price, 'Precio'))) ||
-    at(isIncome(d.type) ? 'op-fees2' : 'op-fees', bad(d.fees, 'Comisiones')) ||
+    (trade && at('op-price', bad(d.price))) ||
+    at(isIncome(d.type) ? 'op-fees2' : 'op-fees', bad(d.fees)) ||
     // El bruto de un cobro puede ir en negativo (una corrección del bróker); lo demás, no.
     d.amounts?.map(([field, raw]) => at(field, numberProblem(raw, { zero: true, negative: field === 'op-gross', max: MAX_AMOUNT }))).find(Boolean);
   if (badNumber) return badNumber;

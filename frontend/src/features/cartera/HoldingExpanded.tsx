@@ -8,8 +8,7 @@ import { useSize } from '../../lib/useSize.ts';
 import { CandleChart } from '../watchlist/LazyCandleChart.tsx';
 import { useEscape } from '../../lib/useEscape.ts';
 import { LANDSCAPE_PHONE, MOBILE, useMedia } from '../../lib/useMedia.ts';
-import { scrollBehavior } from '../../lib/motion.ts';
-import { useFichaView } from '../../components/FichaSwitch.tsx';
+import { startUnder, useFichaView } from '../../components/FichaSwitch.tsx';
 import { BackClose } from '../../components/backClose.ts';
 import { confirmLeave } from '../../components/unsaved.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
@@ -156,14 +155,13 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const dayPct = holding?.dayChangeEur != null && holding.valueEur != null && holding.valueEur - holding.dayChangeEur > 0
     ? holding.dayChangeEur / (holding.valueEur - holding.dayChangeEur)
     : null;
-  const vsAvg = last != null && avgNative ? last / avgNative - 1 : null;
   const brokers = Object.entries(t.sharesByBroker).filter(([, n]) => n > 1e-9);
   // En las tarjetas, sin céntimos o abreviado si no cabe; el importe exacto va entonces en el detalle.
   const eur = (v: number | null | undefined) => phone || tiny ? shortMoney(v, { cents: holding ? 0 : 10_000 }) : shortMoney(v, { cents: 100_000 });
   const tirKpi = (
     <Kpi
       label={st.tirAnnual ? 'TIR anual' : 'TIR'}
-      tone={signed(st.tir)}
+      tone={signed(st.tir == null ? null : st.tir * 100)}
       note={st.tir == null ? undefined : st.tirAnnual ? 'desde la 1.ª compra' : 'sin anualizar'}
       title="Rentabilidad del dinero metido según las fechas de compras, ventas y cobros (y el valor de hoy)"
     >
@@ -203,11 +201,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
       // Con el móvil ya en horizontal, el gráfico se abre a pantalla completa, como en Vigilar.
       if (v === 'grafico' && matchMedia(LANDSCAPE_PHONE).matches) return void window.dispatchEvent(new CustomEvent('ficha:chart-full'));
       // Lo elegido empieza justo debajo de las pestañas (igual que el selector de la ficha de Vigilar).
-      const body = bar?.nextElementSibling;
-      if (!bar || !body) return;
-      const by = body.getBoundingClientRect().top - bar.offsetHeight - 4;
-      const header = by < 0 ? document.querySelector<HTMLElement>('.topbar')?.offsetHeight ?? 0 : 0;
-      window.scrollBy({ top: by - header, behavior: scrollBehavior() });
+      startUnder(bar ?? null);
     });
   });
   const tabBar = (
@@ -237,6 +231,11 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
       {sell && item?.sellOrderActive && <span className="pill watchlist-order-pill">Orden de venta</span>}
     </>
   );
+  const closeBtn = (
+    <button type="button" className="icon-btn xp__close" onClick={close} aria-label="Cerrar el detalle" title="Cerrar (Esc)">
+      <Icon name="close" size={18} />
+    </button>
+  );
   const tools = (
     <div className="xp__tools">
       {!phone && <span className="xp__pills">{pills}</span>}
@@ -252,9 +251,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
       )}
       {/* En escritorio el aviso se pone desde «Alerta» de la barra del gráfico, como en Vigilar. */}
       {(phone || !symbol) && <PriceAlertButton symbol={quote?.symbol ?? ticker} name={name} current={last} currency={quote?.currency} />}
-      <button type="button" className="icon-btn" onClick={close} aria-label="Cerrar el detalle" title="Cerrar (Esc)">
-        <Icon name="close" size={18} />
-      </button>
+      {!phone && closeBtn}
     </div>
   );
   // Lo que las tablas del móvil (desde 10.000 €) y las tarjetas enseñan sin céntimos.
@@ -268,7 +265,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const isin = inst?.isin ?? t.isin;
 
   return (
-    <div ref={box} className={`xp xp--cartera xp--active${rail ? ' xp--rail' : ''}${phone ? ` xp--show-${fichaView}` : ' xp--compact'}`} role="region" aria-labelledby={`${id}-title`}>
+    <div ref={box} className={`xp xp--cartera xp--active${rail ? ' xp--rail' : ''}${phone ? ` xp--show-${fichaView}` : ' xp--compact'}`} {...(phone ? { role: 'dialog', 'aria-modal': true } : { role: 'region' })} aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="sr-only">Detalle de {name}</h2>
       {rail}
       <div className="xp__main">
@@ -289,9 +286,14 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
               {(last != null || t.shares > 0) && <span className="xp__price num">{price(last, cur)}</span>}
               {change != null && <span className={`delta ${change >= 0 ? 'up' : 'down'}`}>{pct(change, 2)} hoy</span>}
             </div>
-            {phone && <p className="xp__status">{pills}</p>}
-            {phone && tools}
+            {phone && closeBtn}
           </header>
+        )}
+        {phone && (
+          <div className="xp__under">
+            <p className="xp__status">{pills}</p>
+            {tools}
+          </div>
         )}
 
         {simulating && (
@@ -301,7 +303,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
               onAddOperation(draft);
             }} />
         )}
-        {phone && <BackClose onBack={close} />}
+        <BackClose onBack={close} />
         {phone && tabBar}
         <div className="xp__body">
           <section className="xp__panel xp__visual" {...(phone ? { role: 'tabpanel', id: `${id}-chart`, 'aria-labelledby': `${id}-tab-grafico` } : { 'aria-label': 'Gráfico' })}>
@@ -349,7 +351,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                         <Kpi label="Hoy" tone={signed(holding.dayChangeEur)} sub={pct(dayPct, 2)}>
                           {eur(holding.dayChangeEur)}
                         </Kpi>
-                        <Kpi label="Precio medio" note={vsAvg != null ? `ahora ${pct(vsAvg)}` : undefined} title="Precio medio de compra y cuánto está por encima o por debajo el precio actual">
+                        <Kpi label="Precio medio" title="Precio medio de compra y cuánto está por encima o por debajo el precio actual">
                           {avgNative ? avgPrice(avgNative, cur) : '–'}
                         </Kpi>
                         {tirKpi}
@@ -437,10 +439,11 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                         </Row>
                         {st.withholdingForeignEur > 0 && <Row label="Retención en origen">{money(-st.withholdingForeignEur, 'EUR', 2)}</Row>}
                         {st.incomeFeesEur > 0 && <Row label="Comisiones">{money(-st.incomeFeesEur, 'EUR', 2)}</Row>}
-                        <Row label="Neto">
+                        {/* Sin nada que descontar sería la misma cifra dos veces. */}
+                        {(Math.abs(income - st.grossIncomeEur) >= 0.005 || t.otherIncomeEur !== 0) && <Row label="Neto">
                           {money(income, 'EUR', 2)}
                           {t.otherIncomeEur !== 0 && <span className="sheet__sub">{money(t.dividendsEur, 'EUR', 2)} dividendos · {money(t.otherIncomeEur, 'EUR', 2)} otros</span>}
-                        </Row>
+                        </Row>}
                         {st.withholdingEsEur > 0 && (
                           <Row label="Retención en España">
                             {money(st.withholdingEsEur, 'EUR', 2)}

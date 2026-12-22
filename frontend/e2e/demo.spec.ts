@@ -94,7 +94,7 @@ test('«Atrás» con cambios sin guardar pide confirmación', async ({ page, isM
   await page.goBack();
   const confirm = page.getByRole('dialog', { name: '¿Descartar los cambios?' });
   await expect(confirm).toBeVisible();
-  await confirm.getByRole('button', { name: 'Cancelar' }).click();
+  await confirm.getByRole('button', { name: 'Seguir editando' }).click();
   await expect(shares).toHaveValue('3');
 
   await page.goBack();
@@ -120,9 +120,9 @@ test('añadir una operación la suma al registro', async ({ page, isMobile }) =>
   await expect(count).toHaveText(new RegExp(`^${before + 1} operaciones`));
   await expect(dialog.getByRole('heading', { name: 'Precios de compra' })).toBeVisible();
   // Está en dos listas con precios distintos: pregunta por cada una, diciendo cuál es.
-  await expect(dialog).toContainText('En «Bolsa española» tenías');
+  await expect(dialog).toContainText('«Bolsa española»');
   await dialog.getByRole('button', { name: 'Dejar como estaban' }).click();
-  await expect(dialog).toContainText('En «Mi vigilancia» tenías');
+  await expect(dialog).toContainText('«Mi vigilancia»');
   await dialog.getByRole('button', { name: 'Dejar como estaban' }).click();
   await expect(dialog).toHaveCount(0);
 });

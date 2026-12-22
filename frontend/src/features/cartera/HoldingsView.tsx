@@ -47,7 +47,7 @@ function Tag({ tag, className, title, label, onTag }: { tag: CarteraTag; classNa
 function NameCell({ r, open, onOpen, onTag, quote, status }: { r: HoldingRow | ClosedRow; open?: boolean; onOpen: (ticker: string) => void; onTag?: OnTag; quote?: ReactNode; status?: ReactNode }) {
   const names = useSettings().data?.tagNames ?? DEFAULT_TAG_NAMES;
   const kind = instrumentKind(r.instrument ?? { ticker: r.ticker, name: r.name }, r.quote?.quoteType);
-  const kindLabel = kind === 'ETF' ? names.etf : kind === 'EQUITY' ? names.equity : kind === 'FUND' ? 'Fondo' : null;
+  const kindLabel = kind === 'ETF' ? names.etf : kind === 'FUND' ? 'Fondo' : null;
   return (
     <div className="with-logo">
     <CompanyLogo isin={r.instrument?.isin ?? r.quote?.isin} symbol={r.quote?.symbol} name={r.name} />
@@ -60,18 +60,18 @@ function NameCell({ r, open, onOpen, onTag, quote, status }: { r: HoldingRow | C
       <span className="sub">
         <span className="ticker">{r.ticker}</span>
         {r.quote?.exchange && <span className="sub-exchange"> · {r.quote.exchange}</span>}
-        {/* Divisa y tipo en todas las filas, como en Vigilar; la divisa distinta del euro lleva color. */}
-        <Tag
+        {/* Solo la excepción, como en Vigilar: otra divisa o lo que no es una acción. */}
+        {r.currency !== 'EUR' && <Tag
           tag={{ kind: 'currency', value: r.currency }}
-          className={r.currency !== 'EUR' ? 'badge--fx' : ''}
+          className="badge--fx"
           title={MINOR_CURRENCY[r.currency] ? `${MINOR_CURRENCY[r.currency]}. ` : ''}
           label={r.currency}
           onTag={onTag}
-        />
+        />}
         {kindLabel && (
           <Tag
             tag={{ kind: 'type', value: kind as TypeFilter }}
-            className={kind === 'ETF' ? 'badge--etf' : kind === 'EQUITY' ? 'badge--equity' : ''}
+            className={kind === 'ETF' ? 'badge--etf' : ''}
             title=""
             label={kindLabel}
             onTag={onTag}
@@ -180,7 +180,7 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
           }}>{r.instrument?.symbol ? 'Revisar cotización' : 'Vincular cotización'}</button>
             : <span className="price-line">
               {r.quote?.asOf ? <span className="sub" title={`Valor liquidativo · ${r.quote.source ?? ''}`}>VL {shortDate(r.quote.asOf)}</span> : <QuoteAge quote={r.quote} />}
-              <span className={`sub num delta ${signed(r.changePct)}`}>{pct(r.changePct, 2)}</span>
+              <span className={`sub num delta ${signed(r.changePct && r.changePct * 100)}`}>{pct(r.changePct, 2)}</span>
             </span>}
         </div>
       ),
@@ -268,7 +268,7 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
   if (!open.length) return <p className="empty">No tienes ningún valor en cartera ahora mismo.</p>;
   return (
     <>
-      {/* En el móvil caben tres columnas: la tercera la elige uno (Latente, Hoy o Total). En escritorio no se ve. */}
+      {/* En el móvil caben tres columnas: la tercera la elige uno (Latente, Hoy o Total). Con más ancho salen todas. */}
       <div className="segmented segmented--small cartera-open__pick" role="group" aria-label="Qué cifra ver en el móvil">
         {MOBILE_COLS.map(([id, label]) => (
           <button key={id} type="button" className={mobileCol === id ? 'on' : undefined} aria-pressed={mobileCol === id} onClick={() => pickMobileCol(id)}>

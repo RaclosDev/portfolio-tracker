@@ -18,6 +18,8 @@ interface Props {
   placeholder?: string;
   /** Clase extra del contenedor (p. ej. el buscador de la cabecera). */
   className?: string;
+  /** Sin resultados, deja usar el ticker escrito tal cual. */
+  typed?: boolean;
   /** Valores buscados antes: se ofrecen al entrar en el campo vacío. */
   recent?: SymbolSearchResult[];
   /** Id del mensaje de error del campo, si lo hay: lo marca como no válido y lo lee como su descripción. */
@@ -35,13 +37,16 @@ type Option =
   | { kind: 'company'; key: string; company: Company; more: boolean }
   | { kind: 'ticker'; key: string; result: SymbolSearchResult }
   | { kind: 'listing'; key: string; listing: Listing }
+  | { kind: 'typed'; key: string; result: SymbolSearchResult }
   | { kind: 'back'; key: string };
+
+const TICKER = /^[a-z0-9][a-z0-9.^=-]{0,14}$/i;
 
 /**
  * Campo de símbolo, como en los brókers: se busca la empresa por nombre, ticker, ISIN o WKN (una fila por empresa) y,
  * solo si cotiza en más de una bolsa, se elige en cuál seguirla. Un ticker escrito tal cual se elige directamente.
  */
-export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'symbol', placeholder, className, recent, errorId }: Props) {
+export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'symbol', placeholder, className, recent, errorId, typed }: Props) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [product, setProduct] = useState<Company | null>(null);
@@ -75,7 +80,7 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
   };
 
   const showRecent = !product && !value.trim() && !!recent?.length;
-  const options: Option[] = showRecent
+  const found: Option[] = showRecent
     ? recent!.map((result) => ({ kind: 'ticker' as const, key: `r:${result.symbol}`, result }))
     : product
     ? [
@@ -84,6 +89,12 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
         ...extras(product, (listings.data ?? []).map((l) => l.symbol)).map((t) => ({ kind: 'listing' as const, key: `x:${t.symbol}`, listing: { ...t, currency: null, price: null, priceOnly: false } })),
       ]
     : groupResults(q, tickers.data ?? [], products.data ?? [], listed).map((company) => ({ kind: 'company' as const, key: company.key, company, more: venues(company) !== 1 }));
+  const fetching = product ? listings.isFetching : tickers.isFetching || products.isFetching;
+  const noResults = searching && !fetching && (tickers.isFetched || tickers.isError) && found.length === 0;
+  // Un valor que no encuentra el buscador se puede apuntar igual con su ticker.
+  const options: Option[] = noResults && typed && TICKER.test(q)
+    ? [{ kind: 'typed', key: 'typed', result: { symbol: q.toUpperCase(), name: q.toUpperCase(), exchange: null, type: null } }]
+    : found;
   // Las bolsas tardan un par de segundos en frío: se piden ya para la empresa resaltada (o la primera), antes de elegirla.
   // Al llegar se vuelve a pintar: sabiendo sus bolsas, los tickers con otro nombre se juntan con ella.
   const [, repaint] = useState(0);
@@ -96,8 +107,6 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
       .then(() => repaint((n) => n + 1)), 150);
     return () => clearTimeout(t);
   }, [highlightedIsin, queryClient]);
-  const fetching = product ? listings.isFetching : tickers.isFetching || products.isFetching;
-  const noResults = searching && !fetching && tickers.isFetched && options.length === 0;
   const showList = open && (options.length > 0 || noResults);
   // Enter solo elige si la lista es la de lo que está escrito (no la de la búsqueda anterior, aún en el retraso).
   const listIsCurrent = resultsMatchTyped(value, q, { product: !!product, recent: showRecent });
@@ -113,7 +122,7 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
   const openVenues = (c: Company) => (setProduct(c), setActive(1));
   const choose = (o: Option) => {
     if (o.kind === 'back') return (setProduct(null), setActive(0));
-    if (o.kind === 'ticker') return pick(o.result);
+    if (o.kind === 'ticker' || o.kind === 'typed') return pick(o.result);
     if (o.kind === 'company') {
       const { direct, product: hit } = o.company;
       if (!direct) return openVenues(o.company);
@@ -234,6 +243,8 @@ function OptionContent({ option: o, product, onMore }: { option: Option; product
         </>
       );
     }
+    case 'typed':
+      return <span className="combo__name">Usar «{o.result.symbol}»</span>;
     case 'ticker':
       return (
         <>
