@@ -59,6 +59,8 @@ class DrawingsQueue {
   /** Sube al empezar y al acabar cada guardado: una lectura que se cruza con uno puede traer la lista de antes. */
   private epoch = 0;
   private running = false;
+  /** Cuenta que ha dibujado lo pendiente. */
+  private owner: string | undefined;
   private failures = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private save: SaveState = SAVED;
@@ -100,7 +102,10 @@ class DrawingsQueue {
   async change(change: DrawingsChange): Promise<void> {
     if (this.shown() === undefined) throw new Error(NOT_LOADED);
     if (isNoop(change)) return;
-    if (!this.pending.length) this.server = this.shown() ?? [];
+    if (!this.pending.length) {
+      this.server = this.shown() ?? [];
+      this.owner = this.session()?.user?.id;
+    }
     this.pending.push(change);
     this.epoch++;
     // Una lectura en vuelo (tras guardar otra cosa se vuelven a pedir) traería la lista de antes de este dibujo y, al
@@ -113,6 +118,9 @@ class DrawingsQueue {
   /** Reintenta ya lo pendiente. */
   readonly retry = () => { void this.flush(); };
 
+  private session() {
+    return this.qc.getQueryData<{ authenticated?: boolean; user?: { id: string } | null }>(['session']);
+  }
   private shown() {
     return this.qc.getQueryData<ChartDrawing[]>(drawingsKey(this.symbol));
   }
@@ -132,9 +140,13 @@ class DrawingsQueue {
 
   private async flush(): Promise<void> {
     if (this.running || !this.pending.length) return;
-    // Con la sesión caducada no se envía nada (podría entrar otra cuenta en esta pestaña): se espera a que vuelva.
-    const session = this.qc.getQueryData<{ authenticated?: boolean }>(['session']);
+    // Con la sesión caducada se espera a que vuelva; si ha entrado otra cuenta, lo pendiente no es suyo.
+    const session = this.session();
     if (session?.authenticated === false) return this.later();
+    if (session?.user && this.owner && session.user.id !== this.owner) {
+      this.pending = [];
+      return this.setState(SAVED);
+    }
     this.running = true;
     let conflicts = 0;
     let batch = Infinity;

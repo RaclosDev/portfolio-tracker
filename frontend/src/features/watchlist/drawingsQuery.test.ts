@@ -206,6 +206,18 @@ describe('guardado de los dibujos del gráfico', () => {
     expect(shown()).toEqual([a, c]);
   });
 
+  it('si entra otra cuenta, lo pendiente de la anterior no se le guarda', async () => {
+    qc.setQueryData(['session'], { authenticated: true, user: { id: 'ana' } });
+    await open();
+    server.fail = () => httpError(0);
+    await draw([a, b]);
+    server.fail = null;
+    server.saveDrawings.mockClear();
+    qc.setQueryData(['session'], { authenticated: true, user: { id: 'luis' } });
+    await vi.advanceTimersByTimeAsync(300_000);
+    expect(server.saveDrawings).not.toHaveBeenCalled();
+  });
+
   it('con la sesión caducada no se envía nada', async () => {
     await open();
     server.saveDrawings.mockRejectedValue(httpError(401));
