@@ -4,6 +4,50 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 **Formato.** Una entrada por día de despliegue, la más reciente arriba, con el título `## AAAA-MM-DD` y los cambios agrupados por área (Cálculos y renta, Seguridad, Backend, Web, Gráfico, Operación…). Cada línea dice qué cambia en una frase y termina con el número del pull request. Lo que obliga a hacer algo al desplegar (una variable nueva, una migración) va también en **Al desplegar**. Las actualizaciones de dependencias solo se apuntan si arreglan una vulnerabilidad o cambian el comportamiento.
 
+## 2026-12-22
+
+Arreglos de la auditoría integral del 21 de diciembre de 2026.
+
+**Al desplegar:** migraciones V15 (identificador de cada alta de operación) y V16 (sucesor de cada token de sesión), automáticas y compatibles con la versión anterior. Ninguna variable nueva obligatoria.
+
+### Cálculos y renta
+
+- «Última sesión» compara con el día del precio y no con hoy; precio medio e importación de valores en peniques (#311).
+- Importar una lista decide el separador decimal y el orden de las fechas por columna, y pregunta si hay duda. El Excel del Registro vuelve entero al reimportarlo (#311).
+- Renta: retención estimada sobre el bruto y sin primas de emisión, y las acciones liberadas no cuentan como recompra. Pueden cambiar cifras en cuentas con comisiones o primas en los cobros importados, o con scrip en lotes recientes (#311).
+
+### Guardar con mala red
+
+- Repetir una operación tras perder la respuesta ya no la duplica; sin conexión, guardar falla al momento con un mensaje claro y lo descartado no se envía después (#312).
+- Volver a la app con mala red no borra la pantalla; si la sesión caduca, se vuelve a entrar encima del formulario sin perder lo escrito; «Atrás» pregunta antes de descartar (#312, #317).
+- Ajustes → Cuenta: cambiar la contraseña y cerrar la sesión en todos los dispositivos (#312).
+
+### Vigilar y avisos
+
+- Un precio mal escrito en la tabla ya no borra el nivel y dos precios seguidos se suman; los avisos de precio entienden el punto decimal y se guardan de uno en uno, sin pisar los de otro dispositivo (#317).
+- «En zona» parpadea tres veces y para, en vez de gastar CPU sin fin; la lista larga pinta primero lo que se ve (#317).
+- Una cuenta lenta no deja sin avisos a las demás; el resumen del día sale al acabar las horas de silencio si su hora cae dentro; quitar un nivel no repite avisos; las órdenes caducan con aviso aunque falte el precio (#313).
+- Tras un split se avisa de que hay que revisar los precios en vez de decir que el valor está en zona de compra (#313).
+
+### Gráfico
+
+- Deslizar la página sobre un dibujo ya no lo mueve: con el dedo, el primer toque selecciona y el segundo arrastra (#316).
+- Los dibujos de dos dispositivos no se pisan y, sin conexión, se quedan en pantalla y se reintentan (#316).
+- Comparar con un valor de otra bolsa no corre las fechas, la hora repetida de octubre no deja en blanco las velas intradía, y MFI y VWMA no dan cifra sin volumen (#316).
+
+### Seguridad y sesiones
+
+- El límite de intentos por IP cuenta a cada visitante por separado: en Render los contaba a todos como uno, y los fallos de cualquiera dejaban fuera al resto (#315).
+- Perder la respuesta al renovar la sesión ya no la cierra, y cerrar todas las sesiones no deja escapar una renovación en curso (#314).
+- Los avisos del móvil siguen a la cuenta abierta; la parte de Android entra en la próxima versión de Play (#314).
+- Una dirección larguísima ya no puede ocupar la CPU del servidor (#318).
+
+### Web, backend y operación
+
+- Las direcciones que no existen responden 404 con la app dentro; dos cambios a la vez del mismo valor vigilado no se pisan; límites de fecha e importe en operaciones (#314).
+- La demo se abre sin quedarse bloqueada varios segundos; nombres y ARIA de la cartera, y foco en la visita guiada (#317).
+- La política de privacidad explica la copia cifrada diaria; el registro del servidor guarda cada 6 horas los tiempos de las visitas reales (percentil 75, sin cuenta ni ruta); `scripts/traza.mjs` traduce los errores del navegador (#309).
+
 ## 2026-12-21
 
 Arreglos de la auditoría general del 20 de diciembre de 2026.

@@ -73,7 +73,7 @@ portfolio-tracker/
 │  │  ├─ repository/       Acceso a datos (JPA y consultas SQL)
 │  │  ├─ model/ · dto/     Tablas y contratos de la API
 │  │  └─ config/           Seguridad, JWT, CORS, límites de peticiones y la web estática
-│  ├─ src/main/resources/db/migration/   15 migraciones Flyway (V1 esquema, V2 datos de la versión anterior … V15)
+│  ├─ src/main/resources/db/migration/   16 migraciones Flyway (V1 esquema, V2 datos de la versión anterior … V16)
 │  └─ src/test/            Tests con PostgreSQL en Testcontainers
 ├─ frontend/               React + Vite (PWA: manifest y service worker en public/)
 │  └─ src/
