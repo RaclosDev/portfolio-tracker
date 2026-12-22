@@ -31,6 +31,11 @@ Arreglos de la auditoría integral del 21 de diciembre de 2026 y funciones nueva
 - Borrar o guardar dos operaciones seguidas ya no tumba la app, «+» funciona aunque la pantalla esté cargando y cerrar mientras guarda no pregunta de más (#332).
 - Con teclado, el foco entra en la ficha y vuelve al valor; con letra muy grande ya no se pisan ni se cortan textos (#332).
 
+- La misma ficha en toda la cartera, y en el móvil Exposición enseña de dónde sale cada empresa al tocarla (#332).
+- Cambiar un precio en la tabla de Vigilar sustituye el que había y se puede deshacer (#332).
+- Fallos de red y del servidor: volver a entrar sin perder lo escrito, buscar y «Deshacer» se pueden reintentar, y si otro dispositivo cambió una operación se elige con qué quedarse (#333).
+- La app arranca con un 11 % menos de código (#333).
+
 ### Cálculos y renta
 
 - «Última sesión» compara con el día del precio y no con hoy; precio medio e importación de valores en peniques (#311).
