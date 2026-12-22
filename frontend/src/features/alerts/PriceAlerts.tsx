@@ -159,8 +159,8 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
         {quick.length > 0 && (
           <div className="price-alert__quick" role="group" aria-label="Cifras rápidas">
             {quick.map(({ p, v }) => (
-              <button key={p} type="button" className="btn btn--small" onClick={() => setText(typedPrice(v))}>
-                {p > 0 ? '+' : '−'}{Math.abs(p * 100)} %
+              <button key={p} type="button" className="btn btn--small" onClick={() => setText(v >= 1 ? v.toFixed(2).replace('.', ',') : typedPrice(v))}>
+                {p > 0 ? '+' : '-'}{Math.abs(p * 100)} %
               </button>
             ))}
           </div>

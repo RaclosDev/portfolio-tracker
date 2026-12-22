@@ -226,6 +226,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
     toast(`${label} quitado de la lista.`, {
       action: {
         label: 'Deshacer',
+        group: { key: 'item', text: (n) => `${n} valores quitados de la lista.` },
         onClick: async () => {
           await api.createItem(itemInputSchema.parse(item));
           await invalidateUserData(qc);
@@ -427,7 +428,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
       title={item ? `Editar ${item.name ?? item.symbol}` : 'Añadir valor'}
       onClose={onClose}
       dirty={dirty}
-      busy={save.isPending}
+      busy={save.isPending || del.isPending}
       wide
       footer={
         <>
@@ -440,7 +441,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
           <button type="button" className="btn" data-cancel onClick={onClose}>
             Cancelar
           </button>
-          <button type="submit" form="item-form" className="btn btn--primary" disabled={save.isPending || checking}>
+          <button type="submit" form="item-form" className="btn btn--primary" disabled={save.isPending || del.isPending || checking}>
             {save.isPending ? 'Guardando…' : 'Guardar'}
           </button>
         </>

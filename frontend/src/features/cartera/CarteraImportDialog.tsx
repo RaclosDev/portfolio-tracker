@@ -227,7 +227,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
         </>}
         {step === 'preview' && <>
           <h3>Operaciones</h3>
-          <p role="status">{[<strong key="ok">{additions.length} {additions.length === 1 ? 'lista' : 'listas'}</strong>, invalid > 0 && `${invalid} con errores`, ignored > 0 && `${ignored} ${ignored === 1 ? 'omitida' : 'omitidas'}`, duplicateCount > 0 && `${duplicateCount} ${duplicateCount === 1 ? 'posible duplicada' : 'posibles duplicadas'}`].filter(Boolean).map((part, i) => <Fragment key={i}>{i > 0 && ' · '}{part}</Fragment>)}</p>
+          <p role="status">{[<strong key="ok">{additions.length} {additions.length === 1 ? 'correcta' : 'correctas'}</strong>, invalid > 0 && `${invalid} con errores`, ignored > 0 && `${ignored} ${ignored === 1 ? 'omitida' : 'omitidas'}`, duplicateCount > 0 && `${duplicateCount} ${duplicateCount === 1 ? 'posible duplicada' : 'posibles duplicadas'}`].filter(Boolean).map((part, i) => <Fragment key={i}>{i > 0 && ' · '}{part}</Fragment>)}</p>
           {invalid > 0 && <button type="button" className="btn import-invalid" onClick={() => { setExcluded((prev) => new Set([...prev, ...reviewed.filter((r) => r.selected && r.errors.length > 0).map((r) => r.line)])); }}>Omitir las filas con errores</button>}
           {duplicateCount > 0 && <label className="import-check"><input type="checkbox" checked={allowDuplicates} onChange={(e) => { setAllowDuplicates(e.target.checked); }} /> Añadir también las coincidencias: confirmo que son operaciones distintas</label>}
           {mobile ? (

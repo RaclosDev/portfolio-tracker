@@ -562,7 +562,7 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 .badge--fx { background: var(--fx-bg); color: var(--fx-fg); }
 .badge--equity { background: var(--equity-bg); color: var(--equity-fg); }
 .badge--etf { background: var(--etf-bg); color: var(--etf-fg); }
-.badge--order { background: var(--order-badge-bg); color: var(--order-fg); }
+.badge--order { width: fit-content; background: var(--order-badge-bg); color: var(--order-fg); }
 .event { font-size: var(--fs-xs); white-space: nowrap; }
 .event--soon { color: var(--near-fg); font-weight: 600; }
 .badge--danger { background: var(--expired-bg); color: var(--expired-fg); }
@@ -841,7 +841,7 @@ fieldset.form__section { min-inline-size: 0; }
 :root:is([data-font='large'], [data-font='xlarge']) .num { white-space: nowrap; }
 /* El importe no se parte (lleva espacios duros), pero lo que lo acompaña baja de línea en vez de cortarse. */
 :root:is([data-font='large'], [data-font='xlarge']) .hl-figure.num { white-space: normal; }
-@media (max-width: 350px) {
+@media (max-width: 380px) {
   :root[data-font='xlarge'] .cartera.cartera .highlights { grid-template-columns: minmax(0, 1fr); }
   :root[data-font='xlarge'] .cartera .highlights .hl-cell { flex-basis: 100%; }
 }
@@ -1923,7 +1923,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .cartera-toolbar .cartera-tabs button { flex: none; border: 0; border-radius: 999px; padding-inline: 12px; font-size: var(--fs-sm); scroll-snap-align: center; }
   .cartera-toolbar :is(.select, .select-menu, .btn) { min-height: 44px; }
   /* Secciones y filtros en una fila; el buscador debajo y los datos enseguida. */
-  .cartera-toolbar { flex-wrap: nowrap; gap: 6px; margin-bottom: 6px; }
+  .cartera-toolbar { flex-wrap: nowrap; gap: 6px; margin-bottom: 12px; }
   .cartera-toolbar .btn { flex: none; padding-inline: 10px; }
   .cartera-filters { margin-bottom: 8px; }
   .cartera-filter-dialog .select-menu { width: 100%; height: 44px; }
@@ -2088,9 +2088,8 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 }
 .renta__h {
   margin: 22px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border);
-  font-size: var(--fs-2xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2);
+  font-size: var(--fs-sm); font-weight: 600;
 }
-.renta__h .sub { text-transform: none; letter-spacing: 0; }
 .renta-block .table-wrap { overflow-x: auto; }
 .renta > .footnote { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; }
 .renta-summary { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
@@ -2367,7 +2366,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .sheet--tappable [data-edit]:hover { background-color: color-mix(in oklab, var(--text) 6%, transparent); box-shadow: 0 0 0 4px color-mix(in oklab, var(--text) 6%, transparent); }
 .sheet--tappable .sheet-level--order[data-edit]:hover { background-color: color-mix(in oklab, var(--text) 6%, var(--order-bg)); box-shadow: inset 2px 0 0 var(--order-edge); }
 .sheet--tappable .sheet-kpi[data-edit]:hover, .sheet--tappable .sheet__notes p[data-edit]:hover { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text-2) 50%, var(--border)); }
-.sheet--inline .sheet-input:not(:focus):not(:hover) { border-color: transparent; background: transparent; }
+@media (pointer: fine) { .sheet--inline .sheet-input:not(:focus):not(:hover) { border-color: transparent; background: transparent; } }
 /* Paso de la entrada a la app: el logo solo mientras recarga y la app aparece con un fundido. */
 .enter-splash {
   position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 18px;
@@ -2825,9 +2824,7 @@ html[data-locked] #root, html[data-locked] dialog:not(.app-lock) { visibility: h
 .app-lock-settings { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ---------- Ficha en el móvil: una sola cabecera ---------- */
-/* La fila de la tabla repetía nombre, precio y variación justo encima: al abrir la ficha se oculta, como en escritorio. */
 @media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
-  .wl-table tr.row.row--open:has(+ .row-expand) { display: none !important; }
   .xp .xp__head {
     display: flex; flex-wrap: nowrap; align-items: center; gap: 10px;
   }
@@ -3018,6 +3015,11 @@ dialog select:not([multiple]) {
   :root[data-font='xlarge'] .portfolio-chart-tabs { overflow-x: auto; scrollbar-width: none; }
   :root[data-font='xlarge'] .portfolio-chart-tabs button { flex: none; padding-inline: 8px; }
   .cartera-compact .name-btn { overflow-wrap: break-word; hyphens: auto; }
+  :root[data-font='xlarge'] .cartera-compact .name-btn { hyphens: manual; }
+  :root[data-font='xlarge'] .cartera-compact .col-name .logo { display: none; }
+  :root[data-font='xlarge'] .portfolio-annual .table-wrap { overflow-x: auto; }
+  :root[data-font='xlarge'] .portfolio-annual .cartera-table { font-size: 0.7rem; }
+  :root[data-font='xlarge'] .cartera-exposure .col-name :is(.name, .name-btn, strong) { white-space: normal; }
   .renta-summary th { white-space: normal; }
   .renta-summary td { white-space: nowrap; }
 }
@@ -3293,7 +3295,6 @@ dialog select:not([multiple]) {
 .op-types ~ .form__section .item-id { margin-bottom: 8px; }
 .field > .file-btn { font-size: var(--fs-md); color: var(--text); }
 .field > .file-btn.btn--primary { color: var(--accent-text); }
-@media (max-width: 700px) { .wl-table.cartera-exposure tr.row.row--open:has(+ .row-expand) { display: table-row !important; } }
 @media (max-width: 700px) { .portfolio-summary .cartera-totals .hl-figure small { display: block; } }
 .tab__name { padding-right: 1px; }
 .sync__btn[aria-disabled] { cursor: default; }
@@ -3302,3 +3303,41 @@ dialog select:not([multiple]) {
 .dialog--expired .fam-access { padding: 12px 0 0; border: 0; background: none; box-shadow: none; width: 100%; max-width: none; }
 .dialog--expired .fam-access__btn { white-space: normal; }
 .form > .error-box:last-child { margin-bottom: 12px; }
+.pill__mark { margin-right: 3px; font-weight: 500; opacity: 0.75; }
+@media (max-width: 700px) {
+  .hl-strip .hl-group__label { flex-basis: 100%; }
+  .hl-strip .hl-group { row-gap: 2px; }
+  .topbar :is(.btn--icon, .sync__btn) { min-width: 44px; justify-content: center; }
+  .table-wrap--watchlist:not(:has(tbody tr.row)) { border: 0; }
+}
+
+/* ---------- Ajustes: acciones de una fila, y repaso de tableta ---------- */
+.settings-actions { display: flex; gap: 8px; }
+.sell-sim__notes:has(> :only-child) { padding-left: 0; list-style: none; }
+@media (max-width: 700px) { .settings-actions > .btn { flex: 1; min-height: 44px; } }
+@media (min-width: 701px) and (max-width: 1023px) and (pointer: fine) { .field .date-field { min-height: 0; } }
+.btn { user-select: none; -webkit-user-select: none; }
+/* El arranque ocupa lo mismo que lo que llega. */
+.topbar:has(> .skel-seg) { min-height: 65px; }
+.topbar > .skel-seg { padding: 0; border: 0; background: none; }
+.skel-chart { opacity: 0.55; }
+@media (max-width: 700px) {
+  .topbar:has(> .skel-seg) { min-height: 53px; }
+  .topbar .brand:has(+ .skel-seg), .topbar > .skel-seg > :not(:first-child) { display: none; }
+  .topbar > .skel-seg { padding-left: 8px; }
+  .hl-strip--skel :is(.hl-group:not(:first-child), .skel:not(:first-child)) { display: none; }
+  .hl-strip--skel .skel { width: 180px !important; }
+  .skel-page .skel-toolbar:first-child .skel-seg { gap: 14px; padding-inline: 4px; border: 0; background: none; }
+  .skel-page .skel-toolbar:first-child .skel-seg > :nth-child(-n + 3) { display: block; }
+  .skel-page .skel-toolbar:first-child > .skel { width: 44px !important; height: 44px !important; border-radius: 12px; }
+  :root:is([data-font='large'], [data-font='xlarge']) .highlights-toggle span:first-child { white-space: normal; }
+}
+@media (max-width: 340px) { .date-field .icon--calendar { display: none; } }
+/* La sesión caducada sale encima de la app: sus botones, no los de la portada. */
+.dialog--expired .fam-access .fam-access__btn { border-color: var(--border); font-family: inherit; font-size: var(--fs-md); font-weight: 600; letter-spacing: 0; text-transform: none; }
+.dialog--expired .fam-access .fam-access__btn--primary { border-color: transparent; background: var(--accent); color: var(--accent-text); }
+.dialog--expired .fam-access .fam-access__btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, black); }
+@media (min-width: 1024px) {
+  :root[data-font='xlarge'] .cartera-open .col-name .sub { flex-wrap: wrap; }
+  :root[data-font='xlarge'] .cartera-open .col-name .sub > .sub-sector { display: none; }
+}

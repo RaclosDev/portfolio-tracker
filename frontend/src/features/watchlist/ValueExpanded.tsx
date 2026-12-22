@@ -1,13 +1,14 @@
 import { useKeepScroll } from '../../lib/useKeepScroll.ts';
 import { PriceAlertButton } from '../alerts/PriceAlerts.tsx';
 import { DEFAULT_STATUS_NAMES, displayTicker, isFundType, tradingViewSymbol, type FundComposition, type WatchlistRow } from '@/shared';
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/client.ts';
 import { useSettings } from '../../api/hooks.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { pct, price } from '../../lib/format.ts';
+import { keepTabInside } from '../../lib/keepTabInside.ts';
 import { tabListKeys } from '../../lib/tabs.ts';
 import { useEscape } from '../../lib/useEscape.ts';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
@@ -125,6 +126,11 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
   const views = fund ? FUND_VIEWS : VIEWS;
   // En el móvil, la ficha con los datos y, debajo, la gráfica.
   const phone = useMedia(MOBILE);
+  // Abierta con el teclado, el foco entra en ella (la fila ya lo intenta, pero aquí puede no haber cargado todavía).
+  useEffect(() => {
+    const at = document.activeElement;
+    if (at === document.body || at?.closest(`#fila-${row.item.id}`)) box.current?.focus({ preventScroll: true });
+  }, [row.item.id]);
   useKeepScroll(phone);
   const [fichaView, setFichaView] = useFichaView();
   const view = phone ? 'velas' : views.some(([v]) => v === chosen) ? chosen : 'velas';
@@ -196,7 +202,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
   );
 
   return (
-    <div ref={box} tabIndex={-1} className={`xp${rail ? ' xp--rail' : ''}${active ? ' xp--active' : ''}${phone ? ` xp--show-${fichaView}` : ' xp--compact'}`} style={width ? { width } : undefined} {...(phone ? { role: 'dialog', 'aria-modal': true } : { role: 'region' })} aria-labelledby={`${id}-title`}>
+    <div ref={box} tabIndex={-1} className={`xp${rail ? ' xp--rail' : ''}${active ? ' xp--active' : ''}${phone ? ` xp--show-${fichaView}` : ' xp--compact'}`} style={width ? { width } : undefined} {...(phone ? { role: 'dialog', 'aria-modal': true, onKeyDown: keepTabInside } : { role: 'region' })} aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="sr-only">Detalle de {item.name ?? item.symbol}</h2>
       {rail}
       <div className="xp__main">

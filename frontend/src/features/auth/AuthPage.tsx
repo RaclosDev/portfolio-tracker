@@ -247,9 +247,11 @@ AccessProps & {
       {(google || passkeyFirst) && <p className="fam-access__divider">o con tu email</p>}
       <form className="fam-access__form" onSubmit={submit} aria-labelledby={titleId} noValidate>
         <label className="fam-access__field">
-          Email
+          <span id={`${titleId}-email`}>Email</span>
           <input
             id="login-email"
+            data-autofocus
+            aria-labelledby={`${titleId}-email`}
             className="fam-access__input"
             name="email"
             type="email"

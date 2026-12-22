@@ -13,12 +13,17 @@ import { Dialog } from './Dialog.tsx';
 export interface ToastAction {
   label: string;
   onClick: () => void | Promise<void>;
+  /** Varios seguidos de la misma clase se juntan en un aviso, y su botón los deshace todos, del último al primero. */
+  group?: { key: string; text: (n: number) => string };
 }
 interface Toast {
   id: number;
   message: string;
   kind: 'ok' | 'error';
   action?: ToastAction;
+  /** Lo que queda por hacer al pulsar el botón: se vacía de atrás adelante. */
+  steps: ToastAction['onClick'][];
+  running?: boolean;
   duration: number;
 }
 interface ConfirmRequest {
@@ -44,9 +49,15 @@ export function toast(message: string, opts: { kind?: 'ok' | 'error'; action?: T
   const kind = opts.kind ?? 'ok';
   // Con acción (Deshacer) o error se deja más tiempo para leerlo y reaccionar: en el móvil, 8 s no daban.
   const duration = opts.duration ?? (opts.action ? 15000 : kind === 'error' ? 7000 : 3500);
-  const t: Toast = { id: nextId++, message, kind, action: opts.action, duration };
-  // El mismo aviso otra vez sustituye al anterior en lugar de apilarse.
-  toasts = [...toasts.filter((x) => x.message !== message).slice(-2), t]; // como mucho 3 a la vez
+  const group = opts.action?.group;
+  const joined = group && toasts.find((x) => x.action?.group?.key === group.key && !x.running);
+  const steps = [...(joined?.steps ?? []), ...(opts.action ? [opts.action.onClick] : [])];
+  const t: Toast = { id: nextId++, message: joined ? group.text(steps.length) : message, kind, action: opts.action, steps, duration };
+  // El mismo aviso otra vez sustituye al anterior, salvo que lleve su propio «Deshacer»: se perdería.
+  const rest = toasts.filter((x) => x !== joined && (x.message !== message || (x.action && x.kind === 'ok')));
+  // Como mucho 3 a la vez; se van antes los que no ofrecen nada.
+  while (rest.length > 2) rest.splice(Math.max(0, rest.findIndex((x) => !x.action)), 1);
+  toasts = [...rest, t];
   emit();
   return t.id;
 }
@@ -169,13 +180,15 @@ function ToastView({ t }: { t: Toast }) {
   const run = async () => {
     if (!t.action || busy) return;
     setBusy(true);
+    t.running = true;
+    const all = async () => { while (t.steps.length) { await t.steps.at(-1)!(); t.steps.pop(); } };
     try {
-      await t.action.onClick();
+      await all();
       dismissToast(t.id);
     } catch (e) {
       dismissToast(t.id);
       // Sin el botón, lo borrado ya no se podía recuperar.
-      toast(errorText(e, 'No se pudo deshacer.'), { kind: 'error', action: { label: 'Reintentar', onClick: t.action.onClick } });
+      toast(errorText(e, 'No se pudo deshacer.'), { kind: 'error', action: { label: 'Reintentar', onClick: all } });
     }
   };
 

@@ -94,7 +94,7 @@
 .pd-lots .wl-table :is(td, th) { padding: 7px 5px; }
 .pd-lots .wl-table .sub { display: block; }
 /* En el móvil no cabe todo: las acciones ya van arriba, junto al nombre. */
-@media (max-width: 700px) { .pd-lots .wl-table.ticker-lots tr > :is(td, th):nth-child(2) { display: none; } }
+@media (max-width: 1100px) { .pd-lots .wl-table.ticker-lots tr > :is(td, th):nth-child(2) { display: none; } }
 
 .pd-tax__year { margin: 0; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .pd-tax__table { width: 100%; font-size: 14px; }
@@ -118,12 +118,14 @@
   .pd-push, .pd-frame { transition: none; }
   .pd-blink > td { animation: none; }
 }
-@media (max-width: 760px) {
+@media (max-width: 960px) {
   .pd-features { grid-template-columns: minmax(0, 1fr); }
   .pd-feature { padding: 18px; }
   /* La barra, debajo del nombre: a su lado lo dejaba en una letra. */
   .pd-expo li { grid-template-columns: 28px minmax(0, 1fr) auto; row-gap: 6px; }
   .pd-expo__bar { grid-area: 2 / 2 / auto / -1; }
+}
+@media (max-width: 760px) {
   .pd-app { padding: 10px; }
   .pd-live__frame { height: 640px; min-height: 0; }
   .pd-push { top: -16px; }

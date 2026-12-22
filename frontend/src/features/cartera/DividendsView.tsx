@@ -2,7 +2,6 @@ import { forecastDividends, localToday, shiftDate, type DividendHolding, type Ex
 import { useMemo, useState } from 'react';
 import { usePortfolioDividends } from '../../api/hooks.ts';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
-import { errorText } from '../../components/feedback.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { TableSkeleton } from '../../components/Skeleton.tsx';
 import { money, qty, share, shortMoney } from '../../lib/format.ts';
@@ -70,7 +69,7 @@ export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: 
     return (
       <div className="dividends">
         <div className="error-box" role="alert">
-          No se ha podido cargar la previsión. {errorText(query.error, 'Vuelve a intentarlo en un momento.')}{' '}
+          No se ha podido cargar la previsión. {' '}
           <button type="button" className="btn" onClick={() => void query.refetch()}>Reintentar</button>
         </div>
         {lastYear > 0 && <section className="pcard"><div className="highlights"><Figure label="Cobrado en 12 meses, bruto" value={eur(lastYear)} /></div></section>}
@@ -128,7 +127,7 @@ export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: 
           <Figure label="Próximos 12 meses, bruto" value={eur(f.totalEur)} sub={`≈ ${mobile ? shortMoney(f.totalEur * (1 - TAX), { cents: 0 }) : money(f.totalEur * (1 - TAX), 'EUR', 0)} tras el 19 %`} />
           <Figure label="Media al mes" value={eur(f.totalEur / 12)} />
           <Figure label="Rentabilidad de la cartera" value={share(missing.length || !valueEur ? null : f.totalEur / valueEur, 2)} />
-          <Figure label="Cobrado en 12 meses, bruto" value={eur(lastYear)} sub={lastYear - lastYearNet > 0.005 ? `${eur(lastYearNet)} sin la retención en origen` : undefined} />
+          <Figure label="Cobrado en 12 meses, bruto" value={eur(lastYear)} sub={lastYear - lastYearNet > 0.005 ? `${eur(lastYearNet)} netos` : undefined} />
         </div>
         <div className="dividend-months" role="group" aria-label="Previsión por mes">
           {f.months.map((m) => {

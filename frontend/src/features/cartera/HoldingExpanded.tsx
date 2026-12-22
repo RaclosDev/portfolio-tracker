@@ -2,6 +2,7 @@ import { useKeepScroll } from '../../lib/useKeepScroll.ts';
 import { PriceAlertButton } from '../alerts/PriceAlerts.tsx';
 import { DEFAULT_SETTINGS, OPERATION_LABELS, instrumentKind, localToday, positionStats, sellMetrics, tradingViewSymbol, type Item, type Operation } from '@/shared';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
+import { keepTabInside } from '../../lib/keepTabInside.ts';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { avgPrice, money, pct, price, qty, share, shortDate, shortMoney } from '../../lib/format.ts';
 import { tabListKeys } from '../../lib/tabs.ts';
@@ -287,7 +288,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const isin = inst?.isin ?? t.isin;
 
   return (
-    <div ref={box} tabIndex={-1} className={`xp xp--cartera xp--active${rail ? ' xp--rail' : ''}${phone ? ` xp--show-${fichaView}` : ' xp--compact'}`} {...(phone ? { role: 'dialog', 'aria-modal': true } : { role: 'region' })} aria-labelledby={`${id}-title`}>
+    <div ref={box} tabIndex={-1} className={`xp xp--cartera xp--active${rail ? ' xp--rail' : ''}${phone ? ` xp--show-${fichaView}` : ' xp--compact'}`} {...(phone ? { role: 'dialog', 'aria-modal': true, onKeyDown: keepTabInside } : { role: 'region' })} aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`} className="sr-only">Detalle de {name}</h2>
       {rail}
       <div className="xp__main">
@@ -476,7 +477,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                           {money(st.lastYearIncomeEur, 'EUR', 2)}
                           {holding?.valueEur && st.lastYearIncomeEur > 0 ? <span className="sheet__sub">{share(st.lastYearIncomeEur / holding.valueEur, 2)} sobre el valor</span> : null}
                         </Row>
-                        {holding && t.incomeSinceOpenEur > 0 && t.costEur > 0 && t.cycleStart && (
+                        {holding && t.incomeSinceOpenEur > 0 && Math.abs(t.incomeSinceOpenEur - income) >= 0.005 && t.costEur > 0 && t.cycleStart && (
                           <Row label={`Desde ${shortDate(t.cycleStart)}`}>
                             {money(t.incomeSinceOpenEur, 'EUR', 2)}
                             <span className="sheet__sub">{share(t.incomeSinceOpenEur / t.costEur, 1)} sobre el coste</span>

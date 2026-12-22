@@ -35,6 +35,10 @@ Arreglos de la auditoría integral del 21 de diciembre de 2026 y funciones nueva
 - Cambiar un precio en la tabla de Vigilar sustituye el que había y se puede deshacer (#332).
 - Fallos de red y del servidor: volver a entrar sin perder lo escrito, buscar y «Deshacer» se pueden reintentar, y si otro dispositivo cambió una operación se elige con qué quedarse (#333).
 - La app arranca con un 11 % menos de código (#333).
+- «Deshacer» recupera todas las operaciones o valores borrados seguidos, no solo el último, y deshacer una compra cierra también la propuesta de precios (#334).
+- Sin conexión, Dividendos, Evolución, Exposición y el gráfico lo dicen y dejan reintentar en vez de quedarse cargando (#334).
+- Guardar y borrar se cierran en cuanto está hecho, aunque la red vaya lenta (#334).
+- Arranque con la forma de la pantalla que llega, tabla de Vigilar sin columnas cortadas en tableta y con letra muy grande, y menos textos (#334).
 
 ### Cálculos y renta
 
