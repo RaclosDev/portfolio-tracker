@@ -10,3 +10,4 @@ export * from './exposure.ts';
 export * from './kind.ts';
 export * from './money.ts';
 export * from './simulate.ts';
+export * from './dividends.ts';

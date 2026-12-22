@@ -65,7 +65,7 @@ public class SpaWebConfig implements WebMvcConfigurer {
     private static final Pattern SPA_ROUTE = Pattern.compile(
             "(?:demo(?:/|$))?(?:|login|registro|recuperar|reset-password"
                     + "|lista(?:/(?:visitados|0*[1-9]\\d*))?"
-                    + "|cartera(?:/(?:resumen|abiertas|exposicion|cerradas|registro|renta))?"
+                    + "|cartera(?:/(?:resumen|abiertas|exposicion|dividendos|cerradas|registro|renta))?"
                     + "|(?:cartera|valor)/(?:\\^|%5E)?[A-Z0-9][A-Z0-9.=-]{0,30})/?");
 
     @Override

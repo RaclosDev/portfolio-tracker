@@ -13,6 +13,7 @@ import { confirmLeave } from '../../components/unsaved.ts';
 import { tabListKeys } from '../../lib/tabs.ts';
 import { PortfolioCharts, PortfolioMix } from './PortfolioCharts.tsx';
 import { ExposureView } from './ExposureView.tsx';
+import { DividendsView } from './DividendsView.tsx';
 import { ClosedView, HoldingsView, type CarteraTag } from './HoldingsView.tsx';
 import { buildModel, signed, type CarteraModel } from './model.ts';
 import { TagFilters, type TypeFilter } from '../watchlist/TagFilters.tsx';
@@ -301,6 +302,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
   };
   /** Filtros propios de la pestaña (Exposición, Registro): cuántos hay puestos y cómo quitarlos. */
   const [extra, setExtra] = useState<ExtraFilters | null>(null);
+  const withSearch = tab !== 'resumen' && tab !== 'dividendos';
   const searchable = tab === 'abiertas' || tab === 'cerradas';
   const q = searchable ? norm(search.trim()) : '';
   const model = useMemo(() => {
@@ -470,7 +472,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
 
       {!empty && tab !== 'renta' && (mobile ? (
         <>
-          {tab !== 'resumen' && <div className="cartera-filters no-print">{searchBox}</div>}
+          {withSearch && <div className="cartera-filters no-print">{searchBox}</div>}
           {showFilters && (
             <Dialog title="Filtros" className="watchlist-filter-dialog cartera-filter-dialog" onClose={() => setShowFilters(false)} footer={(
               <>
@@ -485,7 +487,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
         </>
       ) : (
         <div className="cartera-filters no-print">
-          {tab !== 'resumen' && searchBox}
+          {withSearch && searchBox}
           {tagFilters}
           {filtered && (
             <button type="button" className="btn btn--ghost" onClick={() => setFilters({ type: 'all', currency: 'all' })}>
@@ -533,6 +535,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
           {tab === 'resumen' && <ResumenView model={model} mobile={mobile} />}
           {tab === 'abiertas' && <HoldingsView model={model} onOpen={toggleOpen} onTag={onTag} expanded={expand} />}
           {tab === 'exposicion' && <ExposureView model={model} onOpen={setTicker} search={search} filterSlot={filterSlot} mobile={mobile} onFilters={setExtra} />}
+          {tab === 'dividendos' && <DividendsView model={model} onOpen={setTicker} />}
           {tab === 'cerradas' && <ClosedView model={model} onOpen={toggleOpen} onTag={onTag} expanded={expand} />}
           {tab === 'registro' && <RegistroView model={model} search={search} filterSlot={filterSlot} mobile={mobile} onFilters={setExtra} onImport={() => setImporting(true)} onEdit={(op) => setEditing({ op })} />}
           {tab === 'renta' && <RentaView model={full} />}

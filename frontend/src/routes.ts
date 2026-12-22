@@ -11,7 +11,7 @@ export const LS_PAGE = 'watchlist.pagina';
  * Cualquier otra ruta (incluida /) lleva a la última pantalla que se vio en este navegador.
  */
 
-export const CARTERA_TABS = ['resumen', 'abiertas', 'exposicion', 'cerradas', 'registro', 'renta'] as const;
+export const CARTERA_TABS = ['resumen', 'abiertas', 'exposicion', 'dividendos', 'cerradas', 'registro', 'renta'] as const;
 export type CarteraTab = (typeof CARTERA_TABS)[number];
 export const LS_CARTERA_TAB = 'watchlist.cartera.pestana';
 /** Nombre de cada pestaña de la cartera, tal como se ve en la pantalla (y en el título de la pestaña del navegador). */
@@ -19,6 +19,7 @@ export const CARTERA_TAB_LABELS: Record<CarteraTab, string> = {
   resumen: 'Resumen',
   abiertas: 'En cartera',
   exposicion: 'Exposición',
+  dividendos: 'Dividendos',
   cerradas: 'Cerradas',
   registro: 'Registro',
   renta: 'Renta',

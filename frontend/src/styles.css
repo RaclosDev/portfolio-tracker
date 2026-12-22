@@ -2643,3 +2643,44 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 .sell-sim__result { margin: 0; }
 .sell-sim__notes { margin: 12px 0; padding-left: 18px; display: grid; gap: 6px; font-size: var(--fs-sm); }
 @media (max-width: 700px) { .sell-sim__form { grid-template-columns: 1fr 1fr; } .sell-sim__form .field:last-child { grid-column: 1 / -1; } }
+
+/* Dividendos: previsión por mes, calendario y tabla por valor. */
+.dividends { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.dividends__h { margin: 0 0 8px; font-size: var(--fs-md); }
+.dividend-months { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 4px; margin-top: 12px; }
+.dividend-months button {
+  display: grid; grid-template-rows: 16px 120px auto; gap: 4px; padding: 4px 0; min-width: 0; border: 0; border-radius: 6px;
+  background: none; color: var(--text); font: inherit; cursor: pointer;
+}
+.dividend-months button:disabled { color: var(--text-2); cursor: default; }
+.dividend-months button[aria-pressed='true'] { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--accent); }
+.dividend-months__value { font-size: 11px; text-align: center; }
+.dividend-months__bar { display: flex; flex-direction: column; justify-content: flex-end; width: min(100%, 34px); margin: 0 auto; border-bottom: 1px solid var(--border); }
+.dividend-months__bar i { display: block; background: var(--accent); }
+.dividend-months__bar .is-estimated, .dividend-legend .is-estimated { background: color-mix(in oklab, var(--accent) 38%, transparent); }
+.dividend-months__name { font-size: 11px; text-align: center; }
+.dividend-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--accent); }
+.dividend-calendar { display: grid; gap: 14px; }
+.dividend-calendar h3 { margin: 0 0 4px; font-size: var(--fs-sm); color: var(--text-2); font-weight: 600; }
+.dividend-calendar h3::first-letter { text-transform: uppercase; }
+.dividend-calendar ul { list-style: none; margin: 0; padding: 0; }
+.dividend-row {
+  display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; min-height: 48px; padding: 6px 0;
+  border: 0; border-top: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.dividend-row:hover { background: var(--surface-2); }
+.dividend-row__date { white-space: nowrap; }
+.dividend-row .stack--right { align-items: flex-end; }
+.dividend-row__ok { color: var(--accent); }
+@media (min-width: 1024px) {
+  .dividend-calendar { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+}
+@media (max-width: 1023px) {
+  .cartera-dividends > :is(thead, tbody, tfoot) > :is(tr, tr.row) > :is(.col-year, .col-yield) {
+    display: table-cell; padding: 7px 6px; vertical-align: middle; border-bottom: 1px solid var(--border);
+  }
+  .cartera-dividends .col-name { width: 50%; }
+  .cartera-dividends .col-year { width: 28%; }
+  .cartera-dividends .col-yield { width: 22%; }
+}
+.dividend-more { width: 100%; margin-top: 12px; }

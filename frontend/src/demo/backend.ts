@@ -54,6 +54,8 @@ const DAY = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' });
 const today = () => DAY.format(new Date());
 const daysAgo = (days: number) => shiftDate(today(), -days);
 const round = (value: number, decimals = 2) => +value.toFixed(decimals);
+/** Los que no reparten dividendo. */
+const NO_DIVIDEND = new Set(['NVDA', 'GOOGL', 'VWCE.DE', 'SXR8.DE', 'META']);
 /** Precio al tick de su mercado, como llega de verdad: 2 decimales desde 10, 3 desde 1 y 4 por debajo. */
 const tick = (value: number) => round(value, value < 1 ? 4 : value < 10 ? 3 : 2);
 
@@ -317,7 +319,6 @@ function seedPortfolio() {
     { ticker: 'TEF.MC', buys: [[780, 600], [610, 400]], sold: 420, broker: 'ING' },
     { ticker: 'META', buys: [[850, 12], [700, 8]], sold: 75, broker: 'Interactive Brokers' },
   ];
-  const NO_DIVIDEND = new Set(['NVDA', 'GOOGL', 'VWCE.DE', 'SXR8.DE', 'META']);
   /** Notas de algunas operaciones (`valor:compra1|compra2|venta`), como las que escribiría cualquiera. */
   const NOTES: Record<string, string> = {
     'IBE.MC:compra1': 'Primera compra: base de la cartera por dividendo.',
@@ -459,6 +460,18 @@ function portfolioComposition() {
     }),
     asOf: null, source: 'Datos de demostración', fetchedAt: stamp(),
   }]));
+}
+/** Los cuatro últimos trimestres de lo que reparte dividendo, y para algunos la próxima fecha ya anunciada. */
+function portfolioDividends() {
+  const held = instruments.filter((i) => i.symbol && CATALOG.has(i.symbol));
+  return Object.fromEntries(held.map((i, n) => {
+    const amount = round(CATALOG.get(i.symbol!)!.price * 0.008, 4);
+    const first = 20 + ((n * 17) % 60);
+    return [i.ticker, {
+      dividends: NO_DIVIDEND.has(i.symbol!) ? [] : [3, 2, 1, 0].map((q) => ({ date: daysAgo(first + q * 91), amount })),
+      exDividend: n % 3 === 0 && !NO_DIVIDEND.has(i.symbol!) ? daysAgo(first - 91) : null, stale: false,
+    }];
+  }));
 }
 function portfolioHistory(query: unknown) {
   const { from, to } = portfolioHistoryQuerySchema.parse(query);
@@ -672,6 +685,7 @@ function handle(method: string, url: URL, body: unknown): unknown {
     }
     case 'GET /api/portfolio/history': return portfolioHistory(query);
     case 'GET /api/portfolio/composition': return portfolioComposition();
+    case 'GET /api/portfolio/dividends': return portfolioDividends();
     case 'POST /api/operations': return saveOperation(body as { operation?: unknown; instrument?: unknown });
     case 'POST /api/operations/broker': {
       const { ids, broker, needsReview } = bulkBrokerSchema.parse(body);

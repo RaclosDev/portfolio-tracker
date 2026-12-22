@@ -1,5 +1,6 @@
 package com.cartera.dto.portfolio;
 
+import com.cartera.dto.market.Dividend;
 import com.cartera.dto.market.Quote;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.Valid;
@@ -26,6 +27,10 @@ public final class PortfolioDtos {
     /** Lo que cambia de {@link CarteraView} entre dos refrescos en directo: sin operaciones ni instrumentos. */
     public record PortfolioQuotes(Map<String, Quote> quotes, Map<String, Double> fx, List<String> fxStale,
                                   String generatedAt, String throttledUntil) {
+    }
+
+    /** Dividendos por acción de un valor en su divisa, por fecha ex; {@code exDividend}: la próxima (o la última) conocida. */
+    public record HoldingDividends(List<Dividend> dividends, String exDividend, boolean stale) {
     }
 
     /** Cambia el bróker de varias operaciones a la vez. */
