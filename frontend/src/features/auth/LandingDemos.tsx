@@ -20,7 +20,6 @@ import { buildModel, type CarteraModel } from '../cartera/model.ts';
 import { LotsTable } from '../cartera/TickerParts.tsx';
 import { Highlights } from '../watchlist/Highlights.tsx';
 import { nearestGap } from '../watchlist/order.ts';
-import { filterRow, StatusFilter, type Filter } from '../watchlist/StatusFilter.tsx';
 import { columns, MobileLevel, PriceCell, type CellCtx } from '../watchlist/WatchlistTable.tsx';
 import './landing-demos.css';
 
@@ -124,7 +123,6 @@ const byNearest = (a: WatchlistRow, b: WatchlistRow) =>
 export function WatchDemo() {
   const data = useDemo();
   const [rows, setRows] = useState<WatchlistRow[] | null>(null);
-  const [filter, setFilter] = useState<Filter>('all');
   const [push, setPush] = useState<Push | null>(null);
   const [blink, setBlink] = useState<number | null>(null);
   useEffect(() => { if (data) setRows([...data.watch.rows].sort(byNearest)); }, [data]);
@@ -177,7 +175,7 @@ export function WatchDemo() {
   };
   const visible = TABLE_COLUMNS.map((id) => columns.find((c) => c.id === id)).filter((c) => c !== undefined);
   const level = (i: number) => columns.find((c) => c.id === `level${i}`);
-  const shown = rows.filter(filterRow(filter)).slice(0, SHOWN_ROWS);
+  const shown = rows.slice(0, SHOWN_ROWS);
   const groups: { label: string | null; span: number }[] = [];
   for (const c of visible) {
     const last = groups.at(-1);
@@ -198,9 +196,6 @@ export function WatchDemo() {
       </div>
       <div className="pd-app">
         <Highlights rows={rows} base={ctx.base} onLocate={() => undefined} quoteInfo={null} />
-        <div className="pd-watch__filters">
-          <StatusFilter rows={rows} bands={data.settings.bands} names={statusNames} value={filter} onChange={setFilter} />
-        </div>
         <div className="table-wrap table-wrap--watchlist">
           <table className="wl-table wl-table--watchlist">
             <thead>
@@ -218,7 +213,6 @@ export function WatchDemo() {
                 <th className="col-mobile-price al-right">Precio</th>
                 <th className="col-mobile-signal al-right">Estado</th>
                 <th className="col-mobile-buy al-right">Compra 1</th>
-                <th className="col-mobile-buy al-right">Compra 2</th>
               </tr>
             </thead>
             <tbody>
@@ -233,14 +227,13 @@ export function WatchDemo() {
                       {r.metrics.status === 'unknown'
                         ? <span className="muted">Sin datos</span>
                         : <span className={`pill pill--${r.metrics.status}`}>{statusNames[r.metrics.status]}</span>}
-                      {r.metrics.nearestDistancePct != null && <span className="num sub">{pct(r.metrics.nearestDistancePct)}</span>}
+                      {r.metrics.nearestDistancePct != null && r.metrics.status !== 'reached' && <span className="num sub">{pct(r.metrics.nearestDistancePct)}</span>}
                       {r.metrics.sellStatus === 'reached' && <span className="pill pill--sell">Zona de venta</span>}
                       {(r.item.orderActive || r.item.sellOrderActive) && <span className="pill watchlist-order-pill">Con orden</span>}
                     </span>
                   </td>
                   {/* En el móvil la app edita las compras en su diálogo; aquí la celda se puede pulsar también. */}
                   <td className="col-mobile-buy al-right">{level(0)?.cell(r, ctx) ?? <MobileLevel row={r} index={0} />}</td>
-                  <td className="col-mobile-buy al-right">{level(1)?.cell(r, ctx) ?? <MobileLevel row={r} index={1} />}</td>
                 </tr>
               ))}
             </tbody>

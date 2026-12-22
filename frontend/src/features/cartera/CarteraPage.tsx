@@ -147,6 +147,10 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
         {mobile && <Breakdown model={model} className="pcard portfolio-breakdown" />}
         <WealthCard model={full} />
         <TargetsCard model={full} />
+      </div>
+      <div className="portfolio-analytics">
+        <PortfolioCharts model={model} />
+        <PortfolioMix model={model} byBroker={byBroker} />
         <section className="pcard portfolio-annual" aria-labelledby="annual-results-title">
           <div className="pcard__head">
             <h2 id="annual-results-title">Ventas y cobros por año</h2>
@@ -197,10 +201,6 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
             </table>
           </div>
         </section>
-      </div>
-      <div className="portfolio-analytics">
-        <PortfolioCharts model={model} />
-        <PortfolioMix model={model} byBroker={byBroker} />
         <details className="pcard portfolio-lifetime">
           <summary><h2>Desde el principio</h2><Icon name="chevron" /></summary>
           <table className="renta-summary">

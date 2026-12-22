@@ -192,13 +192,13 @@ export function RentaView({ model }: { model: CarteraModel }) {
             {y.sales.map((s) => (
               <Entry key={`s${s.id}`} name={name(s.ticker)} value={showComputable ? s.computableEur : s.taxGainEur}
                 left={<>{shortDate(s.date)} · {qty(s.shares)} {s.shares === 1 ? 'acción' : 'acciones'}<br />Compra: {buyDates(s.matches.map((m) => m.buyDate))}</>}
-                right={<>{eur(s.proceedsEur)}<br />− {eur(s.taxCostEur)}{s.deferredLossEur > 0 && <><br />aplazados {eur(s.deferredLossEur)}</>}</>} />
+                right={<>{eur(s.proceedsEur)}<br />{eur(-s.taxCostEur)}{s.deferredLossEur > 0 && <><br />aplazados {eur(s.deferredLossEur)}</>}</>} />
             ))}
             {y.rights.map((r) => (
               <Entry key={`r${r.id}`} name={name(r.ticker)} value={r.gainEur} left={<>{shortDate(r.date)} · venta de derechos</>}
-                right={r.feesEur ? <>{eur(r.grossEur)}<br />− {eur(r.feesEur)}</> : null} />
+                right={r.feesEur ? <>{eur(r.grossEur)}<br />{eur(-r.feesEur)}</> : null} />
             ))}
-            <Entry name="Total" value={showComputable ? y.gpBalance : salesTotals.gain} right={<>{eur(salesTotals.proceeds)}<br />− {eur(salesTotals.cost)}</>} />
+            <Entry name="Total" value={showComputable ? y.gpBalance : salesTotals.gain} right={<>{eur(salesTotals.proceeds)}<br />{eur(-salesTotals.cost)}</>} />
           </ul>
         ) : (
           <div className="table-wrap">

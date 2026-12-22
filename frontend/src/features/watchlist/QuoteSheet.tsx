@@ -120,6 +120,14 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
     else if (el.type !== 'checkbox') el.select();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing]);
+  useEffect(() => {
+    const fields = [...(root.current?.querySelectorAll<HTMLInputElement>('input.sheet-input') ?? [])];
+    const bad = ed.invalid == null ? undefined : fields.find((f) => f.value.trim() === ed.invalid!.trim());
+    for (const f of fields) f.toggleAttribute('aria-invalid', f === bad);
+    bad?.focus();
+  }, [ed.invalid]);
+  /** Un valor que aún no está en la lista no tiene precios ni compra prevista: solo sus datos. */
+  const own = editing || !!onEditField;
   /** Clic en un dato editable (sin contar si se está seleccionando texto para copiarlo). */
   const clickToEdit = (e: React.MouseEvent) => {
     const target = (e.target as HTMLElement).closest<HTMLElement>('[data-edit]');
@@ -223,7 +231,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
         : { onSubmit: (e: React.FormEvent) => e.preventDefault(), onClick: clickToEdit })}
     >
       {unsaved && <BackClose onBack={() => void leaveEditing().then((ok) => { if (ok) onDone?.(); })} />}
-      <Section
+      {own && <Section
         title="Tus precios de compra"
         bare
         action={
@@ -283,15 +291,15 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
             )}
           </ol>
         )}
-      </Section>
+      </Section>}
 
-      <Section title="Tus precios de venta" bare>
+      {own && <Section title="Tus precios de venta" bare>
         {editing ? (
           <SellLevelsFields draft={d} onChange={ed.setSell} now={now} currency={cur} bands={settings?.bands} names={names} />
         ) : (
           <SellLevelsView item={item} metrics={metrics} now={now} currency={quote?.currency} names={names} tap={tap} />
         )}
-      </Section>
+      </Section>}
 
       <Section title="Objetivos">
         {editing ? (
@@ -372,7 +380,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
         )}
       </Section>
 
-      <Section title="Compra prevista" bare>
+      {own && <Section title="Compra prevista" bare>
         <dl className="sheet-kpis">
           <Kpi label="Acciones" edit={tap('shares')} sub={editing && metrics.sharesCalc != null && !d.shares.trim() ? `calc. ${num(metrics.sharesCalc, 1)}` : undefined}>
             {editing ? (
@@ -391,7 +399,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
           <Kpi
             edit={tap('invest')}
             label="Importe"
-            sub={!editing && cur !== base && metrics.netNative != null ? money(metrics.netNative, cur, 0, true) : undefined}
+            sub={!editing && cur !== base && metrics.netNative != null ? money(metrics.netNative, cur) : undefined}
           >
             {editing ? (
               <input
@@ -410,7 +418,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
           </Kpi>
           <Kpi label="Ahorro">{metrics.diffBase != null && metrics.diffBase > 0 ? money(metrics.diffBase, base) : '–'}</Kpi>
         </dl>
-      </Section>
+      </Section>}
 
       <Section title="Empresa">
         {quote?.low52 != null && quote.high52 != null && (
@@ -449,7 +457,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
       </Section>
 
       {/* Notas siempre, aunque estén vacías: la caja es la misma al leer y al escribir. */}
-      <section className="sheet__section sheet__notes">
+      {own && <section className="sheet__section sheet__notes">
         <h3>{editing ? <label htmlFor={`${uid}-notes`}>Notas</label> : 'Notas'}</h3>
         {editing ? (
           <textarea
@@ -470,7 +478,7 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
             Más opciones
           </button>
         )}
-      </section>
+      </section>}
       {/* En el móvil, Guardar también abajo: tras rellenar las cifras el pulgar está ahí, no en la ✓ de arriba. */}
       {editing && (
         <div className="sheet__bottom-actions">

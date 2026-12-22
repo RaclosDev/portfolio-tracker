@@ -1,3 +1,4 @@
+import { useKeepScroll } from '../../lib/useKeepScroll.ts';
 import { PriceAlertButton } from '../alerts/PriceAlerts.tsx';
 import { DEFAULT_STATUS_NAMES, displayTicker, isFundType, tradingViewSymbol, type FundComposition, type WatchlistRow } from '@/shared';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -126,6 +127,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
   const views = fund ? FUND_VIEWS : VIEWS;
   // En el móvil, la ficha con los datos y, debajo, la gráfica.
   const phone = useMedia(MOBILE);
+  useKeepScroll(phone);
   const [fichaView, setFichaView] = useFichaView();
   const view = phone ? 'velas' : views.some(([v]) => v === chosen) ? chosen : 'velas';
   const choose = (v: View) => setView(v);
@@ -161,7 +163,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
   );
   const status = (
       <p className="xp__status">
-        {metrics.status !== 'unknown' && <span className={`pill pill--${metrics.status}`}>{names[metrics.status]}</span>}
+        {!phone && metrics.status !== 'unknown' && <span className={`pill pill--${metrics.status}`}>{names[metrics.status]}</span>}
         {metrics.sellStatus === 'reached' && <span className="pill pill--sell">Zona de venta</span>}
         {metrics.sellStatus === 'veryNear' && <span className="pill pill--sell-near">Cerca de venta</span>}
         {item.orderActive && <span className="pill watchlist-order-pill">Orden de compra</span>}
@@ -182,7 +184,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
       )}
       {onIncome && (
         <button type="button" className="btn btn--small" onClick={onIncome} title="Apuntar en la cartera un dividendo de este valor">
-          <Icon name="wallet" size={14} /> Cobro
+          <Icon name="wallet" size={14} /> Dividendo
         </button>
       )}
       {actions}

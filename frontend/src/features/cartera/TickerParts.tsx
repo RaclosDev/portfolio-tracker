@@ -12,6 +12,7 @@ import {
   type Quote,
   type TickerLedger,
 } from '@/shared';
+import { InfoTip } from '../../components/HoverInfo.tsx';
 import { useCallback, useState, type FormEvent } from 'react';
 import { useOperationMutations, usePortfolioComposition } from '../../api/hooks.ts';
 import { avgPrice, money, pct, qty, price, share, shortDate, shortMoney } from '../../lib/format.ts';
@@ -366,13 +367,12 @@ function InstrumentFields({ model, ticker, compact, onDiscard }: { model: Carter
   );
   const kindField = (
     <div className={compact ? 'field field--wide' : 'field'}>
-      <label htmlFor={`tk-kind-${ticker}`}>Tipo</label>
-      <select id={`tk-kind-${ticker}`} className="select" value={kind} aria-describedby={`tk-kind-help-${ticker}`}
+      <div className="info-head"><label htmlFor={`tk-kind-${ticker}`}>Tipo</label><InfoTip label="Para qué sirve el tipo">{kindHelp(effectiveKind.kind, effectiveKind.source)}</InfoTip></div>
+      <select id={`tk-kind-${ticker}`} className="select" value={kind}
         onChange={(e) => setKind(e.target.value as InstrumentKind | '')}>
         <option value="">Automático (según la cotización)</option>
         {INSTRUMENT_KINDS.map((k) => <option key={k} value={k}>{INSTRUMENT_KIND_LABELS[k]}</option>)}
       </select>
-      <p id={`tk-kind-help-${ticker}`} className="field__help">{kindHelp(effectiveKind.kind, effectiveKind.source)}</p>
     </div>
   );
 

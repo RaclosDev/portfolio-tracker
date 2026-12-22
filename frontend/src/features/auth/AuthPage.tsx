@@ -1,3 +1,4 @@
+import { emailProblem } from './emailProblem.ts';
 import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams, type Location } from 'react-router';
@@ -168,11 +169,19 @@ AccessProps & {
     else if (result.error) setError(result.error);
   };
 
+  const [fieldError, setFieldError] = useState<{ id: string; text: string } | null>(null);
+  const invalid = (id: string) => (fieldError?.id === id ? { 'aria-invalid': true, 'aria-describedby': `${id}-error` } as const : {});
+  const fieldMessage = (id: string) => fieldError?.id === id && <span id={`${id}-error`} className="fam-access__error" role="alert">{fieldError.text}</span>;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     // Como en las otras apps: «Continuar» siempre activo; lo que falte se dice al pulsarlo.
-    if (!email.trim()) { setError('Escribe tu email.'); return; }
-    if (!password) { setError('Escribe tu contraseña.'); return; }
+    const missing = emailProblem(email);
+    if (missing || !password) {
+      setError(null);
+      setFieldError(missing ? { id: 'login-email', text: missing } : { id: 'login-pass', text: 'Escribe tu contraseña.' });
+      document.getElementById(missing ? 'login-email' : 'login-pass')?.focus();
+      return;
+    }
     stopPasskeyAutofill();
     setBusy(true);
     setError(null);
@@ -235,7 +244,7 @@ AccessProps & {
       {passkeyFirst && passkeyButton}
       {google}
       {(google || passkeyFirst) && <p className="fam-access__divider">o con tu email</p>}
-      <form className="fam-access__form" onSubmit={submit} aria-labelledby={titleId}>
+      <form className="fam-access__form" onSubmit={submit} aria-labelledby={titleId} noValidate>
         <label className="fam-access__field">
           Email
           <input
@@ -249,10 +258,12 @@ AccessProps & {
             autoCapitalize="none"
             spellCheck={false}
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            {...invalid('login-email')}
+            onChange={(e) => { setEmail(e.target.value); setFieldError(null); }}
             disabled={busy}
             required
           />
+          {fieldMessage('login-email')}
         </label>
         <label className="fam-access__field">
           <span id={`${titleId}-pass`}>Contraseña</span>
@@ -268,7 +279,8 @@ AccessProps & {
               maxLength={200}
               aria-labelledby={`${titleId}-pass`}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              {...invalid('login-pass')}
+              onChange={(e) => { setPassword(e.target.value); setFieldError(null); }}
               disabled={busy}
               required
             />
@@ -279,6 +291,7 @@ AccessProps & {
               {showPassword ? 'Ocultar' : 'Mostrar'}
             </button>
           </span>
+          {fieldMessage('login-pass')}
         </label>
         {/* Lleva el correo escrito, para no tener que repetirlo. */}
         <button type="button" className="fam-access__forgot" disabled={busy}

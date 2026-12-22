@@ -1,3 +1,4 @@
+import { useKeepScroll } from '../../lib/useKeepScroll.ts';
 import { PriceAlertButton } from '../alerts/PriceAlerts.tsx';
 import { DEFAULT_SETTINGS, OPERATION_LABELS, instrumentKind, localToday, positionStats, sellMetrics, tradingViewSymbol, type Item, type Operation } from '@/shared';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
@@ -96,6 +97,19 @@ function useScrollIntoPlace(box: React.RefObject<HTMLDivElement | null>, ticker:
       if (Math.abs(delta) < 2) return;
       const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       window.scrollBy({ top: delta, behavior: smooth ? 'smooth' : 'auto' });
+      // Al abrir, la fila y la cabecera de la tabla se ocultan y todo sube: al acabar se ajusta lo que falte.
+      let done = false;
+      const fix = () => {
+        if (done || !tr.isConnected) return;
+        done = true;
+        window.removeEventListener('scrollend', fix);
+        window.dispatchEvent(new Event('resize'));
+        const again = prev && prev.offsetHeight > 0 ? prev : tr;
+        const rest = again.getBoundingClientRect().top - Math.max(0, document.querySelector('.topbar')?.getBoundingClientRect().bottom ?? 0);
+        if (Math.abs(rest) >= 2) window.scrollBy({ top: rest, behavior: 'auto' });
+      };
+      window.addEventListener('scrollend', fix);
+      window.setTimeout(fix, 1200);
     });
   }, [box, ticker]);
 }
@@ -118,6 +132,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   useFillScreen(box);
   useScrollIntoPlace(box, ticker);
   const phone = useMedia(MOBILE);
+  useKeepScroll(phone);
   const [fichaView, setFichaView] = useFichaView();
   const [chosen, setTab] = useAccountPref<Tab>(TAB_KEY, 'resumen', isText);
   const [simulating, setSimulating] = useState(false);
@@ -539,7 +554,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
               )}
               {data === 'lotes' && (
                 <>
-                  <p className="xp-tab__note muted small">FIFO: al vender salen primero los lotes más antiguos.</p>
+                  <p className="xp-tab__note muted small">Al vender salen primero los más antiguos.</p>
                   <LotsTable t={t} cur={cur} fxRate={fxRate} valueEur={valueEur} compact={!wide} tiny={tiny} />
                 </>
               )}

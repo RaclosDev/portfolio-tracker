@@ -188,7 +188,7 @@ export function RegistroView({
           label="Tipo"
           value={type}
           onChange={setType}
-          options={[{ value: '', label: 'Todos los tipos' }, ...OPERATION_TYPES.map((t) => ({ value: t, label: OPERATION_LABELS[t] }))]}
+          options={[{ value: '', label: 'Todas las operaciones' }, ...OPERATION_TYPES.map((t) => ({ value: t, label: OPERATION_LABELS[t] }))]}
         />
         <SelectMenu
           label="Bróker"
@@ -284,13 +284,13 @@ export function RegistroView({
                   <div className="with-logo">
                   {mobile && <CompanyLogo isin={instruments.get(o.ticker)?.isin} symbol={instruments.get(o.ticker)?.symbol ?? undefined} name={model.names.get(o.ticker) ?? o.ticker} />}
                   <div className="stack">
-                    <button type="button" className={`name name-btn${mobile ? '' : ' ticker'}`} onClick={(event) => {
+                    <button type="button" className="name name-btn" onClick={(event) => {
                       event.stopPropagation();
                       if (press.consumed()) return;
                       if (mobile && picking) toggle(o.id);
                       else onEdit(o);
-                    }} aria-label={`${mobile && picking ? 'Seleccionar' : 'Editar'} ${o.ticker} del ${shortDate(o.date)}`}>{mobile ? model.names.get(o.ticker) ?? o.ticker : o.ticker}</button>
-                    <span className="sub registro-desktop">{model.names.get(o.ticker) !== o.ticker ? model.names.get(o.ticker) : ''}</span>
+                    }} aria-label={`${mobile && picking ? 'Seleccionar' : 'Editar'} ${o.ticker} del ${shortDate(o.date)}`}>{model.names.get(o.ticker) ?? o.ticker}</button>
+                    {model.names.get(o.ticker) !== o.ticker && <span className="sub ticker registro-desktop">{o.ticker}</span>}
                     <span className="sub registro-mobile">{shortDate(o.date)}{o.broker ? ` · ${o.broker}` : ''}</span>
                     {o.needsReview && <span className="sub registro-mobile">Por revisar</span>}
                   </div>

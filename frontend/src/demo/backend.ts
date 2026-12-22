@@ -672,7 +672,7 @@ function handle(method: string, url: URL, body: unknown): unknown {
     }
     case 'POST /api/lists': {
       const { name } = listInputSchema.parse(body);
-      if (lists.some((l) => l.name === name)) throw new DemoError(409, 'Ya existe uno con ese nombre o símbolo');
+      if (lists.some((l) => l.name === name)) throw new DemoError(409, 'Ya existe una lista con ese nombre');
       const list = { id: Math.max(...lists.map((l) => l.id)) + 1, name };
       lists = [...lists, list];
       return listView(list);

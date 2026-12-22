@@ -79,7 +79,7 @@ function History({ first, mode, selection, onSelection, liveValue, shareSlot }: 
       </div>
     )}
     {!valid ? <p role="alert" className="error-box">Elige un periodo entre tu primera operación y hoy, con la fecha inicial anterior o igual a la final.</p>
-      : history.isPending ? <ChartSkeleton height={mobile ? 345 : 321} label="Cargando precios y cambios históricos…" />
+      : history.isPending ? <ChartSkeleton height={mobile ? 327 : 294} label="Cargando precios y cambios históricos…" />
       : history.isError ? <div className="error-box" role="alert">No se pudo cargar el histórico. <button className="btn" onClick={() => void history.refetch()}>Reintentar</button></div>
       : <>
         {history.data.available && <p className="small" role="status">

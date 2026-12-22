@@ -85,7 +85,7 @@ test('la ficha enseña las acciones y los periodos del gráfico en una línea, t
   await page.goto('/demo/lista/2');
   await page.locator('tr.row .name-btn').first().click();
   const actions = page.locator('.xp__tools > .btn');
-  await expect(actions).toHaveText(['Compra', 'Venta', 'Cobro', 'Aviso']);
+  await expect(actions).toHaveText(['Compra', 'Venta', 'Dividendo', 'Aviso']);
   await inOneLine(actions, 360);
   await page.locator('.xp__switch').getByText('Gráfico').click();
   await expect(page.locator('.xp-candles__periods button').first()).toBeVisible();

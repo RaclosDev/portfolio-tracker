@@ -111,20 +111,27 @@ function LevelCell({ row, index, onSave, side = 'buy' }: { row: WatchlistRow; in
     : level.status === 'reached' ? 'pill--sell' : level.status === 'veryNear' ? 'pill--sell-near' : 'pill--sell-far';
   const statusName = !level || level.status === 'unknown' ? undefined : sell ? sellStatusName(level.status, names) : names[level.status];
 
+  const [bad, setBad] = useState(false);
   const start = () => {
+    setBad(false);
     setValue(level ? String(level.price).replace('.', ',') : '');
     setEditing(true);
+  };
+  const forget = () => {
+    if (invalid.current != null) dismissToast(invalid.current);
+    invalid.current = null;
+    setBad(false);
   };
   const commit = (onInvalid: 'close' | 'keep' = 'close') => {
     // Solo la celda vacía quita el precio: «45,2 USD» no es un número y antes lo borraba sin decir nada.
     if (firstInvalidNumber([value])) {
       if (invalid.current != null) dismissToast(invalid.current);
       invalid.current = toast(`«${value.trim()}» no es un precio. Escribe solo el número.`, { kind: 'error' });
+      setBad(onInvalid === 'keep');
       if (onInvalid === 'close') setEditing(false);
       return;
     }
-    if (invalid.current != null) dismissToast(invalid.current);
-    invalid.current = null;
+    forget();
     setEditing(false);
     const n = parseDecimal(value);
     if (n === (level?.price ?? null)) return;
@@ -134,6 +141,7 @@ function LevelCell({ row, index, onSave, side = 'buy' }: { row: WatchlistRow; in
     if (e.key === 'Enter') { commit('keep'); back(); } // si está mal, se puede corregir sin volver a escribirlo
     else if (e.key === 'Escape') {
       e.stopPropagation();
+      forget();
       setEditing(false);
       back();
     }
@@ -141,17 +149,24 @@ function LevelCell({ row, index, onSave, side = 'buy' }: { row: WatchlistRow; in
 
   if (editing) {
     return (
+      // Lo que había sigue ocupando su sitio, invisible: así la columna no cambia de ancho.
+      <span className="cell-editing">
+        <span aria-hidden className={level ? 'cell-edit stack stack--right' : 'cell-add'}>
+          {level ? <><span className="num">{price(level.price, row.quote?.currency)}</span><span className={`pill ${pillClass}`}>{pct(level.distancePct)}</span></> : <span className="cell-add__text">Añadir</span>}
+        </span>
       <input
         className="cell-input"
         inputMode="decimal"
         autoFocus
+        aria-invalid={bad || undefined}
         aria-label={`${what} ${index + 1} de ${row.item.name ?? row.item.symbol} (vacío para quitarla)`}
         value={value}
-        onChange={(e) => setValue(e.target.value)}
+        onChange={(e) => { setValue(e.target.value); setBad(false); }}
         onKeyDown={onKey}
         onBlur={() => commit()}
         onDoubleClick={(e) => e.stopPropagation()}
       />
+      </span>
     );
   }
   if (!level) {
@@ -170,7 +185,7 @@ function LevelCell({ row, index, onSave, side = 'buy' }: { row: WatchlistRow; in
       className="cell-edit stack stack--right"
       onClick={start}
       onDoubleClick={(e) => e.stopPropagation()}
-      title="Pulsa para cambiar el precio"
+      aria-label={`Cambiar ${what.toLowerCase()} ${index + 1}: ${price(level.price, row.quote?.currency)}`}
     >
       <span className="num">{price(level.price, row.quote?.currency)}</span>
       <span className={`pill ${pillClass}`} title={statusName}>

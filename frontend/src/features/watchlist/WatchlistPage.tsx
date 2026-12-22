@@ -54,6 +54,8 @@ const NO_FILTERS: SavedFilters = {};
 const isSavedFilters = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
 
 /** Una lista de vigilancia: destacados, filtros (recordados por lista), búsqueda y la tabla. */
+const rowText = (r: WatchlistRow) => fold(`${r.item.symbol} ${displayTicker(r.item)} ${r.item.isin ?? r.quote?.isin ?? ''} ${r.item.name ?? ''} ${r.item.notes ?? ''}`);
+
 export function WatchlistPage({ view: served, listId, isVisited, settings, baseCurrency: base, loading, failed, error, onRetry, quoteInfo, holdings, touring, onEdit, onPeek, onBought, onSold, onIncome, locate, onLocated, onImport }: Props) {
   const qc = useQueryClient();
   // Los filtros se recuerdan por lista, en la cuenta (se restauran al volver a ella, en cualquier dispositivo).
@@ -170,8 +172,13 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
     const q = fold(typed.trim());
     return sided
       .filter(filterRow(filter, side))
-      .filter((r) => !q || fold(`${r.item.symbol} ${displayTicker(r.item)} ${r.item.isin ?? r.quote?.isin ?? ''} ${r.item.name ?? ''} ${r.item.notes ?? ''}`).includes(q));
+      .filter((r) => !q || rowText(r).includes(q));
   }, [sided, side, filter, typed]);
+  // «Compra 9 · Venta 6» cuentan lo que se vería con el estado y la búsqueda puestos.
+  const counted = useMemo(() => {
+    const q = fold(typed.trim());
+    return tagged.filter(filterRow(filter, side)).filter((r) => !q || rowText(r).includes(q));
+  }, [tagged, filter, side, typed]);
   const currencies = useMemo(
     () => [...new Set((view?.rows ?? []).map((r) => r.quote?.currency).filter((c): c is string => !!c))].sort(),
     [view],
@@ -222,7 +229,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
 
       {/* Sin valores no hay nada que buscar ni filtrar: el botón de añadir está en el propio hueco. */}
       {!empty && !failed && <div className="toolbar watchlist-toolbar">
-        {sides && !searchOpen && <SideFilter rows={tagged} value={side} onChange={setSide} />}
+        {sides && !searchOpen && <SideFilter rows={counted} value={side} onChange={setSide} />}
         <span className="spacer" />
         {(!mobile || searchOpen) && (
           <input

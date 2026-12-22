@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Icon } from './Icon.tsx';
-import { quoteSources } from './QuoteSources.tsx';
+import { quoteSources } from './quoteSources.ts';
 import type { Quote } from '@/shared';
 
 /**

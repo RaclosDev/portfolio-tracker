@@ -133,7 +133,7 @@ const DOTS: Partial<Record<IconName, [number, number][]>> = {
   hline: [[9, 9]],
   hray: [[5, 9]],
   vline: [[9, 9]],
-  line: [[6.5, 7.5], [10.5, 10.5]],
+  markers: [[6.5, 7.5], [10.5, 10.5]],
 };
 
 export function ChartIcon({ name }: { name: IconName }) {

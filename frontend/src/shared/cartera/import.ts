@@ -258,9 +258,11 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
     }
     let date = '';
     try { date = importDate(get('date'), options.dateFormat); } catch (e) { result.errors.push((e as Error).message); }
+    /** Los que ya tienen su error: decir además que faltan sería repetirlo. */
+    const unread = new Set<ImportField>();
     const number = (field: ImportField) => {
       try { return importNumber(get(field), options.numberFormat); }
-      catch (e) { result.errors.push(`${IMPORT_FIELDS[field]}: ${(e as Error).message}`); return null; }
+      catch (e) { unread.add(field); result.errors.push(`${IMPORT_FIELDS[field]}: ${(e as Error).message}`); return null; }
     };
     // Precio, comisiones e importe en peniques pasan a libras; el cambio, solo si también viene en peniques por euro.
     const rawCurrency = text(get('currency'));
@@ -280,9 +282,9 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
     if (instrument?.currency === 'EUR' && fxRate !== 1) result.errors.push('Para un valor en EUR, el tipo de cambio debe ser 1.');
     const transfer = type === 'transfer_out' || type === 'transfer_in';
     if (type === 'buy' || type === 'sell' || transfer) {
-      if (!shares) result.errors.push('Falta la cantidad de títulos o participaciones.');
-      if (amount == null && price == null) result.errors.push('Falta el importe o el precio de la operación.');
-    } else if (type && type !== 'scrip' && type !== 'split' && amount == null) result.errors.push('Falta el importe del cobro.');
+      if (!shares && !unread.has('shares')) result.errors.push('Falta la cantidad de títulos o participaciones.');
+      if (amount == null && price == null && !unread.has('amount') && !unread.has('price')) result.errors.push('Falta el importe o el precio de la operación.');
+    } else if (type && type !== 'scrip' && type !== 'split' && amount == null && !unread.has('amount')) result.errors.push('Falta el importe del cobro.');
     if (type && isIncome(type) && amount != null && amount * (incomeSign < 0 ? -1 : 1) < 0)
       result.errors.push('El importe lleva el signo contrario al de los demás cobros del archivo: parece la anulación de un cobro. Excluye esta fila y la del cobro anulado, o corrige ese cobro a mano.');
     let amountEur = amount == null ? 0 : Math.abs(amount) / (options.amountCurrency === 'EUR' ? 1 : (fxRate ?? 1));

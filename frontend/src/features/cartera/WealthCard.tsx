@@ -58,7 +58,7 @@ function CashDialog({ rows, model, cash, save, onClose }: {
         </button>
       </>
     )}>
-      <p className="muted small">Escribe el dinero que tienes hoy en cada bróker, en euros. Las compras, ventas y cobros que apuntes después lo irán moviendo solos.</p>
+      <p className="muted small">Lo que tienes hoy. Tus operaciones lo irán moviendo solas.</p>
       {brokers.map((b, i) => (
         <label key={b} className="plan-field">
           <span>{b}</span>

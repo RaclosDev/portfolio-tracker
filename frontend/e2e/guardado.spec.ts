@@ -181,7 +181,7 @@ test('Ajustes → Cuenta: cambiar la contraseña y cerrar todas las sesiones', a
   await page.goto('/lista/1');
   await page.getByRole('button', { name: 'Ajustes' }).click();
   const settings = page.locator('.dialog--settings');
-  await settings.getByRole('button', { name: 'Cuenta', exact: true }).click();
+  await settings.getByRole('button', { name: /cuenta$/i }).click();
 
   await settings.getByRole('button', { name: 'Cambiar contraseña…' }).click();
   const change = page.getByRole('dialog', { name: 'Cambiar la contraseña' });

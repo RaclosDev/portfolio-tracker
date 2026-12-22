@@ -20,7 +20,7 @@ interface Draft { ticker: string; name: string; pct: string }
 function TargetsDialog({ targets, model, save, onClose }: {
   targets: Target[]; model: CarteraModel; save: ReturnType<typeof useSavedPref>['save']; onClose: () => void;
 }) {
-  const initial = useMemo<Draft[]>(() => targets.map((t) => ({ ticker: t.ticker, name: t.name, pct: String(+(t.weight * 100).toFixed(4)).replace('.', ',') })), [targets]);
+  const initial = useMemo<Draft[]>(() => targets.map((t) => ({ ticker: t.ticker, name: model.names.get(t.ticker) ?? t.name, pct: String(+(t.weight * 100).toFixed(4)).replace('.', ',') })), [targets, model]);
   const [rows, setRows] = useState(initial);
   const [added, setAdded] = useState('');
   const { open } = model.valuation;

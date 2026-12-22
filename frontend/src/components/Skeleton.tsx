@@ -101,12 +101,11 @@ function SummarySkeleton({ chart }: { chart: boolean }) {
 
 /** Franja de resumen de la lista (zona de compra, muy cerca, órdenes, resultados) mientras llegan los precios. */
 export function HighlightsSkeleton() {
-  const groups = [['Muy cerca', 3], ['Órdenes', 2], ['Resultados', 2]] as const;
+  const groups = [3, 2, 2];
   return (
     <section className="hl-strip hl-strip--skel" role="status" aria-label="Cargando el resumen…">
-      {groups.map(([label, n]) => (
-        <div key={label} className="hl-group">
-          <span className="hl-group__label">{label}</span>
+      {groups.map((n, g) => (
+        <div key={g} className="hl-group">
           <span className="hl-items">
             {Array.from({ length: n }, (_, i) => <SkeletonBar key={i} w={[84, 64, 96][i]} h={12} />)}
           </span>
@@ -136,6 +135,7 @@ export function AppSkeleton({ page }: { page: 'lista' | 'cartera' }) {
         {page === 'cartera' ? <PortfolioSkeleton /> : (
           <>
             <HighlightsSkeleton />
+            <div className="skel-watch-bar" aria-hidden />
             <TableSkeleton rows={8} cols={6} label="Cargando cotizaciones…" />
           </>
         )}

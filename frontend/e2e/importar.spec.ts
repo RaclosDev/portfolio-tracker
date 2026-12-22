@@ -17,7 +17,7 @@ test('importar una lista: un número con dos lecturas no se importa hasta elegir
   await expect(submit).toBeEnabled();
 });
 
-test('importar operaciones: se marca el paso en el que se está y lo que falla sale primero', async ({ page }) => {
+test('importar operaciones: se marca el paso en el que se está y lo que falla sale primero', async ({ page, isMobile }) => {
   await page.route('**/api/**', (route) => route.abort());
   await page.goto('/demo/cartera/registro');
   await page.getByRole('button', { name: 'Más opciones' }).click();
@@ -32,6 +32,8 @@ test('importar operaciones: se marca el paso en el que se está y lo que falla s
   await expect(step).toHaveText('2. Columnas');
   await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
   await expect(step).toHaveText('3. Vista previa');
-  await expect(dialog.locator('tbody tr').first()).toHaveClass('row--missing');
+  await expect(dialog.locator(isMobile ? '.import-list li' : 'tbody tr').first()).toContainText('no existe');
   await expect(dialog.getByRole('button', { name: 'Añadir 1 operación' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Omitir las filas con errores' }).click();
+  await expect(dialog.getByRole('button', { name: 'Añadir 1 operación' })).toBeEnabled();
 });

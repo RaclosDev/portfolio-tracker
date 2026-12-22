@@ -50,16 +50,16 @@ export function price(v: number | null | undefined, currency?: string | null) {
   }
 }
 
-/** Importe redondeado. `narrow` usa el símbolo corto ($ en vez de US$), como en los precios. */
-export function money(v: number | null | undefined, currency = 'EUR', digits = 0, narrow = false) {
+/** Importe redondeado, con el símbolo corto ($ y no US$), como en los precios. */
+export function money(v: number | null | undefined, currency = 'EUR', digits = 0) {
   if (v == null) return DASH;
   if (isPrivate()) return HIDDEN; // modo privado: tus importes no se ven
   const cur = currency === 'GBp' ? 'GBP' : currency;
   try {
-    return nf(`m${cur}${digits}${narrow ? 'n' : ''}`, {
+    return nf(`m${cur}${digits}`, {
       style: 'currency',
       currency: cur,
-      currencyDisplay: narrow ? 'narrowSymbol' : 'symbol',
+      currencyDisplay: 'narrowSymbol',
       minimumFractionDigits: digits,
       maximumFractionDigits: digits,
     }).format(currency === 'GBp' ? v / 100 : v);

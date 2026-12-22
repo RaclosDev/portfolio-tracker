@@ -18,16 +18,16 @@ import { usePrompt } from './components/usePrompt.tsx';
 import { WatchlistPage } from './features/watchlist/WatchlistPage.tsx';
 import { Icon } from './components/Icon.tsx';
 import { HoverInfo } from './components/HoverInfo.tsx';
+import { useOnline } from './lib/useOnline.ts';
 import { MOBILE, useMedia } from './lib/useMedia.ts';
 import { backSettled } from './components/backClose.ts';
 import { setPrivate, usePrivate } from './lib/privacy.ts';
 import { usePullToRefresh } from './lib/usePullToRefresh.ts';
 import { ListMenu } from './components/ListMenu.tsx';
 import { PushBanner } from './components/PushBanner.tsx';
-import { QuoteSources } from './components/QuoteSources.tsx';
 import { PortfolioSkeleton } from './components/Skeleton.tsx';
 import { SyncStatus } from './components/SyncStatus.tsx';
-import { LevelsAfterBuy, TouchedOrdersButton, touchedDraft } from './components/TouchedOrders.tsx';
+import { TouchedOrdersButton, touchedDraft } from './components/TouchedOrders.tsx';
 import { UpdateBanner } from './components/UpdateBanner.tsx';
 import { AndroidAppBanner } from './components/AndroidAppBanner.tsx';
 import { SymbolPicker } from './features/items/SymbolPicker.tsx';
@@ -49,7 +49,8 @@ const SettingsDialog = retryableLazy(() => import('./features/settings/SettingsD
 const AlertsDialog = retryableLazy(() => import('./features/alerts/AlertsDialog.tsx').then((m) => ({ default: m.AlertsDialog })));
 const SymbolPreview = retryableLazy(() => import('./features/search/SymbolPreview.tsx').then((m) => ({ default: m.SymbolPreview })));
 const AppTour = retryableLazy(() => import('./features/tour/AppTour.tsx'));
-const DIALOGS = [ItemDialog, SettingsDialog, AlertsDialog, SymbolPreview, AppTour];
+const LevelsAfterBuy = retryableLazy(() => import('./components/LevelsAfterBuy.tsx').then((m) => ({ default: m.LevelsAfterBuy })));
+const DIALOGS = [LevelsAfterBuy, ItemDialog, SettingsDialog, AlertsDialog, SymbolPreview, AppTour];
 
 const LS_TOUR = 'watchlist.tourSeen';
 const LS_CARTERA_TOUR = 'watchlist.cartera.tourSeen';
@@ -297,19 +298,20 @@ function AppScreen({ route }: { route: AppRoute }) {
   const generatedAt = onPortfolio ? pf.data?.generatedAt : view?.generatedAt;
   const refetchFailed = onPortfolio ? pf.isRefetchError : wl.isRefetchError;
   const shownQuotes = onPortfolio ? Object.values(pf.data?.quotes ?? {}) : (view?.rows.map((r) => r.quote) ?? []);
-  const sources = fetching || refetchFailed ? null : <QuoteSources quotes={shownQuotes} />;
   // Solo la actualización pedida a mano: el refresco automático (cada 2 s) no cambia la cabecera.
   const manualRefreshing = onPortfolio ? pfRefreshing : refresh.isPending;
   const missingQuotes = onPortfolio
     ? (pf.data?.instruments ?? []).filter((i) => i.symbol && pf.data!.quotes[i.symbol]?.stale).map((i) => i.name ?? i.symbol!)
     : (view?.rows ?? []).filter((r) => !r.quote || r.quote.stale).map((r) => r.item.name ?? r.quote?.name ?? r.item.symbol);
+  const online = useOnline();
   const updateLabel = manualRefreshing ? 'Actualizando…'
+    : !online ? `Sin conexión · precios de ${timeAgo(generatedAt, now)}`
     : refetchFailed ? `Sin conexión con el servidor · precios de ${timeAgo(generatedAt, now)}`
     : anyStale ? 'Sin conexión: datos guardados'
     : `Actualizado ${timeAgo(generatedAt, now)}`;
   // Lo que se anuncia al perder la conexión, sin el «hace 20 s»: dentro de la región viva, el tiempo relativo (que
   // cambia cada 10 s) hacía que el lector de pantalla repitiera el aviso entero una y otra vez.
-  const offlineAnnouncement = manualRefreshing ? '' : refetchFailed ? 'Sin conexión con el servidor: precios guardados'
+  const offlineAnnouncement = manualRefreshing ? '' : !online ? 'Sin conexión: precios guardados' : refetchFailed ? 'Sin conexión con el servidor: precios guardados'
     : anyStale ? 'Sin conexión: datos guardados' : '';
   // Un cambio caducado lo explica una ayuda que también se abre con el teclado o con un toque: con solo `title`, quien
   // no usa ratón no sabía por qué salía el aviso.
@@ -493,11 +495,11 @@ function AppScreen({ route }: { route: AppRoute }) {
           </button>
           {fxBadges}
           {/* Un corte de segundos lo dice el botón de actualizar; el texto, cuando los precios ya son viejos. */}
-          {(anyStale || (refetchFailed && now - Date.parse(generatedAt ?? '') > 60_000)) && <span className="updated updated--stale">{updateLabel}</span>}
+          {(anyStale || !online || (refetchFailed && now - Date.parse(generatedAt ?? '') > 60_000)) && <span className="updated updated--stale">{updateLabel}</span>}
           <span className="sr-only" role="status">{offlineAnnouncement}</span>
           <SyncStatus
             label={updateLabel}
-            tone={anyStale || refetchFailed ? 'stale' : 'ok'}
+            tone={anyStale || refetchFailed || !online ? 'stale' : 'ok'}
             quotes={shownQuotes}
             missing={missingQuotes}
             spinning={manualRefreshing}
@@ -594,7 +596,7 @@ function AppScreen({ route }: { route: AppRoute }) {
             failed={wlFailed}
             error={wl.error ?? lastError}
             onRetry={() => void wl.refetch()}
-            quoteInfo={<>{updateLabel} {sources} {fxBadges}</>}
+            quoteInfo={fxBadges}
             holdings={carteraModel?.valuation.open}
             touring={tourOpen}
             onEdit={setEditing}

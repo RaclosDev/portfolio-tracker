@@ -52,6 +52,13 @@ export class SectionBoundary extends Component<Props, { error: Error | null }> {
     }
   }
 
+  /** La red ha vuelto: lo que falló por no tenerla se abre solo. */
+  private readonly online = () => { if (this.state.error && !this.props.asToast) this.reset(); };
+
+  componentDidMount() { window.addEventListener('online', this.online); }
+
+  componentWillUnmount() { window.removeEventListener('online', this.online); }
+
   reset = () => {
     this.props.onReset();
     this.setState({ error: null });
@@ -63,7 +70,7 @@ export class SectionBoundary extends Component<Props, { error: Error | null }> {
     if (this.props.asToast) return null;
     return (
       <div className="error-box" role="alert">
-        No se pudo abrir {this.props.label}. {offline() ? 'No hay conexión a internet.' : 'Vuelve a intentarlo.'}{' '}
+        No se pudo abrir {this.props.label}.{offline() && ' No hay conexión a internet.'}
         <button type="button" className="btn" onClick={this.reset}>Reintentar</button>
       </div>
     );

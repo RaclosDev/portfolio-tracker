@@ -95,7 +95,7 @@ export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: 
           <CompanyLogo isin={h.row.instrument?.isin ?? null} symbol={h.row.instrument?.symbol ?? null} name={h.row.name} />
           <span className="stack">
             <button type="button" className="name name-btn" onClick={(ev) => { ev.stopPropagation(); onOpen(h.row.ticker); }}>{h.row.name}</button>
-            <span className="sub"><span className="ticker">{h.row.ticker}</span> {h.payments === 1 ? '1 pago' : `${h.payments} pagos`} al año</span>
+            <span className="sub"><span className="ticker">{h.row.ticker}</span> · {h.payments === 1 ? '1 pago' : `${h.payments} pagos`} al año</span>
           </span>
         </span>
       ),

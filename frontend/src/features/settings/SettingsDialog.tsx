@@ -165,6 +165,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   // En el móvil no caben las dos columnas: primero la lista de apartados y, al tocar uno, su pantalla.
   const mobile = useMedia(MOBILE);
   const [inside, setInside] = useState(!!initialSection);
+  // Las columnas son de la tabla: en el móvil cada valor es una fila fija.
+  const phone = mobile;
   const listOnly = mobile && !inside;
   const update = useUpdateSettings();
   const qc = useQueryClient();
@@ -478,7 +480,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             setColors((c) => ({ ...c, ...pickDefaults(keysOf(['Estados'])) }));
           }}
         >
-          <Icon name="reset" size={14} /> Restablecer: 5 · 10 · 20 % y los nombres y colores de serie
+          Volver a los de serie
         </button>
         <Row label="Parpadear los valores en zona de compra" hint="Para que no se te pasen.">
           <Switch label="Parpadeo" checked={blink} onChange={setBlink} />
@@ -527,7 +529,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             setColors((c) => ({ ...c, ...pickDefaults(keysOf(['Etiquetas'])) }));
           }}
         >
-          Volver a los nombres y colores de serie
+          Volver a los de serie
         </button>
       </>
     ),
@@ -626,7 +628,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             setExtra([]);
           }}
         >
-          Volver a las columnas de serie
+          Volver a las de serie
         </button>
       </>
     ),
@@ -656,7 +658,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             className="btn btn--small btn--ghost"
             onClick={() => setColors((c) => ({ ...c, ...pickDefaults(keysOf(OTHER_COLOR_GROUPS)) }))}
           >
-            Volver a los colores de serie
+            Volver a los de serie
           </button>
         </div>
       </>
@@ -903,7 +905,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
           {GROUPS.map((g) => (
             <div key={g.title} className="settings__group" role="group" aria-label={g.title}>
               <span className="settings__group-title" aria-hidden>{g.title}</span>
-              {g.items.map((s) => (
+              {/* En escritorio, con sesión, la cuenta ya está arriba del todo. */}
+              {g.items.filter((s) => (s.id !== 'cuenta' || mobile || !session?.user) && (s.id !== 'columnas' || !phone)).map((s) => (
                 <button
                   key={s.id}
                   type="button"

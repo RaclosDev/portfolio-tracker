@@ -670,7 +670,7 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 .op-types button:hover { color: var(--text); background: var(--surface-2); }
 .op-types button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .op-types__more.select { width: auto; min-height: 34px; border-radius: 999px; font-size: var(--fs-sm); color: var(--text-2); }
-.op-types__more.select:not(.on) { width: 5.6em; }
+.op-types__more.select:not(.on) { width: 7em; }
 .op-types__more.on { border-color: var(--accent); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--accent); }
 fieldset.form__section { min-inline-size: 0; }
 .op-quick { display: flex; align-items: center; gap: 6px; margin: 2px 0 10px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
@@ -1111,6 +1111,10 @@ fieldset.form__section { min-inline-size: 0; }
 .cell-edit:focus-visible { outline: 2px solid var(--accent); }
 .cell-add { border: 1px dashed var(--border); background: transparent; color: var(--text-2); border-radius: 6px; font-size: var(--fs-xs); padding: 3px 8px; cursor: pointer; }
 .cell-add:hover { color: var(--text); border-color: var(--text-2); }
+.cell-editing { position: relative; display: block; width: fit-content; margin-left: auto; }
+.cell-editing > [aria-hidden] { visibility: hidden; }
+.cell-editing > .cell-input { position: absolute; z-index: 3; right: -4px; top: 50%; translate: 0 -50%; width: 84px; }
+.cell-input[aria-invalid] { border-color: var(--danger); outline-color: var(--danger); }
 .cell-input { width: 130px; height: 28px; padding: 0 8px; text-align: right; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
 .group-row th { border-bottom: 0; padding-bottom: 0; font-size: var(--fs-2xs); text-align: center; color: var(--text-2); }
 .group-row th.group:not(.group--empty) { border-bottom: 2px solid var(--border); }
@@ -1573,7 +1577,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   display: grid; grid-template-columns: 8px 1fr minmax(4.2em, auto) 4.2em; align-items: baseline; column-gap: 10px;
   padding: 7px 0; border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
   font-size: var(--fs-sm);
-  --lv: var(--c-veryFar); --lv-fg: var(--veryFar-fg);
+  --lv: var(--veryFar-fg); --lv-fg: var(--veryFar-fg);
 }
 .sheet-levels:last-child .sheet-level:last-child { border-bottom: 0; }
 .sheet-level--reached { --lv: var(--c-reached); --lv-fg: var(--reached-fg); }
@@ -1584,7 +1588,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .sheet-levels--sell :is(.sheet-level--reached, .sheet-level--veryNear, .sheet-level--near, .sheet-level--far) { --lv: var(--c-sell); --lv-fg: var(--sell-fg); }
 .sheet-level__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lv); align-self: center; }
 .sheet-level__name { color: var(--text-2); min-width: 0; }
-.sheet-level__name small { margin-left: 6px; font-size: var(--fs-xs); color: var(--lv-fg); }
+.sheet-level__name small { display: block; font-size: var(--fs-xs); color: var(--lv-fg); }
 .sheet-level__price { font-weight: 600; text-align: right; }
 .sheet-level__dist { text-align: right; font-size: var(--fs-xs); font-weight: 600; color: var(--lv-fg); }
 /* La orden del banco: filete y fondo de su color, con el plazo debajo. */
@@ -1805,7 +1809,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .portfolio-summary .cartera-breakdown .highlights { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .cartera-breakdown .hl-figure, .cartera-breakdown .hl-figure.delta { font-size: var(--fs-lg); }
 .cartera-breakdown .hl-figure small { display: block; font-size: var(--fs-xs); margin-top: 2px; }
-.portfolio-lifetime > summary { display: flex; align-items: center; justify-content: space-between; min-height: 32px; cursor: pointer; list-style: none; }
+.portfolio-lifetime > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-block: -6px; cursor: pointer; list-style: none; }
 .portfolio-lifetime > summary::-webkit-details-marker { display: none; }
 .portfolio-lifetime h2 { margin: 0; font-size: var(--fs-md); font-weight: 650; }
 .portfolio-lifetime > summary .icon { color: var(--text-2); }
@@ -2546,7 +2550,6 @@ html.is-private .topbar { box-shadow: inset 0 -3px 0 var(--accent); }
   .sheet__bottom-actions .btn { min-height: 44px; flex: 1 1 0; justify-content: center; }
   /* Con el teclado abierto la barra de abajo sube con él y tapaba el campo: se esconde mientras se escribe. */
   html:has(:is(input:not([type=checkbox], [type=radio], [type=button], [type=submit]), textarea):focus) .bottombar { display: none; }
-  html:has(:is(input:not([type=checkbox], [type=radio], [type=button], [type=submit]), textarea):focus) .sheet__bottom-actions { bottom: 8px; }
 }
 
 /* ---------- Cartera en el móvil: más datos y menos adornos ---------- */
@@ -2933,7 +2936,7 @@ dialog select:not([multiple]) {
   .cartera-toolbar > .tool-btn:not(.cartera-filter-btn, .cartera-add, [aria-label^='Buscar']), .cartera-toolbar__menu > .tool-btn { order: 3; }
   .cartera-toolbar__menu { display: contents; }
 }
-@media (min-width: 701px) and (max-width: 1023px) {
+@media (min-width: 701px) and (max-width: 1279px) {
   .cartera-toolbar { gap: 6px; }
   .cartera-toolbar > .cartera-tabs { flex: 0 1 auto; min-width: 0; margin-right: auto; overflow-x: auto; scrollbar-width: none; }
 }
@@ -2945,7 +2948,7 @@ dialog select:not([multiple]) {
   /* Guardar y Cancelar están abajo, al alcance del pulgar: arriba sobraban. */
   .sheet__edit-actions { display: none; }
 }
-@media (max-width: 380px) { .xp__tools .btn > .icon { display: none; } }
+@media (max-width: 380px) { .xp__tools .btn:not(.preview__add-more) > .icon { display: none; } }
 .sheet-level--unknown .sheet-level__dot { background: none; box-shadow: inset 0 0 0 1.5px var(--text-2); opacity: 0.5; }
 /* «Visitados» no tiene precios puestos: sus columnas solo enseñaban guiones. */
 .wl-table--visited :is(th, td).col-mobile-buy { display: none !important; }
@@ -2972,7 +2975,6 @@ dialog select:not([multiple]) {
   .xp__under .xp__status:empty { display: none; }
   .row-expand .xp .xp__switch, html.topbar-hidden .row-expand .xp .xp__switch { top: 56px; }
   .row-expand .xp--show-grafico { padding-bottom: 0; }
-  .sheet__bottom-actions { bottom: 8px; }
   /* Al editar: una fila cómoda por precio; el estado ya lo dice el color del punto. */
   .sheet--editing .sheet-level__name { white-space: nowrap; }
   .sheet--editing .sheet-level__name small { display: none; }
@@ -3048,7 +3050,6 @@ dialog select:not([multiple]) {
   :is(.no-level2 .col-level2, .no-sell2 .col-sell2) .sort-ind, :is(.no-level2 .col-level2, .no-sell2 .col-sell2) .cell-add__text { display: none; }
   :is(.no-level2 .col-level2, .no-sell2 .col-sell2) .cell-add { width: 24px; height: 28px; padding: 0; }
   :is(.no-level2 .col-level2, .no-sell2 .col-sell2) .cell-add::before { content: '+'; font-size: var(--fs-md); }
-  :is(.no-level2 .col-level2, .no-sell2 .col-sell2) .cell-input { position: absolute; z-index: 3; right: 0; top: 50%; translate: 0 -50%; width: 96px; height: 44px; }
   @media (pointer: coarse) { :is(.no-level2 .col-level2, .no-sell2 .col-sell2) .cell-add { width: 44px; height: 44px; border-color: transparent; } }
   .table-wrap--watchlist.has-more > table > tbody > tr.row > td.col-actions { box-shadow: -8px 0 10px -6px rgb(0 0 0 / 0.35); }
   .table-wrap--watchlist.has-more > table > thead > tr:last-child > th.col-actions { right: 0; box-shadow: -8px 0 10px -6px rgb(0 0 0 / 0.35); }
@@ -3133,3 +3134,91 @@ dialog select:not([multiple]) {
 .import-columns > summary { width: max-content; min-height: 44px; font-weight: 600; cursor: pointer; }
 .import-invalid { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 @media (max-width: 700px) { .import-row-result { min-width: 220px; white-space: normal; } }
+
+/* Ajustes: lo que no son filas también va en su tarjeta. */
+.settings__panel :is(.color-groups, .color-preview) { padding: 14px 16px; margin-bottom: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+/* Con el dedo, 44 px en toda la fila de la barra, sea cual sea el ancho. */
+@media (min-width: 701px) and (pointer: coarse) {
+  :is(.watchlist-toolbar, .cartera-toolbar, .topbar__right) :is(.btn, .icon-btn, .select-menu, input), .cartera-toolbar [role='tab'] { min-height: 44px; }
+  :is(.watchlist-toolbar, .topbar__right) :is(.btn--icon, .icon-btn) { min-width: 44px; }
+  :is(.watchlist-toolbar, .cartera-toolbar) .segmented button { min-height: 40px; }
+}
+
+/* Operaciones: una sola separación entre campos y sin hueco doble al cambiar de grupo. */
+.op-pair { row-gap: 12px; }
+.op-quick { margin: 4px 0 8px; padding-bottom: 0; }
+.op-types ~ .form__section { padding-block: 6px; }
+.op-more { padding-top: 6px; }
+
+/* ¿Y si vendo?: las partes, pegadas a las acciones; en ancho, bajo los tres campos. */
+.sell-sim__form > .sell-sim__parts { grid-column: 1 / -1; margin: 0; }
+.sell-sim__result { margin-top: 12px; }
+@media (min-width: 701px) { .sell-sim__form > .sell-sim__parts { order: 1; } }
+.sell-sim .is-stale { opacity: 0.35; }
+
+/* Vista previa de la importación en el móvil: una fila por operación, con su error a todo el ancho. */
+.import-list { list-style: none; margin: 0; padding: 0; }
+.import-list li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+.import-list input { width: 20px; height: 20px; }
+.import-list__name { font-weight: 600; overflow-wrap: anywhere; }
+.import-list :is(.sub, .import-row-result) { grid-column: 2 / -1; }
+.row--out > :not(:first-child) { opacity: 0.5; }
+.import-done { display: flex; align-items: flex-start; gap: 10px; margin: 0; }
+.import-done .icon { flex: none; color: var(--up); }
+
+/* Horas: con el icono del reloj, los minutos no cabían en Android. */
+.setting-row input[type='time'] { min-width: 108px; }
+.setting-row .input-suffix:has(input[type='time']) { flex-wrap: wrap; }
+
+@media (max-width: 700px) {
+  /* Ventas y cobros por año: cabe entera, así que va como las demás tarjetas. */
+  .portfolio-annual .table-wrap { margin: 0; overflow: visible; background: none; box-shadow: none; }
+  .portfolio-annual .cartera-table:not(#x) { width: 100%; }
+  .portfolio-annual .cartera-table:not(#x) thead th { background: none; }
+  .portfolio-annual .cartera-table:not(#x) :is(th, td):first-child { position: static; padding-left: 0; border-right: 0; box-shadow: none; }
+  .portfolio-annual .cartera-table:not(#x) :is(th, td):last-child { padding-right: 0; }
+  /* Cabeceras bajas en todas las tablas; el toque llega a 44 px por fuera del texto. */
+  .cartera-table:not(#x) thead .th-btn { position: relative; min-height: 32px; }
+  .cartera-table:not(#x) thead .th-btn::before { content: ''; position: absolute; inset: -6px 0; }
+}
+
+/* Avisos con «Reintentar»: el texto a un lado y el botón al otro. */
+.error-box:has(> .btn:last-child) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.skel-watch-bar { height: 34px; margin-bottom: 10px; }
+.hl-strip--skel { height: 37px; overflow: hidden; }
+@media (max-width: 700px) { .skel-watch-bar { height: 44px; } .hl-strip--skel { flex-flow: row nowrap; height: 44px; } }
+.field__help:empty { display: none; }
+.sell-sim__result { margin-top: 0; }
+/* Ficha de Vigilar en un portátil: sin los iconos, los botones y la ✕ caben en una línea. */
+@media (min-width: 1024px) and (max-width: 1439px) { .xp--compact .xp__data > .xp__tools > .btn:not(.preview__add-more) > .icon { display: none; } }
+.sheet-input[aria-invalid] { border-color: var(--danger); }
+.demo-banner a { color: var(--accent); }
+/* Safari de iOS amplía la página al entrar en un campo con letra de menos de 16 px. */
+@media (pointer: coarse) {
+  .field :is(input, select, textarea, .date-field), .sheet-input.sheet-input--notes, .setting-row :is(input, select) { font-size: max(16px, 1em); }
+}
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  /* Al editar la ficha, el pie va pegado abajo y a todo el ancho, como en los diálogos, y sube con el teclado. */
+  .sheet--editing { columns: auto !important; padding-bottom: 72px; }
+  .sheet__bottom-actions, html:has(:is(input, textarea):focus) .sheet__bottom-actions {
+    position: fixed; inset: auto 0 var(--kb, 0px); z-index: 5; margin: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--border); border-radius: 0; box-shadow: none;
+  }
+  /* «Orden de compra» junto a su precio: con el punto delante no cabía a 360. */
+  .sheet--editing .sheet-level:has(.sheet-check) > .sheet-level__dot { display: none; }
+  .sheet--editing .sheet-level > .sheet-check { grid-column: 1 / 3; }
+  .sheet--editing .sheet-level > .sheet-check.sheet-level__name--wide { grid-column: 1 / 4; }
+}
+/* Móvil girado: los buscadores llenan su fila y los menús del gráfico aprovechan el alto. */
+@media (max-height: 500px) and (pointer: coarse) {
+  .topbar .combo--topbar .combo__list { left: 0; right: 0; width: auto; }
+  .watchlist-toolbar .search, .cartera-toolbar .search { flex: 1 1 auto; max-width: none; margin-left: 0; }
+  .xp-candles__dd { max-height: calc(100dvh - 64px); }
+}
+/* Los títulos de las columnas siguen a la vista al bajar por la lista. */
+@media (max-width: 700px) {
+  .table-wrap--watchlist { overflow: clip; }
+  .table-wrap--watchlist > .wl-table > thead th { position: sticky; top: var(--topbar-h, 0px); z-index: 2; background: var(--surface-2); transition: top 0.2s ease-out; }
+  html.topbar-hidden .table-wrap--watchlist > .wl-table > thead th { top: 0; }
+}
+.xp__under > .xp__tools > .pill { justify-self: start; }
