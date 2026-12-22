@@ -16,4 +16,6 @@
     <string name="widget_refresh" translatable="false">Actualizar</string>
     <string name="widget_connected" translatable="false">Widget conectado con tu cuenta.</string>
     <string name="widget_add_by_hand" translatable="false">Cuenta conectada. Mantén pulsada la pantalla de inicio y añade el widget de Cartera.</string>
+    <string name="widget_sample_value" translatable="false">12.345,67 €</string>
+    <string name="widget_sample_change" translatable="false">+123,45 € (1,01 %)</string>
 </resources>

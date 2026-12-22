@@ -6,6 +6,7 @@
     android:minHeight="80dp"
     android:minResizeWidth="140dp"
     android:minResizeHeight="80dp"
+    android:previewLayout="@layout/cartera_widget_preview"
     android:previewImage="@mipmap/ic_launcher"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
