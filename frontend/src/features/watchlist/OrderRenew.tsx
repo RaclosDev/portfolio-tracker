@@ -22,15 +22,17 @@ export function OrderRenew({ item, side }: { item: Item; side: 'buy' | 'sell' })
   /** Al guardar, estos botones desaparecen: el foco pasa al lápiz de la sección en vez de perderse. */
   const run = (data: ItemPatch, done: () => void) => {
     if (save.isPending) return;
-    const next = box.current?.closest('.sheet__section')?.querySelector<HTMLElement>('.sheet__edit');
+    const next = (box.current?.closest('.sheet__section:has(.sheet__edit)') ?? box.current?.closest('form'))?.querySelector<HTMLElement>('.sheet__edit');
     save.mutateAsync({ id: item.id, data }).then(() => { next?.focus({ preventScroll: true }); done(); }, toastError('No se pudo guardar.'));
   };
+  /** La orden entera: si otro dispositivo la ha quitado mientras tanto, una fecha suelta no la devolvería. */
+  const order = (until: string | null): ItemPatch => (sell
+    ? { sellOrderActive: true, sellOrderPrice: item.sellOrderPrice, sellOrderUntil: until }
+    : { orderActive: true, orderPrice: item.orderPrice, orderUntil: until });
   const renew = (until: string) =>
-    run(sell ? { sellOrderUntil: until } : { orderUntil: until }, () => toast(`${name}: ${what} hasta el ${shortDate(until)}.`));
+    run(order(until), () => toast(`${name}: ${what} hasta el ${shortDate(until)}.`));
   const remove = () => {
-    const back: ItemPatch = sell
-      ? { sellOrderActive: true, sellOrderPrice: item.sellOrderPrice, sellOrderUntil: item.sellOrderUntil }
-      : { orderActive: true, orderPrice: item.orderPrice, orderUntil: item.orderUntil };
+    const back = order(sell ? item.sellOrderUntil : item.orderUntil);
     run(sell ? { sellOrderActive: false, sellOrderPrice: null, sellOrderUntil: null } : { orderActive: false, orderPrice: null, orderUntil: null }, () =>
       toast(`${name}: ${what} quitada.`, {
         action: {

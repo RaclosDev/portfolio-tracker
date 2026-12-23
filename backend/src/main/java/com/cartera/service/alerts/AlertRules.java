@@ -545,7 +545,9 @@ public final class AlertRules {
         String cur = "GBp".equals(currency) ? "GBP" : currency;
         double value = "GBp".equals(currency) ? v / 100 : v;
         DecimalFormat f = new DecimalFormat("0.00", DecimalFormatSymbols.getInstance(ES));
-        f.setMaximumFractionDigits(Math.abs(value) < 10 ? 3 : 2);
+        double abs = Math.abs(value);
+        // En precios ínfimos, los decimales que den tres cifras: «0,0000111 €», no «0,00 €».
+        f.setMaximumFractionDigits(abs > 0 && abs < 0.01 ? Math.min(12, 2 - (int) Math.floor(Math.log10(abs))) : abs < 10 ? 3 : 2);
         if (cur == null) f.setMinimumFractionDigits(0);
         // Como Intl en español: sin separador de miles por debajo de 10 000.
         if (Math.abs(value) >= 10_000) {

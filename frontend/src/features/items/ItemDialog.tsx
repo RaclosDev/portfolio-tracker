@@ -12,6 +12,7 @@ import { Icon } from '../../components/Icon.tsx';
 import { MINOR_CURRENCY, money, num, parseDecimal, pct, price, shortDate } from '../../lib/format.ts';
 import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
+import { useOrderPrice } from '../watchlist/orderPrice.ts';
 import { changes } from '../../lib/changes.ts';
 import { numberProblem } from '../../lib/numberProblem.ts';
 import { understood } from '../../lib/typedNumber.ts';
@@ -111,6 +112,12 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
   });
   const quote = quoteQ.data;
   const current = quote?.price ?? null;
+  /** El precio de ahora, si no es uno guardado: con él se proponen los de compra y el de la orden. */
+  const live = quote?.stale ? null : current;
+  const buyOrder = useOrderPrice('buy');
+  const sellOrder = useOrderPrice('sell');
+  const putLevels = (next: string[]) => { setLevels(next); setOrderPrice(buyOrder.releveled(orderPrice, next, live)); };
+  const putSellLevels = (next: string[]) => { setSellLevels(next); setSellOrderPrice(sellOrder.releveled(sellOrderPrice, next, live)); };
   const currency = quote?.currency ?? null;
   // Si la divisa no está aún en la lista (p. ej. el primer valor en libras), se pide su tipo de cambio.
   const needsFx = !!currency && currency !== settings.baseCurrency && fx[currency] == null;
@@ -146,6 +153,9 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
         setShownLevels((x) => ({ ...x, lvl: filled(next) }));
       }
       setQuickPut([]);
+      // El precio propuesto para la orden también era del valor de antes.
+      setOrderPrice(buyOrder.toggled(false, orderPrice, levels, null));
+      setSellOrderPrice(sellOrder.toggled(false, sellOrderPrice, sellLevels, null));
     }
     setSymbol(r.symbol);
     setTicker(tickerFromSymbol(r.symbol));
@@ -260,19 +270,19 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
     fieldError?.id === id ? <span id={`${id}-error`} className="field__error" role="alert">{fieldError.message}</span> : <span className="field__help">{text}</span>;
 
   // Al añadir un valor, los precios de compra en un toque: cada uno va al primer hueco, y el ya puesto se apaga.
-  const quickFrom = quote?.stale ? null : current;
+  const quickFrom = live;
   const full = levels.every((v) => v.trim());
   const quickUsed = (step: number) => full || quickPut.some((q) => q.step === step && levels.includes(q.text));
   const showQuick = !item && !(quoteQ.isFetched && quickFrom == null) && !(full && !quickPut.some((q) => levels.includes(q.text)));
   const pickQuick = (text: string, byKeyboard: boolean, step: number) => {
     const at = levels.findIndex((v) => !v.trim());
     setQuickPut((put) => [...put.filter((q) => q.step !== step), { step, text }]);
-    setLevels((ls) => ls.map((v, i) => (i === at ? text : v)));
+    putLevels(levels.map((v, i) => (i === at ? text : v)));
     setShownLevels((x) => ({ ...x, lvl: Math.max(x.lvl, at + 1) }));
     if (byKeyboard) focusNext.current = `lvl${at}`;
   };
 
-  const priceRows = (id: 'lvl' | 'sell', label: string, list: string[], set: typeof setLevels) => (
+  const priceRows = (id: 'lvl' | 'sell', label: string, list: string[], set: (next: string[]) => void) => (
     <div className="item-prices">
       {list.slice(0, shownLevels[id]).map((v, i) => {
         const n = parseDecimal(v);
@@ -287,7 +297,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
               autoComplete="off"
               data-autofocus={(id === 'lvl' && i === 0 && !item) || undefined}
               value={v}
-              onChange={(e) => set((ls) => ls.map((x, j) => (j === i ? e.target.value : x)))}
+              onChange={(e) => set(list.map((x, j) => (j === i ? e.target.value : x)))}
               {...invalid(`${id}${i}`)}
             />
             {help(`${id}${i}`, <>{understood(v, n)} {n && current ? pct((n - current) / current) : ''}</>)}
@@ -310,7 +320,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
       <fieldset className={`form__section${orderActive ? ' form__section--order' : ''}`}>
         <legend className="sr-only">Orden de compra</legend>
         <label className="check">
-          <input type="checkbox" checked={orderActive} onChange={(e) => setOrderActive(e.target.checked)} />
+          <input type="checkbox" checked={orderActive} onChange={(e) => { setOrderActive(e.target.checked); setOrderPrice(buyOrder.toggled(e.target.checked, orderPrice, levels, live)); }} />
           Orden de compra puesta
         </label>
         {orderActive && (
@@ -332,7 +342,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
       <fieldset className={`form__section${sellOrderActive ? ' form__section--order' : ''}`}>
         <legend className="sr-only">Orden de venta</legend>
         <label className="check">
-          <input type="checkbox" checked={sellOrderActive} onChange={(e) => setSellOrderActive(e.target.checked)} />
+          <input type="checkbox" checked={sellOrderActive} onChange={(e) => { setSellOrderActive(e.target.checked); setSellOrderPrice(sellOrder.toggled(e.target.checked, sellOrderPrice, sellLevels, live)); }} />
           Orden de venta puesta
         </label>
         {sellOrderActive && (
@@ -514,8 +524,8 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
             <fieldset className="form__section">
               <legend className="sr-only">Precios{currency ? ` (${currency})` : ''}</legend>
               <div className="item-levels">
-                {priceRows('lvl', 'Compra', levels, setLevels)}
-                {priceRows('sell', 'Venta', sellLevels, setSellLevels)}
+                {priceRows('lvl', 'Compra', levels, putLevels)}
+                {priceRows('sell', 'Venta', sellLevels, putSellLevels)}
               </div>
               {currency && MINOR_CURRENCY[currency] && <p className="field__help">{MINOR_CURRENCY[currency]}</p>}
             </fieldset>

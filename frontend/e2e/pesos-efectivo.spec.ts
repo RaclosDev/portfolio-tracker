@@ -1,8 +1,51 @@
 /// <reference lib="dom" />
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+
+/** Las dos tarjetas están apagadas de serie: se encienden en Ajustes, como lo haría cualquiera. */
+async function cards(page: Page, change: Record<string, boolean>) {
+  await page.getByRole('button', { name: 'Ajustes' }).first().click();
+  // En el móvil, Ajustes abre con la lista de apartados.
+  const general = page.locator('dialog.dialog--settings [data-section="general"]');
+  await expect(general).toBeVisible();
+  await general.click();
+  for (const [name, on] of Object.entries(change)) await page.getByRole('switch', { name }).setChecked(on, { force: true });
+  await page.locator('dialog.dialog--settings').getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.locator('dialog.dialog--settings')).toHaveCount(0);
+}
+
+test('Patrimonio y Pesos objetivo salen apagados, se encienden por separado y no pierden lo apuntado', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => { if (/(WealthCard|TargetsCard)/.test(r.url())) asked.push(r.url()); });
+  await page.goto('/demo/cartera');
+  const wealth = page.getByRole('region', { name: 'Patrimonio' });
+  const targets = page.getByRole('region', { name: 'Pesos objetivo' });
+  await expect(page.getByLabel('Resumen de la cartera')).toBeVisible();
+  await expect(page.locator('.portfolio-history__line').first()).toBeVisible();
+  await expect(wealth).toHaveCount(0);
+  await expect(targets).toHaveCount(0);
+  expect(asked).toEqual([]);
+
+  await cards(page, { 'Pesos objetivo': true });
+  await expect(targets.locator('.target-list li')).toHaveCount(4);
+  await expect(wealth).toHaveCount(0);
+  // Sin «Patrimonio» no se propone el efectivo, que no se ve en ningún sitio.
+  await expect(page.getByLabel('Aportación (€)')).toHaveValue('');
+
+  await cards(page, { Patrimonio: true, 'Pesos objetivo': false });
+  await expect(wealth.locator('.plan-totals')).toBeVisible();
+  await expect(targets).toHaveCount(0);
+  const cash = await wealth.locator('.plan-totals').textContent();
+
+  await cards(page, { Patrimonio: false });
+  await expect(wealth).toHaveCount(0);
+  await cards(page, { Patrimonio: true, 'Pesos objetivo': true });
+  await expect(wealth.locator('.plan-totals')).toHaveText(cash!);
+  await expect(targets.locator('.target-list li')).toHaveCount(4);
+});
 
 test('el efectivo por bróker suma al patrimonio y propone cuánto repartir', async ({ page }) => {
   await page.goto('/demo/cartera');
+  await cards(page, { Patrimonio: true, 'Pesos objetivo': true });
   const wealth = page.getByRole('region', { name: 'Patrimonio' });
   await expect(wealth.getByText('Libre para comprar')).toBeVisible();
   await wealth.getByRole('button', { name: 'Editar efectivo' }).click();
@@ -17,6 +60,7 @@ test('el efectivo por bróker suma al patrimonio y propone cuánto repartir', as
 
 test('los pesos se eligen tocando tus valores, con lo que pesan hoy', async ({ page }) => {
   await page.goto('/demo/cartera');
+  await cards(page, { 'Pesos objetivo': true });
   const card = page.getByRole('region', { name: 'Pesos objetivo' });
   await card.getByRole('button', { name: 'Editar' }).click();
   const dialog = page.getByRole('dialog');
@@ -36,6 +80,7 @@ test('los pesos se eligen tocando tus valores, con lo que pesan hoy', async ({ p
 
 test('los pesos objetivo no pasan del 100 % y reparten la aportación', async ({ page }) => {
   await page.goto('/demo/cartera');
+  await cards(page, { 'Pesos objetivo': true });
   const card = page.getByRole('region', { name: 'Pesos objetivo' });
   await card.getByRole('button', { name: 'Editar' }).click();
   const dialog = page.getByRole('dialog');

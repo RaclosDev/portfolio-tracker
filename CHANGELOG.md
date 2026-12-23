@@ -29,6 +29,8 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 ### Nuevo
 
 - Al añadir un valor a Vigilar, los precios de compra se ponen en un toque: «-5 %», «-10 %» y «-15 %» (#NNN).
+- «Patrimonio» y «Pesos objetivo» del Resumen se activan en Ajustes → General, cada uno por separado; de serie están apagados. Lo que hubiera apuntado se conserva (#NNN).
+- Al apuntar una orden, el precio sale ya puesto con el nivel que toca según la cotización (#NNN).
 - Una orden caducada, o a 3 días o menos, se renueva o se quita desde la ficha (#NNN).
 - Al apuntar o preparar otra compra de un valor que ya tienes, se ve cómo quedaría tu precio medio (#339).
 - El icono de la app enseña cuántos avisos de precio han llegado sin ver (#339).
@@ -47,6 +49,7 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 - Guardar la ficha ya no pisa lo que se haya cambiado mientras tanto en otro dispositivo: solo se envía lo que se ha tocado (#NNN).
 - Los enlaces de la portada llegan justo a su sección aunque se pulsen nada más cargar (#NNN).
+- Los avisos de precio funcionan en valores de menos de un céntimo: se guardaban a 0 (#NNN).
 - El calendario no se sale de la pantalla en móviles pequeños, y el globo de un botón no tapa su menú abierto (#NNN).
 - Accesibilidad: contraste, títulos y el lector de pantalla dice cuánto falta para cada precio (#NNN).
 - Con la letra «Muy grande» en un móvil estrecho ya no se pisan los meses de Dividendos ni se corta la Renta, los filtros de Vigilar o la cabecera de Evolución (#338).

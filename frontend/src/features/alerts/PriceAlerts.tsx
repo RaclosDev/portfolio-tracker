@@ -136,7 +136,7 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, pri
     if (value == null || priceState !== 'ready') return;
     setError(null);
     const ok = await pa
-      .add({ symbol, name, op, price: Math.round(value * 10_000) / 10_000, note: note.trim() || null })
+      .add({ symbol, name, op, price: value < 0.01 ? value : Math.round(value * 10_000) / 10_000, note: note.trim() || null })
       .catch((err: unknown) => setError(formError(err, 'No se pudo guardar el aviso.')));
     if (ok) {
       toast(`Te avisaremos si ${name} ${op === 'above' ? 'sube' : 'baja'} de ${fmtPrice(value, currency ?? undefined)}`);

@@ -2,6 +2,7 @@ import { sellLevelStatus, type Bands, type Item, type RowMetrics } from '@/share
 import { useId, type ReactNode } from 'react';
 import { DateField } from '../../components/DateField.tsx';
 import { parseDecimal, pct, price } from '../../lib/format.ts';
+import { useOrderPrice } from './orderPrice.ts';
 import { OrderRenew } from './OrderRenew.tsx';
 import { orderEnds, orderTerm } from './orderTerm.ts';
 import { sellStatusName, type SellDraft } from './sell.ts';
@@ -71,6 +72,8 @@ interface FieldsProps {
   draft: SellDraft;
   onChange: (patch: Partial<SellDraft>) => void;
   now: number | null;
+  /** `now` es un precio guardado: no sirve para proponer el de la orden. */
+  stale?: boolean;
   /** Divisa del valor, de muestra en el precio de la orden. */
   currency: string;
   bands: Bands | undefined;
@@ -78,8 +81,10 @@ interface FieldsProps {
 }
 
 /** Lo mismo como campos, con el estado y la distancia recalculados al escribir (en zona cuando la cotización sube hasta ellos). */
-export function SellLevelsFields({ draft: d, onChange, now, currency, bands, names }: FieldsProps) {
+export function SellLevelsFields({ draft: d, onChange, now, stale, currency, bands, names }: FieldsProps) {
   const uid = useId();
+  const order = useOrderPrice('sell');
+  const live = stale ? null : now;
   const distTo = (v: string) => {
     const p = parseDecimal(v);
     return p != null && p > 0 && now ? p / now - 1 : null;
@@ -105,7 +110,10 @@ export function SellLevelsFields({ draft: d, onChange, now, currency, bands, nam
               autoComplete="off"
               value={v}
               placeholder="–"
-              onChange={(e) => onChange({ sellLevels: d.sellLevels.map((x, j) => (j === i ? e.target.value : x)) })}
+              onChange={(e) => {
+                const sellLevels = d.sellLevels.map((x, j) => (j === i ? e.target.value : x));
+                onChange({ sellLevels, sellOrderPrice: order.releveled(d.sellOrderPrice, sellLevels, live) });
+              }}
             />
             <span className="sheet-level__dist num">{dist != null ? pct(dist, 1) : ''}</span>
           </li>
@@ -114,7 +122,7 @@ export function SellLevelsFields({ draft: d, onChange, now, currency, bands, nam
       <li className={`sheet-level sheet-level--unknown${d.sellOrderActive ? ' sheet-level--order' : ''}`}>
         <span className="sheet-level__dot" />
         <label className={`sheet-level__name sheet-check${d.sellOrderActive ? '' : ' sheet-level__name--wide'}`}>
-          <input type="checkbox" data-field="sellOrder" checked={d.sellOrderActive} onChange={(e) => onChange({ sellOrderActive: e.target.checked })} />
+          <input type="checkbox" data-field="sellOrder" checked={d.sellOrderActive} onChange={(e) => onChange({ sellOrderActive: e.target.checked, sellOrderPrice: order.toggled(e.target.checked, d.sellOrderPrice, d.sellLevels, live) })} />
           Orden de venta
         </label>
         {d.sellOrderActive ? (

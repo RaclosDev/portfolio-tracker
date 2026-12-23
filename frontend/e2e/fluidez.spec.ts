@@ -91,5 +91,5 @@ test('si una gráfica falla al pintarse, el resto del Resumen sigue', async ({ p
   await page.goto('/cartera');
   await expect(page.getByText('No se pudo abrir la evolución.')).toBeVisible();
   await expect(page.getByLabel('Resumen de la cartera')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Pesos objetivo' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Ventas y cobros por año' })).toBeVisible();
 });

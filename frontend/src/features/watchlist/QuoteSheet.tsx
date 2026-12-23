@@ -198,7 +198,7 @@ export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline
       <li className={`sheet-level sheet-level--unknown${d.orderActive ? ' sheet-level--order' : ''}`}>
         <span className="sheet-level__dot" />
         <label className={`sheet-level__name sheet-check${d.orderActive ? '' : ' sheet-level__name--wide'}`}>
-          <input type="checkbox" data-field="order" checked={d.orderActive} onChange={(e) => ed.set('orderActive', e.target.checked)} />
+          <input type="checkbox" data-field="order" checked={d.orderActive} onChange={(e) => ed.setOrder(e.target.checked)} />
           Orden de compra
         </label>
         {d.orderActive ? (
@@ -299,7 +299,7 @@ export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline
 
       {own && <Section title="Tus precios de venta" bare>
         {editing ? (
-          <SellLevelsFields draft={d} onChange={ed.setSell} now={now} currency={cur} bands={settings?.bands} names={names} />
+          <SellLevelsFields draft={d} onChange={ed.setSell} now={now} stale={quote?.stale} currency={cur} bands={settings?.bands} names={names} />
         ) : (
           <SellLevelsView item={item} metrics={metrics} now={now} currency={quote?.currency} names={names} tap={tap} saved={onEditField && item} />
         )}

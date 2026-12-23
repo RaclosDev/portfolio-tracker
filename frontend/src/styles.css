@@ -1893,7 +1893,6 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .portfolio-summary { order: 0; }
   .portfolio-charts { order: 1; }
   .portfolio-breakdown { order: 2; }
-  .portfolio-wealth, .portfolio-targets { order: 2; }
   .portfolio-annual { order: 2; }
   .portfolio-mix { order: 3; }
   .portfolio-lifetime { order: 4; }
@@ -2326,6 +2325,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .sheet-input:not(.sheet-input--notes, .sheet-input--kpi) { height: 36px; margin: -6px 0; font-size: 16px; }
   .sheet-input--kpi { height: 32px; font-size: 16px; }
   .sheet-level .sheet-input { width: 6.2em; }
+  .sheet-check { min-height: 44px; }
   .sheet-check input[type='checkbox'] { width: 20px; height: 20px; }
   .list-menu__toggle { min-width: 44px; min-height: 40px; justify-content: center; }
 }
@@ -2819,39 +2819,6 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 }
 .dividend-more { width: 100%; margin-top: 12px; }
 
-/* Patrimonio (efectivo por bróker) y pesos objetivo. */
-.plan-edit { margin-left: auto; }
-.plan-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0 0 12px; }
-.plan-totals dt { color: var(--text-2); font-size: var(--fs-sm); }
-.plan-totals dd { margin: 0; font-size: var(--fs-lg); font-weight: 650; }
-.plan-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
-.plan-table :is(th, td) { padding: 8px 0; border-top: 1px solid var(--border); text-align: right; font-weight: 400; vertical-align: top; }
-.plan-table :is(th, td):first-child { text-align: left; overflow-wrap: anywhere; }
-.plan-table thead th { border-top: 0; color: var(--text-2); }
-.plan-table .sub { display: block; }
-.plan-field { display: flex; align-items: center; gap: 10px; min-height: 52px; }
-.plan-field > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.plan-field .input { width: 130px; text-align: right; }
-.plan-pct { flex: none; }
-.plan-pct .input { width: 96px; }
-.plan-add { display: flex; gap: 8px; margin: 10px 0; }
-.plan-add .input { flex: 1; min-width: 0; }
-.target-list, .contribution__list { list-style: none; margin: 0; padding: 0; }
-.target-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 9px 0; border-top: 1px solid var(--border); }
-.target-list li:first-child { border-top: 0; }
-.target-bar { position: relative; grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--surface-2); }
-.target-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
-.target-bar b { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; background: var(--text); }
-.target-list .sub { grid-column: 1 / -1; }
-.contribution { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
-.contribution__list li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; }
-.contribution__list li > span:last-child { text-align: right; flex: none; }
-.contribution__list .sub { display: block; }
-:is(.plan-field, .plan-add) .input {
-  min-height: 40px; padding: 6px 10px; border: 1px solid var(--field-edge); border-radius: 8px;
-  background: var(--surface); color: var(--text); font: inherit;
-}
-
 /* Bloqueo de la app: lo de debajo sigue montado pero no se ve, tampoco los diálogos abiertos. */
 html[data-locked] #root, html[data-locked] dialog:not(.app-lock) { visibility: hidden !important; }
 .app-lock {
@@ -3055,6 +3022,7 @@ dialog select:not([multiple]) {
 @media (max-width: 700px) {
   :root[data-font='xlarge'] .op-pair { grid-template-columns: minmax(0, 1fr); }
   :root[data-font='xlarge'] .xp__under > .xp__tools { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :root[data-font='xlarge'] .xp__tools > .preview__split { grid-column: 1 / -1; }
   :root[data-font='xlarge'] .portfolio-chart-tabs { overflow-x: auto; scrollbar-width: none; }
   :root[data-font='xlarge'] .portfolio-chart-tabs button { flex: none; padding-inline: 8px; }
   .cartera-compact .name-btn { overflow-wrap: break-word; hyphens: auto; }

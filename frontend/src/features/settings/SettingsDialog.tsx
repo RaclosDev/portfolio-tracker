@@ -17,6 +17,8 @@ import {
 } from '@/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ExtraCards } from '../cartera/extraCards.ts';
+import { useExtraCards } from '../cartera/useExtraCards.ts';
 import { api, DEMO, downloadFile, reloadSession } from '../../api/client.ts';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton.tsx';
 import { buildModel } from '../cartera/model.ts';
@@ -273,6 +275,12 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   // --- Avisos (los manda el servidor; valen para todos los dispositivos)
   const [notif, setNotif] = useState(settings.notifications ?? DEFAULT_SETTINGS.notifications);
 
+  // --- Tarjetas opcionales del Resumen (van con las preferencias de la cuenta)
+  const savedCards = useExtraCards();
+  const [cardsDraft, setCardsDraft] = useState<Partial<ExtraCards>>({});
+  const cards: ExtraCards = { wealth: cardsDraft.wealth ?? savedCards.wealth, targets: cardsDraft.targets ?? savedCards.targets };
+  const cardsChanged = cards.wealth !== savedCards.wealth || cards.targets !== savedCards.targets;
+
   // Cambios sin guardar: «Atrás», ✕ y Cancelar preguntan antes de perderlos.
   const formState = JSON.stringify([
     invest, baseCurrency, refresh, bands, names, tagNames, blink, skin, theme, appIcon, density, fontSize, hidden, extra, colors, notif,
@@ -322,6 +330,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       colors,
     };
     try {
+      if (cardsChanged) await savedCards.save.mutateAsync(cards);
       const res = await update.mutateAsync(next);
       saved.current = res;
       toast('Ajustes guardados.');
@@ -407,6 +416,13 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         </Row>
         <Row label="Guía de la app">
           <button type="button" className="btn" onClick={onStartTour}>Ver la guía</button>
+        </Row>
+        <h4 className="settings-sub">En el resumen de Cartera</h4>
+        <Row label="Patrimonio">
+          <Switch label="Patrimonio" checked={cards.wealth} onChange={(v) => setCardsDraft({ ...cardsDraft, wealth: v })} />
+        </Row>
+        <Row label="Pesos objetivo">
+          <Switch label="Pesos objetivo" checked={cards.targets} onChange={(v) => setCardsDraft({ ...cardsDraft, targets: v })} />
         </Row>
       </>
     ),
@@ -841,7 +857,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     ),
   };
 
-  const dirty = formState !== initialForm;
+  const dirty = formState !== initialForm || cardsChanged;
   const failed = !!error || logout.isError;
 
   return (
