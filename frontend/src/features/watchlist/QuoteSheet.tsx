@@ -1,6 +1,6 @@
 import { isPrivate } from '../../lib/privacy.ts';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
-import { DEFAULT_STATUS_NAMES, isMuted, levelStatus, localToday, type HoldingRow, type WatchlistRow } from '@/shared';
+import { DEFAULT_STATUS_NAMES, isMuted, levelStatus, localToday, plannedShares, type HoldingRow, type WatchlistRow } from '@/shared';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useSettings } from '../../api/hooks.ts';
 import { BackClose } from '../../components/backClose.ts';
@@ -160,6 +160,8 @@ export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline
   const pr = (v: number | null | undefined) => price(v, quote?.currency);
   const keyDates = upcoming(row);
   const muted = isMuted(item.mutedUntil, localToday());
+  const hasCompany = (quote?.low52 != null && quote.high52 != null) || targets?.trailingPE != null || !!targets?.dividendYield
+    || targets?.marketCap != null || keyDates.length > 0 || muted;
   /** Precio de la orden activa: el nivel que coincide se marca con su color. */
   const order = item.orderActive && item.orderPrice != null ? item.orderPrice : null;
   const orderLevel = order == null ? -1 : metrics.levels.findIndex((l) => Math.abs(l.price - order) < 1e-9);
@@ -398,7 +400,7 @@ export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline
                 data-field="shares"
                 data-private={isPrivate() || undefined}
                 value={d.shares}
-                placeholder={metrics.sharesCalc != null && !isPrivate() ? num(Math.ceil(metrics.sharesCalc)) : 'auto'}
+                placeholder={metrics.sharesCalc != null && !isPrivate() ? qty(plannedShares(metrics.sharesCalc, quote?.quoteType)) : 'auto'}
                 onChange={(e) => ed.set('shares', e.target.value)}
               />
             ) : qty(metrics.shares)}
@@ -430,7 +432,7 @@ export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline
         )}
       </Section>}
 
-      <Section title="Empresa">
+      {hasCompany && <Section title="Empresa">
         {quote?.low52 != null && quote.high52 != null && (
           <Row label="Rango del año">
             <span className="num">
@@ -464,7 +466,7 @@ export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline
             {item.mutedUntil === 'always' ? 'Silenciados' : `Silenciados hasta el ${shortDate(item.mutedUntil)}`}
           </Row>
         )}
-      </Section>
+      </Section>}
 
       {/* Notas siempre, aunque estén vacías: la caja es la misma al leer y al escribir. */}
       {own && (editing || !phone || !!item.notes?.trim()) && <section className="sheet__section sheet__notes">

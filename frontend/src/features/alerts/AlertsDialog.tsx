@@ -8,7 +8,6 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { SymbolPicker } from '../items/SymbolPicker.tsx';
-import { goToRow, openOnArrival } from '../watchlist/Highlights.tsx';
 import { byDay } from './byDay.ts';
 import { PushHint } from './PushHint.tsx';
 import { PriceAlertDialog, PriceAlertList, usePriceAlerts } from './PriceAlerts.tsx';
@@ -53,11 +52,10 @@ function NewAlert({ pick, onClose }: { pick: SymbolSearchResult; onClose: () => 
 }
 
 /** Los avisos de precio puestos, los que ya han saltado y, desde aquí mismo, uno nuevo. */
-export function AlertsDialog({ itemIds, onClose, onPeek, mine }: {
-  itemIds: Map<string, number>;
+export function AlertsDialog({ onClose, onOpen, mine }: {
   onClose: () => void;
-  /** Abre la ficha de un valor que no está en la lista abierta. */
-  onPeek?: (symbol: string) => void;
+  /** Abre la ficha de un valor: cambia de pantalla y quita los filtros si hace falta. */
+  onOpen: (symbol: string) => void;
   /** Tus valores, para el buscador del aviso nuevo. */
   mine?: () => SymbolSearchResult[];
 }) {
@@ -68,13 +66,8 @@ export function AlertsDialog({ itemIds, onClose, onPeek, mine }: {
   const q = useQuery({ queryKey: ['alerts'], queryFn: api.alerts, refetchInterval: 30_000 });
   const pa = usePriceAlerts();
   const open = (symbol: string) => {
-    const id = itemIds.get(symbol);
     onClose();
-    if (id) {
-      openOnArrival();
-      setTimeout(() => goToRow(id), 50);
-    }
-    else onPeek?.(symbol);
+    onOpen(symbol);
   };
   // El aviso no guarda la divisa: se toma de la cotización de cada valor («Baja de 16,30 €», no «Baja de 16,30»).
   // La misma consulta y caché que el resto de la app; si no responde, el precio sale sin divisa como antes.
@@ -96,7 +89,7 @@ export function AlertsDialog({ itemIds, onClose, onPeek, mine }: {
         {pa.alerts.length > 0 && (
           <>
             <h3 className="price-alert__h">Avisos de precio</h3>
-            <PriceAlertList alerts={pa.alerts} currencyOf={currencyOf} onRemove={(id) => void pa.remove(id)} onOpen={onPeek ? open : undefined} showName />
+            <PriceAlertList alerts={pa.alerts} currencyOf={currencyOf} onRemove={(id) => void pa.remove(id)} onOpen={open} showName />
           </>
         )}
         <PushHint />
@@ -112,20 +105,16 @@ export function AlertsDialog({ itemIds, onClose, onPeek, mine }: {
           <section key={day} className="alert-day">
             <h4>{day}</h4>
             <ul>
-              {alerts.map((a, i) => {
-                const opens = itemIds.has(a.symbol) || !!onPeek;
-                const Row = opens ? 'button' : 'div';
-                return (
-                  <li key={`${a.at}-${i}`}>
-                    <Row className="alert-row" type={opens ? 'button' : undefined} onClick={opens ? () => open(a.symbol) : undefined}>
-                      <CompanyLogo symbol={a.symbol} name={subject(a)} size={32} savedOnly />
-                      <span className="alert-row__name">{subject(a)}</span>
-                      <span className="muted small" title={`Mostrado en ${a.host}`}>{time(a.at)}</span>
-                      <span className="alert-row__what"><span className={`pill ${PILL[a.kind]}`}>{KIND_LABEL[a.kind]}</span> <span className="muted small">{a.body}</span></span>
-                    </Row>
-                  </li>
-                );
-              })}
+              {alerts.map((a, i) => (
+                <li key={`${a.at}-${i}`}>
+                  <button type="button" className="alert-row" onClick={() => open(a.symbol)}>
+                    <CompanyLogo symbol={a.symbol} name={subject(a)} size={32} savedOnly />
+                    <span className="alert-row__name">{subject(a)}</span>
+                    <span className="muted small" title={`Mostrado en ${a.host}`}>{time(a.at)}</span>
+                    <span className="alert-row__what"><span className={`pill ${PILL[a.kind]}`}>{KIND_LABEL[a.kind]}</span> <span className="muted small">{a.body}</span></span>
+                  </button>
+                </li>
+              ))}
             </ul>
           </section>
         ))

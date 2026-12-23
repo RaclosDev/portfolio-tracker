@@ -1,11 +1,13 @@
 import { computeMetrics, itemInputSchema, localToday, type Item, type Settings, type WatchlistRow } from '@/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { ApiError, api } from '../../api/client.ts';
 import { useBackClose } from '../../components/backClose.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { useMenuPopover } from '../../components/useMenuPopover.ts';
 import { useRecentSymbols } from '../../lib/recentSymbols.ts';
+import { neighboursOf, slideTo } from '../../lib/valueSwipe.ts';
 import { TickerRail, type RailItem } from '../watchlist/TickerRail.tsx';
 import { ValueExpanded } from '../watchlist/ValueExpanded.tsx';
 
@@ -13,6 +15,8 @@ export interface PreviewPick {
   symbol: string;
   name?: string | null;
   isin?: string | null;
+  /** Los valores entre los que se pasa, si se abre desde una lista («Visitados»): los suyos, en su orden. */
+  among?: string[];
 }
 
 /**
@@ -22,10 +26,12 @@ export interface PreviewPick {
  */
 type ListOption = { id: number; name: string; itemCount: number };
 
-export function SymbolPreview({ pick, existing, settings, lists, listId, onAdd, onNewList, onEdit, onPick, onClose }: {
+export function SymbolPreview({ pick, existing, saved, settings, lists, listId, onAdd, onNewList, onEdit, onPick, onClose }: {
   pick: PreviewPick;
   /** La fila de la lista abierta, si el valor ya está en ella. */
   existing?: WatchlistRow;
+  /** La fila de «Visitados»: lo que se enseña mientras llega el precio de ahora, o si no llega. */
+  saved?: WatchlistRow;
   settings: Settings;
   lists: ListOption[];
   /** Lista abierta: es la del botón principal «Añadir a…». */
@@ -54,7 +60,7 @@ export function SymbolPreview({ pick, existing, settings, lists, listId, onAdd, 
     staleTime: 60_000,
     refetchInterval: settings.refreshSeconds * 1000,
   });
-  const quote = quoteQ.data;
+  const quote = quoteQ.data ?? saved?.quote;
   const targetsQ = useQuery({
     queryKey: ['targets', symbol],
     queryFn: () => api.targets(symbol),
@@ -75,22 +81,22 @@ export function SymbolPreview({ pick, existing, settings, lists, listId, onAdd, 
       ...itemInputSchema.parse({ listId: 1, symbol }),
       name: pick.name ?? quote.name ?? null,
       isin: pick.isin ?? quote.isin ?? null,
-      id: 0,
+      id: saved?.item.id ?? 0,
       createdAt: '',
       updatedAt: '',
     };
-    const targets = targetsQ.data?.targets ?? null;
-    const fxRate = !cur ? null : cur === settings.baseCurrency ? 1 : (fxQ.data?.[cur] ?? null);
+    const targets = targetsQ.data?.targets ?? saved?.targets ?? null;
+    const fxRate = !cur ? null : cur === settings.baseCurrency ? 1 : (fxQ.data?.[cur] ?? saved?.metrics.fxRate ?? null);
     return { item, quote, targets, metrics: computeMetrics({ item, quote, targets, fxRate, settings, today: localToday() }) };
-  }, [existing, quote, symbol, pick.name, pick.isin, targetsQ.data, fxQ.data, cur, settings]);
+  }, [existing, saved, quote, symbol, pick.name, pick.isin, targetsQ.data, fxQ.data, cur, settings]);
 
-  const row = existing ?? preview;
+  const row = existing ?? preview ?? saved;
   const label = pick.name ?? symbol;
   const current = lists.find((l) => l.id === listId) ?? lists[0];
 
   // Carril con los últimos valores buscados, como el de los demás valores de una lista.
   const recent = useRecentSymbols();
-  const railKey = [symbol, ...recent.map((r) => r.symbol).filter((x) => x !== symbol)].join(',');
+  const railKey = (pick.among?.includes(symbol) ? pick.among : [symbol, ...recent.map((r) => r.symbol).filter((x) => x !== symbol)]).join(',');
   const railSymbols = useMemo(() => railKey.split(','), [railKey]);
   const railQ = useQuery({
     queryKey: ['quotes', railKey],
@@ -115,16 +121,18 @@ export function SymbolPreview({ pick, existing, settings, lists, listId, onAdd, 
       };
     });
   }, [railQ.data, railSymbols, symbol, quote, existing, recent, label]);
+  const open = (id: string) => {
+    const r = recent.find((x) => x.symbol === id);
+    onPick({ symbol: id, name: r?.name ?? null, isin: r?.isin ?? null, among: pick.among });
+  };
+  const near = pick.among && neighboursOf(railSymbols, railSymbols.indexOf(symbol), (to, dir) => slideTo(dir, () => flushSync(() => open(to))));
   const rail =
     railItems.length > 1 ? (
       <TickerRail
         label="Buscados recientemente"
         items={railItems}
         currentId={symbol}
-        onPick={(id) => {
-          const r = recent.find((x) => x.symbol === id);
-          onPick({ symbol: String(id), name: r?.name ?? null, isin: r?.isin ?? null });
-        }}
+        onPick={(id) => open(String(id))}
       />
     ) : undefined;
 
@@ -194,6 +202,7 @@ export function SymbolPreview({ pick, existing, settings, lists, listId, onAdd, 
           key={symbol}
           row={row}
           rail={rail}
+          near={near}
           base={settings.baseCurrency}
           onClose={onClose}
           onEdit={existing && onEdit ? () => onEdit(existing) : undefined}

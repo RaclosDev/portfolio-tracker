@@ -174,6 +174,8 @@ export const settingsSchema = z.object({
             p1: z.number().finite(),
             t2: z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}Z)?$/),
             p2: z.number().finite(),
+            /** Minutos de la vela del gráfico intradía donde se dibujó: la línea avanza por velas. */
+            step: z.number().int().min(1).max(1440).nullable().optional(),
           })
           .nullable()
           .optional(),

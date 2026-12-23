@@ -27,8 +27,8 @@ class LineIndicatorAlertTest {
     void laLineaSePrologaPorSesionesSinContarElFinDeSemana() {
         // Del lunes 30-11 al martes 1-12 sube 1: el jueves 3-12 está en 3 más; el lunes 7-12, en 5 más.
         Line l = new Line("2026-11-30", 10, "2026-12-01", 11);
-        assertThat(AlertRules.lineAt(l, Instant.parse("2026-12-03T12:00:00Z"))).isCloseTo(13, within(1e-9));
-        assertThat(AlertRules.lineAt(l, Instant.parse("2026-12-07T12:00:00Z"))).isCloseTo(15, within(1e-9));
+        assertThat(AlertRules.lineAt("SAN.MC", l, Instant.parse("2026-12-03T12:00:00Z"))).isCloseTo(13, within(1e-9));
+        assertThat(AlertRules.lineAt("SAN.MC", l, Instant.parse("2026-12-07T12:00:00Z"))).isCloseTo(15, within(1e-9));
     }
 
     @Test

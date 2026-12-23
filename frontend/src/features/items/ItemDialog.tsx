@@ -1,5 +1,5 @@
 import { invalidateUserData } from '@/api/bootstrap.ts';
-import { displayTicker, isinInSymbol, isMuted, itemInputSchema, localToday, tickerFromSymbol, MAX_BUY_LEVELS, roundUpShares, type ItemInput, type Settings, type WatchlistRow, type WatchlistView } from '@/shared';
+import { displayTicker, isinInSymbol, isMuted, itemInputSchema, localToday, tickerFromSymbol, MAX_BUY_LEVELS, plannedShares, isBuyable, type ItemInput, type Settings, type WatchlistRow, type WatchlistView } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, api } from '../../api/client.ts';
@@ -9,7 +9,7 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { formError, toast } from '../../components/feedback.tsx';
 import { DateField } from '../../components/DateField.tsx';
 import { Icon } from '../../components/Icon.tsx';
-import { MINOR_CURRENCY, money, num, parseDecimal, pct, price, shortDate } from '../../lib/format.ts';
+import { decimals, MINOR_CURRENCY, money, num, parseDecimal, pct, price, shortDate } from '../../lib/format.ts';
 import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
 import { useOrderPrice } from '../watchlist/orderPrice.ts';
@@ -139,7 +139,9 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
   const investN = parseDecimal(invest) ?? settings.defaultInvest;
   const orderLive = orderActive && (!orderUntil || orderUntil >= localToday());
   const entry = (orderLive ? parseDecimal(orderPrice) : null) ?? parseDecimal(levels[0] ?? '');
-  const sharesCalc = entry && fxRate ? (investN * fxRate) / entry : null;
+  const sharesCalc = entry && fxRate && isBuyable(quote?.quoteType) ? (investN * fxRate) / entry : null;
+  const planned = sharesCalc != null ? plannedShares(sharesCalc, quote?.quoteType) : null;
+  const autoShares = planned == null || Number.isInteger(planned) ? num(sharesCalc, 2) : num(planned, decimals(planned));
 
   /** Fija el valor elegido y lleva al primer precio. */
   const choose = (r: { symbol: string; name?: string | null; isin?: string | null }) => {
@@ -407,16 +409,16 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
               {...invalid('sh')}
               inputMode="numeric"
               value={shares}
-              placeholder={sharesCalc != null ? num(roundUpShares(sharesCalc)) : ''}
+              placeholder={planned != null ? num(planned, decimals(planned)) : ''}
               onChange={(e) => setShares(e.target.value)}
             />
-            {help('sh', sharesCalc != null ? (shares.trim() ? `Automático: ${num(sharesCalc, 2)}` : `Automático (${num(sharesCalc, 2)})`) : ' ')}
+            {help('sh', sharesCalc != null ? (shares.trim() ? `Automático: ${autoShares}` : `Automático (${autoShares})`) : ' ')}
           </div>
           <div className="field field--readonly">
             <span className="label">Total</span>
             <span className="field__value">
               {entry && fxRate && !numberProblem(shares) && !numberProblem(invest)
-                ? money(((parseDecimal(shares) ?? (sharesCalc != null ? roundUpShares(sharesCalc) : 0)) * entry) / fxRate, settings.baseCurrency)
+                ? money(((parseDecimal(shares) ?? (planned ?? 0)) * entry) / fxRate, settings.baseCurrency)
                 : '–'}
             </span>
           </div>

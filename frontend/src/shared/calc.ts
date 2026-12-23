@@ -73,6 +73,16 @@ export function roundUpShares(exact: number): number {
   return Math.ceil(exact - 1e-9);
 }
 
+/**
+ * Cantidad prevista: las criptomonedas se compran en fracciones (hasta ocho decimales, sin pasarse del importe); lo demás,
+ * en acciones enteras.
+ */
+export const plannedShares = (exact: number, quoteType: string | null | undefined) =>
+  (quoteType === 'CRYPTOCURRENCY' ? Math.floor(exact * 1e8 + 1e-6) / 1e8 : roundUpShares(exact));
+
+/** Un índice o un cambio de divisa se siguen, pero no se compran. */
+export const isBuyable = (quoteType: string | null | undefined) => quoteType !== 'INDEX' && quoteType !== 'CURRENCY';
+
 type SellMetrics = Pick<RowMetrics, 'sellLevels' | 'sellStatus' | 'sellNearestDistancePct' | 'sellOrderDaysLeft' | 'sellOrderExpired'>;
 
 /** La parte de venta de un valor: estado y distancia de cada precio de venta y lo que le queda a la orden. */
@@ -126,8 +136,8 @@ export function computeMetrics({ item, quote, targets, fxRate, settings, today }
   // Una orden caducada ya no está en el banco: vale el primer precio de compra.
   const live = item.orderActive && !(item.orderUntil && item.orderUntil < today);
   const entryPrice = live && item.orderPrice ? item.orderPrice : (item.buyPrices[0] ?? null);
-  const sharesCalc = entryPrice && fxRate ? (investAmount * fxRate) / entryPrice : null;
-  const shares = item.sharesOverride ?? (sharesCalc != null ? roundUpShares(sharesCalc) : null);
+  const sharesCalc = entryPrice && fxRate && isBuyable(quote?.quoteType) ? (investAmount * fxRate) / entryPrice : null;
+  const shares = item.sharesOverride ?? (sharesCalc != null ? plannedShares(sharesCalc, quote?.quoteType) : null);
   const netNative = shares != null && entryPrice ? shares * entryPrice : null;
   const netBase = netNative != null && fxRate ? netNative / fxRate : null;
   const diffBase =

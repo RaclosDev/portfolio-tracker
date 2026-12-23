@@ -109,7 +109,7 @@ export function useValueSwipe(head: RefObject<HTMLElement | null>, near: Neighbo
 /** Cambia de ficha en el móvil: `show` pone la nueva, que entra desde el lado hacia el que se va, con el foco dentro. */
 export function slideTo(dir: 1 | -1, show: () => void) {
   show();
-  const xp = document.querySelector<HTMLElement>('.row-expand .xp');
+  const xp = document.querySelector<HTMLElement>(':is(.row-expand, .dialog--preview) .xp');
   if (!xp) return;
   xp.style.animation = 'none'; // la entrada de siempre, desde abajo, es para abrirla
   xp.focus({ preventScroll: true });

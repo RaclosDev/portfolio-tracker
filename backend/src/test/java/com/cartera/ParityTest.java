@@ -123,7 +123,7 @@ class ParityTest {
             assertThat(m.status().name()).isEqualTo(e.get("status").asString());
             close(m.nearestDistancePct(), e.get("nearestDistancePct"), "nearestDistancePct");
             close(m.sharesCalc(), e.get("sharesCalc"), "sharesCalc");
-            assertThat(m.shares()).isEqualTo(e.get("shares").isNull() ? null : e.get("shares").asInt());
+            assertThat(m.shares()).isEqualTo(e.get("shares").isNull() ? null : e.get("shares").asDouble());
             close(m.entryPrice(), e.get("entryPrice"), "entryPrice");
             close(m.netNative(), e.get("netNative"), "netNative");
             close(m.netBase(), e.get("netBase"), "netBase");

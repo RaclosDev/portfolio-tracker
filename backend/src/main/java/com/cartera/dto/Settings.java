@@ -82,13 +82,21 @@ public record Settings(
         }
     }
 
-    /** Línea de tendencia: dos puntos (fecha o fecha y hora UTC, y precio); se prolonga en el tiempo. */
+    /**
+     * Línea de tendencia: dos puntos (fecha o fecha y hora UTC, y precio); se prolonga en el tiempo. {@code step}: minutos
+     * de cada vela del gráfico intradía donde se dibujó (null en las diarias y en los avisos anteriores a este dato).
+     */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Line(
             @NotNull @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}Z)?") String t1,
             double p1,
             @NotNull @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}Z)?") String t2,
-            double p2) {
+            double p2,
+            @Min(1) @Max(1440) Integer step) {
+
+        public Line(String t1, double p1, String t2, double p2) {
+            this(t1, p1, t2, p2, null);
+        }
     }
 
     /**
