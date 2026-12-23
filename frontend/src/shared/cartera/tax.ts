@@ -407,8 +407,9 @@ export function computeTaxYears(ledger: Ledger, lastYear = new Date().getFullYea
       crossCompensation,
       carriedUsed,
       carriedPending: [
-        ...pending.map((p) => ({ year: p.year, amount: round2(p.amount) })),
-        ...pendingRcm.map((p) => ({ year: p.year, amount: round2(p.amount), kind: 'rcm' as const })),
+        // Se compensan en los cuatro años siguientes: las de hace cuatro caducan con este ejercicio.
+        ...pending.filter((p) => p.year > year - 4).map((p) => ({ year: p.year, amount: round2(p.amount) })),
+        ...pendingRcm.filter((p) => p.year > year - 4).map((p) => ({ year: p.year, amount: round2(p.amount), kind: 'rcm' as const })),
       ],
       gpBase,
       rcmBase,

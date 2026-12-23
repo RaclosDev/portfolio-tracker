@@ -122,3 +122,27 @@ test('al cambiar de valor en una operación nueva, el precio y el bróker son lo
   await expect(dialog.locator('#op-price')).toHaveValue('200');
   await expect(dialog.locator('#op-broker')).toHaveValue('Otro');
 });
+
+test('mientras se borra la cuenta, Escape no cierra la ventana como si se hubiera cancelado', async ({ page }) => {
+  const s = await mockServer(page);
+  let finish = () => {};
+  s.intercept = async (route, path, method) => {
+    if (path !== '/api/users/me/delete' && !(path === '/api/users/me' && method === 'DELETE')) return false;
+    await new Promise<void>((done) => { finish = done; });
+    await route.fulfill({ status: 500, json: {} });
+    return true;
+  };
+  await page.goto('/cartera');
+  await page.getByRole('button', { name: /Ajustes/ }).first().click();
+  await page.locator('dialog[open]').getByRole('button', { name: /Tu cuenta|^Cuenta/ }).last().click();
+  await page.getByRole('button', { name: /^Borrar cuenta/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Borrar la cuenta' });
+  await dialog.locator('input[type="password"]').fill('la-de-siempre-larga');
+  await dialog.getByRole('button', { name: 'Borrar definitivamente' }).click();
+  await expect(dialog.getByRole('button', { name: 'Borrando…' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  finish();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Borrar definitivamente' })).toBeEnabled();
+});

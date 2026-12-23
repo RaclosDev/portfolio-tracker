@@ -50,6 +50,7 @@ function DeleteAccountDialog({ session, onClose }: { session: Session; onClose: 
   return (
     <Dialog
       title="Borrar la cuenta"
+      busy={busy}
       onClose={onClose}
       footer={
         <>

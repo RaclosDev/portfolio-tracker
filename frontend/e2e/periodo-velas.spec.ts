@@ -27,7 +27,7 @@ async function open(page: Page, isMobile: boolean, prefs: Record<string, unknown
     const url = new URL(route.request().url());
     const step = MIN[url.searchParams.get('interval') ?? ''];
     const ts = step
-      ? days(Math.min(history, 25)).flatMap((d) => Array.from({ length: Math.ceil(510 / step) }, (_, i) => d + (480 + i * step) * 60_000))
+      ? days(Math.min(history, step === 1 ? 6 : step < 60 ? 25 : 130)).flatMap((d) => Array.from({ length: Math.ceil(510 / step) }, (_, i) => d + (480 + i * step) * 60_000))
       : days(history);
     await route.fulfill({ json: { candles: bars(ts, !step), stale: false } });
     return true;
@@ -38,9 +38,8 @@ async function open(page: Page, isMobile: boolean, prefs: Record<string, unknown
   if (isMobile) await dialog.getByText('Gráfico', { exact: true }).first().click();
   const chart = page.locator('.xp-candles').first();
   await expect(chart.locator('canvas').first()).toBeVisible();
-  const pick = async (value: string, title: string) => {
-    if (isMobile) return void await chart.getByLabel('Intervalo', { exact: true }).selectOption(value);
-    await chart.getByRole('button', { name: 'Todos los intervalos' }).click();
+  const pick = async (_value: string, title: string) => {
+    await chart.getByRole('button', { name: isMobile ? 'Intervalo' : 'Todos los intervalos', exact: true }).click();
     await chart.getByRole('menuitemradio', { name: title, exact: true }).click();
   };
   const on = chart.locator('.xp-candles__periods button[aria-pressed="true"]');
@@ -52,7 +51,7 @@ test('cada tamaño de vela abre con su periodo, y lo elegido a mano se recuerda 
   const { chart, pick, on, prefs } = await open(page, isMobile, { 'watchlist.velas.periodo': '1y' });
   await expect(on).toHaveText('6M');
   await pick('1m', '1 minuto');
-  await expect(on).toHaveText(isMobile ? '2H' : '1D');
+  await expect(on).toHaveText('1D');
   await pick('5m', '5 minutos');
   await expect(on).toHaveText('1D');
   await pick('1h', '1 hora');
@@ -88,4 +87,65 @@ test('lo movido a mano no lo recoloca la llegada de velas, y sin marcar ningún 
   await expect(on).toHaveCount(0);
   await chart.locator('.xp-candles__periods').getByRole('button', { name: '1D', exact: true }).click();
   await expect(on).toHaveText('1D');
+});
+
+test('los periodos son los mismos con cualquier vela, y el que no se lee cambia la vela solo', async ({ page, isMobile }) => {
+  const { chart, pick, on } = await open(page, isMobile);
+  const row = chart.locator('.xp-candles__periods button');
+  const all = ['1D', '5D', '1M', '3M', '6M', 'Año', '1A', '5A', 'Todo'];
+  for (const title of ['1 minuto', '5 minutos', '15 minutos', '1 hora', '4 horas', 'Diario', 'Semanal', 'Mensual']) {
+    await pick('', title);
+    await expect(row).toHaveText(all);
+    await expect(on).toHaveCount(1);
+  }
+  const step = isMobile ? chart.getByRole('button', { name: 'Intervalo', exact: true }) : chart.getByRole('group', { name: 'Intervalo' }).locator('button[aria-pressed="true"]');
+  const go = async (period: string, vela: string) => {
+    await row.filter({ hasText: new RegExp(`^${period}$`) }).click();
+    await expect(step).toHaveText(vela);
+    await expect(on).toHaveText(period);
+  };
+  await pick('', '1 minuto');
+  await expect(step).toHaveText('1m');
+  await go('1M', '2h');
+  await pick('', '1 minuto');
+  await go('1A', 'D');
+  await go('1D', '5m');
+  // Con una vela que ya vale, no se toca.
+  await pick('', '1 hora');
+  await go('5D', '1h');
+  // Y elegir la vela sigue abriendo su periodo.
+  await pick('', 'Semanal');
+  await expect(on).toHaveText('5A');
+});
+
+test('una vela propia, los dividendos a la vista y el calendario de la app', async ({ page, isMobile }) => {
+  const { chart, on } = await open(page, isMobile);
+  const menu = chart.getByRole('button', { name: isMobile ? 'Intervalo' : 'Todos los intervalos', exact: true });
+  await menu.click();
+  const form = chart.getByRole('form', { name: 'Vela personalizada' });
+  await expect(form.getByRole('button', { name: 'Añadir' })).toBeDisabled();
+  await form.getByLabel('Cuántos').fill('3');
+  await form.getByRole('button', { name: 'Unidad: Horas' }).click();
+  await form.getByRole('menuitemradio', { name: 'Días' }).click();
+  await form.getByRole('button', { name: 'Añadir' }).click();
+  await expect(on).toHaveText('1A');
+  await menu.click();
+  await expect(chart.getByRole('menuitemradio', { name: '3 días' })).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Escape');
+  if (!isMobile) await menu.click();
+
+  const div = chart.getByRole('button', { name: 'Ajustar por dividendos' });
+  await expect(div).toBeInViewport({ ratio: 1 });
+  await div.click();
+  await expect(div).toHaveAttribute('aria-pressed', 'true');
+
+  await expect(chart.locator('input[type="date"]')).toHaveCount(0);
+  if (isMobile) await chart.getByRole('button', { name: 'Escala y fecha' }).click();
+  await chart.getByRole('button', { name: 'Ir a una fecha' }).click();
+  const calendar = page.getByRole('dialog', { name: 'Ir a una fecha' });
+  await expect(calendar).toBeInViewport({ ratio: 1 });
+  await calendar.getByRole('button', { name: /anterior/ }).click();
+  await calendar.locator('.date-pop__day:not(:disabled)').first().click();
+  await expect(calendar).toBeHidden();
+  await expect(on).toHaveCount(0); // la vista ya no es la del periodo
 });

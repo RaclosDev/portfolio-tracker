@@ -1,5 +1,6 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
+import { useStableColumns } from '../../lib/useStableColumns.ts';
 
 type SortDir = 'asc' | 'desc';
 
@@ -69,6 +70,7 @@ export function SortTable<T>({
   }, [rows, columns, sort]);
   const hasTotal = columns.some((c) => c.total !== undefined);
   const table = useRef<HTMLTableElement>(null);
+  useStableColumns(table, `${columns.map((c) => c.id).join()}|${[...rows.map(rowKey)].sort().join()}|${className}`);
   // En móvil la tabla oculta columnas: el detalle desplegado abarca solo las que se ven, o la tabla
   // crearía columnas vacías para él y estrecharía las demás.
   const [span, setSpan] = useState(columns.length);
@@ -117,6 +119,7 @@ export function SortTable<T>({
   return (
     <div className="table-wrap">
       <table ref={table} className={`wl-table cartera-table ${className}`}>
+        <colgroup data-stable />
         <thead>
           <tr>
             {columns.map((c) => (

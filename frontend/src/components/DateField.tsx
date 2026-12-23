@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react';
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from 'react';
 import { localToday } from '@/shared';
 import { Icon } from './Icon.tsx';
 
@@ -40,8 +40,8 @@ export function DateField({
   /** Nombre accesible si no hay `<label>`. */
   label?: string;
   className?: string;
-  /** Texto del botón que abre el calendario, para elegir una fecha y ya está (sin enseñar la de ahora). */
-  trigger?: string;
+  /** Texto o icono del botón que abre el calendario, para elegir una fecha y ya está (sin enseñar la de ahora). */
+  trigger?: ReactNode;
   disabled?: boolean;
 }) {
   const popId = useId();
@@ -103,6 +103,7 @@ export function DateField({
     const to = step ? shift(at, step) : e.key === 'PageUp' ? iso(year, month - 2, +at.slice(8)) : e.key === 'PageDown' ? iso(year, month, +at.slice(8)) : null;
     if (!to) return;
     e.preventDefault();
+    e.stopPropagation(); // si está dentro de un menú, las flechas son del calendario
     if ((!min || to >= min) && (!max || to <= max)) focusDay(to);
   };
 

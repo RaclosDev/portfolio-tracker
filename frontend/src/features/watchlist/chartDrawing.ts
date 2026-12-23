@@ -185,11 +185,7 @@ export const PERIODS = [
   ['1d', '1D'], ['5d', '5D'], ['1m', '1M'], ['3m', '3M'], ['6m', '6M'], ['ytd', 'Año'],
   ['1y', '1A'], ['5y', '5A'], ['max', 'Todo'],
 ] as const;
-export type PeriodId = (typeof PERIODS)[number][0] | '2h';
-
-/** Con velas de un minuto: las últimas dos horas, que en el móvil es lo que se lee, y nada más largo que lo que da la fuente. */
-const MINUTE_PERIODS: (readonly [PeriodId, string])[] = [['2h', '2H'], ...PERIODS.filter(([id]) => ['1d', '5d', '1m', 'max'].includes(id))];
-export const periodsOf = (step: Step): readonly (readonly [PeriodId, string])[] => (step === '1m' ? MINUTE_PERIODS : PERIODS);
+export type PeriodId = (typeof PERIODS)[number][0];
 
 const PERIOD_MONTHS = { '1m': 1, '3m': 3, '6m': 6, '1y': 12, '5y': 60 } as const;
 
@@ -205,7 +201,6 @@ export function periodBase(candles: Candle[], id: PeriodId): number | null {
   const n = candles.length;
   if (!n) return null;
   if (id === 'max') return 0;
-  if (id === '2h') return n > 1 ? n - 2 : null;
   if (id === '1d' || id === '5d') {
     const i = n - 1 - (id === '1d' ? 1 : 5);
     return i >= 0 ? i : null;
@@ -223,14 +218,43 @@ export function periodBase(candles: Candle[], id: PeriodId): number | null {
 }
 
 /** Periodo de serie de cada tamaño de vela: ni un año de velas de un minuto ni un día de velas diarias. */
-export function defaultPeriod(step: Step, n = 1, narrow = false): PeriodId {
+export function defaultPeriod(step: Step, n = 1): PeriodId {
   if (isIntraday(step)) {
     const minutes = INTRADAY_MINUTES[step] * n;
-    if (minutes === 1 && narrow) return '2h';
     return minutes < 15 ? '1d' : minutes < 60 ? '5d' : minutes < 240 ? '1m' : '3m';
   }
   if (step === 'M') return 'max';
   return step === 'W' || n >= 5 ? '5y' : n > 1 ? '1y' : '6m';
+}
+
+const SESSIONS = { '1d': 1, '5d': 5, '1m': 21, '3m': 63, '6m': 126, '1y': 252, '5y': 1260 } as const;
+/** Sesiones de un periodo, más o menos: las de este año dependen del día que sea. */
+function sessionsOf(id: PeriodId, now: Date): number {
+  if (id === 'max') return Infinity;
+  if (id !== 'ytd') return SESSIONS[id];
+  return Math.max(1, Math.round(((now.getTime() - Date.UTC(now.getUTCFullYear(), 0, 1)) / DAY) * (5 / 7)));
+}
+
+/** Si un periodo se lee con esa vela: ni cuatro velas sueltas ni miles que no se distinguen (o que la fuente no da). */
+export function periodFits(id: PeriodId, step: Step, n = 1, now = new Date()): boolean {
+  if (id === defaultPeriod(step, n)) return true;
+  if (id === 'max') return !isIntraday(step);
+  const sessions = sessionsOf(id, now);
+  if (isIntraday(step)) {
+    const bars = sessions * Math.ceil(510 / (INTRADAY_MINUTES[step] * n));
+    return bars >= 30 && bars <= 800;
+  }
+  return sessions / ((step === 'D' ? 1 : step === 'W' ? 5 : 21) * n) >= 30;
+}
+
+/** La vela con la que mejor se lee un periodo, para cambiar a ella si la de ahora no vale. */
+export function stepFor(id: PeriodId, now = new Date()): CustomInterval {
+  const sessions = sessionsOf(id, now);
+  if (sessions <= 1) return { step: '5m', n: 1 };
+  if (sessions <= 6) return { step: '15m', n: 1 };
+  if (sessions <= 25) return { step: '1h', n: 2 };
+  if (sessions <= 70) return { step: '4h', n: 1 };
+  return { step: sessions <= 300 ? 'D' : 'W', n: 1 };
 }
 
 /** Sin negociar más de esto entre dos velas, empieza otra sesión. */
@@ -246,12 +270,6 @@ export function intradayStart(bars: readonly Candle[], id: PeriodId): { from: nu
   let last = bars.length - 1;
   while (last > 0 && bars[last]!.s) last--;
   if (last < 0 || id === 'max') return all;
-  if (id === '2h') {
-    // Dos horas negociadas: recién abierta la bolsa, también las últimas de ayer.
-    const every = last > 0 ? Math.max(1, Math.min(...bars.slice(-60).map((b, i, l) => (i ? utc(b.t) - utc(l[i - 1]!.t) : Infinity))) / 60_000) : 1;
-    const from = last + 1 - Math.round(120 / every);
-    return from > 0 ? { from, short: false } : all;
-  }
   if (id === '1d' || id === '5d') {
     const days = id === '1d' ? 1 : 5;
     let sessions = 1;

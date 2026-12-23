@@ -46,6 +46,7 @@ export function ConfirmIdentityDialog({ session, title, intro, confirmLabel, bus
   return (
     <Dialog
       title={title}
+      busy={busy}
       onClose={onClose}
       footer={
         <>

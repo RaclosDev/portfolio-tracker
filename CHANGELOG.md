@@ -6,6 +6,14 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ## 2026-12-23
 
+### Tablas y gráfico
+
+- Las columnas de «En cartera» y de Vigilar no se mueven al cambiar los precios (#NNN).
+- Gráfico: «Div.» vuelve a la barra, los periodos son siempre los mismos y el que no se lee con la vela elegida la cambia solo (#NNN).
+- Gráfico: la vela personalizada y «Ir a una fecha» usan los controles de la app (#NNN).
+- La ventana de borrar la cuenta no se cierra con Escape mientras se borra (#NNN).
+- Renta no da por pendientes las pérdidas que caducan ese ejercicio (#NNN).
+
 ### Cálculos y renta
 
 - Al cambiar de valor en una operación nueva, el precio y el bróker son los del nuevo (#342).
