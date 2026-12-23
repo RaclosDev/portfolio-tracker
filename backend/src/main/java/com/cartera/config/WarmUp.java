@@ -106,16 +106,20 @@ public class WarmUp implements SmartLifecycle {
         if (accounts.isEmpty() || budget <= 0) return;
         CompletableFuture<Void> all = new CompletableFuture<>();
         AppThreads.start("calentamiento-historico", () -> {
-            accounts.forEach((id, operations) -> {
-                if (System.currentTimeMillis() - started > budget) return;
-                try {
-                    LocalDate today = LocalDate.now(MADRID);
-                    portfolio.history(id, historyFrom(operations, today), today, null);
-                } catch (RuntimeException e) {
-                    log.warn("Calentamiento: falló el histórico de la cuenta {}: {}", id, e.toString());
-                }
-            });
-            all.complete(null);
+            try {
+                accounts.forEach((id, operations) -> {
+                    if (System.currentTimeMillis() - started > budget) return;
+                    try {
+                        LocalDate today = LocalDate.now(MADRID);
+                        portfolio.history(id, historyFrom(operations, today), today, null);
+                    } catch (RuntimeException e) {
+                        log.warn("Calentamiento: falló el histórico de la cuenta {}: {}", id, e.toString());
+                    }
+                });
+            } finally {
+                // También si el hilo muere por un Error: el arranque no se queda esperando hasta agotar el tope.
+                all.complete(null);
+            }
         });
         try {
             all.get(budget, TimeUnit.MILLISECONDS);

@@ -14,7 +14,6 @@ import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
 import { numberProblem } from '../../lib/numberProblem.ts';
 import { understood } from '../../lib/typedNumber.ts';
-import { quickPrice } from '../alerts/quickPrice.ts';
 import { QuickPrices } from '../alerts/QuickPrices.tsx';
 import { SymbolPicker } from './SymbolPicker.tsx';
 
@@ -33,6 +32,8 @@ interface Props {
 const str = (v: number | null | undefined) => (v == null ? '' : String(v).replace('.', ','));
 
 const joinHelp = (...parts: string[]) => parts.filter(Boolean).join(' · ') || ' ';
+
+const QUICK_STEPS = [-0.05, -0.1, -0.15];
 
 export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefill }: Props) {
   const item = row?.item;
@@ -80,6 +81,8 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
   /** Cuántos precios se ven: los puestos, o uno; el «+» saca el siguiente. */
   const filled = (list: string[]) => Math.max(1, list.reduce((n, v, i) => (v.trim() ? i + 1 : n), 0));
   const [shownLevels, setShownLevels] = useState({ lvl: filled(levels), sell: filled(sellLevels) });
+  /** Los precios puestos con «-5 %», «-10 %»…: qué botón y qué escribió. */
+  const [quickPut, setQuickPut] = useState<{ step: number; text: string }[]>([]);
   const focusNext = useRef<string | null>(null);
   useEffect(() => {
     if (!focusNext.current) return;
@@ -131,6 +134,16 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
     const rows = qc.getQueryData<WatchlistView>(keys.watchlist(listId))?.rows;
     if (rows?.some((x) => x.item.symbol === r.symbol && x.item.id !== item?.id)) {
       return setFieldError({ id: 'symbol', message: `${r.name ?? r.symbol} ya está en esta lista.` });
+    }
+    // Los precios rápidos salen del precio del valor de antes: con otro no valen. Los escritos a mano se respetan.
+    if (r.symbol !== symbol) {
+      const kept = levels.filter((v) => !quickPut.some((q) => q.text === v));
+      if (kept.length < levels.length) {
+        const next = levels.map((_, i) => kept[i] ?? '');
+        setLevels(next);
+        setShownLevels((x) => ({ ...x, lvl: filled(next) }));
+      }
+      setQuickPut([]);
     }
     setSymbol(r.symbol);
     setTicker(tickerFromSymbol(r.symbol));
@@ -246,12 +259,14 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
   const help = (id: string, text: ReactNode) =>
     fieldError?.id === id ? <span id={`${id}-error`} className="field__error" role="alert">{fieldError.message}</span> : <span className="field__help">{text}</span>;
 
-  // Al añadir un valor, los precios de compra en un toque: cada uno va al primer hueco, y el que ya se ha usado se quita.
+  // Al añadir un valor, los precios de compra en un toque: cada uno va al primer hueco, y el ya puesto se apaga.
   const quickFrom = quote?.stale ? null : current;
-  const quickSteps = item || levels.every((v) => v.trim()) || (quoteQ.isFetched && quickFrom == null) ? []
-    : [-0.05, -0.1, -0.15].filter((p) => quickFrom == null || !levels.includes(quickPrice(quickFrom, p)));
-  const pickQuick = (text: string, byKeyboard: boolean) => {
+  const full = levels.every((v) => v.trim());
+  const quickUsed = (step: number) => full || quickPut.some((q) => q.step === step && levels.includes(q.text));
+  const showQuick = !item && !(quoteQ.isFetched && quickFrom == null) && !(full && !quickPut.some((q) => levels.includes(q.text)));
+  const pickQuick = (text: string, byKeyboard: boolean, step: number) => {
     const at = levels.findIndex((v) => !v.trim());
+    setQuickPut((put) => [...put.filter((q) => q.step !== step), { step, text }]);
     setLevels((ls) => ls.map((v, i) => (i === at ? text : v)));
     setShownLevels((x) => ({ ...x, lvl: Math.max(x.lvl, at + 1) }));
     if (byKeyboard) focusNext.current = `lvl${at}`;
@@ -285,7 +300,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
           </div>
         );
       })}
-      {id === 'lvl' && quickSteps.length > 0 && <QuickPrices current={quickFrom} steps={quickSteps} onPick={pickQuick} />}
+      {id === 'lvl' && showQuick && <QuickPrices current={quickFrom} steps={QUICK_STEPS} used={quickUsed} onPick={pickQuick} />}
     </div>
   );
 

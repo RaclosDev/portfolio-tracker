@@ -9,4 +9,4 @@ export function parseAlertPrice(text: string): number | null {
 }
 
 /** El precio propuesto tal como se teclea: sin puntos de miles, que al leerlo serían decimales. */
-export const typedPrice = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: 4, useGrouping: false });
+export const typedPrice = (v: number) => v.toLocaleString(LOCALE, { maximumFractionDigits: v < 0.01 ? 12 : 4, useGrouping: false });

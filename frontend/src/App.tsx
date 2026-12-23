@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { Navigate, useLocation, useNavigate } from 'react-router';
-import { api, DEMO } from './api/client.ts';
+import { api, DEMO, sessionHinted } from './api/client.ts';
 import { EMBED } from './demo/embed.ts';
 import { invalidateUserData, LS_LIST, LS_PAGE } from './api/bootstrap.ts';
 import { USER_DATA } from './api/userData.ts';
@@ -47,6 +47,12 @@ import { retryableLazy, SectionBoundary } from './lib/sectionBoundary.tsx';
 // (sin conexión), el siguiente intento la vuelve a pedir (ver `lib/sectionBoundary.tsx`).
 const loadCartera = () => import('./features/cartera/CarteraPage.tsx').then((m) => ({ default: m.CarteraPage }));
 const CarteraPage = retryableLazy(loadCartera);
+// Quien abre directamente la Cartera (por la dirección o por ser lo último que vio) necesita su trozo seguro: se pide ya,
+// mientras contesta la sesión, y no cuando llegan los datos. Sin sesión se verá la portada, que no lo usa; en la demo no
+// hay sesión que esperar y competiría con sus datos (medido: 150 ms más lenta).
+if (!DEMO && sessionHinted() && (parseRoute(window.location.pathname)?.page ?? localStorage.getItem(LS_PAGE)) === 'cartera') {
+  void loadCartera().catch(() => undefined);
+}
 const NewOperation = retryableLazy(() => import('./features/cartera/NewOperation.tsx').then((m) => ({ default: m.NewOperation })));
 const ItemDialog = retryableLazy(() => import('./features/items/ItemDialog.tsx').then((m) => ({ default: m.ItemDialog })));
 const SettingsDialog = retryableLazy(() => import('./features/settings/SettingsDialog.tsx').then((m) => ({ default: m.SettingsDialog })));

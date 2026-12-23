@@ -79,7 +79,7 @@ export function DemoProvider({ watch, children }: { watch: RefObject<HTMLElement
     const moves = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
     aim();
     const grown = new ResizeObserver(() => { if (goal) document.getElementById(goal)?.scrollIntoView(); });
-    if (watch.current) grown.observe(watch.current);
+    grown.observe(document.body);
     window.addEventListener('hashchange', aim);
     moves.forEach((e) => window.addEventListener(e, free, { passive: true }));
     return () => {
