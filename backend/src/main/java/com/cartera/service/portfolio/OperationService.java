@@ -290,7 +290,8 @@ public class OperationService {
     }
 
     private static String currencyIn(JsonNode patch) {
-        if (patch == null || !patch.hasNonNull("currency")) return null;
+        // Una lista o un objeto no se pueden leer como texto: los rechaza después la conversión del valor, con un 400.
+        if (patch == null || !patch.hasNonNull("currency") || !patch.get("currency").isValueNode()) return null;
         return patch.get("currency").asString().trim().toUpperCase();
     }
 

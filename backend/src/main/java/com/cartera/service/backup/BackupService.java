@@ -168,7 +168,7 @@ public class BackupService {
 
         lists.deleteByUser(userId);
         lists.flush();
-        if (data.settings() != null) settings.update(userId, data.settings());
+        if (data.settings() != null) settings.restore(userId, data.settings());
         if (data.prefs() != null) restorePrefs(userId, data.prefs());
         if (data.drawings() != null) restoreDrawings(userId, data.drawings());
         int count = 0;
@@ -296,7 +296,7 @@ public class BackupService {
                 row.setUserId(userId);
                 row.setSymbol(e.getKey());
             }
-            row.setDrawings(e.getValue());
+            row.setDrawings(drawingsService.withoutNewImpossibleDates(e.getValue(), row.getDrawings()));
             drawings.save(row);
         }
         drawingsService.checkRestoredQuotas(userId);
@@ -349,7 +349,7 @@ public class BackupService {
             if (!names.add(name)) throw ApiException.badRequest("La copia tiene dos listas con el mismo nombre: «" + name + "».");
             List<ObjectNode> rows = new ArrayList<>();
             int ii = 0;
-            for (JsonNode it : l.path("items")) {
+            for (JsonNode it : array(l, "items", prefix + ".items")) {
                 if (!it.isObject()) throw ApiException.badRequest(prefix + ".items." + ii + ": no es un valor");
                 ObjectNode row = ((ObjectNode) it).deepCopy();
                 row.remove("listId");
@@ -371,12 +371,18 @@ public class BackupService {
         if (p != null && p.isObject()) {
             List<InstrumentRequest> ins = new ArrayList<>();
             int i = 0;
-            for (JsonNode n : p.path("instruments")) {
-                ins.add(patches.convert(n, InstrumentRequest.class, "portfolio.instruments." + i++));
+            Set<String> tickers = new HashSet<>();
+            for (JsonNode n : array(p, "instruments", "portfolio.instruments")) {
+                InstrumentRequest instrument = patches.convert(n, InstrumentRequest.class, "portfolio.instruments." + i++);
+                // Sin comprobarlo aquí fallaba al guardar, con «Otra petición ha cambiado estos datos».
+                if (!tickers.add(instrument.ticker())) {
+                    throw ApiException.badRequest("La copia tiene dos veces el valor «" + instrument.ticker() + "» en la cartera.");
+                }
+                ins.add(instrument);
             }
             List<OperationRequest> ops = new ArrayList<>();
             i = 0;
-            for (JsonNode n : p.path("operations")) {
+            for (JsonNode n : array(p, "operations", "portfolio.operations")) {
                 ops.add(patches.convert(n, OperationRequest.class, "portfolio.operations." + i++));
             }
             Quotas.check(ins.size(), Quotas.MAX_INSTRUMENTS, "valores de la cartera");
@@ -385,6 +391,16 @@ public class BackupService {
         }
         ObjectNode prefsNode = raw.get("prefs") instanceof ObjectNode o ? o : null;
         return new Parsed(settingsNode, parsedLists, portfolio, prefsNode, parseDrawings(raw.get("drawings")));
+    }
+
+    /**
+     * La lista {@code field}: si falta, vacía (como siempre); si llega y no es una lista, la copia no vale. Sin esto se
+     * leía como vacía y restaurarla borraba lo que había.
+     */
+    private static JsonNode array(JsonNode parent, String field, String where) {
+        JsonNode node = parent.get(field);
+        if (node != null && !node.isArray()) throw ApiException.badRequest(where + ": debe ser una lista");
+        return parent.path(field);
     }
 
     /** Dibujos por símbolo, ya comprobados y listos para guardar (ver {@link ChartDrawingsService#restorable}). */

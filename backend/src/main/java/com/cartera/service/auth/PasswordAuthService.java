@@ -1,6 +1,7 @@
 package com.cartera.service.auth;
 
 import com.cartera.exception.ApiException;
+import com.cartera.exception.GlobalExceptionHandler;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.cartera.model.User;
@@ -180,6 +181,7 @@ public class PasswordAuthService {
             events.publishEvent(new UserCreatedEvent(user.getId()));
             return user;
         } catch (DataIntegrityViolationException e) {
+            GlobalExceptionHandler.rethrowIfBadValue(e);
             throw ApiException.conflict("Ya existe una cuenta con ese correo. Inicia sesión.");
         }
     }

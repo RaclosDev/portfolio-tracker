@@ -4,6 +4,7 @@ import com.cartera.dto.ImportResponse;
 import com.cartera.dto.ItemRequest;
 import com.cartera.dto.ItemResponse;
 import com.cartera.exception.ApiException;
+import com.cartera.exception.GlobalExceptionHandler;
 import com.cartera.service.Quotas;
 import com.cartera.model.WatchItem;
 import com.cartera.model.WatchList;
@@ -92,6 +93,7 @@ public class WatchItemService {
             }
             items.flush();
         } catch (DataIntegrityViolationException e) {
+            GlobalExceptionHandler.rethrowIfBadValue(e);
             throw ApiException.conflict(DUPLICATE);
         }
         return saved.stream().map(ItemResponse::of).toList();
@@ -143,6 +145,7 @@ public class WatchItemService {
         int updated = 0;
         for (int n = 0; n < rows.size(); n++) {
             String row = "Fila " + (n + 1);
+            if (rows.get(n) == null) throw ApiException.badRequest(row + " · no es un valor");
             ObjectNode patch = rows.get(n).deepCopy();
             patch.remove("listId");
             JsonNode symbol = patch.get("symbol");
@@ -176,6 +179,7 @@ public class WatchItemService {
         try {
             return ItemResponse.of(items.saveAndFlush(item));
         } catch (DataIntegrityViolationException e) {
+            GlobalExceptionHandler.rethrowIfBadValue(e);
             throw ApiException.conflict(DUPLICATE);
         }
     }

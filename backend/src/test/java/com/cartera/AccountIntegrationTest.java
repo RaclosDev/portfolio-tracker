@@ -3,6 +3,7 @@ package com.cartera;
 import com.cartera.repository.RefreshTokenRepository;
 import com.cartera.repository.UserRepository;
 import com.cartera.service.auth.GoogleCredentialVerifier;
+import com.cartera.service.backup.BackupService;
 import com.cartera.service.auth.GoogleCredentialVerifier.GoogleIdentity;
 import com.cartera.service.mail.EmailSender;
 import com.cartera.service.market.composition.IsinLookup;
@@ -14,6 +15,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -24,6 +26,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,7 +37,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -65,6 +70,8 @@ class AccountIntegrationTest {
     @Autowired private JsonMapper json;
     @Autowired private UserRepository users;
     @Autowired private RefreshTokenRepository tokens;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private BackupService backup;
 
     /** Quien falla 10 veces queda frenado en su IP, pero el dueño de la cuenta entra desde la suya. */
     @Test
@@ -146,6 +153,58 @@ class AccountIntegrationTest {
         assertThat(tokens.count()).isGreaterThanOrEqualTo(0);
         mvc.perform(auth(get("/api/lists"), token)).andExpect(status().isUnauthorized());
         mvc.perform(login(email, PASSWORD, null)).andExpect(status().isUnauthorized());
+    }
+
+    /**
+     * Borrar la cuenta no deja filas suyas en ninguna tabla. Las tablas se preguntan a la base de datos: una nueva con
+     * {@code user_id} que se quede sin rellenar aquí hace fallar la prueba.
+     */
+    @Test
+    void deleteAccountLeavesNoRowsInAnyTable() throws Exception {
+        String email = email("borrar-todo");
+        MockHttpServletResponse reg = register(email);
+        String token = access(reg);
+        UUID id = UUID.fromString(json.readTree(reg.getContentAsString()).get("user").get("id").asString());
+
+        long list = json.readTree(send(token, post("/api/lists"), "{\"name\":\"Mi lista\"}")).get("id").asLong();
+        long item = json.readTree(send(token, post("/api/items"), "{\"listId\":" + list + ",\"symbol\":\"KO\"}")).get("id").asLong();
+        send(token, post("/api/operations"), "{\"operation\":{\"date\":\"2026-01-02\",\"ticker\":\"KO\",\"type\":\"buy\",\"shares\":1,\"amountEur\":10}}");
+        send(token, put("/api/settings/price-alerts/a"), "{\"symbol\":\"KO\",\"op\":\"above\",\"price\":5}");
+        send(token, put("/api/drawings/KO"), "[{\"id\":\"d\",\"type\":\"hline\",\"points\":[{\"t\":\"2026-01-02\",\"p\":1}]}]");
+        send(token, patch("/api/prefs"), "{\"k\":1}");
+        send(token, post("/api/visited"), "{\"symbol\":\"KO\"}");
+        backup.snapshot(id, "prueba", false);
+        // Lo que no se crea desde aquí sin un dispositivo o una tarea programada, directo a la base de datos.
+        String key = UUID.randomUUID().toString();
+        jdbc.update("INSERT INTO cartera.alert_history (user_id, kind, item_id, symbol, title, body) VALUES (?, 'x', ?, 'KO', 't', 'b')", id, item);
+        jdbc.update("INSERT INTO cartera.alert_state (user_id) VALUES (?) ON CONFLICT DO NOTHING", id);
+        jdbc.update("INSERT INTO cartera.touched_orders (user_id, item_id, order_price, price, touched_at) VALUES (?, ?, 1, 1, now())", id, item);
+        jdbc.update("INSERT INTO cartera.push_subscriptions (user_id, endpoint, p256dh, auth) VALUES (?, ?, 'p', 'a')", id, "https://push.invalid/" + key);
+        jdbc.update("INSERT INTO cartera.widget_tokens (family_id, user_id, token_hash) VALUES (gen_random_uuid(), ?, ?)", id, key);
+        jdbc.update("INSERT INTO cartera.passkeys (user_id, credential_id, user_handle, public_key_cose, name) VALUES (?, convert_to(?, 'UTF8'), '\\x01', '\\x01', 'n')", id, key);
+        jdbc.update("INSERT INTO cartera.passkey_challenges (id, user_id, request_json, expires_at) VALUES (?, ?, '{}', now())", key, id);
+        jdbc.update("INSERT INTO cartera.password_reset_tokens (user_id, token_hash, expires_at) VALUES (?, ?, now())", id, key);
+
+        List<String> tables = jdbc.queryForList("SELECT table_name FROM information_schema.columns "
+                + "WHERE table_schema = 'cartera' AND column_name = 'user_id'", String.class);
+        for (String table : tables) assertThat(rows(table, id)).as("antes de borrar: " + table).isPositive();
+
+        send(token, post("/api/users/me/delete"), "{\"password\":\"" + PASSWORD + "\"}");
+
+        assertThat(users.existsById(id)).isFalse();
+        for (String table : tables) assertThat(rows(table, id)).as(table).isZero();
+        // Los valores vigilados no llevan user_id: cuelgan de sus listas.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM cartera.watch_items WHERE id = ?", Integer.class, item)).isZero();
+    }
+
+    private int rows(String table, UUID user) {
+        return jdbc.queryForObject("SELECT count(*) FROM cartera." + table + " WHERE user_id = ?", Integer.class, user);
+    }
+
+    private String send(String token, MockHttpServletRequestBuilder req, String body) throws Exception {
+        var res = mvc.perform(auth(req, token).contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse();
+        assertThat(res.getStatus()).as(res.getContentAsString()).isBetween(200, 299);
+        return res.getContentAsString();
     }
 
     /**
