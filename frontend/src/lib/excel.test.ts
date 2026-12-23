@@ -43,7 +43,9 @@ describe('importes en euros', () => {
     const sheet = registroSheet([op({ id: 1, date: '2024-01-02', type: 'buy', shares: 1.125, price: 4.0155, amountEur: 4.52 })]);
     const format = (col: number) => (sheet as unknown as { data: ({ format?: string } | null)[][] }).data[1]![col]?.format;
     expect(format(7)).toBe('#,##0.00" €"');
-    expect(format(3)).toBe('#,##0.###');
+    expect(format(3)).toBe('#,##0.######');
+    const whole = registroSheet([op({ id: 1, date: '2024-01-02', type: 'buy', shares: 100 })]);
+    expect((whole as unknown as { data: ({ format?: string } | null)[][] }).data[1]![3]?.format).toBe('#,##0');
     expect(format(4)).toBe('#,##0.00##');
   });
 });
