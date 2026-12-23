@@ -319,6 +319,13 @@ export function intradayStart(bars: readonly Candle[], id: PeriodId): { from: nu
   return { from, short: from === 0 && utc(bars[0]!.t.slice(0, 10)) - utc(limit) > 5 * DAY };
 }
 
+/** Vela del cierre anterior: en intradía, la última de la sesión anterior (sin el horario ampliado); en diario o más, la de antes. */
+export function prevCloseBar(bars: readonly Candle[], intraday: boolean): Candle | undefined {
+  if (!intraday) return bars.at(-2);
+  const day = bars.at(-1)?.t.slice(0, 10) ?? '';
+  return bars.findLast((b) => !b.s && b.t.slice(0, 10) < day);
+}
+
 /** Rentabilidad de un periodo, en tanto por uno (null si no hay datos de tan atrás). */
 export function periodReturn(candles: Candle[], id: PeriodId): number | null {
   const i = periodBase(candles, id);

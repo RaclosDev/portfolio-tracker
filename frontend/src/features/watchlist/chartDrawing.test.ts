@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle, ChartDrawing } from '@/shared';
 import {
-  addWeekdays, aggregate, barsUntil, channelOffset, defaultPeriod, distToSegment, dragHandle, ema, eventBar, fromLogical, insidePolygon, intervalLabel, intradayStart, isIntraday, mergeLive, moveDrawing, patchDrawings, placeDrawing,
+  addWeekdays, aggregate, barsUntil, channelOffset, defaultPeriod, distToSegment, dragHandle, ema, eventBar, fromLogical, insidePolygon, intervalLabel, intradayStart, isIntraday, mergeLive, moveDrawing, patchDrawings, placeDrawing, prevCloseBar,
   periodBase, periodReturn, periodFits, PERIODS, sma, snapPrice, stepFor, toLogical, weekdaysBetween,
 } from './chartDrawing.ts';
 
@@ -334,5 +334,13 @@ describe('arrastrar y dar estilo', () => {
     const ids = new Set(['a', 'b']);
     expect(patchDrawings(all, ids, { color: '#fff' }).map((d) => d.color)).toEqual(['#fff', undefined, undefined]);
     expect(patchDrawings(all, ids, { locked: false }).map((d) => d.locked)).toEqual([false, false, undefined]);
+  });
+
+  it('el cierre anterior es el de la sesión, no el de fuera de horario', () => {
+    const c = (t: string, close: number, s?: 'pre' | 'post') => ({ t, o: close, h: close, l: close, c: close, ...(s ? { s } : {}) });
+    const bars = [c('2026-12-16T20:30Z', 100), c('2026-12-16T22:00Z', 105, 'post'), c('2026-12-17T10:00Z', 106, 'pre'), c('2026-12-17T14:30Z', 107)];
+    expect(prevCloseBar(bars, true)?.c).toBe(100);
+    expect(prevCloseBar(bars.slice(0, 2), true)).toBeUndefined();
+    expect(prevCloseBar([c('2026-12-16', 1), c('2026-12-17', 2)], false)?.c).toBe(1);
   });
 });

@@ -14,6 +14,7 @@ import {
   type IChartApi,
   type IPriceLine,
   type ISeriesApi,
+  type Logical,
   type LogicalRange,
   type MouseEventParams,
   type SeriesMarker,
@@ -51,6 +52,7 @@ import {
   fromLogical,
   insidePolygon,
   moveDrawing,
+  prevCloseBar,
   newDrawingId,
   patchDrawings,
   placeDrawing,
@@ -79,7 +81,7 @@ import { ChartIcon, type IconName } from './chartIcons.tsx';
 import { SymbolSearchModal } from './SymbolSearchModal.tsx';
 import { DEFAULT_TEXT, DrawingsPrimitive } from './DrawingsPrimitive.ts';
 import { BandFillPrimitive } from './BandFillPrimitive.ts';
-import { CountdownPrimitive, msToClose, sessionClose, sessionZone } from './CountdownPrimitive.ts';
+import { CountdownPrimitive, msToBarClose, msToClose, sessionClose, sessionZone } from './CountdownPrimitive.ts';
 import { SessionBreaksPrimitive } from './SessionBreaksPrimitive.ts';
 import { VolumeProfilePrimitive } from './VolumeProfilePrimitive.ts';
 import { adjustForDividends } from './dividendAdjust.ts';
@@ -132,6 +134,7 @@ import {
   HIT_PX,
   HANDLE_PX,
   TOUCH_SLOP,
+  COPY_SHIFT,
   shortDay,
   esFixed,
   RIGHT_OFFSET,
@@ -606,26 +609,18 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const seriesRef = useRef<ISeriesApi<SeriesType> | null>(null);
   const primRef = useRef(new DrawingsPrimitive());
   // Cuenta atrás hasta el cierre de la vela (con la sesión abierta), bajo la etiqueta del último precio.
-  const cdLive = useRef<{ on: boolean; open: boolean; step: Step; symbol: string; mult: number; last?: string }>({ on: true, open: false, step: 'D', symbol: '', mult: 1 });
-  cdLive.current = { on: countdown, open: liveQuote?.marketState === 'REGULAR', step: shown, symbol, mult: effMult, last: bars.at(-1)?.t };
+  const cdLive = useRef<{ on: boolean; open: boolean; step: Step; symbol: string; mult: number; bars: readonly Candle[] }>({ on: true, open: false, step: 'D', symbol: '', mult: 1, bars: NO_CANDLES });
+  cdLive.current = { on: countdown, open: liveQuote?.marketState === 'REGULAR', step: shown, symbol, mult: effMult, bars };
   const countdownRef = useRef<CountdownPrimitive | null>(null);
   const breaksRef = useRef(new SessionBreaksPrimitive());
   const extRef = useRef(new ExtendedHoursPrimitive());
   const profileRef = useRef(new VolumeProfilePrimitive());
   countdownRef.current ??= new CountdownPrimitive(() => {
-    const { on, open, step: st, symbol: sym, mult: n, last: lastStart } = cdLive.current;
+    const { on, open, step: st, symbol: sym, mult: n, bars: all } = cdLive.current;
     if (!on || !open) return null;
     const now = new Date();
     const mins = INTRADAY_MINUTES[st];
-    if (mins && n > 1 && lastStart) {
-      // Intervalo personalizado: desde el principio de la última vela (las de 2 h arrancan en la apertura).
-      const left = Date.parse(lastStart) + mins * n * 60_000 - now.getTime();
-      return left > 0 ? left : null;
-    }
-    if (mins) {
-      const ms = mins * 60_000;
-      return ms - (now.getTime() % ms);
-    }
+    if (mins) return msToBarClose(now, all, mins, n, sym);
     const { tz, h, m } = sessionClose(sym);
     const left = msToClose(now, tz, h, m);
     if (left <= 0) return null;
@@ -976,7 +971,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       // La trayectoria se termina con un doble clic (un clic encima del último punto) o con Intro.
       const last = L.pending.at(-1);
       const lastXY = last ? prim.xy(last) : null;
-      if (L.tool === 'path' && L.pending.length >= 2 && lastXY && Math.hypot(lastXY[0] - x, lastXY[1] - y) < 8) {
+      if (L.tool === 'path' && L.pending.length >= 2 && lastXY && Math.hypot(lastXY[0] - x, lastXY[1] - y) < HANDLE_PX + slop) {
         act.current.create('path', L.pending);
         return;
       }
@@ -1182,14 +1177,11 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         const p = series.coordinateToPrice(y);
         if (l == null || p == null) return;
         let next: ChartDrawing;
-        if (drag.d.type === 'anchoredtext' && drag.d.levels?.length === 2 && prim.width && prim.height) {
-          const [fx, fy] = drag.d.levels as [number, number];
-          const clamp = (v: number) => Math.min(0.98, Math.max(0, v));
-          next = { ...drag.d, levels: [round7(clamp(fx + (x - drag.x0) / prim.width)), round7(clamp(fy + (y - drag.y0) / prim.height))] };
-        } else if (drag.group) {
-          const dl = Math.round(l - drag.l0);
-          const dp = p - drag.p0;
-          const moved = drag.group.map((g) => moveDrawing(g, dl, dp, datesRef.current, L.step, L.mult));
+        const move = (d: ChartDrawing) => (d.type === 'anchoredtext'
+          ? prim.moveAnchored(d, x - from.x0, y - from.y0)
+          : moveDrawing(d, Math.round(l - from.l0), p - from.p0, datesRef.current, L.step, L.mult));
+        if (drag.group) {
+          const moved = drag.group.map(move);
           drag.moved = moved;
           drag.next = moved.find((m) => m.id === drag!.d.id) ?? null;
           prim.drawings = L.drawings.map((dd) => {
@@ -1198,7 +1190,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
           });
           prim.update();
           return;
-        } else if (drag.handle == null) next = moveDrawing(drag.d, Math.round(l - drag.l0), p - drag.p0, datesRef.current, L.step, L.mult);
+        } else if (drag.handle == null) next = move(drag.d);
         else {
           const pt = pointAt(x, y, true);
           if (!pt) return;
@@ -1235,7 +1227,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         sketch = null;
         chart.applyOptions({ handleScroll: scrollRef.current, handleScale: true });
         const L = live.current;
-        const moved = !!down && Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 8;
+        const moved = !!down && Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > TOUCH_SLOP;
         down = null;
         prim.preview = null;
         prim.update();
@@ -1276,7 +1268,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         } else if (next) act.current.commit(live.current.drawings.map((d) => (d.id === next.id ? placeDrawing(d, next) : d)));
         return;
       }
-      if (!down || Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 4) {
+      if (!down || Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > (slop || 4)) {
         down = null;
         return;
       }
@@ -1488,8 +1480,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     const made: IPriceLine[] = [];
     if (cfg.prevClose && bars.length > 1) {
       // En intradía, el cierre de la sesión anterior; en diario o más, el de la vela anterior.
-      const lastDay = bars.at(-1)!.t.slice(0, 10);
-      const prev = intraday ? [...bars].reverse().find((b) => b.t.slice(0, 10) < lastDay) : bars.at(-2);
+      const prev = prevCloseBar(bars, intraday);
       if (prev) made.push(series.createPriceLine({ price: prev.c, color: c.cross, lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: true, title: 'Cierre ant.' }));
     }
     let hl: IPriceLine[] = [];
@@ -2045,12 +2036,29 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   };
   // Clonar, copiar y pegar, y el orden de pintado (traer al frente, enviar al fondo), como en TradingView.
   const clipboardRef = useRef<ChartDrawing | null>(null);
-  const cloneSelected = () => {
-    if (!selectedDrawing) return;
-    const copy: ChartDrawing = { ...selectedDrawing, id: newDrawingId(), locked: undefined };
+  /** Copia seleccionada, un poco a la derecha y abajo (arriba, si abajo no cabe) para que no tape a la otra. */
+  const addCopy = (d: ChartDrawing) => {
+    const prim = primRef.current;
+    const ts = chartRef.current?.timeScale();
+    const free: ChartDrawing = { ...d, id: newDrawingId(), locked: undefined };
+    let copy: ChartDrawing;
+    if (d.type === 'anchoredtext') {
+      copy = prim.moveAnchored(free, COPY_SHIFT, COPY_SHIFT);
+      const edge = prim.moveAnchored(free, 0, 0).levels;
+      if (copy.levels?.[1] === edge?.[1]) copy = prim.moveAnchored(free, COPY_SHIFT, -COPY_SHIFT);
+    } else {
+      const p = d.points[0]!.p;
+      const y = prim.y(p);
+      const to = y == null ? null : seriesRef.current?.coordinateToPrice(y + (y > prim.height - 2 * COPY_SHIFT ? -COPY_SHIFT : COPY_SHIFT));
+      const bar = (ts?.logicalToCoordinate(1 as Logical) ?? 0) - (ts?.logicalToCoordinate(0 as Logical) ?? 0);
+      const dl = Math.max(1, Math.round(COPY_SHIFT / (bar || COPY_SHIFT)));
+      copy = moveDrawing(free, dl, to == null ? 0 : to - p, datesRef.current, shown, effMult);
+    }
     commit([...drawings, copy]);
     setSelected(copy.id);
+    return copy;
   };
+  const cloneSelected = () => { if (selectedDrawing) addCopy(selectedDrawing); };
   const orderSelected = (where: 'front' | 'back') => {
     if (!selectedDrawing) return;
     const rest = drawings.filter((d) => d.id !== selectedDrawing.id);
@@ -2431,9 +2439,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       clipboardRef.current = selectedDrawing;
     } else if (mod && e.code === 'KeyV' && clipboardRef.current) {
       e.preventDefault();
-      const copy: ChartDrawing = { ...clipboardRef.current, id: newDrawingId(), locked: undefined };
-      commit([...drawings, copy]);
-      setSelected(copy.id);
+      // Cada vez que se pega, un poco más allá que la anterior.
+      clipboardRef.current = addCopy(clipboardRef.current);
     } else if (e.key === 'Enter' && tool === 'path' && pending.length >= 2) {
       e.preventDefault();
       create('path', pending);
@@ -2835,7 +2842,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
           {topMenu === 'templates' && (
             <div className="xp-candles__dd xp-candles__dd--right" role="menu" aria-label="Plantillas de indicadores">
               <form className="xp-candles__dd-form" onSubmit={(e) => { e.preventDefault(); saveTemplate(); }}>
-                <input value={tplName} onChange={(e) => setTplName(e.target.value)} placeholder="Nombre de la plantilla" aria-label="Nombre de la plantilla" maxLength={60} />
+                <input className="input" value={tplName} onChange={(e) => setTplName(e.target.value)} placeholder="Nombre de la plantilla" aria-label="Nombre de la plantilla" maxLength={60} />
                 <button type="submit" className="btn btn--small" disabled={!tplName.trim() || !indicators.length}>Guardar</button>
               </form>
               {myTemplates.length > 0 && <div className="xp-candles__dd-title">Mis plantillas</div>}
