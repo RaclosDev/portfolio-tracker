@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeLedger } from './ledger.ts';
-import { readCash, readTargets, splitContribution, targetRows, wealthByBroker, type CashBalances } from './plan.ts';
+import { readCash, readTargets, recreatedInCash, splitContribution, targetRows, wealthByBroker, type CashBalances } from './plan.ts';
 import { operationInputSchema, type Operation, type OperationInput } from './schemas.ts';
 import type { HoldingRow } from './view.ts';
 
@@ -32,6 +32,17 @@ describe('efectivo por bróker', () => {
       { date: '2026-12-08', ticker: 'X', type: 'buy', shares: 1, amountEur: 100, broker: 'Otro' },
     ], cash);
     expect(r.find((w) => w.broker === 'ING')).toMatchObject({ movedEur: 266, cashEur: 766 });
+  });
+
+  it('borrar y recuperar una operación que ya estaba en el saldo no vuelve a restarla', () => {
+    const included: CashBalances = { ING: { eur: 500, date: '2026-12-01', lastOpId: 2 } };
+    const bought: OperationInput = { date: '2026-12-05', ticker: 'X', type: 'buy', shares: 1, amountEur: 100, broker: 'ING' };
+    const next = recreatedInCash(included, { id: 2, broker: 'ING', date: '2026-12-05' }, 3)!;
+    // La 3 es la recuperada; la 2 ya no existe.
+    expect(wealth([{ ...bought, broker: 'Otro' }, bought], readCash(next)).find((w) => w.broker === 'ING')).toMatchObject({ cashEur: 500 });
+    // Una posterior al saldo se vuelve a contar, y otra vez borrada y recuperada sigue dentro.
+    expect(recreatedInCash(included, { id: 5, broker: 'ING', date: '2026-12-05' }, 6)).toBeNull();
+    expect(recreatedInCash(next, { id: 3, broker: 'ING', date: '2026-12-05' }, 9)!.ING!.included).toEqual([9]);
   });
 
   it('importar operaciones antiguas o apuntar una futura no mueve el saldo de hoy', () => {

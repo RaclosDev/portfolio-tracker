@@ -217,7 +217,7 @@ export function LotsTable({ t, cur, fxRate, valueEur, compact, tiny }: { t: Tick
  * Operaciones del valor. `compact` quita precio y bróker; `tiny` (móvil) deja tres columnas y pone
  * las acciones bajo la operación y el resultado bajo el importe.
  */
-export function OperationsTable({ ops, t, cur, onEdit, compact, tiny }: { ops: Operation[]; t: TickerLedger; cur: string; onEdit: (op: Operation) => void; compact?: boolean; tiny?: boolean }) {
+export function OperationsTable({ ops, t, curOf, onEdit, compact, tiny }: { ops: Operation[]; t: TickerLedger; curOf: (o: Operation) => string; onEdit: (op: Operation) => void; compact?: boolean; tiny?: boolean }) {
   compact ||= tiny;
   return (
     <div className="table-wrap ticker-ops">
@@ -241,7 +241,7 @@ export function OperationsTable({ ops, t, cur, onEdit, compact, tiny }: { ops: O
           {ops.map((o) => {
             const sale = t.sales.find((s) => s.id === o.id);
             return (
-              <tr key={o.id} className="row row--click" onClick={() => onEdit(o)} title={compact && o.price ? `${price(o.price, cur)}${o.broker ? ` · ${o.broker}` : ''}` : undefined}>
+              <tr key={o.id} className="row row--click" onClick={() => onEdit(o)} title={compact && o.price ? `${price(o.price, curOf(o))}${o.broker ? ` · ${o.broker}` : ''}` : undefined}>
                 <td className="num">
                   <button
                     type="button"
@@ -261,7 +261,7 @@ export function OperationsTable({ ops, t, cur, onEdit, compact, tiny }: { ops: O
                   {tiny && o.shares ? <span className="sub num">{qty(o.shares)} acciones</span> : null}
                 </td>
                 {!tiny && <td className="al-right num">{o.shares ? qty(o.shares) : ''}</td>}
-                {!compact && <td className="al-right num">{o.price ? price(o.price, cur) : ''}</td>}
+                {!compact && <td className="al-right num">{o.price ? price(o.price, curOf(o)) : ''}</td>}
                 <td className="al-right num">
                   {o.amountEur ? money(o.amountEur, 'EUR', 2) : ''}
                   {tiny && sale && <span className={`sub delta ${signed(sale.gainEur)}`}>{money(sale.gainEur, 'EUR', 2)}</span>}

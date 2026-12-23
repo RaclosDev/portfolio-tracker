@@ -2732,7 +2732,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
                   label="Repetición de barras"
                   on={!!replay || replayPick}
                   disabled={flat}
-                  onClick={() => pick(() => { if (replay || replayPick) { setReplay(null); setReplayPick(false); } else setReplayPick(true); })}
+                  onClick={() => pick(() => { if (replay || replayPick) { setReplay(null); setReplayPick(false); } else { setReplayPick(true); if (phone) setSideOpen(null); } })}
                 />
                 <MenuRow icon="layers" label="Objetos" on={sideOpen === 'objects'} onClick={() => pick(() => setSideOpen(sideOpen === 'objects' ? null : 'objects'))} />
                 <MenuRow icon="dataWindow" label="Ventana de datos" on={sideOpen === 'data'} onClick={() => pick(() => setSideOpen(sideOpen === 'data' ? null : 'data'))} />

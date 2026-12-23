@@ -34,6 +34,7 @@ import { numberProblem } from '../../lib/numberProblem.ts';
 import { splitRatio, understood } from '../../lib/typedNumber.ts';
 import { QuoteSymbolField } from './QuoteSymbolField.tsx';
 import { AverageAfter } from './AverageAfter.tsx';
+import { keepInCash } from './cashUndo.ts';
 import { draftInstrument, freeTicker, proposeTicker } from './proposeTicker.ts';
 import { tradeTotal } from './tradeTotal.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
@@ -87,7 +88,7 @@ interface Props {
   /** Operación nueva guardada, si el borrador no trae ya su propio `onSaved`. */
   onCreated?: (op: OperationInput, symbol: string | null, currency: string, quoteCurrency: string | null) => void;
   /** Se ha deshecho el alta: lo que se propuso al guardarla ya no vale. */
-  onUndone?: () => void;
+  onUndone?: (op: OperationInput) => void;
 }
 
 export interface Holding {
@@ -275,15 +276,28 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     if (!changing && summaryQuote.isSuccess) acceptQuote(summaryHit?.price != null ? summaryHit : null);
   }, [changing, summaryQuote.isSuccess, summaryHit, acceptQuote]);
 
+  const brokerOptions = [...new Set([...brokers, ...KNOWN_BROKERS])];
   const held = holdings.find((h) => h.ticker === t || h.members.includes(t));
   // Una venta es de un solo bróker: «todas» son las que hay en el elegido.
-  const inBroker = held?.sharesByBroker?.[broker.trim()];
+  // «degiro» es el «DEGIRO» que ya tienes.
+  const brokerName = brokerOptions.find((b) => b.toLowerCase() === broker.trim().toLowerCase()) ?? broker.trim();
+  const inBroker = held?.sharesByBroker?.[brokerName];
   const sellable = held ? Math.min(inBroker ?? held.shares, held.shares) : 0;
-  // Al elegir un valor que ya tienes, su bróker sale puesto (si no se ha escrito otro ni se ha dejado por elegir).
+  // Al elegir un valor que ya tienes, su bróker sale puesto; el escrito a mano y el del borrador (o que venga por elegir) se respetan.
+  const brokerFor = useRef(t);
   useEffect(() => {
-    if (!op && !broker && held?.broker && !(draft?.broker === null && draft.ticker === t)) setBroker(held.broker);
+    if (op || brokerTouched || (brokerFor.current === t && (broker || draft?.broker === null))) return;
+    brokerFor.current = t;
+    setBroker(held?.broker ?? (brokers.length === 1 ? brokers[0]! : ''));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [held?.ticker]);
+
+  /** El precio que puso la app era del valor de antes: con otro, se vuelve a rellenar con su cotización. */
+  const forgetPrice = () => {
+    if (!autoPrice) return;
+    setPrice('', true);
+    priceEmpty.current = true;
+  };
 
   // Elegir un valor que ya tienes (atajo o campo de ticker): trae su cotización, nombre y divisa.
   const chooseTicker = (value: string) => {
@@ -296,6 +310,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       setVerifiedSymbol(null);
       setWithoutQuote(false);
       setFx('');
+      forgetPrice();
     }
     return next;
   };
@@ -308,6 +323,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   });
   const pickValue = (r: SymbolSearchResult) => {
     focusData();
+    forgetPrice();
     const s = r.symbol.trim().toUpperCase();
     const owned = instruments.find((i) => i.symbol?.toUpperCase() === s || (!!r.isin && i.isin === r.isin && !i.symbol));
     setChanging(false);
@@ -359,7 +375,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       withholdingEs: income || fundSale ? n(whEs) : null,
       withholdingForeign: income ? n(whForeign) : null,
       splitRatio: type === 'split' ? ratioParsed.value : null,
-      broker: broker.trim() || null,
+      broker: brokerName || null,
       notes: notes.trim() || null,
       needsReview: review,
       source: op?.source ?? 'manual',
@@ -386,7 +402,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
               return invalidateUserData(qc, USER_DATA.operations);
             }
             await api.deleteOperation(saved.id, saved.version);
-            onUndone?.();
+            onUndone?.(data);
             await invalidateUserData(qc, USER_DATA.operations);
           },
         },
@@ -430,7 +446,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
         label: 'Deshacer',
         group: { key: 'operation', text: (n) => `${n} operaciones borradas.` },
         onClick: async () => {
-          await api.createOperation(operationInputSchema.parse(op), undefined, undoId);
+          const back = await api.createOperation(operationInputSchema.parse(op), undefined, undoId);
+          await keepInCash(qc, op, back.id).catch(() => undefined); // la operación ya está; solo faltaría el efectivo
           await invalidateUserData(qc, USER_DATA.operations);
           toast('Operación recuperada.');
         },
@@ -453,7 +470,6 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     return () => cancelAnimationFrame(frame);
   }, [draft?.repeat]);
 
-  const brokerOptions = [...new Set([...KNOWN_BROKERS, ...brokers])];
   return (
     <Dialog
       title={op ? 'Editar operación' : 'Nueva operación'}
@@ -586,7 +602,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                 <Seen raw={shares} />
                 {held && (type === 'sell' || type === 'transfer_out') ? (
                   <span className="field__help">
-                    {fieldError?.field !== 'op-shares' && <>Tienes {fmtShares(sellable)}{sellable < held.shares && ` en ${broker.trim()} (${fmtShares(held.shares)} en total)`}{!op && n(shares) !== sellable && ' · '}</>}
+                    {fieldError?.field !== 'op-shares' && <>Tienes {fmtShares(sellable)}{sellable < held.shares && ` en ${brokerName} (${fmtShares(held.shares)} en total)`}{!op && n(shares) !== sellable && ' · '}</>}
                     {/* Al editar no: cambiaría las acciones de una venta ya hecha y no lo cobrado. */}
                     {!op && n(shares) !== sellable && <><button type="button" className="link" onClick={() => { setShares(str(sellable)); setAmountTouched(false); }}>{type === 'sell' ? 'Vender todas' : 'Traspasar todas'}</button></>}
                   </span>

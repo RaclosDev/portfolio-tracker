@@ -55,7 +55,9 @@ export function RentaView({ model, onOpen }: { model: CarteraModel; onOpen: (tic
   const thisYear = new Date().getFullYear();
   const years = [...model.taxYears].reverse();
   // El último cerrado, que es el que se declara; en noviembre y diciembre, el que está por cerrar.
-  const [year, setYear] = useState(() => years.find((y) => y.year < thisYear + (new Date().getMonth() >= 10 ? 1 : 0))?.year ?? years[0]?.year);
+  const [picked, setYear] = useState<number | null>(null);
+  const year = years.some((y) => y.year === picked) ? picked
+    : years.find((y) => y.year < thisYear + (new Date().getMonth() >= 10 ? 1 : 0))?.year ?? years[0]?.year;
   const [busy, setBusy] = useState(false);
   const mobile = useMedia(MOBILE);
   const y: TaxYear | undefined = years.find((x) => x.year === year);

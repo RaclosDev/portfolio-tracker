@@ -8,6 +8,12 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Cálculos y renta
 
+- Al cambiar de valor en una operación nueva, el precio y el bróker son los del nuevo (#NNN).
+- Una venta simulada de un ETF comprado en dos bolsas se apunta en la bolsa y la divisa de su precio (#NNN).
+- Borrar una operación y deshacerlo no vuelve a mover el efectivo de Patrimonio (#NNN).
+- Repartir una aportación trata como fondo al que lo es aunque su tipo esté en automático (#NNN).
+- Las operaciones enseñan su precio en la divisa en que se apuntaron, y un contrasplit grande se lee entero (#NNN).
+- Renta se rellena al apuntar la primera venta desde ella (#NNN).
 - La comisión de «¿Y si vendo?» pasa a la operación (#NNN).
 - Buscar o filtrar en Cartera no cambia la posición de un fondo traspasado ni la de un valor comprado en dos bolsas (#NNN).
 - El reparto por bróker suma lo que se tiene aunque se vendiera desde otro (#NNN).
@@ -38,6 +44,8 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 - Se retira el estilo Papel con su letra, y el selector de icono (los que quedaban eran iguales); quien los tuviera guardado, también en una copia, pasa a lo normal sin perder otros ajustes (#NNN).
 - El modo privado también tapa las acciones y los importes en los formularios (#NNN).
+- Las acciones previstas de un valor avisan si llevan decimales en vez de redondearse (#NNN).
+- Deshacer un split devuelve también los precios de Vigilar que ajustó (#NNN).
 - Escape cierra solo la ventana de arriba (#NNN).
 - Renta cabe entera en tableta, con la columna de resultado (#NNN).
 - Al imprimir, los títulos se repiten en cada página, el total sale solo al final y no quedan páginas en blanco (#NNN).

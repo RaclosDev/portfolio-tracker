@@ -1,12 +1,11 @@
 import { localToday, readCash, wealthByBroker } from '@/shared';
 import { useMemo } from 'react';
 import { useSavedPref } from '../../lib/savedPref.ts';
+import { CASH_KEY } from './cashUndo.ts';
 import type { CarteraModel } from './model.ts';
 
-const KEY = 'cartera.efectivo';
-
 export function useWealth(model: CarteraModel) {
-  const pref = useSavedPref(KEY);
+  const pref = useSavedPref(CASH_KEY);
   const cash = useMemo(() => readCash(pref.value), [pref.value]);
   const today = localToday();
   const rows = useMemo(

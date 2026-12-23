@@ -34,7 +34,9 @@ function useAfterHistory(): boolean {
 export function SplitNotice({ model, onApply }: { model: CarteraModel; onApply: (draft: OperationDraft) => void }) {
   const { data } = usePortfolioSplits(useAfterHistory());
   const [hidden, setHidden] = useAccountPref<string[]>('cartera.splits.ocultos', [], isList);
-  const pending = (data ?? []).map((s) => ({ ...s, key: `${s.ticker}:${round(s.ratio)}` })).filter((s) => !hidden.includes(s.key));
+  const pending = (data ?? []).map((s) => ({ ...s, old: `${s.ticker}:${round(s.ratio)}`, key: `${s.ticker}:${round(s.ratio)}:${s.date.slice(0, 7)}` }))
+    .filter((s) => !hidden.includes(s.key) && !hidden.includes(s.old)) // las ocultadas antes no llevan fecha
+ ;
   return pending.map((s) => {
     const name = model.names.get(s.ticker) ?? s.ticker;
     const grouped = s.ratio < 1;

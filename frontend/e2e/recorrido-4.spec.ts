@@ -72,3 +72,53 @@ test('apuntar una venta simulada que ningún bróker cubre solo deja el bróker 
   await expect(page.locator('#op-shares')).toHaveValue('100');
   await expect(page.getByLabel(/^Comisiones/)).toHaveValue('3,3');
 });
+
+/** Dos valores con cotización, cada uno en su bróker. */
+async function twoValues(page: Parameters<typeof mockServer>[0]) {
+  const s = await mockServer(page);
+  const buy = (id: number, ticker: string, broker: string) => ({
+    id, version: 0, date: '2024-01-10', ticker, type: 'buy', shares: 100, price: 10, fees: 0, fxRate: 1, amountEur: 1000, withholdingEs: null,
+    withholdingForeign: null, needsReview: false, source: 'manual', broker, notes: null,
+  } as Op);
+  s.ops.push(buy(1, 'ALFA', 'ING'), buy(2, 'BETA', 'DEGIRO'));
+  const quotes = Object.fromEntries([['ALFA', 12.5], ['BETA', 210]].map(([symbol, price]) => [symbol, { symbol, name: symbol, price, previousClose: price, changePct: 0, currency: 'EUR', quoteType: 'EQUITY', stale: false }]));
+  const view = () => {
+    const p = portfolio(s);
+    return { ...p, quotes, instruments: p.instruments.map((i) => ({ ...i, symbol: i.ticker, name: i.ticker === 'ALFA' ? 'Alfa' : 'Beta' })) };
+  };
+  s.intercept = async (route, path) => {
+    const list = { id: 1, name: 'Mi lista', itemCount: 0 };
+    const watchlist = { list, rows: [], fx: {}, settings: SETTINGS, generatedAt: new Date().toISOString() };
+    const answer = path === '/api/portfolio' ? view()
+      : path === '/api/portfolio/quotes' ? { quotes, fx: { EUR: 1 }, generatedAt: new Date().toISOString() }
+      : path === '/api/market/quotes' ? new URL(route.request().url()).searchParams.get('symbols')!.split(',').flatMap((x) => quotes[x] ?? [])
+      : path === '/api/bootstrap' ? { settings: SETTINGS, lists: [list], visited: [], touchedOrders: [], listId: 1, watchlist, portfolio: view(), prefs: {} } : null;
+    if (!answer) return false;
+    await route.fulfill({ json: answer });
+    return true;
+  };
+  return s;
+}
+
+test('al cambiar de valor en una operación nueva, el precio y el bróker son los del nuevo', async ({ page, isMobile }) => {
+  await twoValues(page);
+  await page.goto('/cartera/registro');
+  if (isMobile) await page.locator('.bottombar').getByRole('button', { name: 'Añadir' }).click();
+  else await page.getByRole('button', { name: 'Añadir operación' }).first().click();
+  const dialog = page.locator('dialog[open]').last();
+  const pick = (name: string) => dialog.getByRole('button', { name: new RegExp(name) }).first().click();
+  await pick('Alfa');
+  await expect(dialog.locator('#op-price')).toHaveValue('12,50');
+  await expect(dialog.locator('#op-broker')).toHaveValue('ING');
+  await dialog.getByRole('button', { name: 'Cambiar' }).click();
+  await pick('Beta');
+  await expect(dialog.locator('#op-price')).toHaveValue('210,00');
+  await expect(dialog.locator('#op-broker')).toHaveValue('DEGIRO');
+  // Lo escrito a mano no se toca.
+  await dialog.locator('#op-price').fill('200');
+  await dialog.locator('#op-broker').fill('Otro');
+  await dialog.getByRole('button', { name: 'Cambiar' }).click();
+  await pick('Alfa');
+  await expect(dialog.locator('#op-price')).toHaveValue('200');
+  await expect(dialog.locator('#op-broker')).toHaveValue('Otro');
+});

@@ -261,7 +261,7 @@ interface Props {
   /** Ir a un valor en Vigilar o elegir en qué lista ponerlo. */
   onWatch?: (value: PreviewPick, item: Item | undefined) => void;
   /** Se ha apuntado una operación nueva (para poner al día los precios y la orden de ese valor en Vigilar). */
-  onOperationUndone?: () => void;
+  onOperationUndone?: (op: OperationInput) => void;
   onOperationSaved?: (op: OperationInput, symbol: string | null, currency: string, quoteCurrency: string | null) => void;
 }
 

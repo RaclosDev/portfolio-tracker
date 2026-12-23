@@ -1,3 +1,4 @@
+import { operationCurrency } from './operationCurrency.ts';
 import { PriceAlertButton } from '../alerts/PriceAlerts.tsx';
 import { brokerShares, DEFAULT_SETTINGS, OPERATION_LABELS, instrumentKind, localToday, positionStats, sellMetrics, tradingViewSymbol, type Item, type Operation } from '@/shared';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -302,7 +303,9 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
         <SellSimulator model={model} ticker={ticker} name={name} price={last} currency={cur} fxRate={fxRate} onClose={() => setSimulating(false)}
           onSell={(draft) => {
             setSimulating(false);
-            onAddOperation(draft);
+            // El precio es de la bolsa que cotiza: la venta va a ese valor; si no es ninguno de los tuyos, se deja por escribir.
+            const at = row?.listings.find((i) => i.symbol && i.symbol === quote?.symbol);
+            onAddOperation(at || !quote || cur === inst?.currency ? { ...draft, ticker: at?.ticker ?? draft.ticker } : { ...draft, price: undefined, fees: undefined });
           }} />
       )}
       {!phone && tabBar}
@@ -532,7 +535,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                 ))}
               </div>
             )}
-            <OperationsTable ops={shownOps} t={t} cur={cur} onEdit={onEditOperation} compact={!wide} tiny={tiny} />
+            <OperationsTable ops={shownOps} t={t} curOf={(o) => { const i = model.view.instruments.find((x) => x.ticker === o.ticker); return operationCurrency(o, i, i?.symbol ? quotes[i.symbol]?.currency : cur); }} onEdit={onEditOperation} compact={!wide} tiny={tiny} />
           </>
         )}
         {data === 'fondo' && composition && (

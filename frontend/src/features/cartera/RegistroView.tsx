@@ -1,3 +1,4 @@
+import { operationCurrency, ratioLabel } from './operationCurrency.ts';
 import { KNOWN_BROKERS, OPERATION_LABELS, OPERATION_TYPES, sortOperations, type Operation, type OperationType } from '@/shared';
 import { Fragment, useMemo, useState } from 'react';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
@@ -64,12 +65,6 @@ export function RegistroView({
   const [exporting, setExporting] = useState(false);
 
   const years = useMemo(() => [...new Set(ops.map((o) => o.date.slice(0, 4)))].sort().reverse(), [ops]);
-  /** Divisa de cada valor, para rotular su precio por acción. */
-  const currencies = useMemo(() => {
-    const m = new Map<string, string>(model.view.instruments.map((i) => [i.ticker, i.currency]));
-    for (const r of [...model.valuation.open, ...model.valuation.closed]) m.set(r.ticker, r.currency);
-    return m;
-  }, [model.view.instruments, model.valuation]);
   const issues = useMemo(() => new Map(model.ledger.issues.map((i) => [i.opId, i.message])), [model.ledger.issues]);
   /** «Notas» solo si alguna operación tiene nota o aviso: vacía para todas, la columna sobra. Con todas, no con las filtradas, para que no aparezca y desaparezca al filtrar. */
   const showNotes = useMemo(() => ops.some((o) => o.notes || issues.has(o.id)), [ops, issues]);
@@ -116,6 +111,11 @@ export function RegistroView({
   const showBulk = selected.size > 0 || (mobile && picking);
   useRootClass('has-bulkbar', showBulk);
   const instruments = useMemo(() => new Map(model.view.instruments.map((i) => [i.ticker, i])), [model.view.instruments]);
+  /** Divisa del precio por acción de cada operación. */
+  const currencyOf = (o: Operation) => {
+    const i = instruments.get(o.ticker);
+    return operationCurrency(o, i, i?.symbol ? model.view.quotes[i.symbol]?.currency : null);
+  };
 
   // Cambio de bróker en bloque: nunca con el campo vacío (vaciaba el bróker de todas), con confirmación si son
   // varias y con «Deshacer», que devuelve a cada operación el bróker y la marca de revisión que tenía.
@@ -301,12 +301,12 @@ export function RegistroView({
                 </td>
                 <td className="col-type">
                   <span className={`optype optype--${o.type}`}>{OPERATION_LABELS[o.type]}</span>
-                  {o.type === 'split' && <span className="sub"> ×{num(o.splitRatio, 2)}</span>}
+                  {o.type === 'split' && <span className="sub"> {ratioLabel(o.splitRatio)}</span>}
                 </td>
                 <td className="al-right num col-shares">{o.shares ? qty(o.shares) : ''}</td>
-                <td className="al-right num col-price">{o.price ? price(o.price, currencies.get(o.ticker) ?? 'EUR') : ''}</td>
+                <td className="al-right num col-price">{o.price ? price(o.price, currencyOf(o)) : ''}</td>
                 <td className="al-right num col-amount">{o.amountEur ? eur(o.amountEur) : o.fees ? `−${eur(o.fees)}` : ''}
-                  {mobile && <span className={`optype optype--${o.type}`}>{OPERATION_LABELS[o.type]}{o.type === 'split' && ` ×${num(o.splitRatio, 2)}`}</span>}
+                  {mobile && <span className={`optype optype--${o.type}`}>{OPERATION_LABELS[o.type]}{o.type === 'split' && ` ${ratioLabel(o.splitRatio)}`}</span>}
                 </td>
                 <td className="al-right num small">
                   {o.withholdingForeign

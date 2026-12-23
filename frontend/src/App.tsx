@@ -210,7 +210,7 @@ function AppScreen({ route }: { route: AppRoute }) {
     });
   };
   /** Tras apuntar un split: los precios de Vigilar que siguen en la escala de antes pasan a la de ahora. */
-  const adjustToSplit = async (symbol: string | null, ratio: number | null | undefined, date: string) => {
+  const adjustToSplit = async (symbol: string | null, ratio: number | null | undefined, date: string): Promise<(() => Promise<void>) | undefined> => {
     if (!symbol || !ratio) return;
     try {
       const items = (await qc.fetchQuery({ queryKey: keys.items, queryFn: api.items })).filter((i) => i.symbol === symbol.toUpperCase());
@@ -220,17 +220,32 @@ function AppScreen({ route }: { route: AppRoute }) {
       if (!changes.length) return;
       for (const c of changes) await api.updateItem(c.id, c.patch);
       await invalidateUserData(qc, USER_DATA.items);
-      toast('Tus precios de Vigilar, ajustados al split.', { action: { label: 'Deshacer', onClick: async () => {
+      let restored = false;
+      const restore = async () => {
+        if (restored) return;
         for (const c of changes) await api.updateItem(c.id, c.before);
+        restored = true;
         await invalidateUserData(qc, USER_DATA.items);
-      } } });
+      };
+      toast('Tus precios de Vigilar, ajustados al split.', { action: { label: 'Deshacer', onClick: restore } });
+      return restore;
     } catch (e) {
       toastError('El split se ha guardado, pero no se pudieron ajustar tus precios de Vigilar.')(e);
     }
   };
+  /** Los precios que ajustó cada split, por si se deshace desde su propio aviso. */
+  const splitRestores = useRef(new Map<string, ReturnType<typeof adjustToSplit>>());
+  const splitId = (op: OperationInput) => `${op.ticker}|${op.date}|${op.splitRatio}`;
+  const operationUndone = (op: OperationInput) => {
+    setLevelsAfter(null);
+    if (op.type !== 'split') return;
+    const restore = splitRestores.current.get(splitId(op));
+    splitRestores.current.delete(splitId(op));
+    void restore?.then((run) => run?.()).catch(toastError('El split se ha deshecho, pero no se pudieron devolver tus precios de Vigilar.'));
+  };
   /** Tras apuntar una compra o una venta: si ha cumplido un precio o la orden de ese valor en Vigilar, se ofrece ponerlos al día. */
   const operationSaved = (op: OperationInput, symbol: string | null, currency: string, quoteCurrency: string | null) => {
-    if (op.type === 'split') return void adjustToSplit(symbol, op.splitRatio, op.date);
+    if (op.type === 'split') return void splitRestores.current.set(splitId(op), adjustToSplit(symbol, op.splitRatio, op.date));
     // Apuntada en otra divisa que la de la cotización, su precio no se puede comparar con los tuyos.
     if (quoteCurrency == null || quoteCurrency === currency) proposeLevels(symbol, op, currency);
   };
@@ -704,7 +719,7 @@ function AppScreen({ route }: { route: AppRoute }) {
               draft={buyDraft}
               onDraftUsed={clearDraft}
               onOperationSaved={operationSaved}
-              onOperationUndone={() => setLevelsAfter(null)}
+              onOperationUndone={operationUndone}
               onWatch={(value, item) => {
                 if (!item) return setPeek(value);
                 setLocate(item.id);
@@ -773,7 +788,7 @@ function AppScreen({ route }: { route: AppRoute }) {
           />
         )}
         {buyDraft && !onPortfolio && carteraModel && (
-          <NewOperation model={carteraModel} draft={buyDraft} onClose={clearDraft} onCreated={operationSaved} onUndone={() => setLevelsAfter(null)} />
+          <NewOperation model={carteraModel} draft={buyDraft} onClose={clearDraft} onCreated={operationSaved} onUndone={operationUndone} />
         )}
         {levelsAfter && (
           <LevelsAfterBuy

@@ -1,3 +1,4 @@
+import { numberProblem } from '../../lib/numberProblem.ts';
 import { MAX_BUY_LEVELS, type ItemPatch, type WatchlistRow } from '@/shared';
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useSaveItem } from '../../api/hooks.ts';
@@ -74,6 +75,11 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
       setError(`«${bad}» no es un número válido.`);
       return false;
     }
+    if (d.shares.trim() && numberProblem(d.shares, { integer: true })) {
+      setInvalid(d.shares);
+      setError(`Acciones: ${numberProblem(d.shares, { integer: true })!.toLowerCase()}.`);
+      return false;
+    }
     const buyPrices = d.levels.map((v) => parseDecimal(v)).filter((v): v is number => v != null && v > 0);
     const data: ItemPatch = {
       buyPrices,
@@ -84,7 +90,7 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
       brokerTarget: parseDecimal(d.brokerTarget),
       brokerName: d.brokerTarget.trim() ? d.brokerName.trim() || null : null,
       investAmount: parseDecimal(d.invest),
-      sharesOverride: d.shares.trim() ? Math.round(parseDecimal(d.shares) ?? 0) || null : null,
+      sharesOverride: d.shares.trim() ? parseDecimal(d.shares) || null : null,
       notes: d.notes.trim() || null,
     };
     const patch = changes(opened, data);
