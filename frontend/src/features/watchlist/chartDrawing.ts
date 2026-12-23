@@ -1,4 +1,5 @@
 import { DRAWING_POINTS, INTRADAY_MINUTES, type Candle, type IntradayInterval, type ChartDrawing, type ChartDrawingType, type ChartPoint } from '@/shared';
+import { indexAtOrBefore } from './chartSync.ts';
 
 /*
  * Geometría de los dibujos del gráfico de velas. Los puntos se guardan como fecha de sesión y precio; en
@@ -84,14 +85,19 @@ function shiftBars(from: string, n: number, step: Step): string {
   return addWeekdays(from, n);
 }
 
-/** Posición lógica de una fecha dentro de las barras `dates` (ordenadas, fecha de inicio de cada una). */
-export function toLogical(dates: string[], t: string, step: Step = 'D'): number {
+/**
+ * Posición lógica de una fecha dentro de las barras `dates` (ordenadas, fecha de inicio de cada una). `n`: velas
+ * juntadas en cada barra («25D»); en intradía no se cuenta.
+ */
+export function toLogical(dates: string[], t: string, step: Step = 'D', n = 1): number {
   if (!dates.length) return 0;
   // Un punto dibujado en intradía cae en la vela de su día en los intervalos de días o más.
   if (!isIntraday(step)) t = t.slice(0, 10);
   const last = dates.length - 1;
-  if (t > dates[last]!) return last + barsBetween(dates[last]!, t, step);
-  if (t < dates[0]!) return barsBetween(dates[0]!, t, step);
+  const grouped = n > 1 && !isIntraday(step);
+  const outside = (from: string) => (grouped ? Math.floor(barsBetween(from, t, step) / n) : barsBetween(from, t, step));
+  if (t > dates[last]!) return last + outside(dates[last]!);
+  if (t < dates[0]!) return outside(dates[0]!);
   let lo = 0;
   let hi = last;
   while (lo < hi) {
@@ -99,18 +105,30 @@ export function toLogical(dates: string[], t: string, step: Step = 'D'): number 
     if (dates[mid]! < t) lo = mid + 1;
     else hi = mid;
   }
-  // En semanas, meses e intradía el punto cae en la barra que lo contiene (la última que empieza antes);
-  // una fecha sin hora, en la primera vela de ese día.
-  return step === 'D' || dates[lo] === t || (isIntraday(step) && t.length === 10) ? lo : lo - 1;
+  // En semanas, meses, velas de varios días e intradía el punto cae en la barra que lo contiene (la última que empieza
+  // antes); una fecha sin hora, en la primera vela de ese día.
+  return (step === 'D' && !grouped) || dates[lo] === t || (isIntraday(step) && t.length === 10) ? lo : lo - 1;
 }
 
 /** Fecha de una posición lógica (redondeada a la barra más cercana). */
-export function fromLogical(dates: string[], logical: number, step: Step = 'D'): string {
+export function fromLogical(dates: string[], logical: number, step: Step = 'D', n = 1): string {
   const i = Math.round(logical);
+  const each = isIntraday(step) ? 1 : n;
   const last = dates.length - 1;
-  if (i > last) return shiftBars(dates[last]!, i - last, step);
-  if (i < 0) return shiftBars(dates[0]!, i, step);
+  if (i > last) return shiftBars(dates[last]!, (i - last) * each, step);
+  if (i < 0) return shiftBars(dates[0]!, i * each, step);
   return dates[i]!;
+}
+
+/** Barra en la que se marca algo de un día (un dividendo): la que lo contiene; null si cae fuera de las velas. */
+export function eventBar(dates: string[], date: string, step: Step, n = 1): number | null {
+  if (!dates.length || date < dates[0]!.slice(0, 10)) return null;
+  const last = dates.length - 1;
+  // La última vela de días o intradía es de un solo día; las demás siguen abiertas.
+  if ((isIntraday(step) || (step === 'D' && n === 1)) && date > dates[last]!.slice(0, 10)) return null;
+  const i = toLogical(dates, date, step, n);
+  // En intradía, la fecha sin hora del primer día va antes que su primera vela.
+  return i > last ? null : Math.max(0, i);
 }
 
 /**
@@ -133,6 +151,9 @@ export function mergeLive(candles: Candle[], price: number, at: string | undefin
   if (last.c === price && price <= last.h && price >= last.l) return candles;
   return [...candles.slice(0, -1), { ...last, c: price, h: Math.max(last.h, price), l: Math.min(last.l, price) }];
 }
+
+/** Velas que se ven al repetir hasta la que empieza en `at` (incluida): dos como poco. */
+export const barsUntil = (bars: readonly Candle[], at: string) => Math.max(2, indexAtOrBefore(bars, at) + 1);
 
 /** Velas semanales o mensuales a partir de las diarias. */
 export function aggregate(candles: Candle[], step: Step): Candle[] {
@@ -308,15 +329,29 @@ export function periodReturn(candles: Candle[], id: PeriodId): number | null {
 export const round7 = (p: number) => Number(p.toPrecision(7));
 
 /** Dibujo desplazado `dl` barras y `dp` de precio (las horizontales no se mueven en el tiempo, ni las verticales en precio). */
-export function moveDrawing(d: ChartDrawing, dl: number, dp: number, dates: string[], step: Step): ChartDrawing {
+export function moveDrawing(d: ChartDrawing, dl: number, dp: number, dates: string[], step: Step, n = 1): ChartDrawing {
   return {
     ...d,
     points: d.points.map((p) => ({
-      t: dl === 0 || d.type === 'hline' ? p.t : fromLogical(dates, toLogical(dates, p.t, step) + dl, step),
+      t: dl === 0 || d.type === 'hline' ? p.t : fromLogical(dates, toLogical(dates, p.t, step, n) + dl, step, n),
       p: d.type === 'vline' ? p.p : round7(p.p + dp),
     })),
   };
 }
+
+/**
+ * Lo arrastrado, sobre el dibujo como está ahora: al empezar a arrastrar, el campo del texto pierde el foco y lo guarda,
+ * y la copia con la que empezó el arrastre es la de antes.
+ */
+export const placeDrawing = (now: ChartDrawing, moved: ChartDrawing): ChartDrawing => ({
+  ...now,
+  points: moved.points,
+  ...(now.type === 'anchoredtext' ? { levels: moved.levels } : {}),
+});
+
+/** Cambia el estilo de los dibujos `ids`; los bloqueados se quedan como están, salvo para desbloquearlos. */
+export const patchDrawings = (all: ChartDrawing[], ids: ReadonlySet<string>, patch: Partial<ChartDrawing>): ChartDrawing[] =>
+  all.map((d) => (ids.has(d.id) && (!d.locked || 'locked' in patch) ? { ...d, ...patch } : d));
 
 /** Dibujo con el punto `i` llevado a `to` (arrastrando su asa). */
 export function dragHandle(d: ChartDrawing, i: number, to: ChartPoint): ChartDrawing {
@@ -349,10 +384,10 @@ export function insidePolygon(px: number, py: number, poly: [number, number][]):
 }
 
 /** Paralela de un canal: los dos puntos de la línea base desplazados lo que marca el tercero. */
-export function channelOffset(dates: string[], [a, b, c]: [ChartPoint, ChartPoint, ChartPoint], step: Step = 'D'): number {
-  const la = toLogical(dates, a.t, step);
-  const lb = toLogical(dates, b.t, step);
-  const lc = toLogical(dates, c.t, step);
+export function channelOffset(dates: string[], [a, b, c]: [ChartPoint, ChartPoint, ChartPoint], step: Step = 'D', n = 1): number {
+  const la = toLogical(dates, a.t, step, n);
+  const lb = toLogical(dates, b.t, step, n);
+  const lc = toLogical(dates, c.t, step, n);
   const onBase = lb === la ? a.p : a.p + ((b.p - a.p) * (lc - la)) / (lb - la);
   return c.p - onBase;
 }

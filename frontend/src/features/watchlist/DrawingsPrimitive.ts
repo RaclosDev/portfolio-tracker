@@ -108,6 +108,8 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   /** Cierres alineados con `dates` (para el canal de regresión). */
   closes: number[] = [];
   step: Step = 'D';
+  /** Velas juntadas en cada una («25D»). */
+  mult = 1;
   precision = 2;
   colors = { text: '#5b6372', up: '#16a34a', down: '#dc2626' };
   width = 0;
@@ -138,7 +140,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   }
 
   private refreshAxis() {
-    const shown = this.hidden ? [] : this.drawings;
+    const shown = this.hidden ? [] : this.drawings.filter((d) => this.visible(d));
     this.priceViews = shown
       .filter((d) => d.type === 'hline' || d.type === 'hray')
       .map((d) => {
@@ -161,11 +163,11 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     return this.param?.chart.timeScale().logicalToCoordinate(l as Logical) ?? null;
   }
   private log(t: string) {
-    return toLogical(this.dates, t, this.step);
+    return toLogical(this.dates, t, this.step, this.mult);
   }
 
   x(t: string): number | null {
-    return this.param?.chart.timeScale().logicalToCoordinate(toLogical(this.dates, t, this.step) as Logical) ?? null;
+    return this.param?.chart.timeScale().logicalToCoordinate(toLogical(this.dates, t, this.step, this.mult) as Logical) ?? null;
   }
   y(p: number): number | null {
     return this.param?.series.priceToCoordinate(p) ?? null;
@@ -400,7 +402,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       }
       case 'fibchannel': {
         if (!c) return { lines: [[...a, ...b]], areas: [], handles: [a, b] };
-        const off = channelOffset(this.dates, [p0, p1!, p2!], this.step);
+        const off = channelOffset(this.dates, [p0, p1!, p2!], this.step, this.mult);
         const levels = d.levels ?? FIB_CHANNEL_LEVELS;
         const lines: Seg[] = [];
         for (const l of levels) {
@@ -427,7 +429,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       }
       case 'channel': {
         if (!p2) return { lines: [[...a, ...b]], areas: [], handles: [a, b] };
-        const off = channelOffset(this.dates, [p0, p1!, p2], this.step);
+        const off = channelOffset(this.dates, [p0, p1!, p2], this.step, this.mult);
         const qa = this.xy({ t: p0.t, p: p0.p + off });
         const qb = this.xy({ t: p1!.t, p: p1!.p + off });
         if (!qa || !qb) return { lines: [[...a, ...b]], areas: [], handles: [a, b, this.xy(p2)] };
@@ -780,6 +782,13 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         }
         break;
       }
+      case 'info': {
+        stroke(g.lines);
+        const [a, b] = g.handles;
+        const [p0, p1] = d.points;
+        if (a && b && p0 && p1) this.paintTag(ctx, this.info(p0, p1), (a[0] + b[0]) / 2, Math.max(a[1], b[1]) + 6, p1.p >= p0.p ? this.colors.up : this.colors.down, Math.max(a[0], b[0]) > 0 && Math.min(a[0], b[0]) < this.width);
+        break;
+      }
       default:
         stroke(g.lines);
     }
@@ -883,23 +892,8 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     if (d.type !== 'daterange') { ctx.moveTo(mx, a[1]); ctx.lineTo(mx, b[1]); }
     if (d.type !== 'pricerange') { ctx.moveTo(a[0], my); ctx.lineTo(b[0], my); }
     ctx.stroke();
-    const diff = p1.p - p0.p;
-    const bars = Math.round(this.log(p1.t) - this.log(p0.t));
-    const unit = this.step === 'W' ? 'semanas' : this.step === 'M' ? 'meses' : this.step === 'D' ? 'sesiones' : 'velas';
-    const parts = [
-      d.type !== 'daterange' && `${diff >= 0 ? '+' : ''}${es(diff, this.precision)} (${es((diff / p0.p) * 100, 2)} %)`,
-      d.type !== 'pricerange' && `${bars} ${unit}`,
-    ].filter(Boolean);
-    const label = parts.join(' · ');
-    ctx.font = LABEL_FONT;
-    const w = ctx.measureText(label).width + 12;
-    const y = Math.max(a[1], b[1]) + 6;
-    ctx.fillStyle = color;
-    ctx.fillRect(mx - w / 2, y, w, 18);
-    ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'center';
-    ctx.fillText(label, mx, y + 13);
-    ctx.textAlign = 'start';
+    const parts = [d.type !== 'daterange' && this.change(p0, p1), d.type !== 'pricerange' && `${this.bars(p0, p1)} ${this.unit()}`].filter(Boolean);
+    this.paintTag(ctx, parts.join(' · '), mx, Math.max(a[1], b[1]) + 6, color);
   }
 
   /** Posición larga o corta: zona de beneficio (de la entrada al objetivo) y de pérdida (de la entrada al stop). */
@@ -954,18 +948,37 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     ctx.moveTo(a[0], my);
     ctx.lineTo(b[0], my);
     ctx.stroke();
-    const diff = m.b.p - m.a.p;
-    const bars = Math.round(toLogical(this.dates, m.b.t, this.step) - toLogical(this.dates, m.a.t, this.step));
-    const unit = this.step === 'W' ? 'semanas' : this.step === 'M' ? 'meses' : this.step === 'D' ? 'sesiones' : 'velas';
-    const label = `${diff >= 0 ? '+' : ''}${es(diff, this.precision)} (${es((diff / m.a.p) * 100, 2)} %) · ${bars} ${unit}`;
+    this.paintTag(ctx, `${this.change(m.a, m.b)} · ${this.bars(m.a, m.b)} ${this.unit()}`, mx, Math.max(a[1], b[1]) + 6, color);
+    ctx.restore();
+  }
+
+  private bars(a: ChartPoint, b: ChartPoint) {
+    return Math.round(this.log(b.t) - this.log(a.t));
+  }
+  private unit() {
+    if (this.mult > 1) return 'velas';
+    return this.step === 'W' ? 'semanas' : this.step === 'M' ? 'meses' : this.step === 'D' ? 'sesiones' : 'velas';
+  }
+  private change(a: ChartPoint, b: ChartPoint) {
+    const diff = b.p - a.p;
+    return `${diff >= 0 ? '+' : ''}${es(diff, this.precision)} (${es((diff / a.p) * 100, 2)} %)`;
+  }
+  /** Lo que dice la «Línea de información»: variación, porcentaje, velas y días naturales. */
+  info(a: ChartPoint, b: ChartPoint) {
+    const bars = this.bars(a, b);
+    const days = Math.round((Date.parse(b.t.slice(0, 10)) - Date.parse(a.t.slice(0, 10))) / 86_400_000);
+    return `${this.change(a, b)} · ${bars} ${Math.abs(bars) === 1 ? 'vela' : 'velas'} · ${days} ${Math.abs(days) === 1 ? 'día' : 'días'}`;
+  }
+  /** Etiqueta de la regla: texto blanco sobre el color, centrado en `x`. `inside`: sin salirse por los lados. */
+  private paintTag(ctx: CanvasRenderingContext2D, label: string, x: number, y: number, color: string, inside = false) {
     ctx.font = LABEL_FONT;
     const w = ctx.measureText(label).width + 12;
-    const y = Math.max(a[1], b[1]) + 6;
+    if (inside) x = Math.max(w / 2, Math.min(this.width - w / 2, x));
     ctx.fillStyle = color;
-    ctx.fillRect(mx - w / 2, y, w, 18);
+    ctx.fillRect(x - w / 2, y, w, 18);
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
-    ctx.fillText(label, mx, y + 13);
-    ctx.restore();
+    ctx.fillText(label, x, y + 13);
+    ctx.textAlign = 'start';
   }
 }

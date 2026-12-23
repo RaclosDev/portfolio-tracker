@@ -216,6 +216,8 @@ describe('catálogo', () => {
     expect(normalizeIndicator({ id: 'a', kind: 'ema', period: 50, color: '#fff' })).toEqual({ id: 'a', kind: 'ema', params: { n: 50, src: 0, off: 0 }, color: '#fff' });
     expect(normalizeIndicator({ id: 'b', kind: 'bb', params: { n: 9999 }, color: '#fff', hidden: true })).toEqual({ id: 'b', kind: 'bb', params: { n: 500, k: 2, src: 0, off: 0 }, color: '#fff', hidden: true });
     expect(normalizeIndicator({ id: 'c', kind: 'nada', color: '#fff' })).toBeNull();
+    // Un periodo con decimales no da ninguna cifra: se redondea; lo que no cuenta velas (desviaciones) los conserva.
+    expect(normalizeIndicator({ id: 'd', kind: 'bb', params: { n: 14.5, k: 2.25 }, color: '#fff' })?.params).toMatchObject({ n: 15, k: 2.25 });
   });
 
   it('fuente y desplazamiento, como en TradingView', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle, ChartDrawing } from '@/shared';
 import {
-  addWeekdays, aggregate, channelOffset, defaultPeriod, distToSegment, dragHandle, ema, fromLogical, insidePolygon, intervalLabel, intradayStart, isIntraday, mergeLive, moveDrawing,
+  addWeekdays, aggregate, barsUntil, channelOffset, defaultPeriod, distToSegment, dragHandle, ema, eventBar, fromLogical, insidePolygon, intervalLabel, intradayStart, isIntraday, mergeLive, moveDrawing, patchDrawings, placeDrawing,
   periodBase, periodReturn, periodFits, PERIODS, sma, snapPrice, stepFor, toLogical, weekdaysBetween,
 } from './chartDrawing.ts';
 
@@ -259,5 +259,80 @@ describe('días laborables sin recorrer día a día (F19)', () => {
     // Con hora (velas intradía guardadas en diario).
     expect(weekdaysBetween('2026-11-13T15:30:00Z', '2026-11-20T10:00:00Z')).toBe(betweenOld('2026-11-13T15:30:00Z', '2026-11-20T10:00:00Z'));
     expect(weekdaysBetween('2026-11-20T10:00:00Z', '2026-11-13T15:30:00Z')).toBe(betweenOld('2026-11-20T10:00:00Z', '2026-11-13T15:30:00Z'));
+  });
+});
+
+describe('velas de varios días (25D, 2S…)', () => {
+  // Tres velas de cinco sesiones.
+  const groups = ['2026-11-02', '2026-11-09', '2026-11-16'];
+
+  it('una fecha cae en la vela que la contiene, también en la última', () => {
+    expect(toLogical(groups, '2026-11-05', 'D', 5)).toBe(0);
+    expect(toLogical(groups, '2026-11-09', 'D', 5)).toBe(1);
+    expect(toLogical(groups, '2026-11-20', 'D', 5)).toBe(2);
+    expect(toLogical(['2026-11-02', '2026-11-16'], '2026-11-27', 'W', 2)).toBe(1);
+  });
+
+  it('fuera de las velas se cuentan velas enteras, y la fecha vuelve a su sitio', () => {
+    expect(toLogical(groups, '2026-11-23', 'D', 5)).toBe(3);
+    expect(toLogical(groups, '2026-10-30', 'D', 5)).toBe(-1);
+    for (const [step, n] of [['D', 5], ['D', 25], ['W', 2], ['M', 3]] as const) {
+      for (const i of [-4, -1, 3, 9]) expect(toLogical(groups, fromLogical(groups, i, step, n), step, n)).toBe(i);
+    }
+  });
+
+  it('en intradía el multiplicador no cambia nada', () => {
+    const hours = ['2026-11-19T08:00Z', '2026-11-19T10:00Z'];
+    expect(toLogical(hours, '2026-11-19T14:00Z', '1h', 2)).toBe(toLogical(hours, '2026-11-19T14:00Z', '1h'));
+    expect(fromLogical(hours, 5, '1h', 2)).toBe(fromLogical(hours, 5, '1h'));
+  });
+});
+
+describe('dividendos sobre su vela', () => {
+  it('en semanal y mensual, la vela que contiene la fecha, también la que está en curso', () => {
+    const weeks = ['2026-12-07', '2026-12-14', '2026-12-21'];
+    expect(eventBar(weeks, '2026-12-16', 'W')).toBe(1);
+    expect(eventBar(weeks, '2026-12-23', 'W')).toBe(2);
+    expect(eventBar(weeks, '2026-12-28', 'W')).toBeNull();
+    const months = ['2026-10-01', '2026-11-02', '2026-12-01'];
+    expect(eventBar(months, '2026-10-14', 'M')).toBe(0);
+    expect(eventBar(months, '2026-12-23', 'M')).toBe(2);
+  });
+
+  it('en diario e intradía, la de su día; fuera de las velas, ninguna', () => {
+    expect(eventBar(dates, '2026-11-17', 'D')).toBe(2);
+    expect(eventBar(dates, '2026-11-12', 'D')).toBeNull();
+    expect(eventBar(dates, '2026-11-20', 'D')).toBeNull();
+    const four = ['2026-11-18T08:00Z', '2026-11-19T08:00Z', '2026-11-19T22:30Z'];
+    expect(eventBar(four, '2026-11-18', '4h')).toBe(0);
+    expect(eventBar(four, '2026-11-19', '4h')).toBe(1);
+    expect(eventBar(four, '2026-11-20', '4h')).toBeNull();
+  });
+});
+
+describe('repetición de barras', () => {
+  it('al llegar historia antigua sigue en la misma fecha', () => {
+    const recent = dates.map((t) => candle(t, 1));
+    const all = [...['2026-11-10', '2026-11-11', '2026-11-12'].map((t) => candle(t, 1)), ...recent];
+    for (const bars of [recent, all]) expect(bars[barsUntil(bars, '2026-11-17') - 1]!.t).toBe('2026-11-17');
+    expect(barsUntil(recent, '2026-11-01')).toBe(2);
+  });
+});
+
+describe('arrastrar y dar estilo', () => {
+  const text = (over: Partial<ChartDrawing> = {}): ChartDrawing => ({ id: 'a', type: 'text', points: [{ t: '2026-11-13', p: 1 }], text: 'Texto', ...over });
+
+  it('arrastrar solo cambia el sitio: el texto guardado mientras tanto se queda', () => {
+    const moved = moveDrawing(text(), 2, 1, dates, 'D');
+    expect(placeDrawing(text({ text: 'Soporte' }), moved)).toEqual(text({ text: 'Soporte', points: [{ t: '2026-11-17', p: 2 }] }));
+    const pinned = text({ type: 'anchoredtext', levels: [0.1, 0.1] });
+    expect(placeDrawing({ ...pinned, text: 'Nuevo' }, { ...pinned, levels: [0.5, 0.5] })).toMatchObject({ text: 'Nuevo', levels: [0.5, 0.5] });
+  });
+
+  it('el color de una selección no toca los dibujos bloqueados; desbloquear, sí', () => {
+    const all = [text(), text({ id: 'b', locked: true }), text({ id: 'c' })];
+    const ids = new Set(['a', 'b']);
+    expect(patchDrawings(all, ids, { color: '#fff' }).map((d) => d.color)).toEqual(['#fff', undefined, undefined]);
+    expect(patchDrawings(all, ids, { locked: false }).map((d) => d.locked)).toEqual([false, false, undefined]);
   });
 });

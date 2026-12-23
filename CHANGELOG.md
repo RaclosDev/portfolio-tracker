@@ -6,6 +6,17 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ## 2026-12-23
 
+### Gráfico
+
+- Al pasar a semanal o mensual siguen a la vista las compras, las ventas y los dividendos, cada uno en su vela (#345).
+- Arrastrar un texto recién escrito no lo pierde (#345).
+- La repetición de barras empieza en la vela elegida y no salta de fecha al llegar historia antigua (#345).
+- Escape y Ctrl+Z siguen siendo del gráfico tras elegir una herramienta, comparar o borrar un dibujo (#345).
+- Los dibujos salen en su fecha con velas de varios días (#345).
+- La «Línea de información» dice variación, porcentaje, velas y días (#345).
+- Varios gráficos a la vez se ven también al abrir un valor por su enlace (#345).
+- Periodos de indicadores siempre enteros, volumen en español en el eje, y un dibujo oculto no deja su etiqueta (#345).
+
 ### Detalles y avisos
 
 - Cerrar todas las sesiones, o cambiar o restablecer la contraseña, quita los avisos de los demás móviles con la app; se activan solos al volver a entrar (#344).
