@@ -335,3 +335,13 @@ describe('duplicadas con el bróker asignado después', () => {
     expect(seenOperations([{ ...op, broker: 'ING' }]).has({ ...op, amountEur: 51 })).toBe(false);
   });
 });
+
+describe('columna de cotización del Registro exportado', () => {
+  it('la «Cotización» de un bróker no se toma por símbolo, y sin la columna todo sigue igual', () => {
+    expect(detectImportColumns(['Fecha', 'Ticker', 'Cotización'])).toEqual({ date: 0, ticker: 1 });
+    const opts = options({ columns: detectImportColumns(['Ticker', 'Tipo', 'Cotización (Yahoo)']) });
+    expect(discoverImportInstruments([['SAN', 'Compra', 'SAN.MC'], ['KO', 'Compra', null]], opts, []).map((i) => i.symbol)).toEqual(['SAN.MC', null]);
+    // Lo ya guardado manda, aunque se dejara sin cotización.
+    expect(discoverImportInstruments([['SAN', 'Compra', 'SAN.MC']], opts, [instrumentInputSchema.parse({ ticker: 'SAN' })])[0]!.symbol).toBeNull();
+  });
+});

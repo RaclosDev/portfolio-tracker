@@ -89,7 +89,7 @@ describe('watchlistSheet', () => {
 
 describe('P2-9: el Registro exportado vuelve entero', () => {
   const instruments = [
-    { ticker: 'SAN', currency: 'EUR', isin: 'ES0113900J37', name: 'Santander' },
+    { ticker: 'SAN', symbol: 'SAN.MC', currency: 'EUR', isin: 'ES0113900J37', name: 'Santander' },
     { ticker: 'KO', currency: 'USD', isin: 'US1912161007', name: 'Coca-Cola' },
     { ticker: 'FONA', currency: 'EUR', name: 'Fondo A', kind: 'FUND' }, { ticker: 'FONB', currency: 'EUR', name: 'Fondo B', kind: 'FUND' },
   ].map((i) => instrumentInputSchema.parse(i));
@@ -128,8 +128,8 @@ describe('P2-9: el Registro exportado vuelve entero', () => {
     const { found, rows } = await roundTrip(existing as typeof instruments);
     expect(rows.map((r) => r.errors).flat()).toEqual([]);
     expect(rows.map((r) => r.operation)).toEqual(sortOperations(operations).map(({ id: _id, ...o }) => o));
-    expect(found.map((i) => [i.ticker, i.currency, i.isin, i.name]).sort())
-      .toEqual(instruments.map((i) => [i.ticker, i.currency, i.isin, i.name]).sort());
+    expect(found.map((i) => [i.ticker, i.symbol, i.currency, i.isin, i.name]).sort())
+      .toEqual(instruments.map((i) => [i.ticker, i.symbol, i.currency, i.isin, i.name]).sort());
   });
 
   it('y la Renta sale igual', async () => {

@@ -13,11 +13,11 @@ export const IMPORT_FIELDS = {
   currency: 'Divisa del valor', fxRate: 'Cambio: divisa por 1 €', broker: 'Bróker',
   withholdingEs: 'Retención España (€)', withholdingForeign: 'Retención origen (€)', splitRatio: 'Ratio del split', notes: 'Notas',
   transferRef: 'Referencia del traspaso',
-  dayOrder: 'Orden del día', sourceRef: 'Nº de la fila de origen', lotRef: 'Scrip: Nº de su compra', needsReview: 'Por revisar', source: 'Origen',
+  dayOrder: 'Orden del día', sourceRef: 'Nº de la fila de origen', lotRef: 'Scrip: Nº de su compra', needsReview: 'Por revisar', source: 'Origen', symbol: 'Cotización (Yahoo)',
 } as const;
 export type ImportField = keyof typeof IMPORT_FIELDS;
 /** Campos que solo trae el Excel del Registro de esta app: con ellos, lo exportado vuelve igual. Ningún bróker los da. */
-export const OWN_EXPORT_FIELDS: readonly ImportField[] = ['dayOrder', 'sourceRef', 'lotRef', 'needsReview', 'source'];
+export const OWN_EXPORT_FIELDS: readonly ImportField[] = ['dayOrder', 'sourceRef', 'lotRef', 'needsReview', 'source', 'symbol'];
 export type ColumnMap = Partial<Record<ImportField, number>>;
 export const normalizeImportText = (v: Cell) => String(v ?? '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[_\s.-]+/g, ' ');
 const text = (v: Cell) => String(v ?? '').trim();
@@ -35,6 +35,8 @@ const aliases: Record<ImportField, string[]> = {
   withholdingForeign: ['ret origen', 'retencion origen', 'retencion origen eur', 'foreign tax'], splitRatio: ['split', 'ratio', 'split ratio', 'relacion'], notes: ['notas', 'notes', 'observaciones'],
   transferRef: ['referencia del traspaso', 'referencia traspaso', 'transfer ref', 'transferref'],
   dayOrder: ['orden del dia'], sourceRef: ['nº de la fila de origen'], lotRef: ['scrip: nº de su compra'], needsReview: ['por revisar'], source: ['origen'],
+  // «Cotización» a secas es un precio en los extractos de los brókeres.
+  symbol: ['cotizacion yahoo'],
 };
 const headerText = (v: Cell) => normalizeImportText(v).replace(/[()€]/g, '').trim();
 
@@ -223,7 +225,7 @@ export function discoverImportInstruments(rows: Cell[][], options: ImportOptions
     const identityConflict = known && ticker && isin && known.isin && known.isin.toUpperCase() !== isin;
     found.set(key, {
       key, ticker: known?.ticker ?? (ticker || isin || key),
-      symbol: known ? known.symbol : (/^0P[A-Z0-9]{8}(?:\.[A-Z]{1,3})?$/.test(ticker) ? ticker : null),
+      symbol: known ? known.symbol : text(getCell(row, options.columns, 'symbol')).toUpperCase() || (/^0P[A-Z0-9]{8}(?:\.[A-Z]{1,3})?$/.test(ticker) ? ticker : null),
       name: known?.name ?? (text(getCell(row, options.columns, 'name')) || null),
       sector: known?.sector ?? null, isin: known?.isin ?? (isin || null), notes: known?.notes ?? null, currency,
       kind: known?.kind ?? null,
