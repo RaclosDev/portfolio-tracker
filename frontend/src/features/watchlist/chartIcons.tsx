@@ -52,6 +52,7 @@ const PATHS = {
   candles: 'M5.5 2v2.5M5.5 12.5V16M3.5 4.5h4v8h-4zM12.5 3v3M12.5 12v3.5M10.5 6h4v6h-4z',
   line: 'M2 12.5l4.5-5 4 3L16 4.5',
   caret: 'M6 7l3 3 3-3',
+  locate: 'M9 1.5v3M9 13.5v3M1.5 9h3M13.5 9h3M9 4.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9ZM9 8.2a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6Z',
   reset: 'M3.5 6.5A6 6 0 1 1 3 10M3 2.5v4h4',
   copy: 'M6 6h9v10H6zM3 12V2h9',
   settings: 'M2 5h7M13 5h3M2 13h3M9 13h7',

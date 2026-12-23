@@ -197,3 +197,41 @@ test('Escape deja la repetición de barras sin cerrar la ficha', async ({ page, 
   await page.keyboard.press('Escape');
   await expect(chart).toBeHidden();
 });
+
+test('«Centrar» deja el gráfico y la ficha como recién abiertos', async ({ page, isMobile }) => {
+  const { chart, on } = await open(page, isMobile);
+  await expect(on).toHaveText('6M');
+  const center = chart.getByRole('button', { name: 'Centrar', exact: true });
+  const box = (await chart.locator('.xp-candles__chart').boundingBox())!;
+  const drag = async () => {
+    if (isMobile) await page.touchscreen.tap(box.x + 5, box.y + 5);
+    await page.mouse.move(box.x + 120, box.y + 150);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 260, box.y + 150, { steps: 6 });
+    await page.mouse.up();
+    await expect(on).toHaveCount(0);
+  };
+  if (isMobile) await expect(center).toHaveCount(0); // solo cuando hace falta
+  await drag();
+  await center.click();
+  await expect(on).toHaveText('6M');
+  if (isMobile) await expect(center).toHaveCount(0);
+});
+
+for (const [name, path, row] of [['Vigilar', '/demo/lista/4', 'Inditex'], ['Cartera', '/demo/cartera/abiertas', 'Banco Santander']] as const) {
+  test(`«Centrar» recoloca la ficha en ${name}`, async ({ page, isMobile }) => {
+    test.skip(isMobile, 'en el móvil la ficha ocupa la pantalla');
+    await page.goto(path);
+    await page.locator('tr.row', { hasText: row }).first().locator('.name-btn').click();
+    const ficha = page.locator('.xp').first();
+    await expect(ficha.locator('.xp-candles canvas').first()).toBeVisible();
+    const y = async () => Math.round((await ficha.boundingBox())!.y);
+    let last = NaN;
+    await expect.poll(async () => { const now = await y(); const same = now === last; last = now; return same; }, { intervals: [400] }).toBe(true);
+    const opened = await y();
+    await page.evaluate(() => window.scrollBy({ top: -160, behavior: 'instant' }));
+    expect(Math.abs((await y()) - opened)).toBeGreaterThan(40);
+    await ficha.getByRole('button', { name: 'Centrar', exact: true }).click();
+    await expect.poll(async () => Math.abs((await y()) - opened)).toBeLessThan(4);
+  });
+}
