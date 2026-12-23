@@ -837,7 +837,7 @@ public class MarketService {
             saved = load(kind, symbol, DailyHistory.class);
             if (saved != null) mem.put(key, saved);
         }
-        if (saved == null || saved.value() == null || saved.value().points().isEmpty() || jumps.containsKey(symbol)
+        if (saved == null || saved.value() == null || saved.value().points().isEmpty() || jumps.containsKey(symbol) || CRYPTO.matcher(symbol).matches()
                 || saved.fetchedAt() < lastUsClose(ZonedDateTime.now(NEW_YORK)).toInstant().toEpochMilli()) {
             return getDailyHistory(symbol, from);
         }
@@ -849,6 +849,9 @@ public class MarketService {
         }
         return DailyHistoryResult.of(saved.value(), false);
     }
+
+    /** «BTC-EUR»: cotiza también en fin de semana, así que el cierre de Wall Street no dice si está al día. */
+    private static final java.util.regex.Pattern CRYPTO = java.util.regex.Pattern.compile(".+-[A-Z]{3}");
 
     /** El último cierre de Wall Street (con un margen para que las fuentes lo publiquen), que es el más tardío del día. */
     static ZonedDateTime lastUsClose(ZonedDateTime now) {

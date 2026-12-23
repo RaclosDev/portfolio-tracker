@@ -15,6 +15,10 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 - Abrir y cerrar la ficha de un valor responde antes, sobre todo en el móvil y con listas largas (#NNN).
 - El gráfico de un valor ya visto sale al momento con las velas de la última vez, y los logos enseñan las iniciales mientras llegan (#NNN).
 - Con el servidor caído, los datos guardados siguen a la vista en vez de una pantalla de error (#NNN).
+- Los logos de una lista llegan en una sola petición y se guardan una semana en el navegador (#NNN).
+- El buscador ofrece al instante los valores que ya tienes o sigues, y las filas llevan logo (#NNN).
+- «Variación de hoy» del Resumen se puede tocar: abre «En cartera» ordenada por lo que más ha movido el día (#NNN).
+- Si una gráfica del Resumen falla, el resto de la cartera sigue; y volver a entrar tras caducar la sesión cierra siempre el aviso (#NNN).
 
 ### Operación
 

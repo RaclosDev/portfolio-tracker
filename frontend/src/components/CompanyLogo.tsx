@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { knownLogo, waitLogo } from '../lib/logos.ts';
 
 /** ISIN sin logo (o con el logo roto) y hasta cuándo no se vuelven a pedir al montar otra vez la fila o el detalle. */
 const missing = new Map<string, number>();
@@ -70,14 +71,16 @@ interface Props {
   /** Lado en píxeles. */
   size?: number;
   className?: string;
+  /** Solo el que ya está guardado; si no, iniciales (el buscador no hace que el servidor salga a por cada resultado). */
+  savedOnly?: boolean;
 }
 
 /**
  * Logo de la empresa (o de la gestora del fondo) para reconocer el valor de un vistazo. Sale de Financial Hub,
  * la misma fuente que los precios, en SVG; el servidor lo descarga la primera vez y luego lo sirve desde su base
- * de datos. Sin ISIN o sin logo, iniciales. Decorativo: el nombre va siempre al lado.
+ * de datos, los de toda la pantalla juntos (`lib/logos.ts`). Sin ISIN o sin logo, iniciales. Decorativo: el nombre va siempre al lado.
  */
-export function CompanyLogo({ isin, symbol, name, size = 28, className = '' }: Props) {
+export function CompanyLogo({ isin, symbol, name, size = 28, className = '', savedOnly }: Props) {
   const given = isin?.trim().toUpperCase();
   const sym = symbol?.trim().toUpperCase();
   if (sym && given && ISIN.test(given)) rememberIsin(sym, given);
@@ -95,14 +98,25 @@ export function CompanyLogo({ isin, symbol, name, size = 28, className = '' }: P
     return () => window.clearTimeout(timer);
   }, [until]);
   if (until !== undefined && until <= Date.now()) missing.delete(code!);
-  if (!code || !ISIN.test(code) || waiting || (until !== undefined && until > Date.now())) {
+  const valid = !!code && ISIN.test(code);
+  // Primero el de la petición de toda la lista (o el guardado); por su dirección, solo los que no vengan en ella.
+  const listed = valid ? knownLogo(code) : null;
+  useEffect(() => (valid && listed === undefined ? waitLogo(code, () => rerender((n) => n + 1)) : undefined), [code, valid, listed]);
+  if (!valid || listed === null || (savedOnly && listed === 'ask') || waiting || (until !== undefined && until > Date.now())) {
     return (
       <span className={`logo logo--initials ${className}`} style={style} aria-hidden>
         {initials(name)}
       </span>
     );
   }
-  const src = `/api/public/logo/${code}?v=2${attempt ? `&r=${attempt}` : ''}`;
+  if (listed === undefined) {
+    return (
+      <span className={`logo logo--initials logo--wait ${className}`} style={style} aria-hidden>
+        <span>{initials(name)}</span>
+      </span>
+    );
+  }
+  const src = listed !== 'ask' ? listed : `/api/public/logo/${code}?v=2${attempt ? `&r=${attempt}` : ''}`;
   const giveUp = () => {
     missing.set(code, Date.now() + MISSING_MS);
     rerender((n) => n + 1);
@@ -117,7 +131,7 @@ export function CompanyLogo({ isin, symbol, name, size = 28, className = '' }: P
   };
   // Las iniciales salen debajo hasta que hay logo: en la primera visita se veía un círculo vacío un par de segundos.
   // Al cargar se quitan (muchos logos son transparentes) y no vuelven al montar otra fila con el mismo.
-  const ready = shown.has(src);
+  const ready = listed !== 'ask' || shown.has(src);
   return (
     <span className={`logo ${ready ? '' : 'logo--initials logo--wait'} ${className}`} style={style} aria-hidden>
     {!ready && <span>{initials(name)}</span>}
@@ -126,14 +140,16 @@ export function CompanyLogo({ isin, symbol, name, size = 28, className = '' }: P
       alt=""
       width={size}
       height={size}
-      loading="lazy"
-      decoding="async"
+      // El que ya está aquí se pinta con la fila; los que se piden aparte, solo al ir a verse.
+      loading={listed === 'ask' ? 'lazy' : undefined}
+      decoding={listed === 'ask' ? 'async' : 'sync'}
       onLoad={() => {
-        if (shown.has(src)) return;
+        if (ready) return;
         shown.add(src);
         rerender((n) => n + 1);
       }}
       onError={() => {
+        if (listed !== 'ask') return giveUp();
         // Un 404 es «la fuente no tiene logo»: no se insiste cada minuto. Lo demás (límite de la API, red) es pasajero.
         probe(src).then((status) => (status === 404 ? giveUp() : retry()), retry);
       }}

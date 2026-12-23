@@ -1,7 +1,8 @@
 import { shortCompany } from '../../lib/companyName.ts';
 import { averageNativePrice, DEFAULT_SETTINGS, DEFAULT_TAG_NAMES, instrumentKind, localToday, sellMetrics, type CarteraRowBase, type ClosedRow, type HoldingRow } from '@/shared';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
 import { useItems, useSettings, useSparklines1y } from '../../api/hooks.ts';
 import { sellListing } from './watchItem.ts';
 import type { TypeFilter } from '../watchlist/TagFilters.tsx';
@@ -92,7 +93,12 @@ const MOBILE_COL_KEY = 'watchlist.cartera.columnaMovil';
 const isMobileCol = (v: unknown) => MOBILE_COLS.some(([id]) => id === v);
 
 export function HoldingsView({ model, onOpen, onTag, expanded }: { model: CarteraModel; onOpen: (ticker: string) => void; onTag?: OnTag; expanded?: (ticker: string, rows: CarteraRowBase[]) => ReactNode | null }) {
-  const [mobileCol, pickMobileCol] = useAccountPref<MobileCol>(MOBILE_COL_KEY, 'unrealized', isMobileCol);
+  const [savedCol, saveMobileCol] = useAccountPref<MobileCol>(MOBILE_COL_KEY, 'unrealized', isMobileCol);
+  // Desde «Variación de hoy» del Resumen: ordenada por el día, y en el móvil con su columna, sin cambiar lo guardado.
+  const { daySort } = (useLocation().state ?? {}) as { daySort?: 'asc' | 'desc' };
+  const [forced, setForced] = useState<MobileCol | null>(daySort ? 'day' : null);
+  const mobileCol = forced ?? savedCol;
+  const pickMobileCol = (col: MobileCol) => { setForced(null); saveMobileCol(col); };
   const eur = useEur();
   const { open, summary: s } = model.valuation;
   // Los precios de venta que tienes puestos en Vigilar: la fila avisa si ya ha llegado o le falta poco.
@@ -282,6 +288,7 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
         rowKey={(r) => r.ticker}
         storageKey="watchlist.cartera.orden.abiertas"
         defaultSort={{ id: 'value', dir: 'desc' }}
+        openingSort={daySort && { id: 'day', dir: daySort }}
         className={`cartera-compact cartera-open show-${mobileCol}`}
         onRowClick={(r) => onOpen(r.ticker)}
         expanded={expanded && ((r, rows) => expanded(r.ticker, rows))}

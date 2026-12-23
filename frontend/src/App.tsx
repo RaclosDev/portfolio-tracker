@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, localToday, type Item, type OperationInput, type TouchedOrder, type SymbolSearchResult, type WatchlistRow } from '@/shared';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { Navigate, useLocation, useNavigate } from 'react-router';
@@ -8,7 +8,7 @@ import { EMBED } from './demo/embed.ts';
 import { invalidateUserData, LS_LIST, LS_PAGE } from './api/bootstrap.ts';
 import { USER_DATA } from './api/userData.ts';
 import { APP_NAME, lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
-import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSettings, useWatchlist } from './api/hooks.ts';
+import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSession, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
 import { useCarteraModel } from './features/cartera/model.ts';
 import { toast, toastError } from './components/feedback.tsx';
@@ -334,7 +334,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   const fetching = onPortfolio ? pf.isFetching || pfRefreshing : wl.isFetching || refresh.isPending;
   const generatedAt = onPortfolio ? pf.data?.generatedAt : view?.generatedAt;
   // Al abrir con la copia guardada y el servidor caído, lo primero que falla es la sesión: se dice ya, sin esperar a los precios.
-  const session = useQuery({ queryKey: ['session'], queryFn: api.session, enabled: false });
+  const session = useSession();
   const noSession = session.data === undefined && session.errorUpdateCount > 0;
   const refetchFailed = noSession || (onPortfolio ? pf.isRefetchError : wl.isRefetchError);
   const shownQuotes = onPortfolio ? Object.values(pf.data?.quotes ?? {}) : (view?.rows.map((r) => r.quote) ?? []);
@@ -401,6 +401,15 @@ function AppScreen({ route }: { route: AppRoute }) {
     setPeek(null);
     setEditing('new');
   };
+
+  /** Lo que ya está en memoria de tus listas y tu cartera, para que el buscador lo ofrezca al instante. */
+  const myValues = (): SymbolSearchResult[] => [
+    ...qc.getQueriesData<{ rows: WatchlistRow[] }>({ queryKey: ['watchlist'] }).flatMap(([, v]) => v?.rows ?? []).map((r) => (
+      { symbol: r.item.symbol, name: r.item.name ?? r.quote?.name ?? r.item.symbol, exchange: r.quote?.exchange ?? null, type: r.quote?.quoteType ?? null, isin: r.item.isin ?? r.quote?.isin })),
+    ...(carteraModel?.valuation.open ?? []).filter((r) => r.instrument?.symbol).map((r) => (
+      { symbol: r.instrument!.symbol!, name: r.name, exchange: r.quote?.exchange ?? null, type: r.quote?.quoteType ?? null, isin: r.instrument!.isin ?? r.quote?.isin })),
+    ...recent,
+  ];
 
   const openList = (id: number) => navigate(listPath(id));
 
@@ -522,6 +531,7 @@ function AppScreen({ route }: { route: AppRoute }) {
             value={peekQ}
             onChange={setPeekQ}
             recent={recent}
+            mine={myValues}
             onPick={(r) => {
               rememberSymbol(r);
               setPeek({ symbol: r.symbol, name: r.name, isin: r.isin ?? null });

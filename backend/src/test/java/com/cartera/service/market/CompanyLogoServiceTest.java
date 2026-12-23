@@ -60,6 +60,23 @@ class CompanyLogoServiceTest {
     }
 
     @Test
+    void variosALaVezSalenDeLoGuardadoSinBuscarLosNuevos() {
+        String none = "US0378331005";
+        String unknown = "US5949181045";
+        String stale = "ES0144580Y14";
+        when(store.findRecent(any(Integer.class), any(Integer.class))).thenReturn(Map.of(ISIN, new Row(SVG, URL, daysAgo(1))));
+        when(store.findAll(any(), any(Integer.class))).thenReturn(Map.of(none, new Row(null, null, daysAgo(0.1)), stale, new Row(SVG, URL, daysAgo(8))));
+
+        Map<String, String> out = service.saved(List.of(ISIN.toLowerCase(), none, unknown, stale));
+
+        assertThat(out).containsOnlyKeys(ISIN, none, stale).containsEntry(ISIN, SVG).containsEntry(none, null);
+        verify(store, times(1)).findAll(any(), any(Integer.class));
+        verify(store, never()).find(anyString());
+        verify(hub, never()).logoUrl(anyString());
+        assertThat(later).hasSize(1); // el caducado, por detrás
+    }
+
+    @Test
     void loGuardadoSeSirveSinIrALaFuente() {
         when(store.find(ISIN)).thenReturn(new Row(SVG, URL, daysAgo(1)));
 

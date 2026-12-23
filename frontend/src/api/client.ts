@@ -45,11 +45,13 @@ export const LS_SNAPSHOT = 'watchlist.primeraPantalla';
 /** Última gráfica de Evolución (ver `api/savedHistory.ts`); se borra con la anterior. */
 export const LS_HISTORY = 'watchlist.evolucion';
 
-/** Al salir: lo guardado en este navegador para pintar antes (primera pantalla, Evolución y velas de `savedCandles.ts`). */
+/** Al salir: lo guardado en este navegador para pintar antes (primera pantalla, Evolución, velas de `savedCandles.ts` y logos de `lib/logos.ts`: dicen qué valores se siguen). */
 export function forgetSavedData() {
   localStorage.removeItem(LS_SNAPSHOT);
   localStorage.removeItem(LS_HISTORY);
-  if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase('cartera-velas');
+  if (typeof indexedDB === 'undefined') return;
+  indexedDB.deleteDatabase('cartera-velas');
+  indexedDB.deleteDatabase('cartera-logos');
 }
 
 export function reloadSession(to = '/') {

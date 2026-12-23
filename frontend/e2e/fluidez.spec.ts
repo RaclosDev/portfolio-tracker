@@ -4,9 +4,13 @@ import { mockServer } from './mockServer';
 /** La app con sesión; `down` corta el servidor entero. */
 async function open(page: Page) {
   const s = await mockServer(page);
-  const state = { down: false };
+  const state = { down: false, badHistory: false };
   s.ops.push({ id: 1, version: 0, ticker: 'SAN', type: 'buy', date: '2026-01-05', shares: 10, price: 5, currency: 'EUR', fees: 0, taxes: 0 });
-  s.intercept = async (route) => {
+  s.intercept = async (route, path) => {
+    if (!state.down && path === '/api/portfolio/history') {
+      await route.fulfill({ json: state.badHistory ? {} : { points: [], missing: [], stale: false } });
+      return true;
+    }
     if (!state.down) return false;
     await route.fulfill({ status: 503, json: { error: 'x' } });
     return true;
@@ -19,7 +23,8 @@ test('con el servidor caído al volver, los datos guardados siguen a la vista', 
   const state = await open(page);
   await page.goto('/cartera');
   await expect(page.locator('#cartera-panel')).toBeVisible();
-  await page.waitForTimeout(500);
+  // La copia se guarda un momento después de llegar los datos.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('watchlist.primeraPantalla') != null)).toBe(true);
   state.down = true;
   await page.reload();
   await expect(page.locator('#cartera-panel')).toBeVisible();
@@ -78,4 +83,13 @@ test('mientras llega el logo salen las iniciales, y con él desaparecen', async 
   release();
   await expect(logo).toHaveText('');
   await expect(logo.locator('img')).toBeVisible();
+});
+
+test('si una gráfica falla al pintarse, el resto del Resumen sigue', async ({ page }) => {
+  const state = await open(page);
+  state.badHistory = true;
+  await page.goto('/cartera');
+  await expect(page.getByText('No se pudo abrir la evolución.')).toBeVisible();
+  await expect(page.getByLabel('Resumen de la cartera')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pesos objetivo' })).toBeVisible();
 });

@@ -55,6 +55,16 @@ class LogoHeadersWebTest {
     }
 
     @Test
+    void severalLogosComeInOneAnswer() throws Exception {
+        long now = System.currentTimeMillis();
+        logos.save("US0378331005", new CompanyLogoRepository.Row("<svg>a</svg>", "https://ejemplo.test/a.svg", now));
+        logos.save("US5949181045", new CompanyLogoRepository.Row(null, null, now));
+        mvc.perform(get("/api/public/logos?isin=US0378331005,US5949181045,US67066G1040,nada")).andExpect(status().isOk())
+                .andExpect(content().json("{\"US0378331005\":\"<svg>a</svg>\",\"US5949181045\":null}", org.springframework.test.json.JsonCompareMode.STRICT));
+        mvc.perform(get("/api/public/logos?isin=" + "US0378331005,".repeat(61))).andExpect(status().isBadRequest());
+    }
+
+    @Test
     void theRecentLogosAreReadTogetherWithoutTheHugeOnes() {
         long now = System.currentTimeMillis();
         logos.save("ES0144580Y14", new CompanyLogoRepository.Row("<svg/>", "https://ejemplo.test/a.svg", now + 1_000));

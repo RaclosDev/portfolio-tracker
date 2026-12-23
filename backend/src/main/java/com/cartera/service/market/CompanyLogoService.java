@@ -7,6 +7,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -94,6 +97,35 @@ public class CompanyLogoService {
         if (row == null) return fetch(key, null).svg();
         if (stale(row, System.currentTimeMillis())) refreshLater(key, row);
         return row.svg();
+    }
+
+    /**
+     * Los logos ya guardados de varios valores, para pintar una lista con una sola petición. Nunca espera a la fuente ni
+     * busca valores nuevos: los que no están guardados (o son muy grandes) no salen y se piden de uno en uno. Con valor
+     * null, los que se sabe que no tienen. Lo caducado se sirve y se comprueba en segundo plano, como en {@link #svg}.
+     */
+    public Map<String, String> saved(Collection<String> isins) {
+        warmUp();
+        Map<String, String> out = new HashMap<>();
+        Set<String> unknown = new LinkedHashSet<>();
+        long now = System.currentTimeMillis();
+        for (String isin : isins) {
+            String key = isin.trim().toUpperCase(Locale.ROOT);
+            Row row = memory.get(key);
+            if (row == null) unknown.add(key);
+            else add(out, key, row, now);
+        }
+        store.findAll(unknown, WARM_MAX_CHARS).forEach((key, row) -> {
+            memory.putIfAbsent(key, row);
+            add(out, key, row, now);
+        });
+        return out;
+    }
+
+    private void add(Map<String, String> out, String key, Row row, long now) {
+        if (row.svg() != null && row.svg().length() > WARM_MAX_CHARS) return;
+        if (stale(row, now)) refreshLater(key, row);
+        out.put(key, row.svg());
     }
 
     /**

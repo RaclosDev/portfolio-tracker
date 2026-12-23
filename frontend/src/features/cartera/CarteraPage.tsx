@@ -30,6 +30,7 @@ import { PortfolioSkeleton } from '../../components/Skeleton.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { useEur } from './useEur.ts';
+import { SectionBoundary } from '../../lib/sectionBoundary.tsx';
 import { NoMatch } from './NoMatch.tsx';
 import { MoreMenu } from '../../components/MoreMenu.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
@@ -42,14 +43,16 @@ const CarteraImportDialog = lazy(() => import('./CarteraImportDialog.tsx').then(
 type Tab = CarteraTab;
 const TABS: { id: Tab; label: string }[] = CARTERA_TABS.map((id) => ({ id, label: CARTERA_TAB_LABELS[id] }));
 
-function Figure({ label, value, sub, delta, title }: { label: string; value: string; sub?: string; delta?: number | null; title?: string }) {
+function Figure({ label, value, sub, delta, title, onOpen }: { label: string; value: string; sub?: string; delta?: number | null; title?: string; /** La cifra se puede tocar: lleva a de dónde sale. */ onOpen?: () => void }) {
+  const Cell = onOpen ? 'button' : 'div';
+  const Line = onOpen ? 'span' : 'p'; // un botón no admite párrafos
   return (
-    <div className="hl-cell" title={title}>
-      <p className="hl-label">{label}</p>
-      <p className={`hl-figure num${delta !== undefined ? ` delta ${signed(delta)}` : ''}`}>
+    <Cell className={`hl-cell${onOpen ? ' hl-cell--open' : ''}`} title={title} type={onOpen && 'button'} onClick={onOpen}>
+      <Line className="hl-label">{label}{onOpen && <Icon name="chevron" size={14} />}</Line>
+      <Line className={`hl-figure num${delta !== undefined ? ` delta ${signed(delta)}` : ''}`}>
         {value} {sub && <small>{sub}</small>}
-      </p>
-    </div>
+      </Line>
+    </Cell>
   );
 }
 
@@ -71,15 +74,18 @@ function Breakdown({ model, className = '' }: { model: CarteraModel; className?:
 }
 
 function Totals({ model, mobile }: { model: CarteraModel; mobile: boolean }) {
+  const navigate = useNavigate();
   const s = model.valuation.summary;
   const complete = s.missing.length === 0;
+  /** Qué valores han movido el día: «En cartera» por lo de hoy, solo en esta visita (el orden guardado no se toca). */
+  const openDay = () => navigate(carteraPath('abiertas'), { state: { daySort: s.dayChangeEur != null && s.dayChangeEur < 0 ? 'asc' : 'desc' } });
   // En el móvil, dos cifras por línea: desde 100.000 € van sin céntimos para no tocarse.
   const head = (v: number | null) => (mobile ? shortMoney(v, { cents: 100_000 }) : money(v, 'EUR', 2));
   return (
     <div className="pcard portfolio-summary">
     <section className="highlights cartera-totals" aria-label="Resumen de la cartera">
       <Figure label="Valor actual en acciones" value={head(complete ? s.valueEur : null)} title="Posiciones abiertas a precio de mercado. No incluye saldo en efectivo" />
-      <Figure label={anyQuoteToday(model.valuation.open.map((r) => r.quote)) ? 'Variación de hoy' : 'Última sesión'} value={head(complete ? s.dayChangeEur : null)} sub={pct(complete ? s.dayChangePct : null, 2)} delta={s.dayChangeEur}
+      <Figure label={anyQuoteToday(model.valuation.open.map((r) => r.quote)) ? 'Variación de hoy' : 'Última sesión'} value={head(complete ? s.dayChangeEur : null)} sub={pct(complete ? s.dayChangePct : null, 2)} delta={s.dayChangeEur} onOpen={model.valuation.open.length > 1 ? openDay : undefined}
         title="Variación de precio de las acciones que tienes ahora, al cambio actual. No es el resultado diario de la cuenta ni incluye ventas o cobros de hoy" />
       <Figure
         label="Ganancia total"
@@ -114,6 +120,9 @@ function Totals({ model, mobile }: { model: CarteraModel; mobile: boolean }) {
   );
 }
 
+/** Las tarjetas del Resumen no tienen nada que soltar al reintentar: se vuelven a pintar. Si una falla, las demás siguen. */
+const nothing = () => {};
+
 function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin filtros: el patrimonio y los pesos son de la cartera entera. */ full: CarteraModel; mobile: boolean }) {
   const eur = useEur();
   const { open } = model.valuation;
@@ -145,12 +154,12 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
       <div className="portfolio-ledger">
         <Totals model={model} mobile={mobile} />
         {mobile && <Breakdown model={model} className="pcard portfolio-breakdown" />}
-        <WealthCard model={full} />
-        <TargetsCard model={full} />
+        <SectionBoundary label="el patrimonio" onReset={nothing}><WealthCard model={full} /></SectionBoundary>
+        <SectionBoundary label="los pesos objetivo" onReset={nothing}><TargetsCard model={full} /></SectionBoundary>
       </div>
       <div className="portfolio-analytics">
-        <PortfolioCharts model={model} full={full} />
-        <PortfolioMix model={model} byBroker={byBroker} />
+        <SectionBoundary label="la evolución" onReset={nothing}><PortfolioCharts model={model} full={full} /></SectionBoundary>
+        <SectionBoundary label="el reparto" onReset={nothing}><PortfolioMix model={model} byBroker={byBroker} /></SectionBoundary>
         <section className="pcard portfolio-annual" aria-labelledby="annual-results-title">
           <div className="pcard__head">
             <h2 id="annual-results-title">Ventas y cobros por año</h2>

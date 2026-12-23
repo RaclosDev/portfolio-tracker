@@ -1,6 +1,7 @@
 import type { NotificationSettings } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
+import { useSession } from '../../api/hooks.ts';
 import { api } from '../../api/client.ts';
 import { errorText } from '../../components/feedback.tsx';
 import { useNativePush } from '../../components/AndroidAppBanner.tsx';
@@ -34,7 +35,7 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
   const [msg, setMsg] = useState<string | null>(null);
   // En la app de Android con avisos nativos, el permiso es el de la app (se cambia en los ajustes del móvil).
   const native = useNativePush();
-  const accountId = useQuery({ queryKey: ['session'], queryFn: api.session, staleTime: Infinity }).data?.user?.id;
+  const accountId = useSession().data?.user?.id;
   // Quitado de la lista en este mismo móvil: el permiso sigue, pero no recibe nada hasta volver a activarlo.
   const removedHere = native === 'granted' && nativeRemoved(accountId);
 

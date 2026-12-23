@@ -33,6 +33,7 @@ export function SortTable<T>({
   rowKey,
   storageKey,
   defaultSort,
+  openingSort,
   onRowClick,
   rowClass,
   className = '',
@@ -44,6 +45,8 @@ export function SortTable<T>({
   rowKey: (r: T) => string | number;
   storageKey: string;
   defaultSort: { id: string; dir: SortDir };
+  /** Con qué orden se abre esta vez, por encima del guardado y sin cambiarlo, hasta que se toque una cabecera. */
+  openingSort?: { id: string; dir: SortDir };
   onRowClick?: (r: T) => void;
   rowClass?: (r: T) => string;
   className?: string;
@@ -53,9 +56,11 @@ export function SortTable<T>({
 }) {
   // El orden se recuerda en la cuenta (igual en todos los dispositivos).
   const [saved, setSort] = useAccountPref(storageKey, NO_SORT, isSavedSort);
-  const sort = useMemo(() => ({ ...defaultSort, ...saved }) as { id: string; dir: SortDir }, [defaultSort, saved]);
+  const [opening, setOpening] = useState(openingSort);
+  const sort = useMemo(() => (opening ?? { ...defaultSort, ...saved }) as { id: string; dir: SortDir }, [defaultSort, saved, opening]);
   const toggle = (id: string, numeric: boolean) => {
     const dir: SortDir = sort.id === id ? (sort.dir === 'asc' ? 'desc' : 'asc') : numeric ? 'desc' : 'asc';
+    setOpening(undefined);
     setSort({ id, dir });
   };
   const sorted = useMemo(() => {

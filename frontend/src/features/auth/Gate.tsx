@@ -53,27 +53,32 @@ export function Gate({ children }: { children: ReactNode }) {
   const expiredRef = useRef(false);
   /** La cuenta cuya copia guardada se está viendo mientras no llega la sesión. */
   const copyShown = useRef<string | null>(null);
+  /**
+   * La sesión se pide siempre con esta, que además pone y quita el aviso de sesión caducada; el resto de la app solo la
+   * mira (`useSession`).
+   */
+  const loadSession = useCallback(async () => {
+    const next = await api.session();
+    let previous = qc.getQueryData<Session>(['session']);
+    // Se estaba viendo la copia guardada con el servidor sin contestar, y al volver dice que la sesión ha caducado: con
+    // algo a medio escribir se trata como cualquier otra sesión caducada, sin quitar la pantalla.
+    const known = copyShown.current;
+    if (!previous && known && !next.authenticated && somethingOpen()) {
+      previous = { ...next, authenticated: true, user: { id: known, email: '', googleLinked: false } };
+    }
+    if (next.authenticated && expiredRef.current) {
+      // Ha vuelto a entrar: la misma cuenta sigue donde estaba; con otra, se empieza de cero.
+      if (next.user?.id !== previous?.user?.id) reloadSession('/');
+      else setExpired(expiredRef.current = false);
+    }
+    // Sin sesión pero con la misma cuenta apuntada: así el efecto de abajo no recarga la página.
+    if (next.authenticated || !previous?.user || !(expiredRef.current || (previous.authenticated && somethingOpen()))) return next;
+    setExpired(expiredRef.current = true);
+    return { ...next, user: previous.user };
+  }, [qc]);
   const session = useQuery({
     queryKey: ['session'],
-    queryFn: async () => {
-      const next = await api.session();
-      let previous = qc.getQueryData<Session>(['session']);
-      // Se estaba viendo la copia guardada con el servidor sin contestar, y al volver dice que la sesión ha caducado: con
-      // algo a medio escribir se trata como cualquier otra sesión caducada, sin quitar la pantalla.
-      const known = copyShown.current;
-      if (!previous && known && !next.authenticated && somethingOpen()) {
-        previous = { ...next, authenticated: true, user: { id: known, email: '', googleLinked: false } };
-      }
-      if (next.authenticated && expiredRef.current) {
-        // Ha vuelto a entrar: la misma cuenta sigue donde estaba; con otra, se empieza de cero.
-        if (next.user?.id !== previous?.user?.id) reloadSession('/');
-        else setExpired(expiredRef.current = false);
-      }
-      // Sin sesión pero con la misma cuenta apuntada: así el efecto de abajo no recarga la página.
-      if (next.authenticated || !previous?.user || !(expiredRef.current || (previous.authenticated && somethingOpen()))) return next;
-      setExpired(expiredRef.current = true);
-      return { ...next, user: previous.user };
-    },
+    queryFn: loadSession,
     staleTime: Infinity, refetchOnWindowFocus: 'always', retry: 2,
     // Sin poder conectar al arrancar, se vuelve a probar solo hasta que el servidor conteste.
     refetchInterval: (query) => (query.state.data === undefined && query.state.errorUpdateCount > 0 ? Math.min(RETRY_MS * query.state.errorUpdateCount, RETRY_MAX_MS) : false),
@@ -113,12 +118,12 @@ export function Gate({ children }: { children: ReactNode }) {
 
   /** Tras volver a entrar con el aviso puesto: la misma cuenta sigue donde estaba; con otra, se empieza de cero. */
   const resume = useCallback(async () => {
-    const next = await qc.fetchQuery<Session>({ queryKey: ['session'], staleTime: 0, retry: 5 }).catch(() => null);
+    const next = await qc.fetchQuery<Session>({ queryKey: ['session'], queryFn: loadSession, staleTime: 0, retry: 5 }).catch(() => null);
     if (!next?.authenticated) return;
     void invalidateUserData(qc);
     // Lo que se pidió con la sesión caducada y no son datos del usuario (velas, histórico) se quedaba en error.
     void qc.refetchQueries({ type: 'active', predicate: (query) => query.state.status === 'error' });
-  }, [qc]);
+  }, [qc, loadSession]);
 
   useEffect(() => {
     const lost = () => {

@@ -95,8 +95,12 @@ test('la pantalla de error del arranque se quita sola cuando el servidor vuelve'
   await expect(page.getByRole('button', { name: 'Añadir operación' }).first()).toBeVisible({ timeout: 20_000 });
 });
 
-test('si la sesión caduca al guardar, se vuelve a entrar sin perder lo escrito', async ({ page }) => {
+for (const fromCopy of [false, true]) test(`si la sesión caduca al guardar, se vuelve a entrar sin perder lo escrito${fromCopy ? ' (arrancando de la copia guardada)' : ''}`, async ({ page }) => {
   const s = await mockServer(page);
+  if (fromCopy) {
+    await page.goto('/cartera/registro');
+    await expect.poll(() => page.evaluate("localStorage.getItem('watchlist.primeraPantalla') != null")).toBe(true);
+  }
   const dialog = await fillBuy(page);
   let open = false;
   s.intercept = async (route, path) => {

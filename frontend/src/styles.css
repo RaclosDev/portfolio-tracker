@@ -362,6 +362,9 @@ button.chip { border: 0; cursor: help; }
 .hl-cell { flex: 1 1 220px; min-width: 0; padding: 10px 16px 12px; background: var(--surface); }
 .hl-label { font-size: var(--fs-xs); color: var(--text-2); margin-bottom: 4px !important; }
 .hl-value { font-size: var(--fs-lg); }
+.hl-cell--open { display: flex; flex-direction: column; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.hl-cell--open > .hl-label { display: flex; align-items: center; gap: 2px; }
+.hl-cell--open svg { rotate: -90deg; }
 .highlights .link-btn { text-align: left; }
 /* Franja de avisos de la lista: grupos en una línea (rótulo + valores), solo con lo que pide actuar. */
 .hl-strip {
@@ -498,7 +501,7 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 .with-logo { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .with-logo > .stack { min-width: 0; }
 .logo {
-  flex: none; width: var(--logo-size); height: var(--logo-size); border-radius: 50%;
+  display: inline-block; flex: none; width: var(--logo-size); height: var(--logo-size); border-radius: 50%;
   overflow: hidden; background: var(--surface-2);
 }
 .logo > img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -716,11 +719,13 @@ fieldset.form__section { min-inline-size: 0; }
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / 18%);
 }
 .combo__list li {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; align-items: center;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1px 10px; align-items: center;
   padding: 7px 8px; border-radius: 6px; cursor: pointer;
 }
-.combo__list li > .sub { display: block; grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.combo__list li > :is(.combo__price, .combo__more) { grid-column: 2; grid-row: 1 / span 2; }
+.combo__list li > .logo { grid-row: 1 / span 2; }
+.combo__list li > :is(.combo__name, .sub) { grid-column: 2; }
+.combo__list li > .sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.combo__list li > :is(.combo__price, .combo__more) { grid-column: 3; grid-row: 1 / span 2; }
 .combo__more { font-size: var(--fs-xs); color: var(--text-2); white-space: nowrap; }
 .combo__more--tap { margin: -7px -8px; padding: 14px 8px; color: var(--accent); font-weight: 600; }
 .combo__list li.active { background: var(--surface-2); }

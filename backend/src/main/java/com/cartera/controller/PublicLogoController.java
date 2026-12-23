@@ -12,11 +12,14 @@ import org.springframework.util.DigestUtils;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.WebRequest;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Logo de un valor por su ISIN, en SVG y servido desde nuestra base de datos (se descarga de Financial Hub solo
@@ -24,7 +27,7 @@ import java.time.Duration;
  */
 @Slf4j
 @RestController
-@RequestMapping("/api/public/logo")
+@RequestMapping("/api/public")
 @RequiredArgsConstructor
 public class PublicLogoController {
 
@@ -42,7 +45,20 @@ public class PublicLogoController {
 
     private final CompanyLogoService logos;
 
-    @GetMapping("/{isin}")
+    /** Los de una petición: los de una pantalla larga; el navegador pide los demás en otra. */
+    static final int MAX_AT_ONCE = 60;
+
+    /**
+     * Los logos ya guardados de una lista de valores (ISIN → SVG, o null si no tiene), en una petición: con uno por fila,
+     * abrir una lista eran decenas a la vez contra 0,1 CPU. Los que faltan en la respuesta se piden de uno en uno.
+     */
+    @GetMapping("/logos")
+    public ResponseEntity<Map<String, String>> logos(@RequestParam List<String> isin) {
+        if (isin.size() > MAX_AT_ONCE) return ResponseEntity.badRequest().build();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(logos.saved(isin.stream().filter(Isin::isIsin).toList()));
+    }
+
+    @GetMapping("/logo/{isin}")
     public ResponseEntity<String> logo(@PathVariable String isin, WebRequest request) {
         if (!Isin.isIsin(isin)) return ResponseEntity.notFound().build();
         String svg;

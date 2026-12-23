@@ -1,5 +1,6 @@
 import type { Candle } from '@/shared';
 import { AUTH_CHANGED, DEMO } from '../../api/client.ts';
+import { done, withStore } from '../../lib/idb.ts';
 
 /**
  * Velas diarias de los últimos valores abiertos, en este navegador: el gráfico de un valor ya visto sale al momento con
@@ -7,7 +8,6 @@ import { AUTH_CHANGED, DEMO } from '../../api/client.ts';
  * versión con el service worker. Dicen qué valores se han mirado: van con la cuenta y se borran al salir.
  */
 const DB_NAME = 'cartera-velas';
-const STORE = 'velas';
 const MAX_SYMBOLS = 20;
 const MAX_AGE_MS = 7 * 24 * 3600_000;
 
@@ -19,28 +19,12 @@ const account = () => {
   return DEMO || !id || id === 'anonymous' ? null : id;
 };
 
-const done = <T>(request: IDBRequest<T>) => new Promise<T>((resolve, reject) => {
-  request.onsuccess = () => resolve(request.result);
-  request.onerror = () => reject(request.error);
-});
-
-async function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => Promise<T>): Promise<T> {
-  const open = indexedDB.open(DB_NAME, 1);
-  open.onupgradeneeded = () => open.result.createObjectStore(STORE, { keyPath: 'symbol' });
-  const db = await done(open);
-  try {
-    return await run(db.transaction(STORE, mode).objectStore(STORE));
-  } finally {
-    db.close();
-  }
-}
-
 /** Las guardadas de ese valor, o nada (sin cuenta, de otra, viejas o sin almacenamiento). No lanza. */
 export async function readCandles(symbol: string): Promise<CandlesData | null> {
   const id = account();
   if (!id) return null;
   try {
-    const saved = await withStore('readonly', (store) => done(store.get(symbol) as IDBRequest<Saved | undefined>));
+    const saved = await withStore(DB_NAME, 'symbol', 'readonly', (store) => done(store.get(symbol) as IDBRequest<Saved | undefined>));
     if (!saved || saved.account !== id || Date.now() - saved.savedAt > MAX_AGE_MS) return null;
     return { candles: saved.candles, stale: false };
   } catch {
@@ -53,7 +37,7 @@ export async function saveCandles(symbol: string, data: CandlesData): Promise<vo
   const id = account();
   if (!id || data.stale || !data.candles.length) return;
   try {
-    await withStore('readwrite', async (store) => {
+    await withStore(DB_NAME, 'symbol', 'readwrite', async (store) => {
       await done(store.put({ account: id, symbol, savedAt: Date.now(), candles: data.candles } satisfies Saved));
       const all = await done(store.getAll() as IDBRequest<Saved[]>);
       const old = all.filter((s) => s.account !== id);
