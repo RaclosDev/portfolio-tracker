@@ -98,13 +98,17 @@ export function importOperationType(value: Cell, options: ImportOptions): Operat
   return options.typeMap[key] ?? typeAliases[key] ?? (options.columns.type == null ? options.defaultType : undefined);
 }
 
+/** «5,00 EUR» o «USD 12.50». Los peniques («GBp», «GBX») no están: quitarlos multiplicaría el precio por cien. */
+const CURRENCY_CODE = 'EUR|USD|GBP|CHF|JPY|CAD|AUD|SEK|NOK|DKK|PLN|HKD';
+const CURRENCY_AROUND = new RegExp(`^(?:${CURRENCY_CODE})(?=[-+(\\d])|(?<=[\\d)])(?:${CURRENCY_CODE})$`, 'g');
+
 export function importNumber(value: Cell, format: ImportOptions['numberFormat']): number | null {
   if (value == null || value === '') return null;
   if (typeof value === 'number') {
     if (Number.isFinite(value)) return value;
     throw new Error('Número no válido.');
   }
-  let s = text(value).replace(/[€$£\s\u00a0]/g, '');
+  let s = text(value).replace(/[€$£\s\u00a0]/g, '').replace(CURRENCY_AROUND, '').replace(/^\+(?=\d)/, '');
   if (/^\(.*\)$/.test(s)) s = `-${s.slice(1, -1)}`;
   let decimal = format;
   if (decimal === 'auto') {
@@ -142,7 +146,7 @@ const MADRID_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid',
 export function dateOrder(values: readonly unknown[]): 'auto' | 'dmy' | 'mdy' {
   let local = false, dmy = false, mdy = false;
   for (const v of values) {
-    const m = typeof v === 'string' && v.trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-]\d{4}/);
+    const m = typeof v === 'string' && v.trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-](?:\d{4}|\d{2})(?!\d)/);
     if (!m) continue;
     local = true;
     if (+m[1]! > 12) dmy = true;
@@ -151,28 +155,34 @@ export function dateOrder(values: readonly unknown[]): 'auto' | 'dmy' | 'mdy' {
   return !local || (dmy && mdy) ? 'auto' : mdy ? 'mdy' : 'dmy';
 }
 
+/** Hora detrás de la fecha: «9:05», «09:05:30.120» y, solo en las fechas AAAA-MM-DD, con zona. */
+const TIME = '\\d{1,2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?';
+const ISO_DATE = new RegExp(`^(\\d{4})([-/.])(\\d{1,2})\\2(\\d{1,2})(?:(?:,? +|T)(${TIME})(Z|[+-]\\d{2}:?\\d{2})?)?$`);
+const LOCAL_DATE = new RegExp(`^(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{4}|\\d{2})(?:,? +${TIME})?$`);
+
 export function importDate(value: Cell, format: ImportOptions['dateFormat']): string {
   let y: number, m: number, d: number;
   if (typeof value === 'number' && value > 0 && value < 100000) value = new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86400000);
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     y = value.getUTCFullYear(); m = value.getUTCMonth() + 1; d = value.getUTCDate();
   } else {
-    const s = text(value);
-    const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/);
-    const local = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?: \d{2}:\d{2}(?::\d{2})?)?$/);
-    if (iso && /(?:Z|[+-]\d{2}:?\d{2})$/.test(s) && /\d{2}:\d{2}/.test(s)) {
+    const s = text(value).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+    const iso = s.match(ISO_DATE);
+    const local = s.match(LOCAL_DATE);
+    if (iso?.[6]) {
       // Con zona horaria (23:30 UTC del 31/12 ya es el 1/1 en Madrid): el día fiscal es el de Madrid.
-      const instant = new Date(s.replace(' ', 'T').replace(/([+-]\d{2})(\d{2})$/, '$1:$2'));
+      const instant = new Date(`${iso[1]}-${iso[3]!.padStart(2, '0')}-${iso[4]!.padStart(2, '0')}T${iso[5]!.replace(/^\d:/, '0$&')}${iso[6].replace(/^([+-]\d{2})(\d{2})$/, '$1:$2')}`);
       if (Number.isNaN(instant.getTime())) throw new Error('Fecha no reconocida. Usa AAAA-MM-DD o indica el orden de día y mes.');
       const parts = MADRID_DAY.formatToParts(instant);
       const part = (type: string) => +parts.find((p) => p.type === type)!.value;
       y = part('year'); m = part('month'); d = part('day');
-    } else if (iso) { y = +iso[1]!; m = +iso[2]!; d = +iso[3]!; }
+    } else if (iso) { y = +iso[1]!; m = +iso[3]!; d = +iso[4]!; }
     else if (local) {
       const a = +local[1]!, b = +local[2]!;
       if (format === 'auto' && a <= 12 && b <= 12 && a !== b) throw new Error(`Fecha «${s}» ambigua: elige día/mes o mes/día.`);
       const monthFirst = format === 'mdy' || (format === 'auto' && b > 12);
-      y = +local[3]!; m = monthFirst ? a : b; d = monthFirst ? b : a;
+      // Con dos cifras, el año más cercano: «25» es 2025 y «98», 1998.
+      y = +local[3]! + (local[3]!.length === 4 ? 0 : +local[3]! < 70 ? 2000 : 1900); m = monthFirst ? a : b; d = monthFirst ? b : a;
     } else throw new Error('Fecha no reconocida. Usa AAAA-MM-DD o indica el orden de día y mes.');
   }
   const date = new Date(Date.UTC(y, m - 1, d));

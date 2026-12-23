@@ -307,3 +307,20 @@ describe('sin columna de tipo, el signo dice si es compra o venta', () => {
     expect(importMappingProblems(opts, true)).toHaveLength(0);
   });
 });
+
+describe('fechas y cifras tal como las escriben los brókeres', () => {
+  it('lee el año con dos cifras, la hora sin cero, las barras y la fecha seguida', () => {
+    for (const value of ['14/03/25', '14/3/2025 9:05', '14/03/2025, 09:05:30', '2025/03/14', '20250314', 20250314, '2025-03-14, 10:30:00', '2025-3-14'])
+      expect(importDate(value, 'dmy'), String(value)).toBe('2025-03-14');
+    expect(importDate('01/02/98', 'dmy')).toBe('1998-02-01');
+    expect(importDate('2025/12/31, 23:30Z', 'auto')).toBe('2026-01-01');
+    expect(dateOrder(['03/14/25'])).toBe('mdy');
+    for (const bad of ['14/03/202', '2025/03-14', '20251340', '31/02/25']) expect(() => importDate(bad, 'dmy'), bad).toThrow();
+    expect(() => importDate('03/04/25', 'auto')).toThrow(/ambigua/);
+  });
+
+  it('lee cifras con la divisa o el signo +, y no pierde los peniques', () => {
+    expect(['5,00 EUR', '+10', 'USD 12.50', '-1.234,56 EUR', 'EUR -3,5', '(5,00) EUR'].map((v) => importNumber(v, 'auto'))).toEqual([5, 10, 12.5, -1234.56, -3.5, -5]);
+    for (const bad of ['520 GBp', '520 GBX', '+-5', 'EUR', '10 títulos']) expect(() => importNumber(bad, 'auto'), bad).toThrow();
+  });
+});
