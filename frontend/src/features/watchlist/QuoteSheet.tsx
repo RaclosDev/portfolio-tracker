@@ -1,5 +1,5 @@
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
-import { DEFAULT_STATUS_NAMES, isMuted, levelStatus, localToday, type WatchlistRow } from '@/shared';
+import { DEFAULT_STATUS_NAMES, isMuted, levelStatus, localToday, type HoldingRow, type WatchlistRow } from '@/shared';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useSettings } from '../../api/hooks.ts';
 import { BackClose } from '../../components/backClose.ts';
@@ -8,6 +8,7 @@ import { DateField } from '../../components/DateField.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { compact, consensusDate, money, num, parseDecimal, pct, price, RECOMMENDATION_ES, shortDate } from '../../lib/format.ts';
 import { KEY_DATE_LABEL, upcoming } from '../../lib/keyDates.ts';
+import { AverageAfter } from '../cartera/AverageAfter.tsx';
 import { SellLevelsFields, SellLevelsView } from './SellLevels.tsx';
 import { useSheetDraft } from './useSheetDraft.ts';
 
@@ -85,9 +86,10 @@ const Upside = ({ v }: { v: number | null }) =>
  * ese campo enfocado y el resto con aspecto de texto (`inline`); al salir de la ficha se guarda y Esc
  * lo deja como estaba. El lápiz sigue abriéndolo todo a la vez.
  */
-export function QuoteSheet({ row, base, onEdit, editing = false, inline = false, focus = 'l0', onEditField, onDone, onMore }: {
+export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline = false, focus = 'l0', onEditField, onDone, onMore }: {
   row: WatchlistRow;
   base: string;
+  holding?: HoldingRow;
   onEdit?: () => void;
   editing?: boolean;
   /** Edición de un solo campo: los demás parecen texto y al salir se guarda. */
@@ -420,6 +422,9 @@ export function QuoteSheet({ row, base, onEdit, editing = false, inline = false,
           </Kpi>
           {metrics.diffBase != null && metrics.diffBase > 0 && <Kpi label="Ahorro">{money(metrics.diffBase, base)}</Kpi>}
         </dl>
+        {!editing && holding && base === 'EUR' && metrics.shares != null && metrics.entryPrice != null && metrics.fxRate != null && metrics.netBase != null && cur && (
+          <AverageAfter holding={holding} buy={{ date: localToday(), shares: metrics.shares, price: metrics.entryPrice, fees: 0, amountEur: metrics.netBase, fxRate: metrics.fxRate, currency: cur }} />
+        )}
       </Section>}
 
       <Section title="Empresa">

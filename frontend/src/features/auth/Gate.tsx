@@ -180,10 +180,11 @@ export function Gate({ children }: { children: ReactNode }) {
   // Quien llega por primera vez ve la portada sin esperar al servidor (no enseña nada de ninguna cuenta). Si abre el
   // acceso antes de que conteste, la espera o el error salen ahí. Es el mismo árbol de abajo: al llegar no se remonta.
   const early = !data && !DEMO && !snapshotAccount && !sessionHinted() && (localStorage.getItem(AUTH_CHANGED) ?? 'anonymous') === 'anonymous'
-    && sessionStorage.getItem(ENTERING) === null && (background ?? location).pathname === '/';
+    && sessionStorage.getItem(ENTERING) === null && ['/', '/login', '/registro'].includes((background ?? location).pathname);
   if (early || (data && !data.authenticated && !expired)) {
     const { googleClientId, registrationEnabled } = data ?? { googleClientId: null, registrationEnabled: true };
-    const access = { googleClientId, registrationEnabled };
+    const waiting = early ? { failed: session.errorUpdateCount > 0, retry: () => void session.refetch() } : undefined;
+    const access = { googleClientId, registrationEnabled, waiting };
     const home = <Landing canRegister={registrationEnabled} />;
     return (
       <Suspense fallback={early ? <EnterSplash label="Cargando…" /> : null}>
@@ -195,11 +196,10 @@ export function Gate({ children }: { children: ReactNode }) {
           <Route path="/" element={home} />
           {/* Un enlace a una pantalla de la app pide entrar y, después, vuelve a ella. */}
           <Route path="*" element={parseRoute(pathname)
-            ? <Navigate to={{ pathname: '/login', search: `?next=${encodeURIComponent(pathname)}` }} replace />
+            ? <Navigate to={{ pathname: '/login', search: `?next=${encodeURIComponent(pathname + (params.has('atajo') ? `?atajo=${params.get('atajo')}` : ''))}` }} replace />
             : home} />
         </Routes>
-        {background && <AuthDialog background={background} {...access}
-          waiting={early ? { failed: session.errorUpdateCount > 0, retry: () => void session.refetch() } : undefined} />}
+        {background && <AuthDialog background={background} {...access} />}
       </Suspense>
     );
   }

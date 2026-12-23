@@ -38,3 +38,33 @@ test('sin conexión, la ficha del móvil dice que el precio es el guardado', asy
   await context.setOffline(false);
   await expect(mark).toHaveCount(0);
 });
+
+test('sin sesión, el atajo sobrevive a entrar', async ({ page }) => {
+  await page.route('**/api/**', (route) => (route.request().url().endsWith('/api/auth/config')
+    ? route.fulfill({ json: { googleClientId: null, registrationEnabled: true } })
+    : route.fulfill({ status: 401, json: {} })));
+  await page.goto('/cartera?atajo=operacion');
+  await expect(page).toHaveURL(/\/login\?next=%2Fcartera%3Fatajo%3Doperacion$/);
+});
+
+test('la pantalla de acceso sale antes de que conteste el servidor, y con él caído deja reintentar', async ({ page }) => {
+  let answer: 'nunca' | 'mal' | 'bien' = 'nunca';
+  const waiting: (() => void)[] = [];
+  await page.route('**/api/**', async (route) => {
+    if (!route.request().url().endsWith('/api/auth/config')) return route.fulfill({ status: 401, json: {} });
+    if (answer === 'nunca') await new Promise<void>((go) => { waiting.push(go); });
+    return answer === 'mal' ? route.fulfill({ status: 503, json: {} }) : route.fulfill({ json: { googleClientId: null, registrationEnabled: true } });
+  });
+  await page.goto('/login?next=%2Fcartera');
+  await expect(page.getByRole('heading', { name: 'Entra en Portfolio Tracker' })).toBeVisible();
+  await expect(page.getByText('Conectando…')).toBeVisible();
+  await expect(page.getByLabel('Email')).toHaveCount(0);
+  answer = 'mal';
+  waiting.forEach((go) => go());
+  const retry = page.getByRole('button', { name: 'Reintentar' });
+  await expect(retry).toBeVisible();
+  answer = 'bien';
+  await retry.click();
+  await expect(page.getByLabel('Email')).toBeVisible();
+  await expect(page).toHaveURL(/next=%2Fcartera$/);
+});

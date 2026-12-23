@@ -22,7 +22,23 @@ import './family.css';
 import './landing.css';
 import './landing-fam.css';
 
-interface AccessProps { googleClientId: string | null; registrationEnabled: boolean }
+interface AccessProps {
+  googleClientId: string | null;
+  registrationEnabled: boolean;
+  /** El servidor aún no ha dicho cómo se entra (o no contesta). */
+  waiting?: { failed: boolean; retry: () => void };
+}
+
+/** El hueco del formulario mientras no se sabe si hay Google o si se puede registrar. */
+function AccessWaiting({ waiting, heading: Heading, titleId }: { waiting: NonNullable<AccessProps['waiting']>; heading: 'h1' | 'h2'; titleId: string }) {
+  return (
+    <div className="fam-access fam-access--waiting" aria-busy={!waiting.failed}>
+      <Heading id={titleId} tabIndex={-1} className="fam-access__title">Entra en Portfolio Tracker</Heading>
+      <p className="fam-access__sub" role="status">{waiting.failed ? 'No se puede conectar con el servidor.' : 'Conectando…'}</p>
+      {waiting.failed && <button type="button" className="fam-access__btn" onClick={waiting.retry}>Reintentar</button>}
+    </div>
+  );
+}
 
 /** Tras entrar: la vista se recoge hacia el logo y se recarga ya con la sesión abierta, en `?next=` si es de esta web. */
 function useFinish() {
@@ -41,14 +57,16 @@ function useFinish() {
  * Página de acceso sola: quien abre /login o /registro directamente (un enlace, la app instalada). Las dos son la
  * misma puerta: con un correo que ya tiene cuenta se entra y, si no, se crea. Con la cabecera y el muro de la portada.
  */
-export function AuthPage({ googleClientId, registrationEnabled }: AccessProps) {
+export function AuthPage({ googleClientId, registrationEnabled, waiting }: AccessProps) {
   const { leaving, finish } = useFinish();
   usePageTitle('Entrar · Portfolio Tracker');
 
   return (
     <AccessShell leaving={leaving} overlay={leaving && <EnterSplash />}>
-      <AccessForm active={!leaving} onDone={finish} googleClientId={googleClientId}
-        registrationEnabled={registrationEnabled} heading="h1" />
+      {waiting ? <AccessWaiting waiting={waiting} heading="h1" titleId="login-title" /> : (
+        <AccessForm active={!leaving} onDone={finish} googleClientId={googleClientId}
+          registrationEnabled={registrationEnabled} heading="h1" />
+      )}
       <a className="fam-access__btn fam-access-demo" href="/demo">Probar la demo sin registrarte</a>
     </AccessShell>
   );
@@ -60,8 +78,6 @@ export function AuthPage({ googleClientId, registrationEnabled }: AccessProps) {
  */
 export function AuthDialog({ background, googleClientId, registrationEnabled, waiting }: AccessProps & {
   background: Location;
-  /** El servidor aún no ha dicho cómo se entra (o no contesta). */
-  waiting?: { failed: boolean; retry: () => void };
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const navigate = useNavigate();
@@ -102,13 +118,7 @@ export function AuthDialog({ background, googleClientId, registrationEnabled, wa
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2"
             strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
         </button>
-        {waiting ? (
-          <div className="fam-access" aria-busy={!waiting.failed}>
-            <h2 id="auth-title" tabIndex={-1} className="fam-access__title">Entra en Portfolio Tracker</h2>
-            <p className="fam-access__sub" role="status">{waiting.failed ? 'No se puede conectar con el servidor.' : 'Conectando…'}</p>
-            {waiting.failed && <button type="button" className="fam-access__btn" onClick={waiting.retry}>Reintentar</button>}
-          </div>
-        ) : (
+        {waiting ? <AccessWaiting waiting={waiting} heading="h2" titleId="auth-title" /> : (
           <AccessForm active={!leaving} onDone={finish} googleClientId={googleClientId}
             registrationEnabled={registrationEnabled} heading="h2" titleId="auth-title" />
         )}

@@ -1,5 +1,5 @@
 import { PriceAlertButton } from '../alerts/PriceAlerts.tsx';
-import { DEFAULT_STATUS_NAMES, displayTicker, isFundType, tradingViewSymbol, type FundComposition, type WatchlistRow } from '@/shared';
+import { DEFAULT_STATUS_NAMES, displayTicker, isFundType, tradingViewSymbol, type FundComposition, type HoldingRow, type WatchlistRow } from '@/shared';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/client.ts';
@@ -47,6 +47,8 @@ function FundInside({ loading, composition }: { loading: boolean; composition: F
 interface Props {
   row: WatchlistRow;
   base: string;
+  /** La posición, si lo tienes en cartera. */
+  holding?: HoldingRow;
   /** Ancho visible de la tabla, para que el detalle no se salga de la pantalla al deslizarla. */
   width?: number;
   /** Sin él la ficha no se edita (valor abierto desde el buscador, que aún no está en la lista). */
@@ -70,7 +72,7 @@ interface Props {
  * Detalle de un valor de Vigilar: la ficha común con sus botones y, en el panel, los precios y datos del valor (y, en
  * los fondos, lo que llevan dentro).
  */
-export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIncome, onClose, rail, near, active, actions }: Props) {
+export function ValueExpanded({ row, base, holding, width, onEdit, onBought, onSold, onIncome, onClose, rail, near, active, actions }: Props) {
   const settings = useSettings().data;
   /** Cerrar la ficha sin llevarse por delante lo que se esté editando en ella. */
   const close = () => void confirmLeave().then((ok) => { if (ok) onClose(); });
@@ -174,6 +176,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
             key={editing ? `edit-${item.id}` : item.id}
             row={row}
             base={base}
+            holding={holding}
             editing={!!editing}
             inline={editing?.inline}
             focus={editing?.field}

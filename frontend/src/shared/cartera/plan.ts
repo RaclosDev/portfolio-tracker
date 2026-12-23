@@ -91,13 +91,14 @@ export interface TargetRow extends Target {
   gapEur: number;
 }
 
-const plain = (s: string) => s.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+/** Un nombre o ticker escrito a mano, sin tildes, mayúsculas ni espacios de más. */
+export const plain = (s: string) => s.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /** Cada objetivo junto a lo que se tiene; el escrito antes de comprar se une a la posición por su ticker o su nombre. */
 export function targetRows(targets: readonly Target[], open: readonly HoldingRow[], totalEur: number): TargetRow[] {
   return targets.map((t) => {
     const row = open.find((r) => r.ticker === t.ticker || r.ledger.members.includes(t.ticker))
-      ?? open.find((r) => [r.ticker, r.instrument?.symbol, r.name, r.ticker.replace(/\.[A-Z]+$/, '')].some((x) => x && plain(x) === plain(t.ticker))) ?? null;
+      ?? open.find((r) => [r.ticker, r.instrument?.symbol, r.name].some((x) => x && plain(x) === plain(t.ticker))) ?? null;
     const valueEur = row?.valueEur ?? 0;
     return { ...t, row, valueEur, actual: totalEur ? valueEur / totalEur : 0, gapEur: cents(valueEur - t.weight * totalEur) };
   });

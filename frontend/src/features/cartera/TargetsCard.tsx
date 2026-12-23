@@ -1,5 +1,5 @@
-import { readTargets, splitContribution, targetRows, type Target } from '@/shared';
-import { useMemo, useState } from 'react';
+import { plain, readTargets, splitContribution, targetRows, type Target } from '@/shared';
+import { useMemo, useRef, useState } from 'react';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { shortCompany } from '../../lib/companyName.ts';
@@ -25,6 +25,7 @@ function TargetsDialog({ targets, model, save, onClose }: {
   const initial = useMemo<Draft[]>(() => targets.map((t) => ({ ticker: t.ticker, name: model.names.get(t.ticker) ?? t.name, pct: String(+(t.weight * 100).toFixed(4)).replace('.', ',') })), [targets, model]);
   const [rows, setRows] = useState(initial);
   const [added, setAdded] = useState('');
+  const list = useRef<HTMLDivElement>(null);
   const { open, summary } = model.valuation;
   // Con el mismo emparejamiento que la tarjeta: un valor con objetivo puesto por su nombre o en otra bolsa no se ofrece.
   const taken = new Set(targetRows(rows.map((r) => ({ ticker: r.ticker, name: r.name, weight: 0 })), open, summary.valueEur).map((t) => t.row?.ticker));
@@ -35,8 +36,11 @@ function TargetsDialog({ targets, model, save, onClose }: {
     return pct ? String(pct).replace('.', ',') : '';
   };
   const put = (next: Draft) => {
-    if (!rows.some((r) => r.ticker.toLowerCase() === next.ticker.toLowerCase())) setRows([...rows, next]);
     setAdded('');
+    // Ya está: se va a su peso, que es lo que se querrá cambiar.
+    const same = rows.findIndex((r) => r.ticker === next.ticker || plain(r.ticker) === plain(next.ticker) || plain(r.name) === plain(next.name));
+    if (same < 0) setRows([...rows, next]);
+    else list.current?.querySelectorAll<HTMLInputElement>('.plan-pct input')[same]?.focus();
   };
   const bad = rows.find((r) => !((parseDecimal(r.pct) ?? 0) > 0));
   const sum = rows.reduce((s, r) => s + (parseDecimal(r.pct) ?? 0), 0);
@@ -47,7 +51,9 @@ function TargetsDialog({ targets, model, save, onClose }: {
     // Con el emparejamiento de siempre (nombre, ticker o símbolo, sin tildes ni mayúsculas): escrito de otra manera, el
     // mismo valor salía dos veces y el reparto lo contaba por separado.
     const row = targetRows([{ ticker: text, name: text, weight: 0 }], open, summary.valueEur)[0]!.row;
-    if (row && taken.has(row.ticker)) return setAdded('');
+    // Con objetivo puesto de otra manera (su nombre, otra bolsa), el que ya está.
+    const mine = row && targetRows(rows.map((r) => ({ ticker: r.ticker, name: r.name, weight: 0 })), open, summary.valueEur).findIndex((x) => x.row?.ticker === row.ticker);
+    if (mine != null && mine >= 0) return put(rows[mine]!);
     put(row ? { ticker: row.ticker, name: row.name, pct: '' } : { ticker: text, name: text, pct: '' });
   };
   const submit = () => save.mutate(
@@ -62,7 +68,7 @@ function TargetsDialog({ targets, model, save, onClose }: {
         <button type="button" className="btn btn--primary" disabled={!!bad || over || !changed || save.isPending} onClick={submit}>{save.isPending ? 'Guardando…' : 'Guardar'}</button>
       </>
     )}>
-      {rows.map((r, i) => (
+      <div ref={list} className="plan-rows">{rows.map((r, i) => (
         <div key={r.ticker} className="plan-field">
           <span>{r.name}</span>
           <span className="plan-pct">
@@ -71,7 +77,7 @@ function TargetsDialog({ targets, model, save, onClose }: {
           </span>
           <button type="button" className="icon-btn" aria-label={`Quitar ${r.name}`} title="Quitar" onClick={() => setRows(rows.filter((_, k) => k !== i))}><Icon name="trash" /></button>
         </div>
-      ))}
+      ))}</div>
       <div className="plan-add">
         <input className="input" list="plan-values" placeholder="Añadir otro valor" aria-label="Añadir un valor" maxLength={80} value={added}
           onChange={(e) => setAdded(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />

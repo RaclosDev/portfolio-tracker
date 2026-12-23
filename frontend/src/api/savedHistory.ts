@@ -52,8 +52,8 @@ export function prefetchHistory(qc: QueryClient, view: CarteraView) {
   const to = localToday();
   const from = periodStart('1y', to, view.operations.reduce((d, o) => (o.date < d ? o.date : d), to));
   const asked = account();
-  // Se guarda aunque no se llegue a abrir Cartera: si no, se repetiría en cada arranque.
-  void qc.fetchQuery({ queryKey: historyKey(from, to, undefined, registry), queryFn: () => api.portfolioHistory(from, to), staleTime: 5 * 60_000, retry: false })
+  // Con su reintento: la gráfica, si se abre mientras tanto, espera a esta misma petición. Se guarda aunque no se llegue a abrir Cartera: si no, se repetiría en cada arranque.
+  void qc.fetchQuery({ queryKey: historyKey(from, to, undefined, registry), queryFn: () => api.portfolioHistory(from, to), staleTime: 5 * 60_000, retry: 1 })
     .then((data) => { if (account() === asked) saveHistory(registry, data); }, () => undefined);
 }
 

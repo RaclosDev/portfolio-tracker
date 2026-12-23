@@ -945,6 +945,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
     <ValueExpanded
       row={r}
       base={baseCurrency}
+      holding={h}
       width={wrapWidth || undefined}
       onEdit={() => onEdit(r)}
       onBought={onBought && (() => onBought(r))}

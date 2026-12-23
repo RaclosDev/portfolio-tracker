@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MouseEvent } from 'react';
+import { useEffect, useRef, type MouseEvent, useState } from 'react';
 import { Link, useNavigate, type To } from 'react-router';
 import { reloadSession } from '../../api/client.ts';
 import { applyColors } from '../../lib/theme.ts';
@@ -68,6 +68,14 @@ function usePasskeyOnTap(to: To, state: object) {
 
 export function Landing({ canRegister }: { canRegister: boolean }) {
   const demoRef = useRef<HTMLElement>(null);
+  /** Primer pintado: lo de abajo se maqueta en el primer rato libre (ver `.pt-page--first`). Con ancla, ya. */
+  const [first, setFirst] = useState(() => !window.location.hash);
+  useEffect(() => {
+    const settle = () => setFirst(false);
+    if (!('requestIdleCallback' in window)) { const t = setTimeout(settle, 300); return () => clearTimeout(t); }
+    const id = requestIdleCallback(settle, { timeout: 2000 });
+    return () => cancelIdleCallback(id);
+  }, []);
   const signUp = canRegister ? '/registro' : '/login';
   // El acceso se abre encima de la portada: la dirección cambia, la portada sigue debajo.
   const authState = useAuthLinkState();
@@ -83,7 +91,7 @@ export function Landing({ canRegister }: { canRegister: boolean }) {
   };
 
   return (
-    <div className="lp pt-page fam">
+    <div className={`lp pt-page fam${first ? ' pt-page--first' : ''}`}>
       {/* Con el teclado, lo primero: saltar la cabecera hasta el contenido (el héroe, con el título de la página). */}
       <a className="skip-link" href="#contenido">Saltar al contenido</a>
       {/* La misma cabecera que Ascension, LoopDeck y PorrApp: marca; secciones, demo y «Entrar». */}

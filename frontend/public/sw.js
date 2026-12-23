@@ -74,8 +74,8 @@ function readAccount() {
 // lo borra al abrirse (src/lib/pushAccount.ts). No se cuentan las notificaciones: al descartarlas dejan de estar.
 async function countUnseen(tag) {
   if (!self.navigator?.setAppBadge) return;
-  const windows = await self.clients.matchAll({ type: 'window' });
-  if (windows.some((w) => w.visibilityState === 'visible')) return;
+  const visible = async () => (await self.clients.matchAll({ type: 'window' })).some((w) => w.visibilityState === 'visible');
+  if (await visible()) return;
   const total = await new Promise((resolve, reject) => {
     const open = indexedDB.open('cartera-push', 1);
     open.onupgradeneeded = () => open.result.createObjectStore('account');
@@ -96,6 +96,8 @@ async function countUnseen(tag) {
     };
   });
   await self.navigator.setAppBadge(total);
+  // Si la app se ha abierto justo mientras se apuntaba, ya lo ha borrado y no volverá a hacerlo hasta la próxima vez.
+  if (await visible()) await self.navigator.clearAppBadge();
 }
 
 self.addEventListener('push', (event) => {

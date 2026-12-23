@@ -11,6 +11,7 @@ import {
   OPERATION_LABELS,
   OPERATION_TYPES,
   operationInputSchema,
+  type HoldingRow,
   type Instrument,
   type Operation,
   type OperationInput,
@@ -32,6 +33,7 @@ import { MINOR_CURRENCY, money, parseDecimal, price } from '../../lib/format.ts'
 import { numberProblem } from '../../lib/numberProblem.ts';
 import { splitRatio, understood } from '../../lib/typedNumber.ts';
 import { QuoteSymbolField } from './QuoteSymbolField.tsx';
+import { AverageAfter } from './AverageAfter.tsx';
 import { proposeTicker } from './proposeTicker.ts';
 import { tradeTotal } from './tradeTotal.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
@@ -93,6 +95,9 @@ export interface Holding {
   /** El bróker donde tienes más: se propone al vender o apuntar un cobro. */
   broker?: string | null;
   sharesByBroker?: Record<string, number>;
+  /** Para decir cómo quedaría el precio medio al comprar más. */
+  ledger: HoldingRow['ledger'];
+  fxRate: number | null;
 }
 
 const MAIN_TYPES: OperationType[] = ['buy', 'sell', 'dividend'];
@@ -650,6 +655,9 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                   </div>
                 )}
               </div>
+            )}
+            {!op && type === 'buy' && held && !numberProblem(shares) && (
+              <AverageAfter holding={held} buy={fxN ? { date, shares: n(shares), price: n(priceRaw), fees: n(fees) ?? 0, amountEur: n(amountShown) ?? 0, fxRate: fxN, currency } : null} />
             )}
           </fieldset>
         )}

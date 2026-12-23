@@ -21,11 +21,12 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 - Si una gráfica del Resumen falla, el resto de la cartera sigue; y volver a entrar tras caducar la sesión cierra siempre el aviso (#338).
 - La página ya no da un salto al llegar la letra en la primera visita (#338).
 - La gráfica de Evolución se pide por adelantado: al pasar de Vigilar a Cartera ya está (#NNN).
-- La portada sale sin esperar al servidor y sin preparar lo que queda más abajo (#NNN).
+- La portada y la pantalla de acceso salen sin esperar al servidor; la portada, además, sin preparar lo que queda más abajo (#NNN).
 - Abrir una ficha justo al cargar una lista larga ya no se atasca con el parpadeo de los valores en su precio (#NNN).
 
 ### Nuevo
 
+- Al apuntar o preparar otra compra de un valor que ya tienes, se ve cómo quedaría tu precio medio (#NNN).
 - El icono de la app enseña cuántos avisos de precio han llegado sin ver (#NNN).
 - Atajos del icono: «Nueva operación» y «Buscar un valor» (#NNN).
 - En el móvil, la ficha marca el precio cuando es el último guardado por falta de conexión (#NNN).

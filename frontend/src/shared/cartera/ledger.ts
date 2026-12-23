@@ -333,7 +333,7 @@ function newTicker(ticker: string, isin: string | null, date: string, kind: { ki
  * Coste de una compra en la divisa del valor: con el cambio del día de la compra o, si no se indicó
  * (cambio 1 en un valor extranjero importado), con su precio y comisiones. null si no se puede saber.
  */
-function nativeCost(op: Operation): number | null {
+function nativeCost(op: Pick<Operation, 'shares' | 'price' | 'fees' | 'amountEur' | 'fxRate'>): number | null {
   if (op.fxRate !== 1) return op.amountEur * op.fxRate;
   if (op.price != null && op.shares) return op.shares * op.price + op.fees;
   return null;
@@ -375,6 +375,20 @@ export function averageNativePrice(t: Pick<TickerLedger, 'openLots'>, currency: 
     else return null;
   }
   return native / shares;
+}
+
+/** Libras y peniques son la misma divisa: `averageNativePrice` ya las pasa a la unidad de la cotización. */
+const majorOf = (currency: string) => MINOR_CURRENCIES[currency] ?? currency;
+
+/**
+ * El precio medio que quedaría tras una compra, con la cuenta de `averageNativePrice` y el lote que crearía el registro.
+ * null si no se puede saber o si la compra va antes que otra operación del valor: ahí manda el orden (FIFO, splits).
+ */
+export function averageAfterBuy(t: Pick<TickerLedger, 'openLots' | 'lastDate'>, currency: string, fxToday: number | null,
+  buy: Pick<Operation, 'date' | 'shares' | 'price' | 'fees' | 'amountEur' | 'fxRate'> & { currency: string }): number | null {
+  if (!buy.shares || buy.shares <= 0 || !(buy.amountEur > 0) || buy.date < t.lastDate || majorOf(buy.currency) !== majorOf(currency)) return null;
+  const lot = { shares: buy.shares, costEur: buy.amountEur, costNative: nativeCost(buy) } as Lot;
+  return averageNativePrice({ openLots: [...t.openLots, lot] }, currency, fxToday);
 }
 
 /** Clave de `sharesByBroker` para las acciones sin bróker apuntado. */
