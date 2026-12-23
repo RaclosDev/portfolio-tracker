@@ -8,54 +8,54 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Cálculos y renta
 
-- Al cambiar de valor en una operación nueva, el precio y el bróker son los del nuevo (#NNN).
-- Una venta simulada de un ETF comprado en dos bolsas se apunta en la bolsa y la divisa de su precio (#NNN).
-- Borrar una operación y deshacerlo no vuelve a mover el efectivo de Patrimonio (#NNN).
-- Repartir una aportación trata como fondo al que lo es aunque su tipo esté en automático (#NNN).
-- Las operaciones enseñan su precio en la divisa en que se apuntaron, y un contrasplit grande se lee entero (#NNN).
-- Renta se rellena al apuntar la primera venta desde ella (#NNN).
-- La comisión de «¿Y si vendo?» pasa a la operación (#NNN).
-- Buscar o filtrar en Cartera no cambia la posición de un fondo traspasado ni la de un valor comprado en dos bolsas (#NNN).
-- El reparto por bróker suma lo que se tiene aunque se vendiera desde otro (#NNN).
-- Renta descuenta la retención de una prima de emisión que solo baja el coste (#NNN).
-- Pesos objetivo reparte acciones enteras y dice el peso al que llega de verdad (#NNN).
-- El total de la hoja «Cartera» del Excel suma lo que hay en ella (#NNN).
-- Renta: el total de retenciones de «Dividendos y primas» ya no suma la de los reembolsos de fondos (#NNN).
-- Exposición respeta el tipo «Fondo» puesto a mano en un valor (#NNN).
+- Al cambiar de valor en una operación nueva, el precio y el bróker son los del nuevo (#342).
+- Una venta simulada de un ETF comprado en dos bolsas se apunta en la bolsa y la divisa de su precio (#342).
+- Borrar una operación y deshacerlo no vuelve a mover el efectivo de Patrimonio (#342).
+- Repartir una aportación trata como fondo al que lo es aunque su tipo esté en automático (#342).
+- Las operaciones enseñan su precio en la divisa en que se apuntaron, y un contrasplit grande se lee entero (#342).
+- Renta se rellena al apuntar la primera venta desde ella (#342).
+- La comisión de «¿Y si vendo?» pasa a la operación (#342).
+- Buscar o filtrar en Cartera no cambia la posición de un fondo traspasado ni la de un valor comprado en dos bolsas (#342).
+- El reparto por bróker suma lo que se tiene aunque se vendiera desde otro (#342).
+- Renta descuenta la retención de una prima de emisión que solo baja el coste (#342).
+- Pesos objetivo reparte acciones enteras y dice el peso al que llega de verdad (#342).
+- El total de la hoja «Cartera» del Excel suma lo que hay en ella (#342).
+- Renta: el total de retenciones de «Dividendos y primas» ya no suma la de los reembolsos de fondos (#342).
+- Exposición respeta el tipo «Fondo» puesto a mano en un valor (#342).
 
 ### Importar y guardar
 
-- Comprar desde Vigilar un valor con el mismo ticker que otro de la cartera crea un valor aparte en vez de sumarse a él (#NNN).
-- Importar en Vigilar: una celda «Orden» vacía no toca la orden, y si el servidor rechaza el archivo no queda una lista vacía (#NNN).
-- Restaurar una copia con Ajustes abierto deja el formulario con lo restaurado (#NNN).
-- Importar: un ticker que ya es de otro valor se resuelve cambiándole el identificador, y el Excel propio conserva lo apuntado a mano (#NNN).
-- El orden y los filtros elegidos aguantan un fallo puntual del servidor (#NNN).
-- Apuntar una operación con doble toque la guarda una sola vez (#NNN).
-- Importar: un archivo que usa el mismo ticker para dos empresas no se puede importar juntándolas (#NNN).
+- Comprar desde Vigilar un valor con el mismo ticker que otro de la cartera crea un valor aparte en vez de sumarse a él (#342).
+- Importar en Vigilar: una celda «Orden» vacía no toca la orden, y si el servidor rechaza el archivo no queda una lista vacía (#342).
+- Restaurar una copia con Ajustes abierto deja el formulario con lo restaurado (#342).
+- Importar: un ticker que ya es de otro valor se resuelve cambiándole el identificador, y el Excel propio conserva lo apuntado a mano (#342).
+- El orden y los filtros elegidos aguantan un fallo puntual del servidor (#342).
+- Apuntar una operación con doble toque la guarda una sola vez (#342).
+- Importar: un archivo que usa el mismo ticker para dos empresas no se puede importar juntándolas (#342).
 
 ### Vigilar y avisos
 
-- Una orden caducada deja de contar como puesta: ni avisa de que el precio ha llegado ni cambia la compra prevista (#NNN).
-- El resumen diario no incluye los valores silenciados (#NNN).
-- El aviso de un indicador usa los parámetros recién escritos, y los umbrales de estado no se recortan (#NNN).
-- Si un aviso no se puede guardar, la lista vuelve a como estaba, y reintentar no crea otro igual (#NNN).
+- Una orden caducada deja de contar como puesta: ni avisa de que el precio ha llegado ni cambia la compra prevista (#342).
+- El resumen diario no incluye los valores silenciados (#342).
+- El aviso de un indicador usa los parámetros recién escritos, y los umbrales de estado no se recortan (#342).
+- Si un aviso no se puede guardar, la lista vuelve a como estaba, y reintentar no crea otro igual (#342).
 
 ### Web
 
-- Se retira el estilo Papel con su letra, y el selector de icono (los que quedaban eran iguales); quien los tuviera guardado, también en una copia, pasa a lo normal sin perder otros ajustes (#NNN).
-- El modo privado también tapa las acciones y los importes en los formularios (#NNN).
-- Las acciones previstas de un valor avisan si llevan decimales en vez de redondearse (#NNN).
-- Deshacer un split devuelve también los precios de Vigilar que ajustó (#NNN).
-- Escape cierra solo la ventana de arriba (#NNN).
-- Renta cabe entera en tableta, con la columna de resultado (#NNN).
-- Al imprimir, los títulos se repiten en cada página, el total sale solo al final y no quedan páginas en blanco (#NNN).
-- Dividendos: lo cobrado se ve aunque no haya previsión, y los meses no se montan con letra grande (#NNN).
-- La cabecera no se rompe en tableta y portátil con varias divisas en la lista (#NNN).
-- Con un filtro puesto en Cartera, la gráfica de Evolución también sale al momento con la última guardada (#NNN).
+- Se retira el estilo Papel con su letra, y el selector de icono (los que quedaban eran iguales); quien los tuviera guardado, también en una copia, pasa a lo normal sin perder otros ajustes (#342).
+- El modo privado también tapa las acciones y los importes en los formularios (#342).
+- Las acciones previstas de un valor avisan si llevan decimales en vez de redondearse (#342).
+- Deshacer un split devuelve también los precios de Vigilar que ajustó (#342).
+- Escape cierra solo la ventana de arriba (#342).
+- Renta cabe entera en tableta, con la columna de resultado (#342).
+- Al imprimir, los títulos se repiten en cada página, el total sale solo al final y no quedan páginas en blanco (#342).
+- Dividendos: lo cobrado se ve aunque no haya previsión, y los meses no se montan con letra grande (#342).
+- La cabecera no se rompe en tableta y portátil con varias divisas en la lista (#342).
+- Con un filtro puesto en Cartera, la gráfica de Evolución también sale al momento con la última guardada (#342).
 
 ### Gráfico
 
-- El periodo del gráfico va con el tamaño de la vela: dos horas o un día en 1 minuto, un mes en 1 hora, seis meses en diario. El que se elija se recuerda solo para esa vela (#NNN).
+- El periodo del gráfico va con el tamaño de la vela: dos horas o un día en 1 minuto, un mes en 1 hora, seis meses en diario. El que se elija se recuerda solo para esa vela (#342).
 
 ### Rapidez
 
