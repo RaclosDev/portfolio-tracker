@@ -279,9 +279,9 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   // Una venta es de un solo bróker: «todas» son las que hay en el elegido.
   const inBroker = held?.sharesByBroker?.[broker.trim()];
   const sellable = held ? Math.min(inBroker ?? held.shares, held.shares) : 0;
-  // Al elegir un valor que ya tienes, su bróker sale puesto (si no se ha escrito otro).
+  // Al elegir un valor que ya tienes, su bróker sale puesto (si no se ha escrito otro ni se ha dejado por elegir).
   useEffect(() => {
-    if (!op && !broker && held?.broker) setBroker(held.broker);
+    if (!op && !broker && held?.broker && !(draft?.broker === null && draft.ticker === t)) setBroker(held.broker);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [held?.ticker]);
 

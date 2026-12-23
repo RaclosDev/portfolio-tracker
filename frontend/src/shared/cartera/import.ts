@@ -204,7 +204,9 @@ export function discoverImportInstruments(rows: Cell[][], options: ImportOptions
     const previous = found.get(key);
     if (previous) {
       if (previous.currency !== currency) previous.problem = 'Este valor tiene varias divisas en el archivo. Revisa qué columna identifica la divisa del valor.';
-      if (isin && previous.isin && previous.isin !== isin) previous.problem = 'El mismo identificador tiene varios ISIN en el archivo. Revisa la columna que identifica cada valor.';
+      // Con el ticker en conflicto cuenta el ISIN del archivo: dos filas de empresas distintas no se resuelven cambiando el identificador.
+      const seen = previous.file?.isin ?? previous.isin;
+      if (isin && seen && seen !== isin) previous.problem = 'El mismo identificador tiene varios ISIN en el archivo. Revisa la columna que identifica cada valor.';
       if (!previous.isin && isin) previous.isin = isin;
       continue;
     }
@@ -221,7 +223,7 @@ export function discoverImportInstruments(rows: Cell[][], options: ImportOptions
   return [...found.values()];
 }
 
-const IDENTITY_CONFLICT = 'Este ticker ya es de otro valor de tu cartera (el ISIN no coincide). Cámbiale el identificador.';
+const IDENTITY_CONFLICT = 'Este ticker ya es de otro valor de tu cartera (el ISIN no coincide). Cámbiale el identificador; si es el mismo valor tras un split, deja la columna ISIN sin asignar.';
 
 /** Los cambios hechos a mano sobre un valor del archivo. Con otro identificador, el choque de ticker e ISIN queda resuelto y manda lo del archivo. */
 export function applyInstrumentChange(i: ImportInstrument, change: Partial<ImportInstrument> | undefined): ImportInstrument {
@@ -229,7 +231,7 @@ export function applyInstrumentChange(i: ImportInstrument, change: Partial<Impor
   if (!i.file || next.ticker === i.file.ticker || !next.ticker) return next;
   const own = { ...next, isin: i.file.isin, ...(next.problem === IDENTITY_CONFLICT ? { problem: undefined } : {}) };
   // Vinculado a otro de la cartera, sus datos; si es nuevo, los del archivo y no los del valor con el que chocaba.
-  return change?.isin !== undefined ? own : { ...own, name: i.file.name, symbol: change?.symbol ?? null, sector: null, notes: null, kind: null };
+  return change?.isin !== undefined ? own : { ...own, name: change?.name ?? i.file.name, symbol: change?.symbol ?? null, sector: null, notes: null, kind: null };
 }
 
 export function importMappingProblems(options: ImportOptions): string[] {

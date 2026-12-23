@@ -19,6 +19,8 @@ const SEND_DELAY_MS = 600;
 let pending: Prefs = {};
 /** Mandado y aún sin respuesta: hasta que llega, manda sobre lo que traiga una lectura anterior. */
 let inflight: Prefs = {};
+/** Lo último elegido en cada preferencia: lo que se reintenta tras un fallo no puede pisar un cambio posterior ya guardado. */
+const latest: Prefs = {};
 let timer: ReturnType<typeof setTimeout> | undefined;
 let client: QueryClient | null = null;
 /** Tras un fallo del servidor o de la red, cuánto se espera antes de cada nuevo intento. */
@@ -48,7 +50,9 @@ function flush() {
       // Un tropiezo del servidor no deshace lo que se acaba de elegir: se vuelve a intentar sin soltarlo.
       const rejected = e instanceof ApiError && e.status >= 400 && e.status < 500;
       if (!rejected && failures < RETRY_MS.length) {
-        pending = { ...body, ...pending };
+        const current = Object.entries(body).filter(([k, v]) => latest[k] === v);
+        if (!current.length) return;
+        pending = { ...Object.fromEntries(current), ...pending };
         timer ??= setTimeout(flush, RETRY_MS[failures++]);
         return;
       }
@@ -62,6 +66,7 @@ function flush() {
 function queue(qc: QueryClient, key: string, value: unknown) {
   client = qc;
   pending[key] = value;
+  latest[key] = value;
   clearTimeout(timer);
   timer = setTimeout(flush, SEND_DELAY_MS);
 }

@@ -265,7 +265,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
               <div className="field"><label htmlFor={`currency-${index}`}>Divisa del valor</label><input id={`currency-${index}`} value={i.currency} maxLength={3} onChange={(e) => changeInstrument(i.key, { currency: e.target.value.toUpperCase() })} /></div>
             </div><div className="field field--wide"><label htmlFor={`quote-${index}`}>Cotización (opcional)</label><SymbolPicker inputId={`quote-${index}`} value={i.symbol ?? ''} onChange={(symbol) => changeInstrument(i.key, { symbol: symbol || null })} onPick={(result) => {
               const known = view.instruments.find((k) => k.symbol === result.symbol);
-              changeInstrument(i.key, known ?? { symbol: result.symbol, ticker: i.ticker || tickerFromSymbol(result.symbol), name: i.name || result.name });
+              changeInstrument(i.key, known ?? { symbol: result.symbol, ticker: i.ticker || tickerFromSymbol(result.symbol), name: (i.file ? i.file.name : i.name) || result.name });
             }} /></div>{i.problem && <p className="error-box">{i.problem}</p>}</fieldset>)}
           </details>
           {(additions.length > 20_000 || usedInstruments.length > 500) && <p className="error-box">Divide el archivo: se admiten hasta 20.000 operaciones y 500 valores por importación.</p>}

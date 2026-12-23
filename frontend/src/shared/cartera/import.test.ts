@@ -35,6 +35,22 @@ describe('reconocimiento de columnas y valores', () => {
     expect(renamed.problem).toBeUndefined();
   });
 
+  it('si el archivo usa el mismo ticker para dos empresas, cambiar el identificador no las junta', () => {
+    const santander = instrumentInputSchema.parse({ ticker: 'SAN', isin: 'ES0113900J37', name: 'Santander', currency: 'EUR', symbol: 'SAN.MC' });
+    const opts = options({ columns: { ticker: 0, isin: 1, type: 2 } });
+    const sanofi: Cell[] = ['SAN', 'FR0000120578', 'Compra'], spain: Cell[] = ['SAN', 'ES0113900J37', 'Compra'];
+    for (const rows of [[sanofi, spain], [spain, sanofi]]) {
+      const found = discoverImportInstruments(rows, opts, [santander])[0]!;
+      expect(applyInstrumentChange(found, { ticker: 'SANOFI' }).problem).toContain('varios ISIN');
+    }
+  });
+
+  it('al cambiar el identificador se queda el nombre que trae la cotización elegida', () => {
+    const santander = instrumentInputSchema.parse({ ticker: 'SAN', isin: 'ES0113900J37', name: 'Santander', currency: 'EUR' });
+    const found = discoverImportInstruments([['SAN', 'FR0000120578', 'Compra']], options({ columns: { ticker: 0, isin: 1, type: 2 } }), [santander])[0]!;
+    expect(applyInstrumentChange(found, { ticker: 'SANOFI', symbol: 'SAN.PA', name: 'Sanofi' })).toMatchObject({ name: 'Sanofi', symbol: 'SAN.PA' });
+  });
+
   it('un número con el mismo signo varias veces son miles', () => {
     expect([importNumber('1.234.567', 'auto'), importNumber('1,234,567', 'auto'), importNumber('-1.234.567', 'auto')]).toEqual([1234567, 1234567, -1234567]);
     expect(() => importNumber('1.234', 'auto')).toThrow(/ambiguo/);

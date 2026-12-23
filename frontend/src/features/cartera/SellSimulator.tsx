@@ -79,7 +79,7 @@ export function SellSimulator({ model, ticker, name, price, currency, fxRate, on
       <>
         <button type="button" className="btn" onClick={onClose}>Cerrar</button>
         <button type="button" className="btn btn--primary" disabled={!result || !!bad || tooMany}
-          onClick={() => onSell({ ticker, type: 'sell', ...sellFrom, shares: n, price: p, priceIsLive: p === price, fees: (parseDecimal(fees) ?? 0) * (rate ?? 1) || undefined })}>
+          onClick={() => onSell({ ticker, type: 'sell', ...sellFrom, shares: n, price: p, priceIsLive: p === price, fees: Math.round((parseDecimal(fees) ?? 0) * (rate ?? 1) * 1e4) / 1e4 || undefined })}>
           Apuntar esta venta
         </button>
       </>

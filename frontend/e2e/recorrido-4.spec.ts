@@ -52,3 +52,23 @@ test('Escape cierra solo la ventana de arriba', async ({ page }) => {
   await expect(page.locator('dialog[open]')).toHaveCount(1);
   await expect(page.getByRole('button', { name: 'Cambiar contraseña…' })).toBeVisible();
 });
+
+test('apuntar una venta simulada que ningún bróker cubre solo deja el bróker por elegir, y la comisión sin colas', async ({ page }) => {
+  const s = await mockServer(page);
+  const buy = (id: number, broker: string, shares: number) => ({
+    id, version: 0, date: '2025-01-10', ticker: 'ALFA', type: 'buy', shares, price: 10, fees: 0, fxRate: 1, amountEur: shares * 10, withholdingEs: null,
+    withholdingForeign: null, needsReview: false, source: 'manual', broker, notes: null,
+  } as Op);
+  s.ops.push(buy(1, 'ING', 60), buy(2, 'MyInvestor', 40));
+  await page.goto('/cartera/abiertas');
+  await page.locator('[data-row-key="ALFA"]').click({ position: { x: 60, y: 10 } });
+  await page.getByRole('button', { name: /vendo/i }).first().click();
+  const sim = page.locator('dialog[open]').last();
+  await sim.locator('#sim-price').fill('12');
+  await sim.getByLabel(/^Comisión/).fill('3,3');
+  await sim.getByRole('button', { name: 'Apuntar esta venta' }).click();
+  await expect(page.getByRole('heading', { name: 'Nueva operación' })).toBeVisible();
+  await expect(page.getByLabel('Bróker')).toHaveValue('');
+  await expect(page.locator('#op-shares')).toHaveValue('100');
+  await expect(page.getByLabel(/^Comisiones/)).toHaveValue('3,3');
+});

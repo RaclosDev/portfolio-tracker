@@ -81,6 +81,24 @@ describe('preferencias del navegador al entrar en una cuenta', () => {
     expect(updatePrefs).toHaveBeenCalledTimes(1);
   });
 
+  it('un intento que falla tarde no pisa lo elegido después y ya guardado', async () => {
+    let fail = (_: unknown) => {};
+    updatePrefs.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+    const { claimLocalPrefs, uploadLocalPrefs } = await import('./accountPrefs.ts');
+    claimLocalPrefs('ana');
+    const qc = new QueryClient();
+    localStorage.setItem(INDICATORS, '["rsi"]');
+    localStorage.setItem('watchlist.velas.vista', '"diaria"');
+    uploadLocalPrefs(qc, {});
+    await vi.advanceTimersByTimeAsync(1_000);
+    localStorage.setItem(INDICATORS, '["macd"]');
+    uploadLocalPrefs(qc, { 'watchlist.velas.vista': 'diaria' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    fail(new ApiError(503));
+    await vi.runAllTimersAsync();
+    expect(updatePrefs.mock.calls.slice(1)).toEqual([[{ [INDICATORS]: ['macd'] }], [{ 'watchlist.velas.vista': 'diaria' }]]);
+  });
+
   it('sin remedio tras cuatro intentos, se avisa', async () => {
     localStorage.setItem(INDICATORS, '["rsi"]');
     for (let i = 0; i < 4; i++) updatePrefs.mockRejectedValueOnce(new ApiError(503));
