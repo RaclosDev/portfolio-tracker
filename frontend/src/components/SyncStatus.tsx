@@ -21,7 +21,8 @@ export function SyncStatus({
 }: {
   /** «Actualizado hace 3 s», «Sin conexión…»: solo se ve en el panel, así la cabecera no baila. */
   label: string;
-  tone: 'ok' | 'stale';
+  /** `partial`: hay conexión, pero algún precio está sin actualizar (lo dice `label`). */
+  tone: 'ok' | 'partial' | 'stale';
   hint?: string;
   quotes: (Quote | null | undefined)[];
   /** Valores sin precio al día (no cargado o dato guardado). */
@@ -33,7 +34,9 @@ export function SyncStatus({
   onRefresh: () => void;
 }) {
   const sources = quoteSources(quotes);
-  const summary = `${label}${missing.length ? ` · ${missing.length} sin precio` : ''}`;
+  // Los caducados ya los cuenta `label`: aquí, solo los que no han llegado.
+  const unpriced = missing.length - (tone === 'partial' ? quotes.filter((q) => q?.stale).length : 0);
+  const summary = `${label}${unpriced > 0 ? ` · ${unpriced} sin precio` : ''}`;
   return (
     <div className={`sync sync--${tone}`} data-tour="refresh">
       <button

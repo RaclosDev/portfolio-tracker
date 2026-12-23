@@ -63,6 +63,7 @@ export function RentaView({ model, onOpen }: { model: CarteraModel; onOpen: (tic
   const y: TaxYear | undefined = years.find((x) => x.year === year);
   if (!y) return <p className="empty">Todavía no hay nada que declarar.</p>;
   const name = (t: string) => model.names.get(t) ?? t;
+  const isFund = (t: string) => model.ledger.byTicker.get(t)?.kind === 'FUND';
   const carriedUsed = y.carriedUsed.reduce((s, c) => s + c.amount, 0);
   const pays = y.balanceEstimate > -0.005;
   const sales = y.sales.length + y.rights.length;
@@ -200,7 +201,7 @@ export function RentaView({ model, onOpen }: { model: CarteraModel; onOpen: (tic
           <ul className="renta-list">
             {y.sales.map((s) => (
               <Entry key={`s${s.id}`} name={name(s.ticker)} value={showComputable ? s.computableEur : s.taxGainEur}
-                left={<>{shortDate(s.date)} · {qty(s.shares)} {s.shares === 1 ? 'acción' : 'acciones'}<br />Compra: {buyDates(s.matches.map((m) => m.buyDate))}</>}
+                left={<>{shortDate(s.date)} · {qty(s.shares)} {isFund(s.ticker) ? (s.shares === 1 ? 'participación' : 'participaciones') : s.shares === 1 ? 'acción' : 'acciones'}<br />Compra: {buyDates(s.matches.map((m) => m.buyDate))}</>}
                 right={<>{eur(s.proceedsEur)}<br />{eur(-s.taxCostEur)}{s.deferredLossEur > 0 && <><br />aplazados {eur(s.deferredLossEur)}</>}</>} />
             ))}
             {y.rights.map((r) => (

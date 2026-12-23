@@ -1,6 +1,6 @@
 import { isPrivate } from '../../lib/privacy.ts';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
-import { DEFAULT_STATUS_NAMES, isMuted, levelStatus, localToday, type HoldingRow, type WatchlistRow } from '@/shared';
+import { DEFAULT_STATUS_NAMES, instrumentKind, isMuted, levelStatus, localToday, type HoldingRow, type WatchlistRow } from '@/shared';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { useSettings } from '../../api/hooks.ts';
 import { BackClose } from '../../components/backClose.ts';
@@ -150,6 +150,7 @@ export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline
     });
   };
   const now = quote?.price ?? null;
+  const units = instrumentKind({ ticker: item.symbol, symbol: item.symbol, name: item.name }, quote?.quoteType) === 'FUND' ? 'Participaciones' : 'Acciones';
   /** Distancia en vivo de lo que se escribe al precio de hoy. */
   const distTo = (v: string) => {
     const p = parseDecimal(v);
@@ -388,13 +389,13 @@ export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline
 
       {own && <Section title="Compra prevista" bare>
         <dl className="sheet-kpis">
-          <Kpi label="Acciones" edit={tap('shares')}>
+          <Kpi label={units} edit={tap('shares')}>
             {editing ? (
               <input
                 className="sheet-input sheet-input--kpi num"
                 inputMode="numeric"
                 autoComplete="off"
-                aria-label="Acciones"
+                aria-label={units}
                 data-field="shares"
                 data-private={isPrivate() || undefined}
                 value={d.shares}

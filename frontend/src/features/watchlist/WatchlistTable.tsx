@@ -330,7 +330,7 @@ export function PriceCell({ row }: { row: WatchlistRow }) {
         {mkt && <span className={`mkt ${mkt.cls}`} role="img" aria-label={mkt.label} title={`${mkt.label}${quote?.exchange ? ` · ${quote.exchange}` : ''}`} />}
         {cellPrice(quote?.price, quote?.currency)}
         {quote?.stale && (
-          <span className="stale" title={`Sin conexión: dato guardado del ${new Date(quote.fetchedAt).toLocaleString(LOCALE)}`}>
+          <span className="stale" title={`Sin actualizar: dato guardado del ${new Date(quote.fetchedAt).toLocaleString(LOCALE)}`}>
             <Icon name="alert" label="Dato sin actualizar" />
           </span>
         )}

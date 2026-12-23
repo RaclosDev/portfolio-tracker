@@ -23,6 +23,7 @@ import { formError } from '../../components/feedback.tsx';
 import { BackClose } from '../../components/backClose.ts';
 import { askDiscard, useUnsaved } from '../../components/unsaved.ts';
 import { heldFor } from './heldFor.ts';
+import { ratioLabel } from './operationCurrency.ts';
 import { QuoteSymbolField } from './QuoteSymbolField.tsx';
 
 /** Posiciones del fondo que se ven sin desplegar la lista entera. */
@@ -127,7 +128,7 @@ export function compositionSource(c: Composition) {
  * vale su parte (mismas acciones, mismo precio). `compact` quita las columnas que no caben en el panel estrecho;
  * `tiny` (móvil) deja tres y dos líneas por lote: las acciones y su precio van bajo el coste.
  */
-export function LotsTable({ t, cur, fxRate, valueEur, compact, tiny }: { t: TickerLedger; cur: string; fxRate: number | null; valueEur?: number | null; compact?: boolean; tiny?: boolean }) {
+export function LotsTable({ t, unit = 'acciones', cur, fxRate, valueEur, compact, tiny }: { t: TickerLedger; unit?: string; cur: string; fxRate: number | null; valueEur?: number | null; compact?: boolean; tiny?: boolean }) {
   compact ||= tiny;
   const short = (v: number | null) => (tiny ? shortMoney(v) : money(v, 'EUR', 2));
   const lotValue = (shares: number) => (valueEur != null && t.shares > 0 ? (valueEur * shares) / t.shares : null);
@@ -155,7 +156,7 @@ export function LotsTable({ t, cur, fxRate, valueEur, compact, tiny }: { t: Tick
           <tr>
             <th>Compra</th>
             {!compact && <th>Bróker</th>}
-            {!tiny && <th className="al-right">Acciones</th>}
+            {!tiny && <th className="al-right">{unit[0]!.toUpperCase() + unit.slice(1)}</th>}
             <th className="al-right">Coste</th>
             {!compact && <th className="al-right">Coste fiscal</th>}
             {!tiny && <th className="al-right">Precio medio</th>}
@@ -217,7 +218,7 @@ export function LotsTable({ t, cur, fxRate, valueEur, compact, tiny }: { t: Tick
  * Operaciones del valor. `compact` quita precio y bróker; `tiny` (móvil) deja tres columnas y pone
  * las acciones bajo la operación y el resultado bajo el importe.
  */
-export function OperationsTable({ ops, t, curOf, onEdit, compact, tiny }: { ops: Operation[]; t: TickerLedger; curOf: (o: Operation) => string; onEdit: (op: Operation) => void; compact?: boolean; tiny?: boolean }) {
+export function OperationsTable({ ops, t, unit, curOf, onEdit, compact, tiny }: { ops: Operation[]; t: TickerLedger; unit: string; curOf: (o: Operation) => string; onEdit: (op: Operation) => void; compact?: boolean; tiny?: boolean }) {
   compact ||= tiny;
   return (
     <div className="table-wrap ticker-ops">
@@ -226,7 +227,7 @@ export function OperationsTable({ ops, t, curOf, onEdit, compact, tiny }: { ops:
           <tr>
             <th>Fecha</th>
             <th>{tiny ? 'Operación' : 'Tipo'}</th>
-            {!tiny && <th className="al-right">Acciones</th>}
+            {!tiny && <th className="al-right">{unit[0]!.toUpperCase() + unit.slice(1)}</th>}
             {!compact && <th className="al-right">Precio</th>}
             <th className="al-right">Importe €</th>
             {!tiny && (
@@ -258,7 +259,8 @@ export function OperationsTable({ ops, t, curOf, onEdit, compact, tiny }: { ops:
                 </td>
                 <td>
                   {OPERATION_LABELS[o.type]}
-                  {tiny && o.shares ? <span className="sub num">{qty(o.shares)} acciones</span> : null}
+                  {o.type === 'split' && <> <span className="sub">{ratioLabel(o.splitRatio)}</span></>}
+                  {tiny && o.shares ? <span className="sub num">{qty(o.shares)} {unit}</span> : null}
                 </td>
                 {!tiny && <td className="al-right num">{o.shares ? qty(o.shares) : ''}</td>}
                 {!compact && <td className="al-right num">{o.price ? price(o.price, curOf(o)) : ''}</td>}

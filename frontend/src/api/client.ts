@@ -439,9 +439,10 @@ export const api = {
   portfolioHistory: (from: string, to: string, tickers?: string[]) =>
     request<PortfolioHistory>('GET', `/api/portfolio/history?${new URLSearchParams({ from, to, ...(tickers ? { tickers: tickers.join(',') } : {}) })}`),
   portfolioSplits: () => request<PendingSplit[]>('GET', '/api/portfolio/splits'),
-  /** `clientId`: el mismo en cada reintento del mismo alta; el servidor devuelve la ya guardada en vez de repetirla. */
-  createOperation: (operation: OperationInput, instrument?: Partial<InstrumentInput>, clientId?: string) =>
-    request<Operation>('POST', '/api/operations', { operation, instrument, clientId }),
+  /** `clientId`: el mismo en cada reintento del mismo alta; el servidor devuelve la ya guardada en vez de repetirla.
+   *  `before`: al recuperar una borrada, las que iban detrás ese día, para que vuelva a su puesto. */
+  createOperation: (operation: OperationInput, instrument?: Partial<InstrumentInput>, clientId?: string, before?: number[]) =>
+    request<Operation>('POST', '/api/operations', { operation, instrument, clientId, before }),
   updateOperation: (id: number, operation: OperationInput, instrument?: Partial<InstrumentInput>) =>
     request<Operation>('PUT', `/api/operations/${id}`, { operation, instrument }),
   /** Con `version`, responde 409 si otro dispositivo la ha cambiado desde que se abrió aquí. */
