@@ -38,4 +38,12 @@ describe('HoldingInfo', () => {
     expect(html).toContain('Precio medio');
     expect(html).toMatch(/1\.?200,00/);
   });
+
+  it('en un fondo habla de participaciones', () => {
+    const h = holding('IE00B03HCZ61', null);
+    const fund = { ...h, instrument: { ...h.instrument!, kind: 'FUND' as const } };
+    const html = renderToStaticMarkup(createElement(HoldingInfo, { h: fund }));
+    expect(html).toContain('Participaciones');
+    expect(html).not.toMatch(/acciones/i);
+  });
 });

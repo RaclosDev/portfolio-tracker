@@ -1,4 +1,4 @@
-import { averageNativePrice, brokerShares, type HoldingRow } from '@/shared';
+import { averageNativePrice, brokerShares, instrumentKind, type HoldingRow } from '@/shared';
 import { avgPrice, money, pct, qty } from '../../lib/format.ts';
 import { HoverInfo } from '../../components/HoverInfo.tsx';
 
@@ -6,6 +6,7 @@ import { HoverInfo } from '../../components/HoverInfo.tsx';
 export function HoldingInfo({ h }: { h: HoldingRow }) {
   const avg = averageNativePrice(h.ledger, h.currency, h.fxRate);
   const brokers = brokerShares(h.ledger);
+  const fund = instrumentKind(h.instrument ?? { ticker: h.ticker, name: h.name }, h.quote?.quoteType) === 'FUND';
   const tone = h.unrealizedEur == null || Math.abs(h.unrealizedEur) < 0.005 ? '' : h.unrealizedEur > 0 ? 'up' : 'down';
   return (
     <HoverInfo
@@ -13,11 +14,11 @@ export function HoldingInfo({ h }: { h: HoldingRow }) {
       label="En cartera: ver la posición"
       className="note-btn holding-btn"
       popClassName="holding-pop"
-      inline={`En cartera: ${qty(h.ledger.shares)} acciones${avg != null ? ` a ${avgPrice(avg, h.currency)}` : ''} · ${money(h.valueEur ?? h.ledger.costEur, 'EUR', 2)}`}
+      inline={`En cartera: ${qty(h.ledger.shares)} ${fund ? 'participaciones' : 'acciones'}${avg != null ? ` a ${avgPrice(avg, h.currency)}` : ''} · ${money(h.valueEur ?? h.ledger.costEur, 'EUR', 2)}`}
     >
       <strong className="holding-pop__title">En cartera</strong>
       <dl className="holding-pop__list">
-        <dt>Acciones</dt>
+        <dt>{fund ? 'Participaciones' : 'Acciones'}</dt>
         <dd className="num">{qty(h.ledger.shares)}</dd>
         <dt>Precio medio</dt>
         <dd className="num">{avg != null ? avgPrice(avg, h.currency) : '–'}</dd>

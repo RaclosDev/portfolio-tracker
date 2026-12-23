@@ -138,6 +138,8 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const chartCur = (symbol && quotes[symbol]?.currency) || inst?.currency || cur;
   const isFund = composition != null && composition.holdings.length > 0;
   const kind = instrumentKind(inst ?? { ticker, name }, quote?.quoteType);
+  const unit = kind === 'FUND' ? 'participaciones' : 'acciones';
+  const Units = kind === 'FUND' ? 'Participaciones' : 'Acciones';
   const holding = row && 'valueEur' in row ? row : null;
   const closedTotal = row && 'totalEur' in row ? row.totalEur : null;
   // Las cerradas no traen precio en la fila: se toma de la cotización.
@@ -300,7 +302,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
       onClose={close}
     >
       {simulating && (
-        <SellSimulator model={model} ticker={ticker} name={name} price={last} currency={cur} fxRate={fxRate} onClose={() => setSimulating(false)}
+        <SellSimulator model={model} ticker={ticker} name={name} fund={kind === 'FUND'} price={last} currency={cur} fxRate={fxRate} onClose={() => setSimulating(false)}
           onSell={(draft) => {
             setSimulating(false);
             // El precio es de la bolsa que cotiza: la venta va a ese valor; si no es ninguno de los tuyos, se deja por escribir.
@@ -386,7 +388,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
               <section className="sheet__section">
                 <h3>Posición</h3>
                 <dl>
-                  <Row label="Acciones">{qty(t.shares)}</Row>
+                  <Row label={Units}>{qty(t.shares)}</Row>
                   {brokers.length > 1 && brokers.map(([b, shares]) => (
                     <Row key={b} label={`· en ${b}`}>
                       {qty(shares)}
@@ -477,10 +479,10 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                 {holding && st.sells > 0 && (
                   <Row label="Ventas">
                     {st.sells}
-                    <span className="sheet__sub">{qty(t.soldShares)} acciones · {money(st.proceedsEur, 'EUR', 2)}</span>
+                    <span className="sheet__sub">{qty(t.soldShares)} {unit} · {money(st.proceedsEur, 'EUR', 2)}</span>
                   </Row>
                 )}
-                {!holding && t.soldShares > 0 && <Row label="Acciones vendidas">{qty(t.soldShares)}</Row>}
+                {!holding && t.soldShares > 0 && <Row label={`${Units} vendidas`}>{qty(t.soldShares)}</Row>}
                 {!holding && Math.abs(transferredEur) >= 0.005 && (
                   <Row label={transferredEur > 0 ? 'Recibido por traspaso' : 'Enviado por traspaso'}>{money(Math.abs(transferredEur), 'EUR', 2)}</Row>
                 )}
