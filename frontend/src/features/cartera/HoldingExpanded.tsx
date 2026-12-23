@@ -1,5 +1,5 @@
 import { PriceAlertButton } from '../alerts/PriceAlerts.tsx';
-import { DEFAULT_SETTINGS, OPERATION_LABELS, instrumentKind, localToday, positionStats, sellMetrics, tradingViewSymbol, type Item, type Operation } from '@/shared';
+import { brokerShares, DEFAULT_SETTINGS, OPERATION_LABELS, instrumentKind, localToday, positionStats, sellMetrics, tradingViewSymbol, type Item, type Operation } from '@/shared';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { avgPrice, money, pct, qty, share, shortDate, shortMoney } from '../../lib/format.ts';
 import { useSize } from '../../lib/useSize.ts';
@@ -152,7 +152,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const dayPct = holding?.dayChangeEur != null && holding.valueEur != null && holding.valueEur - holding.dayChangeEur > 0
     ? holding.dayChangeEur / (holding.valueEur - holding.dayChangeEur)
     : null;
-  const brokers = Object.entries(t.sharesByBroker).filter(([, n]) => n > 1e-9);
+  const brokers = brokerShares(t);
   // En las tarjetas, sin céntimos o abreviado si no cabe; el importe exacto va entonces en el detalle.
   const eur = (v: number | null | undefined) => phone || tiny ? shortMoney(v, { cents: holding ? 0 : 10_000 }) : shortMoney(v, { cents: 100_000 });
   const tirKpi = (

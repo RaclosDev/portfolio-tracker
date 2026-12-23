@@ -443,6 +443,7 @@
 .xp-grid--l3 > .xp-grid__cell:first-child { grid-row: span 2; }
 .xp-grid--l4 { grid-template-rows: 1fr 1fr; }
 .xp-grid__cell { position: relative; display: flex; min-width: 0; min-height: 0; padding: 4px; border: 1px solid transparent; border-radius: var(--radius); overflow: hidden; }
+@media (max-width: 1023px) { .xp-grid .xp-candles__lbl { display: none; } }
 .xp-grid__cell.is-active { border-color: var(--accent); }
 .xp-grid .xp-candles__stage { min-height: 0; }
 .xp-grid__picker { position: absolute; top: 44px; left: 12px; z-index: 20; }

@@ -1,5 +1,5 @@
 /** Efectivo por bróker, pesos objetivo y reparto de una aportación. */
-import { NO_BROKER, type Ledger } from './ledger.ts';
+import { brokerShares, NO_BROKER, type Ledger } from './ledger.ts';
 import { cents } from './money.ts';
 import type { Operation } from './schemas.ts';
 import type { HoldingRow } from './view.ts';
@@ -52,7 +52,7 @@ export function wealthByBroker(args: {
   };
   for (const r of open) {
     if (r.valueEur == null || r.ledger.shares <= 0) continue;
-    for (const [b, n] of Object.entries(r.ledger.sharesByBroker)) if (n > 0) get(b).stocksEur += (n * r.valueEur) / r.ledger.shares;
+    for (const [b, n] of brokerShares(r.ledger)) get(b).stocksEur += (n * r.valueEur) / r.ledger.shares;
   }
   const income = new Map(ledger.income.map((i) => [i.id, i.econEur - (i.withholdingEs ?? 0)]));
   for (const [broker, balance] of Object.entries(cash)) {

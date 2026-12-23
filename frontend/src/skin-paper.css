@@ -125,6 +125,7 @@
   border-color: var(--field-edge); border-radius: 4px;
 }
 :root[data-skin='paper'] .segmented { border: 1.5px solid var(--edge); border-radius: 4px; }
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) { :root[data-skin='paper'] .cartera-tabs.segmented { border: 0; } }
 :root[data-skin='paper'] .watchlist-filter-dialog .segmented { border: 0; }
 :root[data-skin='paper'] .watchlist-filter-dialog .segmented button { border-color: var(--field-edge); border-radius: 4px; }
 /* Etiquetas como sellos, no como píldoras. */

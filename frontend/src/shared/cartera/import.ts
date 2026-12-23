@@ -109,6 +109,8 @@ export function importNumber(value: Cell, format: ImportOptions['numberFormat'])
   let decimal = format;
   if (decimal === 'auto') {
     if (s.includes(',') && s.includes('.')) decimal = s.lastIndexOf(',') > s.lastIndexOf('.') ? 'comma' : 'dot';
+    // Con el mismo signo varias veces son miles seguro: 1.234.567.
+    else if (/^-?\d{1,3}([.,]\d{3}){2,}$/.test(s)) decimal = s.includes('.') ? 'comma' : 'dot';
     else if (/^-?\d{1,3}[.,]\d{3}$/.test(s)) throw new Error(`«${text(value)}» es ambiguo: elige el separador decimal.`);
     else decimal = s.includes(',') ? 'comma' : 'dot';
   }
@@ -178,7 +180,12 @@ export function importDate(value: Cell, format: ImportOptions['dateFormat']): st
   return date.toISOString().slice(0, 10);
 }
 
-export interface ImportInstrument extends Instrument { key: string; problem?: string }
+export interface ImportInstrument extends Instrument {
+  key: string;
+  problem?: string;
+  /** Lo que dice el archivo, cuando su ticker ya es de otro valor de la cartera. */
+  file?: { ticker: string; isin: string; name: string | null };
+}
 const getCell = (row: Cell[], columns: ColumnMap, field: ImportField) => columns[field] == null ? null : row[columns[field]!];
 export const importInstrumentKey = (row: Cell[], columns: ColumnMap) => text(getCell(row, columns, 'ticker') || getCell(row, columns, 'isin') || getCell(row, columns, 'name')).toUpperCase();
 
@@ -208,10 +215,21 @@ export function discoverImportInstruments(rows: Cell[][], options: ImportOptions
       name: known?.name ?? (text(getCell(row, options.columns, 'name')) || null),
       sector: known?.sector ?? null, isin: known?.isin ?? (isin || null), notes: known?.notes ?? null, currency,
       kind: known?.kind ?? null,
-      ...(identityConflict ? { problem: 'El ticker y el ISIN no corresponden al mismo valor de tu cartera.' } : {}),
+      ...(identityConflict ? { problem: IDENTITY_CONFLICT, file: { ticker, isin, name: text(getCell(row, options.columns, 'name')) || null } } : {}),
     });
   }
   return [...found.values()];
+}
+
+const IDENTITY_CONFLICT = 'Este ticker ya es de otro valor de tu cartera (el ISIN no coincide). Cámbiale el identificador.';
+
+/** Los cambios hechos a mano sobre un valor del archivo. Con otro identificador, el choque de ticker e ISIN queda resuelto y manda lo del archivo. */
+export function applyInstrumentChange(i: ImportInstrument, change: Partial<ImportInstrument> | undefined): ImportInstrument {
+  const next = { ...i, ...change };
+  if (!i.file || next.ticker === i.file.ticker || !next.ticker) return next;
+  const own = { ...next, isin: i.file.isin, ...(next.problem === IDENTITY_CONFLICT ? { problem: undefined } : {}) };
+  // Vinculado a otro de la cartera, sus datos; si es nuevo, los del archivo y no los del valor con el que chocaba.
+  return change?.isin !== undefined ? own : { ...own, name: i.file.name, symbol: change?.symbol ?? null, sector: null, notes: null, kind: null };
 }
 
 export function importMappingProblems(options: ImportOptions): string[] {

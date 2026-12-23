@@ -44,7 +44,9 @@ describe('checkOperation', () => {
     expect(check({ shares: '99999999999999999999' })).toEqual({ field: 'op-shares', message: 'Demasiado grande' });
     expect(check({ price: '0' })).toBeNull();
     expect(check({ amounts: [['op-amount', 'x']] })?.field).toBe('op-amount');
-    expect(check({ type: 'dividend', amounts: [['op-gross', '-3'], ['op-wh-es', '-1']] })?.field).toBe('op-wh-es');
+    expect(check({ type: 'dividend', amounts: [['op-gross', '3'], ['op-wh-es', '-1']] })?.field).toBe('op-wh-es');
+    // El servidor tampoco admite un cobro en negativo: se dice antes de enviarlo.
+    expect(check({ type: 'dividend', amounts: [['op-gross', '-3']] })).toEqual({ field: 'op-gross', message: 'No puede ser negativo' });
   });
 
   it('en un cobro las comisiones son las del apartado del cobro', () => {

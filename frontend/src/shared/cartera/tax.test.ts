@@ -189,3 +189,13 @@ describe('Dinamarca', () => {
     expect(r2(dividendYear('DK0062498333', 2024, 270).foreignDeduction)).toBe(150);
   });
 });
+
+it('la retención de una prima de emisión que solo baja el coste también se descuenta', () => {
+  const ledger = computeLedger(ops([
+    { date: '2024-01-10', ticker: 'X', type: 'buy', shares: 100, amountEur: 1000 },
+    { date: '2024-05-01', ticker: 'X', type: 'issue_premium', amountEur: 100, withholdingEs: 19 },
+    { date: '2024-06-01', ticker: 'X', type: 'dividend', amountEur: 200, withholdingEs: 38 },
+  ]));
+  const y = computeTaxYears(ledger, 2024).at(-1)!;
+  expect([r2(y.withholdingEs), r2(y.balanceEstimate)]).toEqual([57, -19]);
+});

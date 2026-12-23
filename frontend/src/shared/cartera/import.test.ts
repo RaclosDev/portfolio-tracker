@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  detectImportColumns, detectImportHeader, discoverImportInstruments, importDate, dateOrder, importMappingProblems,
+  applyInstrumentChange, detectImportColumns, detectImportHeader, discoverImportInstruments, importDate, dateOrder, importMappingProblems,
   importNumber, importOptionsSchema, importRatio, operationFingerprint, previewImport, type Cell, type ImportOptions,
 } from './import.ts';
 import { computeLedger } from './ledger.ts';
@@ -22,6 +22,22 @@ describe('reconocimiento de columnas y valores', () => {
     const existing = instrumentInputSchema.parse({ ticker: 'FUND', isin: 'IE0000000001', name: 'Fondo', currency: 'EUR', symbol: 'FUND.MC' });
     const opts = options({ columns: { isin: 0, type: 1 } });
     expect(discoverImportInstruments([['IE0000000001', 'Compra']], opts, [existing])[0]).toMatchObject({ ...existing, key: 'IE0000000001' });
+  });
+
+  it('un ticker que ya es de otro valor se puede cambiar, y manda lo del archivo', () => {
+    const santander = instrumentInputSchema.parse({ ticker: 'SAN', isin: 'ES0113900J37', name: 'Santander', currency: 'EUR', symbol: 'SAN.MC', kind: 'EQUITY' });
+    const opts = options({ columns: { ticker: 0, isin: 1, name: 2, type: 3 } });
+    const found = discoverImportInstruments([['SAN', 'FR0000120578', 'Sanofi', 'Compra']], opts, [santander])[0]!;
+    expect(found.problem).toMatch(/ya es de otro valor/);
+    expect(applyInstrumentChange(found, { currency: 'EUR' }).problem).toBe(found.problem);
+    const renamed = applyInstrumentChange(found, { ticker: 'SANOFI' });
+    expect(renamed).toMatchObject({ ticker: 'SANOFI', isin: 'FR0000120578', name: 'Sanofi', symbol: null, kind: null });
+    expect(renamed.problem).toBeUndefined();
+  });
+
+  it('un número con el mismo signo varias veces son miles', () => {
+    expect([importNumber('1.234.567', 'auto'), importNumber('1,234,567', 'auto'), importNumber('-1.234.567', 'auto')]).toEqual([1234567, 1234567, -1234567]);
+    expect(() => importNumber('1.234', 'auto')).toThrow(/ambiguo/);
   });
 
   it('con solo el nombre del valor, el ticker es ese nombre (no queda vacío)', () => {

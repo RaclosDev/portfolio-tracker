@@ -45,7 +45,7 @@ function TargetsDialog({ targets, model, save, onClose }: {
   };
   const bad = rows.find((r) => !((parseDecimal(r.pct) ?? 0) > 0));
   const sum = rows.reduce((s, r) => s + (parseDecimal(r.pct) ?? 0), 0);
-  const over = sum > 100.005;
+  const over = sum > 100.0001;
   const add = () => {
     const text = added.trim();
     if (!text) return;
@@ -58,7 +58,7 @@ function TargetsDialog({ targets, model, save, onClose }: {
     put(row ? { ticker: row.ticker, name: row.name, pct: '' } : { ticker: text, name: text, pct: '' });
   };
   const submit = () => save.mutate(
-    rows.map((r): Target => ({ ticker: r.ticker, name: r.name, weight: parseDecimal(r.pct)! / 100 })),
+    rows.map((r): Target => ({ ticker: r.ticker, name: r.name, weight: Math.min(1, parseDecimal(r.pct)! / 100) })),
     { onSuccess: () => { toast('Pesos objetivo guardados'); onClose(); } },
   );
   const changed = JSON.stringify(rows) !== JSON.stringify(initial);

@@ -1,5 +1,5 @@
 import {
-  computeLedger, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, IMPORT_FIELDS,
+  applyInstrumentChange, computeLedger, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, IMPORT_FIELDS,
   importMappingProblems, importOperationType, importOptionsSchema, instrumentInputSchema,
   normalizeImportText, operationFingerprint, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, previewImport,
   type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationType, withKinds,
@@ -12,7 +12,7 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { formError } from '../../components/feedback.tsx';
 import { readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
-import { money, shortDate } from '../../lib/format.ts';
+import { avgPrice, money, qty, shortDate } from '../../lib/format.ts';
 import { SymbolPicker } from '../items/SymbolPicker.tsx';
 
 const fields = Object.keys(IMPORT_FIELDS) as ImportField[];
@@ -85,7 +85,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
     finally { if (requestId === loadId.current) setLoading(false); }
   };
   const instruments = useMemo(() => discoverImportInstruments(rows.slice(headerIndex + 1), options, view.instruments)
-    .map((i) => ({ ...i, ...overrides[i.key] })), [rows, headerIndex, options, view.instruments, overrides]);
+    .map((i) => applyInstrumentChange(i, overrides[i.key])), [rows, headerIndex, options, view.instruments, overrides]);
   const changeInstrument = (key: string, change: Partial<ImportInstrument>) => {
     setOverrides((all) => ({ ...all, [key]: { ...all[key], ...change } }));
   };
@@ -160,11 +160,11 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
                   {r.operation && <>
                     <strong>Operación interpretada</strong>
                     <div>Divisa: {usedInstruments.find((i) => i.ticker === r.operation?.ticker)?.currency ?? instruments.find((i) => i.ticker === r.operation?.ticker)?.currency}</div>
-                    <div>Cambio por 1 €: {r.operation.fxRate}</div>
-                    <div>Comisiones (divisa del valor): {r.operation.fees}</div>
+                    <div>Cambio por 1 €: {qty(r.operation.fxRate)}</div>
+                    <div>Comisiones (divisa del valor): {qty(r.operation.fees)}</div>
                     <div>Retención España: {money(r.operation.withholdingEs ?? 0, 'EUR', 2)}</div>
                     <div>Retención origen: {money(r.operation.withholdingForeign ?? 0, 'EUR', 2)}</div>
-                    {r.operation.splitRatio != null && <div>Ratio del split: {r.operation.splitRatio}</div>}
+                    {r.operation.splitRatio != null && <div>Ratio del split: {qty(r.operation.splitRatio)}</div>}
                   </>}
                   <strong>Datos del archivo</strong>{header.map((h, index) => <div key={index}><strong>{String(h ?? index + 1)}:</strong> {String(rows[r.line - 1]?.[index] ?? '—')}</div>)}
                 </details>
@@ -173,7 +173,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   const stepNumber = step === 'preview' ? 2 : sheets.length > 0 ? 1 : 0;
 
   return (
-    <Dialog title="Importar operaciones" onClose={() => { if (!busy) onClose(); }} dirty={sheets.length > 0 && !done} wide className="dialog--xl portfolio-import"
+    <Dialog title="Importar operaciones" onClose={() => { if (!busy) onClose(); }} dirty={sheets.length > 0 && !done} busy={importCartera.isPending} wide className="dialog--xl portfolio-import"
       footer={<>
         {step === 'preview' && !done && <button className="btn" type="button" disabled={busy} onClick={() => { setStep('columns'); }}>Volver</button>}
         <span className="spacer" />{(step === 'columns' || done) && <button className="btn" type="button" onClick={onClose} disabled={busy}>{done ? 'Cerrar' : 'Cancelar'}</button>}
@@ -249,7 +249,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
                 {detail(r)}
               </td>
               <td>{r.operation ? shortDate(r.operation.date) : '—'}</td>
-              <td>{r.operation ? OPERATION_LABELS[r.operation.type] : '—'}</td><td>{r.operation?.shares ?? '—'}</td><td>{r.operation?.price ?? '—'}</td>
+              <td>{r.operation ? OPERATION_LABELS[r.operation.type] : '—'}</td><td>{r.operation?.shares != null ? qty(r.operation.shares) : '—'}</td><td>{r.operation?.price != null ? avgPrice(r.operation.price) : '—'}</td>
               <td className="num">{r.operation ? money(r.operation.amountEur, 'EUR', 2) : '—'}</td><td>{r.operation?.broker || '—'}</td></tr>)}</tbody></table></div>
           )}
           {pages > 1 && <div className="row-actions import-pagination"><button type="button" className="btn" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Anterior</button><span>Página {page + 1} de {pages} · {reviewed.length} filas</span><button type="button" className="btn" disabled={page + 1 >= pages} onClick={() => setPage((p) => p + 1)}>Siguiente</button></div>}

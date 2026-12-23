@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo } from 'react';
-import { api, DEMO, type Prefs } from '../api/client.ts';
+import { api, ApiError, DEMO, type Prefs } from '../api/client.ts';
 import { keys } from '../api/hooks.ts';
+import { toast } from '../components/feedback.tsx';
 
 /**
  * Preferencias de uso que se guardan en la cuenta y son iguales en todos los dispositivos: indicadores y vista
@@ -20,6 +21,9 @@ let pending: Prefs = {};
 let inflight: Prefs = {};
 let timer: ReturnType<typeof setTimeout> | undefined;
 let client: QueryClient | null = null;
+/** Tras un fallo del servidor o de la red, cuánto se espera antes de cada nuevo intento. */
+const RETRY_MS = [5_000, 20_000, 60_000];
+let failures = 0;
 
 function flush() {
   clearTimeout(timer);
@@ -35,12 +39,22 @@ function flush() {
   api.updatePrefs(body).then(
     (saved) => {
       done();
+      failures = 0;
       // Lo que el usuario haya cambiado mientras tanto sigue por encima (va en `pending`).
       qc.setQueryData<Prefs>(keys.prefs, { ...saved, ...inflight, ...pending });
     },
-    () => {
+    (e: unknown) => {
       done();
+      // Un tropiezo del servidor no deshace lo que se acaba de elegir: se vuelve a intentar sin soltarlo.
+      const rejected = e instanceof ApiError && e.status >= 400 && e.status < 500;
+      if (!rejected && failures < RETRY_MS.length) {
+        pending = { ...body, ...pending };
+        timer ??= setTimeout(flush, RETRY_MS[failures++]);
+        return;
+      }
+      failures = 0;
       void qc.invalidateQueries({ queryKey: keys.prefs });
+      if (!rejected) toast('No se han podido guardar los últimos cambios de orden o filtros.', { kind: 'error' });
     },
   );
 }

@@ -41,9 +41,12 @@ import { currencyCode } from './currencyCode.ts';
 import { checkOperation, type OperationField, type OperationProblem } from './operationCheck.ts';
 
 /** Campo del formulario de cada dato que puede rechazar el servidor. */
-const ISSUE_FIELD: Record<string, OperationField> = {
-  shares: 'op-shares', price: 'op-price', fees: 'op-fees', fxRate: 'op-fx', amountEur: 'op-amount', splitRatio: 'op-ratio', dayOrder: 'op-dayorder', withholdingEs: 'op-wh-es', withholdingForeign: 'op-wh-f',
+const ISSUE_FIELDS: Record<string, OperationField[]> = {
+  shares: ['op-shares'], price: ['op-price'], fees: ['op-fees', 'op-fees2'], fxRate: ['op-fx'], amountEur: ['op-amount', 'op-gross'], splitRatio: ['op-ratio'], dayOrder: ['op-dayorder'],
+  withholdingEs: ['op-wh-es', 'op-wh-sale'], withholdingForeign: ['op-wh-f'],
 };
+/** El que está a la vista: el mismo dato va en un campo o en otro según el tipo de operación. */
+const issueField = (path: string) => ISSUE_FIELDS[path]?.find((id) => document.getElementById(id));
 
 /** Datos con los que abrir el alta (p. ej. «Lo he comprado» desde la lista de vigilancia). */
 export interface OperationDraft {
@@ -398,8 +401,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       // Vender más de lo que hay: el aviso, junto a las acciones y no al final del formulario.
       if (!isUnconfirmed(err) && !(err instanceof ApiError && err.status === 409) && (type === 'sell' || type === 'transfer_out') && (n(shares) ?? 0) > sellable && document.getElementById('op-shares'))
         return setFieldError({ field: 'op-shares', message: isPrivate() ? 'No tienes tantas.' : formError(err, 'No tienes tantas.') });
-      const issue = err instanceof ApiError ? err.issues?.find((i) => document.getElementById(ISSUE_FIELD[i.path] ?? '')) : undefined;
-      if (issue) return setFieldError({ field: ISSUE_FIELD[issue.path]!, message: issue.message });
+      const issue = err instanceof ApiError ? err.issues?.find((i) => issueField(i.path)) : undefined;
+      if (issue) return setFieldError({ field: issueField(issue.path)!, message: issue.message });
       setError(isUnconfirmed(err)
         ? 'Se ha cortado la conexión y no se sabe si se ha guardado. Pulsa «Guardar» otra vez: no se duplicará.'
         : formError(err, 'No se pudo guardar la operación. Vuelve a intentarlo.'));

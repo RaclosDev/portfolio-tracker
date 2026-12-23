@@ -357,11 +357,12 @@ export function computeTaxYears(ledger: Ledger, lastYear = new Date().getFullYea
     pending = pending.filter((p) => p.amount > 0.005);
     pendingRcm = pendingRcm.filter((p) => p.amount > 0.005);
 
-    // La retención de la venta de derechos (ganancia desde 2017) también se descuenta; solo la apuntada, sin estimar.
-    const rightsWithholding = rights.filter((r) => !rcmItems.includes(r)).reduce((s, r) => s + (r.withholdingEs ?? 0), 0);
+    // La de los cobros que no son rendimiento también se descuenta (venta de derechos desde 2017, o una prima de emisión
+    // que solo baja el coste); solo la apuntada, sin estimar.
+    const otherWithholding = ledger.income.filter((i) => i.year === year && !rcmItems.includes(i)).reduce((s, i) => s + (i.withholdingEs ?? 0), 0);
     // Y la de los reembolsos de fondos: sin ella, con 950 € ya retenidos la Renta salía «a pagar 950 €».
     const salesWithholdingEs = round2(sales.reduce((s, x) => s + x.withholdingEs, 0));
-    const withholdingEs = rcmLines.reduce((s, l) => s + l.withholdingEs, 0) + rightsWithholding + salesWithholdingEs;
+    const withholdingEs = rcmLines.reduce((s, l) => s + l.withholdingEs, 0) + otherWithholding + salesWithholdingEs;
     const withholdingEsEstimated = rcmLines.filter((l) => l.estimated).reduce((s, l) => s + l.withholdingEs, 0);
     const withholdingForeign = rcmItems.reduce((s, i) => s + (i.withholdingForeign ?? 0), 0);
     const gpBase = Math.max(0, gp);

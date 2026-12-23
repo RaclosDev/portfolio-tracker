@@ -62,7 +62,7 @@ export function RentaView({ model, onOpen }: { model: CarteraModel; onOpen: (tic
   if (!y) return <p className="empty">Todavía no hay nada que declarar.</p>;
   const name = (t: string) => model.names.get(t) ?? t;
   const carriedUsed = y.carriedUsed.reduce((s, c) => s + c.amount, 0);
-  const pays = y.balanceEstimate >= 0;
+  const pays = y.balanceEstimate > -0.005;
   const sales = y.sales.length + y.rights.length;
   // «Computable» solo aporta si la regla de recompra cambia algún resultado.
   const showComputable = y.sales.some((s) => Math.abs(s.computableEur - s.taxGainEur) > 0.005);

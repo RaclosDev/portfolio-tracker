@@ -1,4 +1,4 @@
-import { DEFAULT_TAG_NAMES, instrumentKind, yearTotals, type CarteraRowBase, type Item, type Operation, type OperationInput } from '@/shared';
+import { brokerShares, DEFAULT_TAG_NAMES, instrumentKind, yearTotals, type CarteraRowBase, type Item, type Operation, type OperationInput } from '@/shared';
 import type { PreviewPick } from '../search/SymbolPreview.tsx';
 import { LOCALE } from '../../lib/locale.ts';
 import { fold } from '../../lib/fold.ts';
@@ -17,7 +17,7 @@ import { SplitNotice } from './SplitNotice.tsx';
 import { useExtraCards } from './useExtraCards.ts';
 import { DividendsView } from './DividendsView.tsx';
 import { ClosedView, HoldingsView, type CarteraTag } from './HoldingsView.tsx';
-import { buildModel, signed, type CarteraModel } from './model.ts';
+import { filterModel, signed, type CarteraModel } from './model.ts';
 import { TagFilters, type TypeFilter } from '../watchlist/TagFilters.tsx';
 import { OperationDialog, type OperationDraft } from './OperationDialog.tsx';
 import { RegistroView } from './RegistroView.tsx';
@@ -144,7 +144,7 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
     for (const r of open) {
       if (r.valueEur == null || r.ledger.shares <= 0) continue;
       const per = r.valueEur / r.ledger.shares;
-      for (const [b, n] of Object.entries(r.ledger.sharesByBroker)) if (n > 0) m.set(b, (m.get(b) ?? 0) + n * per);
+      for (const [b, n] of brokerShares(r.ledger)) m.set(b, (m.get(b) ?? 0) + n * per);
     }
     return [...m].map(([label, value]) => ({ label, value }));
   }, [open]);
@@ -335,17 +335,13 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
   const q = searchable ? norm(typed.trim()) : '';
   const model = useMemo(() => {
     if (!full || (!filtered && !q)) return full;
-    const keep = new Set(
-      tagged
-        .filter((t) => (filters.type === 'all' || t.kind === filters.type) && (filters.currency === 'all' || t.currency === filters.currency))
-        .filter((t) => !q || t.text.includes(q))
-        .map((t) => t.ticker),
-    );
-    const m = buildModel({ ...full.view, operations: full.view.operations.filter((o) => keep.has(o.ticker)) });
-    // Con un filtro, el % de cada valor sigue siendo sobre la cartera entera: si no, al ver solo USD Microsoft
-    // pasaba del 9,3 % al 20,5 %, un peso que no tiene.
-    const weights = new Map(full.valuation.open.map((r) => [r.ticker, r.weight]));
-    return { ...m, valuation: { ...m.valuation, open: m.valuation.open.map((r) => ({ ...r, weight: weights.get(r.ticker) ?? r.weight })) } };
+    const byTicker = new Map(tagged.map((t) => [t.ticker, t]));
+    // Una posición puede juntar dos bolsas: basta con que una pase, y sale entera.
+    return filterModel(full, (p) => p.members.some((m) => {
+      const t = byTicker.get(m);
+      return t && (filters.type === 'all' || t.kind === filters.type) && (filters.currency === 'all' || t.currency === filters.currency)
+        && (!q || t.text.includes(q));
+    }));
   }, [full, filtered, filters, tagged, q]);
   const [ticker, setTicker] = useState<string | null>(null);
   /** Valor desplegado bajo su fila en «En cartera» y «Cerradas», como en Vigilar. */

@@ -7,7 +7,7 @@ import { formError } from '../../components/feedback.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import type { ReadSheet } from '../../lib/excel.ts';
-import { price, shortDate } from '../../lib/format.ts';
+import { price, qty, shortDate } from '../../lib/format.ts';
 import { listCreator } from './ensureList.ts';
 import { FIELD_LABEL, parseTable, symbolCandidates, type DateOrder, type DecimalSeparator, type Field } from '../../lib/importTable.ts';
 
@@ -73,8 +73,8 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
   const sheet = parsedSheets[sheetIdx]!;
   const table = sheet.table;
 
-  const sameName = lists.find((l) => l.name.toLowerCase() === sheet.name.toLowerCase());
-  const [listId, setListId] = useState<number>(sameName?.id ?? defaultListId ?? lists[0]?.id ?? NEW_LIST);
+  const proposedList = (name: string) => lists.find((l) => l.name.toLowerCase() === name.toLowerCase())?.id ?? defaultListId ?? lists[0]?.id ?? NEW_LIST;
+  const [listId, setListId] = useState<number>(() => proposedList(sheet.name));
   const [newName, setNewName] = useState(sheet.name);
   const bareCount = table?.rows.filter((r) => !/[.\s]/.test(r.symbol)).length ?? 0;
   const [suffix, setSuffix] = useState(bareCount ? '.MC' : '');
@@ -133,8 +133,8 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
       await invalidateUserData(qc);
       onDone(
         target,
-        `Importados ${res.created + res.updated} valores: ${res.created} nuevos y ${res.updated} actualizados.` +
-          (missing ? ` ${missing} no se importaron porque no se encuentra su cotización.` : ''),
+        `${res.created + res.updated === 1 ? 'Importado 1 valor' : `Importados ${res.created + res.updated} valores`}: ${res.created} ${res.created === 1 ? 'nuevo' : 'nuevos'} y ${res.updated} ${res.updated === 1 ? 'actualizado' : 'actualizados'}.` +
+          (missing ? ` ${missing} ${missing === 1 ? 'no se importó' : 'no se importaron'} porque no se encuentra su cotización.` : ''),
       );
     } catch (err) {
       setError(formError(err, 'No se pudo importar.', true));
@@ -147,7 +147,8 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
     <Dialog
       title="Importar desde Excel o CSV"
       onClose={onClose}
-      dirty={!busy}
+      dirty
+      busy={busy}
       wide
       className="import-dialog"
       footer={
@@ -182,7 +183,12 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
               className="select"
               value={sheetIdx}
               onChange={(e) => {
+                const next = parsedSheets[Number(e.target.value)]!;
                 setSheetIdx(Number(e.target.value));
+                // La lista y el nombre que se propusieron eran los de la otra hoja; lo elegido a mano se queda.
+                if (listId === proposedList(sheet.name)) setListId(proposedList(next.name));
+                if (newName === sheet.name) setNewName(next.name);
+                setSuffix(next.table?.rows.some((r) => !/[.\s]/.test(r.symbol)) ? '.MC' : '');
                 setEdits({});
                 setDecimal('');
                 setDates('');
@@ -317,7 +323,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
                       <td className="al-right num">{r.buyPrices?.map((p) => price(p, q?.currency)).join(' · ') ?? '–'}</td>
                       <td className="al-right num">{r.sellPrices?.map((p) => price(p, q?.currency)).join(' · ') ?? '–'}</td>
                       <td className="al-right num">{r.brokerTarget ? price(r.brokerTarget, q?.currency) : '–'}</td>
-                      <td className="al-right num">{r.investAmount ?? '–'}</td>
+                      <td className="al-right num">{r.investAmount != null ? qty(r.investAmount) : '–'}</td>
                       <td>
                         {[
                           r.orderActive ? `Compra${r.orderUntil ? ` hasta ${shortDate(r.orderUntil)}` : ''}` : null,

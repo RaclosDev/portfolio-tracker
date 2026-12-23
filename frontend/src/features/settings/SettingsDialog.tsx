@@ -22,7 +22,7 @@ import { useExtraCards } from '../cartera/useExtraCards.ts';
 import { api, DEMO, downloadFile, reloadSession } from '../../api/client.ts';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton.tsx';
 import { buildModel } from '../cartera/model.ts';
-import { useImportBackup, useListMutations, useSession, useUpdateSettings } from '../../api/hooks.ts';
+import { keys as queryKeys, useImportBackup, useListMutations, useSession, useUpdateSettings } from '../../api/hooks.ts';
 import { BackClose } from '../../components/backClose.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { fetchHealthDetail, healthQuery } from '../../components/healthQuery.ts';
@@ -160,6 +160,7 @@ function NumberInput({ value, onChange, suffix, label }: { value: string; onChan
   );
 }
 
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const str = (n: number) => String(n).replace('.', ',');
 
 export function SettingsDialog({ settings, lists, onClose, onStartTour, initialSection }: Props) {
@@ -286,7 +287,25 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const formState = JSON.stringify([
     invest, baseCurrency, refresh, bands, names, tagNames, blink, skin, theme, appIcon, density, fontSize, hidden, extra, colors, notif,
   ]);
-  const [initialForm] = useState(formState);
+  const [initialForm, setInitialForm] = useState(formState);
+  /** Tras restaurar una copia, el formulario pasa a lo restaurado: con lo de antes, «Guardar» lo deshacía sin avisar. */
+  const loadRestored = async () => {
+    const s = await qc.fetchQuery({ queryKey: queryKeys.settings, queryFn: api.settings, staleTime: 0 }).catch(() => null);
+    // La copia ya está restaurada: sin sus ajustes, se arranca de nuevo antes que enseñar los de antes.
+    if (!s) return window.location.reload();
+    saved.current = s;
+    const form = {
+      invest: str(s.defaultInvest), baseCurrency: s.baseCurrency, refresh: String(s.refreshSeconds), bands: s.bands, names: s.statusNames,
+      tagNames: s.tagNames ?? DEFAULT_TAG_NAMES, blink: s.blinkReached, skin: s.skin ?? 'classic', theme: s.theme, appIcon: s.appIcon ?? 'ink',
+      density: s.density, fontSize: s.fontSize, hidden: s.hiddenColumns, extra: s.extraColumns ?? [], colors: { ...DEFAULT_COLORS, ...s.colors },
+      notif: s.notifications ?? DEFAULT_SETTINGS.notifications,
+    };
+    setInvest(form.invest); setBaseCurrency(form.baseCurrency); setRefresh(form.refresh); setBands(form.bands); setNames(form.names);
+    setTagNames(form.tagNames); setBlink(form.blink); setSkin(form.skin); setTheme(form.theme); setAppIcon(form.appIcon);
+    setDensity(form.density); setFontSize(form.fontSize); setHidden(form.hidden); setExtra(form.extra); setColors(form.colors); setNotif(form.notif);
+    setCardsDraft({});
+    setInitialForm(JSON.stringify(Object.values(form)));
+  };
 
   // --- Copias guardadas en el servidor
   const snapshots = useQuery({ queryKey: ['snapshots'], queryFn: api.snapshots, enabled: section === 'copias' });
@@ -394,8 +413,9 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     }
     try {
       const res = await importM.mutateAsync(copy);
+      await loadRestored();
       setMsg(
-        `Importadas ${res.lists} listas con ${res.items} valores.` +
+        `${res.lists === 1 ? 'Importada 1 lista' : `Importadas ${res.lists} listas`} con ${count(res.items, 'valor', 'valores')}.` +
           (res.savedTo ? ` Lo que había antes se ha guardado en ${res.savedTo}` : ''),
       );
     } catch (e) {
@@ -806,7 +826,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                   {new Date(c.createdAt).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })}
                   <span className="muted small">
                     {' '}
-                    · {c.reason} · {c.items} valores{c.operations ? `, ${c.operations} operaciones de cartera` : ''}
+                    · {c.reason} · {count(c.items, 'valor', 'valores')}{c.operations ? `, ${count(c.operations, 'operación', 'operaciones')} de cartera` : ''}
                   </span>
                 </span>
                 <span className="list-admin__actions">
@@ -828,7 +848,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                       try {
                         const r = await api.restoreSnapshot(c.id);
                         await invalidateUserData(qc);
-                        setMsg(`Restaurada: ${r.lists} listas, ${r.items} valores y ${r.operations} operaciones de cartera.`);
+                        await loadRestored();
+                        setMsg(`Restaurada: ${count(r.lists, 'lista', 'listas')}, ${count(r.items, 'valor', 'valores')} y ${count(r.operations, 'operación', 'operaciones')} de cartera.`);
                       } catch (e) {
                         toastError('No se pudo restaurar la copia.')(e);
                       }

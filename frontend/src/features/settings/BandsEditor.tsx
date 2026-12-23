@@ -34,14 +34,15 @@ function PctField({ value, onChange, label }: { value: number; onChange: (v: num
           focused.current = true;
           e.currentTarget.select();
         }}
-        onChange={(e) => {
-          setText(e.target.value);
-          const n = parseDecimal(e.target.value);
-          if (n != null && n > 0 && n <= 100) onChange(n);
-        }}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
         onBlur={() => {
           focused.current = false;
-          setText(fmt(value));
+          const n = parseDecimal(text);
+          const next = n != null && n > 0 && n <= 100 ? Math.max(0.1, Math.round(n * 10) / 10) : value;
+          setText(fmt(next));
+          // Al salir y no con cada tecla: a medias, «1» de «12» movería los otros límites.
+          if (next !== value) onChange(next);
         }}
       />
       <span aria-hidden>%</span>
@@ -72,6 +73,11 @@ export function BandsEditor({ bands, names, onBands, onNames, colors, onColor }:
   const [active, setActive] = useState<Edge | null>(null);
 
   const name = (key: StatusKey) => names[key].trim() || DEFAULT_STATUS_NAMES[key];
+  /** Lo escrito manda: la regla crece hasta donde haga falta y los otros límites se apartan para seguir en orden. */
+  const type = (edge: Edge, v: number) => {
+    const at = EDGES.indexOf(edge);
+    onBands(Object.fromEntries(EDGES.map((e, i) => [e, i < at ? Math.min(bands[e], v) : i > at ? Math.max(bands[e], v) : v])) as unknown as Bands);
+  };
   const set = (edge: Edge, v: number) => {
     const next = { ...bands, [edge]: clampEdge(bands, edge, v, max) };
     if (next[edge] !== bands[edge]) onBands(next);
@@ -116,7 +122,7 @@ export function BandsEditor({ bands, names, onBands, onNames, colors, onColor }:
         return (
           <>
             <span className="bands__range-text">Le falta de {fmt(from)} % a</span>
-            <PctField label={`Hasta qué % es «${name(key)}»`} value={bands[key]} onChange={(v) => set(key, v)} />
+            <PctField label={`Hasta qué % es «${name(key)}»`} value={bands[key]} onChange={(v) => type(key, v)} />
           </>
         );
       }
@@ -136,13 +142,11 @@ export function BandsEditor({ bands, names, onBands, onNames, colors, onColor }:
         <div className="bands__scale">
           <div className="bands__zone">
             <span className="bands__seg bands__seg--reached" />
-            <span className="bands__label bands__label--zone">{name('reached')}</span>
           </div>
           <div className="bands__track" ref={track} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
             {segments.map((s) => (
               <span key={s.key} className="bands__part" style={{ left: at(s.from), width: `calc(${at(s.to)} - ${at(s.from)})` }}>
                 <span className={`bands__seg bands__seg--${s.key}`} />
-                <span className="bands__label">{name(s.key)}</span>
               </span>
             ))}
             <span className="bands__tick" style={{ left: 0 }}>0 %</span>

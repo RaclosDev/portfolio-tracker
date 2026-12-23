@@ -23,8 +23,10 @@ export function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onCl
   const boxRef = useRef<HTMLDivElement>(null);
   useModalFocus(boxRef, onClose);
   // Avisos solo de los indicadores que vigila el servidor, sobre el cierre y no sobre otro indicador.
-  const alertable = !!ALERT_INDICATORS[ind.kind] && !ind.on && !ind.params.src;
   const [draft, setDraft] = useState<Indicator>(ind);
+  const alertable = !!ALERT_INDICATORS[ind.kind] && !draft.on && !draft.params.src;
+  /** Sube al volver a los valores de serie: las casillas ya tocadas se pintan de nuevo. */
+  const [resets, setResets] = useState(0);
   const setParam = (key: string, v: number) => setDraft((d) => ({ ...d, params: { ...d.params, [key]: v } }));
   const setLine = (key: string, patch: { color?: string; width?: number; off?: boolean }) =>
     setDraft((d) => ({ ...d, style: { ...d.style, [key]: { ...d.style?.[key], ...patch } } }));
@@ -44,7 +46,7 @@ export function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onCl
         </div>
         <div className="xp-inddlg__body">
           {tab === 'alert' ? (
-            <IndicatorAlertForm symbol={symbol} name={name} kind={ind.kind} params={ind.params} label={indicatorLabel(ind)} peers={peers} onDone={onClose} />
+            <IndicatorAlertForm symbol={symbol} name={name} kind={ind.kind} params={draft.params} label={indicatorLabel(draft)} peers={peers} onDone={() => onApply(draft)} />
           ) : tab === 'inputs' ? (
             <>
               {bases.length > 0 && (
@@ -66,6 +68,7 @@ export function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onCl
                     </select>
                   ) : (
                     <input
+                      key={resets}
                       type="number"
                       min={p.min}
                       max={p.max}
@@ -110,7 +113,7 @@ export function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onCl
           )}
         </div>
         <footer className="xp-inddlg__foot">
-          <button type="button" className="btn btn--small" onClick={() => setDraft({ ...draft, params: defaultParams(ind.kind), style: undefined, on: undefined, pane: ind.on ? undefined : draft.pane })}>Valores predeterminados</button>
+          <button type="button" className="btn btn--small" onClick={() => { setResets(resets + 1); setDraft({ ...draft, params: defaultParams(ind.kind), style: undefined, on: undefined, pane: ind.on ? undefined : draft.pane }); }}>Valores predeterminados</button>
           <span className="xp-inddlg__spacer" />
           <button type="button" className="btn btn--small" onClick={onClose}>Cancelar</button>
           <button type="button" className="btn btn--small btn--primary" onClick={() => onApply(draft)}>Aceptar</button>

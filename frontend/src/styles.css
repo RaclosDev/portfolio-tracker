@@ -953,8 +953,8 @@ fieldset.form__section { min-inline-size: 0; }
 .bands__card, .bands__list { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .bands__card { padding: 16px 18px 14px; }
 .bands__scale { display: flex; align-items: flex-start; gap: 3px; padding: 26px 22px 0 0; user-select: none; }
-.bands__zone { position: relative; flex: 0 0 64px; height: 44px; }
-.bands__track { position: relative; flex: 1; height: 44px; touch-action: none; }
+.bands__zone { position: relative; flex: 0 0 64px; height: 24px; }
+.bands__track { position: relative; flex: 1; height: 24px; touch-action: none; }
 .bands__part { position: absolute; top: 0; height: 100%; padding-left: 3px; }
 .bands__part:first-child { padding-left: 0; }
 .bands__seg { display: block; height: 10px; border-radius: 3px; }
@@ -965,10 +965,6 @@ fieldset.form__section { min-inline-size: 0; }
 .bands__seg--near { background: var(--near-fg); }
 .bands__seg--far { background: var(--far-fg); }
 .bands__seg--veryFar { background: var(--veryFar-fg); }
-.bands__label {
-  display: block; margin-top: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;
-  font-size: var(--fs-xs); color: var(--text-2);
-}
 .bands__tick { position: absolute; top: -22px; left: 0; transform: translateX(-50%); font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }
 .bands__handle {
   position: absolute; top: -26px; width: 44px; height: 46px; margin-left: -22px;
@@ -1028,6 +1024,7 @@ fieldset.form__section { min-inline-size: 0; }
   .bands__row .bands__range { grid-column: 2; justify-content: flex-start; text-align: left; }
   .bands__card { padding-inline: 12px; }
   .bands__zone { flex-basis: 48px; }
+  .bands__value { padding-inline: 2px; font-size: 11px; }
 }
 @media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .dialog--settings .dialog__footer { padding-inline: 10px; }
@@ -1056,8 +1053,6 @@ fieldset.form__section { min-inline-size: 0; }
   .settings__panel .switch::before { content: ''; position: absolute; inset: -11px -4px; }
   .settings__panel { padding: 14px 14px 24px; }
   /* Los nombres y colores están en la lista de debajo. */
-  .bands__label { display: none; }
-  .bands__scale { margin-bottom: -18px; }
 }
 
 /* ---------- Aviso de actualización (app de escritorio) ---------- */
@@ -3121,7 +3116,7 @@ dialog select:not([multiple]) {
     display: table-cell; padding: 7px 6px; vertical-align: middle; border-bottom: 1px solid var(--border);
   }
   .cartera-exposure:not(#x) :is(.col-name, .col-direct, .col-funds, .col-total, .col-weight) { width: auto; }
-  .cartera-exposure:not(#x) .col-name { width: 36%; }
+  .cartera-exposure:not(#x) .col-name { width: 27%; }
   .cartera-open .col-name .sub > .sub-sector { display: none; }
   .registro-table:not(#x) { table-layout: auto; }
   .registro-table:not(#x) > :is(thead, tbody) > tr > :is(.col-date, .col-shares, .col-price, .col-broker) {

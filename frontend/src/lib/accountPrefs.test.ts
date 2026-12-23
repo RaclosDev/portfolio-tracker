@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // El cliente real toca `window` al cargarse: aquí solo importa qué se manda a la cuenta.
 const updatePrefs = vi.hoisted(() => vi.fn(async (patch: Record<string, unknown>) => patch));
-vi.mock('../api/client.ts', () => ({ api: { updatePrefs, prefs: vi.fn() }, DEMO: false }));
+class ApiError extends Error { constructor(public status: number) { super('x'); } }
+const toast = vi.hoisted(() => vi.fn());
+vi.mock('../api/client.ts', () => ({ api: { updatePrefs, prefs: vi.fn() }, ApiError, DEMO: false }));
+vi.mock('../components/feedback.tsx', () => ({ toast }));
 vi.mock('../api/hooks.ts', () => ({ keys: { prefs: ['prefs'] } }));
 
 class MemoryStorage {
@@ -63,6 +66,27 @@ describe('preferencias del navegador al entrar en una cuenta', () => {
     localStorage.setItem(INDICATORS, '["macd"]');
     await enter('ana');
     expect(updatePrefs).not.toHaveBeenCalled();
+  });
+
+  it('si el servidor falla, el cambio se queda y se vuelve a mandar; si lo rechaza, no se insiste', async () => {
+    localStorage.setItem(INDICATORS, '["rsi"]');
+    updatePrefs.mockRejectedValueOnce(new ApiError(500));
+    await enter('ana');
+    expect(updatePrefs.mock.calls).toEqual([[{ [INDICATORS]: ['rsi'] }], [{ [INDICATORS]: ['rsi'] }]]);
+    expect(toast).not.toHaveBeenCalled();
+    vi.resetModules();
+    updatePrefs.mockClear();
+    updatePrefs.mockRejectedValueOnce(new ApiError(400));
+    await enter('ana');
+    expect(updatePrefs).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin remedio tras cuatro intentos, se avisa', async () => {
+    localStorage.setItem(INDICATORS, '["rsi"]');
+    for (let i = 0; i < 4; i++) updatePrefs.mockRejectedValueOnce(new ApiError(503));
+    await enter('ana');
+    expect(updatePrefs).toHaveBeenCalledTimes(4);
+    expect(toast).toHaveBeenCalledTimes(1);
   });
 
   it('las guardadas antes de anotar de quién son se dan por de esta cuenta, como antes', async () => {

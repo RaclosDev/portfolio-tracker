@@ -1,5 +1,5 @@
 import { shortCompany } from '../../lib/companyName.ts';
-import { averageNativePrice, DEFAULT_SETTINGS, DEFAULT_TAG_NAMES, instrumentKind, localToday, sellMetrics, type CarteraRowBase, type ClosedRow, type HoldingRow } from '@/shared';
+import { averageNativePrice, brokerShares, DEFAULT_SETTINGS, DEFAULT_TAG_NAMES, instrumentKind, localToday, sellMetrics, type CarteraRowBase, type ClosedRow, type HoldingRow } from '@/shared';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
@@ -154,7 +154,7 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
       sort: (r) => r.ledger.shares,
       cell: (r) => {
         const avg = averageNativePrice(r.ledger, r.currency, r.fxRate);
-        const brokers = Object.entries(r.ledger.sharesByBroker).filter(([, n]) => n > 1e-9);
+        const brokers = brokerShares(r.ledger);
         // Desde cuándo y en qué bróker: al pasar el ratón y en la ficha. En la fila, dos líneas.
         const detail = [
           ...brokers.map(([b, n]) => (brokers.length > 1 ? `${b}: ${num(n, Number.isInteger(n) ? 0 : 2)}` : `En ${b}`)),

@@ -192,6 +192,8 @@ export interface Ledger {
   cashFlows: { date: string; amount: number }[];
   inTransitEur: number;
   inTransitCostEur: number;
+  /** Traspasos que han salido y no han llegado, por el ticker del que salieron. */
+  inTransit: { ticker: string; amountEur: number; costEur: number }[];
   tickers: TickerLedger[];
   /** Posición de cada ticker, también de los que se agrupan en otro por compartir ISIN. */
   byTicker: Map<string, TickerLedger>;
@@ -394,6 +396,15 @@ export function averageAfterBuy(t: Pick<TickerLedger, 'openLots' | 'lastDate'>, 
 /** Clave de `sharesByBroker` para las acciones sin bróker apuntado. */
 export const NO_BROKER = 'Sin bróker';
 const brokerKey = (b: string | null) => b?.trim() || NO_BROKER;
+/**
+ * Acciones en cada bróker para repartir la posición. Vender desde un bróker lo comprado en otro (un cambio de bróker sin
+ * apuntar) deja a uno en negativo y al otro con de más: se descuenta en proporción y la suma es siempre lo que se tiene.
+ */
+export function brokerShares(t: Pick<TickerLedger, 'shares' | 'sharesByBroker'>): [string, number][] {
+  const own = Object.entries(t.sharesByBroker).filter(([, n]) => n > EPS);
+  const sum = own.reduce((s, [, n]) => s + n, 0);
+  return Math.abs(sum - t.shares) <= EPS ? own : own.map(([b, n]) => [b, (n * t.shares) / sum]);
+}
 const held = (t: TickerLedger) => t.openLots.reduce((s, l) => s + l.shares, 0);
 
 /**
@@ -845,14 +856,44 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
     t.members.sort();
     return t;
   });
-  const pending = [...transfers.values()].filter((transfer) => !transfer.received);
+  const inTransit = [...transfers.values()].filter((transfer) => !transfer.received).map(({ operation, lots }) => ({
+    ticker: operation.ticker, amountEur: operation.amountEur, costEur: lots.reduce((n, lot) => n + lot.costEur, 0) }));
   const cashFlows = operations.filter((o) => o.type === 'buy' || o.type === 'sell')
     .map((o) => ({ date: o.date, amount: o.type === 'buy' ? -o.amountEur : o.amountEur }));
   cashFlows.push(...income.map((i) => ({ date: i.date, amount: i.econEur })));
   const byTicker = new Map(tickers.flatMap((t) => [[t.ticker, t] as const, ...t.members.map((m) => [m, t] as const)]));
-  return { tickers, byTicker, sales, income, issues, cashFlows,
-    inTransitEur: cents(pending.reduce((sum, transfer) => sum + transfer.operation.amountEur, 0)),
-    inTransitCostEur: cents(pending.reduce((sum, transfer) => sum + transfer.lots.reduce((n, lot) => n + lot.costEur, 0), 0)) };
+  return { tickers, byTicker, sales, income, issues, cashFlows, inTransit, ...transitTotals(inTransit) };
+}
+
+const transitTotals = (inTransit: Ledger['inTransit']) => ({
+  inTransitEur: cents(inTransit.reduce((sum, x) => sum + x.amountEur, 0)),
+  inTransitCostEur: cents(inTransit.reduce((sum, x) => sum + x.costEur, 0)),
+});
+
+/**
+ * El libro con solo algunas posiciones, ya calculadas. No se rehace con menos operaciones: una posición que llegó por
+ * traspaso o que junta dos bolsas necesita las de otros tickers. El traspaso con la otra mitad fuera cuenta como compra
+ * o venta en la TIR, igual que en el histórico del servidor.
+ */
+export function pickPositions(ledger: Ledger, operations: readonly Operation[], keep: (t: TickerLedger) => boolean): { ledger: Ledger; operations: Operation[] } {
+  const kept = new Set(ledger.tickers.filter(keep));
+  const has = (x: { ticker: string }) => kept.has(ledger.byTicker.get(x.ticker)!);
+  const ops = operations.filter(has);
+  const halves = new Map<string, number>();
+  for (const o of ops) if (o.transferRef) halves.set(o.transferRef, (halves.get(o.transferRef) ?? 0) + 1);
+  const crosses = (o: Operation) => o.transferRef != null && halves.get(o.transferRef) === 1
+    && operations.some((x) => x !== o && x.transferRef === o.transferRef);
+  const income = ledger.income.filter(has);
+  const cashFlows = ops.flatMap((o) => {
+    if (o.type === 'buy' || (o.type === 'transfer_in' && crosses(o))) return [{ date: o.date, amount: -o.amountEur }];
+    if (o.type === 'sell' || (o.type === 'transfer_out' && crosses(o))) return [{ date: o.date, amount: o.amountEur }];
+    return [];
+  });
+  cashFlows.push(...income.map((i) => ({ date: i.date, amount: i.econEur })));
+  const inTransit = ledger.inTransit.filter(has);
+  return { operations: ops, ledger: { ...ledger, cashFlows, inTransit, ...transitTotals(inTransit), income,
+    tickers: ledger.tickers.filter((t) => kept.has(t)), byTicker: new Map([...ledger.byTicker].filter(([, t]) => kept.has(t))),
+    sales: ledger.sales.filter(has), issues: ledger.issues.filter(has) } };
 }
 
 const fmt = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 4 });

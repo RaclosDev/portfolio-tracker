@@ -134,12 +134,6 @@ export function PortfolioCharts({ model, full }: { model: CarteraModel; full: Ca
   const [shareSlot, setShareSlot] = useState<HTMLElement | null>(null);
   const first = model.view.operations.reduce((d, o) => o.date < d ? o.date : d, localToday());
   const tickers = useMemo(() => (model === full ? undefined : [...new Set(model.view.operations.map((o) => o.ticker))].sort()), [model, full]);
-  // Un traspaso a un fondo que el filtro esconde sigue sumando «en camino» en el resumen: ahí mandan los cierres.
-  const crossing = useMemo(() => {
-    if (!tickers) return false;
-    const refs = new Set(model.view.operations.map((o) => o.transferRef).filter(Boolean));
-    return full.view.operations.some((o) => o.transferRef && refs.has(o.transferRef) && !tickers.includes(o.ticker));
-  }, [model, full, tickers]);
   const { operations, instruments } = full.view;
   const registry = useMemo(() => registryKey({ operations, instruments }), [operations, instruments]);
   const [selection, setSelection] = useState<HistorySelection>(() => ({
@@ -155,7 +149,7 @@ export function PortfolioCharts({ model, full }: { model: CarteraModel; full: Ca
       {VIEWS.map(({ label, title }, i) => <button type="button" key={label} title={title} aria-pressed={view === i} onClick={() => setView(i)}>{label}</button>)}
     </div>
     <History first={first} mode={VIEWS[view]!.mode} selection={selection} onSelection={setSelection} shareSlot={shareSlot} onUpdating={setUpdating}
-      tickers={tickers} registry={registry} liveValue={crossing || model.valuation.summary.missing.length ? null : model.valuation.summary.valueEur} />
+      tickers={tickers} registry={registry} liveValue={model.valuation.summary.missing.length ? null : model.valuation.summary.valueEur} />
   </section>;
 }
 

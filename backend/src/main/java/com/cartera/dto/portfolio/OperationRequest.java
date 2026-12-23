@@ -95,11 +95,6 @@ public record OperationRequest(
         if (value != null && !(Math.abs(value) <= MAX_NUMBER)) issues.add(field + ": El número es demasiado grande");
     }
 
-    public OperationRequest withSource(String value) {
-        return new OperationRequest(date, ticker, type, shares, price, fees, fxRate, amountEur, withholdingEs,
-                withholdingForeign, splitRatio, broker, notes, needsReview, value, sourceRef, lotRef, dayOrder, transferRef);
-    }
-
     /** Reglas que dependen del tipo de operación (acciones, importe, ratio, referencia del traspaso). */
     @Target(ElementType.TYPE)
     @Retention(RetentionPolicy.RUNTIME)

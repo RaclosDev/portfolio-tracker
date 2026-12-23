@@ -84,6 +84,11 @@ export function ChartGrid(props: Props) {
 /** El buscador de símbolo de una celda: los índices de referencia y cualquier otro valor. */
 function SymbolPicker({ onPick, onClose }: { onPick: (c: CompareWith) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
+  // Al cerrar, el foco vuelve al botón que lo abrió.
+  const [opener] = useState(() => document.activeElement);
+  useEffect(() => () => {
+    requestAnimationFrame(() => { if (opener instanceof HTMLElement && opener.isConnected && document.activeElement === document.body) opener.focus(); });
+  }, [opener]);
   const typed = useDebounced(q.trim(), 300);
   const searchQ = useQuery({
     queryKey: ['market-search', typed],
