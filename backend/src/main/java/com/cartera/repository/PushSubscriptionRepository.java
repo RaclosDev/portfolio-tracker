@@ -29,6 +29,11 @@ public interface PushSubscriptionRepository extends JpaRepository<PushSubscripti
     @Query("delete from PushSubscription p where p.userId = :userId and p.id = :id")
     int deleteOwned(UUID userId, Long id);
 
+    /** Los móviles con la app de Android de esta cuenta, menos el de {@code keep} (vacío: ninguno se queda). */
+    @Modifying
+    @Query("delete from PushSubscription p where p.userId = :userId and p.endpoint like 'fcm-token:%' and p.endpoint <> :keep")
+    int deleteNativeExcept(UUID userId, String keep);
+
     @Transactional
     @Modifying
     @Query("update PushSubscription p set p.lastOkAt = :at where p.id = :id")

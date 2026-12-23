@@ -5,6 +5,7 @@ import com.cartera.model.PasswordResetToken;
 import com.cartera.model.User;
 import com.cartera.repository.PasswordResetTokenRepository;
 import com.cartera.repository.UserRepository;
+import com.cartera.service.alerts.WebPushService;
 import com.cartera.service.mail.EmailSender;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -68,6 +69,7 @@ public class PasswordResetService {
     private final PasswordAuthService passwordAuth;
     private final PasskeyService passkeys;
     private final AccountNotices notices;
+    private final WebPushService push;
     private final PasswordEncoder passwordEncoder;
     private final EmailSender mail;
     private final TransactionTemplate transactions;
@@ -78,16 +80,16 @@ public class PasswordResetService {
 
     @Autowired
     public PasswordResetService(UserRepository users, PasswordResetTokenRepository tokens, SessionService sessions,
-                                PasswordAuthService passwordAuth, PasskeyService passkeys, AccountNotices notices,
+                                PasswordAuthService passwordAuth, PasskeyService passkeys, AccountNotices notices, WebPushService push,
                                 PasswordEncoder passwordEncoder, EmailSender mail,
                                 PlatformTransactionManager transactionManager,
                                 @Value("${app.public-url:http://localhost:5173}") String publicUrl) {
-        this(users, tokens, sessions, passwordAuth, passkeys, notices, passwordEncoder, mail, transactionManager,
+        this(users, tokens, sessions, passwordAuth, passkeys, notices, push, passwordEncoder, mail, transactionManager,
                 publicUrl, newExecutor());
     }
 
     PasswordResetService(UserRepository users, PasswordResetTokenRepository tokens, SessionService sessions,
-                         PasswordAuthService passwordAuth, PasskeyService passkeys, AccountNotices notices,
+                         PasswordAuthService passwordAuth, PasskeyService passkeys, AccountNotices notices, WebPushService push,
                          PasswordEncoder passwordEncoder, EmailSender mail,
                          PlatformTransactionManager transactionManager, String publicUrl, Executor executor) {
         this.users = users;
@@ -96,6 +98,7 @@ public class PasswordResetService {
         this.passwordAuth = passwordAuth;
         this.passkeys = passkeys;
         this.notices = notices;
+        this.push = push;
         this.passwordEncoder = passwordEncoder;
         this.mail = mail;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -182,6 +185,7 @@ public class PasswordResetService {
             owner.setGoogleSubject(null);
             users.save(owner);
             sessions.endAll(owner.getId());
+            push.unsubscribeAllNative(owner.getId(), null);
             int passkeysRemoved = passkeys.removeAllOf(owner.getId());
             tokens.deleteAllOf(owner.getId());
             return new Removed(owner, passkeysRemoved, googleUnlinked);

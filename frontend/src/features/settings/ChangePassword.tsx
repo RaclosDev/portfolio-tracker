@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../api/client.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { errorText, toast } from '../../components/feedback.tsx';
+import { nativeToken } from '../../lib/nativePush.ts';
 import { MIN_PASSWORD, newPasswordProblem } from '../auth/passwordRules.ts';
 
 /** Cambiar la contraseña con la sesión abierta. El servidor cierra las demás sesiones y deja abierta la de aquí. */
@@ -28,7 +29,7 @@ function ChangePasswordDialog({ email, onClose }: { email: string; onClose: () =
     setBusy(true);
     setError(null);
     try {
-      await api.changePassword(current, next);
+      await api.changePassword(current, next, nativeToken());
       onClose();
       toast('Contraseña cambiada. Se han cerrado las sesiones de tus otros dispositivos.');
     } catch (err) {

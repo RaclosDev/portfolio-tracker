@@ -5,6 +5,7 @@ import com.cartera.model.PasswordResetToken;
 import com.cartera.model.User;
 import com.cartera.repository.PasswordResetTokenRepository;
 import com.cartera.repository.UserRepository;
+import com.cartera.service.alerts.WebPushService;
 import com.cartera.service.mail.EmailSender;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -44,8 +45,9 @@ class PasswordResetServiceTest {
     // Sin hilo de fondo: el trabajo se hace en el momento.
     private final PasskeyService passkeys = mock(PasskeyService.class);
     private final AccountNotices notices = mock(AccountNotices.class);
+    private final WebPushService push = mock(WebPushService.class);
     private final PasswordResetService service = new PasswordResetService(users, tokens, sessions, passwordAuth, passkeys,
-            notices, encoder, mail, mock(PlatformTransactionManager.class), "https://cartera.test/", Runnable::run);
+            notices, push, encoder, mail, mock(PlatformTransactionManager.class), "https://cartera.test/", Runnable::run);
 
     private User ana(String passwordHash) {
         User ana = User.builder().id(UUID.randomUUID()).email("ana@test.invalid").passwordHash(passwordHash).build();
@@ -116,6 +118,7 @@ class PasswordResetServiceTest {
         assertThat(ana.getPasswordHash()).isEqualTo("{bcrypt}nueva");
         verify(users).save(ana);
         verify(sessions).endAll(ana.getId());
+        verify(push).unsubscribeAllNative(ana.getId(), null);
         verify(tokens).deleteAllOf(ana.getId());
         verify(passwordAuth).forgetFailures("ana@test.invalid");
     }

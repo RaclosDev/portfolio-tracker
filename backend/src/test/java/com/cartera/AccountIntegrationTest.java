@@ -1,5 +1,7 @@
 package com.cartera;
 
+import com.cartera.model.PushSubscription;
+import com.cartera.repository.PushSubscriptionRepository;
 import com.cartera.repository.RefreshTokenRepository;
 import com.cartera.repository.UserRepository;
 import com.cartera.service.auth.GoogleCredentialVerifier;
@@ -24,6 +26,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -65,6 +68,7 @@ class AccountIntegrationTest {
     @Autowired private JsonMapper json;
     @Autowired private UserRepository users;
     @Autowired private RefreshTokenRepository tokens;
+    @Autowired private PushSubscriptionRepository devices;
 
     /** Quien falla 10 veces queda frenado en su IP, pero el dueño de la cuenta entra desde la suya. */
     @Test
@@ -121,6 +125,53 @@ class AccountIntegrationTest {
 
         mvc.perform(refresh(a)).andExpect(status().isUnauthorized());
         mvc.perform(refresh(b)).andExpect(status().isUnauthorized());
+    }
+
+    /** Un móvil perdido no sigue enseñando avisos: solo se queda el que cambia la contraseña, y ninguno al cerrar todo. */
+    @Test
+    void closingSessionsStopsTheAlertsOfTheAppPhones() throws Exception {
+        String email = email("moviles");
+        MockHttpServletResponse reg = register(email);
+        String token = access(reg);
+        UUID ana = users.findByEmail(email).orElseThrow().getId();
+        String otherEmail = email("moviles-de-otro");
+        register(otherEmail);
+        UUID other = users.findByEmail(otherEmail).orElseThrow().getId();
+        String here = "este-movil-" + UUID.randomUUID();
+        String web = "https://fcm.googleapis.com/fcm/send/" + UUID.randomUUID();
+        device(ana, "fcm-token:" + here);
+        device(ana, "fcm-token:perdido-" + UUID.randomUUID());
+        device(ana, web);
+        String foreign = "de-otra-cuenta-" + UUID.randomUUID();
+        device(other, "fcm-token:" + foreign);
+
+        mvc.perform(auth(post("/api/users/me/password"), token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"no-es-esta\",\"newPassword\":\"" + NEW_PASSWORD + "\"}"))
+                .andExpect(status().isForbidden());
+        assertThat(endpoints(ana)).hasSize(3);
+        mvc.perform(auth(post("/api/users/me/password"), token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"" + PASSWORD + "\",\"newPassword\":\"" + NEW_PASSWORD
+                                + "\",\"nativeToken\":\"" + here + "\"}"))
+                .andExpect(status().isOk());
+        assertThat(endpoints(ana)).containsExactlyInAnyOrder("fcm-token:" + here, web);
+
+        mvc.perform(auth(delete("/api/users/me/sessions"), token)).andExpect(status().isNoContent());
+        assertThat(endpoints(ana)).containsExactly(web);
+        assertThat(endpoints(other)).containsExactly("fcm-token:" + foreign);
+    }
+
+    /** Firebase cambia el token: el registro pasa al nuevo, sin sesión y sin dar de alta a quien no estaba. */
+    private void device(UUID user, String endpoint) {
+        PushSubscription s = new PushSubscription();
+        s.setUserId(user);
+        s.setEndpoint(endpoint);
+        s.setP256dh("fcm");
+        s.setAuth("fcm");
+        devices.save(s);
+    }
+
+    private List<String> endpoints(UUID user) {
+        return devices.findByUserIdOrderByCreatedAtAsc(user).stream().map(PushSubscription::getEndpoint).toList();
     }
 
     @Test

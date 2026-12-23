@@ -93,6 +93,18 @@ class NativePushTest {
         assertThatThrownBy(() -> probes.start(UUID.randomUUID(), TOKEN)).isInstanceOf(ApiException.class);
     }
 
+    /** Firebase ya no reconoce el token: la web tiene que saberlo ahora, y no confundirlo con un móvil quitado (404). */
+    @Test
+    void aProbeToADeadTokenTellsTheWebToRegisterAgain() {
+        when(fcm.isEnabled()).thenReturn(true);
+        String endpoint = FcmSender.endpointFor(TOKEN);
+        when(repo.findByEndpoint(endpoint)).thenReturn(Optional.of(device(1L, endpoint)));
+        when(fcm.sendData(anyString(), any(), anyInt())).thenReturn(FcmSender.Result.GONE);
+        assertThatThrownBy(() -> new NativePushProbeService(repo, fcm).start(user, TOKEN))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getStatus().value()).isEqualTo(410));
+        verify(repo).deleteByEndpoint(user, endpoint);
+    }
+
     private WebPushService service() throws GeneralSecurityException {
         return new WebPushService(repo, JsonMapper.builder().build(), new AlertWatchStatus(), fcm,
                 "", "", "mailto:test@test.invalid");

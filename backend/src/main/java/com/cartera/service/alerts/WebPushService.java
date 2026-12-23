@@ -142,6 +142,16 @@ public class WebPushService {
         if (FcmSender.isValidToken(token)) subscriptions.deleteByEndpoint(userId, FcmSender.endpointFor(token));
     }
 
+    /**
+     * Al cerrar las sesiones de la cuenta: sus móviles con la app dejan de recibir avisos, que ya no son de quien los
+     * tiene en la mano. Al volver a entrar, la web los registra sola. {@code keepToken}: el móvil que conserva su
+     * sesión (el que cambia la contraseña), o null.
+     */
+    @Transactional
+    public void unsubscribeAllNative(UUID userId, String keepToken) {
+        subscriptions.deleteNativeExcept(userId, FcmSender.isValidToken(keepToken) ? FcmSender.endpointFor(keepToken) : "");
+    }
+
     @Transactional
     public void unsubscribe(UUID userId, String endpoint) {
         subscriptions.deleteByEndpoint(userId, endpoint);
