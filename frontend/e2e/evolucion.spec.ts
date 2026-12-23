@@ -202,3 +202,16 @@ test('una gráfica guardada que no existe se queda en Resultado', async ({ page 
   await expect(chart(page)).toBeVisible();
   expect(await pressed(page)).toEqual(['Resultado', '1A']);
 });
+
+test('con ganancias de céntimos, el eje no repite cifras', async ({ page }) => {
+  await open(page, () => Promise.resolve({ json: history(0.0025) }));
+  await page.goto('/cartera');
+  await expect(chart(page)).toBeVisible();
+  const axis = async () => (await chart(page).locator('g > text').allTextContents());
+  const labels = await axis();
+  expect(labels.length).toBeGreaterThan(2);
+  expect(new Set(labels).size).toBe(labels.length);
+  // El modo privado sigue quitando las cifras al momento.
+  await page.getByRole('button', { name: 'Modo privado: ocultar mis importes' }).click();
+  expect(new Set(await axis())).toEqual(new Set(['']));
+});

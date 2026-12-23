@@ -1,4 +1,4 @@
-import { niceTicks } from './niceTicks.ts';
+import { compactLabels, niceTicks } from './niceTicks.ts';
 import { type PortfolioHistoryPoint } from '@/shared';
 import { createPortal } from 'react-dom';
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
@@ -13,9 +13,8 @@ import { signed } from './model.ts';
 
 const M = { left: 62, right: 12, top: 12, bottom: 26 };
 const dateLabel = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('es-ES');
-const shortMoney = new Intl.NumberFormat('es-ES', { notation: 'compact', maximumFractionDigits: 1 });
 // En modo privado el eje no lleva cifras: con ellas se deduciría el total.
-const tickLabel = (v: number) => (isPrivate() ? '' : `${shortMoney.format(v)} €`);
+const tickLabel = (label: string) => (isPrivate() ? '' : `${label} €`);
 
 export type HistoryMode = 'result' | 'value' | 'fx';
 
@@ -63,8 +62,9 @@ export function PortfolioHistoryChart({ points, mode, shareSlot, dateSlot }: {
     const min = mode === 'result' ? minValue - pad : Math.max(0, minValue - pad);
     const max = maxValue + pad;
     const ticks = niceTicks(min, max);
+    const labels = compactLabels(ticks);
     // Margen izquierdo: lo que ocupa la etiqueta más larga (≈0,56 em por carácter) más el hueco hasta la gráfica.
-    const left = Math.max(M.left, Math.ceil(Math.max(...ticks.map((v) => tickLabel(v).length)) * labelPx * 0.56) + 14);
+    const left = Math.max(M.left, Math.ceil(Math.max(...labels.map((label) => tickLabel(label).length)) * labelPx * 0.56) + 14);
     const x = (i: number) => left + i / Math.max(1, points.length - 1) * (width - left - M.right);
     const y = (v: number) => M.top + (max - v) / (max - min) * (H - M.top - M.bottom);
     const path = (field: 'valueEur' | 'constantFxEur' | 'resultEur') => {
@@ -76,7 +76,7 @@ export function PortfolioHistoryChart({ points, mode, shareSlot, dateSlot }: {
         return `${command}${x(i).toFixed(2)},${y(p[field]).toFixed(2)}`;
       }).join(' ');
     };
-    return { x, y, left, ticks, actual: path(field), fixed: path('constantFxEur'), hasValues: values.length > 0 };
+    return { x, y, left, ticks, labels, actual: path(field), fixed: path('constantFxEur'), hasValues: values.length > 0 };
   }, [points, compare, field, mode, width, labelPx, H]);
 
   if (!selected) return <p className="chart-empty muted">No hay fechas en este periodo.</p>;
@@ -134,9 +134,9 @@ export function PortfolioHistoryChart({ points, mode, shareSlot, dateSlot }: {
     {geo.hasValues ? <svg ref={svgRef} className="portfolio-history__svg" viewBox={`0 0 ${width} ${H}`} role="img"
       aria-label={`${mode === 'result' ? 'Resultado económico' : 'Valor de cartera'} del ${dateLabel(first.date)} al ${dateLabel(points[points.length - 1]!.date)}${compare ? ', con y sin efecto divisa' : ''}. Con «Elegir fechas» se consulta cada día.`}
       onPointerMove={hover} onPointerDown={pin} onPointerLeave={() => setHoverDate(null)} onPointerCancel={() => setHoverDate(null)}>
-      {geo.ticks.map((v) => <g key={v}>
+      {geo.ticks.map((v, k) => <g key={v}>
         <line x1={geo.left} x2={width - M.right} y1={geo.y(v)} y2={geo.y(v)} stroke="var(--border)" />
-        <text x={geo.left - 10} y={geo.y(v) + 4} textAnchor="end">{tickLabel(v)}</text>
+        <text x={geo.left - 10} y={geo.y(v) + 4} textAnchor="end">{tickLabel(geo.labels[k]!)}</text>
       </g>)}
       {mode === 'result' && <line x1={geo.left} x2={width - M.right} y1={geo.y(0)} y2={geo.y(0)} stroke="var(--text-2)" strokeDasharray="3 4" />}
       {[...new Set(width < 480 ? [0, points.length - 1] : [0, Math.floor((points.length - 1) / 2), points.length - 1])].map((i) =>
