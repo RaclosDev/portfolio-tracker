@@ -8,6 +8,10 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Rapidez
 
+- Renta: el total de retenciones de «Dividendos y primas» ya no suma la de los reembolsos de fondos (#NNN).
+- Dividendos: lo cobrado se ve aunque no haya previsión, y los meses no se montan con letra grande (#NNN).
+- Exposición respeta el tipo «Fondo» puesto a mano en un valor (#NNN).
+- La cabecera no se rompe en tableta y portátil con varias divisas en la lista (#NNN).
 - Con un filtro puesto en Cartera, la gráfica de Evolución también sale al momento con la última guardada (#NNN).
 - El periodo del gráfico va con el tamaño de la vela: dos horas o un día en 1 minuto, un mes en 1 hora, seis meses en diario. El que se elija se recuerda solo para esa vela (#NNN).
 - La gráfica de Evolución sale al momento con la de la última visita y se pone al día sola; antes quedaba en blanco unos segundos (#338).

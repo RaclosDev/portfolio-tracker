@@ -118,7 +118,7 @@ export function AlertsDialog({ itemIds, onClose, onPeek, mine }: {
                 return (
                   <li key={`${a.at}-${i}`}>
                     <Row className="alert-row" type={opens ? 'button' : undefined} onClick={opens ? () => open(a.symbol) : undefined}>
-                      <CompanyLogo symbol={a.symbol} name={a.title} size={32} savedOnly />
+                      <CompanyLogo symbol={a.symbol} name={subject(a)} size={32} savedOnly />
                       <span className="alert-row__name">{subject(a)}</span>
                       <span className="muted small" title={`Mostrado en ${a.host}`}>{time(a.at)}</span>
                       <span className="alert-row__what"><span className={`pill ${PILL[a.kind]}`}>{KIND_LABEL[a.kind]}</span> <span className="muted small">{a.body}</span></span>

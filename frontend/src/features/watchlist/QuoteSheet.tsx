@@ -244,7 +244,8 @@ export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline
               <button type="button" className="icon-btn sheet__edit" onClick={onDone} aria-label="Cancelar" title="Cancelar (Esc)">
                 ×
               </button>
-              <button type="submit" className="icon-btn sheet__edit sheet__save" disabled={ed.pending} aria-label="Guardar" title="Guardar (Intro)">
+              {/* El segundo clic de un doble clic en el lápiz cae aquí: no guarda ni cierra. */}
+              <button type="submit" className="icon-btn sheet__edit sheet__save" disabled={ed.pending} onClick={(e) => { if (e.detail > 1) e.preventDefault(); }} aria-label="Guardar" title="Guardar (Intro)">
                 <Icon name="check" />
               </button>
             </span>

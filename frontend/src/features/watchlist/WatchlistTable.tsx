@@ -735,7 +735,7 @@ const Row = memo(function Row({ r, open, visible, base, sparks, findHolding, h, 
   return (
     <tr
       id={`fila-${r.item.id}`}
-      className={`row row--${r.metrics.status}${r.metrics.sellStatus === 'reached' ? ' row--sell' : ''}${r.item.orderActive || r.item.sellOrderActive ? ' row--order' : ''}${open ? ' row--open' : ''}`}
+      className={`row row--${r.metrics.status}${r.metrics.sellStatus === 'reached' ? ' row--sell' : ''}${r.item.orderActive || r.item.sellOrderActive ? ' row--order' : ''}${open ? ' row--open' : ''}${(r.quote?.price ?? 1) < 0.001 ? ' row--tiny' : ''}`}
       onClick={onRowClick}
       onDoubleClick={(e) => {
         if (!clicked.current || e.timeStamp - clicked.current > 1000) return;

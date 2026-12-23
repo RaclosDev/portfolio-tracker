@@ -320,6 +320,9 @@ p, li { text-wrap: pretty; }
 }
 .tab__count { font-size: var(--fs-2xs); padding: 0 6px; border-radius: 99px; background: var(--border); }
 .tabs__sep { flex: 0 0 1px; align-self: stretch; margin: 6px 6px; background: var(--border); }
+.topbar :is(.brand__name, .chip) { white-space: nowrap; }
+/* Con varias divisas, la primera: las demás están en la ficha y aquí echaban al nombre de la lista. */
+@media (min-width: 701px) and (max-width: 1439px) { .topbar__right .chip ~ .chip { display: none; } }
 .topbar__right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .chip {
   font-size: var(--fs-xs); padding: 3px 8px; border-radius: 99px;
@@ -915,7 +918,10 @@ fieldset.form__section { min-inline-size: 0; }
 .settings__reset { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); margin-bottom: 14px; }
 .settings__reset:hover:not(:disabled) { color: var(--text); }
 .settings__logout { display: inline-flex; align-items: center; gap: 8px; }
-.setting-row { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.setting-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.setting-row:has(select) { grid-template-columns: minmax(0, 1fr) fit-content(68%); }
+.setting-row:has(select) > * { min-width: 0; }
+.setting-row select { max-width: 100%; text-overflow: ellipsis; }
 .setting-row:last-child { border-bottom: 0; }
 .settings__panel .setting-row:last-child { border-bottom-width: 1px; }
 .setting-row__label { display: grid; gap: 2px; }
@@ -1775,6 +1781,8 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .col-mobile-price .mkt { display: none; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .col-mobile-buy .stack--right { align-items: flex-end; gap: 2px; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .col-mobile-buy .num { font-size: var(--fs-sm); }
+  /* «0,0000123 $»: tres cifras así no caben a su tamaño. */
+  table.wl-table.wl-table--watchlist.wl-table--watchlist tr.row--tiny > :is(.col-mobile-price, .col-mobile-buy) .num:not(#x) { font-size: min(var(--fs-2xs), 2.6vw); letter-spacing: -0.02em; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .col-mobile-buy .pill { font-size: var(--fs-2xs); padding: 1px 4px; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .th-btn { min-width: 0; }
 }
@@ -2780,12 +2788,12 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 .dividends__h { margin: 0 0 8px; font-size: var(--fs-md); }
 .dividend-months { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 4px; margin-top: 12px; }
 .dividend-months button {
-  display: grid; grid-template-rows: 16px 120px auto; gap: 4px; padding: 4px 0; min-width: 0; border: 0; border-radius: 6px;
+  display: grid; grid-template: 16px 120px auto / minmax(0, 1fr); gap: 4px; padding: 4px 0; min-width: 0; border: 0; border-radius: 6px;
   background: none; color: var(--text); font: inherit; cursor: pointer;
 }
 .dividend-months button:disabled { color: var(--text-2); cursor: default; }
 .dividend-months button[aria-pressed='true'] { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--accent); }
-.dividend-months__value { font-size: var(--fs-2xs); text-align: center; }
+.dividend-months__value { justify-self: center; font-size: var(--fs-2xs); white-space: nowrap; }
 .dividend-months__bar { display: flex; flex-direction: column; justify-content: flex-end; width: min(100%, 34px); margin: 0 auto; border-bottom: 1px solid var(--border); }
 .dividend-months__bar i { display: block; background: var(--accent); }
 .dividend-months__bar .is-estimated, .dividend-legend .is-estimated { background: color-mix(in oklab, var(--accent) 38%, transparent); }
@@ -3273,8 +3281,14 @@ dialog .toasts { bottom: auto !important; top: calc(8px + env(safe-area-inset-to
   :root[data-font='xlarge'] .portfolio-chart-tabs button { padding-inline: 4px; }
   :root[data-font='xlarge'] .pcard__head h2 { min-width: 0; white-space: normal; }
   :root[data-font='xlarge'] .watchlist-toolbar .side-filter button { padding-inline: min(8px, 2.2vw - 3px); font-size: min(var(--fs-sm), 4.6vw); }
-  :root[data-font='xlarge'] :is(.dividend-months__name i, .dividend-calendar .logo) { display: none; }
-  :root[data-font='xlarge'] button[aria-pressed='false'] > .dividend-months__value { visibility: hidden; }
+  :root[data-font='xlarge'] .dividend-calendar .logo, :root:is([data-font='large'], [data-font='xlarge']) .dividend-months__name i { display: none; }
+  :root:is([data-font='large'], [data-font='xlarge']) button[aria-pressed='false'] > .dividend-months__value { visibility: hidden; }
+}
+@media (max-width: 350px) {
+  .dividend-months__name i { display: none; }
+  button[aria-pressed='false'] > .dividend-months__value { visibility: hidden; }
+  :root[data-font='xlarge'] .wl-table.cartera-compact:not(.registro-table) thead th.al-right { font-size: 0.66em; letter-spacing: -0.02em; }
+  :root[data-font='xlarge'] .cartera-open tfoot td.al-right .sub { display: none; }
 }
 :root .renta-list li > .sub.num:nth-child(3) { white-space: normal !important; }
 /* Marcar operaciones no mueve la tabla: la barra flota abajo. */

@@ -35,5 +35,7 @@ test('importar operaciones: se marca el paso en el que se está y lo que falla s
   await expect(dialog.locator(isMobile ? '.import-list li' : 'tbody tr').first()).toContainText('no existe');
   // La fila con error no se añade; la buena, sin tener que apartar nada.
   await expect(dialog.getByRole('status').filter({ hasText: '1 correcta · 1 con errores' })).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Añadir 1 operación' })).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Añadir 1 operación' }).click();
+  // El resultado también cuenta la fila con error.
+  await expect(page.getByText('Añadida 1 operación. 1 fila omitida.')).toBeVisible();
 });

@@ -69,6 +69,9 @@ export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: 
   // El neto, sin comisiones ni retención en origen: es la cifra que usan el Resumen y la ficha.
   const lastYearNet = income.reduce((s, i) => s + (i.date > since && i.date <= today ? i.econEur : 0), 0);
 
+  /** Lo cobrado se sabe por las operaciones, haya previsión o no. */
+  const paid = lastYear > 0 && <section className="pcard"><div className="highlights"><Figure label="Cobrado en 12 meses, bruto" value={eur(lastYear)} sub={lastYear - lastYearNet > 0.005 ? `${eur(lastYearNet)} netos` : undefined} /></div></section>;
+
   if (query.isError && !query.data)
     return (
       <div className="dividends">
@@ -76,13 +79,18 @@ export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: 
           No se ha podido cargar la previsión. {' '}
           <button type="button" className="btn" onClick={() => void query.refetch()}>Reintentar</button>
         </div>
-        {lastYear > 0 && <section className="pcard"><div className="highlights"><Figure label="Cobrado en 12 meses, bruto" value={eur(lastYear)} /></div></section>}
+        {paid}
       </div>
     );
   if (query.isPending) return <TableSkeleton />;
   const stale = query.isError || Object.values(query.data).some((d) => d.stale);
   if (!f.expected.length)
-    return <p className="empty">{stale ? 'Ahora mismo no se pueden consultar los dividendos. Prueba dentro de un rato.' : 'Ninguno de los valores que tienes ha repartido dividendo en el último año.'}</p>;
+    return (
+      <div className="dividends">
+        <p className="empty">{stale ? 'Ahora mismo no se pueden consultar los dividendos. Prueba dentro de un rato.' : paid ? 'No hay dividendos previstos.' : 'Ninguno de los valores que tienes ha repartido dividendo en el último año.'}</p>
+        {paid}
+      </div>
+    );
 
   const { valueEur, missing } = model.valuation.summary;
   const max = Math.max(...f.months.map((m) => m.confirmedEur + m.estimatedEur), 1);

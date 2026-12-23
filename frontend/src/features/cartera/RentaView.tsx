@@ -69,6 +69,8 @@ export function RentaView({ model, onOpen }: { model: CarteraModel; onOpen: (tic
   const hasFees = y.rcmLines.some((l) => l.item.feesEur);
   const hasForeign = y.rcmLines.some((l) => l.item.withholdingForeign);
   const hasEs = y.rcmLines.some((l) => l.withholdingEs);
+  // Solo la de estos cobros: `y.withholdingEs` lleva además la de los reembolsos de fondos.
+  const rcmWithheldEs = y.rcmLines.reduce((s, l) => s + l.withholdingEs, 0);
   // Ventas con pérdida de valores cuyo tipo es una deducción: el plazo de la recompra (dos meses o un año) depende de él.
   const guessedKinds = [...new Map(y.sales
     .filter((s) => s.taxGainEur < -0.005 || s.deferredLossEur > 0.005)
@@ -287,7 +289,7 @@ export function RentaView({ model, onOpen }: { model: CarteraModel; onOpen: (tic
                 left={<>{shortDate(i.date)}{i.type !== 'dividend' && ` · ${OPERATION_LABELS[i.type].toLowerCase()}`}{i.feesEur ? <><br />Comisiones {eur(i.feesEur)}</> : null}</>}
                 right={<Withheld es={withholdingEs} estimated={estimated} foreign={i.withholdingForeign} />} />
             ))}
-            <Entry name="Total" value={y.rcmBalance} neutral right={<Withheld es={y.withholdingEs} foreign={y.withholdingForeign} />} />
+            <Entry name="Total" value={y.rcmBalance} neutral right={<Withheld es={rcmWithheldEs} foreign={y.withholdingForeign} />} />
           </ul>
         ) : (
           <div className="table-wrap">
@@ -328,7 +330,7 @@ export function RentaView({ model, onOpen }: { model: CarteraModel; onOpen: (tic
                   <th scope="row" colSpan={2}>Total</th>
                   {hasFees && <td className="al-right num">{eur(y.rcmGross)}</td>}
                   {hasFees && <td className="al-right num">{eur(y.rcmFees)}</td>}
-                  {hasEs && <td className="al-right num">{eur(y.withholdingEs)}</td>}
+                  {hasEs && <td className="al-right num">{eur(rcmWithheldEs)}</td>}
                   {hasForeign && <td className="al-right num">{eur(y.withholdingForeign)}</td>}
                   <td className="al-right num">{eur(y.rcmBalance)}</td>
                 </tr>

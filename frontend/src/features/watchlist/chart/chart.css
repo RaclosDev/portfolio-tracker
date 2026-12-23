@@ -271,7 +271,7 @@
   font-size: 13px; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text); cursor: pointer;
 }
 .xp-candles__periods button:hover, .xp-candles__scales button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
-.xp-candles__periods button.on, .xp-candles__scales button.on { color: var(--accent); }
+.xp-candles__periods button.on, .xp-candles__scales button.on { color: color-mix(in srgb, var(--accent) 80%, var(--text)); }
 .xp-candles__periods button.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .xp-candles__periods button:focus-visible, .xp-candles__scales button:focus-visible { outline: 2px solid var(--accent); }
 .xp-candles__scales { margin-left: 0; }

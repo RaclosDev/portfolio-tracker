@@ -145,8 +145,8 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
         try { localStorage.setItem(templateKey(header), JSON.stringify(options)); }
         catch { storageNote = ' El navegador no ha permitido recordar el formato.'; }
       }
-      const skipped = ignored + res.skipped;
-      setDone(`Añadidas ${res.imported} operaciones. ${skipped} ${skipped === 1 ? 'fila omitida' : 'filas omitidas'}.${res.savedTo ? ' Se ha guardado una copia de la cartera anterior en Ajustes → Copias.' : ''}${storageNote}`);
+      const skipped = ignored + invalid + res.skipped;
+      setDone(`${res.imported === 1 ? 'Añadida 1 operación' : `Añadidas ${res.imported} operaciones`}. ${skipped} ${skipped === 1 ? 'fila omitida' : 'filas omitidas'}.${res.savedTo ? ' Se ha guardado una copia de la cartera anterior en Ajustes → Copias.' : ''}${storageNote}`);
     } catch (err) { setError(formError(err, 'No se pudo importar.', true)); }
   };
 

@@ -31,6 +31,8 @@ export function installTooltips(): void {
   document.body.append(tip);
 
   let target: Element | null = null;
+  /** Dónde se pulsó: lo que aparece justo ahí con el ratón quieto (el ✓ al pulsar el lápiz) no lo ha buscado nadie. */
+  let pressed: { x: number; y: number } | null = null;
   let timer: number | undefined;
   /** Control al que se le ha puesto la caja como descripción al enfocarlo; se le quita al cerrarla. */
   let described: Element | null = null;
@@ -73,7 +75,7 @@ export function installTooltips(): void {
   };
 
   document.addEventListener('pointerover', (e) => {
-    if (e.pointerType !== 'mouse') return;
+    if (e.pointerType !== 'mouse' || (pressed?.x === e.clientX && pressed.y === e.clientY)) return;
     const el = owner(e.target);
     if (el === target) return;
     hide();
@@ -86,6 +88,7 @@ export function installTooltips(): void {
       place(el);
     }, DELAY);
   });
+  document.addEventListener('pointermove', (e) => { if (pressed && (pressed.x !== e.clientX || pressed.y !== e.clientY)) pressed = null; }, { passive: true });
   // Foco con el teclado: la descripción se pone ya (el lector la lee al enfocar) y la caja sale con el mismo retardo.
   let touch = false;
   document.addEventListener('focusin', (e) => {
@@ -119,6 +122,7 @@ export function installTooltips(): void {
   });
   document.addEventListener('pointerdown', (e) => {
     hide();
+    pressed = { x: e.clientX, y: e.clientY };
     touch = e.pointerType !== 'mouse';
     // Al tocar (no con ratón), el «title» se pasa a «data-tip» antes de que el navegador saque su ayuda nativa,
     // que en Android se quedaba pegada tras una pulsación larga sobre las etiquetas.
