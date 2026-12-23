@@ -21,7 +21,14 @@ public final class PortfolioDtos {
     /** La cartera en pantalla: el registro completo y los precios de lo que sigue abierto. */
     public record CarteraView(List<InstrumentResponse> instruments, List<OperationResponse> operations,
                               Map<String, Quote> quotes, Map<String, Double> fx, List<String> fxStale,
-                              String generatedAt, String throttledUntil) {
+                              String generatedAt, String throttledUntil,
+                              /* true: algún precio es el último conocido y se está renovando. */
+                              @JsonInclude(JsonInclude.Include.NON_NULL) Boolean renew) {
+
+        public CarteraView(List<InstrumentResponse> instruments, List<OperationResponse> operations, Map<String, Quote> quotes,
+                           Map<String, Double> fx, List<String> fxStale, String generatedAt, String throttledUntil) {
+            this(instruments, operations, quotes, fx, fxStale, generatedAt, throttledUntil, null);
+        }
     }
 
     /** Lo que cambia de {@link CarteraView} entre dos refrescos en directo: sin operaciones ni instrumentos. */

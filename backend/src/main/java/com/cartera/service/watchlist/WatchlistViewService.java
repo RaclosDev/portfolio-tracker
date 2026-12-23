@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Monta una lista en pantalla: cotizaciones, consenso de analistas, tipos de cambio y cálculos de cada fila. */
 @Slf4j
@@ -62,9 +63,14 @@ public class WatchlistViewService {
      * Sin transacción: las llamadas a mercado tardan y no deben retener una conexión del pool mientras tanto.
      */
     public WatchlistView view(UUID userId, Long listId, boolean force, Long maxAgeMs) {
+        return view(userId, listId, force, maxAgeMs, false);
+    }
+
+    /** {@code first}: la primera carga, con los últimos precios conocidos y sin esperar a la fuente ({@code renew}). */
+    public WatchlistView view(UUID userId, Long listId, boolean force, Long maxAgeMs, boolean first) {
         WatchList list = lists.owned(userId, listId);
         List<ItemResponse> rows = items.findByListIdOrderByPositionAscIdAsc(listId).stream().map(ItemResponse::of).toList();
-        return build(userId, new ListResponse(list.getId(), list.getName(), rows.size()), rows, force, maxAgeMs);
+        return build(userId, new ListResponse(list.getId(), list.getName(), rows.size()), rows, force, maxAgeMs, first);
     }
 
     /**
@@ -87,6 +93,11 @@ public class WatchlistViewService {
 
     /** La lista «Visitados»: filas sin precios de compra montadas con lo abierto desde el buscador. */
     public WatchlistView visited(UUID userId, boolean force, Long maxAgeMs) {
+        return visited(userId, force, maxAgeMs, false);
+    }
+
+    /** {@code first}: como en {@link #view(UUID, Long, boolean, Long, boolean)}. */
+    public WatchlistView visited(UUID userId, boolean force, Long maxAgeMs, boolean first) {
         List<VisitedResponse> entries = visited.list(userId);
         List<ItemResponse> rows = new ArrayList<>();
         for (int i = 0; i < entries.size(); i++) {
@@ -96,11 +107,16 @@ public class WatchlistViewService {
             rows.add(new ItemResponse((long) -(i + 1), VISITED_LIST_ID, e.symbol(), null, e.isin(), name, List.of(),
                     null, null, null, null, false, null, null, List.of(), false, null, null, null, null, at, at));
         }
-        return build(userId, new ListResponse(VISITED_LIST_ID, VISITED_LIST_NAME, rows.size()), rows, force, maxAgeMs);
+        return build(userId, new ListResponse(VISITED_LIST_ID, VISITED_LIST_NAME, rows.size()), rows, force, maxAgeMs, first);
     }
 
-    private WatchlistView build(UUID userId, ListResponse list, List<ItemResponse> rows, boolean force, Long maxAgeMs) {
-        return build(list, rows, settings.get(userId), force, maxAgeMs);
+    private WatchlistView build(UUID userId, ListResponse list, List<ItemResponse> rows, boolean force, Long maxAgeMs,
+                                boolean first) {
+        Settings s = settings.get(userId);
+        if (!first || force) return build(list, rows, s, force, maxAgeMs);
+        AtomicBoolean renew = new AtomicBoolean();
+        List<String> symbols = rows.stream().map(ItemResponse::symbol).toList();
+        return build(list, rows, s, market.getLastQuotes(symbols, maxAgeMs != null ? maxAgeMs : market.quoteTtlMs(), renew), renew);
     }
 
     /** Cotizaciones de unos símbolos, de la misma caché que la lista. El vigilante pide así las de todas a la vez. */
@@ -119,6 +135,11 @@ public class WatchlistViewService {
      * pedidas: no lee nada de la base de datos, solo pide consenso y cambios a la caché de mercado.
      */
     public WatchlistView build(ListResponse list, List<ItemResponse> rows, Settings s, Map<String, Quote> quotes) {
+        return build(list, rows, s, quotes, null);
+    }
+
+    private WatchlistView build(ListResponse list, List<ItemResponse> rows, Settings s, Map<String, Quote> quotes,
+                                AtomicBoolean renew) {
         List<String> symbols = rows.stream().map(ItemResponse::symbol).toList();
         List<String> equities = symbols.stream().filter(sym -> {
             Quote q = quotes.get(sym);
@@ -128,7 +149,8 @@ public class WatchlistViewService {
         Map<String, AnalystTargets> targets = market.getTargets(equities, false);
         Set<String> fxStale = new LinkedHashSet<>();
         List<String> currencies = quotes.values().stream().map(Quote::currency).filter(Objects::nonNull).distinct().toList();
-        Map<String, Double> fx = market.getFxRates(s.baseCurrency(), currencies, null, fxStale);
+        Map<String, Double> fx = renew != null ? market.getLastFxRates(s.baseCurrency(), currencies, fxStale, renew)
+                : market.getFxRates(s.baseCurrency(), currencies, null, fxStale);
 
         LocalDate today = LocalDate.now(MADRID);
         List<WatchlistView.Row> out = new ArrayList<>();
@@ -147,6 +169,7 @@ public class WatchlistViewService {
             out.add(new WatchlistView.Row(shown, quote, t, Metrics.compute(item, quote, t, fxRate, s, today)));
         }
         return new WatchlistView(list, s, out, fx, List.copyOf(fxStale),
-                YahooProvider.ISO_MS.format(Instant.now()), market.throttledUntilIso());
+                YahooProvider.ISO_MS.format(Instant.now()), market.throttledUntilIso(),
+                renew != null && renew.get() ? true : null);
     }
 }

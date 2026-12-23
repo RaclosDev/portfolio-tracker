@@ -23,6 +23,13 @@ export function allMarketsClosed(quotes: Iterable<Quote | null | undefined>): bo
   return any;
 }
 
+/** Cuánto se espera para volver a pedir los precios que el servidor está renovando. */
+export const RENEW_POLL_MS = 500;
+
+/** ¿Ha contestado el servidor con los últimos precios conocidos? Si la siguiente petición falla, al ritmo normal. */
+export const renewing = ({ state }: { state: { data?: { renew?: boolean }; status: string } }) =>
+  state.data?.renew && state.status !== 'error' ? RENEW_POLL_MS : false;
+
 /** Cada cuánto pedir precios: `normalMs` con alguna bolsa abierta; con todas cerradas, mucho más despacio. */
 export function pollInterval(quotes: Iterable<Quote | null | undefined> | undefined, normalMs: number): number {
   return quotes && allMarketsClosed(quotes) ? Math.max(normalMs, CLOSED_POLL_MS) : normalMs;

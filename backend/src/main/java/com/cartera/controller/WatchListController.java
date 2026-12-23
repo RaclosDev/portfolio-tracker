@@ -59,12 +59,13 @@ public class WatchListController {
         lists.delete(user.id(), id);
     }
 
-    /** La lista con precios y cálculos. {@code live}: precios casi en directo (la lista está en pantalla). */
+    /** La lista con precios y cálculos. {@code live}: precios casi en directo (la lista está en pantalla). {@code saved}: la primera carga, con los últimos conocidos. */
     @GetMapping("/{id}/watchlist")
     public WatchlistView watchlist(@AuthenticationPrincipal CurrentUser user, @PathVariable Long id,
                                    @RequestParam(required = false) @Pattern(regexp = "1|true") String force,
-                                   @RequestParam(required = false) @Pattern(regexp = "1|true") String live) {
-        return views.view(user.id(), id, force != null, live != null ? MarketController.LIVE_MAX_AGE_MS : null);
+                                   @RequestParam(required = false) @Pattern(regexp = "1|true") String live,
+                                   @RequestParam(required = false) @Pattern(regexp = "1|true") String saved) {
+        return views.view(user.id(), id, force != null, live != null ? MarketController.LIVE_MAX_AGE_MS : null, saved != null);
     }
 
     @PostMapping("/{id}/import")
