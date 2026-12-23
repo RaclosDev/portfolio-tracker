@@ -38,7 +38,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -90,6 +93,7 @@ public class MarketService {
     /** Días que se recuerda un salto y que se buscan splits hacia atrás. */
     private static final int JUMP_DAYS = 7;
     private static final long SPLIT_RECHECK_MS = 60 * 60_000L;
+    private static final ZoneId NEW_YORK = ZoneId.of("America/New_York");
     private static final long HISTORY_TTL_MS = 60 * 60_000L;
     private static final long EMPTY_HISTORY_TTL_MS = 5 * 60_000L;
     private static final long PROFILE_TTL_MS = 30L * 24 * 60 * 60_000;
@@ -206,7 +210,11 @@ public class MarketService {
     /** Cuándo se guardaron por última vez las velas diarias de cada valor en la base de datos. */
     private final Map<String, Long> candlesPersistedAt = new ConcurrentHashMap<>();
     private final Map<String, CompletableFuture<DividendsResult>> dividendsPending = new ConcurrentHashMap<>();
-    private final Map<String, HistoryRange> refreshQueue = new ConcurrentHashMap<>();
+    /** Lo que se renueva en segundo plano, de uno en uno; cada tarea dice si ha pedido algo a la fuente. */
+    private final Map<String, Supplier<Boolean>> refreshQueue = new ConcurrentHashMap<>();
+    /** Cierres diarios pedidos hace poco en segundo plano: si la fuente falla, no se insiste en cada visita. */
+    private final Cache<String, Boolean> dailyAsked = Caffeine.newBuilder().maximumSize(5_000)
+            .expireAfterWrite(10, TimeUnit.MINUTES).build();
     private final AtomicBoolean refreshing = new AtomicBoolean();
     private final Map<String, CompletableFuture<AnalystTargets>> targetsPending = new ConcurrentHashMap<>();
     /** Consensos caducados que esperan a renovarse en segundo plano, de uno en uno. */
@@ -807,8 +815,46 @@ public class MarketService {
     // ---------------------------------------------------------------- históricos
 
     public DailyHistoryResult getDailyHistory(String symbol, LocalDate from) {
-        String start = from.minusDays(7).getYear() + "-01-01";
+        String start = dailyStart(from);
         return once(dailyPending, start + ":" + symbol, () -> loadDailyHistory(symbol, start));
+    }
+
+    private static String dailyStart(LocalDate from) {
+        return from.minusDays(7).getYear() + "-01-01";
+    }
+
+    /**
+     * Cierres diarios para pintar la gráfica de la cartera sin esperar a la fuente: si los guardados son posteriores al
+     * último cierre de Estados Unidos ya tienen todos los días terminados, así que se dan tal cual y se renuevan en
+     * segundo plano (el valor de hoy lo pone el precio en directo). Más viejos, o con un salto de precio que puede ser
+     * un split, se piden antes de contestar. Lo que necesita el dato exacto usa {@link #getDailyHistory}.
+     */
+    public DailyHistoryResult getDailyHistorySaved(String symbol, LocalDate from) {
+        String kind = "daily-v1-" + dailyStart(from);
+        String key = kind + ":" + symbol;
+        Entry<DailyHistory> saved = memGet(key);
+        if (saved == null) {
+            saved = load(kind, symbol, DailyHistory.class);
+            if (saved != null) mem.put(key, saved);
+        }
+        if (saved == null || saved.value() == null || saved.value().points().isEmpty() || jumps.containsKey(symbol)
+                || saved.fetchedAt() < lastUsClose(ZonedDateTime.now(NEW_YORK)).toInstant().toEpochMilli()) {
+            return getDailyHistory(symbol, from);
+        }
+        if (System.currentTimeMillis() - saved.fetchedAt() >= HISTORY_TTL_MS && dailyAsked.asMap().putIfAbsent(key, true) == null) {
+            queueRefresh(key, () -> {
+                getDailyHistory(symbol, from);
+                return true;
+            });
+        }
+        return DailyHistoryResult.of(saved.value(), false);
+    }
+
+    /** El último cierre de Wall Street (con un margen para que las fuentes lo publiquen), que es el más tardío del día. */
+    static ZonedDateTime lastUsClose(ZonedDateTime now) {
+        ZonedDateTime close = now.withZoneSameInstant(NEW_YORK).truncatedTo(ChronoUnit.DAYS).withHour(16).withMinute(30);
+        while (close.isAfter(now) || close.getDayOfWeek().getValue() > 5) close = close.minusDays(1);
+        return close;
     }
 
     private DailyHistoryResult loadDailyHistory(String symbol, String start) {
@@ -905,23 +951,28 @@ public class MarketService {
 
     /** Renueva históricos viejos poco a poco, sin bloquear la respuesta. */
     private void queueRefresh(String symbol, HistoryRange range) {
-        refreshQueue.put(range.id() + ":" + symbol, range);
+        String key = "history-" + range.id() + ":" + symbol;
+        queueRefresh(key, () -> {
+            Entry<?> hit = mem.getIfPresent(key);
+            if (hit != null && System.currentTimeMillis() - hit.fetchedAt() < SPARK_TTL_MS) return false;
+            mem.invalidate(key);
+            getHistory(symbol, range);
+            return true;
+        });
+    }
+
+    private void queueRefresh(String key, Supplier<Boolean> task) {
+        refreshQueue.put(key, task);
         if (!refreshing.compareAndSet(false, true)) return;
         AppThreads.start("market-refresh", () -> {
             try {
                 while (!refreshQueue.isEmpty()) {
                     var next = refreshQueue.entrySet().iterator().next();
                     refreshQueue.remove(next.getKey());
-                    HistoryRange r = next.getValue();
-                    String sym = next.getKey().substring(r.id().length() + 1);
-                    String key = "history-" + r.id() + ":" + sym;
-                    Entry<?> hit = mem.getIfPresent(key);
-                    if (hit != null && System.currentTimeMillis() - hit.fetchedAt() < SPARK_TTL_MS) continue;
-                    mem.invalidate(key);
                     try {
-                        getHistory(sym, r);
+                        if (!next.getValue().get()) continue;
                     } catch (RuntimeException e) {
-                        log.debug("Sin histórico de {} en segundo plano: {}", sym, e.getMessage());
+                        log.debug("Sin renovar {} en segundo plano: {}", next.getKey(), e.getMessage());
                     }
                     Thread.sleep(REFRESH_GAP_MS);
                 }

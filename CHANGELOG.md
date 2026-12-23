@@ -12,6 +12,10 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 - Al apuntar una operación, la gráfica se vuelve a calcular con ella; mientras llega no la enseña como ganancia (#NNN).
 - Los logos están listos desde que arranca el servidor y los splits se miran después de la gráfica, sin descargar dos veces los mismos cierres (#NNN).
 
+- Abrir y cerrar la ficha de un valor responde antes, sobre todo en el móvil y con listas largas (#NNN).
+- El gráfico de un valor ya visto sale al momento con las velas de la última vez, y los logos enseñan las iniciales mientras llegan (#NNN).
+- Con el servidor caído, los datos guardados siguen a la vista en vez de una pantalla de error (#NNN).
+
 ### Operación
 
 - Construir la imagen ya no depende solo de Maven Central: si limita las descargas, prueba con la copia que mantiene Google (#NNN).

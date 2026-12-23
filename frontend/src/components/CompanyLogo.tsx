@@ -3,6 +3,9 @@ import { useEffect, useState } from 'react';
 /** ISIN sin logo (o con el logo roto) y hasta cuándo no se vuelven a pedir al montar otra vez la fila o el detalle. */
 const missing = new Map<string, number>();
 
+/** Logos ya pintados en esta visita. */
+const shown = new Set<string>();
+
 /** Por qué falló un logo, una sola petición por imagen aunque salga en varias filas. */
 const probes = new Map<string, Promise<number>>();
 function probe(src: string): Promise<number> {
@@ -112,21 +115,29 @@ export function CompanyLogo({ isin, symbol, name, size = 28, className = '' }: P
       setWaiting(false);
     }, RETRIES_MS[attempt] ?? RETRY_EVERY_MS);
   };
+  // Las iniciales salen debajo hasta que hay logo: en la primera visita se veía un círculo vacío un par de segundos.
+  // Al cargar se quitan (muchos logos son transparentes) y no vuelven al montar otra fila con el mismo.
+  const ready = shown.has(src);
   return (
+    <span className={`logo ${ready ? '' : 'logo--initials logo--wait'} ${className}`} style={style} aria-hidden>
+    {!ready && <span>{initials(name)}</span>}
     <img
-      className={`logo ${className}`}
-      style={style}
       src={src}
       alt=""
-      aria-hidden
       width={size}
       height={size}
       loading="lazy"
       decoding="async"
+      onLoad={() => {
+        if (shown.has(src)) return;
+        shown.add(src);
+        rerender((n) => n + 1);
+      }}
       onError={() => {
         // Un 404 es «la fuente no tiene logo»: no se insiste cada minuto. Lo demás (límite de la API, red) es pasajero.
         probe(src).then((status) => (status === 404 ? giveUp() : retry()), retry);
       }}
     />
+    </span>
   );
 }

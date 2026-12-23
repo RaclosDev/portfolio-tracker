@@ -33,6 +33,7 @@ import { BENCHMARKS } from './benchmarks.ts';
 import { canShareFiles, composeImage, downloadImage, shareImage } from '../../lib/shareImage.ts';
 import { inverse, type DrawingsChange } from './drawingsChange.ts';
 import { drawingsQuery, useDrawingsSave } from './drawingsQuery.ts';
+import { readCandles, saveCandles, type CandlesData } from './savedCandles.ts';
 import { candlesQuery, intradayQuery, isIntradayInterval } from './candlesQueries.ts';
 import { ExtendedHoursPrimitive } from './ExtendedHoursPrimitive.ts';
 import { extTitle as quoteExtTitle } from '../../components/SessionMark.tsx';
@@ -234,7 +235,22 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const drawingsReady = drawingsQ.data !== undefined;
   const { queue, save } = useDrawingsSave(qc, symbol);
   const drawings = drawingsQ.data ?? NO_DRAWINGS;
-  const recent = candlesQ.data?.candles ?? NO_CANDLES;
+  // Un valor ya abierto otras veces sale con las velas de la última hasta que llegan las de ahora (`savedCandles.ts`).
+  const [saved, setSaved] = useState<{ symbol: string; data: CandlesData } | null>(null);
+  const arrived = candlesQ.data !== undefined;
+  useEffect(() => {
+    if (qc.getQueryData(['candles', symbol])) return;
+    let live = true;
+    void readCandles(symbol).then((data) => { if (live && data) setSaved({ symbol, data }); });
+    return () => { live = false; };
+  }, [qc, symbol]);
+  // Una vez por valor, no en cada precio en directo: la última vela de hoy se corrige sola.
+  useEffect(() => {
+    const data = arrived ? qc.getQueryData<CandlesData>(['candles', symbol]) : undefined;
+    if (data) void saveCandles(symbol, data);
+  }, [arrived, qc, symbol]);
+  const showingSaved = !arrived && saved?.symbol === symbol;
+  const recent = candlesQ.data?.candles ?? (showingSaved ? saved.data.candles : NO_CANDLES);
   /** Toda la historia del valor: se pide solo al alejar el gráfico hasta el principio de los cinco años. */
   const [wantAllOf, setWantAllOf] = useState<string | null>(null);
   const wantAll = wantAllOf === symbol;
@@ -2373,7 +2389,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const toolTitle = (t: DrawTool) => (TOOL_INFO[t][1] ? `${TOOL_INFO[t][0]} (${TOOL_INFO[t][1]})` : TOOL_INFO[t][0]);
   // Sin instrucciones de uso de las herramientas: solo avisos de datos o de guardado.
   const notes = [
-    (intraday ? intradayQ.data?.stale : candlesQ.data?.stale) && 'Datos guardados: la fuente no responde',
+    ((intraday ? intradayQ.data?.stale : candlesQ.data?.stale) || (showingSaved && candlesQ.isError)) && 'Datos guardados: la fuente no responde',
+    showingSaved && !candlesQ.isError && 'Actualizando…',
     adjustDiv && !flat && dividendsQ.isError && 'No se pudieron cargar los dividendos: precios sin ajustar',
   ].filter((n): n is string => !!n);
   const toggle = (icon: IconName, label: string, on: boolean, onClick: () => void, disabled = false) => (
@@ -2880,7 +2897,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
               <ChartIcon name="plus" />
             </button>
           )}
-          {candlesQ.isLoading && <p className="muted small xp-candles__msg" role="status">Cargando velas…</p>}
+          {candlesQ.isLoading && !hasData && <p className="muted small xp-candles__msg" role="status">Cargando velas…</p>}
           {/* Un fallo al pedirlas no es lo mismo que no tener velas: se dice y se deja reintentar. */}
           {!hasData && candlesQ.isError && (
             <ChartError text="No se han podido cargar las velas." retrying={candlesQ.isFetching} onRetry={() => void candlesQ.refetch()} />

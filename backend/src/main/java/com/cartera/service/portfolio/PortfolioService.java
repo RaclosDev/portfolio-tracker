@@ -174,7 +174,7 @@ public class PortfolioService {
         LocalDate start = from.minusDays(1);
         // Como mucho HISTORY_CONCURRENCY a la vez, y en cuanto acaba una empieza la siguiente (sin esperar al lote).
         // Antes se creaba un hilo por valor (parados en un semáforo los que sobraban); ahora, los del tope.
-        AppThreads.forEach("cartera", symbols, HISTORY_CONCURRENCY, s -> prices.put(s, market.getDailyHistory(s, start)));
+        AppThreads.forEach("cartera", symbols, HISTORY_CONCURRENCY, s -> prices.put(s, market.getDailyHistorySaved(s, start)));
         boolean stale = prices.values().stream().anyMatch(DailyHistoryResult::stale);
 
         Map<String, List<PricePoint>> fx = new LinkedHashMap<>();
@@ -182,7 +182,7 @@ public class PortfolioService {
         for (String currency : currencies) {
             if ("EUR".equals(currency)) continue;
             MinorUnit unit = MarketService.MINOR_UNITS.getOrDefault(currency, new MinorUnit(currency, 1));
-            DailyHistoryResult h = market.getDailyHistory("EUR" + unit.major() + "=X", start);
+            DailyHistoryResult h = market.getDailyHistorySaved("EUR" + unit.major() + "=X", start);
             fx.put(currency, h.points().stream().map(p -> new PricePoint(p.t(), p.c() * unit.factor())).toList());
             stale |= h.stale();
         }

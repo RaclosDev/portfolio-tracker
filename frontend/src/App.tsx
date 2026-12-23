@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, localToday, type Item, type OperationInput, type TouchedOrder, type SymbolSearchResult, type WatchlistRow } from '@/shared';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { Navigate, useLocation, useNavigate } from 'react-router';
@@ -333,7 +333,10 @@ function AppScreen({ route }: { route: AppRoute }) {
   usePullToRefresh(() => (onPortfolio ? refreshPortfolio() : listId ? refresh.mutateAsync(listId).catch(refreshError) : undefined));
   const fetching = onPortfolio ? pf.isFetching || pfRefreshing : wl.isFetching || refresh.isPending;
   const generatedAt = onPortfolio ? pf.data?.generatedAt : view?.generatedAt;
-  const refetchFailed = onPortfolio ? pf.isRefetchError : wl.isRefetchError;
+  // Al abrir con la copia guardada y el servidor caído, lo primero que falla es la sesión: se dice ya, sin esperar a los precios.
+  const session = useQuery({ queryKey: ['session'], queryFn: api.session, enabled: false });
+  const noSession = session.data === undefined && session.errorUpdateCount > 0;
+  const refetchFailed = noSession || (onPortfolio ? pf.isRefetchError : wl.isRefetchError);
   const shownQuotes = onPortfolio ? Object.values(pf.data?.quotes ?? {}) : (view?.rows.map((r) => r.quote) ?? []);
   // Solo la actualización pedida a mano: el refresco automático (cada 2 s) no cambia la cabecera.
   const manualRefreshing = onPortfolio ? pfRefreshing : refresh.isPending;
@@ -428,7 +431,10 @@ function AppScreen({ route }: { route: AppRoute }) {
     // Alto real de la cabecera (cambia con la letra y al partirse en dos líneas): los títulos de las columnas y el
     // selector Datos · Gráfico se quedan fijos justo debajo.
     const bar = document.querySelector<HTMLElement>('.topbar');
-    const ro = bar ? new ResizeObserver(() => document.documentElement.style.setProperty('--topbar-h', `${bar.offsetHeight}px`)) : null;
+    let height = 0;
+    const ro = bar ? new ResizeObserver(() => {
+      if (height !== bar.offsetHeight) document.documentElement.style.setProperty('--topbar-h', `${height = bar.offsetHeight}px`);
+    }) : null;
     if (bar) ro!.observe(bar);
     return () => {
       window.removeEventListener('scroll', onScroll);

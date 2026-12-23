@@ -1,7 +1,9 @@
 package com.cartera.service.market;
 
 import com.cartera.dto.market.AnalystTargets;
+import com.cartera.dto.market.DailyHistory;
 import com.cartera.dto.market.PriceJump;
+import com.cartera.dto.market.PricePoint;
 import com.cartera.dto.market.Quote;
 import com.cartera.dto.market.Split;
 import com.cartera.repository.MarketCacheRepository;
@@ -11,6 +13,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,8 +26,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -57,6 +63,47 @@ class MarketServiceRetryTest {
         service.getCandles("SAN.MC", null);
         service.getCandles("SAN.MC", null);
         verify(provider, times(2)).getCandles(eq("SAN.MC"), any());
+    }
+
+    // --- Histórico guardado primero
+
+    private static final ZoneId NY = ZoneId.of("America/New_York");
+    private static final DailyHistory CLOSES = new DailyHistory("EUR", List.of(new PricePoint("2026-12-21", 10)));
+
+    private void savedCloses(ZonedDateTime fetched) {
+        when(cache.find(startsWith("daily-v1-"), eq("SAN.MC")))
+                .thenReturn(new MarketCacheRepository.Row(json.valueToTree(CLOSES), fetched.toInstant().toEpochMilli()));
+        when(provider.getDailyHistory(eq("SAN.MC"), any())).thenReturn(new DailyHistory("EUR", List.of(new PricePoint("2026-12-22", 11))));
+    }
+
+    @Test
+    void losCierresGuardadosTrasElUltimoCierreSalenYaYSeRenuevanDetrasUnaVez() {
+        savedCloses(MarketService.lastUsClose(ZonedDateTime.now(NY)).plusSeconds(1));
+        LocalDate from = LocalDate.now().minusYears(1);
+
+        assertThat(service.getDailyHistorySaved("SAN.MC", from).points()).isEqualTo(CLOSES.points());
+        service.getDailyHistorySaved("SAN.MC", from);
+        // Con menos de una hora (justo tras el cierre) no hace falta renovar nada.
+        boolean old = MarketService.lastUsClose(ZonedDateTime.now(NY)).isBefore(ZonedDateTime.now(NY).minusHours(1));
+        verify(provider, timeout(3000).times(old ? 1 : 0)).getDailyHistory(eq("SAN.MC"), any());
+    }
+
+    @Test
+    void losDeAntesDelUltimoCierreSePidenAntesDeContestar() {
+        savedCloses(MarketService.lastUsClose(ZonedDateTime.now(NY)).minusMinutes(1));
+
+        assertThat(service.getDailyHistorySaved("SAN.MC", LocalDate.now().minusYears(1)).points().getLast().c()).isEqualTo(11);
+    }
+
+    @Test
+    void elUltimoCierreDeEstadosUnidosSaltaElFinDeSemanaYLasHorasDeSesion() {
+        ZonedDateTime friday = ZonedDateTime.of(2026, 12, 18, 16, 30, 0, 0, NY);
+        assertThat(MarketService.lastUsClose(friday.plusDays(2))).isEqualTo(friday);
+        assertThat(MarketService.lastUsClose(friday.plusDays(3).minusHours(1))).isEqualTo(friday);
+        assertThat(MarketService.lastUsClose(friday.plusDays(3).plusMinutes(1))).isEqualTo(friday.plusDays(3));
+        // Desde Madrid, a las nueve de la mañana, el último es el de anoche.
+        assertThat(MarketService.lastUsClose(ZonedDateTime.of(2026, 12, 22, 9, 0, 0, 0, ZoneId.of("Europe/Madrid"))))
+                .isEqualTo(friday.plusDays(3));
     }
 
     // --- P3-20: consenso

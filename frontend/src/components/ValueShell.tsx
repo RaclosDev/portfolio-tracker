@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, type ReactNode, type RefObject } from 'react';
 import { pct, price } from '../lib/format.ts';
 import { keepTabInside } from '../lib/keepTabInside.ts';
 import { tabListKeys } from '../lib/tabs.ts';
+import { holdRootClass } from '../lib/rootClass.ts';
 import { useKeepScroll } from '../lib/useKeepScroll.ts';
 import { MOBILE, useMedia } from '../lib/useMedia.ts';
 import { BackClose } from './backClose.ts';
@@ -73,6 +74,8 @@ export function ValueShell(p: Props) {
   const phone = useMedia(MOBILE);
   useFillScreen(p.box);
   useKeepScroll(phone);
+  // En el móvil la ficha tapa la página: la de detrás no se desliza. En el buscador va en un diálogo, que ya lo hace.
+  useLayoutEffect(() => (p.box.current?.closest('.row-expand') ? holdRootClass('has-ficha') : undefined), [p.box]);
   const closeBtn = (
     <button type="button" className="icon-btn xp__close" onClick={p.onClose} aria-label="Cerrar el detalle" title="Cerrar (Esc)">
       <Icon name="close" size={18} />
