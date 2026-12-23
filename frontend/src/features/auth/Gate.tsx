@@ -80,7 +80,9 @@ export function Gate({ children }: { children: ReactNode }) {
   const session = useQuery({
     queryKey: ['session'],
     queryFn: loadSession,
-    staleTime: Infinity, refetchOnWindowFocus: 'always', retry: 2,
+    staleTime: Infinity, retry: 2,
+    // Al volver a la app, salvo que se acabe de mirar (ver `comeBack.ts`).
+    refetchOnWindowFocus: (query) => (Date.now() - query.state.dataUpdatedAt > 5_000 ? 'always' : false),
     // Sin poder conectar al arrancar, se vuelve a probar solo hasta que el servidor conteste.
     refetchInterval: (query) => (query.state.data === undefined && query.state.errorUpdateCount > 0 ? Math.min(RETRY_MS * query.state.errorUpdateCount, RETRY_MAX_MS) : false),
   });

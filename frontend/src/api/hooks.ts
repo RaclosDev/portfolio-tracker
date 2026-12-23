@@ -34,8 +34,10 @@ export function useSession() {
   return { data: state?.data, isError: state?.status === 'error', errorUpdateCount: state?.errorUpdateCount ?? 0 };
 }
 
-export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.settings, refetchInterval: untilLoaded });
-export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists, refetchInterval: untilLoaded });
+/** Solo cambian al guardar (que los renueva al momento) o desde otro dispositivo: no se piden en cada vuelta a la app. */
+const ACCOUNT_STALE_MS = 60_000;
+export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.settings, staleTime: ACCOUNT_STALE_MS, refetchInterval: untilLoaded });
+export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists, staleTime: ACCOUNT_STALE_MS, refetchInterval: untilLoaded });
 
 /** Los valores de todas las listas, con sus precios de compra y venta. */
 export const useItems = () => useQuery({ queryKey: keys.items, queryFn: api.items });

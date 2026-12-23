@@ -24,6 +24,8 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 - La portada y la pantalla de acceso salen sin esperar al servidor; la portada, además, sin preparar lo que queda más abajo (#339).
 - Abrir una ficha justo al cargar una lista larga ya no se atasca con el parpadeo de los valores en su precio (#339).
 - La primera gráfica de Evolución tras publicar ya no espera a que el servidor la calcule: la prepara al arrancar (#340).
+- Volver a la app tras un rato pide la pantalla de una sola vez: la lista y la cartera se ponen al día antes (#NNN).
+- La búsqueda de splits usa los cierres guardados y ya no ocupa el servidor en cada visita (#NNN).
 - Entrar directamente en Cartera enseña antes sus cifras: su pantalla se descarga mientras contesta la sesión (#340).
 
 - Con una orden de venta y la cotización antigua, Cartera ya no propone precio; y los precios ínfimos se leen enteros en la app, el gráfico y los avisos (#340).

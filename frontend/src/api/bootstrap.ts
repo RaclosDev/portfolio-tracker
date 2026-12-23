@@ -45,14 +45,31 @@ export function seedFromSnapshot(qc: QueryClient, account: string | null): boole
   }
 }
 
+const visiblePage = () => (localStorage.getItem(LS_PAGE) === 'cartera' ? 'cartera' : 'lista');
+const savedList = () => Number(localStorage.getItem(LS_LIST)) || null;
+
+/**
+ * La primera pantalla otra vez, para la app que ya estaba abierta. Devuelve cómo ponerla en la caché: no hace nada si
+ * alguno de sus datos ha cambiado aquí desde `since` (una preferencia tocada mientras viajaba la respuesta).
+ */
+export async function fetchFirstScreen(): Promise<(qc: QueryClient, since: number) => void> {
+  const b = await api.bootstrap(savedList(), visiblePage());
+  return (qc, since) => {
+    const shown = [keys.settings, keys.prefs, keys.lists, keys.visited, touchedKey, keys.portfolio, ...(b.listId != null ? [keys.watchlist(b.listId)] : [])];
+    if (shown.some((key) => (qc.getQueryState(key)?.dataUpdatedAt ?? 0) > since)) return;
+    apply(qc, b);
+    refreshSnapshot(qc);
+  };
+}
+
 /**
  * Pide la primera pantalla de una vez y la deja en la caché, para que la lista y la cartera aparezcan juntas
  * (antes eran nueve peticiones que el servidor atendía en fila y la tabla se movía al llegar la cartera).
  * Si falla, la app arranca igual y cada parte se pide por su cuenta.
  */
 export async function seedFirstScreen(qc: QueryClient, account?: string): Promise<true> {
-  const page = localStorage.getItem(LS_PAGE) === 'cartera' ? 'cartera' : 'lista';
-  const saved = Number(localStorage.getItem(LS_LIST)) || null;
+  const page = visiblePage();
+  const saved = savedList();
   // Antes de pintar nada con esta cuenta: las preferencias que dejó otra cuenta (o la demo) no son suyas.
   if (account && account !== 'anonymous') claimLocalPrefs(account);
   try {

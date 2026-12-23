@@ -182,7 +182,22 @@ function refreshAccessToken(): Promise<boolean> {
 
 const isAuthRoute = (url: string) => url.startsWith('/api/auth/');
 
+/** Guardados enviados desde que se abrió la página, y los que aún no han contestado (ver `comeBack.ts`). */
+const writes = { total: 0, active: 0 };
+export const writesSeen = () => ({ ...writes });
+
 async function send(method: string, url: string, body?: unknown, isForm = false, extra?: Record<string, string>): Promise<Response> {
+  if (method === 'GET' || isAuthRoute(url)) return sendNow(method, url, body, isForm, extra);
+  writes.total++;
+  writes.active++;
+  try {
+    return await sendNow(method, url, body, isForm, extra);
+  } finally {
+    writes.active--;
+  }
+}
+
+async function sendNow(method: string, url: string, body?: unknown, isForm = false, extra?: Record<string, string>): Promise<Response> {
   if (DEMO) return (await import('../demo/backend.ts')).demoFetch(method, url, body);
   const headers: Record<string, string> = { ...extra };
   if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';

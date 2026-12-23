@@ -92,7 +92,8 @@ public class SplitService {
                 .filter(s -> !LocalDate.parse(s.date()).isAfter(LocalDate.now(MADRID)))
                 .max(Comparator.comparing(Split::date)).orElse(null);
         if (published != null) return published;
-        Split seen = SplitDetector.reverseSplitInCloses(market.getDailyHistory(symbol, start).points(), since);
+        // Los guardados, como la gráfica: se renuevan por detrás y, con un salto de precio reciente, se piden antes.
+        Split seen = SplitDetector.reverseSplitInCloses(market.getDailyHistorySaved(symbol, start).points(), since);
         // La fuente puede haber corregido ya unos días: si se vio saltar el precio en directo, esa es la fecha buena.
         PriceJump jump = seen == null ? null : market.recentJump(symbol);
         if (jump == null || Math.abs(Math.log(jump.after() / jump.before() * seen.ratio())) > Math.log(1.25)) return seen;
