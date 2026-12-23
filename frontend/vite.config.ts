@@ -42,8 +42,27 @@ function precompress(): Plugin {
   };
 }
 
+/**
+ * La letra de la app (Inter, 48 KB) se pide desde el HTML, a la vez que el JavaScript. Descubierta en la hoja de estilos
+ * llegaba después que los datos: los textos cambiaban de ancho y la tabla daba un salto.
+ */
+function preloadFont(): Plugin {
+  return {
+    name: 'precargar-letra',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, { bundle }) {
+        const font = Object.keys(bundle ?? {}).find((f) => /inter-latin-wght-normal[^/]*\.woff2$/.test(f));
+        if (!font) throw new Error('No está la letra Inter en la compilación: revisa preloadFont');
+        return [{ tag: 'link', attrs: { rel: 'preload', as: 'font', type: 'font/woff2', href: `/${font}`, crossorigin: '' }, injectTo: 'head-prepend' }];
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), precompress()],
+  plugins: [react(), preloadFont(), precompress()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     port: 5173,

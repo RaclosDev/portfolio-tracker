@@ -12,6 +12,9 @@ const DB_NAME = 'cartera-logos';
 const MAX_AGE_MS = 7 * 24 * 3600_000;
 const MAX_SAVED = 600;
 const AT_ONCE = 60;
+const TOGETHER = 3;
+/** Pasado este tiempo, cada uno por su lado. */
+const TIMEOUT_MS = 10_000;
 /** Lo que se espera a que se monten las demás filas antes de pedir. */
 const GATHER_MS = 20;
 /** Un almacenamiento colgado no puede retrasar los logos. */
@@ -60,9 +63,10 @@ async function send() {
     // Los guardados de otras visitas salen ya; los demás, o los de hace más de una semana, de la red.
     const pending = queue.filter((isin) => !known.has(isin));
     for (const isin of queue) if (known.has(isin)) settle(isin, known.get(isin)!);
-    const isins = pending.slice(0, AT_ONCE);
-    queue = pending.slice(AT_ONCE);
-    if (isins.length) await ask(isins);
+    const batches: string[][] = [];
+    for (let i = 0; i < pending.length && batches.length < TOGETHER; i += AT_ONCE) batches.push(pending.slice(i, i + AT_ONCE));
+    queue = pending.slice(AT_ONCE * TOGETHER);
+    await Promise.all(batches.map(ask));
   }
   sending = false;
 }
@@ -70,7 +74,7 @@ async function send() {
 async function ask(isins: string[]) {
   let found: Record<string, unknown> = {};
   try {
-    const res = await fetch(`/api/public/logos?isin=${isins.join(',')}`, { signal: AbortSignal.timeout(20_000) });
+    const res = await fetch(`/api/public/logos?isin=${isins.join(',')}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (res.ok) found = (await res.json() as Record<string, unknown> | null) ?? {};
   } catch {
     // Sin respuesta: cada uno por su dirección, que reintenta por su cuenta.

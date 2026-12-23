@@ -86,7 +86,10 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
 
   const own = open && !product && mine ? myMatches(value, mine()) : [];
   const companies = product ? [] : groupResults(q, tickers.data ?? [], products.data ?? [], listed);
-  const ofMine = own.map((r) => companyOf(r, companies, listed));
+  /** Su empresa ya se sabe por el ISIN: «Más bolsas» sale con la fila y no aparece luego bajo el dedo. */
+  const mineOf = (r: SymbolSearchResult): Company | undefined => (r.isin
+    ? { key: r.symbol, name: r.name, type: r.type, product: { isin: r.isin, name: r.name, type: r.type }, tickers: [r], direct: r } : undefined);
+  const ofMine = own.map((r) => (r.isin ? companyOf(r, companies, listed) : undefined));
 
   const showRecent = !product && !value.trim() && !!recent?.length;
   const found: Option[] = showRecent
@@ -98,7 +101,7 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
         ...extras(product, (listings.data ?? []).map((l) => l.symbol)).map((t) => ({ kind: 'listing' as const, key: `x:${t.symbol}`, listing: { ...t, currency: null, price: null, priceOnly: false } })),
       ]
     : [
-        ...own.map((result, i) => ({ kind: 'mine' as const, key: `m:${result.symbol}`, result, company: ofMine[i], more: !!ofMine[i] && venues(ofMine[i]) !== 1 })),
+        ...own.map((result, i) => ({ kind: 'mine' as const, key: `m:${result.symbol}`, result, company: ofMine[i] ?? mineOf(result), more: !!result.isin })),
         ...companies.filter((c) => !ofMine.includes(c)).map((company) => ({ kind: 'company' as const, key: company.key, company, more: venues(company) !== 1 })),
       ];
   const fetching = product ? listings.isFetching : tickers.isFetching || products.isFetching;

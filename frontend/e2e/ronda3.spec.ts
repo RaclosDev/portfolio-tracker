@@ -52,6 +52,9 @@ test('«Variación de hoy» abre En cartera por lo que más ha movido el día, s
   await expect(page).toHaveURL(/\/cartera\/abiertas$/);
   await expect(names).toHaveText(['Telefónica', 'Banco Santander']);
   await expect(page.locator('.cartera-open th.col-day')).toHaveAttribute('aria-sort', 'descending');
+  // Recargar no vuelve a imponerlo: ya manda el orden guardado (por valor).
+  await page.reload();
+  await expect(names).toHaveText(['Banco Santander', 'Telefónica']);
   // «Atrás» vuelve al Resumen; entrando por la pestaña, el orden de siempre (por valor).
   await page.goBack();
   await page.getByRole('tab', { name: /^En cartera/ }).click();

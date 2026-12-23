@@ -17,6 +17,8 @@ describe('myMatches', () => {
 
   it('nada con una letra ni con lo que solo lo contiene por dentro', () => {
     expect(symbols('s')).toEqual([]);
+    // «TE» es otro valor; solo con el ticker entero.
+    expect(symbols('te')).toEqual([]);
     expect(symbols('ander')).toEqual([]);
   });
 

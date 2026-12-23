@@ -1,8 +1,8 @@
 import { shortCompany } from '../../lib/companyName.ts';
 import { averageNativePrice, DEFAULT_SETTINGS, DEFAULT_TAG_NAMES, instrumentKind, localToday, sellMetrics, type CarteraRowBase, type ClosedRow, type HoldingRow } from '@/shared';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
-import { useState, type ReactNode } from 'react';
-import { useLocation } from 'react-router';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { useItems, useSettings, useSparklines1y } from '../../api/hooks.ts';
 import { sellListing } from './watchItem.ts';
 import type { TypeFilter } from '../watchlist/TagFilters.tsx';
@@ -95,7 +95,11 @@ const isMobileCol = (v: unknown) => MOBILE_COLS.some(([id]) => id === v);
 export function HoldingsView({ model, onOpen, onTag, expanded }: { model: CarteraModel; onOpen: (ticker: string) => void; onTag?: OnTag; expanded?: (ticker: string, rows: CarteraRowBase[]) => ReactNode | null }) {
   const [savedCol, saveMobileCol] = useAccountPref<MobileCol>(MOBILE_COL_KEY, 'unrealized', isMobileCol);
   // Desde «Variación de hoy» del Resumen: ordenada por el día, y en el móvil con su columna, sin cambiar lo guardado.
-  const { daySort } = (useLocation().state ?? {}) as { daySort?: 'asc' | 'desc' };
+  const navigate = useNavigate();
+  const { pathname, state } = useLocation() as { pathname: string; state: { daySort?: 'asc' | 'desc' } | null };
+  const [daySort] = useState(state?.daySort);
+  // Solo al llegar: si se quedase en el historial, recargar o volver atrás pisaría el orden que se haya elegido después.
+  useEffect(() => { if (state?.daySort) void navigate(pathname, { replace: true, state: null }); }, [pathname, state, navigate]);
   const [forced, setForced] = useState<MobileCol | null>(daySort ? 'day' : null);
   const mobileCol = forced ?? savedCol;
   const pickMobileCol = (col: MobileCol) => { setForced(null); saveMobileCol(col); };

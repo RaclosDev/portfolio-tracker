@@ -1,3 +1,8 @@
+/* Mientras llega Inter, una letra del sistema con sus mismas medidas: al cambiar no se mueve nada. */
+@font-face { font-family: 'Inter respaldo'; src: local('Arial'), local('ArialMT'), local('Roboto'); size-adjust: 107%; ascent-override: 90%; descent-override: 22.5%; line-gap-override: 0%; font-weight: 100 500; }
+@font-face { font-family: 'Inter respaldo'; src: local('Arial Bold'), local('Arial-BoldMT'), local('Roboto Bold'); size-adjust: 107%; ascent-override: 90%; descent-override: 22.5%; line-gap-override: 0%; font-weight: 600 900; }
+@font-face { font-family: 'Anton respaldo'; src: local('Arial'), local('ArialMT'), local('Roboto'); size-adjust: 67%; ascent-override: 176%; descent-override: 49%; line-gap-override: 0%; }
+
 :root {
   --session-pre: #e67700;
   --session-post: #2962ff;
@@ -76,7 +81,7 @@
   --fs-3xl: 1.7143rem;
   --fs-4xl: 2rem;
 
-  font-family: 'Inter Variable', Inter, 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  font-family: 'Inter Variable', Inter, 'Inter respaldo', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
   font-feature-settings: 'cv11', 'ss03';
   font-size: 87.5%;
   line-height: 1.4;
@@ -719,15 +724,15 @@ fieldset.form__section { min-inline-size: 0; }
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / 18%);
 }
 .combo__list li {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1px 10px; align-items: center;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 1px; align-items: center;
   padding: 7px 8px; border-radius: 6px; cursor: pointer;
 }
-.combo__list li > .logo { grid-row: 1 / span 2; }
+.combo__list li > .logo { grid-row: 1 / span 2; margin-right: 10px; }
 .combo__list li > :is(.combo__name, .sub) { grid-column: 2; }
 .combo__list li > .sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.combo__list li > :is(.combo__price, .combo__more) { grid-column: 3; grid-row: 1 / span 2; }
+.combo__list li > :is(.combo__price, .combo__more) { margin-left: 10px; grid-column: 3; grid-row: 1 / span 2; }
 .combo__more { font-size: var(--fs-xs); color: var(--text-2); white-space: nowrap; }
-.combo__more--tap { margin: -7px -8px; padding: 14px 8px; color: var(--accent); font-weight: 600; }
+.combo__list li > .combo__more--tap { margin: -7px -8px -7px 2px; padding: 14px 8px; color: var(--accent); font-weight: 600; }
 .combo__list li.active { background: var(--surface-2); }
 .combo__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .combo__list li.combo__group { display: block; padding: 8px 8px 4px; cursor: default; font-size: var(--fs-xs); color: var(--text-2); }

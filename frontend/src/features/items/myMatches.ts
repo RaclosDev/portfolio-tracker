@@ -12,10 +12,11 @@ export function myMatches(typed: string, mine: SymbolSearchResult[]): SymbolSear
   const rank = (r: SymbolSearchResult) => {
     const symbol = fold(r.symbol);
     if (symbol === q || symbol.replace(/\..*$/, '') === q) return 0;
+    if (q.length < 3) return -1; // con dos letras puede ser el ticker entero de otro
     if (symbol.startsWith(q) || r.isin?.toLowerCase() === q) return 1;
     const name = fold(shortCompany(r.name));
     if (name.startsWith(q)) return 2;
-    return q.length >= 3 && name.split(/[^\p{L}\p{N}]+/u).some((word, i, all) => all.slice(i).join(' ').startsWith(q)) ? 3 : -1;
+    return name.split(/[^\p{L}\p{N}]+/u).some((word, i, all) => all.slice(i).join(' ').startsWith(q)) ? 3 : -1;
   };
   const seen = new Set<string>();
   return mine

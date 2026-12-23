@@ -107,5 +107,5 @@ describe('precio en directo: actualizar el último punto da lo mismo que recarga
     for (const kind of ['sma', 'ema', 'rsi', 'macd', 'volume', 'bb', 'atr'] as const) {
       for (const l of INDICATOR_DEFS[kind].lines) expect(reloads.mock.calls.filter(([k]) => k === `${kind}:${l.key}`), `${kind}:${l.key}`).toHaveLength(1);
     }
-  });
+  }, 30_000); // calcula todos los indicadores cuatro veces: con la máquina ocupada pasaba de los 5 s
 });
