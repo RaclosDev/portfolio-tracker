@@ -2,7 +2,7 @@ import { DEFAULT_TAG_NAMES, instrumentKind, yearTotals, type CarteraRowBase, typ
 import type { PreviewPick } from '../search/SymbolPreview.tsx';
 import { LOCALE } from '../../lib/locale.ts';
 import { fold } from '../../lib/fold.ts';
-import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { flushSync } from 'react-dom';
 import { money, pct, shortDate, shortMoney } from '../../lib/format.ts';
@@ -329,6 +329,8 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
   const [ticker, setTicker] = useState<string | null>(null);
   /** Valor desplegado bajo su fila en «En cartera» y «Cerradas», como en Vigilar. */
   const [openTicker, setOpenTicker] = useState<string | null>(null);
+  const openNow = useRef(openTicker);
+  useLayoutEffect(() => { openNow.current = openTicker; });
   // Antes de cambiar de ficha, lo que se esté editando en la abierta.
   const toggleOpen = (t: string) => void confirmLeave().then((ok) => {
     if (!ok) return;
@@ -394,8 +396,8 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
     document.startViewTransition(apply).finished.finally(() => delete root.dataset.xpSwitch);
   };
   /** Lo mismo en el móvil, deslizando la cabecera de la ficha. */
-  const slide = (r: CarteraRowBase, dir: 1 | -1) => void confirmLeave().then((ok) => {
-    if (!ok) return;
+  const slide = (from: string) => (r: CarteraRowBase, dir: 1 | -1) => void confirmLeave().then((ok) => {
+    if (!ok || openNow.current !== from) return;
     bringRow(document.querySelector(`[data-row-key="${CSS.escape(r.ticker)}"]`));
     slideTo(dir, () => flushSync(() => setOpenTicker(r.ticker)));
   });
@@ -404,7 +406,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
       <HoldingExpanded
         model={full}
         ticker={t}
-        near={neighboursOf(rows, rows.findIndex((r) => r.ticker === t), slide)}
+        near={neighboursOf(rows, rows.findIndex((r) => r.ticker === t), slide(t))}
         rail={rows.length > 1 ? (
           <TickerRail
             label="Otros valores de la tabla"
@@ -575,7 +577,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
           {tab === 'dividendos' && <DividendsView model={model} onOpen={openFicha} />}
           {tab === 'cerradas' && <ClosedView model={model} onOpen={toggleOpen} onTag={onTag} expanded={expand} />}
           {tab === 'registro' && <RegistroView model={model} search={typed} filterSlot={filterSlot} menuSlot={menuSlot} mobile={mobile} onFilters={setExtra} onImport={() => setImporting(true)} onEdit={(op) => setEditing({ op })} />}
-          {tab === 'renta' && <RentaView model={full} />}
+          {tab === 'renta' && <RentaView model={full} onOpen={openFicha} />}
         </>
       )}
       {mobile && printable && (
@@ -596,10 +598,12 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
       )}
       {editing && (
         <OperationDialog
+          key={editing.op?.id ?? 'nueva'}
           operation={editing.op}
           draft={editing.draft}
           {...operationContext(full)}
           onClose={() => setEditing(null)}
+          onRepeat={(draft) => setEditing({ op: null, draft })}
           onCreated={onOperationSaved}
           onUndone={onOperationUndone}
         />

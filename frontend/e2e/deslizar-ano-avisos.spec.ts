@@ -101,6 +101,21 @@ test('desde Avisos se crea uno nuevo buscando el valor, y se vuelve a Avisos', a
   await expect(page.locator('.price-alert__section').first()).toContainText('Iberdrola');
 });
 
+test('cerrar Avisos tras asomarse a «Nuevo aviso» devuelve el foco a la campana', async ({ page }) => {
+  await page.goto('/demo/lista/4');
+  const bell = page.getByRole('button', { name: 'Avisos', exact: true });
+  await bell.focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Nuevo aviso' }).click();
+  await expect(page.locator('#alert-symbol')).toBeFocused();
+  await page.goBack();
+  await expect(page.locator('#alert-symbol')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Avisos', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(bell).toBeFocused();
+});
+
 test('sin precio del valor no se deja crear el aviso', async ({ page }) => {
   const s = await mockServer(page);
   s.intercept = async (route, path) => {

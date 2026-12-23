@@ -847,6 +847,8 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
 
   // Valores desplegados (vista ampliada bajo su fila). Un clic en la fila la abre o la cierra.
   const [open, setOpen] = useState<Set<number>>(() => new Set());
+  const openNow = useRef(open);
+  useLayoutEffect(() => { openNow.current = open; });
   // El último valor abierto: es el que muestra el carril y el que se transforma al saltar a otro.
   const [activeId, setActiveId] = useState<number | null>(null);
   const toggleRow = (r: WatchlistRow) => {
@@ -907,7 +909,8 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
   };
   /** Lo mismo en el móvil, deslizando la cabecera de la ficha. */
   const slide = (from: WatchlistRow) => (to: WatchlistRow, dir: 1 | -1) => void confirmLeave().then((ok) => {
-    if (!ok) return;
+    // Mientras se guardaba lo escrito, otro gesto o ✕ pudo cambiar ya de ficha.
+    if (!ok || !openNow.current.has(from.item.id)) return;
     bringRow(document.getElementById(`fila-${to.item.id}`));
     slideTo(dir, () => swap(from, to));
   });

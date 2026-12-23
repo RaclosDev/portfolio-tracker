@@ -2780,6 +2780,9 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
   display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; min-height: 48px; padding: 6px 0;
   border: 0; border-top: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
+.dividend-row--two { grid-template-columns: minmax(0, 1fr) auto; }
+.dividend-row--two > .num { font-size: inherit; }
+@media (max-width: 360px) { :is(.dividend-calendar, .cartera-rest) .logo { display: none; } }
 .dividend-row:hover { background: var(--surface-2); }
 .dividend-row__date { white-space: nowrap; }
 .dividend-row .stack--right { align-items: flex-end; }
@@ -2937,7 +2940,7 @@ dialog select:not([multiple]) {
   .cartera-table.cartera-rest tr.row td { display: block; padding: 0; border: 0; }
   .cartera-table.cartera-rest tr.row td.al-right { text-align: right !important; }
   .cartera-table.cartera-rest tr.row td::before { content: none; }
-  .cartera-rest .name-btn { white-space: normal; text-align: left; }
+  .cartera-rest .name-btn { white-space: normal; text-align: left; font-size: var(--fs-md); }
 }
 .xp:focus { outline: none; }
 .xp-rail__price, .xp-rail__chg { text-align: right; justify-self: end; }

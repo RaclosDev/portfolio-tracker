@@ -1,4 +1,4 @@
-import { forecastDividends, localToday, shiftDate, type DividendHolding, type ExpectedDividend } from '@/shared';
+import { forecastDividends, localToday, shiftDate, type DividendHolding, type ExpectedDividend, type Instrument } from '@/shared';
 import { useMemo, useState } from 'react';
 import { usePortfolioDividends } from '../../api/hooks.ts';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
@@ -30,15 +30,18 @@ function Figure({ label, value, sub }: { label: string; value: string; sub?: str
   );
 }
 
-function Payment({ e, onOpen }: { e: ExpectedDividend; onOpen: (ticker: string) => void }) {
+function Payment({ e, inst, onOpen }: { e: ExpectedDividend; inst?: Instrument | null; onOpen: (ticker: string) => void }) {
   const eur = useEur();
   return (
     <li>
       <button type="button" className="dividend-row" onClick={() => onOpen(e.ticker)}>
         <span className="dividend-row__date num">{e.confirmed ? '' : '≈ '}{dayLabel(e.date)}</span>
-        <span className="stack">
-          <span className="name">{e.name}</span>
-          <span className="sub">{qty(e.shares)} × {money(e.perShare, e.currency, 4)}</span>
+        <span className="with-logo">
+          <CompanyLogo isin={inst?.isin} symbol={inst?.symbol} name={e.name} />
+          <span className="stack">
+            <span className="name">{e.name}</span>
+            <span className="sub">{qty(e.shares)} × {money(e.perShare, e.currency, 4)}</span>
+          </span>
         </span>
         <span className="stack stack--right">
           <span className="num">{eur(e.eur)}</span>
@@ -56,6 +59,7 @@ export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: 
   const query = usePortfolioDividends();
   const today = localToday();
   const f = useMemo(() => forecastDividends(model.valuation.open, query.data ?? {}, today), [model.valuation.open, query.data, today]);
+  const instOf = useMemo(() => new Map(model.valuation.open.map((r) => [r.ticker, r.instrument])), [model.valuation.open]);
   const [picked, setPicked] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   // En bruto, como la previsión: así las dos cifras se pueden comparar.
@@ -160,7 +164,7 @@ export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: 
           {(all ? groups : groups.slice(0, SHOWN_MONTHS)).map((g) => (
             <div key={g}>
               <h3>{monthTitle(g)}</h3>
-              <ul>{shown.filter((e) => e.date.startsWith(g)).map((e) => <Payment key={`${e.ticker}-${e.date}`} e={e} onOpen={onOpen} />)}</ul>
+              <ul>{shown.filter((e) => e.date.startsWith(g)).map((e) => <Payment key={`${e.ticker}-${e.date}`} e={e} inst={instOf.get(e.ticker)} onOpen={onOpen} />)}</ul>
             </div>
           ))}
         </div>

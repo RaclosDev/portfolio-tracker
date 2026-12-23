@@ -37,6 +37,18 @@ describe('resumen de un año', () => {
     expect(d).toMatchObject({ boughtEur: 60, soldEur: 800.25, feesEur: 2.5, withheldEur: 4.8, withheldUnknown: 1 });
   });
 
+  it('el mismo valor en dos bolsas cuenta como uno', () => {
+    const two = [
+      op({ date: '2025-01-10', ticker: 'V.AS', type: 'buy', shares: 10, amountEur: 100 }),
+      op({ date: '2025-01-11', ticker: 'V.DE', type: 'buy', shares: 10, amountEur: 100 }),
+      op({ date: '2026-01-10', ticker: 'V.AS', type: 'sell', shares: 10, amountEur: 700 }),
+      op({ date: '2026-01-11', ticker: 'V.DE', type: 'sell', shares: 10, amountEur: 500 }),
+    ];
+    const l = computeLedger(two);
+    const d = yearDetail({ ...l, byTicker: new Map(['V.AS', 'V.DE'].map((t) => [t, { ...l.byTicker.get(t)!, ticker: 'V.AS' }])) }, two, 2026);
+    expect(d.sales).toEqual([{ ticker: 'V.AS', amountEur: 1000 }]);
+  });
+
   it('las comisiones en otra divisa van en euros, y un traspaso no es compra ni venta', () => {
     expect(yearDetail(ledger, operations, 2025)).toMatchObject({ feesEur: 2, boughtEur: 1501, soldEur: 0, sales: [], payers: [] });
     const moved = [

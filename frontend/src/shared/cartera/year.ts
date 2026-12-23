@@ -42,7 +42,7 @@ export interface YearDetail {
 }
 
 /** De qué está hecho un año. Los traspasos entre fondos no son compras ni ventas. */
-export function yearDetail(ledger: Pick<Ledger, 'sales' | 'income'>, operations: Operation[], year: number): YearDetail {
+export function yearDetail(ledger: Pick<Ledger, 'sales' | 'income' | 'byTicker'>, operations: Operation[], year: number): YearDetail {
   const ofYear = operations.filter((o) => Number(o.date.slice(0, 4)) === year);
   const sum = (list: number[]) => cents(list.reduce((t, v) => t + v, 0));
   const trades = ofYear.filter((o) => o.type === 'buy' || o.type === 'sell' || isIncome(o.type));
@@ -50,7 +50,11 @@ export function yearDetail(ledger: Pick<Ledger, 'sales' | 'income'>, operations:
   const sales = ledger.sales.filter((s) => s.year === year);
   const byTicker = (list: YearTicker[]) => {
     const m = new Map<string, number>();
-    for (const x of list) m.set(x.ticker, (m.get(x.ticker) ?? 0) + x.amountEur);
+    for (const x of list) {
+      // El mismo valor en dos bolsas es una sola posición.
+      const t = ledger.byTicker.get(x.ticker)?.ticker ?? x.ticker;
+      m.set(t, (m.get(t) ?? 0) + x.amountEur);
+    }
     return [...m].map(([ticker, v]) => ({ ticker, amountEur: cents(v) }))
       .filter((x) => x.amountEur !== 0)
       .sort((a, b) => Math.abs(b.amountEur) - Math.abs(a.amountEur));

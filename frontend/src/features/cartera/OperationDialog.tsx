@@ -25,6 +25,7 @@ import { useOperationMutations } from '../../api/hooks.ts';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { formError, toast } from '../../components/feedback.tsx';
+import { askDiscard } from '../../components/unsaved.ts';
 import { DateField } from '../../components/DateField.tsx';
 import { shortCompany } from '../../lib/companyName.ts';
 import { MINOR_CURRENCY, money, parseDecimal, price } from '../../lib/format.ts';
@@ -55,6 +56,8 @@ export interface OperationDraft {
   /** `price` es la cotización del momento (no un precio decidido): solo vale para una operación de hoy. */
   priceIsLive?: boolean;
   date?: string;
+  /** Copia de otra operación: el foco va a la cantidad, ya marcada para escribir la de esta vez. */
+  repeat?: boolean;
   /** Proporción de un split, como se escribe («1:10»). */
   ratio?: string;
   broker?: string | null;
@@ -72,6 +75,8 @@ interface Props {
   /** Posiciones abiertas: atajos para elegir el valor y «vender todas». */
   holdings?: Holding[];
   onClose: () => void;
+  /** Abre una nueva con el mismo valor, tipo, cantidad y bróker que la que se está viendo. */
+  onRepeat?: (draft: OperationDraft) => void;
   /** Operación nueva guardada, si el borrador no trae ya su propio `onSaved`. */
   onCreated?: (op: OperationInput, symbol: string | null, currency: string, quoteCurrency: string | null) => void;
   /** Se ha deshecho el alta: lo que se propuso al guardarla ya no vale. */
@@ -108,7 +113,7 @@ const priceStr = (v: number | null | undefined) => (v == null ? '' : (Number.isI
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Alta y edición de una operación del registro (compra, venta, dividendo…). */
-export function OperationDialog({ operation: op, draft, instruments, brokers, holdings = [], onClose, onCreated, onUndone }: Props) {
+export function OperationDialog({ operation: op, draft, instruments, brokers, holdings = [], onClose, onRepeat, onCreated, onUndone }: Props) {
   const { save, remove } = useOperationMutations();
   // Un borrador con símbolo («Lo he comprado») es del valor que ya se tiene con ese símbolo, se llame como se llame su ticker.
   const initial =
@@ -418,6 +423,21 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     });
   };
 
+  // De la guardada, no de lo que se esté cambiando; el precio, el de ahora, y lo cobrado y las comisiones, por escribir.
+  const repeat = async () => {
+    if (!op || (dirty && !(await askDiscard()))) return;
+    onRepeat?.({ type: op.type, ticker: op.ticker, shares: op.shares ?? undefined, broker: op.broker, priceIsLive: true, repeat: true });
+  };
+  useEffect(() => {
+    if (!draft?.repeat) return;
+    const frame = requestAnimationFrame(() => {
+      const el = document.querySelector<HTMLInputElement>(':is(#op-shares, #op-gross, #op-amount)');
+      el?.focus();
+      el?.select();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [draft?.repeat]);
+
   const brokerOptions = [...new Set([...KNOWN_BROKERS, ...brokers])];
   return (
     <Dialog
@@ -431,6 +451,9 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
             <button type="button" className="btn btn--danger-ghost" onClick={del} disabled={remove.isPending}>
               Borrar
             </button>
+          )}
+          {op && onRepeat && MAIN_TYPES.includes(op.type) && (
+            <button type="button" className="btn" onClick={() => void repeat()} disabled={save.isPending || remove.isPending}>Repetir</button>
           )}
           <span className="spacer" />
           <button type="button" className="btn" data-cancel onClick={onClose} disabled={save.isPending || remove.isPending}>

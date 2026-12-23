@@ -285,7 +285,7 @@ export function RegistroView({
                 </td>
                 <td className="col-instrument">
                   <div className="with-logo">
-                  {mobile && <CompanyLogo isin={instruments.get(o.ticker)?.isin} symbol={instruments.get(o.ticker)?.symbol ?? undefined} name={model.names.get(o.ticker) ?? o.ticker} />}
+                  <CompanyLogo isin={instruments.get(o.ticker)?.isin} symbol={instruments.get(o.ticker)?.symbol ?? undefined} name={model.names.get(o.ticker) ?? o.ticker} />
                   <div className="stack">
                     <button type="button" className="name name-btn" onClick={(event) => {
                       event.stopPropagation();

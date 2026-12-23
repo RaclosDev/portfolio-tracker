@@ -92,19 +92,9 @@ export function AlertsDialog({ itemIds, onClose, onPeek, mine }: {
   });
   const currencyOf = (symbol: string) => quotes.data?.find((q) => q.symbol === symbol)?.currency;
 
-  if (adding) return <NewAlert pick={adding} onClose={() => setAdding(null)} />;
-  if (adding === '') {
-    return (
-      <Dialog key="buscar" title="Nuevo aviso" onBack={() => setAdding(null)} onClose={() => setAdding(null)} wide>
-        <div className="field item-search item-search--only">
-          <label htmlFor="alert-symbol">Nombre, ticker, ISIN o WKN</label>
-          <SymbolPicker inputId="alert-symbol" value={text} autoFocus placeholder="" recent={recent} mine={mine} onChange={setText} onPick={(r) => { setText(''); setAdding(r); }} />
-        </div>
-      </Dialog>
-    );
-  }
   return (
-    <Dialog key="avisos" title="Avisos" onClose={onClose} wide
+    <>
+    <Dialog title="Avisos" onClose={onClose} wide
       footer={<button type="button" className="btn btn--primary" onClick={() => setAdding('')}><Icon name="plus" size={16} /> Nuevo aviso</button>}>
       <section className="price-alert__section">
         {pa.alerts.length > 0 && (
@@ -146,5 +136,15 @@ export function AlertsDialog({ itemIds, onClose, onPeek, mine }: {
         </ul>
       )}
     </Dialog>
+    {adding === '' && (
+      <Dialog title="Nuevo aviso" onBack={() => setAdding(null)} onClose={() => setAdding(null)} wide>
+        <div className="field item-search item-search--only">
+          <label htmlFor="alert-symbol">Nombre, ticker, ISIN o WKN</label>
+          <SymbolPicker inputId="alert-symbol" value={text} autoFocus placeholder="" recent={recent} mine={mine} onChange={setText} onPick={(r) => { setText(''); setAdding(r); }} />
+        </div>
+      </Dialog>
+    )}
+    {adding && <NewAlert pick={adding} onClose={() => setAdding(null)} />}
+    </>
   );
 }

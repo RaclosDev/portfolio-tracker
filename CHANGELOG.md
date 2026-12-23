@@ -26,6 +26,9 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 - Al tocar un año en «Ventas y cobros por año» sale su resumen: de dónde viene, los que más contaron, comisiones y retenciones, con imagen para compartir (#NNN).
 - «Nuevo aviso» en la campana: se busca el valor y se pone el precio sin pasar por su ficha (#NNN).
 - En el móvil, deslizar la cabecera de la ficha pasa al valor de al lado, en Vigilar y en Cartera (#NNN).
+- «Repetir» en una compra, venta o dividendo ya apuntado: abre una operación nueva con el mismo valor, cantidad y bróker, la fecha de hoy y el precio de ahora (#NNN).
+- La Renta del año en curso enseña qué posiciones están en pérdidas; en noviembre y diciembre se abre en ese año (#NNN).
+- El calendario de dividendos, los fondos sin desglosar y el Registro en el ordenador llevan los logos del resto de la Cartera (#NNN).
 
 ### Operación
 
