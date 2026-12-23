@@ -304,6 +304,7 @@ describe('dividendos sobre su vela', () => {
     expect(eventBar(dates, '2026-11-12', 'D')).toBeNull();
     expect(eventBar(dates, '2026-11-20', 'D')).toBeNull();
     const four = ['2026-11-18T08:00Z', '2026-11-19T08:00Z', '2026-11-19T22:30Z'];
+    expect(eventBar(four, '2026-11-18', '4h')).toBe(0);
     expect(eventBar(four, '2026-11-19', '4h')).toBe(1);
     expect(eventBar(four, '2026-11-20', '4h')).toBeNull();
   });

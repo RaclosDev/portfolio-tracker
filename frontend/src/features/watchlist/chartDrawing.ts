@@ -127,7 +127,8 @@ export function eventBar(dates: string[], date: string, step: Step, n = 1): numb
   // La última vela de días o intradía es de un solo día; las demás siguen abiertas.
   if ((isIntraday(step) || (step === 'D' && n === 1)) && date > dates[last]!.slice(0, 10)) return null;
   const i = toLogical(dates, date, step, n);
-  return i > last ? null : i;
+  // En intradía, la fecha sin hora del primer día va antes que su primera vela.
+  return i > last ? null : Math.max(0, i);
 }
 
 /**

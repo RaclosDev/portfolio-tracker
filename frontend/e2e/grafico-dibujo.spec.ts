@@ -15,7 +15,7 @@ const candles = days.map((t, i) => {
   return { t, o: p, h: p + 0.1, l: p - 0.1, c: p + 0.05, v: 1_000_000 };
 });
 
-async function open(page: Page, { dividends = [] as string[], drawings = [] as Drawing[], prefs = {} as Record<string, unknown> } = {}) {
+async function open(page: Page, { dividends = [] as string[], drawings = [] as Drawing[], prefs = {} as Record<string, unknown>, intraday = 0 } = {}) {
   const s = await mockServer(page);
   const saved = { drawings };
   s.intercept = async (route, path, method) => {
@@ -24,7 +24,12 @@ async function open(page: Page, { dividends = [] as string[], drawings = [] as D
       if (method !== 'GET') Object.assign(prefs, route.request().postDataJSON());
       return json(prefs);
     }
-    if (path.startsWith('/api/market/candles/')) return json({ candles, stale: false });
+    if (path.startsWith('/api/market/candles/')) {
+      const step = new URL(route.request().url()).searchParams.get('interval');
+      if (!intraday || !step || step === '1d') return json({ candles, stale: false });
+      const hours = days.slice(-intraday).flatMap((d) => Array.from({ length: 8 }, (_, h) => ({ ...candles[0]!, t: `${d}T${String(8 + h).padStart(2, '0')}:00Z` })));
+      return json({ candles: hours, stale: false });
+    }
     if (path.startsWith('/api/market/dividends/')) return json({ dividends: dividends.map((date) => ({ date, amount: 0.1 })), stale: false });
     if (path.includes('/drawings')) {
       if (method !== 'GET') {
@@ -63,6 +68,7 @@ test('arrastrar un texto recién escrito, sin pulsar Intro, no lo pierde', async
   await page.mouse.click(...at(250, 250));
   await expect(chart.getByRole('textbox', { name: 'Texto' })).toBeFocused();
   await page.keyboard.type('Soporte clave');
+  await expect.poll(() => saved.drawings.length).toBe(1);
   const before = saved.drawings[0]!.points[0]!;
   await page.mouse.move(...at(262, 245));
   await page.mouse.down();
@@ -170,4 +176,25 @@ test('varios gráficos guardados se ven también al abrir la ficha por su enlace
   }
   const box = (await grid.boundingBox())!;
   expect([box.x, box.y, box.width, box.height]).toEqual([0, 0, width, height]);
+  // El buscador de la segunda celda se cierra solo él, y el foco vuelve a su botón.
+  const second = grid.locator('.xp-grid__cell').nth(1);
+  const button = second.locator('.xp-candles__sym');
+  for (const close of [() => page.keyboard.press('Escape'), () => second.getByRole('button', { name: 'Cerrar', exact: true }).click()]) {
+    await button.click();
+    const picker = page.getByRole('dialog', { name: 'Cambiar el símbolo de este gráfico' });
+    await expect(picker).toBeVisible();
+    await close();
+    await expect(picker).toHaveCount(0);
+    await expect(grid).toBeVisible();
+    await expect(button).toBeFocused();
+  }
+});
+
+test('un dividendo en el primer día cargado no tira la ficha en intradía', async ({ page }) => {
+  const { chart } = await open(page, { dividends: [days.at(-3)!], intraday: 3 });
+  await chart.getByRole('button', { name: '1h', exact: true }).click();
+  await expect(chart.locator('.xp-candles__ohlc')).toBeVisible();
+  await expect(chart.getByRole('button', { name: '1h', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(500);
+  await expect(chart).toBeVisible();
 });

@@ -91,7 +91,7 @@ function SymbolPicker({ onPick, onClose }: { onPick: (c: CompareWith) => void; o
   // Al cerrar, el foco vuelve al botón que lo abrió.
   const [opener] = useState(() => document.activeElement);
   useEffect(() => () => {
-    requestAnimationFrame(() => { if (opener instanceof HTMLElement && opener.isConnected && document.activeElement === document.body) opener.focus(); });
+    if (opener instanceof HTMLElement && opener.isConnected && document.activeElement === document.body) opener.focus();
   }, [opener]);
   const typed = useDebounced(q.trim(), 300);
   const searchQ = useQuery({
@@ -101,7 +101,7 @@ function SymbolPicker({ onPick, onClose }: { onPick: (c: CompareWith) => void; o
     staleTime: 60_000,
   });
   return (
-    <div className="xp-candles__panel xp-cmp xp-grid__picker" role="dialog" aria-label="Cambiar el símbolo de este gráfico" onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
+    <div className="xp-candles__panel xp-cmp xp-grid__picker" role="dialog" aria-label="Cambiar el símbolo de este gráfico" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); } }}>
       <div className="xp-cmp__head">
         <strong>Símbolo de este gráfico</strong>
         <button type="button" className="xp-cmp__close" aria-label="Cerrar" onClick={onClose}><ChartIcon name="close" /></button>
