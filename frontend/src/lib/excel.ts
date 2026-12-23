@@ -12,10 +12,12 @@ const HEADER = { fontWeight: 'bold', backgroundColor: '#E7EAF0', bottomBorderSty
 
 const PRICE = '#,##0.00##';
 const PCT = '0.0%';
-const money = (cur: string) => `#,##0" ${cur === 'EUR' ? '€' : cur}"`;
+const money = (cur: string) => `#,##0.00" ${cur === 'EUR' ? '€' : cur}"`;
 
 const num = (v: number | null | undefined, format: string, style: object = {}): Cell =>
   v == null ? { value: undefined, ...style } : { value: v, type: Number, format, ...style };
+/** Hasta seis decimales, como en la app; los enteros, aparte: con decimales opcionales Excel deja la coma suelta («100,»). */
+const sharesFormat = (v: number | null | undefined) => (v == null || Number.isInteger(v) ? '#,##0' : '#,##0.######');
 const str = (v: string | null | undefined, style: object = {}): Cell => ({ value: v ?? undefined, type: String, ...style });
 const date = (iso: string | null | undefined, style: object = {}): Cell =>
   iso ? { value: new Date(`${iso.slice(0, 10)}T00:00:00Z`), type: Date, format: 'dd/mm/yyyy', ...style } : { value: undefined, ...style };
@@ -115,7 +117,7 @@ export function carteraSheets(v: CarteraValuation, operations: Operation[], inst
     str(r.name),
     str(r.ticker),
     str(r.sector),
-    num(r.ledger.shares, '#,##0.###'),
+    num(r.ledger.shares, sharesFormat(r.ledger.shares)),
     num(r.price, PRICE),
     str(r.currency),
     num(r.valueEur, EUR),
@@ -173,7 +175,7 @@ export function registroSheet(operations: Operation[], instruments: readonly Ins
       date(o.date),
       str(o.ticker),
       str(OPERATION_LABELS[o.type]),
-      num(o.shares, '#,##0.###'),
+      num(o.shares, sharesFormat(o.shares)),
       num(o.price, PRICE),
       num(o.fees || null, PRICE),
       // En un valor de otra divisa el 1 también se escribe: es lo guardado (los cobros van en euros) y sin él se pediría.
@@ -250,7 +252,7 @@ export async function exportRenta(y: TaxYear, names: Map<string, string>) {
       str(nm(s.ticker)),
       str(s.ticker),
       date(s.date),
-      num(s.shares, '#,##0.###'),
+      num(s.shares, sharesFormat(s.shares)),
       num(s.proceedsEur, EUR),
       num(s.taxCostEur, EUR),
       num(s.taxGainEur, EUR),

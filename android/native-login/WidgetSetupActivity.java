@@ -14,8 +14,10 @@ import java.util.regex.Pattern;
  * Conecta el widget con la cuenta abierta en la web y ofrece ponerlo en la pantalla de inicio. La web la abre desde
  * Ajustes con {@code intent://widget?token=…#Intent;scheme=cartera-app;package=…;end}.
  *
+ * <p>Al cerrar la sesión la abre con {@code desconectar=1}, y el widget deja de enseñar la cartera al momento.
+ *
  * <p>Cualquier página puede abrirla con otro permiso: lo peor que consigue es que el widget enseñe la cartera de quien
- * lo mandó. Desde aquí no sale nada de este móvil.
+ * lo mandó, o que se quede sin conectar. Desde aquí no sale nada de este móvil.
  *
  * <p>Este archivo vive en {@code android/native-login/} del repositorio: {@code apply.mjs} lo copia
  * al proyecto que genera Bubblewrap.
@@ -36,6 +38,8 @@ public class WidgetSetupActivity extends Activity {
             } else if (!pin()) {
                 Toast.makeText(this, R.string.widget_add_by_hand, Toast.LENGTH_LONG).show();
             }
+        } else if (savedInstanceState == null && data != null && "1".equals(data.getQueryParameter("desconectar"))) {
+            CarteraWidget.disconnect(this);
         }
         finish();
         overridePendingTransition(0, 0);

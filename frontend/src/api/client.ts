@@ -357,9 +357,12 @@ export const api = {
   /** Vincula Google a la cuenta: se confirma con la contraseña. */
   linkGoogle: (credential: string, password: string) =>
     request<SessionUser>('POST', '/api/users/me/google', { credential, password }),
-  /** Cambia la contraseña: el servidor cierra las demás sesiones y da una nueva a este dispositivo. */
-  changePassword: async (currentPassword: string, newPassword: string) => {
-    const t = await request<TokenResponse>('POST', '/api/users/me/password', { currentPassword, newPassword });
+  /**
+   * Cambia la contraseña: el servidor cierra las demás sesiones y da una nueva a este dispositivo. `nativeToken`: el de
+   * los avisos de este móvil, que son los únicos de la app que se quedan.
+   */
+  changePassword: async (currentPassword: string, newPassword: string, nativeToken: string | null) => {
+    const t = await request<TokenResponse>('POST', '/api/users/me/password', { currentPassword, newPassword, nativeToken });
     setAccessToken(t.accessToken, t.user);
   },
   /** Cierra la sesión en todos los dispositivos, también en este: después hay que llamar a `logout`. */

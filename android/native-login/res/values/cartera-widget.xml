@@ -13,6 +13,7 @@
     <string name="widget_no_prices" translatable="false">Faltan precios para calcular el valor.</string>
     <string name="widget_today" translatable="false">Hoy</string>
     <string name="widget_last_session" translatable="false">Última sesión</string>
+    <string name="widget_failed" translatable="false">No se ha podido actualizar.</string>
     <string name="widget_refresh" translatable="false">Actualizar</string>
     <string name="widget_connected" translatable="false">Widget conectado con tu cuenta.</string>
     <string name="widget_add_by_hand" translatable="false">Cuenta conectada. Mantén pulsada la pantalla de inicio y añade el widget de Cartera.</string>

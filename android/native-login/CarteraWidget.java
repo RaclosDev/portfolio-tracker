@@ -8,7 +8,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.os.Build;
 import android.text.format.DateFormat;
+import android.text.format.DateUtils;
 import android.util.Log;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -59,6 +61,12 @@ public class CarteraWidget extends AppWidgetProvider {
         prefs(context).edit().clear().putString(KEY_TOKEN, token).apply();
     }
 
+    /** Al cerrar la sesión en la web: deja de enseñar la cartera sin esperar a la próxima consulta. */
+    static void disconnect(Context context) {
+        prefs(context).edit().clear().apply();
+        if (ids(context).length > 0) draw(context, false);
+    }
+
     static void requestRefresh(Context context) {
         context.sendBroadcast(new Intent(context, CarteraWidget.class).setAction(ACTION_REFRESH));
     }
@@ -82,16 +90,17 @@ public class CarteraWidget extends AppWidgetProvider {
         Context app = context.getApplicationContext();
         if (ids(app).length == 0) return;
         // Primero lo último leído: sin red el widget no se queda en blanco.
-        draw(app);
+        draw(app, false);
         String token = prefs(app).getString(KEY_TOKEN, null);
         if (token == null) return;
         PendingResult pending = goAsync();
         new Thread(() -> {
             try {
                 load(app, token);
-                draw(app);
+                draw(app, false);
             } catch (IOException | JSONException | RuntimeException e) {
                 Log.w(TAG, "El widget no se ha podido poner al día: " + e.getClass().getSimpleName());
+                draw(app, true);
             } finally {
                 pending.finish();
             }
@@ -134,7 +143,8 @@ public class CarteraWidget extends AppWidgetProvider {
         }
     }
 
-    static void draw(Context context) {
+    /** {@code failed}: la última consulta no ha podido leer nada nuevo. */
+    private static void draw(Context context, boolean failed) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.cartera_widget);
         views.setOnClickPendingIntent(R.id.widget_root, PendingIntent.getActivity(context, 0,
                 new Intent(Intent.ACTION_VIEW, Uri.parse(NativePush.ORIGIN + "/cartera"))
@@ -149,10 +159,10 @@ public class CarteraWidget extends AppWidgetProvider {
         if (prefs.getString(KEY_TOKEN, null) == null) {
             message(views, context.getString(R.string.widget_connect));
         } else if (summary == null) {
-            message(views, context.getString(R.string.widget_loading));
+            message(views, context.getString(failed ? R.string.widget_failed : R.string.widget_loading));
         } else {
             try {
-                fill(context, views, new JSONObject(summary), prefs.getLong(KEY_AT, 0));
+                fill(context, views, new JSONObject(summary), prefs.getLong(KEY_AT, 0), failed);
             } catch (JSONException e) {
                 message(views, context.getString(R.string.widget_loading));
             }
@@ -166,7 +176,7 @@ public class CarteraWidget extends AppWidgetProvider {
         views.setViewVisibility(R.id.widget_data, View.GONE);
     }
 
-    private static void fill(Context context, RemoteViews views, JSONObject s, long at) {
+    private static void fill(Context context, RemoteViews views, JSONObject s, long at, boolean failed) {
         if (s.isNull("valueEur")) {
             message(views, context.getString(R.string.widget_no_prices));
             return;
@@ -183,13 +193,20 @@ public class CarteraWidget extends AppWidgetProvider {
             text += " (" + percent.format(Math.abs(s.optDouble("changePct"))) + ")";
         }
         views.setTextViewText(R.id.widget_change, text);
-        views.setTextColor(R.id.widget_change, context.getColor(
-                Math.abs(change) < 0.005 ? R.color.widget_muted : change > 0 ? R.color.widget_up : R.color.widget_down));
-        views.setTextViewText(R.id.widget_label, context.getString(s.optBoolean("today") ? R.string.widget_today : R.string.widget_last_session));
+        int color = Math.abs(change) < 0.005 ? R.color.widget_muted : change > 0 ? R.color.widget_up : R.color.widget_down;
+        // Como recurso (Android 12 o superior), el lanzador lo resuelve al pintar: al pasar a oscuro cambia con lo demás.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) views.setColor(R.id.widget_change, "setTextColor", color);
+        else views.setTextColor(R.id.widget_change, context.getColor(color));
+        // Lo leído ayer no es de hoy, aunque lo fuera al leerlo.
+        boolean readToday = DateUtils.isToday(at);
+        views.setTextViewText(R.id.widget_label, context.getString(
+                readToday && s.optBoolean("today") ? R.string.widget_today : R.string.widget_last_session));
         Date read = new Date(at);
-        boolean old = System.currentTimeMillis() - at > 12 * 3_600_000L;
-        views.setTextViewText(R.id.widget_time, "\u21bb " + (old
-                ? DateFormat.getDateFormat(context).format(read) : DateFormat.getTimeFormat(context).format(read)));
+        String time = (readToday ? DateFormat.getTimeFormat(context) : DateFormat.getDateFormat(context)).format(read);
+        views.setTextViewText(R.id.widget_time, (failed ? "\u26a0\ufe0e " : "\u21bb ") + time);
+        // El lector de pantalla lee esto en vez del texto: tiene que llevar la hora.
+        views.setContentDescription(R.id.widget_time, (failed ? context.getString(R.string.widget_failed) + " " : "")
+                + context.getString(R.string.widget_refresh) + ", " + time);
     }
 
     private static String euros(double value, boolean signed) {

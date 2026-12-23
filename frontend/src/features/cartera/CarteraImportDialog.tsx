@@ -12,11 +12,14 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { formError } from '../../components/feedback.tsx';
 import { readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
+import { toIsoDate } from '../../lib/importTable.ts';
 import { avgPrice, money, qty, shortDate } from '../../lib/format.ts';
 import { SymbolPicker } from '../items/SymbolPicker.tsx';
 
 const fields = Object.keys(IMPORT_FIELDS) as ImportField[];
 const PAGE_SIZE = 50;
+/** Una celda del archivo como texto: las fechas de Excel, como en el resto de la app. */
+const cellText = (v: ReadSheet['data'][number][number] | undefined) => v instanceof Date ? shortDate(toIsoDate(v)) : String(v ?? '—');
 /** Errores que se arreglan eligiendo el orden de la fecha o el separador decimal. */
 const FORMAT_ERROR = /ambigu|no es un número|Fecha no reconocida/;
 const templateKey = (header: ReadSheet['data'][number]) => `portfolio-import-v1:${JSON.stringify(header.map(normalizeImportText))}`;
@@ -166,7 +169,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
                     <div>Retención origen: {money(r.operation.withholdingForeign ?? 0, 'EUR', 2)}</div>
                     {r.operation.splitRatio != null && <div>Ratio del split: {qty(r.operation.splitRatio)}</div>}
                   </>}
-                  <strong>Datos del archivo</strong>{header.map((h, index) => <div key={index}><strong>{String(h ?? index + 1)}:</strong> {String(rows[r.line - 1]?.[index] ?? '—')}</div>)}
+                  <strong>Datos del archivo</strong>{header.map((h, index) => <div key={index}><strong>{String(h ?? index + 1)}:</strong> {cellText(rows[r.line - 1]?.[index])}</div>)}
                 </details>
   );
 
@@ -205,7 +208,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
                 const columns = { ...options.columns }; if (e.target.value === '') delete columns[field]; else columns[field] = Number(e.target.value);
                 patch({ columns, ...(field === 'type' ? { typeMap: {} } : {}) });
               }}><option value="">Sin asignar</option>{header.map((h, i) => <option key={i} value={i}>{i + 1}. {String(h ?? '(sin título)')}</option>)}</select>
-              {options.columns[field] != null && <span className="field__help">Ej.: {rows.slice(headerIndex + 1, headerIndex + 4).map((r) => String(r[options.columns[field]!] ?? '—')).join(' · ')}</span>}
+              {options.columns[field] != null && <span className="field__help">Ej.: {rows.slice(headerIndex + 1, headerIndex + 4).map((r) => cellText(r[options.columns[field]!])).join(' · ')}</span>}
             </div>)}</div></details>
             <details className="import-columns" open={formatOpen ?? preview.some((r) => r.errors.some((e) => FORMAT_ERROR.test(e)))} onToggle={(e) => setFormatOpen(e.currentTarget.open)}><summary>Cómo interpretar los datos</summary><div className="info-head"><strong>Divisas e importes</strong><InfoTip label="Divisas e importes">Precio y comisiones van en la divisa del valor; retenciones, en euros. El cambio debe ser el histórico: unidades de esa divisa por 1 €. Si falta el importe de una compra o venta, se calcula con cantidad, precio y comisiones.</InfoTip></div><div className="grid-3">
               <div className="field"><label htmlFor="import-header">Fila de títulos</label><input id="import-header" type="number" min="1" max={rows.length} value={headerIndex + 1} onChange={(e) => { const i = Number(e.target.value) - 1; if (Number.isInteger(i) && i >= 0 && i < rows.length) configure(sheets[sheetIndex]!, i); }} /></div>

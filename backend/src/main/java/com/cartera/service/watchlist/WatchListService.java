@@ -3,6 +3,7 @@ package com.cartera.service.watchlist;
 import com.cartera.dto.ListResponse;
 import com.cartera.event.UserCreatedEvent;
 import com.cartera.exception.ApiException;
+import com.cartera.exception.GlobalExceptionHandler;
 import com.cartera.service.Quotas;
 import com.cartera.model.WatchList;
 import com.cartera.repository.WatchItemRepository;
@@ -50,6 +51,7 @@ public class WatchListService {
         try {
             lists.saveAndFlush(list);
         } catch (DataIntegrityViolationException e) {
+            GlobalExceptionHandler.rethrowIfBadValue(e);
             throw ApiException.conflict(DUPLICATE);
         }
         return new ListResponse(list.getId(), list.getName(), 0);
@@ -62,6 +64,7 @@ public class WatchListService {
         try {
             lists.flush();
         } catch (DataIntegrityViolationException e) {
+            GlobalExceptionHandler.rethrowIfBadValue(e);
             throw ApiException.conflict(DUPLICATE);
         }
         return new ListResponse(list.getId(), list.getName(), items.countByList(id));

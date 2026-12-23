@@ -55,7 +55,7 @@ public class AccountController {
                                                               @Valid @RequestBody ChangePasswordRequest request,
                                                               HttpServletRequest http) {
         return LoginResponses.withSession(HttpStatus.OK, account.changePassword(current.id(),
-                request.currentPassword(), request.newPassword(), rateLimiting.clientIp(http)));
+                request.currentPassword(), request.newPassword(), request.nativeToken(), rateLimiting.clientIp(http)));
     }
 
     /**

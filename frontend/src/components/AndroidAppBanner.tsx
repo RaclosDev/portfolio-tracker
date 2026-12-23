@@ -6,8 +6,10 @@ import { androidAppOutdated, isAndroidApp, openAndroidStoreListing, reportAndroi
 import {
   NATIVE_PUSH_CHANGED,
   installNativePushRecheck,
+  nativeDelivery,
   nativePermission,
   nativePushActive,
+  nativeSessionLost,
   syncNativeDevice,
 } from '../lib/nativePush.ts';
 
@@ -18,11 +20,17 @@ const subscribeNative = (onChange: () => void) => {
 
 /**
  * Avisos de la app de Android: `null` si los muestra el navegador (web, o app sin FCM); si no, el
- * permiso de la app, que se actualiza al volver de los ajustes del móvil.
+ * permiso de la app, que se actualiza al volver de los ajustes del móvil. Con el permiso concedido
+ * pero sin recibirlos (ver `nativeDelivery`), `default`: hay que volver a activarlos.
  */
 export function useNativePush(): NotificationPermission | null {
+  const accountId = useSession().data?.user?.id;
+  return useNativeValue(() => nativeDelivery(accountId));
+}
+
+function useNativeValue(read: () => NotificationPermission): NotificationPermission | null {
   const key = useQuery({ queryKey: ['push-key'], queryFn: api.pushKey, staleTime: Infinity });
-  const permission = useSyncExternalStore(subscribeNative, nativePermission, () => 'default' as NotificationPermission);
+  const permission = useSyncExternalStore(subscribeNative, read, () => 'default' as NotificationPermission);
   return nativePushActive(key.data?.nativeEnabled) ? permission : null;
 }
 
@@ -36,7 +44,8 @@ export function AndroidAppBanner() {
   const [inApp] = useState(isAndroidApp);
   const session = useSession();
   const userId = session.data?.user?.id;
-  const native = useNativePush();
+  const signedIn = session.data?.authenticated === true;
+  const native = useNativeValue(nativePermission);
   const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
@@ -44,11 +53,13 @@ export function AndroidAppBanner() {
   }, [userId]);
 
   useEffect(() => {
+    // Con la sesión caducada la app puede seguir montada debajo del aviso para volver a entrar (ver Gate).
+    if (!signedIn) return nativeSessionLost();
     if (native !== 'granted' || !userId) return;
     void syncNativeDevice(userId)
       .then(async (registered) => { if (registered) await qc.invalidateQueries({ queryKey: ['push-devices'] }); })
       .catch(() => undefined);
-  }, [native, userId, qc]);
+  }, [native, signedIn, userId, qc]);
 
   const active = native !== null;
   useEffect(() => (active ? installNativePushRecheck() : undefined), [active]);

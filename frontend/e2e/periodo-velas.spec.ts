@@ -165,3 +165,35 @@ test('una vela propia, los dividendos a la vista y el calendario de la app', asy
   await expect(calendar).toBeHidden();
   await expect(on).toHaveCount(0); // la vista ya no es la del periodo
 });
+
+test('Escape deja la repetición de barras sin cerrar la ficha', async ({ page, isMobile }) => {
+  const { chart } = await open(page, isMobile);
+  const start = async () => {
+    await chart.getByRole('button', { name: 'Más opciones' }).click();
+    await chart.getByRole('menuitemcheckbox', { name: 'Repetición de barras' }).click();
+    await expect(chart.getByText('Pulsa la vela desde la que quieres repetir')).toBeVisible();
+  };
+  await start();
+  await page.keyboard.press('Escape');
+  await expect(chart.getByText('Pulsa la vela desde la que quieres repetir')).toBeHidden();
+  await expect(chart).toBeVisible();
+
+  await start();
+  const box = (await chart.locator('.xp-candles__chart').boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + 60);
+  const bar = chart.getByRole('toolbar', { name: 'Repetición de barras' });
+  await expect(bar).toBeVisible();
+  // Un diálogo encima se cierra antes que la repetición.
+  await chart.getByRole('button', { name: 'Más opciones' }).click();
+  await chart.getByRole('menuitem', { name: 'Ajustes del gráfico' }).click();
+  const options = page.getByRole('dialog', { name: 'Ajustes del gráfico' });
+  await expect(options).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(options).toBeHidden();
+  await expect(bar).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(bar).toBeHidden();
+  await expect(chart).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(chart).toBeHidden();
+});

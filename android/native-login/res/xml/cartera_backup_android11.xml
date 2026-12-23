@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lo mismo que cartera_backup.xml, para Android 11 o anterior. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="cartera-avisos.xml" />
+    <exclude domain="sharedpref" path="cartera-widget.xml" />
+</full-backup-content>

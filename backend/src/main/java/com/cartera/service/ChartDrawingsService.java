@@ -4,6 +4,7 @@ import com.cartera.dto.ChartDrawing;
 import com.cartera.exception.ApiException;
 import com.cartera.model.ChartDrawings;
 import com.cartera.repository.ChartDrawingsRepository;
+import com.cartera.util.Moments;
 import jakarta.persistence.EntityManager;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
@@ -19,6 +20,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -72,6 +74,15 @@ public class ChartDrawingsService {
         String current = existing == null ? NEW : version(existing);
         if (ifMatch != null && !matches(ifMatch, current)) {
             throw ApiException.conflict("Los dibujos de este valor han cambiado en otro sitio. Se han recargado; vuelve a hacer el cambio.");
+        }
+        Set<String> stored = dates(existing == null ? null : existing.getDrawings());
+        for (ChartDrawing d : drawings) {
+            for (ChartDrawing.Point p : d.points()) {
+                // Solo lo nuevo: el cliente reenvía la lista entera, también un punto imposible que ya estuviera guardado.
+                if (!Moments.exists(p.t()) && !stored.contains(p.t())) {
+                    throw ApiException.badRequest("Dibujo no válido (la fecha " + p.t() + " no existe).");
+                }
+            }
         }
         String serialized = json.writeValueAsString(drawings);
         if (!drawings.isEmpty()) checkQuotas(userId, key(symbol), existing, serialized);
@@ -139,6 +150,34 @@ public class ChartDrawingsService {
             }
         }
         return json.writeValueAsString(valid);
+    }
+
+    /**
+     * Antes de escribir los dibujos de una copia: fuera los que tienen una fecha que no existe y no estaba ya guardada
+     * para ese valor ({@code current}, null si no hay). No rechaza la copia: la pudo escribir la propia app.
+     */
+    public String withoutNewImpossibleDates(String wanted, String current) {
+        Set<String> stored = dates(current);
+        ArrayNode kept = json.createArrayNode();
+        for (JsonNode d : json.readTree(wanted)) {
+            boolean ok = true;
+            for (JsonNode p : d.path("points")) {
+                String t = p.path("t").asString("");
+                ok &= Moments.exists(t) || stored.contains(t);
+            }
+            if (ok) kept.add(d);
+        }
+        return json.writeValueAsString(kept);
+    }
+
+    /** Las fechas de los puntos de unos dibujos guardados. */
+    private Set<String> dates(String drawings) {
+        Set<String> dates = new HashSet<>();
+        if (drawings == null) return dates;
+        for (JsonNode d : json.readTree(drawings)) {
+            for (JsonNode p : d.path("points")) dates.add(p.path("t").asString(""));
+        }
+        return dates;
     }
 
     /** Los topes de la cuenta ({@link Quotas}) tras restaurar una copia; si no caben, la restauración se deshace. */

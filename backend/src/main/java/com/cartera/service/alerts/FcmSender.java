@@ -114,11 +114,18 @@ public class FcmSender {
 
     /** Envía {@code payload} (el mismo JSON que los avisos web) al móvil de {@code endpoint}. */
     public Result send(String endpoint, String payload, int ttlSeconds) {
-        return sendData(endpoint, Map.of("payload", payload), ttlSeconds);
+        return post(endpoint, Map.of("payload", payload), ttlSeconds, "high");
     }
 
-    /** Envía un mensaje de datos (sin notificación visible) al móvil de {@code endpoint}. */
+    /**
+     * Envía un mensaje de datos (sin notificación visible) al móvil de {@code endpoint}. Con prioridad normal: con el
+     * móvil encendido llega igual de rápido, y Firebase rebaja los avisos de las apps que usan la alta sin enseñar nada.
+     */
     public Result sendData(String endpoint, Map<String, String> data, int ttlSeconds) {
+        return post(endpoint, data, ttlSeconds, "normal");
+    }
+
+    private Result post(String endpoint, Map<String, String> data, int ttlSeconds, String priority) {
         if (!isEnabled() || !isNativeEndpoint(endpoint)) return Result.FAILED;
         String token = endpoint.substring(ENDPOINT_PREFIX.length());
         if (!isValidToken(token)) return Result.GONE;
@@ -129,7 +136,7 @@ public class FcmSender {
             ObjectNode values = body.putObject("data");
             data.forEach(values::put);
             ObjectNode android = body.putObject("android");
-            android.put("priority", "high");
+            android.put("priority", priority);
             android.put("ttl", Math.max(0, ttlSeconds) + "s");
 
             HttpRequest request = HttpRequest.newBuilder(

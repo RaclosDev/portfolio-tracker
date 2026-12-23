@@ -126,11 +126,49 @@ const registration = (accountId: string, token: string) => `${accountId} ${token
 
 /** Lo registrado en esta carga de la web. El dispositivo se puede quitar desde otro sitio, así que lo guardado no basta. */
 let confirmed: string | null = null;
+/** El alta de esta carga ya ha terminado, bien o mal (o tarda demasiado): hasta entonces no se dice que falta. */
+let settled = false;
+const SETTLE_MS = 5_000;
+
+const changed = () => window.dispatchEvent(new Event(NATIVE_PUSH_CHANGED));
+
+function settle(): void {
+  if (settled) return;
+  settled = true;
+  changed();
+}
+
+/** El servidor no tiene este móvil: lo guardado aquí ya no vale. */
+function dropRegistration(): void {
+  write(REGISTERED_KEY, null);
+  confirmed = null;
+  settled = true;
+  changed();
+}
+
+const statusOf = (e: unknown) => (e as { status?: number } | null)?.status ?? 0;
 
 /** Si este móvil está registrado en el servidor, con su token actual, en la cuenta abierta. */
 export function nativeRegistered(): boolean {
   const token = nativeToken();
   return !!token && confirmed !== null && confirmed === read(REGISTERED_KEY) && confirmed.endsWith(` ${token}`);
+}
+
+/**
+ * Si este móvil recibe de verdad los avisos de la cuenta, con los valores del permiso. Con el permiso concedido pero sin
+ * registrar en el servidor (el alta ha fallado o su token ha cambiado) es `default`: se ofrece activarlos y la pantalla
+ * nativa vuelve con el token de ahora. Un móvil quitado a propósito sigue en `granted` (ver {@link nativeRemoved}).
+ */
+export function nativeDelivery(accountId: string | undefined): NotificationPermission {
+  const permission = nativePermission();
+  if (permission !== 'granted' || !accountId || !settled || nativeRemoved(accountId)) return permission;
+  const token = nativeToken();
+  return token && read(REGISTERED_KEY) === registration(accountId, token) ? 'granted' : 'default';
+}
+
+/** La sesión se ha cerrado en otro sitio con la app abierta: al volver a entrar hay que registrar el móvil otra vez. */
+export function nativeSessionLost(): void {
+  confirmed = null;
 }
 
 /**
@@ -171,7 +209,7 @@ export async function noteDeviceRemoved(accountId: string): Promise<boolean> {
     await api.nativeProbe(token);
     return false;
   } catch (e) {
-    if ((e as { status?: number }).status !== 404) throw e;
+    if (statusOf(e) !== 404) throw e;
   }
   write(REMOVED_KEY, accountId);
   write(REGISTERED_KEY, null);
@@ -193,13 +231,30 @@ export function restoreNativeDevice(accountId: string): Promise<boolean> {
  */
 export async function syncNativeDevice(accountId: string): Promise<boolean> {
   const token = nativeToken();
-  if (nativeState() !== 'si' || !token || nativeRemoved(accountId)) return false;
+  if (nativeState() !== 'si' || nativeRemoved(accountId)) return false;
+  if (!token) {
+    settle();
+    return false;
+  }
   const wanted = registration(accountId, token);
   if (confirmed !== wanted) {
     const isNew = read(REGISTERED_KEY) !== wanted;
-    await api.nativeSubscribe(token);
+    const late = setTimeout(settle, SETTLE_MS);
+    try {
+      await api.nativeSubscribe(token);
+    } catch (e) {
+      // Rechazado por el servidor. Sin red o con el servidor caído, el alta de la última vez sigue valiendo.
+      const status = statusOf(e);
+      if (status >= 400 && status < 500 && status !== 429) dropRegistration();
+      else settle();
+      throw e;
+    } finally {
+      clearTimeout(late);
+    }
     write(REGISTERED_KEY, wanted);
     confirmed = wanted;
+    settled = true;
+    changed();
     // La consulta le dice también a la app qué cuenta hay abierta (CarteraMessagingService.java).
     if (isNew) void recheckNativeState().catch(() => undefined);
   }
@@ -225,7 +280,14 @@ export async function recheckNativeState(): Promise<void> {
   if (!isAndroidApp() || !token || !nativeRegistered()) return;
   if (Date.now() - lastProbe < PROBE_MIN_GAP_MS) return;
   lastProbe = Date.now();
-  const { probe } = await api.nativeProbe(token);
+  let probe: string;
+  try {
+    ({ probe } = await api.nativeProbe(token));
+  } catch (e) {
+    // 404: este móvil ya no está registrado. 410: estaba, con un token que Firebase ya no reconoce.
+    if ((statusOf(e) === 404 || statusOf(e) === 410) && nativeRegistered()) dropRegistration();
+    throw e;
+  }
   for (let attempt = 0; attempt < PROBE_ATTEMPTS; attempt++) {
     await sleep(PROBE_INTERVAL_MS);
     const { enabled } = await api.nativeProbeResult(probe);
@@ -234,7 +296,7 @@ export async function recheckNativeState(): Promise<void> {
     const next: NativeState = enabled ? 'si' : current === 'si' ? 'no' : current;
     if (next !== current) {
       write(STATE_KEY, next);
-      window.dispatchEvent(new Event(NATIVE_PUSH_CHANGED));
+      changed();
     }
     return;
   }

@@ -378,6 +378,16 @@ class AlertServiceTest {
         for (Instant at = from; at.isBefore(from.plus(length)); at = at.plusSeconds(60)) tick(at);
     }
 
+    /** La app ya publicada solo admite estas etiquetas; con otra, todos los avisos compartían una y se pisaban. */
+    @Test
+    void thePriceTagIsAcceptedByTheAppAndDifferentForEachSymbol() {
+        List<String> symbols = List.of("^IBEX", "IBEX", "_IBEX", "_5e_IBEX", "^GSPC", "EURUSD=X", "EURUSDX", "SAN.MC", "BRK-B", "ÑÑ", "A&B");
+        List<String> tags = symbols.stream().map(AlertService::priceTag).toList();
+        assertThat(tags).doesNotHaveDuplicates().allMatch(t -> t.matches("[A-Za-z0-9_.:-]{1,64}"));
+        assertThat(AlertService.priceTag("SAN.MC")).isEqualTo("precio-SAN.MC"); // los de siempre no cambian
+        assertThat(AlertService.priceTag("^IBEX")).isEqualTo("precio-_5e_IBEX");
+    }
+
     /** 26-11-2026 a las 00:00 en Madrid. */
     private static final Instant MIDNIGHT = Instant.parse("2026-11-25T23:00:00Z");
 

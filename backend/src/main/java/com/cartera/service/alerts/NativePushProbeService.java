@@ -4,6 +4,7 @@ import com.cartera.exception.ApiException;
 import com.cartera.model.PushSubscription;
 import com.cartera.repository.PushSubscriptionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -73,7 +74,12 @@ public class NativePushProbeService {
         // «cuenta»: así la app sabe de quién es la sesión y descarta los avisos atrasados de la cuenta anterior.
         FcmSender.Result result = fcm.sendData(device.getEndpoint(),
                 Map.of("estado", id.toString(), "cuenta", userId.toString()), 60);
-        if (result == FcmSender.Result.GONE) subscriptions.deleteByEndpoint(userId, device.getEndpoint());
+        if (result == FcmSender.Result.GONE) {
+            subscriptions.deleteByEndpoint(userId, device.getEndpoint());
+            probes.remove(id);
+            // Distinto del 404: este móvil sí estaba registrado, pero con un token que Firebase ya no reconoce.
+            throw new ApiException(HttpStatus.GONE, "Este móvil tiene que volver a registrar los avisos.");
+        }
         return id;
     }
 

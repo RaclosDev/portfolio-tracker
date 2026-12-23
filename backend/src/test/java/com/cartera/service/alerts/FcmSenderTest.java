@@ -102,6 +102,21 @@ class FcmSenderTest {
                 .contains("\"payload\":\"{\\\"title\\\":\\\"Hola\\\"");
     }
 
+    /** Una consulta silenciosa no enseña nada: con prioridad alta, Firebase acabaría rebajando los avisos de verdad. */
+    @Test
+    void silentMessagesGoWithNormalPriority() throws Exception {
+        HttpClient http = mock(HttpClient.class);
+        HttpResponse<String> token = response(200, "{\"access_token\":\"ya29.test\",\"expires_in\":3599}");
+        HttpResponse<String> sent = response(200, "{\"name\":\"projects/cartera-test/messages/1\"}");
+        when(http.send(any(HttpRequest.class), org.mockito.ArgumentMatchers.<HttpResponse.BodyHandler<String>>any()))
+                .thenReturn(token, sent);
+        assertThat(new FcmSender(serviceAccount(), http).sendData(FcmSender.endpointFor(TOKEN), java.util.Map.of("estado", "x"), 60))
+                .isEqualTo(FcmSender.Result.SENT);
+        ArgumentCaptor<HttpRequest> requests = ArgumentCaptor.forClass(HttpRequest.class);
+        verify(http, times(2)).send(requests.capture(), any());
+        assertThat(bodyOf(requests.getAllValues().get(1))).contains("\"priority\":\"normal\"").contains("\"estado\":\"x\"");
+    }
+
     @Test
     void mapsFcmErrors() {
         FcmSender sender = new FcmSender("", mock(HttpClient.class));

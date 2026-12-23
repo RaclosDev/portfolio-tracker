@@ -22,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.io.IOException;
+import java.sql.SQLException;
 import java.util.List;
 
 /** Traduce las excepciones a {@link ErrorResponse}, el formato que espera el frontend. */
@@ -88,9 +89,40 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler({DataIntegrityViolationException.class, OptimisticLockingFailureException.class})
     public ResponseEntity<ErrorResponse> conflict(Exception e) {
+        String badValue = badValue(e);
+        if (badValue != null) return ResponseEntity.badRequest().body(new ErrorResponse(badValue));
         log.info("Conflicto de concurrencia: {}", describeConflict(e));
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(new ErrorResponse("Otra petición ha cambiado estos datos a la vez. Recarga y vuelve a intentarlo."));
+    }
+
+    /**
+     * Por qué la base de datos no puede guardar un valor de la petición, o null si el fallo es otro. Se decide por el
+     * código de PostgreSQL y no validando campo por campo: solo cambia la respuesta de lo que ya fallaba.
+     */
+    static String badValue(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof SQLException sql && sql.getSQLState() != null) {
+                switch (sql.getSQLState()) {
+                    // 22021: carácter nulo en un texto; 22P05: el mismo dentro de un JSON.
+                    case "22021", "22P05" -> {
+                        return "Algún texto tiene un carácter que no se admite. Bórralo y vuelve a intentarlo.";
+                    }
+                    // Fecha mal formada o fuera del calendario que admite la base de datos.
+                    case "22007", "22008" -> {
+                        return "Alguna fecha no es válida.";
+                    }
+                    default -> {
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Para quien traduce un fallo al guardar a «ya existe»: un valor que no se puede guardar no es un duplicado. */
+    public static void rethrowIfBadValue(RuntimeException e) {
+        if (badValue(e) != null) throw e;
     }
 
     /**
@@ -113,6 +145,13 @@ public class GlobalExceptionHandler {
             // Cerró la pestaña o se quedó sin cobertura a media respuesta: no hay a quién contestar ni nada que arreglar.
             log.debug("El cliente cortó la conexión: {}", e.toString());
             return null;
+        }
+        // Las consultas hechas a mano con el EntityManager no pasan por la traducción de excepciones de Spring.
+        String badValue = badValue(e);
+        if (badValue != null) {
+            // Sin los valores. Si se repite, puede ser una consulta nuestra mal hecha y no un dato del usuario.
+            log.warn("La base de datos ha rechazado un valor: {} ({})", badValue, e.getClass().getSimpleName());
+            return ResponseEntity.badRequest().body(new ErrorResponse(badValue));
         }
         log.error("Error no controlado", e);
         return ResponseEntity.internalServerError().body(new ErrorResponse("Error interno. Vuelve a intentarlo."));

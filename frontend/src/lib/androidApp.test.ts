@@ -280,6 +280,82 @@ describe('nativePush', () => {
     }
   });
 
+  const failWith = (status: number) => Object.assign(new Error('no'), { status });
+
+  it('con el alta rechazada o sin token no dice que recibe los avisos, y lo dice cuando se registra', async () => {
+    let push = await launch(`/?app=android&version=1&avisos=si#avisos-token=${TOKEN}`);
+    api.nativeSubscribe.mockRejectedValueOnce(failWith(400));
+    expect(push.nativeDelivery('ana')).toBe('granted'); // aún no se sabe
+    await expect(push.syncNativeDevice('ana')).rejects.toThrow();
+    expect(push.nativePermission()).toBe('granted');
+    expect(push.nativeDelivery('ana')).toBe('default');
+    expect(dispatched).toContain(push.NATIVE_PUSH_CHANGED);
+    await push.syncNativeDevice('ana');
+    expect(push.nativeDelivery('ana')).toBe('granted');
+    expect(push.nativeDelivery('luis')).toBe('default');
+
+    vi.resetModules();
+    localStorage.clear();
+    push = await launch('/?app=android&version=1&avisos=si');
+    expect(await push.syncNativeDevice('ana')).toBe(false);
+    expect(push.nativeDelivery('ana')).toBe('default');
+  });
+
+  it('sin red, cuenta el alta de la última vez; sin ninguna, no', async () => {
+    let push = await launch(`/?app=android&version=1&avisos=si#avisos-token=${TOKEN}`);
+    api.nativeSubscribe.mockRejectedValueOnce(failWith(0));
+    await expect(push.syncNativeDevice('ana')).rejects.toThrow();
+    expect(push.nativeDelivery('ana')).toBe('default');
+    await push.syncNativeDevice('ana');
+    vi.resetModules();
+    push = await launch('/?app=android&version=1&avisos=si');
+    api.nativeSubscribe.mockRejectedValueOnce(failWith(0));
+    await expect(push.syncNativeDevice('ana')).rejects.toThrow();
+    expect(push.nativeDelivery('ana')).toBe('granted');
+  });
+
+  it.each([404, 410])('si al volver el servidor no reconoce el móvil (%i), ofrece activarlo y no se registra solo', async (status) => {
+    vi.useFakeTimers();
+    try {
+      const push = await launch(`/?app=android&version=1&avisos=si#avisos-token=${TOKEN}`);
+      api.nativeProbeResult.mockResolvedValue({ enabled: true });
+      await push.syncNativeDevice('ana');
+      await vi.runAllTimersAsync();
+      vi.advanceTimersByTime(10_000);
+      api.nativeProbe.mockRejectedValueOnce(failWith(503));
+      await expect(push.recheckNativeState()).rejects.toThrow();
+      expect(push.nativeDelivery('ana')).toBe('granted');
+      vi.advanceTimersByTime(10_000);
+      api.nativeProbe.mockRejectedValueOnce(failWith(status));
+      await expect(push.recheckNativeState()).rejects.toThrow();
+      expect(push.nativeDelivery('ana')).toBe('default');
+      expect(push.nativeRemoved('ana')).toBe(false);
+      expect(api.nativeSubscribe).toHaveBeenCalledTimes(1);
+    } finally {
+      api.nativeProbeResult.mockResolvedValue({ enabled: false });
+      vi.useRealTimers();
+    }
+  });
+
+  it('dado de baja al cerrarse su sesión en otro sitio, se registra solo al volver a entrar', async () => {
+    const push = await launch(`/?app=android&version=1&avisos=si#avisos-token=${TOKEN}`);
+    await push.syncNativeDevice('ana');
+    push.nativeSessionLost();
+    expect(await push.syncNativeDevice('ana')).toBe(true);
+    expect(api.nativeSubscribe).toHaveBeenCalledTimes(2);
+  });
+
+  it('al cerrar sesión solo abre la pantalla del widget en una app que sabe desconectarlo', async () => {
+    const app = await import('./androidApp.ts');
+    open('/?app=android&version=4');
+    app.rememberAndroidApp();
+    await app.disconnectWidget();
+    expect(assign).not.toHaveBeenCalled();
+    localStorage.setItem('watchlist.androidAppVersion', '5');
+    await app.disconnectWidget();
+    expect(assign).toHaveBeenCalledWith(expect.stringMatching(/^intent:\/\/widget\?desconectar=1#/));
+  });
+
   it('activar los avisos abre la pantalla nativa con la vuelta a esta página', async () => {
     const push = await launch('/cartera?app=android&version=1&avisos=preguntar');
     push.startNativePush();
