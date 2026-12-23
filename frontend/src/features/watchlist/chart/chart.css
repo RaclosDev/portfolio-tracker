@@ -12,7 +12,7 @@
 /* Foco visible en todos los controles del gráfico y de sus ventanas. Muchos llevan `all: unset` (para copiar el
    aspecto de TradingView), que quita también el contorno de foco general; las reglas propias de más abajo, si las
    hay, mandan sobre esta. Va delante a propósito: con la misma especificidad gana la de cada control. */
-:is(.xp-candles, .xp-indmodal__backdrop, .xp-inddlg__backdrop) :focus-visible { outline: 2px solid #2962FF; outline-offset: -1px; }
+:is(.xp-candles, .xp-indmodal__backdrop, .xp-inddlg__backdrop) :focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 /* La propia ventana recibe el foco al abrirse (para que Escape llegue) y no lleva anillo. */
 :is(.xp-indmodal, .xp-set, .xp-inddlg):focus-visible { outline: none; }
 /* Colores de TradingView cuando son texto o un icono pequeño (no en velas ni líneas): el mismo tono, acercado al
@@ -36,19 +36,40 @@
 .xp-candles__top .btn:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
 .xp-candles__top .btn[aria-expanded='true'] { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .xp-candles__icons { display: inline-flex; gap: 2px; }
-.xp-candles__push { margin-left: auto; }
 /* Barra de arriba como la de TradingView: botones planos de 34 px, separadores finos y desplegables. */
-.xp-candles__top { gap: 2px; }
+.xp-candles__top { flex-wrap: nowrap; gap: 2px; }
+/* A la izquierda, lo que puede encogerse o deslizarse; a la derecha, fijos, «⋯» y la pantalla completa. */
+.xp-candles__scroll { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; }
+.xp-candles__pin { position: relative; flex: none; display: flex; align-items: center; gap: 2px; margin-left: auto; }
 .xp-candles__sep { width: 1px; height: 22px; margin: 0 4px; background: var(--border); flex: none; }
-.xp-candles__steps { position: relative; display: inline-flex; align-items: center; gap: 0; }
+.xp-candles__steps { position: relative; display: inline-flex; align-items: center; gap: 0; min-width: 0; }
+/* Con muchos intervalos favoritos se desliza esta parte: los menús, fuera de ella, no se recortan. */
+.xp-candles__favsteps { display: inline-flex; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.xp-candles__favsteps > button { flex: none; }
+/* Sin sitio para todos, solo el intervalo puesto; los demás, en su flecha. */
+.xp-candles.is-onestep .xp-candles__favsteps > :not(.on) { display: none !important; }
+.xp-candles.is-onestep .xp-candles__steps { flex: none; }
+.xp-candles__scroll > :not(.xp-candles__steps) { flex: none; }
+/* Menús del gráfico (⋯, tipo, color…). */
+.xp-candles__pop { font-size: 14px; }
+.xp-candles__pop .list-menu__item { box-sizing: border-box; min-height: 34px; padding-inline: 10px; gap: 10px; text-decoration: none; }
+.xp-candles__pop .list-menu__item > svg { flex: none; color: var(--text-2); }
+.xp-candles__pop .list-menu__item[aria-checked='true'] > svg:last-child { color: var(--accent); }
+.xp-candles__popfield { display: grid; gap: 6px; padding: 8px 10px; font-size: 13px; color: var(--text-2); }
+.xp-candles__pop .xp-candles__popfield :is(input, select) { box-sizing: border-box; width: 100%; height: 36px; padding: 0 10px; border: 1px solid var(--field-edge); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; color-scheme: inherit; }
+:is(.xp-candles__pin, .xp-candles__edit, .xp-sym__row) .icon--more path { stroke-width: 2.4; }
+.xp-candles__layouts { display: flex; gap: 4px; padding: 6px; }
+.xp-candles__layouts button { flex: 1; display: grid; place-items: center; height: 34px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); cursor: pointer; }
+.xp-candles__layouts button:hover { background: var(--surface-2); color: var(--text); }
+.xp-candles__layouts button[aria-checked='true'] { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 .xp-candles__tb, .xp-candles__sym {
   all: unset; box-sizing: border-box; height: 34px; min-width: 34px; padding: 0 8px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  font: 500 14px/1 -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif; color: var(--text); cursor: pointer;
+  font-size: 14px; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text); cursor: pointer;
 }
 .xp-candles__tb:hover:not(:disabled), .xp-candles__sym:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
-.xp-candles__tb.on, .xp-candles__tb[aria-expanded='true'] { color: var(--tv-blue-text); }
+.xp-candles__tb.on, .xp-candles__tb[aria-expanded='true'] { color: var(--accent); }
 .xp-candles__tb:disabled { opacity: 0.4; cursor: default; }
-.xp-candles__tb:focus-visible, .xp-candles__sym:focus-visible { outline: 2px solid #2962FF; }
+.xp-candles__tb:focus-visible, .xp-candles__sym:focus-visible { outline: 2px solid var(--accent); }
 .xp-candles__caret { min-width: 20px; padding: 0 2px; }
 .xp-candles__sym { font-weight: 600; text-transform: uppercase; padding: 0 10px 0 6px; }
 .xp-candles__sym svg { color: var(--text-2); }
@@ -62,8 +83,8 @@
 .xp-candles__dd-row > button:first-child { all: unset; flex: 1; display: flex; align-items: center; gap: 10px; padding: 7px 14px; font-size: 14px; color: var(--text); cursor: pointer; }
 .xp-candles__dd-row > button:first-child:disabled { opacity: 0.4; cursor: default; }
 .xp-candles__dd-row:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
-.xp-candles__dd-row.on > button:first-child { color: var(--tv-blue-text); }
-.xp-candles__dd-row > button:focus-visible { outline: 2px solid #2962FF; outline-offset: -2px; }
+.xp-candles__dd-row.on > button:first-child { color: var(--accent); }
+.xp-candles__dd-row > button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .xp-candles__star { all: unset; display: grid; place-items: center; width: 30px; height: 30px; color: var(--text-2); cursor: pointer; opacity: 0; }
 .xp-candles__dd-row:hover .xp-candles__star, .xp-candles__star.on, .xp-candles__star:focus-visible { opacity: 1; }
 .xp-candles__star.on { color: var(--tv-gold-icon); }
@@ -95,19 +116,17 @@
 .xp-candles__tools { box-sizing: border-box; height: 0; min-height: 100%; }
 .xp-candles__tools hr { width: 18px; border: 0; border-top: 1px solid var(--border); margin: 5px 0; }
 .xp-candles__group { position: relative; }
+/* Mismo paso para todos: si no caben, la columna se desliza en vez de apretarlos. */
+.xp-candles__tools > * { flex: none; }
 /* Flecha de «más herramientas»: apunta hacia donde se abre la lista (a la derecha) y solo aparece al pasar por
-   el grupo, como en TradingView; con el dedo se ve siempre. */
+   el grupo, como en TradingView. Con el dedo no hay flecha: el propio icono abre la lista. */
 .xp-candles__tools .xp-candles__more {
   position: absolute; right: -5px; top: 50%; translate: 0 -50%; width: 12px; height: 20px; border-radius: 4px;
   opacity: 0; color: var(--text-2);
 }
 .xp-candles__group:is(:hover, :focus-within) .xp-candles__more, .xp-candles__tools .xp-candles__more[aria-expanded='true'] { opacity: 1; }
 .xp-candles__tools .xp-candles__more:hover { background: var(--surface-2); color: var(--text); }
-@media (pointer: coarse) { .xp-candles__tools .xp-candles__more { opacity: 0.7; } }
 .xp-candles__more svg { width: 12px; height: 12px; rotate: -90deg; }
-@media (pointer: coarse) { .xp-candles__tools .xp-candles__more::before { content: ''; position: absolute; inset: -12px -16px -12px 0; } }
-/* En pantallas táctiles el triángulo se ve igual de pequeño, pero se puede tocar: la zona crece hacia fuera de la
-   barra (derecha, arriba y abajo), nunca encima del icono, para que tocar la herramienta no abra el submenú. */
 /* Paneles flotantes (más herramientas, menú del clic derecho, indicadores): esquinas concéntricas (10 px fuera =
    6 px de cada opción + 4 px de margen), sombra en capas y una entrada corta que no estorba. */
 .xp-candles__flyout, .xp-candles__panel {
@@ -143,14 +162,14 @@
 .xp-candles__replay button { all: unset; display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 4px; cursor: pointer; color: var(--text); }
 .xp-candles__replay button:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 8%, transparent); }
 .xp-candles__replay button:disabled { opacity: 0.4; cursor: default; }
-.xp-candles__replay button:focus-visible { outline: 2px solid #2962FF; }
+.xp-candles__replay button:focus-visible { outline: 2px solid var(--accent); }
 .xp-candles__replay-hint { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 6; padding: 6px 12px; border-radius: 6px; background: #2962FF; color: #fff; font-size: 13px; pointer-events: none; }
 .xp-candles__goto { position: relative; display: inline-flex; align-items: center; }
 .xp-candles__goto input { position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 8; }
 /* «Ir a la última vela», abajo a la derecha del gráfico. */
 .xp-candles__latest { all: unset; position: absolute; z-index: 4; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 4px; cursor: pointer; color: var(--text); background: var(--surface); box-shadow: 0 0 0 1px var(--border), 0 2px 6px rgb(0 0 0 / 0.25); }
 .xp-candles__latest:hover { color: #2962FF; }
-.xp-candles__latest:focus-visible { outline: 2px solid #2962FF; }
+.xp-candles__latest:focus-visible { outline: 2px solid var(--accent); }
 /* Panel de destino al arrastrar un indicador de la leyenda. */
 .xp-candles__drop { position: absolute; left: 0; right: 0; z-index: 2; pointer-events: none; background: rgba(41, 98, 255, 0.12); outline: 1px solid rgba(41, 98, 255, 0.6); outline-offset: -1px; }
 /* Botones del panel: aparecen al pasar el ratón por el gráfico, como en TradingView. */
@@ -159,7 +178,7 @@
 .xp-candles__panebar button { all: unset; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; color: var(--text-2); cursor: pointer; }
 .xp-candles__panebar button:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
 .xp-candles__panebar button:disabled { opacity: 0.35; cursor: default; background: none; }
-.xp-candles__panebar button:focus-visible { outline: 2px solid #2962FF; }
+.xp-candles__panebar button:focus-visible { outline: 2px solid var(--accent); }
 .xp-candles__panebar svg { width: 16px; height: 16px; }
 @media (pointer: coarse) { .xp-candles__panebar { opacity: 1; } .xp-candles__panebar button { width: 28px; height: 28px; } }
 /* «Mover a» de un indicador. */
@@ -210,6 +229,9 @@
 .xp-candles__legend-actions button:focus-visible { outline: 2px solid var(--accent); }
 .xp-candles__legend-actions svg { width: 14px; height: 14px; }
 @media (pointer: coarse) { .xp-candles__legend-actions button { width: 28px; height: 28px; } .xp-candles__legend-actions svg { width: 16px; height: 16px; } }
+/* Gráfico estrecho: el nombre en su línea y las cifras en la siguiente. */
+.xp-candles.is-narrow .xp-candles__id { display: block; }
+.xp-candles__ov { white-space: nowrap; }
 @media (max-width: 600px) { .xp-candles:not(.is-full, :fullscreen) .xp-candles__id, .xp-candles__abs { display: none; } }
 /* En el móvil el nombre y el intervalo ya están encima del gráfico: la leyenda cabe sin taparlo. */
 .xp-candles__legend .up { color: color-mix(in srgb, var(--tv-up, #089981), var(--text) var(--tv-mix-up)); }
@@ -227,21 +249,31 @@
 .xp-candles__swatch { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border); cursor: pointer; padding: 0; }
 .xp-candles__swatch.on { box-shadow: 0 0 0 2px var(--text); }
 .xp-candles__swatch:disabled { cursor: default; opacity: 0.5; }
-@media (max-width: 700px) and (pointer: coarse), (max-height: 500px) and (pointer: coarse) {
-  .xp-candles__edit { top: auto; bottom: 34px; left: 4px; right: 66px; max-width: none; }
-  .xp-candles__swatch { width: 28px; height: 28px; }
-  .xp-candles__edit select { min-height: 32px; } }
-/* En el móvil la barra de edición del dibujo va abajo (arriba tapaba la leyenda y el extremo de la línea) y las
-   muestras y desplegables se pueden tocar sin fallar. */
+/* Con el dedo: una fila en el sitio de los periodos (girado, al pie del lienzo), sin tapar lo dibujado. */
+.xp-candles__edit.is-touch { position: static; flex: 1; min-width: 0; max-width: none; flex-wrap: nowrap; gap: 4px; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; }
+.xp-candles__pane > .xp-candles__edit.is-touch { position: absolute; inset: auto 0 0; padding: 0 4px; border-top: 1px solid var(--border); background: var(--surface); }
+.xp-candles__edit.is-touch > .xp-candles__tb { min-width: 44px; height: 44px; flex: none; }
+.xp-candles__edit.is-touch .xp-candles__swatch { width: 24px; height: 24px; }
+.xp-candles__edit.is-touch > input { flex: 1; width: auto; min-width: 0; height: 40px; }
+.xp-candles__editgap { flex: 1; }
+.xp-candles__edit.is-touch > input ~ .xp-candles__editgap { display: none; }
+.xp-candles__palette { display: grid; grid-template-columns: repeat(4, 44px); }
+.xp-candles__palette button { display: grid; place-items: center; height: 44px; padding: 0; border: 0; border-radius: 8px; background: transparent; cursor: pointer; }
+.xp-candles__stroke { display: inline-block; width: 32px; margin-right: 8px; border-radius: 2px; background: currentColor; vertical-align: middle; }
+.xp-candles__popmore { padding: 0 10px; font-size: 14px; color: var(--text); }
+.xp-candles__popmore summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+.xp-candles__popmore summary::after { content: '▾'; margin-left: auto; color: var(--text-2); }
+.xp-candles__popmore label { display: flex; align-items: center; gap: 10px; min-height: 44px; }
 /* Barra de abajo como la de TradingView: rangos e interruptores de escala en texto plano, sin cajas. */
 .xp-candles__periods, .xp-candles__scales { display: inline-flex; gap: 2px; background: none; border: 0; padding: 0; }
 .xp-candles__periods button, .xp-candles__scales button {
   all: unset; box-sizing: border-box; height: 26px; min-width: 26px; padding: 0 6px; border-radius: 4px; display: inline-grid; place-items: center;
-  font: 500 13px/1 -apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif; color: var(--text); cursor: pointer;
+  font-size: 13px; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text); cursor: pointer;
 }
 .xp-candles__periods button:hover, .xp-candles__scales button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
-.xp-candles__periods button.on, .xp-candles__scales button.on { color: var(--tv-blue-text); }
-.xp-candles__periods button:focus-visible, .xp-candles__scales button:focus-visible { outline: 2px solid #2962FF; }
+.xp-candles__periods button.on, .xp-candles__scales button.on { color: var(--accent); }
+.xp-candles__periods button.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.xp-candles__periods button:focus-visible, .xp-candles__scales button:focus-visible { outline: 2px solid var(--accent); }
 .xp-candles__scales { margin-left: 0; }
 .xp-candles__clock { margin-left: auto; padding: 0 8px; font-size: 13px; color: var(--text); white-space: nowrap; border-right: 1px solid var(--border); }
 .xp-candles__dd--right { left: auto; right: 0; }
@@ -261,74 +293,33 @@
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
 }
 .xp-candles.is-full:not(:fullscreen) .xp-candles__stage { min-height: 320px; }
-/* Intervalos de las velas: en pantallas estrechas se deslizan de lado en vez de salirse. */
-.xp-candles .segmented { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-/* Dentro del gráfico, los grupos de botones son una pastilla sin rayas entre opciones: la elegida se marca con un
-   tinte del acento (como las herramientas), no con un bloque de color entero. Esquinas concéntricas: 8 = 6 + 2. */
-.xp-candles .segmented { border: 0; padding: 2px; gap: 2px; border-radius: 8px; background: var(--surface-2); }
-.xp-candles .segmented button {
-  justify-content: center; height: 24px; padding: 0 9px; border-radius: 6px; color: var(--text-2); font-variant-numeric: tabular-nums;
-  transition-property: background-color, color; transition-duration: 120ms; transition-timing-function: ease-out;
-}
-.xp-candles .segmented button + button { border-left: 0; }
-.xp-candles .segmented button:hover:not(:disabled) { color: var(--text); background: color-mix(in srgb, var(--text) 7%, transparent); }
-.xp-candles .segmented button.on, .xp-candles .segmented button.on:hover {
-  color: var(--accent); font-weight: 600; background: color-mix(in srgb, var(--accent) 16%, var(--surface));
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.1);
-}
-.xp-candles .segmented button.on:focus-visible { outline-color: var(--accent); }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
-  .xp-candles .xp-candles__steps { display: flex; width: 100%; }
-  .xp-candles__steps button { flex: 1 1 0; min-width: 0; justify-content: center; padding-inline: 0; }
-  .xp-candles .xp-candles__periods { display: grid; grid-template-columns: repeat(9, auto); justify-content: space-between; flex: 1; gap: 0; overflow: visible; }
-  .xp-candles__periods button { justify-content: center; padding-inline: 5px; } }
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
+  .xp-candles .xp-candles__periods { display: grid; grid-template-columns: repeat(9, 1fr); flex: 1; gap: 0; overflow: visible; }
+  .xp-candles__periods button { justify-content: center; padding-inline: 0; } }
+@media (pointer: coarse) {
+  .xp-candles :is(.xp-candles__periods, .xp-candles__scales) button { height: 44px; min-width: 34px; }
+  .xp-candles__bottom :is(.xp-candles__tb, .xp-candles__clock) { min-width: 44px; height: 44px; } }
+@media (max-width: 700px) and (pointer: coarse) { .xp-candles .xp-candles__periods button { min-width: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .xp-candles__flyout, .xp-candles__panel, .xp-candles__msg { animation: none; }
   .xp-candles :is(button, a):active { scale: none; } }
 
 /* ---------- Gráfico a pantalla completa en el móvil ---------- */
-.xp-candles__exit { display: none; }
-@media (pointer: coarse) {
-  .xp-candles:is(.is-full, :fullscreen) .xp-candles__exit {
-    display: inline-flex; align-items: center; gap: 4px; min-height: 44px; min-width: 44px; padding: 0 12px;
-    position: sticky; left: 0; z-index: 2; border: 1px solid var(--border); border-radius: 10px;
-    background: var(--surface); color: var(--text); font: inherit; font-weight: 600; flex: none;
-  }
-  .xp-candles:is(.is-full, :fullscreen) .xp-candles__exit svg { width: 16px; height: 16px; }
-  /* La barra de dibujo plegada: solo el lápiz y la herramienta en uso. */
-  .xp-candles__tools.is-folded { overflow: visible; } }
-/* Girado: intervalo, periodo y escala en una fila que se desliza, y las velas con todo el alto que queda. */
+/* Girado: todo en una fila que se desliza, y las velas con todo el alto que queda. */
 .xp-candles.is-row { height: 100dvh; overflow: hidden; gap: 4px; }
 .xp-candles.is-full.is-row:not(:fullscreen), .xp-candles.is-row:fullscreen {
   padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
 }
-.xp-candles.is-row .xp-candles__top {
-  flex-wrap: wrap; row-gap: 4px; gap: 6px; flex: none;
-}
-.xp-candles.is-row .xp-candles__top::-webkit-scrollbar { display: none; }
-.xp-candles.is-row .xp-candles__top > * { flex: none; }
 .xp-candles.is-full.is-row .xp-candles__stage { min-height: 0; flex: 1; }
-.xp-candles.is-row .xp-candles__top .segmented { width: auto; }
-.xp-candles.is-row .xp-candles__top .segmented button { flex: none; padding-inline: 8px; min-height: 36px; min-width: 0; }
-/* Todo a la vista en dos filas (antes la mitad quedaba fuera sin pista): cada grupo, entero en su fila. */
-.xp-candles.is-row .xp-candles__top > * { flex-wrap: nowrap; }
-.xp-candles.is-row .xp-candles__top .xp-candles__periods { display: flex; width: auto; }
-.xp-candles.is-row .xp-candles__lbl { display: none; }
-.xp-candles.is-row .xp-candles__top > .btn { min-width: 40px; justify-content: center; }
-.xp-candles.is-row .xp-candles__top :is(button, a) { min-height: 36px; }
+.xp-candles.is-row .xp-candles__periods { display: flex; flex: none; }
 .xp-candles.is-row .xp-candles__note { display: none; }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   /* El gráfico con un 60 % de lo que se ve bajo la cabecera (no 544 px fijos), y nunca menos de 290 px. */
   .xp__visual .xp-candles:not(.is-full, :fullscreen) .xp-candles__stage { min-height: max(290px, calc((100dvh - 56px) * 0.6)); } }
 @media (pointer: coarse) {
   .xp-candles:not(.is-full, :fullscreen) .xp-candles__chart:not(.is-drawing) { touch-action: pan-y; } }
 /* Fuera de pantalla completa, con el dedo y sin dibujar, el gesto vertical baja la página. */
 .xp-candles__range { font-size: var(--fs-xs); color: var(--text-2); white-space: nowrap; }
-@media (pointer: coarse) {
-  /* Iconos del gráfico: la zona crece con un relleno invisible, no el icono (la columna tiene que caber). */
-  .xp-candles__icons :is(button, a), .xp-candles__tools button { position: relative; }
-  .xp-candles__icons :is(button, a)::after { content: ''; position: absolute; inset: -8px; }
-  .xp-candles__tools > button::after, .xp-candles__group > button:first-child::after { content: ''; position: absolute; inset: -6px -6px; } }
 
 /* ---------- Comparar con un índice ---------- */
 .xp-set { display: flex; flex-direction: column; width: min(640px, calc(100vw - 24px)); max-height: min(560px, calc(100dvh - 48px)); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 16px 48px rgb(0 0 0 / 0.5); overflow: hidden; }
@@ -343,8 +334,8 @@
 .xp-set__tabs { display: flex; flex-direction: column; padding: 8px 0; border-right: 1px solid var(--border); min-width: 180px; }
 .xp-set__tabs button { all: unset; padding: 10px 20px; font-size: 14px; cursor: pointer; color: var(--text); }
 .xp-set__tabs button:hover { background: color-mix(in srgb, var(--text) 7%, transparent); }
-.xp-set__tabs button.on { background: color-mix(in srgb, #2962FF 14%, transparent); color: var(--tv-blue-text); }
-.xp-set__tabs button:focus-visible { outline: 2px solid #2962FF; outline-offset: -2px; }
+.xp-set__tabs button.on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.xp-set__tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .xp-set__page { flex: 1; padding: 12px 20px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
 .xp-set__title { margin-top: 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); }
 .xp-set__row { display: flex; align-items: center; gap: 10px; font-size: 14px; }
@@ -358,8 +349,8 @@
 .xp-candles__side { width: 280px; flex: none; border-left: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; overflow: hidden; font-size: 13px; }
 .xp-side__tabs { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
 .xp-side__tabs button { all: unset; padding: 9px 12px; cursor: pointer; color: var(--text-2); }
-.xp-side__tabs button.on { color: var(--text); box-shadow: inset 0 -2px #2962FF; }
-.xp-side__tabs button:focus-visible { outline: 2px solid #2962FF; outline-offset: -2px; }
+.xp-side__tabs button.on { color: var(--text); box-shadow: inset 0 -2px var(--accent); }
+.xp-side__tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .xp-side__tabs .xp-side__close { margin-left: auto; display: grid; place-items: center; padding: 6px; }
 .xp-side__list, .xp-side__data { overflow: auto; flex: 1; min-height: 0; margin: 0; padding: 4px 0; }
 .xp-side__title { padding: 8px 12px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); }
@@ -387,7 +378,7 @@
 .xp-cmp__close { width: 32px; height: 32px; }
 .xp-cmp__opt { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); text-align: left; cursor: pointer; }
 .xp-cmp__opt small { color: var(--text-2); }
-.xp-cmp__opt:hover, .xp-cmp__opt.is-on { border-color: var(--chart-3); background: color-mix(in srgb, var(--chart-3) 8%, var(--surface)); }
+.xp-cmp__opt:hover, .xp-cmp__opt.is-on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
 .xp-candles__legend-cmp { flex-wrap: wrap; column-gap: 6px; row-gap: 0; }
 .xp-candles__legend-cmp small { color: var(--text-2); white-space: nowrap; }
 .xp-candles__legend-x { width: 22px; height: 22px; }
@@ -401,62 +392,48 @@
 /* ---------- Leyenda de cada oscilador dentro de su panel ---------- */
 .xp-candles__legend-ind.is-sub { position: absolute; left: 0; }
 /* ---------- Gráfico con el dedo (móvil y tableta): las opciones en una sola barra ---------- */
-.xp-candles__step-select { display: none; }
 @media (pointer: coarse) {
-  /* Antes eran cuatro filas de botones (casi 200 px) encima de las velas, unos con fondo y otros sin él. Ahora una
-     barra: todos los botones con el mismo alto y aspecto, repartidos a lo ancho, y el elegido con el tinte del
-     acento. Si no cupieran (letra muy grande), la barra se desliza de lado. */
-  .xp-candles.is-compact .xp-candles__top {
-    flex-wrap: nowrap; gap: 2px; padding: 2px; border-radius: 10px; background: var(--surface-2);
-    overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+  .xp-candles.is-compact .xp-candles__top { padding: 2px; border-radius: 10px; background: var(--surface-2); }
+  /* Todos los botones con el mismo alto y aspecto, y el elegido con el tinte del acento. */
+  .xp-candles.is-compact .xp-candles__top :is(button, select):not([popover] *, .xp-candles__dd *) {
+    box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+    min-width: 40px; height: 44px; margin: 0; padding: 0 6px; border: 0; border-radius: 8px;
+    background: transparent; color: var(--text-2); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
   }
-  .xp-candles.is-compact .xp-candles__top::-webkit-scrollbar { display: none; }
-  /* Los grupos se deshacen: sus botones son piezas de la barra, como los demás. */
-  .xp-candles.is-compact .xp-candles__top :is(.segmented, .xp-candles__icons) { display: contents; }
-  .xp-candles.is-compact .xp-candles__top :is(button, a, select),
-  .xp-candles.is-compact .xp-candles__top .segmented button {
-    position: static; box-sizing: border-box; flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center;
-    width: auto; min-width: 34px; height: 40px; min-height: 40px; margin: 0; padding: 0 2px; border: 0; border-radius: 8px;
-    background: transparent; box-shadow: none; color: var(--text-2); font: inherit; font-size: var(--fs-sm); font-weight: 600;
-    text-decoration: none; cursor: pointer;
-  }
-  .xp-candles.is-compact .xp-candles__top :is(button, a)::after { content: none; }
-  .xp-candles.is-compact .xp-candles__top svg { width: 20px; height: 20px; flex: none; }
+  .xp-candles.is-compact .xp-candles__top svg { flex: none; }
   .xp-candles.is-compact .xp-candles__lbl { display: none; }
-  /* Indicadores: «ƒx», para no confundirlo con Comparar (los dos eran una línea de gráfico). */
-  .xp-candles__fx { font-size: 1.05rem; font-style: italic; font-weight: 600; letter-spacing: -0.02em; }
-  .xp-candles.is-compact .xp-candles__top :is(button, a):active:not(:disabled) { background: color-mix(in srgb, var(--text) 10%, transparent); scale: 1; }
-  .xp-candles.is-compact .xp-candles__top :is(button:disabled, select:disabled) { opacity: 0.35; cursor: default; }
-  .xp-candles.is-compact .xp-candles__top :is(button.on, button.is-on, button[aria-pressed='true'], button[aria-expanded='true']),
-  .xp-candles.is-compact .xp-candles__top .segmented button.on {
-    color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); box-shadow: 0 1px 2px rgb(0 0 0 / 0.1);
+  .xp-candles__fx { font-size: 1.05rem; letter-spacing: -0.02em; }
+  .xp-candles.is-compact .xp-candles__top :is(button, select):not([popover] *, .xp-candles__dd *):is(.on, .is-on, [aria-pressed='true'], [aria-expanded='true']) {
+    color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface));
   }
-  /* En tableta los intervalos van como botones: un respiro los separa del resto de la barra. */
-  .xp-candles.is-compact .xp-candles__top .xp-candles__steps button:last-child { margin-right: 10px; }
-  /* El intervalo: un desplegable con el mismo aspecto, un poco más ancho por la flecha, que va pegada a la letra
-     (medida desde el centro, no desde el borde: en un móvil ancho quedaba suelta a la derecha). */
-  .xp-candles.is-compact .xp-candles__top .xp-candles__step-select {
-    flex: 1.3 1 0; min-width: 48px; padding: 0 14px 0 0; appearance: none; -webkit-appearance: none; color: var(--text); text-align: center; text-align-last: center;
+  /* El intervalo: la flecha va pegada a la letra. */
+  .xp-candles.is-compact .xp-candles__top select.xp-candles__step-select:not([popover] *, .xp-candles__dd *) {
+    min-width: 52px; padding: 0 14px 0 0; appearance: none; -webkit-appearance: none; color: var(--text); text-align: center; text-align-last: center;
     background: no-repeat calc(50% + 15px) center / 9px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%239ba4b1' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1l4 4 4-4'/%3E%3C/svg%3E");
   }
-  /* A pantalla completa, «Salir» conserva su texto y no se estira. */
-  .xp-candles.is-compact:is(.is-full, :fullscreen) .xp-candles__top .xp-candles__exit {
-    position: static; flex: none; gap: 4px; padding: 0 10px; color: var(--text); background: var(--surface); border-radius: 8px;
-  }
-  @media (max-width: 700px) {
-    .xp-candles.is-compact:is(.is-full, :fullscreen) .xp-candles__top .xp-candles__exit { flex: 1 1 0; padding: 0 2px; background: transparent; color: var(--text-2); font-size: 0; } }
-  /* En el móvil «Salir» es solo la ×, como un botón más, para que la barra siga cabiendo entera. */
-  /* La columna de dibujo no estira el gráfico (sus veinte botones pedían 630 px): toma el alto del gráfico y se
-     desliza por dentro. */
-  .xp-candles.is-compact .xp-candles__tools { box-sizing: border-box; height: 0; min-height: 100%; padding-top: 6px; } }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  .xp-candles.is-compact .xp-candles__top .xp-candles__exit { gap: 4px; padding: 0 10px; color: var(--text); background: var(--surface); }
+  .xp-candles__pop .list-menu__item, .xp-candles__layouts button, .xp-candles__popfield :is(input, select) { min-height: 44px; }
+  .xp-candles__scroll .xp-candles__steps { flex: none; }
+  /* Las familias abren su lista con un solo botón, del tamaño del dedo. */
+  .xp-candles.is-compact .xp-candles__tools { padding-top: 5px; }
+  .xp-candles__tools button { width: 44px; height: 44px; flex: none; }
+  .xp-candles__flyout:not(.xp-candles__menu) { left: 56px; top: 4px !important; max-height: calc(100% - 8px); overflow-y: auto; }
+  .xp-candles__flyout button { min-height: 44px; }
+  .xp-candles__dd-row > button:first-child { min-height: 44px; box-sizing: border-box; }
+  .xp-candles__star { width: 44px; height: 44px; opacity: 1; } }
+/* En el móvil, repartidos a lo ancho; si no caben (girado, con los periodos), se deslizan. */
+@media (max-width: 700px) and (pointer: coarse), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
+  .xp-candles.is-compact .xp-candles__scroll { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; } }
+@media (max-width: 700px) and (pointer: coarse) {
+  .xp-candles.is-compact .xp-candles__scroll > * { flex: 1 0 auto; justify-content: center; } }
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .xp--show-grafico .xp__visual .xp-candles:not(.is-full, :fullscreen) .xp-candles__stage { min-height: max(290px, calc(100dvh - 330px)); } }
 /* La variación de la vela no se parte entre líneas: «(+0,43 %)» quedaba sola debajo. */
 .xp-candles__chg { white-space: nowrap; }
 @media (pointer: coarse) { .xp-candles kbd { display: none; } }
 /* Con el dedo no hay teclado: los atajos de los menús del gráfico sobran. */
 
-/* Disposición de varios gráficos (TradingView): ocupa la ventana; la celda activa lleva el borde azul. */
+/* Disposición de varios gráficos (TradingView): ocupa la ventana; la celda activa lleva el borde de acento. */
 .xp-grid {
   position: fixed; inset: 0; z-index: 1000; display: grid; gap: 4px; padding: 4px; background: var(--bg);
   grid-template-columns: 1fr 1fr; grid-template-rows: 1fr;
@@ -466,7 +443,7 @@
 .xp-grid--l3 > .xp-grid__cell:first-child { grid-row: span 2; }
 .xp-grid--l4 { grid-template-rows: 1fr 1fr; }
 .xp-grid__cell { position: relative; display: flex; min-width: 0; min-height: 0; padding: 4px; border: 1px solid transparent; border-radius: var(--radius); overflow: hidden; }
-.xp-grid__cell.is-active { border-color: #2962FF; }
+.xp-grid__cell.is-active { border-color: var(--accent); }
 .xp-grid .xp-candles__stage { min-height: 0; }
 .xp-grid__picker { position: absolute; top: 44px; left: 12px; z-index: 20; }
 
@@ -499,7 +476,7 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
   .xp--compact .xp-candles { container-type: inline-size; } }
 @container (max-width: 1100px) {
   .xp-candles__top .xp-candles__lbl { display: none; }
-  .xp-candles__top .xp-candles__sep { display: none; } }
+  .xp-candles__top .xp-candles__sep { margin-inline: 1px; } }
 @container (max-width: 700px) {
   .xp-candles__bottom { flex-wrap: nowrap; gap: 6px; }
   .xp-candles__bottom .xp-candles__periods { flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; } }
@@ -513,7 +490,7 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
 .xp-inddlg__full { flex: 1; min-width: 0; color: var(--text-2); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xp-inddlg__tabs { display: flex; gap: 18px; padding: 0 20px; border-bottom: 1px solid var(--border); }
 .xp-inddlg__tabs button { padding: 10px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--text-2); font: inherit; font-weight: 600; cursor: pointer; }
-.xp-inddlg__tabs button.on { color: var(--text); border-bottom-color: currentColor; }
+.xp-inddlg__tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
 .xp-inddlg__body { flex: 1; overflow-y: auto; padding: 14px 20px; display: grid; gap: 12px; }
 .xp-inddlg__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: var(--fs-sm); }
 /* Todas las casillas del diálogo iguales que sus desplegables: mismo alto, borde, esquinas y fondo. */
@@ -521,7 +498,7 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
   box-sizing: border-box; width: 190px; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px;
   background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-sm);
 }
-.xp-inddlg__row :is(input, select):focus-visible { outline: 2px solid #2962FF; outline-offset: -1px; border-color: #2962FF; }
+.xp-inddlg__row :is(input, select):focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
 .xp-inddlg__row .xp-inddlg__style select { width: 84px; }
 .xp-inddlg__row input[type='color'] { box-sizing: border-box; width: 32px; height: 32px; padding: 3px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); cursor: pointer; }
 .xp-inddlg__row input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
@@ -543,7 +520,7 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
 .xp-candles__plus { all: unset; position: absolute; z-index: 1; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 3px; background: var(--surface); border: 1px solid var(--border); color: var(--text); cursor: pointer; box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); }
 .xp-candles__plus[hidden] { display: none; }
 .xp-candles__plus:hover { background: #2962FF; border-color: #2962FF; color: #fff; }
-.xp-candles__plus:focus-visible { outline: 2px solid #2962FF; }
+.xp-candles__plus:focus-visible { outline: 2px solid var(--accent); }
 .xp-candles__plus svg { width: 14px; height: 14px; }
 /* Favoritos de dibujo (4.21): estrella en cada fila del submenú y barra flotante arriba del gráfico. */
 .xp-candles__flyrow { display: flex; align-items: center; }
@@ -558,9 +535,9 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
 }
 .xp-candles__favbar button { all: unset; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 4px; color: var(--text); cursor: pointer; }
 .xp-candles__favbar button:hover:not(:disabled) { background: var(--surface-2); }
-.xp-candles__favbar button.on { color: var(--tv-blue-text); background: color-mix(in srgb, #2962FF 12%, transparent); }
+.xp-candles__favbar button.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .xp-candles__favbar button:disabled { opacity: 0.4; cursor: default; }
-.xp-candles__favbar button:focus-visible { outline: 2px solid #2962FF; }
+.xp-candles__favbar button:focus-visible { outline: 2px solid var(--accent); }
 /* Plegar la barra de dibujo en escritorio (4.22): la flecha queda abajo del todo. */
 .xp-candles__tools .xp-candles__fold { margin-top: auto; }
 /* Plantillas de estilo de dibujo (5.7) y selección múltiple (5.6). */
@@ -591,13 +568,13 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
 .xp-indmodal__search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 15px; }
 /* El buscador va sin contorno, como en TradingView: el foco se marca con una raya azul debajo de toda la fila. */
 .xp-indmodal__search input:focus-visible { outline: none; }
-.xp-indmodal__search:focus-within { box-shadow: inset 0 -2px #2962FF; }
+.xp-indmodal__search:focus-within { box-shadow: inset 0 -2px var(--accent); }
 .xp-indmodal__body { flex: 1; min-height: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); }
 .xp-indmodal__nav { display: flex; flex-direction: column; padding: 8px 0; border-right: 1px solid var(--border); overflow-y: auto; }
 .xp-indmodal__nav button { all: unset; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 16px 0 20px; min-height: 38px; cursor: pointer; font-size: 14px; color: var(--text); }
 .xp-indmodal__nav button:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
-.xp-indmodal__nav button.on { background: color-mix(in srgb, var(--text) 10%, transparent); font-weight: 600; }
-.xp-indmodal__nav button:focus-visible { outline: 2px solid #2962FF; outline-offset: -2px; }
+.xp-indmodal__nav button.on { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 600; }
+.xp-indmodal__nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .xp-indmodal__nav small { color: var(--text-2); font-size: 12px; }
 .xp-indmodal__navtitle { padding: 14px 20px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-2); }
 .xp-indmodal__list { overflow-y: auto; padding-bottom: 8px; }
@@ -606,7 +583,7 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
 .xp-indmodal__link:hover { text-decoration: underline; }
 .xp-indmodal__row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 20px; cursor: pointer; font-size: 14px; color: var(--text); }
 .xp-indmodal__row:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
-.xp-indmodal__row:focus-visible { outline: 2px solid #2962FF; outline-offset: -2px; }
+.xp-indmodal__row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .xp-indmodal__row.is-chart { cursor: default; }
 .xp-indmodal__row.is-off .xp-indmodal__name, .xp-indmodal__row.is-off .xp-indmodal__short { opacity: 0.45; }
 .xp-indmodal__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -624,18 +601,18 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
 .xp-sym__types { display: flex; gap: 6px; padding: 10px 20px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
 .xp-sym__types button { all: unset; padding: 0 12px; height: 30px; line-height: 30px; border-radius: 15px; cursor: pointer; font-size: 13px; white-space: nowrap; color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
 .xp-sym__types button:hover { background: color-mix(in srgb, var(--text) 12%, transparent); }
-.xp-sym__types button.on { background: var(--text); color: var(--surface); }
-.xp-sym__types button:focus-visible { outline: 2px solid #2962FF; outline-offset: 1px; }
+.xp-sym__types button.on { background: var(--accent); color: var(--accent-text); }
+.xp-sym__types button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .xp-sym__row { display: flex; align-items: center; border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
 .xp-sym__row:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
 .xp-sym__main { all: unset; box-sizing: border-box; flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 20px; cursor: pointer; font-size: 14px; color: var(--text); }
-.xp-sym__main:focus-visible, .xp-sym__alt:focus-visible { outline: 2px solid #2962FF; outline-offset: -2px; }
+.xp-sym__main:focus-visible, .xp-sym__alt:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .xp-sym__code { flex: none; min-width: 84px; font-weight: 600; }
 .xp-sym__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
 .xp-sym__meta { flex: none; color: var(--text-2); font-size: 12px; white-space: nowrap; }
 .xp-sym__on { color: var(--tv-teal-text); font-weight: 600; }
-.xp-sym__alt { all: unset; flex: none; margin-right: 16px; padding: 0 10px; height: 28px; line-height: 28px; border: 1px solid var(--border); border-radius: 4px; font-size: 12px; cursor: pointer; color: var(--text); white-space: nowrap; }
-.xp-sym__alt:hover { border-color: #2962FF; color: var(--tv-blue-text); }
+.xp-sym__alt { all: unset; flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-right: 12px; border-radius: 8px; cursor: pointer; color: var(--text-2); }
+.xp-sym__alt:hover, .xp-sym__alt[aria-expanded='true'] { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
 @media (max-width: 640px) {
   .xp-sym { width: 100vw; }
   .xp-sym__meta { display: none; }
@@ -651,7 +628,7 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
   .xp-indmodal__x, .xp-indmodal__actions button, .xp-side__acts button, .xp-side__tabs .xp-side__close { min-width: 44px; min-height: 44px; }
   .xp-indmodal__nav button, .xp-indmodal__row, .xp-set__tabs button, .xp-side__tabs button, .xp-side__name, .xp-inddlg__tabs button { min-height: 44px; box-sizing: border-box; }
   .xp-sym__types button { height: 44px; line-height: 44px; border-radius: 22px; }
-  .xp-sym__alt { height: 44px; line-height: 44px; }
+  .xp-sym__alt { width: 44px; height: 44px; margin-right: 6px; }
   .xp-set__row select, .xp-inddlg__row :is(input:not([type='color'], [type='checkbox']), select) { min-height: 44px; }
   .xp-set__row input[type='color'], .xp-inddlg__row input[type='color'] { width: 44px; height: 44px; }
   .xp-set__row input[type='checkbox'], .xp-inddlg__check input { width: 24px; height: 24px; }
@@ -662,15 +639,20 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
 .xp-candles__scalemenu { position: relative; display: inline-flex; flex: none; }
 .xp-candles__scalemenu > button { all: unset; box-sizing: border-box; display: grid; place-items: center; width: 36px; height: 44px; border-radius: 8px; color: var(--text-2); cursor: pointer; }
 .xp-candles__scalemenu > button[aria-expanded='true'] { color: var(--text); background: var(--surface-2); }
-.xp-candles__scalemenu > button:focus-visible { outline: 2px solid #2962FF; }
+.xp-candles__scalemenu > button:focus-visible { outline: 2px solid var(--accent); }
 .xp-candles__scalemenu .xp-candles__dd { min-width: 220px; }
 .xp-candles__scalemenu .xp-candles__dd-row > button:first-child { min-height: 44px; box-sizing: border-box; }
 .xp-candles__scaledate { display: grid; gap: 6px; padding: 10px 14px 12px; border-top: 1px solid var(--border); font-size: 13px; color: var(--text-2); }
 .xp-candles__scaledate input { box-sizing: border-box; width: 100%; height: 40px; padding: 0 10px; border: 1px solid var(--field-edge); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; color-scheme: inherit; }
-@media (max-width: 700px) and (min-height: 501px) {
+@media (max-width: 500px), (max-width: 700px) and (min-height: 501px) {
   .xp-candles:not(.is-row) .xp-candles__bottom { flex-wrap: nowrap; gap: 2px; }
   /* La cabecera de la ficha ya dice el precio: la vela solo se detalla al señalar una. */
   .xp-candles:not(.is-full, :fullscreen) .xp-candles__ohlc.is-last { display: none; }
   /* Las líneas del gráfico cruzaban el texto de la leyenda y parecía tachado. */
   .xp-candles__legend-ind, .xp-candles__ohlc { width: max-content; max-width: 100%; border-radius: 4px; background: color-mix(in srgb, var(--surface) 82%, transparent); }
 }
+
+/* La barra del dibujo elegido, bajo la leyenda: encima tapaba el nombre y los precios. */
+.xp-candles__edit:not(.is-touch) { top: 56px; }
+.xp-candles__edit select { height: 28px; padding: 0 24px 0 8px; border: 1px solid var(--border); border-radius: 6px; background-color: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
+.xp-candles__edit:not(.is-touch) .xp-candles__editgap { display: none; }

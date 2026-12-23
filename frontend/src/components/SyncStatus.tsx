@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Icon } from './Icon.tsx';
-import { quoteSources } from './QuoteSources.tsx';
+import { quoteSources } from './quoteSources.ts';
 import type { Quote } from '@/shared';
 
 /**
@@ -39,8 +39,8 @@ export function SyncStatus({
       <button
         type="button"
         className="btn btn--ghost sync__btn"
-        onClick={onRefresh}
-        disabled={disabled}
+        onClick={disabled ? undefined : onRefresh}
+        aria-disabled={disabled || undefined}
         aria-label={`Actualizar cotizaciones. ${summary}`}
         aria-describedby="sync-panel"
       >
@@ -82,7 +82,6 @@ export function SyncStatus({
           <p className="sync__hint">Vía de reserva: la consulta habitual de esa fuente está limitada y los precios llegan por otra más lenta, sin estado del mercado. Siguen siendo precios al día.</p>
         )}
         {extra}
-        <p className="sync__foot">Pulsa para actualizar ahora.</p>
       </div>
     </div>
   );

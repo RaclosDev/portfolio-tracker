@@ -9,7 +9,8 @@ import { parseAlertPrice, typedPrice } from './alertPrice.ts';
 import { applyAlertsUpdate, type AlertChanges, type AlertsUpdate } from './alertsUpdate.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icon.tsx';
-import { toast, toastError } from '../../components/feedback.tsx';
+import { formError, toast, toastError } from '../../components/feedback.tsx';
+import { PushHint } from './PushHint.tsx';
 import { parseDecimal, price as fmtPrice } from '../../lib/format.ts';
 
 export type PriceAlert = Settings['priceAlerts'][number];
@@ -75,9 +76,13 @@ export function usePriceAlerts() {
     remove: async (id: string) => {
       const current = qc.getQueryData<Settings>(keys.settings)?.priceAlerts ?? alerts;
       const gone = current.find((a) => a.id === id);
-      await save((cur) => cur.filter((a) => a.id !== id));
+      try {
+        await save((cur) => cur.filter((a) => a.id !== id));
+      } catch (e) {
+        return toastError('No se pudo borrar el aviso.')(e);
+      }
       // Deshacer vuelve a poner solo el borrado: devolver la lista entera de antes deshacía también lo cambiado después.
-      if (gone) toast('Aviso borrado', { action: { label: 'Deshacer', onClick: () => void save((cur) => (cur.some((a) => a.id === id) ? cur : [...cur, gone])) } });
+      if (gone) toast('Aviso borrado', { action: { label: 'Deshacer', onClick: async () => { await save((cur) => (cur.some((a) => a.id === id) ? cur : [...cur, gone])); } } });
     },
   };
 }
@@ -117,6 +122,7 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
   const pa = usePriceAlerts();
   const [text, setText] = useState(initial ? typedPrice(tickRound(initial)) : '');
   const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const value = parseAlertPrice(text);
   const op: PriceAlert['op'] = current != null && value != null && value > current ? 'above' : 'below';
   const diff = current != null && value != null ? value / current - 1 : null;
@@ -126,9 +132,10 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (value == null) return;
+    setError(null);
     const ok = await pa
       .add({ symbol, name, op, price: Math.round(value * 10_000) / 10_000, note: note.trim() || null })
-      .catch(toastError('No se pudo guardar el aviso.'));
+      .catch((err: unknown) => setError(formError(err, 'No se pudo guardar el aviso.')));
     if (ok) {
       toast(`Te avisaremos si ${name} ${op === 'above' ? 'sube' : 'baja'} de ${fmtPrice(value, currency ?? undefined)}`);
       onClose();
@@ -139,16 +146,18 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
     <Dialog
       title={`Aviso de precio · ${name}`}
       onClose={onClose}
+      busy={pa.pending}
       footer={
-        <div className="settings__footer-actions">
+        <>
           <button type="button" className="btn" onClick={onClose}>Cancelar</button>
           <button type="submit" form="price-alert-form" className="btn btn--primary" disabled={value == null || pa.pending}>
             Crear aviso
           </button>
-        </div>
+        </>
       }
     >
       <form id="price-alert-form" className="price-alert" onSubmit={submit}>
+        {error && <p className="error-box" role="alert">{error}</p>}
         {current != null && <p className="muted">Ahora cotiza a <strong className="num">{fmtPrice(current, currency ?? undefined)}</strong>.</p>}
         <div className="field">
           <label htmlFor="price-alert-price">Avisarme cuando el precio {value == null ? 'llegue a' : op === 'above' ? 'suba de' : 'baje de'}</label>
@@ -158,8 +167,8 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
         {quick.length > 0 && (
           <div className="price-alert__quick" role="group" aria-label="Cifras rápidas">
             {quick.map(({ p, v }) => (
-              <button key={p} type="button" className="btn btn--small" onClick={() => setText(typedPrice(v))}>
-                {p > 0 ? '+' : '−'}{Math.abs(p * 100)} %
+              <button key={p} type="button" className="btn btn--small" onClick={() => setText(v >= 1 ? v.toFixed(2).replace('.', ',') : typedPrice(v))}>
+                {p > 0 ? '+' : '-'}{Math.abs(p * 100)} %
               </button>
             ))}
           </div>
@@ -168,7 +177,7 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
           <label htmlFor="price-alert-note">Nota (opcional)</label>
           <input id="price-alert-note" className="input" maxLength={80} value={note} onChange={(e) => setNote(e.target.value)} placeholder="p. ej. vender la mitad" />
         </div>
-        <p className="muted small">Llega como notificación aunque tengas la app cerrada (actívalas en Ajustes → Notificaciones). Avisa una vez al cruzar el precio.</p>
+        <PushHint />
         {mine.length > 0 && (
           <>
             <h3 className="price-alert__h">Avisos de este valor</h3>
@@ -180,12 +189,14 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
   );
 }
 
-export function PriceAlertList({ alerts, currency, currencyOf, onRemove, showName }: {
+export function PriceAlertList({ alerts, currency, currencyOf, onRemove, onOpen, showName }: {
   alerts: PriceAlert[];
   currency?: string | null;
   /** En la lista de todos los avisos, la divisa de cada valor (el aviso no la guarda). */
   currencyOf?: (symbol: string) => string | null | undefined;
   onRemove: (id: string) => void;
+  /** Lleva al valor del aviso. */
+  onOpen?: (symbol: string) => void;
   showName?: boolean;
 }) {
   return (
@@ -194,7 +205,9 @@ export function PriceAlertList({ alerts, currency, currencyOf, onRemove, showNam
         <li key={a.id}>
           <span className={`delta ${a.op === 'above' ? 'up' : 'down'}`} aria-hidden="true">{a.op === 'above' ? '▲' : '▼'}</span>
           <div className="alert-list__text">
-            <strong>{showName ? `${a.name || a.symbol}: ` : ''}{alertText(a, currency)}</strong>
+            {onOpen
+              ? <button type="button" className="link-btn" onClick={() => onOpen(a.symbol)}>{showName && `${a.name || a.symbol}: `}{alertText(a, currency)}</button>
+              : <strong>{showName ? `${a.name || a.symbol}: ` : ''}{alertText(a, currency)}</strong>}
             {a.note && <span className="muted small">{a.note}</span>}
           </div>
           <button type="button" className="icon-btn" aria-label={`Borrar el aviso: ${alertText(a, currency)}`} title="Borrar" onClick={() => onRemove(a.id)}>
@@ -274,10 +287,10 @@ export function TrendAlertDialog({ symbol, name, drawing, current, currency, onC
       title={`Aviso en la línea · ${name}`}
       onClose={onClose}
       footer={
-        <div className="settings__footer-actions">
+        <>
           <button type="button" className="btn" onClick={onClose}>Cancelar</button>
           <button type="submit" form="trend-alert-form" className="btn btn--primary" disabled={pa.pending || now == null}>Crear aviso</button>
-        </div>
+        </>
       }
     >
       <form id="trend-alert-form" className="price-alert" onSubmit={submit}>
@@ -298,7 +311,8 @@ export function TrendAlertDialog({ symbol, name, drawing, current, currency, onC
           <label htmlFor="trend-alert-note">Nota (opcional)</label>
           <input id="trend-alert-note" className="input" maxLength={80} value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
-        <p className="muted small">La línea sigue su pendiente hacia el futuro. Se vigila con la app cerrada y avisa una vez al cruzarla. Si mueves la línea, crea el aviso de nuevo.</p>
+        <p className="muted small">Si mueves la línea, crea el aviso de nuevo.</p>
+        <PushHint />
       </form>
     </Dialog>
   );
@@ -415,7 +429,7 @@ export function IndicatorAlertForm({ symbol, name, kind, params, label, peers = 
       <button type="button" className="btn btn--small btn--primary" disabled={pa.pending || (target === 'level' && lvl == null)} onClick={() => void create()}>
         Crear aviso
       </button>
-      <p className="muted small">Con las velas diarias y el precio de ahora, sobre el cierre sin ajustar. Avisa una vez al cruzar, con la app cerrada.</p>
+      <PushHint />
       {mine.length > 0 && <PriceAlertList alerts={mine} onRemove={pa.remove} />}
     </div>
   );

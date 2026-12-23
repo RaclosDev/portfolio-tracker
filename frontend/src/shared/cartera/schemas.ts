@@ -146,5 +146,6 @@ export const bulkBrokerSchema = z.object({
 export const portfolioHistoryQuerySchema = z.object({
   from: z.iso.date().refine((s) => s >= '1900-01-01', 'La fecha debe ser posterior a 1900'),
   to: z.iso.date(),
+  tickers: z.string().transform((s) => s.split(',')).optional(),
 }).refine(({ from, to }) => from <= to, 'La fecha inicial debe ser anterior a la final')
   .refine(({ from, to }) => Date.parse(to) - Date.parse(from) <= 100 * 366 * 86_400_000, 'El periodo máximo es de 100 años');

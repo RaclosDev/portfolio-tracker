@@ -1,5 +1,6 @@
 import { DEFAULT_SETTINGS, computeMetrics, type Item, type Quote, type WatchlistRow } from '@/shared';
 import { describe, expect, it } from 'vitest';
+import { undoLevel } from './sell.ts';
 import { createLevelSaver, withLevelEdits, type LevelEdits } from './levelEdits.ts';
 
 const item = { id: 7, buyPrices: [10, 9], sellPrices: [20] } as unknown as Item;
@@ -59,5 +60,16 @@ describe('precios cambiados en la tabla', () => {
     expect(out[0]!.metrics.levels).toHaveLength(1);
     expect(out[0]!.metrics.levels[0]!.distancePct).toBeCloseTo(-0.5);
     expect(out[1]).toBe(rows[1]);
+  });
+});
+
+describe('deshacer un precio cambiado en la tabla', () => {
+  it('devuelve solo ese, sin tocar los que se han cambiado después', () => {
+    // 8,19 y 7,70 → 8 y 7: se deshacen los dos, en cualquier orden.
+    expect(undoLevel([8, 7], 0, 8.19, 8)).toEqual([8.19, 7]);
+    expect(undoLevel([8.19, 7], 1, 7.7, 7)).toEqual([8.19, 7.7]);
+  });
+  it('uno quitado vuelve a su sitio, y los demás a los suyos', () => {
+    expect(undoLevel([7.7], 0, 8.19, null)).toEqual([8.19, 7.7]);
   });
 });

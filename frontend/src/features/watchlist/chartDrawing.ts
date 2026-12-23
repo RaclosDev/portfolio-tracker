@@ -182,7 +182,7 @@ export function snapPrice(c: Candle, p: number): number {
 
 /** Los rangos de la barra de abajo de TradingView, con sus nombres en español. */
 export const PERIODS = [
-  ['1d', '1D'], ['5d', '5D'], ['1m', '1M'], ['3m', '3M'], ['6m', '6M'], ['ytd', 'YTD'],
+  ['1d', '1D'], ['5d', '5D'], ['1m', '1M'], ['3m', '3M'], ['6m', '6M'], ['ytd', 'Año'],
   ['1y', '1A'], ['5y', '5A'], ['max', 'Todo'],
 ] as const;
 export type PeriodId = (typeof PERIODS)[number][0];

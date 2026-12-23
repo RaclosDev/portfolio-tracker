@@ -4,7 +4,9 @@ import { exportRenta } from '../../lib/excel.ts';
 import { isPrivate } from '../../lib/privacy.ts';
 import { confirmAction } from '../../components/feedback.tsx';
 import { money, qty, shortDate } from '../../lib/format.ts';
+import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { signed, type CarteraModel } from './model.ts';
+import { InfoTip } from '../../components/HoverInfo.tsx';
 import { SelectMenu } from '../../components/SelectMenu.tsx';
 
 const eur = (v: number | null | undefined) => money(v, 'EUR', 2);
@@ -16,15 +18,35 @@ function buyDates(dates: string[]) {
   return unique.length > 2 ? <span title={unique.map(shortDate).join(', ')}>{shown} <span className="muted">+{unique.length - 2}</span></span> : shown;
 }
 
-function Line({ label, value, strong, help }: { label: ReactNode; value: number; strong?: boolean; help?: string }) {
+function Line({ label, value, strong, neutral, help }: { label: ReactNode; value: number; strong?: boolean; /** Lo que hay que pagar no es una ganancia: sin verde. */ neutral?: boolean; help?: string }) {
   return (
     <tr className={strong ? 'renta-line--strong' : undefined}>
       <th scope="row" title={help}>
         {label}
       </th>
-      <td className={`al-right num ${strong ? `delta ${signed(value)}` : ''}`}>{eur(value || 0)}</td>
+      <td className={`al-right num ${strong && !neutral ? `delta ${signed(value)}` : ''}`}>{eur(value || 0)}</td>
     </tr>
   );
+}
+
+/** Una venta o un cobro en el móvil: el resultado siempre a la vista, sin deslizar la tabla. */
+function Entry({ name, value, neutral, left, right }: { name: string; value: number; neutral?: boolean; left?: ReactNode; right?: ReactNode }) {
+  return (
+    <li>
+      <span className="renta-list__name">{name}</span>
+      <strong className={`num ${neutral ? '' : `delta ${signed(value)}`}`}>{eur(value || 0)}</strong>
+      <span className="sub num">{left}</span>
+      <span className="sub num">{right}</span>
+    </li>
+  );
+}
+
+function Withheld({ es, estimated, foreign }: { es?: number | null; estimated?: boolean; foreign?: number | null }) {
+  return <>
+    {es ? <>Ret. España {eur(es)}{estimated && ' (est.)'}</> : null}
+    {es && foreign ? <br /> : null}
+    {foreign ? <>Ret. origen {eur(foreign)}</> : null}
+  </>;
 }
 
 /** «Renta»: lo que hay que declarar cada año en la base del ahorro, con exportación a Excel e impresión. */
@@ -32,8 +54,9 @@ export function RentaView({ model }: { model: CarteraModel }) {
   const years = [...model.taxYears].reverse();
   const [year, setYear] = useState(() => years.find((y) => y.year < new Date().getFullYear())?.year ?? years[0]?.year);
   const [busy, setBusy] = useState(false);
+  const mobile = useMedia(MOBILE);
   const y: TaxYear | undefined = years.find((x) => x.year === year);
-  if (!y) return <p className="empty">Todavía no hay nada que declarar: aquí saldrán las ganancias y pérdidas de las ventas y los dividendos y otros cobros de cada año.</p>;
+  if (!y) return <p className="empty">Todavía no hay nada que declarar.</p>;
   const name = (t: string) => model.names.get(t) ?? t;
   const carriedUsed = y.carriedUsed.reduce((s, c) => s + c.amount, 0);
   const pays = y.balanceEstimate >= 0;
@@ -70,6 +93,7 @@ export function RentaView({ model }: { model: CarteraModel }) {
         <button
           type="button"
           className="btn"
+          title="Descargar en Excel"
           disabled={busy}
           onClick={async () => {
             setBusy(true);
@@ -85,10 +109,10 @@ export function RentaView({ model }: { model: CarteraModel }) {
             }
           }}
         >
-          <span className="watchlist-desktop-hint">Descargar </span>Excel
+          Excel
         </button>
         <button type="button" className="btn" onClick={() => window.print()} title="Imprimir o guardar como PDF">
-          <span className="watchlist-desktop-hint">Imprimir / </span>PDF
+          PDF
         </button>
       </div>
 
@@ -96,96 +120,66 @@ export function RentaView({ model }: { model: CarteraModel }) {
         <div className="renta-hero__main">
           <p className="hl-label">Renta {y.year}{y.year === new Date().getFullYear() ? ' (en curso)' : ''} · {pays ? 'a pagar' : 'a devolver'} (estimado)</p>
           <p className={`renta-hero__figure num${pays ? '' : ' delta up'}`}>{eur(Math.abs(y.balanceEstimate))}</p>
-          <p className="renta-hero__calc num">
-            Cuota {eur(y.taxEstimate)} {y.withholdingEs ? `− retenciones ${eur(y.withholdingEs)}` : '· sin retenciones apuntadas'}
-            {y.foreignDeduction > 0 && <> − doble imposición {eur(y.foreignDeduction)}</>}
-          </p>
         </div>
-        <dl className="renta-hero__parts">
-          <div><dt>Base imponible del ahorro</dt><dd className="num">{eur(y.taxBase)}</dd></div>
-          <div><dt>Ganancias patrimoniales</dt><dd className={`num delta ${signed(y.gpBalance)}`}>{eur(y.gpBalance)}</dd></div>
-          <div><dt>Capital mobiliario</dt><dd className={`num delta ${signed(y.rcmBalance)}`}>{eur(y.rcmBalance)}</dd></div>
-        </dl>
+        <table className="renta-summary">
+          <tbody>
+            {y.losses !== 0 && <Line label="Ganancias" value={y.gains} />}
+            {y.losses !== 0 && <Line label="Pérdidas" value={y.losses} />}
+            <Line label="Ganancias patrimoniales" value={y.gpBalance} strong />
+            {y.shortTermBalance !== 0 && <Line label="De un año o menos (a la base general)" value={y.shortTermBalance} />}
+            {y.rcmFees !== 0 && <Line label="Ingresos íntegros" value={y.rcmGross} />}
+            {y.rcmFees !== 0 && <Line label="Gastos (comisiones)" value={-y.rcmFees} />}
+            <Line label="Capital mobiliario" value={y.rcmBalance} strong neutral />
+            {y.crossCompensation !== 0 && <Line label="Compensación entre saldos (hasta el 25 %)" value={y.crossCompensation} />}
+            {carriedUsed > 0 && <Line label={`Pérdidas de ${y.carriedUsed.map((c) => c.year).join(', ')}`} value={-carriedUsed} />}
+            <Line label="Base imponible del ahorro" value={y.taxBase} strong neutral />
+            <Line label="Cuota estimada" value={y.taxEstimate} />
+            <Line
+              label={y.withholdingEs === 0 && y.rcmBalance > 0 ? 'Retenciones (no apuntadas)' : 'Retenciones en España'}
+              help="Para años anteriores a 2026 importados del Excel no hay dato de retención: el resultado sale más alto de lo real"
+              value={-y.withholdingEs}
+            />
+            {y.foreignDeduction > 0 && <Line label="Doble imposición (estimada)" value={-y.foreignDeduction} />}
+          </tbody>
+        </table>
+        {y.shortTermBalance !== 0 && (
+          <p className="pcard__note">
+            En {y.year} lo vendido con un año o menos de antigüedad tributaba en la base general, no en la del ahorro: no entra en el
+            saldo ni en la cuota estimada, y su impuesto depende del resto de tus rentas.
+          </p>
+        )}
+        {(y.deferred > 0 || y.released > 0) && (
+          <p className="pcard__note">
+            Regla de recompra:{' '}
+            {[
+              y.deferred > 0 && `${eur(y.deferred)} de pérdidas no cuentan este año porque recompraste dentro del plazo (dos meses; un año en los fondos) y contarán al vender lo recomprado`,
+              y.released > 0 && `${eur(y.released)} de pérdidas aplazadas antes cuentan ya en las ventas de este año`,
+            ]
+              .filter(Boolean)
+              .join('; ')}
+            .
+          </p>
+        )}
+        {guessedKinds.length > 0 && (
+          <p className="pcard__note">
+            Revisa el tipo de {guessedKinds.map((t) => `${name(t.ticker)} (tomado como ${INSTRUMENT_KIND_NOUNS[t.kind]})`).join(', ')}: no
+            tiene cotización ni tipo guardado y se ha deducido del nombre. La regla de recompra es de dos meses para lo que cotiza y de un año
+            para los fondos. Puedes fijarlo en la ficha del valor, en «Tipo».
+          </p>
+        )}
+        {y.salesWithholdingEs > 0 && (
+          <p className="pcard__note">{eur(y.salesWithholdingEs)} retenidos en reembolsos de fondos: se descuentan de la cuota con las demás retenciones.</p>
+        )}
+        {y.withholdingEsEstimated > 0 && (
+          <p className="pcard__note">{eur(y.withholdingEsEstimated)} de retenciones no estaban apuntadas: se estiman al 19 % porque el bróker es español y retiene. Con un bróker extranjero no se estima nada.</p>
+        )}
+        {y.carriedPending.length > 0 && (
+          <p className="pcard__note">
+            Pérdidas por compensar más adelante:{' '}
+            {y.carriedPending.map((c) => `${eur(c.amount)} de ${c.year}${c.kind === 'rcm' ? ' (RCM)' : ''}, hasta ${c.year + 4}`).join(' · ')}.
+          </p>
+        )}
       </section>
-
-      <div className="renta-grid">
-        <section className="pcard">
-          <div className="pcard__head"><h2>Ganancias y pérdidas <span className="pcard__sub">· ventas</span></h2></div>
-          <table className="renta-summary">
-            <tbody>
-              {y.losses !== 0 && <Line label="Ganancias" value={y.gains} />}
-              {y.losses !== 0 && <Line label="Pérdidas" value={y.losses} />}
-              <Line label="Saldo" value={y.gpBalance} strong />
-              {y.shortTermBalance !== 0 && <Line label="De un año o menos (a la base general)" value={y.shortTermBalance} />}
-            </tbody>
-          </table>
-          {y.shortTermBalance !== 0 && (
-            <p className="pcard__note">
-              En {y.year} lo vendido con un año o menos de antigüedad tributaba en la base general, no en la del ahorro: no entra en el
-              saldo ni en la cuota estimada de abajo, y su impuesto depende del resto de tus rentas.
-            </p>
-          )}
-          {(y.deferred > 0 || y.released > 0) && (
-            <p className="pcard__note">
-              Regla de recompra:{' '}
-              {[
-                y.deferred > 0 && `${eur(y.deferred)} de pérdidas no cuentan este año porque recompraste dentro del plazo (dos meses; un año en los fondos) y contarán al vender lo recomprado`,
-                y.released > 0 && `${eur(y.released)} de pérdidas aplazadas antes cuentan ya en las ventas de este año`,
-              ]
-                .filter(Boolean)
-                .join('; ')}
-              .
-            </p>
-          )}
-          {guessedKinds.length > 0 && (
-            <p className="pcard__note">
-              Revisa el tipo de {guessedKinds.map((t) => `${name(t.ticker)} (tomado como ${INSTRUMENT_KIND_NOUNS[t.kind]})`).join(', ')}: no
-              tiene cotización ni tipo guardado y se ha deducido del nombre. La regla de recompra es de dos meses para lo que cotiza y de un año
-              para los fondos. Puedes fijarlo en la ficha del valor, en «Tipo».
-            </p>
-          )}
-          {y.salesWithholdingEs > 0 && (
-            <p className="pcard__note">{eur(y.salesWithholdingEs)} retenidos en reembolsos de fondos: se descuentan de la cuota con las demás retenciones.</p>
-          )}
-        </section>
-        <section className="pcard">
-          <div className="pcard__head"><h2>Capital mobiliario <span className="pcard__sub">· dividendos y primas</span></h2></div>
-          <table className="renta-summary">
-            <tbody>
-              {y.rcmFees !== 0 && <Line label="Ingresos íntegros" value={y.rcmGross} />}
-              {y.rcmFees !== 0 && <Line label="Gastos (comisiones)" value={-y.rcmFees} />}
-              <Line label="Saldo" value={y.rcmBalance} strong />
-            </tbody>
-          </table>
-          {y.withholdingEsEstimated > 0 && (
-            <p className="pcard__note">{eur(y.withholdingEsEstimated)} de retenciones no estaban apuntadas: se estiman al 19 % porque el bróker es español y retiene. Con un bróker extranjero no se estima nada.</p>
-          )}
-        </section>
-        <section className="pcard">
-          <div className="pcard__head"><h2>De la base a la cuota</h2></div>
-          <table className="renta-summary">
-            <tbody>
-              {y.crossCompensation !== 0 && <Line label="Compensación entre saldos (hasta el 25 %)" value={y.crossCompensation} />}
-              {carriedUsed > 0 && <Line label={`Pérdidas de ${y.carriedUsed.map((c) => c.year).join(', ')}`} value={-carriedUsed} />}
-              <Line label="Base imponible" value={y.taxBase} />
-              <Line label="Cuota estimada" value={y.taxEstimate} />
-              <Line
-                label={y.withholdingEs === 0 && y.rcmBalance > 0 ? 'Retenciones (no apuntadas)' : 'Retenciones en España'}
-                help="Para años anteriores a 2026 importados del Excel no hay dato de retención: el resultado sale más alto de lo real"
-                value={-y.withholdingEs}
-              />
-              {y.foreignDeduction > 0 && <Line label="Doble imposición (estimada)" value={-y.foreignDeduction} />}
-              <Line label={pays ? 'A pagar' : 'A devolver'} value={Math.abs(y.balanceEstimate)} strong />
-            </tbody>
-          </table>
-          {y.carriedPending.length > 0 && (
-            <p className="pcard__note">
-              Pérdidas por compensar más adelante:{' '}
-              {y.carriedPending.map((c) => `${eur(c.amount)} de ${c.year}${c.kind === 'rcm' ? ' (RCM)' : ''}, hasta ${c.year + 4}`).join(' · ')}.
-            </p>
-          )}
-        </section>
-      </div>
 
       <section className="pcard renta-block">
         <div className="pcard__head">
@@ -193,6 +187,19 @@ export function RentaView({ model }: { model: CarteraModel }) {
         </div>
         {sales === 0 ? (
           <p className="pcard__note">Sin ventas en {y.year}.</p>
+        ) : mobile ? (
+          <ul className="renta-list">
+            {y.sales.map((s) => (
+              <Entry key={`s${s.id}`} name={name(s.ticker)} value={showComputable ? s.computableEur : s.taxGainEur}
+                left={<>{shortDate(s.date)} · {qty(s.shares)} {s.shares === 1 ? 'acción' : 'acciones'}<br />Compra: {buyDates(s.matches.map((m) => m.buyDate))}</>}
+                right={<>{eur(s.proceedsEur)}<br />{eur(-s.taxCostEur)}{s.deferredLossEur > 0 && <><br />aplazados {eur(s.deferredLossEur)}</>}</>} />
+            ))}
+            {y.rights.map((r) => (
+              <Entry key={`r${r.id}`} name={name(r.ticker)} value={r.gainEur} left={<>{shortDate(r.date)} · venta de derechos</>}
+                right={r.feesEur ? <>{eur(r.grossEur)}<br />{eur(-r.feesEur)}</> : null} />
+            ))}
+            <Entry name="Total" value={showComputable ? y.gpBalance : salesTotals.gain} right={<>{eur(salesTotals.proceeds)}<br />{eur(-salesTotals.cost)}</>} />
+          </ul>
         ) : (
           <div className="table-wrap">
             <table className="wl-table cartera-table renta-table">
@@ -268,6 +275,15 @@ export function RentaView({ model }: { model: CarteraModel }) {
         </div>
         {y.rcmLines.length === 0 ? (
           <p className="pcard__note">Sin cobros en {y.year}.</p>
+        ) : mobile ? (
+          <ul className="renta-list">
+            {y.rcmLines.map(({ item: i, withholdingEs, estimated }) => (
+              <Entry key={i.id} name={name(i.ticker)} value={i.rcmEur} neutral
+                left={<>{shortDate(i.date)}{i.type !== 'dividend' && ` · ${OPERATION_LABELS[i.type].toLowerCase()}`}{i.feesEur ? <><br />Comisiones {eur(i.feesEur)}</> : null}</>}
+                right={<Withheld es={withholdingEs} estimated={estimated} foreign={i.withholdingForeign} />} />
+            ))}
+            <Entry name="Total" value={y.rcmBalance} neutral right={<Withheld es={y.withholdingEs} foreign={y.withholdingForeign} />} />
+          </ul>
         ) : (
           <div className="table-wrap">
             <table className="wl-table cartera-table renta-table">
@@ -317,10 +333,13 @@ export function RentaView({ model }: { model: CarteraModel }) {
         )}
       </section>
 
-      <p className="footnote">
-        Ayuda para preparar la declaración, no un cálculo oficial: FIFO por valor (todos los brókers juntos), regla de recompra
-        (dos meses; un año en los fondos), compensación del 25 % y arrastre de pérdidas cuatro años. La cuota usa la escala del
-        ahorro estatal + autonómica general de ese año; compruébalo con los datos fiscales de la Agencia Tributaria.
+      <p className="footnote renta__note">
+        Estimación, no es un cálculo oficial
+        <InfoTip label="Cómo se calcula la Renta">
+          FIFO por valor (todos los brókers juntos), regla de recompra (dos meses; un año en los fondos), compensación del 25 % y arrastre
+          de pérdidas cuatro años. La cuota usa la escala del ahorro estatal + autonómica general de ese año. Compruébalo con los datos
+          fiscales de la Agencia Tributaria.
+        </InfoTip>
       </p>
     </div>
   );

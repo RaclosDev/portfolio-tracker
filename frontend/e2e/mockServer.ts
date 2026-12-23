@@ -2,7 +2,7 @@ import type { Page, Route } from '@playwright/test';
 
 /** La API simulada para probar la app de verdad (no la demo), con la sesión ya abierta. */
 export const USER = { id: 'u-1', email: 'ana@example.com', googleLinked: false, hasPassword: true };
-const SETTINGS = {
+export const SETTINGS = {
   baseCurrency: 'EUR', defaultInvest: 2500, bands: { veryNear: 5, near: 10, far: 20 },
   statusNames: { reached: 'En zona', veryNear: 'Muy cerca', near: 'Cerca', far: 'Lejos', veryFar: 'Muy lejos' },
   tagNames: { equity: 'ACC', etf: 'ETF', muted: 'Sin avisos' }, blinkReached: true, refreshSeconds: 60, colors: {},

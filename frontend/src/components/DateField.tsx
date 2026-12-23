@@ -4,6 +4,7 @@ import { Icon } from './Icon.tsx';
 
 const DOW = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 const MONTH = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const SHORT_MONTH = new Intl.DateTimeFormat('es-ES', { month: 'short', timeZone: 'UTC' });
 const LONG = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -44,13 +45,23 @@ export function DateField({
   const today = localToday();
   const start = value || (max && max < today ? max : min && min > today ? min : today);
   const [view, setView] = useState(start.slice(0, 7));
+  /** El título sube de días a meses y de meses a años: una fecha antigua costaba un toque por mes. */
+  const [level, setLevel] = useState<'days' | 'months' | 'years'>('days');
 
   const [year, month] = view.split('-').map(Number) as [number, number];
   const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const lead = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
   const ok = (d: string) => (!min || d >= min) && (!max || d <= max) && (!allowed || allowed(d));
-  const prevOff = !!min && iso(year, month - 1, 0) < min;
-  const nextOff = !!max && iso(year, month, 1) > max;
+  /** Primer año de la página de doce. */
+  const page = year - (year % 12);
+  /** Desde y hasta dónde llega lo que se ve, para saber si hay algo antes o después. */
+  const [from, to] = level === 'days' ? [iso(year, month - 1, 1), iso(year, month, 0)]
+    : level === 'months' ? [iso(year, 0, 1), iso(year, 11, 31)] : [iso(page, 0, 1), iso(page + 11, 11, 31)];
+  const prevOff = !!min && from <= min;
+  const nextOff = !!max && to >= max;
+  const move = (by: 1 | -1) => setView(level === 'days' ? iso(year, month - 1 + by, 1).slice(0, 7) : `${year + by * (level === 'months' ? 1 : 12)}-${pad(month)}`);
+  const inRange = (a: string, b: string) => (!min || b >= min) && (!max || a <= max);
+  const step = level === 'days' ? 'Mes' : level === 'months' ? 'Año' : 'Años';
 
   const place = () => {
     const b = btn.current?.getBoundingClientRect();
@@ -68,6 +79,7 @@ export function DateField({
     const open = (e.nativeEvent as ToggleEvent).newState === 'open';
     btn.current?.setAttribute('aria-expanded', String(open));
     if (!open) return;
+    setLevel('days');
     place();
     focusDay(start);
   };
@@ -104,15 +116,40 @@ export function DateField({
       </button>
       <div ref={pop} id={popId} popover="auto" role="dialog" aria-label={label ?? 'Elegir fecha'} className="list-menu date-pop" onToggle={onToggle} onKeyDown={onKeyDown}>
         <div className="date-pop__head">
-          <button type="button" className="date-pop__nav date-pop__nav--prev" aria-label="Mes anterior" disabled={prevOff} onClick={() => setView(iso(year, month - 2, 1).slice(0, 7))}>
+          <button type="button" className="date-pop__nav date-pop__nav--prev" aria-label={`${step} anterior${level === 'years' ? 'es' : ''}`} disabled={prevOff} onClick={() => move(-1)}>
             <Icon name="chevron" size={16} />
           </button>
-          <span className="date-pop__title" aria-live="polite">{MONTH.format(new Date(Date.UTC(year, month - 1, 1)))}</span>
-          <button type="button" className="date-pop__nav date-pop__nav--next" aria-label="Mes siguiente" disabled={nextOff} onClick={() => setView(iso(year, month, 1).slice(0, 7))}>
+          <button type="button" className="date-pop__title" aria-live="polite" title={level === 'days' ? 'Elegir mes y año' : undefined} onClick={() => setLevel(level === 'days' ? 'months' : level === 'months' ? 'years' : 'days')}>
+            {level === 'days' ? MONTH.format(new Date(Date.UTC(year, month - 1, 1))) : level === 'months' ? year : `${page} – ${page + 11}`}
+          </button>
+          <button type="button" className="date-pop__nav date-pop__nav--next" aria-label={`${step} siguiente${level === 'years' ? 's' : ''}`} disabled={nextOff} onClick={() => move(1)}>
             <Icon name="chevron" size={16} />
           </button>
         </div>
-        <div className="date-pop__grid">
+        {level !== 'days' && (
+          <div className="date-pop__grid date-pop__grid--wide">
+            {Array.from({ length: 12 }, (_, i) => {
+              const y = level === 'years' ? page + i : year;
+              const m = level === 'years' ? month : i + 1;
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  className="date-pop__day"
+                  disabled={level === 'years' ? !inRange(iso(y, 0, 1), iso(y, 11, 31)) : !inRange(iso(y, i, 1), iso(y, i + 1, 0))}
+                  aria-pressed={value.startsWith(level === 'years' ? String(y) : `${y}-${pad(m)}`)}
+                  onClick={() => {
+                    setView(`${y}-${pad(m)}`);
+                    setLevel(level === 'years' ? 'months' : 'days');
+                  }}
+                >
+                  {level === 'years' ? y : SHORT_MONTH.format(new Date(Date.UTC(y, i, 1)))}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {level === 'days' && <div className="date-pop__grid">
           {DOW.map((d, i) => <span key={i} className="date-pop__dow" aria-hidden>{d}</span>)}
           {Array.from({ length: lead }, (_, i) => <span key={`l${i}`} />)}
           {Array.from({ length: days }, (_, i) => {
@@ -133,7 +170,7 @@ export function DateField({
               </button>
             );
           })}
-        </div>
+        </div>}
         {(ok(today) || (clearable && value)) && (
           <div className="date-pop__foot">
             {clearable && value ? <button type="button" className="date-pop__link" onClick={() => pick('')}>Quitar fecha</button> : <span />}

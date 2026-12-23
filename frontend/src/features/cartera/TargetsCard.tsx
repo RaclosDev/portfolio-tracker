@@ -5,6 +5,7 @@ import { formError, toast } from '../../components/feedback.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { money, parseDecimal, qty, share } from '../../lib/format.ts';
+import { usePrivate } from '../../lib/privacy.ts';
 import { useSavedPref } from '../../lib/savedPref.ts';
 import type { CarteraModel } from './model.ts';
 import { useWealth } from './WealthCard.tsx';
@@ -19,7 +20,7 @@ interface Draft { ticker: string; name: string; pct: string }
 function TargetsDialog({ targets, model, save, onClose }: {
   targets: Target[]; model: CarteraModel; save: ReturnType<typeof useSavedPref>['save']; onClose: () => void;
 }) {
-  const initial = useMemo<Draft[]>(() => targets.map((t) => ({ ticker: t.ticker, name: t.name, pct: String(+(t.weight * 100).toFixed(4)).replace('.', ',') })), [targets]);
+  const initial = useMemo<Draft[]>(() => targets.map((t) => ({ ticker: t.ticker, name: model.names.get(t.ticker) ?? t.name, pct: String(+(t.weight * 100).toFixed(4)).replace('.', ',') })), [targets, model]);
   const [rows, setRows] = useState(initial);
   const [added, setAdded] = useState('');
   const { open } = model.valuation;
@@ -39,14 +40,14 @@ function TargetsDialog({ targets, model, save, onClose }: {
     rows.map((r): Target => ({ ticker: r.ticker, name: r.name, weight: parseDecimal(r.pct)! / 100 })),
     { onSuccess: () => { toast('Pesos objetivo guardados'); onClose(); } },
   );
+  const changed = JSON.stringify(rows) !== JSON.stringify(initial);
   return (
-    <Dialog title="Pesos objetivo" className="plan-dialog" dirty={JSON.stringify(rows) !== JSON.stringify(initial)} onClose={onClose} footer={(
+    <Dialog title="Pesos objetivo" className="plan-dialog" dirty={changed} busy={save.isPending} onClose={onClose} footer={(
       <>
         <button type="button" className="btn" onClick={onClose}>Cancelar</button>
-        <button type="button" className="btn btn--primary" disabled={!!bad || over || save.isPending} onClick={submit}>{save.isPending ? 'Guardando…' : 'Guardar'}</button>
+        <button type="button" className="btn btn--primary" disabled={!!bad || over || !changed || save.isPending} onClick={submit}>{save.isPending ? 'Guardando…' : 'Guardar'}</button>
       </>
     )}>
-      <p className="muted small">Qué parte de lo invertido quieres en cada valor. No hace falta llegar al 100 %.</p>
       {rows.map((r, i) => (
         <div key={r.ticker} className="plan-field">
           <span>{r.name}</span>
@@ -81,9 +82,16 @@ export function TargetsCard({ model }: { model: CarteraModel }) {
   const { valueEur, missing } = model.valuation.summary;
   const rows = useMemo(() => targetRows(targets, model.valuation.open, valueEur), [targets, model.valuation.open, valueEur]);
   const amount = typedAmount ?? (cashEur && cashEur > 0 ? String(Math.floor(cashEur)) : '');
+  // Lo que sale solo es el efectivo libre: con el modo privado no se enseña hasta escribir otra cifra.
+  const hiddenCash = usePrivate() && typedAmount == null && !!amount;
   const n = parseDecimal(amount, { thousandsDot: true });
   const plan = n && n > 0 && !missing.length ? splitContribution(rows, valueEur, n) : null;
-  const buys = plan?.parts.filter((p) => p.eur >= 0.01).sort((a, b) => b.eur - a.eur) ?? [];
+  // En acciones, lo que cuestan las enteras; lo que no llega a otra más se suma a lo que sobra.
+  const buys = (plan?.parts ?? []).filter((p) => p.eur >= 0.01).sort((a, b) => b.eur - a.eur).map((p) => {
+    const r = p.target.row;
+    return { ...p, cost: p.shares != null && r?.price != null && r.fxRate ? (p.shares * r.price) / r.fxRate : p.eur };
+  });
+  const rest = n && plan ? n - buys.reduce((s, p) => s + p.cost, 0) : 0;
   return (
     <section className="pcard portfolio-targets" aria-labelledby="targets-title">
       <div className="pcard__head">
@@ -114,7 +122,7 @@ export function TargetsCard({ model }: { model: CarteraModel }) {
             <div className="contribution">
               <label className="plan-field">
                 <span>Repartir una aportación de</span>
-                <span className="plan-pct"><input className="input num" inputMode="decimal" autoComplete="off" aria-label="Aportación (€)" placeholder="1000" value={amount} onChange={(e) => setAmount(e.target.value)} /> €</span>
+                <span className="plan-pct"><input className="input num" inputMode="decimal" autoComplete="off" aria-label="Aportación (€)" placeholder={hiddenCash ? '•••' : '1000'} value={hiddenCash ? '' : amount} onChange={(e) => setAmount(e.target.value)} /> €</span>
               </label>
               <div aria-live="polite">
                 {amount.trim() && !(n && n > 0) && <p className="field__error">«{amount}» no es un importe.</p>}
@@ -123,11 +131,11 @@ export function TargetsCard({ model }: { model: CarteraModel }) {
                     {buys.map((p) => (
                       <li key={p.target.ticker}>
                         <span>{p.target.row?.name ?? p.target.name}</span>
-                        <span className="num"><strong>{eur(p.eur)}</strong>
+                        <span className="num"><strong>{p.cost > 0 ? eur(p.cost) : '–'}</strong>
                           <span className="sub">{p.shares != null && (p.shares > 0 ? `${qty(p.shares)} ${p.shares === 1 ? 'acción' : 'acciones'} · ` : 'No llega a una acción · ')}pasa al {share(p.after)}</span></span>
                       </li>
                     ))}
-                    {plan.leftEur >= 0.01 && <li><span className="muted">Sin destino</span><span className="num"><strong>{eur(plan.leftEur)}</strong><span className="sub">tus objetivos ya quedan cubiertos</span></span></li>}
+                    {rest >= 0.01 && <li><span className="muted">Sobra</span><span className="num"><strong>{eur(rest)}</strong>{plan.leftEur >= 0.01 && <span className="sub">tus objetivos ya quedan cubiertos</span>}</span></li>}
                   </ul>
                 )}
               </div>

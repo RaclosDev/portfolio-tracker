@@ -3,12 +3,12 @@ import { useMemo, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { formError, toast } from '../../components/feedback.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
-import { money, parseDecimal, shortDate } from '../../lib/format.ts';
+import { parseDecimal, shortDate } from '../../lib/format.ts';
 import { useSavedPref } from '../../lib/savedPref.ts';
+import { useEur } from './useEur.ts';
 import type { CarteraModel } from './model.ts';
 
 const KEY = 'cartera.efectivo';
-const eur = (v: number | null) => money(v, 'EUR', 2);
 const typed = (v: number | null) => (v == null ? '' : String(v).replace('.', ','));
 const amount = (raw: string) => parseDecimal(raw, { thousandsDot: true });
 
@@ -50,7 +50,7 @@ function CashDialog({ rows, model, cash, save, onClose }: {
     save.mutate(next, { onSuccess: () => { toast('Efectivo guardado'); onClose(); } });
   };
   return (
-    <Dialog title="Efectivo por bróker" className="plan-dialog" dirty={changed.length > 0} onClose={onClose} footer={(
+    <Dialog title="Efectivo por bróker" className="plan-dialog" dirty={changed.length > 0} busy={save.isPending} onClose={onClose} footer={(
       <>
         <button type="button" className="btn" onClick={onClose}>Cancelar</button>
         <button type="button" className="btn btn--primary" disabled={!!bad || !changed.length || save.isPending} onClick={submit}>
@@ -58,7 +58,6 @@ function CashDialog({ rows, model, cash, save, onClose }: {
         </button>
       </>
     )}>
-      <p className="muted small">Escribe el dinero que tienes hoy en cada bróker, en euros. Las compras, ventas y cobros que apuntes después lo irán moviendo solos.</p>
       {brokers.map((b, i) => (
         <label key={b} className="plan-field">
           <span>{b}</span>
@@ -79,6 +78,7 @@ function CashDialog({ rows, model, cash, save, onClose }: {
 
 /** Valores y efectivo de cada bróker: lo que tienes en total y lo que queda libre para comprar. */
 export function WealthCard({ model }: { model: CarteraModel }) {
+  const eur = useEur();
   const { rows, cash, cashEur, ready, save } = useWealth(model);
   const [editing, setEditing] = useState(false);
   const { valueEur, missing } = model.valuation.summary;
@@ -93,10 +93,10 @@ export function WealthCard({ model }: { model: CarteraModel }) {
         </InfoTip>
         <button type="button" className="btn btn--small plan-edit" disabled={!ready} onClick={() => setEditing(true)}>{known ? 'Editar efectivo' : 'Añadir efectivo'}</button>
       </div>
-      {!known ? <p className="muted">Apunta el dinero que tienes en cada bróker y verás aquí tu patrimonio completo y cuánto te queda libre para comprar.</p> : (
+      {!known && ready ? <p className="muted">Apunta el dinero que tienes en cada bróker y verás aquí tu patrimonio completo y cuánto te queda libre para comprar.</p> : (
         <>
           <dl className="plan-totals">
-            <div><dt>Total</dt><dd className="num">{eur(missing.length ? null : valueEur + cashEur)}</dd></div>
+            <div><dt>Total</dt><dd className="num">{eur(missing.length || cashEur == null ? null : valueEur + cashEur)}</dd></div>
             <div><dt>Libre para comprar</dt><dd className="num">{eur(cashEur)}</dd></div>
           </dl>
           <table className="plan-table">
@@ -108,7 +108,7 @@ export function WealthCard({ model }: { model: CarteraModel }) {
                     {r.movedEur ? `${eur(r.movedEur)} desde el ${shortDate(r.since)}` : `Saldo del ${shortDate(r.since)}`}
                   </span>}</th>
                   <td className="num">{eur(r.stocksEur)}</td>
-                  <td className="num">{r.cashEur == null ? <span className="muted">Sin apuntar</span> : eur(r.cashEur)}</td>
+                  <td className="num">{r.cashEur == null ? <span className="muted">{ready ? 'Sin apuntar' : '–'}</span> : eur(r.cashEur)}</td>
                 </tr>
               ))}
             </tbody>

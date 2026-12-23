@@ -39,6 +39,8 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
   }));
   const [initial] = useState(() => JSON.stringify(d));
   const [error, setError] = useState<string | null>(null);
+  /** Lo escrito que no es un número: la ficha marca ese campo. */
+  const [invalid, setInvalid] = useState<string | null>(null);
   const save = useSaveItem();
 
   const set = <K extends keyof SheetDraft>(k: K, v: SheetDraft[K]) => setD((p) => ({ ...p, [k]: v }));
@@ -55,8 +57,10 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
   };
   const store = async (): Promise<boolean> => {
     setError(null);
+    setInvalid(null);
     const bad = firstInvalidNumber([...d.levels, d.orderPrice, ...d.sellLevels, d.sellOrderPrice, d.brokerTarget, d.invest, d.shares]);
     if (bad != null) {
+      setInvalid(bad);
       setError(`«${bad}» no es un número válido.`);
       return false;
     }
@@ -102,5 +106,5 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
     }
   };
 
-  return { d, dirty: JSON.stringify(d) !== initial, set, setLevel, setSell, submit, keys, error, pending: save.isPending };
+  return { d, dirty: JSON.stringify(d) !== initial, set, setLevel, setSell, submit, keys, error, invalid, pending: save.isPending };
 }

@@ -16,8 +16,14 @@ export const keys = {
   visited: ['visited'] as const,
 };
 
-export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.settings });
-export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists });
+/** Reintentos mientras no hay ningún dato que enseñar: cada vez más espaciados. */
+const retryPause = (failures: number) => [5_000, 10_000, 30_000][Math.min(failures, 3) - 1] ?? 5_000;
+/** Lo que se pide una sola vez: si falló al arrancar se insiste, o la cabecera se quedaba sin listas hasta recargar. */
+const untilLoaded = (query: { state: { data?: unknown; errorUpdateCount: number } }) =>
+  query.state.data == null && query.state.errorUpdateCount > 0 ? retryPause(query.state.errorUpdateCount) : false;
+
+export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.settings, refetchInterval: untilLoaded });
+export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists, refetchInterval: untilLoaded });
 
 /** Los valores de todas las listas, con sus precios de compra y venta. */
 export const useItems = () => useQuery({ queryKey: keys.items, queryFn: api.items });
@@ -34,7 +40,7 @@ export function useWatchlist(listId: number | null, refreshSeconds: number, live
     queryKey: keys.watchlist(listId ?? 0),
     queryFn: () => api.watchlist(listId!, false, live),
     enabled: listId != null,
-    refetchInterval: (query) => pollInterval(query.state.data?.rows.map((r) => r.quote), live ? LIVE_REFRESH_MS : refreshSeconds * 1000),
+    refetchInterval: (query) => untilLoaded(query) || pollInterval(query.state.data?.rows.map((r) => r.quote), live ? LIVE_REFRESH_MS : refreshSeconds * 1000),
     placeholderData: keepPreviousData,
   });
 }
@@ -43,9 +49,9 @@ export function useWatchlist(listId: number | null, refreshSeconds: number, live
  * Invalida lo que depende de los datos guardados del usuario (no la sesión ni los datos de mercado); con `only`,
  * solo lo que cambia ese guardado (ver `api/userData.ts`).
  */
-function useInvalidateAll(only?: readonly string[]) {
+function useInvalidateAll(only?: readonly string[], settled?: boolean) {
   const qc = useQueryClient();
-  return () => invalidateUserData(qc, only);
+  return () => invalidateUserData(qc, only, settled);
 }
 
 export function useForceRefresh() {
@@ -56,8 +62,9 @@ export function useForceRefresh() {
   });
 }
 
-export function useSaveItem() {
-  const invalidate = useInvalidateAll(USER_DATA.items);
+/** `settled`: no termina hasta tener ya los datos nuevos (la tabla enseña lo escrito hasta entonces). */
+export function useSaveItem(settled?: boolean) {
+  const invalidate = useInvalidateAll(USER_DATA.items, settled);
   return useMutation({
     mutationFn: ({ id, data }: { id?: number; data: ItemInput | ItemPatch }) =>
       id ? api.updateItem(id, data) : api.createItem(data as ItemInput),
@@ -101,7 +108,7 @@ export function usePortfolio(refreshSeconds: number, enabled = true, live = fals
     queryKey: keys.portfolio,
     queryFn: () => api.portfolio(),
     enabled,
-    refetchInterval: (query) => pollInterval(query.state.data && Object.values(query.state.data.quotes), refreshSeconds * 1000),
+    refetchInterval: (query) => untilLoaded(query) || pollInterval(query.state.data && Object.values(query.state.data.quotes), refreshSeconds * 1000),
     placeholderData: keepPreviousData,
   });
   const prices = useQuery({
@@ -162,6 +169,11 @@ export function usePortfolioComposition(enabled = true) {
 /** Dividendos por acción de lo que hay en cartera: el servidor los guarda; con abrirlos una vez basta un buen rato. */
 export function usePortfolioDividends() {
   return useQuery({ queryKey: ['portfolio-dividends'], queryFn: api.portfolioDividends, staleTime: 60 * 60_000 });
+}
+
+/** Splits que faltan por apuntar. Bajo la clave de la cartera: al guardar una operación se vuelve a mirar. */
+export function usePortfolioSplits() {
+  return useQuery({ queryKey: [...keys.portfolio, 'splits'], queryFn: api.portfolioSplits, staleTime: 60 * 60_000, retry: false });
 }
 
 /** Minigráficos de 1 año de los valores en cartera. */

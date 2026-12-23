@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Quote } from '@/shared';
-import { quoteSources, sourceMark } from './QuoteSources.tsx';
+import { quoteSources, sourceMark } from './quoteSources.ts';
 
 const q = (source: string | undefined, stale = false, fallback = false) => ({ source, stale, fallback }) as Quote;
 

@@ -5,7 +5,7 @@ import { lastCarteraPath, parseRoute } from '../routes.ts';
  */
 
 /** Barra gris suelta; `w` en % o cualquier medida CSS. */
-export function SkeletonBar({ w = '100%', h = 12 }: { w?: string | number; h?: number }) {
+export function SkeletonBar({ w = '100%', h = 12 }: { w?: string | number; h?: number | string }) {
   return <span className="skel" style={{ width: typeof w === 'number' ? `${w}px` : w, height: h }} aria-hidden="true" />;
 }
 
@@ -62,19 +62,15 @@ export function PortfolioSkeleton() {
         <span className="spacer" />
         <SkeletonBar w={136} h={34} />
       </div>
-      <div className="skel-toolbar" aria-hidden="true">
-        <span className="skel-seg">{[40, 62, 30, 46].map((w, i) => <SkeletonBar key={i} w={w} h={12} />)}</span>
-        <span className="skel-seg">{[40, 30, 30].map((w, i) => <SkeletonBar key={i} w={w} h={12} />)}</span>
-      </div>
-      {summary ? <SummarySkeleton /> : <TableSkeleton rows={9} cols={7} label="Cargando posiciones…" />}
+      {summary ? <SummarySkeleton chart={route.tab === 'resumen'} /> : <TableSkeleton rows={9} cols={7} label="Cargando posiciones…" />}
     </div>
   );
 }
 
 /** Resumen y Renta no son una tabla de posiciones: tarjeta de cifras y tarjeta con líneas, como lo que llega. */
-function SummarySkeleton() {
+function SummarySkeleton({ chart }: { chart: boolean }) {
   return (
-    <>
+    <div className={chart ? 'skel-overview' : 'skel-page'}>
       <div className="skel-card skel-card--figures" aria-hidden="true">
         {[150, 170, 96, 140].map((w, i) => (
           <span key={i} className="skel-figure">
@@ -83,6 +79,13 @@ function SummarySkeleton() {
           </span>
         ))}
       </div>
+      {/* El hueco de la gráfica de Evolución, para que nada salte cuando llega. */}
+      {chart && (
+        <div className="skel-card skel-card--chart" aria-hidden="true">
+          <SkeletonBar w={168} h={14} />
+          <span className="skel skel-chart"><span className="skel-chart__grid" /></span>
+        </div>
+      )}
       <div className="skel-card" aria-hidden="true">
         <SkeletonBar w={168} h={14} />
         {[96, 132, 64, 110, 80].map((w, i) => (
@@ -92,18 +95,17 @@ function SummarySkeleton() {
           </span>
         ))}
       </div>
-    </>
+    </div>
   );
 }
 
 /** Franja de resumen de la lista (zona de compra, muy cerca, órdenes, resultados) mientras llegan los precios. */
 export function HighlightsSkeleton() {
-  const groups = [['Muy cerca', 3], ['Órdenes', 2], ['Resultados', 2]] as const;
+  const groups = [3, 2, 2];
   return (
     <section className="hl-strip hl-strip--skel" role="status" aria-label="Cargando el resumen…">
-      {groups.map(([label, n]) => (
-        <div key={label} className="hl-group">
-          <span className="hl-group__label">{label}</span>
+      {groups.map((n, g) => (
+        <div key={g} className="hl-group">
           <span className="hl-items">
             {Array.from({ length: n }, (_, i) => <SkeletonBar key={i} w={[84, 64, 96][i]} h={12} />)}
           </span>
@@ -123,7 +125,7 @@ export function AppSkeleton({ page }: { page: 'lista' | 'cartera' }) {
       <header className="topbar">
         <div className="brand">
           <img src="/favicon.svg" alt="" width={24} height={24} />
-          <h1>Portfolio Tracker</h1>
+          <span className="brand__name">Portfolio Tracker</span>
         </div>
         <span className="skel-seg" aria-hidden="true">
           {[96, 72, 64].map((w, i) => <SkeletonBar key={i} w={w} h={14} />)}
@@ -133,10 +135,12 @@ export function AppSkeleton({ page }: { page: 'lista' | 'cartera' }) {
         {page === 'cartera' ? <PortfolioSkeleton /> : (
           <>
             <HighlightsSkeleton />
+            <div className="skel-watch-bar" aria-hidden><SkeletonBar w={216} h="100%" /></div>
             <TableSkeleton rows={8} cols={6} label="Cargando cotizaciones…" />
           </>
         )}
       </main>
+      <div className="bottombar" aria-hidden="true" />
     </div>
   );
 }

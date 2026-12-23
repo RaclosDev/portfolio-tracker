@@ -6,7 +6,9 @@ import { api } from '../../api/client.ts';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { useDebounced } from '../../lib/useDebounced.ts';
 import { useRecentSymbols } from '../../lib/recentSymbols.ts';
+import { Icon } from '../../components/Icon.tsx';
 import { ChartIcon } from './chartIcons.tsx';
+import { BarMenu, MenuRow } from './chart/controls.tsx';
 import { chartModalHost, useModalFocus } from './chart/useModalFocus.ts';
 import { tabKeys } from './chart/keyNav.ts';
 
@@ -31,16 +33,16 @@ export interface SearchExtra {
 
 interface Props {
   title: string;
-  /** Al elegir una fila; `alt` es el botón de la derecha del modo comparar («Nueva escala» o «En %»). */
+  /** Al elegir una fila; `alt` es la opción del «⋯» del modo comparar («Nueva escala» o «Escala en %»). */
   onPick: (r: SymbolSearchResult, alt?: boolean) => void;
   onClose: () => void;
-  /** Comparar: cada fila trae «En %» y «Nueva escala», y la ventana sigue abierta. */
+  /** Comparar: cada fila trae su «⋯» con la escala, y la ventana sigue abierta. */
   compare?: boolean;
   /** Grupos de filas que salen con el buscador vacío, antes de los recientes. */
   groups?: { title: string; items: SearchExtra[] }[];
   /** Símbolos ya añadidos (se marcan). */
   added?: string[];
-  /** Comparar: los añadidos que van con su propia escala (su botón pasa a «En %»). */
+  /** Comparar: los añadidos que van con su propia escala (su opción pasa a «Escala en %»). */
   overlaid?: string[];
   /** Símbolo que no se ofrece (el del propio gráfico al comparar). */
   exclude?: string;
@@ -80,9 +82,9 @@ export function SymbolSearchModal({ title, onPick, onClose, compare, groups = []
           {on && <small className="xp-sym__on">✓</small>}
         </button>
         {compare && (
-          <button type="button" className="xp-sym__alt" title={overlaid.includes(r.symbol) ? 'Pasar a la escala en %' : 'Superponer con su propia escala'} onClick={() => onPick(r, true)}>
-            {overlaid.includes(r.symbol) ? 'En %' : 'Nueva escala'}
-          </button>
+          <BarMenu label={`Más opciones de ${r.name}`} className="xp-sym__alt" minWidth={160} trigger={<Icon name="more" size={20} />}>
+            {(pick) => <MenuRow label={overlaid.includes(r.symbol) ? 'Escala en %' : 'Nueva escala'} onClick={() => pick(() => onPick(r, true))} />}
+          </BarMenu>
         )}
       </div>
     );

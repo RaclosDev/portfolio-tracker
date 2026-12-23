@@ -146,6 +146,7 @@ import {
   alpha,
   type ChartLayout,
   CHART_LAYOUTS,
+  TIME_ZONES,
   fmtPct,
 } from './chart/constants.ts';
 import { crosshairTime, repeatedHour, timeOf } from './chart/time.ts';
@@ -166,7 +167,7 @@ import {
   lineColor,
 } from './chart/theme.ts';
 import { heikinAshi, prependOlder, useStableDates, sameBar } from './chart/bars.ts';
-import { ChartError, GoToDate, Clock, Check, ScaleMenu } from './chart/controls.tsx';
+import { ChartError, GoToDate, Clock, Check, ScaleMenu, BarMenu, MenuRow } from './chart/controls.tsx';
 import { Legend } from './chart/Legend.tsx';
 import { tplStyle, EditBar } from './chart/EditBar.tsx';
 import { SidePanel } from './chart/SidePanel.tsx';
@@ -334,8 +335,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   sideRef.current = side;
   const menuRef = useRef<HTMLDivElement>(null);
   const [indOpen, setIndOpen] = useState(false);
-  /** Desplegable abierto de la barra de arriba (intervalos, tipo de gráfico, plantillas, captura). */
-  const [topMenu, setTopMenu] = useState<'step' | 'type' | 'templates' | 'camera' | 'layout' | null>(null);
+  /** Desplegable abierto de la barra de arriba (intervalos o plantillas). */
+  const [topMenu, setTopMenu] = useState<'step' | 'templates' | null>(null);
   const syncRef = useRef(sync);
   syncRef.current = sync;
   const selfRef = useRef({});
@@ -363,15 +364,29 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   /** Pantalla completa en un móvil girado: las barras en una fila y las velas con todo el alto. */
   const row = full && landscapePhone;
   const phone = useMedia(MOBILE);
+  /** Lo que cabe en las barras según el ancho del propio gráfico (en la ficha de una tableta es la mitad de la pantalla). */
+  const [chartWidth, setChartWidth] = useState(1440);
+  useLayoutEffect(() => {
+    const el = rootRef.current;
+    if (!el) return;
+    // En tramos de 20 px: arrastrar el borde de la ventana no repinta el gráfico a cada píxel.
+    const measure = () => { if (el.clientWidth) setChartWidth(Math.floor(el.clientWidth / 20) * 20); };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const below = (mouse: number, finger: number) => !phone && chartWidth < (touch ? finger : mouse);
+  const noClock = phone || below(600, 720);
+  const noScales = below(440, 600);
+  /** Las etiquetas largas de las líneas tapan las velas y la leyenda. */
+  const tightChart = phone || chartWidth < 440;
+  const oneStep = below(640, 700);
+  const noUndo = below(420, 0);
   /** Panel con sus botones a la vista (en el móvil van plegados). */
   const [paneMenu, setPaneMenu] = useState<string | null>(null);
-  /**
-   * Con el dedo, las opciones van en una sola barra con todos los botones iguales (antes eran cuatro filas, casi
-   * 200 px, antes de ver una vela): el tipo de gráfico es un botón que alterna, el lápiz abre las herramientas de
-   * dibujo y, en el móvil, el intervalo es un desplegable en vez de nueve botones.
-   */
-  const compact = touch && !row;
-  const stepSelect = phone && !row;
+  /** En el móvil, también girado, el intervalo es un desplegable en vez de nueve botones. */
+  const stepSelect = phone;
   /** Con el dedo la barra de dibujo va plegada tras el lápiz hasta que se pide: quita ancho y forzaba el alto. */
   const [toolsOpen, setToolsOpen] = useState(false);
   const toolsFolded = touch ? !toolsOpen && tool === 'cursor' : barFolded;
@@ -1697,10 +1712,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       price: l.price,
       color: lineColor(l, colors),
       lineWidth: 1,
-      lineStyle: l.style === 'dotted' ? LineStyle.Dotted : LineStyle.Dashed, axisLabelVisible: true, title: phone ? shortTitle(l.title) : l.title,
+      lineStyle: l.style === 'dotted' ? LineStyle.Dotted : LineStyle.Dashed, axisLabelVisible: true, title: tightChart ? shortTitle(l.title) : l.title,
     }));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- las líneas cambian cuando cambia su contenido
-  }, [linesKey, hasData, kind, phone]);
+  }, [linesKey, hasData, kind, tightChart]);
 
   // «Ver todas las líneas»: precios de las líneas fijas y de las horizontales dibujadas que la escala debe abarcar.
   const fitKey = fitLines
@@ -1720,6 +1735,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     prim.multi = new Set(multi);
     prim.hidden = hidden;
     if (tool === 'cursor' || !pending.length) prim.preview = null;
+    // Con el dedo no hay cursor que enseñe la línea: el primer punto se marca en cuanto se toca.
+    else if (tool !== 'measure' && tool !== 'zoom' && matchMedia('(pointer: coarse)').matches) prim.preview = { type: tool, points: [...pending, pending.at(-1)!] };
     if (tool !== 'measure' && tool !== 'zoom') prim.measure = null;
     prim.update();
   }, [drawings, selected, multi, tool, pending, hidden, hasData, kind]);
@@ -2266,6 +2283,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
     const mod = e.ctrlKey || e.metaKey;
     if (e.key === 'Escape') {
+      // Lo que se cierra es del gráfico: la ficha sigue abierta.
+      if (full || tool !== 'cursor' || selected || indOpen || cmpOpen || flyout || topMenu) e.preventDefault();
       if (full && !document.fullscreenElement && tool === 'cursor' && !selected && !indOpen) setFull(false);
       chooseTool('cursor');
       setSelected(null);
@@ -2384,15 +2403,15 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
             );
           })}
         </div>
-        {custom && rangeText && !(phone && !row) && <span className="xp-candles__range num" title="Fechas a la vista">{rangeText}</span>}
-        {phone && !row ? (
+        {custom && rangeText && !phone && <span className="xp-candles__range num" title="Fechas a la vista">{rangeText}</span>}
+        {row ? null : phone ? (
           <ScaleMenu scale={scale} onScale={setScale} auto={autoOn} onAuto={autoScaleNow} onGo={goToDate} />
         ) : (<>
         <GoToDate onGo={goToDate} />
-        <Clock tz={tz} zone={zone} onZone={setZone} />
+        {!noClock && <Clock tz={tz} zone={zone} onZone={setZone} />}
         {/* Como TradingView: «%», «log» y «auto» como interruptores de texto, abajo a la derecha. */}
         <div className="xp-candles__scales" role="group" aria-label="Escala">
-          {SCALES.filter(([s]) => s === 'log' || s === 'percent').map(([s, label, title]) => (
+          {!noScales && SCALES.filter(([s]) => s === 'log' || s === 'percent').map(([s, label, title]) => (
             <button key={s} type="button" className={scale === s ? 'on' : ''} aria-pressed={scale === s} title={title} onClick={() => setScale(scale === s ? 'normal' : s)}>
               {label}
             </button>
@@ -2403,9 +2422,31 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     </>
   );
 
+  /** Dibujo elegido. Con el dedo ocupa la fila de los periodos (girado, el pie del lienzo) y así no tapa la línea. */
+  const editBar = selectedDrawing && (
+    <EditBar
+      key={selectedDrawing.id}
+      drawing={selectedDrawing}
+      locked={lockAll}
+      onPatch={patchSelected}
+      onRemove={removeSelected}
+      onClone={cloneSelected}
+      onOrder={orderSelected}
+      templates={drawTpls.filter((t) => t.type === selectedDrawing.type)}
+      onTemplates={setDrawTpls}
+      touch={touch}
+      count={1 + multi.length}
+      onAlert={ALERT_LINES.has(selectedDrawing.type) ? () => {
+        const d = selectedDrawing;
+        if (d.type === 'hline' || d.type === 'hray') setAlertAt(d.points[0]!.p);
+        else setLineAlert(d);
+      } : undefined}
+    />
+  );
+
   return (
     <div
-      className={`xp-candles${full ? ' is-full' : ''}${row ? ' is-row' : ''}${compact ? ' is-compact' : ''}`}
+      className={`xp-candles${full ? ' is-full' : ''}${row ? ' is-row' : ''}${touch ? ' is-compact' : ''}${chartWidth < 560 ? ' is-narrow' : ''}${oneStep ? ' is-onestep' : ''}`}
       ref={rootRef}
       tabIndex={-1}
       onKeyDown={onKeyDown}
@@ -2414,24 +2455,23 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       <div className="xp-candles__top" ref={topBarRef} role="toolbar" aria-label="Opciones del gráfico">
         {head && <div className="xp-candles__head">{head}</div>}
         {full && <BackClose onBack={toggleFull} />}
-        {full && touch && (
-          <button type="button" className="xp-candles__exit" aria-label="Salir de pantalla completa" onClick={toggleFull}>
-            <ChartIcon name="close" /> Salir
-          </button>
-        )}
+        <div className="xp-candles__scroll">
         {stepSelect ? (
           <select
             className="xp-candles__step-select"
             aria-label="Intervalo"
             value={effMult === 1 ? step : ''}
             onChange={(e) => {
+              if (e.target.value === 'otro') return setTypedInterval('');
               const next = STEPS.find(([s]) => s === e.target.value)?.[0];
               if (next) pickInterval(next);
             }}
           >
+            {effMult > 1 && <option value="" hidden>{stepText}</option>}
             {STEPS.map(([s, label]) => (
               <option key={s} value={s} disabled={flat && isIntraday(s)}>{label}</option>
             ))}
+            <option value="otro">Otro…</option>
           </select>
         ) : (
         <>
@@ -2454,6 +2494,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         </button>
         <span className="xp-candles__sep" aria-hidden="true" />
         <div className="xp-candles__steps" role="group" aria-label="Intervalo">
+          <span className="xp-candles__favsteps">
           {STEPS.filter(([s]) => favSteps.includes(s) || (s === step && effMult === 1)).map(([s, , title]) => (
             <button
               key={s}
@@ -2472,6 +2513,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
           {effMult > 1 && (
             <button type="button" className="xp-candles__tb on" aria-pressed title={intervalTitle(step, effMult)}>{stepText}</button>
           )}
+          </span>
           <button type="button" className="xp-candles__tb xp-candles__caret" data-popover aria-haspopup="menu" aria-expanded={topMenu === 'step'} title="Intervalos" aria-label="Todos los intervalos" onClick={() => setTopMenu(topMenu === 'step' ? null : 'step')}>
             <ChartIcon name="caret" />
           </button>
@@ -2536,45 +2578,25 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
           )}
         </div>
         <span className="xp-candles__sep" aria-hidden="true" />
-        <div className="xp-candles__steps" role="group" aria-label="Tipo de gráfico">
-          <button type="button" className="xp-candles__tb" data-popover aria-haspopup="menu" aria-expanded={topMenu === 'type'} title={CHART_TYPES.find(([t]) => t === kind)?.[1]} aria-label={`Tipo de gráfico: ${CHART_TYPES.find(([t]) => t === kind)?.[1]}`} onClick={() => setTopMenu(topMenu === 'type' ? null : 'type')}>
-            <ChartIcon name={TYPE_ICON[kind]} />
-          </button>
-          {topMenu === 'type' && (
-            <div className="xp-candles__dd" role="menu" aria-label="Tipo de gráfico" data-popover>
-              {CHART_TYPES.map(([t, label]) => (
-                <div key={t} className={`xp-candles__dd-row${kind === t ? ' on' : ''}`}>
-                  <button
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={kind === t}
-                    disabled={flat && OHLC_TYPES.has(t)}
-                    title={flat && OHLC_TYPES.has(t) ? 'Este valor solo tiene un precio al día' : undefined}
-                    onClick={() => { setChartType(t); setTopMenu(null); }}
-                  >
-                    <ChartIcon name={TYPE_ICON[t]} /> {label}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-        <span className="xp-candles__sep" aria-hidden="true" />
         </>
         )}
-        {compact ? (
-          <button
-            type="button"
-            className="xp-candles__kind"
-            title={flat ? 'Este valor solo tiene un precio al día' : kind === 'candles' ? 'Velas. Pulsa para ver la línea' : 'Línea. Pulsa para ver las velas'}
-            aria-label={`Tipo de gráfico: ${kind === 'candles' ? 'velas' : 'línea'}`}
-            disabled={flat}
-            onClick={() => setChartType(kind === 'candles' ? 'line' : 'candles')}
-          >
-            <ChartIcon name={kind === 'candles' ? 'candles' : 'line'} />
-          </button>
-        ) : null}
-        {compact && (
+        <div className="xp-candles__steps" role="group" aria-label="Tipo de gráfico">
+          <BarMenu label={`Tipo de gráfico: ${CHART_TYPES.find(([t]) => t === kind)?.[1]}`} onOpen={() => setTopMenu(null)} trigger={<ChartIcon name={TYPE_ICON[kind]} />}>
+            {(pick) => CHART_TYPES.map(([t, label]) => (
+              <MenuRow
+                key={t}
+                radio
+                icon={TYPE_ICON[t]}
+                label={label}
+                on={kind === t}
+                disabled={flat && OHLC_TYPES.has(t)}
+                title={flat && OHLC_TYPES.has(t) ? 'Este valor solo tiene un precio al día' : undefined}
+                onClick={() => pick(() => setChartType(t))}
+              />
+            ))}
+          </BarMenu>
+        </div>
+        {touch && (
           <button
             type="button"
             className="xp-candles__draw"
@@ -2593,54 +2615,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         <button type="button" className="btn btn--small" data-popover title="Indicadores" aria-label="Indicadores" aria-expanded={indOpen} onClick={() => { setCmpOpen(false); setIndOpen(!indOpen); }}>
           <span className="xp-candles__fx" aria-hidden="true">ƒx</span><span className="xp-candles__lbl"> Indicadores</span>
         </button>
-        {!compact && (
-          <span className="xp-candles__steps">
-            <button type="button" className="xp-candles__tb" title="Plantillas de indicadores" aria-label="Plantillas de indicadores" aria-haspopup="menu" aria-expanded={topMenu === 'templates'} onClick={() => setTopMenu(topMenu === 'templates' ? null : 'templates')}>
-              <ChartIcon name="templates" />
-            </button>
-            {topMenu === 'templates' && (
-              <div className="xp-candles__dd" role="menu" aria-label="Plantillas de indicadores">
-                <form className="xp-candles__dd-form" onSubmit={(e) => { e.preventDefault(); saveTemplate(); }}>
-                  <input value={tplName} onChange={(e) => setTplName(e.target.value)} placeholder="Nombre de la plantilla" aria-label="Nombre de la plantilla" maxLength={60} />
-                  <button type="submit" className="btn btn--small" disabled={!tplName.trim() || !indicators.length}>Guardar</button>
-                </form>
-                {myTemplates.length > 0 && <div className="xp-candles__dd-title">Mis plantillas</div>}
-                {myTemplates.map((t) => (
-                  <div key={t.name} className="xp-candles__dd-row">
-                    <button type="button" role="menuitem" onClick={() => { setIndicators(t.indicators); setTopMenu(null); }}>{t.name}</button>
-                    <button type="button" className="xp-candles__star xp-candles__del" title="Borrar la plantilla" aria-label={`Borrar la plantilla ${t.name}`} onClick={() => setMyTemplates(myTemplates.filter((x) => x.name !== t.name))}>
-                      <ChartIcon name="close" />
-                    </button>
-                  </div>
-                ))}
-                <div className="xp-candles__dd-title">Predefinidas</div>
-                {TEMPLATES.map((t) => (
-                  <div key={t.id} className="xp-candles__dd-row">
-                    <button type="button" role="menuitem" title={t.title} onClick={() => { applyTemplate(t.items); setTopMenu(null); }}>{t.label}</button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </span>
-        )}
-        {!compact && (
-          <button type="button" className="xp-candles__tb" title="Crear un aviso de precio" onClick={() => setAlertAt(bars.at(-1)?.c ?? null)}>
-            <ChartIcon name="bell" /><span className="xp-candles__lbl"> Alerta</span>
-          </button>
-        )}
-        {!compact && (
-          <button
-            type="button"
-            className={`xp-candles__tb${replay || replayPick ? ' on' : ''}`}
-            title={replay ? 'Salir de la repetición' : 'Repetición de barras: elige una vela para volver a ella'}
-            aria-pressed={!!replay || replayPick}
-            disabled={flat}
-            onClick={() => { if (replay || replayPick) { setReplay(null); setReplayPick(false); } else setReplayPick(true); }}
-          >
-            <ChartIcon name="replay" /><span className="xp-candles__lbl"> Repetición</span>
-          </button>
-        )}
-        {compact && <button
+        {stepSelect && <button
           type="button"
           className={`btn btn--small${compares.length ? ' is-on' : ''}`}
           data-popover
@@ -2651,110 +2626,139 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         >
           <ChartIcon name="compare" /><span className="xp-candles__lbl"> Comparar</span>
         </button>}
-        <div className="segmented segmented--small" role="group" aria-label="Dividendos">
-          <button
-            type="button"
-            className={adjustDiv && !flat ? 'on' : ''}
-            aria-pressed={adjustDiv && !flat}
-            disabled={flat}
-            title={flat ? 'Los fondos ya reinvierten o reparten en su valor liquidativo'
-              : adjustDiv && dividendsQ.isSuccess && !dividends.length ? 'Ajustado por dividendos: este valor no tiene dividendos en las fuentes'
-              : adjustDiv ? 'Precios ajustados por dividendos (rentabilidad total). Pulsa para ver los precios tal cual cotizaron'
-              : 'Ajustar por dividendos: baja lo anterior a cada fecha ex para ver la rentabilidad total, sin los saltos del cobro'}
-            onClick={() => setAdjustDiv(!adjustDiv)}
-          >
-            Div.
-          </button>
-        </div>
-        <div className="segmented segmented--small" role="group" aria-label="Horario ampliado">
-          <button
-            type="button"
-            className={`xp-candles__ext${extHours && !flat ? ' on' : ''}`}
-            aria-pressed={extHours && !flat}
-            aria-label="Horario ampliado"
-            disabled={flat}
-            title={flat ? 'Los fondos no cotizan fuera de horario'
-              : `${extHours ? 'Horario ampliado: se ven las velas de la preapertura (sol), de después del cierre y de la sesión nocturna (luna). Pulsa para ver solo la sesión'
-                : 'Horario ampliado: ver también las velas de la preapertura y de después del cierre'}${intraday ? '' : ' (en los intervalos intradía)'}`}
-            onClick={() => setExtHours(!extHours)}
-          >
-            <Icon name="sun" size={13} /><span className="xp-candles__lbl"> Pre/Post</span>
-          </button>
-        </div>
-        {!compact && (
+        {!touch && !noUndo && (
         <div className="xp-candles__icons">
           <button type="button" title="Deshacer (Ctrl+Z)" aria-label="Deshacer" disabled={!undoRef.current.length} onClick={undo}><ChartIcon name="undo" /></button>
           <button type="button" title="Rehacer (Ctrl+Y)" aria-label="Rehacer" disabled={!redoRef.current.length} onClick={redo}><ChartIcon name="redo" /></button>
         </div>
         )}
-        <div className="xp-candles__icons xp-candles__push">
-          {tvSymbol && (
-            <a
-              href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol)}`}
-              target="_blank"
-              rel="noreferrer"
-              title="Abrir en TradingView"
-              aria-label="Abrir en TradingView"
-            >
-              <svg width="20" height="16" viewBox="0 0 36 28" fill="currentColor" aria-hidden="true">
-                <path d="M14 22H7V11H0V4h14v18zM28 22h-8l7.5-18h8L28 22z" />
-                <circle cx="20" cy="8" r="4" />
-              </svg>
-            </a>
-          )}
-          <button type="button" title="Árbol de objetos" aria-label="Árbol de objetos" aria-pressed={sideOpen === 'objects'} onClick={() => setSideOpen(sideOpen === 'objects' ? null : 'objects')}>
-            <ChartIcon name="layers" />
-          </button>
-          <button type="button" title="Ventana de datos" aria-label="Ventana de datos" aria-pressed={sideOpen === 'data'} onClick={() => setSideOpen(sideOpen === 'data' ? null : 'data')}>
-            <ChartIcon name="dataWindow" />
-          </button>
-          {layout && (
-            <span className="xp-candles__steps">
-              <button type="button" title="Seleccionar disposición" aria-label="Seleccionar disposición" aria-haspopup="menu" aria-expanded={topMenu === 'layout'} onClick={() => setTopMenu(topMenu === 'layout' ? null : 'layout')}>
-                <ChartIcon name={CHART_LAYOUTS.find((l) => l.id === layout.value)?.icon ?? 'lay1'} />
-              </button>
-              {topMenu === 'layout' && (
-                <div className="xp-candles__dd xp-candles__dd--right" role="menu" aria-label="Disposición">
-                  {CHART_LAYOUTS.map((l) => (
-                    <div key={l.id} className="xp-candles__dd-row">
-                      <button type="button" role="menuitemradio" aria-checked={layout.value === l.id} className={layout.value === l.id ? 'is-on' : undefined} onClick={() => { setTopMenu(null); layout.set(l.id); }}>
-                        <ChartIcon name={l.icon} /> {l.label}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </span>
-          )}
-          <button type="button" title="Ajustes del gráfico" aria-label="Ajustes del gráfico" aria-expanded={settingsOpen} data-popover onClick={() => { setIndOpen(false); setCmpOpen(false); setSettingsOpen(!settingsOpen); }}>
-            <ChartIcon name="settings" />
-          </button>
-          {/* Con el dedo y a pantalla completa ya está «Salir» al principio de la barra. */}
-          {!(compact && full) && (
-          <button type="button" title={full ? 'Salir de pantalla completa' : 'Pantalla completa'} aria-label="Pantalla completa" aria-pressed={full} onClick={toggleFull}>
-            <ChartIcon name="fullscreen" />
-          </button>
-          )}
-        </div>
         {row && periodScale}
+        </div>
+        <div className="xp-candles__pin">
+          <BarMenu label="Más opciones" minWidth={260} onOpen={() => setTopMenu(null)} trigger={<Icon name="more" size={20} />}>
+            {(pick) => (
+              <>
+                {stepSelect && <MenuRow icon="search" label="Buscar otro valor" onClick={() => pick(() => (onPickSymbol ? onPickSymbol() : setSymSearch('')))} />}
+                <MenuRow icon="bell" label="Crear aviso de precio" onClick={() => pick(() => setAlertAt(bars.at(-1)?.c ?? null))} />
+                <MenuRow icon="templates" label="Plantillas de indicadores" onClick={() => pick(() => setTopMenu('templates'))} />
+                {noUndo && <>
+                  <MenuRow icon="undo" label="Deshacer" disabled={!undoRef.current.length} onClick={() => pick(undo)} />
+                  <MenuRow icon="redo" label="Rehacer" disabled={!redoRef.current.length} onClick={() => pick(redo)} />
+                </>}
+                <hr className="list-menu__sep" />
+                <MenuRow
+                  icon="percent"
+                  label="Ajustar por dividendos"
+                  on={adjustDiv && !flat}
+                  disabled={flat}
+                  title={flat ? 'Los fondos ya reinvierten o reparten en su valor liquidativo'
+                    : adjustDiv && dividendsQ.isSuccess && !dividends.length ? 'Este valor no tiene dividendos en las fuentes' : undefined}
+                  onClick={() => pick(() => setAdjustDiv(!adjustDiv))}
+                />
+                <MenuRow
+                  icon="sun"
+                  label="Horario ampliado"
+                  on={extHours && !flat}
+                  disabled={flat}
+                  title={flat ? 'Los fondos no cotizan fuera de horario' : intraday ? undefined : 'Se ve en los intervalos de menos de un día'}
+                  onClick={() => pick(() => setExtHours(!extHours))}
+                />
+                <MenuRow
+                  icon="replay"
+                  label="Repetición de barras"
+                  on={!!replay || replayPick}
+                  disabled={flat}
+                  onClick={() => pick(() => { if (replay || replayPick) { setReplay(null); setReplayPick(false); } else setReplayPick(true); })}
+                />
+                <MenuRow icon="layers" label="Objetos" on={sideOpen === 'objects'} onClick={() => pick(() => setSideOpen(sideOpen === 'objects' ? null : 'objects'))} />
+                <MenuRow icon="dataWindow" label="Ventana de datos" on={sideOpen === 'data'} onClick={() => pick(() => setSideOpen(sideOpen === 'data' ? null : 'data'))} />
+                {(row || noScales) && (
+                  <>
+                    <hr className="list-menu__sep" />
+                    <MenuRow label="Escala logarítmica" on={scale === 'log'} onClick={() => pick(() => setScale(scale === 'log' ? 'normal' : 'log'))} />
+                    <MenuRow label="Escala en %" on={scale === 'percent'} onClick={() => pick(() => setScale(scale === 'percent' ? 'normal' : 'percent'))} />
+                    {row && <MenuRow label="Ajuste automático" on={autoOn} onClick={() => pick(autoScaleNow)} />}
+                    {row && <label className="xp-candles__popfield">Ir a una fecha
+                      <input type="date" onChange={(e) => { if (e.target.value) goToDate(e.target.value); }} />
+                    </label>}
+                  </>
+                )}
+                {noClock && (
+                  <label className="xp-candles__popfield">Zona horaria
+                    <select value={zone} onChange={(e) => setZone(e.target.value)}>
+                      {TIME_ZONES.map(([z, label]) => <option key={z} value={z}>{label}</option>)}
+                    </select>
+                  </label>
+                )}
+                {layout && (
+                  <div className="xp-candles__layouts" role="group" aria-label="Disposición">
+                    {CHART_LAYOUTS.map((l) => (
+                      <button key={l.id} type="button" role="menuitemradio" aria-checked={layout.value === l.id} aria-label={l.label} title={l.label} onClick={() => pick(() => layout.set(l.id))}>
+                        <ChartIcon name={l.icon} />
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <hr className="list-menu__sep" />
+                {tvSymbol && (
+                  <a className="list-menu__item" role="menuitem" href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol)}`} target="_blank" rel="noreferrer">
+                    <ChartIcon name="line" /><span className="list-menu__name">Abrir en TradingView</span>
+                  </a>
+                )}
+                {shareable && <MenuRow icon="share" label="Compartir imagen" onClick={() => pick(() => void share())} />}
+                <MenuRow icon="camera" label="Descargar imagen" onClick={() => pick(screenshot)} />
+                <MenuRow icon="settings" label="Ajustes del gráfico" onClick={() => pick(() => { setIndOpen(false); setCmpOpen(false); setSettingsOpen(true); })} />
+              </>
+            )}
+          </BarMenu>
+          {topMenu === 'templates' && (
+            <div className="xp-candles__dd xp-candles__dd--right" role="menu" aria-label="Plantillas de indicadores">
+              <form className="xp-candles__dd-form" onSubmit={(e) => { e.preventDefault(); saveTemplate(); }}>
+                <input value={tplName} onChange={(e) => setTplName(e.target.value)} placeholder="Nombre de la plantilla" aria-label="Nombre de la plantilla" maxLength={60} />
+                <button type="submit" className="btn btn--small" disabled={!tplName.trim() || !indicators.length}>Guardar</button>
+              </form>
+              {myTemplates.length > 0 && <div className="xp-candles__dd-title">Mis plantillas</div>}
+              {myTemplates.map((t) => (
+                <div key={t.name} className="xp-candles__dd-row">
+                  <button type="button" role="menuitem" onClick={() => { setIndicators(t.indicators); setTopMenu(null); }}>{t.name}</button>
+                  <button type="button" className="xp-candles__star xp-candles__del" title="Borrar la plantilla" aria-label={`Borrar la plantilla ${t.name}`} onClick={() => setMyTemplates(myTemplates.filter((x) => x.name !== t.name))}>
+                    <ChartIcon name="close" />
+                  </button>
+                </div>
+              ))}
+              <div className="xp-candles__dd-title">Predefinidas</div>
+              {TEMPLATES.map((t) => (
+                <div key={t.id} className="xp-candles__dd-row">
+                  <button type="button" role="menuitem" title={t.title} onClick={() => { applyTemplate(t.items); setTopMenu(null); }}>{t.label}</button>
+                </div>
+              ))}
+            </div>
+          )}
+          {/* Entrar y salir, siempre en el mismo sitio y fuera de lo que se desliza. */}
+          <button
+            type="button"
+            className={`xp-candles__tb${full && touch ? ' xp-candles__exit' : ''}`}
+            title={full ? 'Salir de pantalla completa' : 'Pantalla completa'}
+            aria-label={full && touch ? 'Salir de pantalla completa' : 'Pantalla completa'}
+            aria-pressed={touch ? undefined : full}
+            onClick={toggleFull}
+          >
+            {full && touch ? <><ChartIcon name="close" /> Salir</> : <ChartIcon name="fullscreen" />}
+          </button>
+        </div>
       </div>
 
       <div className="xp-candles__stage" ref={stageRef} style={cfg.bg ? { background: cfg.bg } : undefined}>
-        {toolsFolded && compact ? null : toolsFolded ? (
+        {toolsFolded && touch ? null : toolsFolded ? (
           <div className="xp-candles__tools is-folded" ref={toolsBarRef} role="toolbar" aria-orientation="vertical" aria-label="Herramientas de dibujo">
-            <button type="button" title="Herramientas de dibujo" aria-label="Mostrar las herramientas de dibujo" aria-expanded={false} onClick={() => (touch ? setToolsOpen(true) : setBarFolded(false))}>
-              <ChartIcon name={touch ? 'pencil' : 'foldRight'} />
+            <button type="button" title="Herramientas de dibujo" aria-label="Mostrar las herramientas de dibujo" aria-expanded={false} onClick={() => setBarFolded(false)}>
+              <ChartIcon name="foldRight" />
             </button>
             {tool !== 'cursor' && toggle(tool, toolTitle(tool), true, () => chooseTool('cursor'))}
           </div>
         ) : (
         <div className="xp-candles__tools" ref={toolsBarRef} role="toolbar" aria-orientation="vertical" aria-label="Herramientas de dibujo">
-          {touch && !compact && (
-            <button type="button" title="Plegar" aria-label="Plegar las herramientas de dibujo" aria-expanded onClick={() => setToolsOpen(false)}>
-              <ChartIcon name="close" />
-            </button>
-          )}
-          {compact && (
+          {touch && (
             <>
               <button type="button" title="Deshacer" aria-label="Deshacer" disabled={!undoRef.current.length} onClick={undo}><ChartIcon name="undo" /></button>
               <button type="button" title="Rehacer" aria-label="Rehacer" disabled={!redoRef.current.length} onClick={redo}><ChartIcon name="redo" /></button>
@@ -2762,8 +2766,18 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
             </>
           )}
           <div className="xp-candles__group">
-            {toggle(CURSORS.find(([k]) => k === cursorKind)![2], CURSORS.find(([k]) => k === cursorKind)![1], tool === 'cursor', () => chooseTool('cursor'))}
             <button
+              type="button"
+              className={tool === 'cursor' ? 'on' : ''}
+              aria-pressed={tool === 'cursor'}
+              data-popover={touch || undefined}
+              title={CURSORS.find(([k]) => k === cursorKind)![1]}
+              aria-label={CURSORS.find(([k]) => k === cursorKind)![1]}
+              onClick={(e) => (touch && tool === 'cursor' ? openFlyout('cursors', e.currentTarget.parentElement!) : chooseTool('cursor'))}
+            >
+              <ChartIcon name={CURSORS.find(([k]) => k === cursorKind)![2]} />
+            </button>
+            {!touch && <button
               type="button"
               className="xp-candles__more"
               data-popover
@@ -2772,14 +2786,26 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
               onClick={(e) => openFlyout('cursors', e.currentTarget.parentElement!)}
             >
               <ChartIcon name="caret" />
-            </button>
+            </button>}
           </div>
           {GROUPS.map((g) => {
             const cur = groupTool[g.id] ?? g.tools[0]!;
             return (
               <div className="xp-candles__group" key={g.id}>
-                {toggle(cur, toolTitle(cur), tool === cur, () => chooseTool(cur), !drawingsReady && cur !== 'measure' && cur !== 'zoom')}
-                {g.tools.length > 1 && (
+                {touch && g.tools.length > 1 ? (
+                  <button
+                    type="button"
+                    className={tool === cur ? 'on' : ''}
+                    data-popover
+                    title={g.label}
+                    aria-label={`Más herramientas: ${g.label}`}
+                    aria-expanded={flyout?.group === g.id}
+                    onClick={(e) => openFlyout(g.id, e.currentTarget.parentElement!)}
+                  >
+                    <ChartIcon name={cur} />
+                  </button>
+                ) : toggle(cur, toolTitle(cur), tool === cur, () => chooseTool(cur), !drawingsReady && cur !== 'measure' && cur !== 'zoom')}
+                {!touch && g.tools.length > 1 && (
                   <button
                     type="button"
                     className="xp-candles__more"
@@ -2800,8 +2826,12 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
           {toggle('fitLines', 'Ver todas las líneas: órdenes, compras, objetivos y consenso', fitLines, () => setFitLines(!fitLines))}
           <hr />
           <div className="xp-candles__group">
-            {toggle('magnet', magnetMode === 'strong' ? 'Imán fuerte: pega siempre los puntos a la apertura, máximo, mínimo o cierre' : 'Imán débil: pega los puntos a la vela cuando están cerca', magnet, () => setMagnet(!magnet))}
-            <button
+            {touch && !magnet ? (
+              <button type="button" data-popover title="Imán" aria-label="Imán" aria-expanded={flyout?.group === 'magnet'} onClick={(e) => openFlyout('magnet', e.currentTarget.parentElement!)}>
+                <ChartIcon name="magnet" />
+              </button>
+            ) : toggle('magnet', magnetMode === 'strong' ? 'Imán fuerte: pega siempre los puntos a la apertura, máximo, mínimo o cierre' : 'Imán débil: pega los puntos a la vela cuando están cerca', magnet, () => setMagnet(!magnet))}
+            {!touch && <button
               type="button"
               className="xp-candles__more"
               data-popover
@@ -2810,7 +2840,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
               onClick={(e) => openFlyout('magnet', e.currentTarget.parentElement!)}
             >
               <ChartIcon name="caret" />
-            </button>
+            </button>}
           </div>
           {toggle('stay', 'Seguir dibujando', stay, () => setStay(!stay))}
           {toggle('lock', 'Bloquear dibujos', lockAll, () => setLockAll(!lockAll))}
@@ -2997,31 +3027,13 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
                 color: c.color,
                 overlay: !!c.overlay,
                 aligned: cmpAligned[k]!,
-                note: !comparing ? 'solo en D, S y M' : c.error ? 'sin datos' : adjustDiv || k > 0 ? '' : `${symbol} sin dividendos: activa «Div.»`,
+                note: !comparing ? 'solo en D, S y M' : c.error ? 'sin datos' : adjustDiv || k > 0 ? '' : `${symbol} sin ajustar por dividendos`,
                 onRemove: () => removeCompare(c.symbol),
                 onToggleOverlay: () => toggleCompareOverlay(c.symbol),
               })) : []}
             />
           )}
-          {selectedDrawing && (
-            <EditBar
-              key={selectedDrawing.id}
-              drawing={selectedDrawing}
-              locked={lockAll}
-              onPatch={patchSelected}
-              onRemove={removeSelected}
-              onClone={cloneSelected}
-              onOrder={orderSelected}
-              templates={drawTpls.filter((t) => t.type === selectedDrawing.type)}
-              onTemplates={setDrawTpls}
-              count={1 + multi.length}
-              onAlert={ALERT_LINES.has(selectedDrawing.type) ? () => {
-                const d = selectedDrawing;
-                if (d.type === 'hline' || d.type === 'hray') setAlertAt(d.points[0]!.p);
-                else setLineAlert(d);
-              } : undefined}
-            />
-          )}
+          {(!touch || row) && editBar}
         </div>
 
         {flyout?.group === 'cursors' && (
@@ -3212,7 +3224,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         })()}
         {cmpOpen && (
           <SymbolSearchModal
-            title="Comparar símbolo"
+            title="Comparar"
             compare
             added={compares.map((c) => c.symbol)}
             groups={[
@@ -3298,7 +3310,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
 
       {!row && (
         <div className="xp-candles__bottom">
-          {periodScale}
+          {(touch && editBar) || periodScale}
         </div>
       )}
 

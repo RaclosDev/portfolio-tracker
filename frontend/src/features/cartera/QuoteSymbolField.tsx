@@ -5,10 +5,8 @@ import { api } from '../../api/client.ts';
 import { price, shortDate } from '../../lib/format.ts';
 import { SymbolPicker } from '../items/SymbolPicker.tsx';
 
-export function QuoteSymbolField({ inputId, label = 'Cotización automática (opcional)', autoFocus, value, onChange, onPick, onQuote, errorId,
-  help = 'Busca por nombre, ISIN o ticker y elige la bolsa. En fondos, comprueba el ISIN, la clase y la divisa. Puedes dejarlo vacío para guardar sin cotización.' }: {
+export function QuoteSymbolField({ inputId, label = 'Cotización automática (opcional)', autoFocus, value, onChange, onPick, onQuote, errorId }: {
   inputId: string;
-  help?: string;
   label?: string;
   autoFocus?: boolean;
   value: string;
@@ -31,19 +29,19 @@ export function QuoteSymbolField({ inputId, label = 'Cotización automática (op
   useEffect(() => { onQuote?.(quote?.price != null ? quote : null); }, [quote, onQuote]);
   return <>
     <label htmlFor={inputId}>{label}</label>
-    <SymbolPicker inputId={inputId} autoFocus={autoFocus} errorId={errorId} value={value} onChange={onChange} onPick={(r) => {
+    <SymbolPicker typed inputId={inputId} autoFocus={autoFocus} errorId={errorId} value={value} onChange={onChange} onPick={(r) => {
       onChange(r.symbol);
       setChecked(r.symbol);
       onPick?.(r);
     }} />
     <div className="field__help" role="status">
-      {symbol && checked !== symbol && <button type="button" className="link" onClick={() => setChecked(symbol)}>Comprobar cotización</button>}
+      {/* Mientras se busca por nombre no pinta nada: solo con algo que parece un código. */}
+      {symbol && checked !== symbol && (/[.^=]/.test(symbol) || value.trim() === symbol) && <button type="button" className="link" onClick={() => setChecked(symbol)}>Comprobar cotización</button>}
       {symbol && checked === symbol && <>
         {result.isFetching ? 'Comprobando…' : result.isError ? 'No se han podido consultar los precios. Prueba de nuevo más tarde.' : quote?.price != null
           ? `${quote.name ?? symbol} · ${price(quote.price, quote.currency)}${quote.asOf ? ` · VL ${shortDate(quote.asOf)}` : ''}${quote.source ? ` · ${quote.source}` : ''}${quote.isin ? ` · ${quote.isin}` : ''}${quote.stale ? ' (último precio guardado)' : ''}`
           : result.isSuccess ? 'Las fuentes disponibles no devuelven precio. Revisa el código o busca por nombre.' : ''}
       </>}
     </div>
-    {help && <span className="field__help">{help}</span>}
   </>;
 }

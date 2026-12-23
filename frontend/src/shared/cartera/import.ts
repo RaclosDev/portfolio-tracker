@@ -113,7 +113,7 @@ export function importNumber(value: Cell, format: ImportOptions['numberFormat'])
     else decimal = s.includes(',') ? 'comma' : 'dot';
   }
   const pattern = decimal === 'comma' ? /^-?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/ : /^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/;
-  if (!pattern.test(s)) throw new Error(`Número «${text(value)}» no válido para el formato elegido.`);
+  if (!pattern.test(s)) throw new Error(`«${text(value)}» no es un número.`);
   s = decimal === 'comma' ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
   const n = Number(s);
   if (!Number.isFinite(n)) throw new Error('Número fuera de rango.');
@@ -135,6 +135,19 @@ export function importRatio(value: Cell, format: ImportOptions['numberFormat']):
 
 // Uno para todas las filas del archivo: crear el formateador cuesta mucho más que usarlo.
 const MADRID_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** El orden de las fechas de una columna: lo dice cualquiera que pase de 12; si ninguna lo dice, día/mes, como en España. */
+export function dateOrder(values: readonly unknown[]): 'auto' | 'dmy' | 'mdy' {
+  let local = false, dmy = false, mdy = false;
+  for (const v of values) {
+    const m = typeof v === 'string' && v.trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-]\d{4}/);
+    if (!m) continue;
+    local = true;
+    if (+m[1]! > 12) dmy = true;
+    if (+m[2]! > 12) mdy = true;
+  }
+  return !local || (dmy && mdy) ? 'auto' : mdy ? 'mdy' : 'dmy';
+}
 
 export function importDate(value: Cell, format: ImportOptions['dateFormat']): string {
   let y: number, m: number, d: number;
@@ -245,9 +258,11 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
     }
     let date = '';
     try { date = importDate(get('date'), options.dateFormat); } catch (e) { result.errors.push((e as Error).message); }
+    /** Los que ya tienen su error: decir además que faltan sería repetirlo. */
+    const unread = new Set<ImportField>();
     const number = (field: ImportField) => {
       try { return importNumber(get(field), options.numberFormat); }
-      catch (e) { result.errors.push(`${IMPORT_FIELDS[field]}: ${(e as Error).message}`); return null; }
+      catch (e) { unread.add(field); result.errors.push(`${IMPORT_FIELDS[field]}: ${(e as Error).message}`); return null; }
     };
     // Precio, comisiones e importe en peniques pasan a libras; el cambio, solo si también viene en peniques por euro.
     const rawCurrency = text(get('currency'));
@@ -263,13 +278,13 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
     // Un scrip y un split no llevan importes, y un cobro apuntado en euros sin comisiones no usa el cambio.
     const noFx = type === 'scrip' || type === 'split' || (!!type && isIncome(type) && options.amountCurrency === 'EUR' && !fees);
     const fxRate = fx ?? (instrument?.currency === 'EUR' || noFx ? 1 : null);
-    if (!fxRate || fxRate <= 0) result.errors.push('Falta un cambio histórico válido: unidades de la divisa del valor por 1 € (no el cambio actual).');
+    if (!fxRate || fxRate <= 0) result.errors.push('Falta el cambio a euros de ese día.');
     if (instrument?.currency === 'EUR' && fxRate !== 1) result.errors.push('Para un valor en EUR, el tipo de cambio debe ser 1.');
     const transfer = type === 'transfer_out' || type === 'transfer_in';
     if (type === 'buy' || type === 'sell' || transfer) {
-      if (!shares) result.errors.push('Falta la cantidad de títulos o participaciones.');
-      if (amount == null && price == null) result.errors.push('Falta el importe o el precio de la operación.');
-    } else if (type && type !== 'scrip' && type !== 'split' && amount == null) result.errors.push('Falta el importe del cobro.');
+      if (!shares && !unread.has('shares')) result.errors.push('Falta la cantidad de títulos o participaciones.');
+      if (amount == null && price == null && !unread.has('amount') && !unread.has('price')) result.errors.push('Falta el importe o el precio de la operación.');
+    } else if (type && type !== 'scrip' && type !== 'split' && amount == null && !unread.has('amount')) result.errors.push('Falta el importe del cobro.');
     if (type && isIncome(type) && amount != null && amount * (incomeSign < 0 ? -1 : 1) < 0)
       result.errors.push('El importe lleva el signo contrario al de los demás cobros del archivo: parece la anulación de un cobro. Excluye esta fila y la del cobro anulado, o corrige ese cobro a mano.');
     let amountEur = amount == null ? 0 : Math.abs(amount) / (options.amountCurrency === 'EUR' ? 1 : (fxRate ?? 1));

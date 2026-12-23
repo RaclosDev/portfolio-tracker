@@ -60,6 +60,9 @@ const BADGES: { key: keyof Colors; fg: string; bg: string; bgPct: number }[] = [
 
 let current: Partial<Colors> | undefined;
 
+/** «Muy lejos» de serie es negro: en claro pesaba más que «En zona». Se pinta gris salvo que se elija otro color. */
+const shown = (key: keyof Colors, value: string | undefined) => (key === 'veryFar' && (value ?? '#000000') === '#000000' ? '#6b7280' : value);
+
 function derive() {
   const root = document.documentElement;
   const css = getComputedStyle(root);
@@ -68,7 +71,7 @@ function derive() {
   // Paneles y cajas secundarias (ficha, vista previa de colores, avisos): las cifras también se leen ahí.
   const surface2 = hexToRgb(css.getPropertyValue('--surface-2')) ?? surface;
   if (!surface || !text) return; // sin tema resuelto: se quedan los valores de reserva de styles.css
-  const color = (key: keyof Colors) => hexToRgb(current?.[key] ?? COLOR_DEFS.find((c) => c.key === key)!.default)!;
+  const color = (key: keyof Colors) => hexToRgb(shown(key, current?.[key]) ?? COLOR_DEFS.find((c) => c.key === key)!.default)!;
   // Sobre fondo oscuro el mismo % de color satura mucho más: se rebajan los tintes para que las filas no parezcan bloques.
   const tint = luminance(surface) < 0.05 ? 0.6 : 1;
 
@@ -96,7 +99,7 @@ function derive() {
 export function applyColors(colors: Partial<Colors> | undefined) {
   current = colors;
   const root = document.documentElement.style;
-  for (const { key, default: fallback } of COLOR_DEFS) root.setProperty(`--c-${key}`, colors?.[key] ?? fallback);
+  for (const { key, default: fallback } of COLOR_DEFS) root.setProperty(`--c-${key}`, shown(key, colors?.[key] ?? fallback)!);
   derive();
 }
 

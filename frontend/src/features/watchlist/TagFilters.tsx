@@ -1,4 +1,4 @@
-import { kindOfQuoteType, type InstrumentKind, type TagNames, type WatchlistRow } from '@/shared';
+import { DEFAULT_TAG_NAMES, kindOfQuoteType, type InstrumentKind, type TagNames, type WatchlistRow } from '@/shared';
 
 export type TypeFilter = 'all' | 'EQUITY' | 'ETF' | 'FUND';
 export type MarketFilter = 'all' | 'open' | 'closed';
@@ -32,7 +32,7 @@ const MARKETS: { id: MarketFilter; label: string; title?: string }[] = [
 export function TagFilters({ type, onType, currency, currencies, onCurrency, market = 'all', onMarket, names }: Props) {
   const TYPES: { id: TypeFilter; label: string; title?: string }[] = [
     { id: 'all', label: 'Todos' },
-    { id: 'EQUITY', label: names.equity, title: 'Solo acciones' },
+    { id: 'EQUITY', label: names.equity === DEFAULT_TAG_NAMES.equity ? 'Acciones' : names.equity, title: 'Solo acciones' },
     { id: 'ETF', label: names.etf, title: 'Solo ETF' },
     { id: 'FUND', label: 'Fondos', title: 'Solo fondos de inversión' },
   ];

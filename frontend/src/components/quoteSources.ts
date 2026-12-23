@@ -18,19 +18,3 @@ export function quoteSources(quotes: (Quote | null | undefined)[]) {
     .sort((a, b) => b[1].n - a[1].n)
     .map(([source, c]) => ({ source, ...c, mark: sourceMark(source) }));
 }
-
-/** Junto a «Actualizado…»: de dónde vienen los precios (al pasar el ratón, cuántos de cada fuente). */
-export function QuoteSources({ quotes }: { quotes: (Quote | null | undefined)[] }) {
-  const sources = quoteSources(quotes);
-  if (!sources.length) return null;
-  const title = `Precios de: ${sources.map((s) => `${s.source} (${s.n})`).join(', ')}`;
-  return (
-    <span className="quote-sources" title={title} aria-label={title}>
-      {sources.map((s) => (
-        <span key={s.source} className="quote-source" aria-hidden="true">
-          {s.mark}
-        </span>
-      ))}
-    </span>
-  );
-}

@@ -219,7 +219,7 @@ p, li { text-wrap: pretty; }
   border-bottom: 1px solid var(--border);
 }
 .brand { display: flex; align-items: center; gap: 8px; }
-.brand h1 { font-size: var(--fs-xl); margin: 0; letter-spacing: -0.01em; }
+.brand__name { font-weight: 700; font-size: var(--fs-xl); margin: 0; letter-spacing: -0.01em; }
 .tabs { display: flex; gap: 4px; overflow-x: auto; }
 .tab {
   display: inline-flex; align-items: center; gap: 6px;
@@ -283,7 +283,10 @@ p, li { text-wrap: pretty; }
 .sheet-date { margin-left: 8px; }
 .date-pop { width: 276px; padding: 10px; overflow: visible; }
 .date-pop__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
-.date-pop__title { font-size: var(--fs-sm); font-weight: 650; }
+.date-pop__title { padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: 650; cursor: pointer; }
+.date-pop__title:hover { background: var(--surface-2); }
+.date-pop__grid--wide { grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.date-pop__grid--wide .date-pop__day { height: 44px; text-transform: capitalize; }
 .date-pop__title::first-letter { text-transform: uppercase; }
 .date-pop__nav { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2); cursor: pointer; }
 .date-pop__nav:hover:not(:disabled) { background: var(--surface-2); color: var(--text); }
@@ -304,7 +307,7 @@ p, li { text-wrap: pretty; }
 .date-pop__foot { display: flex; justify-content: space-between; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
 .date-pop__link { padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--accent); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
 .date-pop__link:hover { background: var(--surface-2); }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .date-pop { width: min(320px, calc(100vw - 16px)); }
   .date-pop__day { height: 40px; }
   .date-pop__nav { width: 40px; height: 40px; }
@@ -324,7 +327,7 @@ button.chip { border: 0; cursor: help; }
 
 /* ---------- Botones ---------- */
 .btn {
-  display: inline-flex; align-items: center; gap: 6px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: 34px; padding: 0 14px;
   border: 1px solid var(--border); border-radius: 8px;
   background: var(--surface); cursor: pointer; text-decoration: none; white-space: nowrap;
@@ -390,7 +393,7 @@ button.chip { border: 0; cursor: help; }
 .hl-figure { font-size: var(--fs-xl); font-weight: 600; }
 .hl-figure.delta { font-size: var(--fs-xl); }
 .hl-figure small { font-size: var(--fs-sm); font-weight: 500; }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   /* Cartera en el móvil: las cuatro cifras en dos columnas. */
   .highlights .hl-cell:not(.hl-cell--main):not(.hl-cell--full):has(.hl-figure) { flex-basis: calc(50% - 1px); }
 }
@@ -409,8 +412,7 @@ button.chip { border: 0; cursor: help; }
 @media (prefers-reduced-motion: reduce) { .row--located td { animation: none; outline: 2px solid var(--accent); } }
 
 .toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
-.watchlist-desktop-filters { display: contents; }
-.watchlist-filter-trigger, .watchlist-filter-label, .highlights-quotes { display: none; }
+.watchlist-filter-label, .highlights-quotes { display: none; }
 .watchlist-order-pill { color: var(--text); background: var(--order-bg); border: 1px solid var(--order-edge); }
 .watchlist-filter-dialog .dialog__body, .watchlist-filter-dialog .tag-filters { display: grid; gap: 14px; }
 .watchlist-filter-dialog .dialog__body { padding-top: 14px; }
@@ -420,9 +422,7 @@ button.chip { border: 0; cursor: help; }
   max-width: 100%; min-height: 44px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 99px;
   overflow-wrap: anywhere;
 }
-.segmented .count { margin-left: 6px; font-variant-numeric: tabular-nums; opacity: 0.75; }
-/* Sobre el segmento activo (fondo de acento) el número atenuado no llega a 4,5:1. */
-.segmented button.on .count { opacity: 1; }
+.segmented .count { margin-left: 6px; font-variant-numeric: tabular-nums; }
 .swatch { width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; flex: none; }
 .swatch--reached { background: var(--reached-fg); }
 .swatch--veryNear { background: var(--veryNear-fg); }
@@ -513,7 +513,7 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 .stack--right { align-items: flex-end; }
 .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .sub { font-size: var(--fs-xs); color: var(--text-2); display: inline-flex; align-items: center; gap: 4px; }
-.ticker { font-family: var(--font-mono); font-size: var(--fs-xs); }
+.ticker { font-size: var(--fs-xs); }
 .strong { font-weight: 650; }
 .notes { display: block; max-width: 220px; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); }
 /* Nota en la tabla: icono en el escritorio y texto entero en la tarjeta del móvil. */
@@ -562,7 +562,7 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 .badge--fx { background: var(--fx-bg); color: var(--fx-fg); }
 .badge--equity { background: var(--equity-bg); color: var(--equity-fg); }
 .badge--etf { background: var(--etf-bg); color: var(--etf-fg); }
-.badge--order { background: var(--order-badge-bg); color: var(--order-fg); }
+.badge--order { width: fit-content; background: var(--order-badge-bg); color: var(--order-fg); }
 .event { font-size: var(--fs-xs); white-space: nowrap; }
 .event--soon { color: var(--near-fg); font-weight: 600; }
 .badge--danger { background: var(--expired-bg); color: var(--expired-fg); }
@@ -584,6 +584,11 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 }
 .dialog[open] { display: flex; flex-direction: column; }
 .dialog--wide { width: min(720px, calc(100vw - 32px)); }
+/* Ventana muy baja (móvil girado con el teclado, zoom al 400 %): el pie se desplaza con lo demás. */
+@media (max-height: 320px) {
+  .dialog[open]:not(.dialog--settings, .dialog--preview) { display: block; max-height: 100dvh; margin-block: 0; border-radius: 0; overflow-y: auto; }
+  .dialog[open]:not(.dialog--settings, .dialog--preview) > .dialog__body { overflow: visible; }
+}
 .dialog::backdrop { background: rgb(10 14 20 / 45%); }
 .dialog--confirm { width: min(440px, calc(100vw - 32px)); }
 .confirm__msg { margin: 12px 0 4px; white-space: pre-line; line-height: 1.5; color: var(--text-2); }
@@ -622,7 +627,7 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 .dialog__header { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--border); }
 .dialog__header h2 { margin: 0; }
 .dialog__body { padding: 6px 18px 16px; overflow-y: auto; }
-.dialog__footer { display: flex; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); background: var(--surface-2); }
+.dialog__footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); background: var(--surface-2); }
 /* En el móvil el pie baja de línea: arriba las acciones secundarias o peligrosas (Quitar, Borrar…), abajo y a todo
    el ancho Cancelar y Guardar, siempre a la vista y lejos de las peligrosas. */
 @media (max-width: 600px) {
@@ -657,6 +662,7 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 
 /* Nueva operación: tipo a un toque, atajos a tus valores y el total como cifra principal. */
 .op-types { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 0 6px; }
+.op-types + .form__section, .op-types + .form__section + .form__section { padding-top: 4px; border-bottom: 0; }
 .op-types button {
   min-height: 34px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px;
   background: var(--surface); color: var(--text-2); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
@@ -664,26 +670,33 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 .op-types button:hover { color: var(--text); background: var(--surface-2); }
 .op-types button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .op-types__more.select { width: auto; min-height: 34px; border-radius: 999px; font-size: var(--fs-sm); color: var(--text-2); }
+.op-types__more.select:not(.on) { width: 7em; }
 .op-types__more.on { border-color: var(--accent); color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--accent); }
 fieldset.form__section { min-inline-size: 0; }
 .op-quick { display: flex; align-items: center; gap: 6px; margin: 2px 0 10px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
 .op-quick > * { flex: none; }
-.op-total { grid-column: span 2; }
+.op-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+.op-total--wide { grid-column: 1 / -1; }
 .op-quick__label { font-size: var(--fs-xs); color: var(--text-2); margin-right: 2px; }
 .chip-btn {
-  min-height: 28px; padding: 0 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2);
-  color: var(--text); font: inherit; font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.02em; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 32px; padding: 0 10px 0 6px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-2);
+  color: var(--text); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer;
 }
 .chip-btn:hover { border-color: var(--accent); }
-.op-total input { height: 40px; font-size: var(--fs-lg); font-weight: 650; font-variant-numeric: tabular-nums; }
+.op-total input { font-weight: 650; font-variant-numeric: tabular-nums; }
 .op-total label { color: var(--text); font-weight: 600; }
 .op-more { padding: 10px 0 4px; }
-.op-more > summary { cursor: pointer; font-size: var(--fs-xs); color: var(--text-2); width: max-content; padding: 4px 0; }
+.op-more > summary { cursor: pointer; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); width: max-content; padding: 4px 12px 4px 0; }
+@media (pointer: coarse), (max-width: 700px) { .op-more > summary { min-height: 44px; line-height: 20px; padding-block: 12px; } }
 .op-more > summary:hover { color: var(--text); }
 .op-more[open] > summary { margin-bottom: 8px; }
 @media (max-width: 600px) {
   .op-types button, .op-types__more.select, .chip-btn { min-height: 44px; }
-  .chip-btn { flex: none; }
+  /* Los tres tipos de siempre y «Más», en una línea a 360 px. */
+  .op-types button { flex: 1 0 auto; padding: 0 8px; }
+  .op-types__more.select { flex: 1 0 84px; min-width: 0; padding: 0 24px 0 12px; }
+  .op-types__more.select.on { flex-basis: 100%; }
 }
 
 .combo { position: relative; }
@@ -698,21 +711,19 @@ fieldset.form__section { min-inline-size: 0; }
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / 18%);
 }
 .combo__list li {
-  display: grid; grid-template-columns: 130px 1fr auto; gap: 10px; align-items: center;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; align-items: center;
   padding: 7px 8px; border-radius: 6px; cursor: pointer;
 }
+.combo__list li > .sub { display: block; grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.combo__list li > :is(.combo__price, .combo__more) { grid-column: 2; grid-row: 1 / span 2; }
+.combo__more { font-size: var(--fs-xs); color: var(--text-2); white-space: nowrap; }
+.combo__more--tap { margin: -7px -8px; padding: 14px 8px; color: var(--accent); font-weight: 600; }
 .combo__list li.active { background: var(--surface-2); }
-.combo__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.combo__list .ticker { overflow-wrap: anywhere; }
+.combo__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .combo__list li.combo__group { display: block; padding: 8px 8px 4px; cursor: default; font-size: var(--fs-xs); color: var(--text-2); }
 .combo__list li.combo__empty { display: block; cursor: default; color: var(--text-2); }
 .combo__list li.combo__row--back { border-bottom: 1px solid var(--border); border-radius: 6px 6px 0 0; margin-bottom: 2px; }
 .combo__price { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
-/* En el móvil el nombre baja a su propia línea: en una sola fila quedaba en «T.» o «Telef…». */
-@media (max-width: 600px) {
-  .combo__list li { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
-  .combo__list li > .combo__name { grid-column: 1 / -1; grid-row: 2; white-space: normal; }
-}
 
 .list-admin { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 6px; }
 .list-admin li { display: flex; justify-content: space-between; align-items: center; }
@@ -724,7 +735,6 @@ fieldset.form__section { min-inline-size: 0; }
   .topbar__right { margin-left: auto; justify-content: flex-end; flex-wrap: wrap; }
   .updated { min-width: 0; }
   .grid-3 { grid-template-columns: 1fr; }
-  .op-total { grid-column: auto; }
   .legend { display: none; }
   .toolbar .spacer { display: none; }
   .toolbar .search { flex: 1 1 200px; width: auto; }
@@ -760,19 +770,11 @@ fieldset.form__section { min-inline-size: 0; }
 }
 .tour__pop h2 { margin: 6px 0 8px; }
 .tour__body { font-size: var(--fs-sm); line-height: 1.5; }
-.tour__body p { margin: 0 0 8px; }
-.tour__body ul { margin: 0 0 8px; padding-left: 18px; }
-.tour__body li { margin-bottom: 2px; }
 .tour__progress { display: flex; gap: 4px; }
 .tour__progress span { flex: 1; height: 3px; border-radius: 2px; background: var(--border); }
 .tour__progress span.done { background: color-mix(in srgb, var(--accent) 45%, var(--border)); }
 .tour__progress span.on { background: var(--accent); }
 .tour__footer { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
-.tour-key { font-weight: 600; padding: 0 5px; border-radius: 4px; }
-.tour-key--reached { background: var(--reached-bg); color: var(--reached-fg); }
-.tour-key--veryNear { background: var(--veryNear-bg); color: var(--veryNear-fg); }
-.tour-key--near { background: var(--near-bg); color: var(--near-fg); }
-.tour-key--order { background: var(--order-badge-bg); color: var(--order-fg); }
 @media (prefers-reduced-motion: reduce) {
   .tour__spot, .tour__pop { transition: none; }
 }
@@ -837,6 +839,12 @@ fieldset.form__section { min-inline-size: 0; }
 :root[data-font='large'] { font-size: 112.5%; }
 :root[data-font='xlarge'] { font-size: 125%; }
 :root:is([data-font='large'], [data-font='xlarge']) .num { white-space: nowrap; }
+/* El importe no se parte (lleva espacios duros), pero lo que lo acompaña baja de línea en vez de cortarse. */
+:root:is([data-font='large'], [data-font='xlarge']) .hl-figure.num { white-space: normal; }
+@media (max-width: 380px) {
+  :root[data-font='xlarge'] .cartera.cartera .highlights { grid-template-columns: minmax(0, 1fr); }
+  :root[data-font='xlarge'] .cartera .highlights .hl-cell { flex-basis: 100%; }
+}
 
 /* ---------- Ajustes por categorías ---------- */
 .dialog--settings { width: min(900px, calc(100vw - 32px)); height: min(680px, calc(100vh - 48px)); }
@@ -867,8 +875,9 @@ fieldset.form__section { min-inline-size: 0; }
 .settings__account-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 600; font-size: var(--fs-sm); }
 .settings__account-sub { font-size: var(--fs-xs); color: var(--text-2); font-weight: 400; }
 .settings__panel { min-width: 0; padding: 20px 24px 28px; overflow-y: auto; background: var(--surface-2); }
-.settings__panel h3 { margin: 0 0 4px; text-wrap: balance; }
-.settings__panel .intro { margin: 0 0 16px; color: var(--text-2); font-size: var(--fs-sm); max-width: 60ch; text-wrap: pretty; }
+.settings__head { display: flex; align-items: center; gap: 4px; margin-bottom: 14px; }
+.settings__head h3 { margin: 0; text-wrap: balance; }
+.settings__head h3:focus { outline: none; }
 /* Las filas seguidas forman una tarjeta, como en los ajustes del sistema: se ve qué va junto. */
 .settings__panel .setting-row {
   display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; padding: 12px 16px;
@@ -877,12 +886,14 @@ fieldset.form__section { min-inline-size: 0; }
 .settings__panel :not(.setting-row) + .setting-row, .settings__panel .setting-row:first-child { border-top-width: 1px; border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
 .settings__panel .setting-row:not(:has(+ .setting-row)) { border-bottom-left-radius: var(--radius); border-bottom-right-radius: var(--radius); margin-bottom: 14px; }
 .settings__panel .setting-row + .setting-row { box-shadow: inset 0 1px 0 var(--border); }
-.settings__panel .list-admin { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 0 16px; margin: 0 0 14px; }
+.settings__panel .list-admin { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 0 16px; margin: 0 0 14px; gap: 0; }
+.settings__panel .list-admin li { gap: 12px; min-height: 56px; padding: 10px 0; }
+.settings__panel .list-admin li + li { border-top: 1px solid var(--border); }
+.settings__panel .list-admin li > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.settings__panel .list-admin__actions { flex: none; }
 .settings__reset { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); margin-bottom: 14px; }
 .settings__reset:hover:not(:disabled) { color: var(--text); }
 .settings__logout { display: inline-flex; align-items: center; gap: 8px; }
-.settings__nav .settings__nav-logout { margin-top: -10px; }
-.settings__nav .settings__nav-logout:hover:not(:disabled) { color: var(--danger); }
 .setting-row { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .setting-row:last-child { border-bottom: 0; }
 .settings__panel .setting-row:last-child { border-bottom-width: 1px; }
@@ -947,14 +958,6 @@ fieldset.form__section { min-inline-size: 0; }
 .bands__handle:hover .bands__knob, .bands__handle.is-active .bands__knob { scale: 1.15; }
 .bands__handle:focus-visible .bands__knob { box-shadow: 0 0 0 2px var(--accent), 0 0 0 5px color-mix(in oklab, var(--accent) 30%, transparent); }
 .bands__handle:focus-visible .bands__value, .bands__handle.is-active .bands__value { border-color: var(--accent); }
-.bands__hint { margin: 10px 0 0; font-size: var(--fs-xs); color: var(--text-2); }
-.bands__example { margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); font-size: var(--fs-sm); line-height: 1.6; text-wrap: pretty; }
-.bands__chip { display: inline-block; padding: 0 8px; border-radius: 99px; font-weight: 600; font-size: var(--fs-xs); line-height: 1.7; }
-.bands__chip--reached { color: var(--reached-fg); background: var(--reached-bg); }
-.bands__chip--veryNear { color: var(--veryNear-fg); background: var(--veryNear-bg); }
-.bands__chip--near { color: var(--near-fg); background: var(--near-bg); }
-.bands__chip--far { color: var(--far-fg); background: var(--far-bg); }
-.bands__chip--veryFar { color: var(--veryFar-fg); background: var(--veryFar-bg); }
 .bands__list { list-style: none; margin: 0; padding: 0; }
 .bands__row { display: grid; grid-template-columns: 28px minmax(0, 12rem) 1fr; align-items: center; gap: 12px; padding: 8px 16px; min-height: 52px; }
 .bands__row + .bands__row { border-top: 1px solid var(--border); }
@@ -998,18 +1001,35 @@ fieldset.form__section { min-inline-size: 0; }
   .bands__card { padding-inline: 12px; }
   .bands__zone { flex-basis: 48px; }
 }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .dialog--settings .dialog__footer { padding-inline: 10px; }
-  /* La fila de pestañas mide lo suyo: con un apartado corto (Cuenta) el reparto a partes iguales la estiraba. */
-  .settings { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
-  .settings__nav { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--border); scrollbar-width: none; }
-  /* Una fila de pestañas que se desliza: partidas en tres líneas («Estados / y / umbrales») no se leían. */
-  .settings__nav button { flex: none; white-space: nowrap; }
-  /* En el móvil los grupos se aplanan en la fila de pestañas; la cuenta y «Cerrar sesión» quedan en su pestaña. */
-  .settings__nav { gap: 2px; }
-  .settings__group { flex-direction: row; display: contents; }
-  .settings__group-title, .settings__nav :is(.settings__account, .settings__nav-logout) { display: none; }
-  .settings__panel { padding: 16px 14px 24px; }
+  /* La lista de apartados o el apartado elegido, a pantalla completa. */
+  .settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .settings__nav { gap: 20px; padding: 14px 14px 24px; border-right: 0; background: var(--surface-2); }
+  .settings__nav .settings__account { display: none; }
+  .settings__group { gap: 0; }
+  .settings__group-title { padding: 0 2px 6px; }
+  .settings__nav button {
+    gap: 12px; min-height: 52px; padding: 0 14px; border: 1px solid var(--border); border-top-width: 0; border-radius: 0;
+    background: var(--surface); color: var(--text); font-size: var(--fs-md);
+  }
+  .settings__group-title + button { border-top-width: 1px; border-radius: var(--radius) var(--radius) 0 0; }
+  .settings__nav button:last-child { border-radius: 0 0 var(--radius) var(--radius); }
+  .settings__go { display: flex; margin-left: auto; color: var(--text-2); rotate: -90deg; }
+  /* Tamaño de dedo (44 px) aunque lo que se ve sea más pequeño. */
+  .settings__panel :is(.btn, .bands__name, .bands__pct, .tag-row__name) { min-height: 44px; }
+  .settings__panel .setting-row :is(input:not([type]), input[type='text'], input[type='time'], select) { height: 44px; }
+  .settings__panel :is(.tag-row__color, .color-field input[type='color']) { width: 44px; height: 44px; }
+  .settings__panel .tag-row { grid-template-columns: 44px 1fr auto; }
+  .settings__panel .bands__swatch input { inset: -10px; width: 44px; height: 44px; }
+  .settings__panel .tag-row > span:empty { display: none; }
+  :is(.settings__panel, .import-dialog, .portfolio-import) .info-tip { position: relative; }
+  :is(.settings__panel, .import-dialog, .portfolio-import) .info-tip::before { content: ''; position: absolute; inset: -10px; }
+  .settings__panel .switch::before { content: ''; position: absolute; inset: -11px -4px; }
+  .settings__panel { padding: 14px 14px 24px; }
+  /* Los nombres y colores están en la lista de debajo. */
+  .bands__label { display: none; }
+  .bands__scale { margin-bottom: -18px; }
 }
 
 /* ---------- Aviso de actualización (app de escritorio) ---------- */
@@ -1037,6 +1057,9 @@ fieldset.form__section { min-inline-size: 0; }
   background: var(--near-bg); color: var(--text);
 }
 
+.split-notice { display: flex; align-items: center; gap: 8px; }
+.split-notice > span { flex: 1; min-width: 0; }
+
 .notice--order { border-color: color-mix(in oklab, var(--c-reached) 45%, var(--border)); background: color-mix(in oklab, var(--c-reached) 10%, var(--surface, transparent)); }
 
 /* ---------- Órdenes tocadas (cabecera) ---------- */
@@ -1049,7 +1072,7 @@ fieldset.form__section { min-inline-size: 0; }
 .order-done:hover { background: color-mix(in oklab, var(--c-reached) 22%, transparent); }
 .order-done:focus-visible { outline: 2px solid var(--c-reached); outline-offset: 2px; }
 .order-done__count { display: none; }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .order-done { padding: 0 10px; }
   .order-done__label { display: none; }
   .order-done__count { display: inline; }
@@ -1063,14 +1086,15 @@ fieldset.form__section { min-inline-size: 0; }
 
 /* ---------- Historial de avisos ---------- */
 .alert-list { list-style: none; margin: 0; padding: 0; }
-.alert-list li { display: grid; grid-template-columns: 92px 1fr auto; gap: 12px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.alert-list li { display: grid; grid-template-columns: 124px 1fr auto; gap: 12px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .alert-list li:last-child { border-bottom: 0; }
 .alert-list .pill, .alert-list .badge { justify-self: start; }
 .alert-list__text { display: grid; gap: 2px; }
 .alert-list__when { white-space: nowrap; }
 .alert-list__text .link-btn { text-align: left; }
+@media (pointer: coarse), (max-width: 700px) { .alert-list__text .link-btn { padding-block: 12px; margin-block: -8px; } }
 /* Móvil: etiqueta y hora arriba, el aviso a todo el ancho debajo. */
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .alert-list li { grid-template-columns: 1fr auto; gap: 6px 12px; }
   .alert-list__text { grid-column: 1 / -1; grid-row: 2; }
 }
@@ -1085,11 +1109,15 @@ fieldset.form__section { min-inline-size: 0; }
 .cell-link { all: unset; cursor: pointer; }
 .name-btn:hover, .cell-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .name-btn:focus-visible, .cell-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
-.cell-edit { all: unset; cursor: pointer; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; border-radius: 6px; padding: 2px 4px; margin: -2px -4px; }
+.cell-edit { all: unset; cursor: pointer; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; border-radius: 6px; width: fit-content; padding: 2px 4px; margin: -2px -4px -2px auto; }
 .cell-edit:hover { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border); }
 .cell-edit:focus-visible { outline: 2px solid var(--accent); }
 .cell-add { border: 1px dashed var(--border); background: transparent; color: var(--text-2); border-radius: 6px; font-size: var(--fs-xs); padding: 3px 8px; cursor: pointer; }
 .cell-add:hover { color: var(--text); border-color: var(--text-2); }
+.cell-editing { position: relative; display: block; width: fit-content; margin-left: auto; }
+.cell-editing > [aria-hidden] { visibility: hidden; }
+.cell-editing > .cell-input { position: absolute; z-index: 3; right: -4px; top: 50%; translate: 0 -50%; width: 84px; }
+.cell-input[aria-invalid] { border-color: var(--danger); outline-color: var(--danger); }
 .cell-input { width: 130px; height: 28px; padding: 0 8px; text-align: right; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
 .group-row th { border-bottom: 0; padding-bottom: 0; font-size: var(--fs-2xs); text-align: center; color: var(--text-2); }
 .group-row th.group:not(.group--empty) { border-bottom: 2px solid var(--border); }
@@ -1213,11 +1241,12 @@ fieldset.form__section { min-inline-size: 0; }
 .portfolio-import .wl-table td { vertical-align: top; }
 .portfolio-import .import-row-result { min-width: 220px; max-width: 400px; white-space: normal; overflow-wrap: anywhere; }
 .import-pagination { justify-content: space-between; flex-wrap: wrap; margin: 12px 0; }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .portfolio-import .grid-3 { grid-template-columns: 1fr; }
   .portfolio-import .dialog__footer { flex-wrap: wrap; }
   .portfolio-import .dialog__footer .spacer { display: none; }
-  .portfolio-import .dialog__footer .btn { flex: 1 1 140px; }
+  .portfolio-import .dialog__footer .btn { flex: 1 1 100px; }
+  .portfolio-import .import-row-result { min-width: 150px; }
 }
 
 /* Entrada con contraseña */
@@ -1243,12 +1272,12 @@ fieldset.form__section { min-inline-size: 0; }
 .snapshot-list li { flex-wrap: wrap; gap: 6px 12px; }
 
 /* ---------- Móvil: cabecera compacta y barra de herramientas en menos líneas ---------- */
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   /* Cabecera en una sola fila: lista (con su menú) y Cartera a la izquierda; lupa, actualizar, avisos y ajustes a la derecha. */
   /* Fija y opaca arriba: iOS 26/27 solo deja de difuminar el borde superior de la app instalada si encuentra ahí
      un elemento fijo de color sólido, y entonces pinta la barra de estado de ese color. */
   .topbar { position: sticky; top: 0; padding: 4px 6px 4px 8px; gap: 2px; }
-  .brand h1 { display: none; }
+  .brand__name { display: none; }
   .topbar__right { display: contents; }
   .content { padding: 12px 12px 32px; }
   .toolbar { gap: 8px; }
@@ -1272,12 +1301,18 @@ fieldset.form__section { min-inline-size: 0; }
   .search { font-size: var(--fs-lg); } /* 16 px: el iPhone no amplía la pantalla al escribir */
 
   .toolbar .btn--primary { height: 44px; }
-  .watchlist-desktop-filters, .watchlist-desktop-hint { display: none; }
-  .watchlist-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; }
-  .watchlist-toolbar .search { width: 100%; min-width: 0; padding-inline: 8px; }
-  .watchlist-toolbar :is(.search, .btn) { min-height: 44px; }
-  .watchlist-toolbar .btn { padding-inline: 9px; }
-  .watchlist-filter-trigger { display: inline-flex; }
+  /* Una sola línea: Todos, Compra y Venta a la izquierda; la lupa y los filtros, con su icono, a la derecha. */
+  .watchlist-toolbar { flex-wrap: nowrap; gap: 6px; }
+  .watchlist-toolbar .search { flex: 1 1 0; min-width: 0; padding-inline: 12px; }
+  .watchlist-toolbar .search::-webkit-search-cancel-button { display: none; } /* ya hay una × al lado */
+  .watchlist-toolbar .side-filter { flex: 0 1 auto; min-width: 0; margin-right: auto; border-radius: 10px; }
+  .watchlist-toolbar .side-filter button { flex: 0 1 auto; justify-content: center; padding-inline: 12px; font-size: var(--fs-sm); }
+  .watchlist-toolbar .btn { flex: none; min-height: 44px; }
+  .watchlist-toolbar .btn--icon { position: relative; width: 44px; padding: 0; justify-content: center; border-radius: 10px; }
+  .watchlist-toolbar .btn--icon .count {
+    position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+    background: var(--accent); color: var(--accent-text); font-size: var(--fs-2xs); font-weight: 700; line-height: 18px; text-align: center;
+  }
 
   /* Tarjeta del valor: tres columnas de cifras; precio y tendencia en la misma línea. */
   .wl-table tr.row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; padding: 12px 14px 14px; }
@@ -1359,16 +1394,13 @@ fieldset.form__section { min-inline-size: 0; }
    esquina, sin gastar una fila. */
 @media (max-width: 700px) {
   .xp__head { position: relative; }
-  .xp__head > .xp__tools { flex-wrap: wrap; flex: 1 1 100%; margin-left: 0; }
-  .xp__head > .xp__tools > .icon-btn:last-child { position: absolute; top: -8px; right: -8px; }
-  .xp__head > .xp__quote, .xp__head > .xp__id { padding-right: 40px; }
 }
 
 /* Columna principal del detalle. Con carril, el detalle es una rejilla: carril a la izquierda y esto a la derecha. */
 .xp__main { display: flex; flex-direction: column; gap: 12px; flex: 1; min-width: 0; min-height: 0; }
 .xp-rail { display: none; }
 @media (min-width: 1024px) {
-  .xp--rail { display: grid; grid-template-columns: 172px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); column-gap: 18px; padding-left: 0; }
+  .xp--rail { display: grid; grid-template-columns: 188px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); column-gap: 18px; padding-left: 0; }
   /* El carril llega de borde a borde, como una tira de la propia lista. */
   .xp-rail { display: flex; flex-direction: column; min-height: 0; margin: -14px 0 -16px; border-right: 1px solid var(--border); }
 }
@@ -1425,11 +1457,9 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .xp-rail__item { transition: none; }
 }
 
-.xp__body { display: grid; grid-template-columns: minmax(0, 1fr) clamp(260px, 22vw, 320px); gap: 14px; align-items: stretch; }
+.xp__body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: stretch; }
 .xp__panel { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .xp__visual { padding: 0 18px 14px; display: flex; flex-direction: column; }
-.xp__view { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.xp__view > .xp-history { flex: 1; }
 /* Qué lleva dentro un fondo (pestaña del detalle): la tabla se desplaza dentro del panel. */
 .xp-composition { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .xp-composition .table-wrap { flex: 1; min-height: 0; overflow: auto; }
@@ -1447,7 +1477,6 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp__data .sheet__row { padding: 4px 0; }
 
 /* Pestañas del panel: subrayado bajo la activa, como en las fichas de los brókers. */
-.xp__tabbar { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; border-bottom: 1px solid var(--border); }
 .xp__tabs { display: flex; gap: 22px; min-width: 0; }
 .xp__recenter { margin-left: auto; display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 6px; color: var(--text-2); }
 .xp__recenter:hover { background: var(--surface-2); color: var(--text); }
@@ -1458,38 +1487,52 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp__tabs button:hover { color: var(--text); }
 .xp__tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
 
-/* Detalle de la cartera: la columna de datos es más ancha que en Vigilar porque lleva tablas
-   (lotes, operaciones), pero el gráfico sigue mandando. */
-@media (min-width: 1024px) { .xp--cartera .xp__body { grid-template-columns: minmax(0, 1.5fr) minmax(400px, 1fr); } }
 /* Datos del valor en el panel: nombre y notas a todo el ancho, el resto por parejas. */
 .xp-tab .form-pair { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); column-gap: 12px; }
 .xp-tab .form-pair > .field--wide { grid-column: 1 / -1; }
-.xp--cartera .xp__data > .xp__tabs {
-  position: sticky; top: 0; z-index: 1; column-gap: 18px; overflow-x: auto; scrollbar-width: none;
-  margin: 0 -14px 4px; padding: 0 14px; background: var(--surface); border-bottom: 1px solid var(--border);
+.xp__data > .xp__tabs {
+  position: sticky; top: 0; z-index: 1; column-gap: 11px; overflow-x: auto; scrollbar-width: none;
+  margin: 0 -10px 4px; padding: 0 10px; background: var(--surface); border-bottom: 1px solid var(--border);
 }
-.xp--cartera .xp__data .sheet { columns: auto; }
-.xp--cartera .xp__visual > .empty { padding: 48px 20px; }
-.xp--cartera .xp__tabs button { flex: none; white-space: nowrap; }
+.xp__visual > .empty { padding: 48px 20px; }
+.xp__tabs button { flex: none; white-space: nowrap; }
+.xp--compact .xp-tab .table-wrap { max-width: none; margin-inline: -10px; }
+.xp--compact .xp-tab .cartera-table :is(th, td) { padding-inline: 8px; }
+.xp--compact .xp-tab .cartera-table :is(th, td):first-child { padding-left: 10px; }
+.xp--compact .xp-tab .cartera-table :is(th, td):last-child { padding-right: 10px; }
 .xp-tab__note { margin: 12px 0 10px; }
 .xp-tab__actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 10px; }
 .xp-tab__filter { margin: 0 0 8px; }
-.sheet__nav { display: flex; width: fit-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; margin-top: 10px; }
-.xp--cartera .xp-tab--wide .sheet__nav { column-span: all; }
-/* El botón activo ya dice qué apartado es: sobra el título del primero. */
-.sheet__nav + .sheet__section > h3 { display: none; }
+.xp-tab__facts { margin: 6px 0 0; }
+@media (max-width: 600px) {
+  /* Tres tarjetas por línea si caben las cifras; en 320 px o con letra grande, dos. */
+  .xp--cartera .sheet-kpis { grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); }
+  .xp--cartera .sheet-kpis--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sell-sim__open { flex-wrap: wrap; height: auto; padding-block: 8px; white-space: normal; }
+}
 /* Con sitio, el resumen del valor va a dos columnas. */
 .xp--cartera .xp-tab--wide .sheet { columns: 2 240px; }
-.xp--cartera .xp-tab--wide .sheet-kpis { column-span: all; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.xp--cartera .xp-tab--wide .sheet-kpis { column-span: all; }
+.xp--cartera .xp-tab--wide .sell-sim__open { column-span: all; }
 .xp-tab .table-wrap { border: 0; background: none; overflow-x: auto; }
 .xp-tab .cartera-table th, .xp-tab .cartera-table td { padding: 9px 10px; }
 .xp-tab--wide .cartera-table th, .xp-tab--wide .cartera-table td { padding: 11px 12px; }
 /* La tabla llega al borde del panel (la fila resaltada también) y el texto queda alineado con las pestañas. */
-.xp-tab .table-wrap { margin-inline: -14px; }
+.xp-tab .table-wrap { max-width: none; margin-inline: -14px; }
 .xp-tab .cartera-table :is(th, td):first-child { padding-left: 14px; }
 .xp-tab .cartera-table :is(th, td):last-child { padding-right: 14px; }
 .xp-tab .ticker-ops td:nth-child(2) { white-space: normal; min-width: 7em; }
 .xp-tab .form { padding-top: 10px; }
+.xp-tab .cartera-table.cartera-table tr > td.al-right { text-align: right !important; }
+/* Lotes en el móvil: dos líneas por lote y las tres columnas enteras. */
+@media (max-width: 600px) {
+  .xp-tab .ticker-lots.ticker-lots.ticker-lots tr > :is(th, td) { padding-inline: 5px; }
+  .xp-tab .ticker-lots.ticker-lots.ticker-lots tr > :first-child { padding-left: 14px; }
+  .xp-tab .ticker-lots.ticker-lots.ticker-lots tr > :last-child { padding-right: 14px; }
+  .xp-tab .ticker-lots td:first-child .sub { white-space: normal; }
+  .xp-tab__actions { flex-wrap: nowrap; gap: 6px; }
+  .xp-tab__actions .btn { flex: 1 1 auto; justify-content: center; min-width: 0; padding-inline: 6px; white-space: nowrap; }
+}
 .xp-tab td > .sub { display: block; margin-top: 1px; }
 .xp-tab .ticker-ops .num .sub { display: inline; }
 .xp-tab .ticker-ops .num .sub.delta { display: block; }
@@ -1534,7 +1577,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   display: grid; grid-template-columns: 8px 1fr minmax(4.2em, auto) 4.2em; align-items: baseline; column-gap: 10px;
   padding: 7px 0; border-bottom: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
   font-size: var(--fs-sm);
-  --lv: var(--c-veryFar); --lv-fg: var(--veryFar-fg);
+  --lv: var(--veryFar-fg); --lv-fg: var(--veryFar-fg);
 }
 .sheet-levels:last-child .sheet-level:last-child { border-bottom: 0; }
 .sheet-level--reached { --lv: var(--c-reached); --lv-fg: var(--reached-fg); }
@@ -1542,10 +1585,10 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .sheet-level--near { --lv: var(--c-near); --lv-fg: var(--near-fg); }
 .sheet-level--far { --lv: var(--c-far); --lv-fg: var(--far-fg); }
 /* Venta: en zona y muy cerca con el color de venta (subir hasta ahí es lo bueno). */
-.sheet-levels--sell .sheet-level--reached, .sheet-levels--sell .sheet-level--veryNear { --lv: var(--c-sell); --lv-fg: var(--sell-fg); }
+.sheet-levels--sell :is(.sheet-level--reached, .sheet-level--veryNear, .sheet-level--near, .sheet-level--far) { --lv: var(--c-sell); --lv-fg: var(--sell-fg); }
 .sheet-level__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lv); align-self: center; }
 .sheet-level__name { color: var(--text-2); min-width: 0; }
-.sheet-level__name small { margin-left: 6px; font-size: var(--fs-xs); color: var(--lv-fg); }
+.sheet-level__name small { display: block; font-size: var(--fs-xs); color: var(--lv-fg); }
 .sheet-level__price { font-weight: 600; text-align: right; }
 .sheet-level__dist { text-align: right; font-size: var(--fs-xs); font-weight: 600; color: var(--lv-fg); }
 /* La orden del banco: filete y fondo de su color, con el plazo debajo. */
@@ -1574,7 +1617,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .sheet-range__key--mean { width: 2px; height: 11px; border-radius: 1px; background: var(--pm-consensus); }
 .sheet-range__key--band { width: 14px; height: 4px; border-radius: 2px; background: color-mix(in oklab, var(--pm-consensus) 45%, transparent); }
 /* Móvil: primero los datos del valor y debajo la gráfica; la horquilla del consenso lleva su leyenda. */
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .xp__body > .xp__data { order: -1; }
   .xp__body > .xp__visual { padding-top: 12px; }
   .sheet__row dd .sheet-range__legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: var(--fs-xs); font-weight: 400; color: var(--text-2); }
@@ -1587,12 +1630,10 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .sheet-kpi dt { font-size: var(--fs-2xs); color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sheet-kpi dd { margin: 2px 0 0; font-size: 1rem; font-weight: 600; white-space: nowrap; }
 .sheet-kpi__sub { display: block; margin-top: 1px; font-size: var(--fs-2xs); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
-.sheet-kpi__sub:not(.delta) { color: var(--text-2); }
+.sheet-kpi__sub:not(.delta) { color: var(--text-2); font-weight: 400; }
 /* En el móvil los rótulos y las cifras de debajo bajan de línea en vez de cortarse («Precio me…», «desde l…»). */
 @media (max-width: 600px) {
   .sheet-kpi dt, .sheet-kpi dd .sheet-kpi__sub { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: normal; }
-  .sheet__nav { width: 100%; }
-  .sheet__nav button { flex: 1 1 0; justify-content: center; padding-inline: 4px; min-height: 36px; }
 }
 
 .sheet__notes p {
@@ -1644,8 +1685,11 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .wl-table--watchlist :is(th, td).col-name { position: static; min-width: 0; max-width: none; }
   /* Sin botón de editar en la fila: el nombre recupera el hueco que se le reservaba. */
   .wl-table--watchlist tr.row td.col-name { padding-right: 8px; }
+  .wl-table--watchlist .name-btn__text {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis;
+    hyphens: auto; -webkit-hyphens: auto; hyphenate-limit-chars: 12 5 4; -webkit-hyphenate-limit-before: 5; -webkit-hyphenate-limit-after: 4;
+  }
   .wl-table--watchlist .name-btn {
-    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
     max-width: 100%; font-size: var(--fs-md); line-height: 1.25; white-space: normal; text-align: left;
   }
   /* Cabeceras que ordenan: el botón ocupa los 44 px de alto de la celda. */
@@ -1677,7 +1721,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 }
 
 /* Móvil: la fila es nombre + ticker, precio y los dos primeros precios de compra. Con logo, sin mercado. */
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-signal { display: none; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist thead tr:not(.group-row) > th.col-mobile-buy:not(#x):not(#y),
   table.wl-table.wl-table--watchlist.wl-table--watchlist tr.row > td.col-mobile-buy:not(#x):not(#y) { display: table-cell; }
@@ -1712,11 +1756,15 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .col-check { width: 28px; }
 .check-hit { display: flex; align-items: center; justify-content: center; min-width: 28px; min-height: 28px; margin: -5px 0; cursor: pointer; }
 .check-hit input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
-.bulkbar { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
-.optype { font-size: var(--fs-xs); }
-.optype--buy { color: var(--accent); font-weight: 600; }
-.optype--sell { color: var(--down); font-weight: 600; }
-.optype--dividend, .optype--attendance_premium, .optype--issue_premium, .optype--rights_sale { color: var(--up); }
+.bulkbar {
+  position: sticky; top: calc(var(--topbar-h, 64px) + 8px); z-index: 4; display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: 0 2px 12px rgb(0 0 0 / 0.1);
+}
+.bulkbar label { margin-left: auto; color: var(--text-2); font-size: var(--fs-sm); }
+.bulkbar .search { flex: 0 1 180px; min-width: 0; }
+.bulkbar__close { display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; }
+/* El tipo no lleva color: el rojo y el verde son de las pérdidas y las ganancias. */
+.optype { font-size: var(--fs-xs); color: var(--text-2); }
 .registro-table .notes { max-width: 260px; }
 .registro-mobile { display: none; }
 /* Selector de la tercera columna de En cartera: solo en el móvil, donde no caben todas. */
@@ -1761,6 +1809,12 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .portfolio-summary .cartera-breakdown .highlights { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .cartera-breakdown .hl-figure, .cartera-breakdown .hl-figure.delta { font-size: var(--fs-lg); }
 .cartera-breakdown .hl-figure small { display: block; font-size: var(--fs-xs); margin-top: 2px; }
+.portfolio-lifetime > summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-block: -6px; cursor: pointer; list-style: none; }
+.portfolio-lifetime > summary::-webkit-details-marker { display: none; }
+.portfolio-lifetime h2 { margin: 0; font-size: var(--fs-md); font-weight: 650; }
+.portfolio-lifetime > summary .icon { color: var(--text-2); }
+.portfolio-lifetime[open] > summary { margin-bottom: 10px; }
+.portfolio-lifetime[open] > summary .icon { rotate: 180deg; }
 .portfolio-annual .table-wrap { overflow-x: auto; }
 .portfolio-annual .cartera-table { display: table; }
 .portfolio-annual .cartera-table thead { display: table-header-group; }
@@ -1782,12 +1836,13 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .portfolio-periods button[aria-pressed='true'] { color: var(--text); background: var(--surface-2); font-weight: 650; }
 .portfolio-periods button:hover { color: var(--text); background: var(--surface-2); }
 .portfolio-periods { margin-bottom: 6px; }
+.portfolio-periods__dates { display: inline-grid; place-items: center; margin-left: auto; }
 .portfolio-dates { display: flex; gap: 8px 12px; flex-wrap: wrap; margin-bottom: 12px; }
-.portfolio-dates label, .portfolio-history__cursor label { display: flex; align-items: center; gap: 8px; font-size: var(--fs-xs); color: var(--text-2); }
+.portfolio-dates__slot { display: contents; }
+.portfolio-dates label { display: flex; align-items: center; gap: 8px; font-size: var(--fs-xs); color: var(--text-2); }
 .portfolio-history__readout { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 16px; margin-bottom: 6px; }
 .portfolio-history__readout > div { display: grid; gap: 3px; }
 .portfolio-history__readout strong { font-size: var(--fs-2xl); font-weight: 600; }
-.portfolio-history__asof { text-align: right; }
 .portfolio-history__readout strong small { font-size: var(--fs-xs); font-weight: 500; }
 .portfolio-history__svg { width: 100%; height: auto; display: block; touch-action: pan-y; }
 .portfolio-history__svg text { fill: var(--text-2); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
@@ -1797,7 +1852,6 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .portfolio-history__legend span { display: flex; align-items: center; gap: 6px; }
 .portfolio-history__legend span::before { content: ''; width: 20px; border-top: 3px solid var(--accent); }
 .portfolio-history__legend span + span::before { border-color: var(--chart-3); border-top-style: dashed; }
-.portfolio-history__cursor { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 8px; }
 .portfolio-history__bridge { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; border-top: 1px solid var(--border); margin: 12px 0 0; padding-top: 10px; font-size: var(--fs-xs); }
 .portfolio-history__bridge > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 8px; }
 .portfolio-history__bridge > div:last-child { grid-column: 1 / -1; }
@@ -1830,10 +1884,10 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .portfolio-chart-tabs button, .portfolio-periods button { min-height: 44px; }
   /* Se reparten el ancho: con scroll horizontal el margen negativo de la pestaña creaba además uno vertical. */
   .portfolio-chart-tabs { flex-wrap: nowrap; gap: 4px; }
-  .portfolio-chart-tabs button { flex: 1 1 0; min-width: 0; padding-inline: 2px; }
+  .portfolio-chart-tabs button { flex: 1 1 auto; min-width: 0; padding-inline: 2px; white-space: nowrap; }
   /* Ocho periodos en una fila: se reparten el ancho en vez de saltar a una segunda línea. */
-  .portfolio-periods { flex-wrap: nowrap; gap: 0; }
-  .portfolio-periods button { flex: 1 1 auto; min-width: 0; padding-inline: 4px; }
+  .portfolio-periods { flex-wrap: nowrap; gap: 0; overflow-x: auto; scrollbar-width: none; }
+  .portfolio-periods button { flex: 1 0 auto; padding-inline: 4px; white-space: nowrap; }
   /* Ventas y cobros por año: las cinco columnas caben en un móvil. Si aun así no caben,
      una sombra en el borde avisa de que la tabla se desliza. */
   .portfolio-annual .cartera-table { font-size: var(--fs-xs); }
@@ -1855,7 +1909,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .portfolio-history__readout strong { font-size: var(--fs-xl); }
 }
 
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .registro-desktop { display: none; }
   .registro-mobile { display: inline-block; }
   /* Las secciones, en una tira que se desliza con el dedo; el degradado avisa de que hay más. */
@@ -1869,7 +1923,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .cartera-toolbar .cartera-tabs button { flex: none; border: 0; border-radius: 999px; padding-inline: 12px; font-size: var(--fs-sm); scroll-snap-align: center; }
   .cartera-toolbar :is(.select, .select-menu, .btn) { min-height: 44px; }
   /* Secciones y filtros en una fila; el buscador debajo y los datos enseguida. */
-  .cartera-toolbar { flex-wrap: nowrap; gap: 6px; margin-bottom: 6px; }
+  .cartera-toolbar { flex-wrap: nowrap; gap: 6px; margin-bottom: 12px; }
   .cartera-toolbar .btn { flex: none; padding-inline: 10px; }
   .cartera-filters { margin-bottom: 8px; }
   .cartera-filter-dialog .select-menu { width: 100%; height: 44px; }
@@ -1879,7 +1933,6 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .exposure__count { margin: 0 0 6px; }
   .registro__count { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 6px; }
   .registro__count .btn { flex: none; min-height: 36px; }
-  .registro__count-actions { display: flex; flex: none; gap: 6px; }
   .renta-toolbar { flex-wrap: nowrap; gap: 6px; }
   .renta-toolbar > label { display: none; }
   .renta-toolbar .select-menu { flex: 1; min-width: 0; height: 44px; }
@@ -1969,7 +2022,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 
 .exposure-parts { display: flex; flex-wrap: wrap; gap: 4px 6px; }
 .exposure-part {
-  display: inline-flex; align-items: baseline; gap: 4px; min-height: 24px; padding: 2px 8px; font: inherit; color: inherit; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 2px 8px; font: inherit; color: inherit; cursor: pointer;
   background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
 }
 .exposure-part:hover { border-color: var(--accent); }
@@ -1979,6 +2032,10 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 /* Los nombres largos parten línea en vez de empujar «Peso» y «Tu parte» fuera del panel. */
 .fund-holdings td:first-child { white-space: normal; overflow-wrap: anywhere; }
 .fund-holdings td:not(:first-child), .fund-holdings th { white-space: nowrap; }
+@media (min-width: 1024px) {
+  .xp__data .fund-holdings .databar { min-width: 0; }
+  .xp__data .fund-holdings .sub { display: block; margin-left: 0; }
+}
 
 .databar { position: relative; display: inline-flex; justify-content: flex-end; min-width: 110px; padding: 2px 0 6px; }
 /* Peso de la fila: una raya fina bajo la cifra. */
@@ -2012,15 +2069,14 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 
 .renta { display: grid; gap: 12px; }
 .renta > .toolbar { margin: 0; }
-.renta-hero { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px; }
+.renta-hero { display: grid; gap: 14px 40px; }
+@media (min-width: 701px) {
+  .renta-hero { grid-template-columns: auto minmax(0, 560px); justify-content: space-between; align-items: start; }
+  .renta-hero > .pcard__note { grid-column: 1 / -1; margin: 0; }
+}
 .renta-hero__main { min-width: 0; }
 .renta-hero__main p { margin: 0; }
 .renta-hero__figure { font-size: var(--fs-4xl); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
-.renta-hero__calc { margin-top: 4px !important; font-size: var(--fs-sm); color: var(--text-2); }
-.renta-hero__parts { display: flex; flex-wrap: wrap; gap: 12px 28px; margin: 0; }
-.renta-hero__parts dt { font-size: var(--fs-xs); color: var(--text-2); margin-bottom: 2px; }
-.renta-hero__parts dd { margin: 0; font-size: var(--fs-lg); font-weight: 600; }
-.renta-hero__parts .delta { font-size: var(--fs-lg); }
 .renta-table { display: table; }
 .renta-table thead { display: table-header-group; }
 .renta-table tbody { display: table-row-group; }
@@ -2036,13 +2092,10 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 }
 .renta__h {
   margin: 22px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border);
-  font-size: var(--fs-2xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2);
+  font-size: var(--fs-sm); font-weight: 600;
 }
-.renta__h .sub { text-transform: none; letter-spacing: 0; }
-.renta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
 .renta-block .table-wrap { overflow-x: auto; }
-.renta > .footnote { margin: 4px 0 0; }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { .renta-grid { grid-template-columns: minmax(0, 1fr); } }
+.renta > .footnote { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; }
 .renta-summary { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .renta-summary caption { text-align: left; font-size: var(--fs-sm); font-weight: 650; padding: 0 0 6px; }
 .renta-summary th, .renta-summary td { padding: 6px 12px; border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
@@ -2051,11 +2104,14 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .renta-line--strong th, .renta-line--strong td { font-weight: 650; color: var(--text); }
 
 .dialog--xl { width: min(1040px, calc(100vw - 32px)); }
-.import-preview .wl-table thead { display: table-header-group; }
+/* La vista previa es una tabla de verdad también en el móvil: en fichas, las celdas no caían bajo su título. */
+.import-preview table.wl-table { display: table; }
+.import-preview table.wl-table thead { display: table-header-group; }
+.import-preview table.wl-table tbody { display: table-row-group; }
+.import-preview table.wl-table tbody tr { display: table-row; }
+.import-preview table.wl-table tbody td { display: table-cell; }
 .import-preview td:first-child { padding: 0; }
 .import-preview td input[type='checkbox'] { width: 18px; height: 18px; margin: 13px; }
-.import-scroll-hint { display: none; }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { .import-scroll-hint { display: block; } }
 .ticker-hl { margin-top: 10px; }
 .ticker-ops { max-height: 300px; overflow-y: auto; }
 
@@ -2104,10 +2160,9 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .sync__list li { display: flex; align-items: center; gap: 6px; }
 .sync__list li .num { margin-left: auto; color: var(--text-2); }
 .sync__list--missing li { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sync__foot { margin-top: 10px !important; padding-top: 8px; border-top: 1px solid var(--border); font-size: var(--fs-xs); color: var(--text-2); }
 @media (hover: none) { .sync__panel { display: none; } }
 .quote-source { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 3px; border-radius: 4px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); background: color-mix(in oklab, var(--text-2), transparent 88%); }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) { .topbar .quote-sources { display: none; } }
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) { .topbar .quote-sources { display: none; } }
 .exposure-filters { margin-bottom: 8px; }
 .exposure-filters__check { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); cursor: pointer; }
 .exposure-filters__count { font-size: var(--fs-sm); }
@@ -2127,6 +2182,10 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 }
 @keyframes skel-shine { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 .skel-page { display: grid; gap: 12px; }
+.skel-overview { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.skel-card--chart { grid-area: 1 / 2 / span 2; height: 504px; grid-template-rows: auto 1fr; }
+@media (max-width: 1050px) { .skel-overview { grid-template-columns: minmax(0, 1fr); } .skel-card--chart { grid-area: auto; } }
+@media (max-width: 600px) { .skel-overview { gap: 14px; } .skel-card--chart { height: 545px; } }
 .skel-table { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .skel-table__head { padding-block: 10px; }
 .skel-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
@@ -2180,11 +2239,25 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .item-id__text { display: grid; gap: 2px; min-width: 0; flex: 1; }
 .item-id__text strong { font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item-id__text .muted { font-size: var(--fs-xs); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.item-id__more { margin: 2px 0 6px; }
-.item-id__more summary { cursor: pointer; font-size: var(--fs-xs); color: var(--text-2); width: max-content; padding: 4px 0; }
-.item-id__more summary:hover { color: var(--text); }
-.item-id__more[open] summary { margin-bottom: 6px; }
-@media (max-width: 600px) { .item-id__more .grid-3 { grid-template-columns: 1fr; } }
+/* Solo el buscador: sitio reservado para sus resultados, que si no se cortaban con el diálogo. */
+.item-search--only { min-height: min(380px, 50vh); }
+.item-search { padding-top: 8px; }
+.item-search__row { display: flex; gap: 6px; align-items: center; }
+.item-search__row > .combo { flex: 1; min-width: 0; }
+/* Un precio por línea: etiqueta, campo, distancia y «+». Compra y venta, en paralelo si caben. */
+.item-levels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; }
+.item-prices { display: grid; gap: 6px; align-content: start; }
+.item-price { display: grid; grid-template-columns: 4.9em minmax(0, 1fr) 4.9em 34px; gap: 6px; align-items: center; min-height: 34px; font-size: var(--fs-sm); }
+.item-price input {
+  width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--field-edge); border-radius: 8px;
+  background: var(--surface); text-align: right; font-weight: 600;
+}
+.item-price input[aria-invalid='true'] { border-color: var(--danger); }
+.item-price .field__help { min-height: 0; font-variant-numeric: tabular-nums; }
+.item-price label { white-space: nowrap; }
+.item-price .icon-btn { width: 34px; min-width: 0; height: 34px; }
+@media (max-width: 600px) { .item-levels { grid-template-columns: minmax(0, 1fr); gap: 14px; } .item-price { grid-template-columns: 4.9em minmax(0, 1fr) 4.9em 34px; } }
+@media (pointer: coarse) { .item-price input { height: 44px; } .item-price .icon-btn { width: 44px; height: 44px; margin-inline: 0 -10px; } }
 /* La leyenda flotada queda dentro del fondo de la sección (el de la orden se pintaba por debajo de ella). */
 .form__section > legend:not(.sr-only) { float: left; width: 100%; }
 .form__section > legend + * { clear: both; }
@@ -2231,6 +2304,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 
 /* ---------- Buscador de la cabecera y ficha de un valor fuera de la lista ---------- */
 .topbar__search { flex: 0 1 300px; min-width: 180px; }
+.toolbar .search, .combo--topbar input { text-overflow: ellipsis; }
 .combo--topbar input {
   width: 100%; height: 34px; padding: 0 32px 0 34px;
   border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2) no-repeat 11px 50% / 15px;
@@ -2239,9 +2313,16 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 }
 .combo--topbar input:focus { background-color: var(--surface); border-color: var(--accent); outline: none; }
 .combo--topbar .combo__list { width: min(560px, calc(100vw - 24px)); right: auto; max-height: min(440px, 70vh); }
-@media (max-width: 900px) { .topbar__search { order: 4; flex: 1 1 100%; } }
+/* Tableta: una sola línea. El nombre de la app cede el sitio al buscador. */
+@media (min-width: 701px) and (max-width: 1023px) and (min-height: 501px) {
+  .topbar { flex-wrap: nowrap; }
+  .topbar .brand__name { display: none; }
+  .topbar .tabs { order: 0; flex: 0 1 auto; width: auto; min-width: 0; }
+  .topbar__search { flex: 1 1 160px; min-width: 120px; max-width: 320px; }
+  .topbar__right { flex: none; flex-wrap: nowrap; }
+}
 .topbar__search-toggle, .topbar__search-close { display: none; }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   /* El buscador se despliega sobre la cabecera al pulsar la lupa, en vez de ocupar una fila fija. */
   .topbar .topbar__search-toggle { display: inline-flex; }
   .topbar__search { display: none; }
@@ -2289,7 +2370,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .sheet--tappable [data-edit]:hover { background-color: color-mix(in oklab, var(--text) 6%, transparent); box-shadow: 0 0 0 4px color-mix(in oklab, var(--text) 6%, transparent); }
 .sheet--tappable .sheet-level--order[data-edit]:hover { background-color: color-mix(in oklab, var(--text) 6%, var(--order-bg)); box-shadow: inset 2px 0 0 var(--order-edge); }
 .sheet--tappable .sheet-kpi[data-edit]:hover, .sheet--tappable .sheet__notes p[data-edit]:hover { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text-2) 50%, var(--border)); }
-.sheet--inline .sheet-input:not(:focus):not(:hover) { border-color: transparent; background: transparent; }
+@media (pointer: fine) { .sheet--inline .sheet-input:not(:focus):not(:hover) { border-color: transparent; background: transparent; } }
 /* Paso de la entrada a la app: el logo solo mientras recarga y la app aparece con un fundido. */
 .enter-splash {
   position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 18px;
@@ -2324,7 +2405,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .field input[type='file']:hover:not(:disabled)::file-selector-button { border-color: var(--text-2); }
 
 /* ---------- Móvil girado (poca altura y táctil) ---------- */
-@media (max-height: 500px) and (pointer: coarse) {
+@media (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   /* Cada píxel de alto cuenta: fuera la franja de la demo y márgenes laterales justos. La muesca o la cámara no
      tapan nada: sin viewport-fit=cover el navegador ya deja ese hueco (ver la barra de abajo). */
   .demo-banner { display: none; }
@@ -2333,7 +2414,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 
 /* ---------- Ficha en el móvil: Datos · Gráfico ---------- */
 .xp__switch { display: none; }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .xp__switch {
     display: flex; position: sticky; top: var(--topbar-h, 56px); z-index: 3; margin: 0; background: var(--surface);
     box-shadow: 0 2px 8px rgb(0 0 0 / 0.08);
@@ -2343,7 +2424,11 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   /* Con una ficha abierta, la tabla no lleva desplazamiento propio: si no, el selector no se queda fijo al bajar. */
   .table-wrap:has(.xp__switch) { overflow: visible; }
   .xp__switch { scroll-margin-top: 60px; }
+  /* Ficha de la cartera: el gráfico es una pestaña más de la misma fila. */
+  .xp__switch--tabs { gap: 4px; margin-inline: -14px; padding-inline: 10px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--border); box-shadow: none; background: var(--bg); }
+  .xp__switch--tabs button { flex: 1 0 auto; min-height: 44px; padding: 0 4px; white-space: nowrap; }
 }
+.xp__pills { display: flex; flex-wrap: wrap; gap: 6px; margin-right: auto; }
 
 /* ---------- Móvil en vertical: barra de navegación abajo (girado se oculta: ahí falta altura) ---------- */
 /* A 24 px del borde, como Loopdeck, Ascension y porrApp. Igual que ellas, la página no se dibuja bajo las
@@ -2352,7 +2437,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
    valen 0. Solo los conserva la pantalla completa del gráfico. */
 :root { --nav-bottom: 24px; }
 .bottombar { display: none; }
-@media (max-width: 700px) and (min-height: 501px) {
+@media (max-width: 500px), (max-width: 700px) and (min-height: 501px) {
   /* Cápsula flotante como en Loopdeck, Ascension y porrApp: solo iconos, con el resalte que se desliza. */
   .bottombar {
     display: flex; position: fixed; z-index: 40;
@@ -2382,8 +2467,13 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .topbar .tabs .tab, .topbar .tabs__sep, .topbar .topbar__search-toggle, .topbar [data-tour='alerts'] { display: none; }
   .content { padding-bottom: calc(var(--nav-bottom) + 80px); }
   .toasts { bottom: calc(var(--nav-bottom) + 68px) !important; }
-  /* Registro: la barra de la selección queda fija encima de la de navegación. */
-  .bulkbar { position: sticky; bottom: calc(var(--nav-bottom) + 68px); z-index: 5; background: var(--surface); box-shadow: 0 -2px 12px rgb(0 0 0 / 0.1); border-radius: 12px; flex-wrap: wrap; }
+  /* Registro: al elegir varias, la barra de la selección ocupa el sitio de la de navegación. */
+  .bottombar:is(html:has(.bulkbar) *) { display: none; }
+  .bulkbar { position: fixed; top: auto; left: 12px; right: 12px; bottom: calc(var(--nav-bottom) + env(safe-area-inset-bottom, 0px)); z-index: 40; margin: 0; flex-wrap: wrap; border-radius: 16px; }
+  .bulkbar > strong { flex: 1 0 calc(100% - 60px); }
+  .bulkbar__close { order: 1; width: 44px; height: 44px; margin: -6px -6px -6px 0; }
+  .bulkbar > :is(.search, .btn) { order: 2; min-height: 44px; }
+  .bulkbar > .search { flex: 1 1 0; }
 }
 /* La cabecera se esconde al bajar y vuelve al subir (móvil, tableta y plegable). */
 @media (max-width: 700px), (pointer: coarse) {
@@ -2425,8 +2515,9 @@ html.is-private .topbar { box-shadow: inset 0 -3px 0 var(--accent); }
 
 /* ---------- Compartir la gráfica de Evolución ---------- */
 .portfolio-history { position: relative; }
-.portfolio-history__share { display: flex; margin: 0 0 6px auto; min-height: 36px; }
-@media (pointer: coarse) { .portfolio-history__share { min-height: 44px; } }
+.portfolio-charts__share { flex: none; width: 34px; height: 34px; }
+.portfolio-history__share { display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; color: var(--text-2); }
+@media (pointer: coarse) { .portfolio-history__share { width: 44px; height: 44px; margin: -5px; } }
 .btn.is-on { border-color: var(--chart-3); color: var(--chart-3); }
 /* ---------- Títulos de las columnas fijos bajo la cabecera (también cuando se esconde) ---------- */
 @media (max-width: 700px), (pointer: coarse) {
@@ -2443,19 +2534,18 @@ html.is-private .topbar { box-shadow: inset 0 -3px 0 var(--accent); }
 
 /* Las cifras y el tipo de operación nunca se parten (con letra «Muy grande» salía «42,04 / €» y «Dividend / o»):
    lo que encoge es la columna del nombre. */
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .wl-table.cartera-compact > :is(tbody, tfoot) > tr > td:is(.num, .col-type) { overflow-wrap: normal; }
   .wl-table.cartera-compact > :is(tbody, tfoot) > tr > td.num { white-space: nowrap; }
   /* Con letra grande el ancho fijo del nombre (44 %) dejaba las cifras enteras sin sitio: el nombre cede. */
   :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact :is(.col-name, .col-instrument, .col-type, .col-amount, .col-total, .col-weight) { width: auto; }
   :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact > :is(thead, tbody, tfoot) > tr > :is(td, th) { padding-inline: 3px; }
-  :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact.registro-table { table-layout: auto; }
   :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact:not(.registro-table) > :is(tbody, tfoot) > tr > td.al-right { font-size: 0.9em; }
 }
 
 /* ---------- Teclado y Guardar en el móvil ---------- */
 .sheet__bottom-actions { display: none; }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .sheet__bottom-actions {
     display: flex; gap: 8px; justify-content: flex-end; position: sticky; bottom: calc(var(--nav-bottom) + 68px); z-index: 2;
     margin-top: 12px; padding: 8px; background: var(--surface); border-radius: 12px; box-shadow: 0 -2px 12px rgb(0 0 0 / 0.1);
@@ -2463,22 +2553,21 @@ html.is-private .topbar { box-shadow: inset 0 -3px 0 var(--accent); }
   .sheet__bottom-actions .btn { min-height: 44px; flex: 1 1 0; justify-content: center; }
   /* Con el teclado abierto la barra de abajo sube con él y tapaba el campo: se esconde mientras se escribe. */
   html:has(:is(input:not([type=checkbox], [type=radio], [type=button], [type=submit]), textarea):focus) .bottombar { display: none; }
-  html:has(:is(input:not([type=checkbox], [type=radio], [type=button], [type=submit]), textarea):focus) .sheet__bottom-actions { bottom: 8px; }
 }
 
 /* ---------- Cartera en el móvil: más datos y menos adornos ---------- */
 .topbar__section { display: none; }
 .cartera-print { display: none; }
-@media (max-width: 700px) {
+@media (max-width: 500px), (max-width: 700px) and (min-height: 501px) {
   /* En la cartera, arriba pone «Cartera» y no el nombre de una lista de vigilancia. */
-  .topbar .tabs--portfolio > .list-menu__split { display: none; }
+  .topbar .tabs--portfolio > .list-menu__btn { display: none; }
   .topbar .tabs--portfolio > .topbar__section { display: block; padding-left: 8px; font-size: var(--fs-lg); font-weight: 600; }
 }
-@media (max-width: 700px) and (min-height: 501px) {
+@media (max-width: 500px), (max-width: 700px) and (min-height: 501px) {
   /* El «+» de la barra de abajo hace lo mismo: el botón se queda (lo pulsa ella), pero no se ve. */
-  .cartera-toolbar .cartera-add { display: none; }
+  :is(.cartera-toolbar .cartera-add, .watchlist-toolbar .watchlist-add) { display: none; }
 }
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   /* Una fila por valor: nombre y precio. El mercado, la divisa, el tipo y el sector están en su ficha. */
   .cartera-open .col-name .sub > :not(.pill), .cartera-closed .col-name .sub > :not(.ticker) { display: none; }
   .cartera-open .col-name .stack { flex-flow: row wrap; align-items: center; gap: 0 6px; }
@@ -2519,6 +2608,8 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 .price-alert__quick .btn { min-height: 36px; font-variant-numeric: tabular-nums; }
 .price-alert__h { margin: 8px 0 4px; font-size: var(--fs-sm); }
 .price-alert__section { margin-bottom: 12px; }
+.push-hint { justify-self: start; align-self: flex-start; font-size: var(--fs-sm); }
+@media (pointer: coarse) { .push-hint { min-height: 44px; } }
 .price-alert__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .price-alert__list li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
 .price-alert__list .alert-list__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -2538,7 +2629,7 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
   .print-head strong { font-size: 15px; }
   .print-legal { margin-top: 16px; padding-top: 8px; border-top: 1px solid #999; font-size: 9px; color: #444; }
   .bottombar, .cartera-tabs, .cartera-filters, .cartera-open__pick, .row-expand,
-  .portfolio-history__cursor, .portfolio-history__share, .twr__pick, .xp-candles, .demo-banner, [role='tablist'] { display: none !important; }
+  .portfolio-dates, .portfolio-history__share, .twr__pick, .xp-candles, .demo-banner, [role='tablist'] { display: none !important; }
   .row--open { box-shadow: none !important; background: none !important; }
   .pcard, .table-wrap { break-inside: avoid; box-shadow: none; }
   .wl-table thead th { position: static; }
@@ -2556,6 +2647,7 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 @media (max-width: 700px) {
   :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact:not(.registro-table) .col-name { width: 40%; }
   :root[data-font='xlarge'] .wl-table.cartera-compact:not(.registro-table) > :is(tbody, tfoot) > tr > td.al-right { font-size: 0.85em; }
+  @media (max-width: 350px) { :root[data-font='xlarge'] .wl-table.cartera-compact.cartera-compact:not(.registro-table) > :is(tbody, tfoot) > tr > td.al-right { font-size: 0.72em; } }
   :root:is([data-font='large'], [data-font='xlarge']) .wl-table.cartera-compact > tbody > tr > td.col-type { font-size: 0.85em; hyphens: manual; }
 }
 /* PDF: siempre en claro, aunque la app esté en oscuro (texto claro sobre papel blanco no se leía). */
@@ -2572,13 +2664,12 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 @media (pointer: coarse) and (min-width: 1024px) and (max-width: 1279px) {
   .xp--rail { display: flex; padding-left: 20px; }
   .xp--rail > .xp-rail { display: none; }
-  .xp--cartera .xp__body { grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr); }
   /* La tabla de En cartera es más ancha que la pantalla a 1024 px: la ficha se queda en lo que se ve. */
   .xp--cartera { max-width: calc(100vw - 44px); }
 }
 /* Móvil: el gráfico aprovecha el ancho (sin el marco del panel alrededor) y, con las opciones en una fila, cabe
    entero con sus periodos entre el selector Datos · Gráfico y la barra de abajo. */
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .xp--show-grafico { padding-inline: 4px; }
   .xp--show-grafico .xp__body > .xp__visual { padding: 4px 0 8px; border: 0; box-shadow: none; background: none; }
 }
@@ -2606,8 +2697,7 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 .xp__head--bar .xp__status { flex: none; font-size: var(--fs-sm); }
 .xp--compact { padding-top: 10px; }
 .xp--compact .xp__visual { padding-top: 10px; }
-.xp--compact .xp__tabbar { margin-bottom: 8px; }
-.xp--compact .xp__visual > .xp__head--bar { margin-bottom: 10px; }
+.xp--compact .xp--compact .xp__visual > .xp__head--bar { margin-bottom: 10px; }
 .xp__data > .xp__tools {
   position: sticky; top: 0; z-index: 2; flex-wrap: wrap; justify-content: flex-end; margin: 0 -14px; padding: 8px 10px;
   background: var(--surface); border-bottom: 1px solid var(--border);
@@ -2636,12 +2726,16 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 
 /* ---------- ¿Y si vendo? ---------- */
 .sell-sim__open { width: 100%; justify-content: space-between; min-height: 44px; margin: 10px 0; }
-.sell-sim__form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: end; }
+.sell-sim__form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; align-items: start; }
 .sell-sim__form .input { width: 100%; }
 .sell-sim__parts { display: flex; gap: 6px; margin: 10px 0 14px; }
 .sell-sim__parts .btn { flex: 1; justify-content: center; min-height: 40px; }
 .sell-sim__parts .btn[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .sell-sim__result { margin: 0; }
+/* La cifra no baja nunca de línea: se quedaba a la izquierda y rompía la columna. */
+.sell-sim__result .sheet__row { flex-wrap: nowrap; }
+.sell-sim__result dt { min-width: 0; }
+.sell-sim__result dd { flex: 0 1 auto; }
 .sell-sim__notes { margin: 12px 0; padding-left: 18px; display: grid; gap: 6px; font-size: var(--fs-sm); }
 @media (max-width: 700px) { .sell-sim__form { grid-template-columns: 1fr 1fr; } .sell-sim__form .field:last-child { grid-column: 1 / -1; } }
 
@@ -2655,11 +2749,11 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 }
 .dividend-months button:disabled { color: var(--text-2); cursor: default; }
 .dividend-months button[aria-pressed='true'] { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--accent); }
-.dividend-months__value { font-size: 11px; text-align: center; }
+.dividend-months__value { font-size: var(--fs-2xs); text-align: center; }
 .dividend-months__bar { display: flex; flex-direction: column; justify-content: flex-end; width: min(100%, 34px); margin: 0 auto; border-bottom: 1px solid var(--border); }
 .dividend-months__bar i { display: block; background: var(--accent); }
 .dividend-months__bar .is-estimated, .dividend-legend .is-estimated { background: color-mix(in oklab, var(--accent) 38%, transparent); }
-.dividend-months__name { font-size: 11px; text-align: center; }
+.dividend-months__name { font-size: var(--fs-2xs); text-align: center; }
 .dividend-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--accent); }
 .dividend-calendar { display: grid; gap: 14px; }
 .dividend-calendar h3 { margin: 0 0 4px; font-size: var(--fs-sm); color: var(--text-2); font-weight: 600; }
@@ -2732,36 +2826,539 @@ html[data-locked] #root, html[data-locked] dialog:not(.app-lock) { visibility: h
 .app-lock-settings { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ---------- Ficha en el móvil: una sola cabecera ---------- */
-/* La fila de la tabla repetía nombre, precio y variación justo encima: al abrir la ficha se oculta, como en escritorio. */
-@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
-  .wl-table tr.row.row--open:has(+ .row-expand) { display: none !important; }
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .xp .xp__head {
-    display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 10px; padding: 2px 40px 0 0;
+    display: flex; flex-wrap: nowrap; align-items: center; gap: 10px;
   }
-  .xp__head > .xp__logo { display: block; grid-row: 1; }
+  .xp__head > .xp__logo { display: block; }
   .xp__head > .xp__logo.logo--initials { display: inline-grid; }
-  .xp__head > .xp__id { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; min-width: 0; max-width: none; padding: 0; }
+  .xp__head > .xp__id { flex: 1 1 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; min-width: 0; max-width: none; padding: 0; }
   .xp__head .xp__name { font-size: var(--fs-md); font-weight: 650; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .xp__head > .xp__id .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .xp__head > .xp__quote { display: grid; grid-template-columns: 1fr auto; justify-items: end; align-items: center; gap: 1px 0; padding: 0; }
   .xp__head .xp__price { grid-column: 1 / -1; font-size: var(--fs-lg); line-height: 1.25; }
   .xp__head .xp__quote .delta { font-size: var(--fs-sm); }
   .xp__head .xp__quote > :nth-child(n + 3) { margin-left: 4px; }
-  .xp__head > .xp__status { grid-column: 1 / -1; flex-wrap: wrap; gap: 6px; margin: 8px -40px 0 0; font-size: var(--fs-sm); }
-  .xp__head > .xp__status:empty { display: none; }
   /* Las acciones, iguales y en una línea. */
-  .xp__head > .xp__tools {
-    grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin: 10px -40px 0 0;
+  .xp__under > .xp__tools {
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin: 0;
   }
-  .xp__head > .xp__tools > .btn { justify-content: center; gap: 6px; min-width: 0; min-height: 44px; padding: 0 4px; font-size: var(--fs-sm); white-space: nowrap; }
-  .xp__head > .xp__tools > .btn .icon { flex: none; color: var(--text-2); }
+  .xp__under > .xp__tools > .btn { justify-content: center; gap: 6px; min-width: 0; min-height: 44px; padding: 0 4px; font-size: var(--fs-sm); white-space: nowrap; }
+  .xp__under > .xp__tools > .btn .icon { flex: none; color: var(--text-2); }
   /* En la previa del buscador, «Añadir a <lista>» se lleva el sitio y recorta el nombre si es largo. */
-  .xp__head > .xp__tools:has(> .preview__split) { grid-auto-columns: auto; grid-template-columns: minmax(0, 1fr); }
+  .xp__under > .xp__tools:has(> .preview__split) { grid-auto-columns: auto; grid-template-columns: minmax(0, 1fr); }
   .xp__tools > .preview__split { display: flex; min-width: 0; }
   .xp__tools > .preview__split > .btn { min-height: 44px; }
   .xp__tools .preview__add { flex: 1; justify-content: center; min-width: 0; padding: 0 10px; font-size: var(--fs-sm); }
   .xp__tools .preview__add-more { flex: none; }
   .preview__add-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .xp__head > .xp__tools:has(> .preview__split) > .btn { padding: 0 14px; }
-  .xp__head > .xp__tools > .icon-btn:last-child { top: 0; right: -4px; }
+  .xp__under > .xp__tools:has(> .preview__split) > .btn { padding: 0 14px; }
 }
+
+/* ---------- Repaso general: detalles comunes ---------- */
+:root { accent-color: var(--accent); }
+.dialog__header > h2:focus { outline: none; }
+.highlights-toggle > .icon { flex: none; transition: transform 150ms ease-out; }
+.highlights-toggle[aria-expanded='true'] > .icon { transform: rotate(180deg); }
+.hl-figure small { display: inline-block; }
+/* Los desplegables de los formularios, con el aspecto de los campos: el iPhone los pintaba grises y con su propia flecha. */
+dialog select:not([multiple]) {
+  appearance: none; -webkit-appearance: none; padding-right: 30px; background-color: var(--surface); text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-2) 50%), linear-gradient(-45deg, transparent 50%, var(--text-2) 50%);
+  background-position: right 16px center, right 11px center; background-size: 5px 5px; background-repeat: no-repeat;
+}
+.tag-row__name { height: 32px; min-width: 0; padding: 0 10px; border: 1px solid var(--field-edge); border-radius: 8px; background: var(--surface); }
+/* «En cartera» en escritorio: dos líneas por valor. Con aviso de venta sobra la bolsa, y si no cabe se recorta el sector. */
+.price-line { display: flex; align-items: baseline; justify-content: flex-end; gap: 6px; white-space: nowrap; }
+@media (min-width: 1024px) {
+  .cartera-open .col-name .sub { flex-wrap: nowrap; }
+  .cartera-open .col-name .sub > * { flex: none; }
+  .cartera-open .col-name .sub > .sub-sector { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cartera-open .col-name .sub > .pill { order: -1; }
+  .cartera-open .col-name .sub:has(> .pill) > :is(.sub-exchange, .sub-sector) { display: none; }
+  .xp--compact .xp__data > .xp__tools { gap: 4px; }
+  .xp--compact .xp__data > .xp__tools > .btn { padding-inline: 8px; }
+  .xp--compact .xp__data > .xp__tools > .icon-btn { width: 28px; }
+}
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
+  .topbar .btn[data-tour='settings'] { color: var(--text-2); }
+  .tool-btn { width: 44px; min-height: 44px; border-radius: 10px; }
+  .cartera-open__pick { border-radius: 10px; }
+  /* Nombres enteros en dos líneas como mucho, igual que en Vigilar. */
+  .cartera-compact .col-name .name-btn:has(> .name-btn__text) { white-space: normal; line-height: 1.2; }
+  .cartera-compact .name-btn__text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis; }
+  .cartera-exposure .col-name .sub > .muted { display: none; } /* el ISIN está en la ficha */
+  .portfolio-breakdown .highlights { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; border: 0; background: none; }
+  .portfolio-breakdown.cartera-breakdown .hl-cell { display: block; padding: 0; border: 0; }
+  .portfolio-breakdown.cartera-breakdown :is(.hl-figure, .hl-figure.delta) { font-size: var(--fs-md); white-space: nowrap; }
+  .portfolio-breakdown.cartera-breakdown .hl-figure small { display: block; }
+  .portfolio-summary .cartera-totals .hl-cell { display: flex; flex-direction: column; justify-content: flex-start; }
+  .setting-row .input-suffix input { width: 72px; min-width: 0; }
+  .settings__panel .setting-row--stacked { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .setting-row--stacked .icon-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tag-row__name { height: 40px; }
+}
+/* En los móviles más estrechos, un punto menos de letra: «Broadcom» o «Hathaway» entran enteros. */
+@media (max-width: 380px) { table.wl-table.wl-table--watchlist.wl-table--watchlist .name-btn { font-size: var(--fs-sm); } }
+/* Botones de solo icono de las barras: cuadrados, con el número de filtros puestos en la esquina. */
+.tool-btn, .watchlist-toolbar .btn--icon { position: relative; flex: none; width: 34px; padding: 0; }
+.toolbar .btn--icon .count {
+  position: absolute; top: -5px; right: -5px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--accent); color: var(--accent-text); font-size: var(--fs-2xs); font-weight: 700; line-height: 18px; text-align: center;
+}
+.list-menu__item--plain { padding-left: 12px; }
+@media (max-width: 1023px) {
+  .cartera-filters:has(> .tool-btn) { flex-wrap: nowrap; }
+  .cartera-filters:has(> .tool-btn) > .search { flex: 1 1 0; min-width: 0; }
+  .cartera-filters:has(> .tool-btn) > .search::-webkit-search-cancel-button { display: none; }
+  .cartera-table.cartera-rest tbody { display: block; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  .cartera-table.cartera-rest tr.row {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto 60px; align-items: center; gap: 10px;
+    padding: 8px 12px; border: 0; border-radius: 0; background: none; box-shadow: none;
+  }
+  .cartera-table.cartera-rest tr.row + tr.row { border-top: 1px solid var(--border); }
+  .cartera-table.cartera-rest tr.row td { display: block; padding: 0; border: 0; }
+  .cartera-table.cartera-rest tr.row td.al-right { text-align: right !important; }
+  .cartera-table.cartera-rest tr.row td::before { content: none; }
+  .cartera-rest .name-btn { white-space: normal; text-align: left; }
+}
+.xp:focus { outline: none; }
+.xp-rail__price, .xp-rail__chg { text-align: right; justify-self: end; }
+.registro__count { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 6px; }
+.exposure__count { margin: 0 0 6px; }
+@media (min-width: 701px) {
+  .watchlist-toolbar, .cartera-toolbar { flex-wrap: nowrap; }
+  .toolbar .search { flex: 0 1 240px; min-width: 120px; margin-left: auto; }
+  .toolbar > .segmented { flex: none; }
+  .cartera-filter-btn { order: 1; }
+  .cartera-add { order: 4; }
+  .cartera-toolbar > .tool-btn:not(.cartera-filter-btn, .cartera-add, [aria-label^='Buscar']), .cartera-toolbar__menu > .tool-btn { order: 3; }
+  .cartera-toolbar__menu { display: contents; }
+}
+@media (min-width: 701px) and (max-width: 1279px) {
+  .cartera-toolbar { gap: 6px; }
+  .cartera-toolbar > .cartera-tabs { flex: 0 1 auto; min-width: 0; margin-right: auto; overflow-x: auto; scrollbar-width: none; }
+}
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) { .tool-btn { width: 44px; } .watchlist-toolbar .btn--icon { width: 44px; } }
+.sheet-level__add { color: var(--accent); font-weight: 500; }
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
+  .list-menu__item { min-height: 44px; }
+  .hl-items .link-btn { padding-block: 10px; margin-block: -6px; }
+  /* Guardar y Cancelar están abajo, al alcance del pulgar: arriba sobraban. */
+  .sheet__edit-actions { display: none; }
+}
+.xp__tools .btn:not(.preview__add-more) > .icon { display: none; }
+.sheet-level--unknown .sheet-level__dot { background: none; box-shadow: inset 0 0 0 1.5px var(--text-2); opacity: 0.5; }
+/* «Visitados» no tiene precios puestos: sus columnas solo enseñaban guiones. */
+.wl-table--visited :is(th, td).col-mobile-buy { display: none !important; }
+.wl-table--watchlist td.col-mobile-buy { text-align: right !important; }
+.wl-table--watchlist td.col-mobile-buy > .muted { display: block; }
+.watchlist-toolbar > .btn--icon:first-of-type:not(.watchlist-filter-trigger) { margin-left: auto; }
+
+/* ---------- Móvil: la ficha es una pantalla propia y los diálogos, hojas que salen de abajo ---------- */
+@keyframes ficha-in { from { opacity: 0; translate: 0 16px; } }
+@keyframes sheet-in { from { translate: 0 100%; } }
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
+  html:has(.row-expand .xp) { overflow: hidden; }
+  .row-expand .xp {
+    position: fixed; inset: 0; z-index: 45; width: auto !important; padding: 0 14px 24px;
+    overflow-y: auto; overscroll-behavior: contain; background: var(--bg); animation: ficha-in 180ms ease-out;
+  }
+  .row-expand .xp__main { flex: none; }
+  .row-expand .xp .xp__head {
+    position: sticky; top: 0; z-index: 4; min-height: 56px; margin-inline: -14px; padding: 6px 4px 6px 14px; background: var(--bg);
+  }
+  .xp__close { flex: none; width: 44px; height: 44px; }
+  .xp__under { display: flex; flex-direction: column; gap: 10px; }
+  .xp__under .xp__status { flex: none; flex-wrap: wrap; gap: 6px; }
+  .xp__under .xp__status:empty { display: none; }
+  .row-expand .xp .xp__switch, html.topbar-hidden .row-expand .xp .xp__switch { top: 56px; }
+  .row-expand .xp--show-grafico { padding-bottom: 0; }
+  /* Al editar: una fila cómoda por precio; el estado ya lo dice el color del punto. */
+  .sheet--editing .sheet-level__name { white-space: nowrap; }
+  .sheet--editing .sheet-level__name small { display: none; }
+  .sheet--editing .sheet-input:not(.sheet-input--notes) { height: 44px; margin: 0; }
+  .sheet--editing .sheet-level { padding-block: 4px; }
+  .sheet__more { min-height: 44px; margin: 0; }
+}
+/* Móvil girado: cabecera y pie bajos, que el formulario ya tiene poco sitio. */
+@media (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
+  .dialog { max-height: calc(100dvh - 8px); }
+  .dialog__header { padding-block: 2px; }
+  .dialog__footer { padding-block: 6px; }
+}
+@media (max-width: 500px), (max-width: 700px) and (min-height: 501px) {
+  .dialog:not(.dialog--preview) {
+    width: 100%; max-width: 100%; max-height: calc(100dvh - 32px - var(--kb, 0px)); margin: auto 0 var(--kb, 0px);
+    border-width: 1px 0 0; border-radius: 20px 20px 0 0; animation: sheet-in 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .dialog--settings:not(.dialog--preview) { height: calc(100dvh - 32px); }
+  .dialog:not(.dialog--preview) > .dialog__header { position: relative; padding-top: 20px; touch-action: none; }
+  .dialog:not(.dialog--preview) > .dialog__header::before {
+    content: ''; position: absolute; top: 8px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--border);
+  }
+}
+@media (prefers-reduced-motion: reduce) { .row-expand .xp, .dialog { animation: none !important; } }
+/* En «Venta», los estados van con el color de la venta, como en la tabla. */
+.status-filter--sell .swatch:is(.swatch--reached, .swatch--veryNear, .swatch--near, .swatch--far) { background: var(--c-sell); }
+/* Área táctil de 44 px para las ayudas, sin agrandar el dibujo. */
+@media (pointer: coarse) { .info-tip { position: relative; } .info-tip::before { content: ''; position: absolute; inset: -10px; } }
+/* El nombre de la lista abierta no baja de unas letras: antes cede el buscador. */
+.list-menu__split .tab__name { min-width: 3.5em; }
+/* Pantallas muy estrechas y letra muy grande. */
+@media (max-width: 340px) {
+  .wl-table--watchlist .num { letter-spacing: -0.03em; }
+  .portfolio-chart-tabs { overflow-x: auto; scrollbar-width: none; }
+  .portfolio-chart-tabs button { flex: none; padding-inline: 8px; }
+}
+@media (max-width: 700px) {
+  :root[data-font='xlarge'] .op-pair { grid-template-columns: minmax(0, 1fr); }
+  :root[data-font='xlarge'] .xp__under > .xp__tools { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :root[data-font='xlarge'] .portfolio-chart-tabs { overflow-x: auto; scrollbar-width: none; }
+  :root[data-font='xlarge'] .portfolio-chart-tabs button { flex: none; padding-inline: 8px; }
+  .cartera-compact .name-btn { overflow-wrap: break-word; hyphens: auto; }
+  :root[data-font='xlarge'] .cartera-compact .name-btn { hyphens: manual; }
+  :root[data-font='xlarge'] .cartera-compact .col-name .logo { display: none; }
+  :root[data-font='xlarge'] .portfolio-annual .table-wrap { overflow-x: auto; }
+  :root[data-font='xlarge'] .portfolio-annual .cartera-table { font-size: 0.7rem; }
+  :root[data-font='xlarge'] .cartera-exposure .col-name :is(.name, .name-btn, strong) { white-space: normal; }
+  .renta-summary th { white-space: normal; }
+  .renta-summary td { white-space: nowrap; }
+}
+.sheet-level--order .sheet-level__name small, .sheet-level--order .sheet-level__dist { color: var(--text); }
+.fam-access button { white-space: normal; }
+
+/* ---------- Tableta y portátil: lo que cabe en cada ancho ---------- */
+.th-side { display: none; }
+@media (min-width: 701px) and (max-width: 1279px) {
+  /* La lista de resultados es más ancha que el campo: se coloca respecto a la cabecera y no se sale de la pantalla. */
+  .combo--topbar { position: static; }
+  .topbar .combo--topbar .combo__list { left: auto; right: 12px; top: calc(100% + 4px); }
+  .combo--topbar .combo__spinner { display: none; }
+  .topbar .chip { white-space: nowrap; }
+}
+@media (min-width: 1024px) and (max-width: 1149px) {
+  .topbar .brand__name { display: none; }
+  .topbar .tabs { flex: 0 1 auto; min-width: 0; }
+  .topbar .topbar__search { flex: 0 100 300px; }
+}
+@media (min-width: 701px) and (pointer: coarse), (min-width: 701px) and (max-width: 1023px) {
+  .cartera-toolbar .tool-btn, .watchlist-toolbar .btn--icon { width: 44px; min-height: 44px; }
+}
+/* Vigilar: la columna del tercer precio, sin usar en ninguna fila, se queda en el hueco de un «+». */
+@media (min-width: 1024px) and (max-width: 1439px) {
+  .wl-table--app .col-trend { white-space: normal; }
+  .wl-table--app .col-trend .spark { width: 60px; }
+  .wl-table--app.no-level2 :is(th, td).col-level2, .wl-table--app.no-sell2 :is(th, td).col-sell2 { position: relative; width: 26px; padding-inline: 1px; text-align: center !important; }
+  .wl-table--app.no-level2 thead th.col-level2, .wl-table--app.no-sell2 thead th.col-sell2 { position: sticky; }
+  :is(.no-level2 .col-level2, .no-sell2 .col-sell2) .sort-ind, :is(.no-level2 .col-level2, .no-sell2 .col-sell2) .cell-add__text { display: none; }
+  :is(.no-level2 .col-level2, .no-sell2 .col-sell2) .cell-add { width: 24px; height: 28px; padding: 0; }
+  :is(.no-level2 .col-level2, .no-sell2 .col-sell2) .cell-add::before { content: '+'; font-size: var(--fs-md); }
+  @media (pointer: coarse) { :is(.no-level2 .col-level2, .no-sell2 .col-sell2) .cell-add { width: 44px; height: 44px; border-color: transparent; } }
+  .table-wrap--watchlist.has-more > table > tbody > tr.row > td.col-actions { box-shadow: -8px 0 10px -6px rgb(0 0 0 / 0.35); }
+  .table-wrap--watchlist.has-more > table > thead > tr:last-child > th.col-actions { right: 0; box-shadow: -8px 0 10px -6px rgb(0 0 0 / 0.35); }
+}
+/* En cartera: la divisa ya va en el precio y el sector está en la ficha. */
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .cartera-open .col-name .sub > :is(.badge, .sub-sector) { display: none; }
+  .cartera-open td.col-name { overflow: hidden; }
+  .cartera-open > :is(thead, tbody, tfoot) > tr > :is(th, td) { padding-inline: 7px; }
+}
+/* Tableta en vertical: columnas de la tabla de escritorio, las que caben. Un móvil girado sigue con las suyas. */
+@media (min-width: 701px) and (max-width: 1023px) and (min-height: 501px), (min-width: 701px) and (max-width: 1023px) and (pointer: fine) {
+  .wl-table--app:not(#x) { table-layout: auto; }
+  .wl-table--app:not(#x) > :is(thead, tbody) > tr > .col-mobile-price { display: none; }
+  .wl-table--app:not(#x) > :is(thead, tbody) > tr:not(.group-row, .row-expand) > :is(.col-price, .col-trend, .col-order),
+  .wl-table--app:not(#x).view-all > :is(thead, tbody) > tr:not(.group-row, .row-expand) > :is(.col-level0, .col-sell0),
+  .wl-table--app:not(#x).view-buy > :is(thead, tbody) > tr:not(.group-row, .row-expand) > :is(.col-level0, .col-level1),
+  .wl-table--app:not(#x).view-sell > :is(thead, tbody) > tr:not(.group-row, .row-expand) > :is(.col-sell0, .col-sell1) { display: table-cell; }
+  .wl-table--app:not(#x):is(.no-order, .wl-table--visited) > :is(thead, tbody) > tr > .col-order,
+  .wl-table--app:not(#x).wl-table--visited > :is(thead, tbody) > tr > :is(.col-level0, .col-sell0) { display: none; }
+  .wl-table--app .th-side { display: inline; }
+  .wl-table--app:not(#x) .col-name { width: auto; max-width: 240px; }
+  .wl-table--app:not(#x) td.al-right { text-align: right !important; }
+  .wl-table--app:not(#x) td .stack--right { align-items: flex-end; }
+  .wl-table--app:not(#x) .cell-edit { align-items: flex-end; min-height: 44px; justify-content: center; margin: -2px -4px -2px auto; padding: 2px 4px; }
+  /* Un «Añadir» con recuadro por fila cansaba: basta un «+». */
+  .wl-table--app:not(#x) .cell-add { min-width: 44px; min-height: 44px; padding: 0; border-color: transparent; }
+  .wl-table--app .cell-add__text { display: none; }
+  .wl-table--app .cell-add::before { content: '+'; font-size: var(--fs-lg); }
+  .wl-table--app:not(#x) td.col-price .num.strong { font-size: var(--fs-md); }
+  .wl-table--app:not(#x) .cell-input { width: 90px; height: 44px; }
+  .cartera-open__pick { display: none; }
+  .cartera-open:not(#x) > :is(thead, tbody, tfoot) > :is(tr, tr.row):not(.row-expand) > :is(.col-unrealized, .col-day, .col-historic) {
+    display: table-cell; padding: 7px 6px; vertical-align: middle; border-bottom: 1px solid var(--border);
+  }
+  .cartera-open:not(#x) .col-name { width: 34%; }
+  .cartera-exposure:not(#x) > :is(thead, tbody, tfoot) > :is(tr, tr.row) > :is(.col-direct, .col-funds) {
+    display: table-cell; padding: 7px 6px; vertical-align: middle; border-bottom: 1px solid var(--border);
+  }
+  .cartera-exposure:not(#x) :is(.col-name, .col-direct, .col-funds, .col-total, .col-weight) { width: auto; }
+  .cartera-exposure:not(#x) .col-name { width: 36%; }
+  .cartera-open .col-name .sub > .sub-sector { display: none; }
+  .registro-table:not(#x) { table-layout: auto; }
+  .registro-table:not(#x) > :is(thead, tbody) > tr > :is(.col-date, .col-shares, .col-price, .col-broker) {
+    display: table-cell; padding: 7px 6px; vertical-align: middle; border-bottom: 1px solid var(--border);
+  }
+  .registro-table:not(#x) .registro-mobile { display: none; }
+  .registro-table:not(#x) .registro-desktop { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .registro-table:not(#x) .col-instrument { width: 100%; max-width: 0; }
+  .registro-table:not(#x) :is(.col-type, .col-amount) { width: auto; white-space: nowrap; }
+}
+@media (min-width: 701px) and (max-width: 1023px) {
+  /* El nombre de la lista antes que un buscador ancho o el recuento. */
+  .topbar__search { flex: 1 100 110px; min-width: 100px; }
+  .topbar .tabs :is(.tab__count, .list-menu__count) { display: none; }
+}
+@media (min-width: 701px) and (max-width: 799px) {
+  .topbar .chip { display: none; }
+  .wl-table--app:not(#x):not(.no-order) > :is(thead, tbody) > tr:not(.row-expand) > .col-trend,
+  .registro-table:not(#x):not(#y) > :is(thead, tbody) > tr > .col-broker { display: none; }
+}
+
+/* Renta en el móvil: valor y fechas a la izquierda, resultado y su cuenta a la derecha. */
+.renta-list { list-style: none; margin: 0; padding: 0; }
+.renta-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px 0; border-top: 1px solid var(--border); }
+.renta-list li:first-child { border-top: 0; padding-top: 4px; }
+.renta-list li:last-child { border-top: 2px solid var(--border); font-weight: 600; padding-bottom: 0; }
+.renta-list li > strong { font-size: inherit; }
+.renta-list__name { overflow-wrap: anywhere; }
+.renta-list li > :nth-child(even) { text-align: right; }
+
+/* Volver, dentro de un diálogo con apartados: pegado al borde y con el título al lado. */
+.dialog__back { margin: 0 4px 0 -10px; }
+.dialog__back .icon { rotate: 90deg; }
+.dialog__header:has(.dialog__back) > h2 { margin-right: auto; }
+
+/* Desplegables: la misma flecha que en el resto de la app, no el triángulo del navegador. */
+:is(.op-more, .import-columns) > summary { display: flex; align-items: center; gap: 8px; list-style: none; }
+:is(.op-more, .import-columns) > summary::-webkit-details-marker { display: none; }
+:is(.op-more, .import-columns) > summary::after { content: ''; width: 7px; height: 7px; border: solid currentcolor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -2px; transition: rotate 150ms, translate 150ms; }
+:is(.op-more, .import-columns)[open] > summary::after { rotate: 225deg; translate: 0 2px; }
+.import-columns > summary { width: max-content; min-height: 44px; font-weight: 600; cursor: pointer; }
+@media (max-width: 700px) { .import-row-result { min-width: 220px; white-space: normal; } }
+
+/* Ajustes: lo que no son filas también va en su tarjeta. */
+.settings__panel :is(.color-groups, .color-preview) { padding: 14px 16px; margin-bottom: 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+/* Con el dedo, 44 px en toda la fila de la barra, sea cual sea el ancho. */
+@media (min-width: 701px) and (pointer: coarse) {
+  :is(.watchlist-toolbar, .cartera-toolbar, .topbar__right) :is(.btn, .icon-btn, .select-menu, input), .cartera-toolbar [role='tab'] { min-height: 44px; }
+  :is(.watchlist-toolbar, .topbar__right) :is(.btn--icon, .icon-btn) { min-width: 44px; }
+  :is(.watchlist-toolbar, .cartera-toolbar) .segmented button { min-height: 40px; }
+}
+
+/* Operaciones: una sola separación entre campos y sin hueco doble al cambiar de grupo. */
+.op-pair { row-gap: 12px; }
+.op-quick { margin: 4px 0 8px; padding-bottom: 0; }
+.op-types ~ .form__section { padding-block: 6px; }
+.op-more { padding-top: 6px; }
+
+/* ¿Y si vendo?: las partes, pegadas a las acciones; en ancho, bajo los tres campos. */
+.sell-sim__form > .sell-sim__parts { grid-column: 1 / -1; margin: 0; }
+.sell-sim__result { margin-top: 12px; }
+@media (min-width: 701px) { .sell-sim__form > .sell-sim__parts { order: 1; } }
+.sell-sim .is-stale { opacity: 0.35; }
+
+/* Vista previa de la importación en el móvil: una fila por operación, con su error a todo el ancho. */
+.import-list { list-style: none; margin: 0; padding: 0; }
+.import-list li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+.import-list input { width: 20px; height: 20px; }
+.import-list__name { font-weight: 600; overflow-wrap: anywhere; }
+.import-list :is(.sub, .import-row-result) { grid-column: 2 / -1; }
+.row--out > :not(:first-child) { opacity: 0.5; }
+.import-done { display: flex; align-items: flex-start; gap: 10px; margin: 0; }
+.import-done .icon { flex: none; color: var(--up); }
+
+/* Horas: con el icono del reloj, los minutos no cabían en Android. */
+.setting-row input[type='time'] { min-width: 108px; }
+.setting-row .input-suffix:has(input[type='time']) { flex-wrap: wrap; }
+
+@media (max-width: 700px) {
+  /* Ventas y cobros por año: cabe entera, así que va como las demás tarjetas. */
+  .portfolio-annual .table-wrap { margin: 0; overflow: visible; background: none; box-shadow: none; }
+  .portfolio-annual .cartera-table:not(#x) { width: 100%; }
+  .portfolio-annual .cartera-table:not(#x) thead th { background: none; }
+  .portfolio-annual .cartera-table:not(#x) :is(th, td):first-child { position: static; padding-left: 0; border-right: 0; box-shadow: none; }
+  .portfolio-annual .cartera-table:not(#x) :is(th, td):last-child { padding-right: 0; }
+  /* Cabeceras bajas en todas las tablas; el toque llega a 44 px por fuera del texto. */
+  .cartera-table:not(#x) thead .th-btn { position: relative; min-height: 32px; }
+  .cartera-table:not(#x) thead .th-btn::before { content: ''; position: absolute; inset: -6px 0; }
+}
+
+/* Avisos con «Reintentar»: el texto a un lado y el botón al otro. */
+.error-box:has(> .btn:last-child) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.skel-watch-bar { height: 34px; margin-bottom: 10px; }
+.hl-strip--skel { height: 37px; overflow: hidden; }
+@media (max-width: 700px) { .skel-watch-bar { height: 44px; } .hl-strip--skel { flex-flow: row nowrap; height: 44px; } }
+.field__help:empty { display: none; }
+.sell-sim__result { margin-top: 0; }
+/* Ficha de Vigilar en un portátil: sin los iconos, los botones y la ✕ caben en una línea. */
+@media (min-width: 1024px) { .xp--compact .xp__data > .xp__tools > .btn:not(.preview__add-more) > .icon { display: none; } }
+.sheet-input[aria-invalid] { border-color: var(--danger); }
+.demo-banner a { color: var(--accent); }
+/* Safari de iOS amplía la página al entrar en un campo con letra de menos de 16 px. */
+@media (pointer: coarse) {
+  .field :is(input, select, textarea, .date-field), .sheet-input.sheet-input--notes, .setting-row :is(input, select) { font-size: max(16px, 1em); }
+}
+@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
+  /* Al editar la ficha, el pie va pegado abajo y a todo el ancho, como en los diálogos, y sube con el teclado. */
+  .sheet--editing { columns: auto !important; padding-bottom: 72px; }
+  .sheet__bottom-actions, html:has(:is(input, textarea):focus) .sheet__bottom-actions {
+    position: fixed; inset: auto 0 var(--kb, 0px); z-index: 5; margin: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--border); border-radius: 0; box-shadow: none;
+  }
+  /* «Orden de compra» junto a su precio: con el punto delante no cabía a 360. */
+  .sheet--editing .sheet-level:has(.sheet-check) > .sheet-level__dot { display: none; }
+  .sheet--editing .sheet-level > .sheet-check { grid-column: 1 / 3; }
+  .sheet--editing .sheet-level > .sheet-check.sheet-level__name--wide { grid-column: 1 / 4; }
+}
+/* Móvil girado: los buscadores llenan su fila y los menús del gráfico aprovechan el alto. */
+@media (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
+  .topbar .combo--topbar .combo__list { left: 0; right: 0; width: auto; }
+  .watchlist-toolbar .search, .cartera-toolbar .search { flex: 1 1 auto; max-width: none; margin-left: 0; }
+  .xp-candles__dd { max-height: calc(100dvh - 64px); }
+}
+/* Los títulos de las columnas siguen a la vista al bajar por la lista. */
+@media (max-width: 700px) {
+  .table-wrap--watchlist { overflow: clip; }
+  .table-wrap--watchlist > .wl-table > thead th { position: sticky; top: var(--topbar-h, 0px); z-index: 2; background: var(--surface-2); transition: top 0.2s ease-out; }
+  html.topbar-hidden .table-wrap--watchlist > .wl-table > thead th { top: 0; }
+}
+.xp__under > .xp__tools > .pill { justify-self: start; }
+.xp-rail__item--on { cursor: pointer; }
+.xp-rail__item--on .delta.down { color: color-mix(in srgb, var(--down), var(--text) 22%); }
+@media (min-width: 1024px) and (pointer: coarse) {
+  .xp--compact .xp__data > .xp__tools > .btn { min-height: 44px; }
+  .xp--compact .xp__data > .xp__tools > .icon-btn { width: 44px; height: 44px; }
+  .sheet__edit { width: 44px; height: 44px; margin: -9px -8px; }
+}
+/* La tarjeta mide lo mismo con cualquiera de sus gráficas: lo de debajo no salta al cambiar. */
+@media (min-width: 1024px) { .portfolio-charts { min-height: 500px; } }
+.renta-table tfoot :is(th, td), .portfolio-annual .cartera-table tfoot :is(th, td) { border-bottom: 0; }
+.pcard:has(> .table-wrap:last-child) { padding-bottom: 6px; }
+.badge--btn::after { inset: -4px; }
+/* Sin filas no hay columnas que titular. */
+.table-wrap--watchlist:not(:has(tbody tr.row)) thead { display: none; }
+@media (max-width: 700px) {
+  /* Hueco al final para que la última fila no quede bajo la barra ni bajo el aviso de «añadido». */
+  .content { padding-bottom: calc(var(--nav-bottom) + 150px); }
+  .dialog--preview { width: 100vw; height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+  .dialog--preview .xp { max-height: 100dvh; height: 100dvh; padding-inline: 14px; }
+}
+/* Con un diálogo abierto, los avisos salen arriba: abajo tapaban los campos y los botones. */
+dialog .toasts { bottom: auto !important; top: calc(8px + env(safe-area-inset-top, 0px)); }
+.op-pair + .op-pair { margin-top: 12px; }
+.sort-ind:empty { display: none; }
+.sheet-level__add { grid-column: 3 / -1; justify-self: end; }
+.sheet-level__add + .sheet-level__dist { display: none; }
+.dividend-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.import-invalid { margin-bottom: 10px; }
+/* Secciones de la cartera en un portátil pequeño: enteras y en una línea. */
+.cartera-tabs button { white-space: nowrap; }
+@media (min-width: 1024px) and (max-width: 1180px) { .cartera-toolbar .search { flex: 0 1 150px; } .cartera-toolbar .cartera-tabs button { padding-inline: 8px; } }
+@media (min-width: 701px) { .cartera-table .col-name .sub { max-width: 100%; overflow: hidden; text-overflow: ellipsis; } }
+@media (max-width: 500px) {
+  :root[data-font='xlarge'] .watchlist-toolbar .side-filter .count { display: none; }
+  :root[data-font='xlarge'] .portfolio-chart-tabs button { padding-inline: 4px; }
+}
+:root .renta-list li > .sub.num:nth-child(3) { white-space: normal !important; }
+/* Marcar operaciones no mueve la tabla: la barra flota abajo. */
+@media (min-width: 701px) {
+  .bulkbar { position: fixed; top: auto; bottom: 20px; left: 50%; translate: -50%; z-index: 40; margin: 0; max-width: calc(100vw - 32px); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
+}
+.row--sell:not(.row--reached, .row--order) td.col-name { box-shadow: inset 4px 0 0 var(--sell-fg); }
+.dialog--confirm .dialog__body:empty { display: none; }
+@media (pointer: coarse) { .op-types button, .op-types__more.select, .chip-btn { min-height: 44px; } }
+@media (min-width: 701px) and (max-width: 1023px) { .cartera-toolbar .cartera-tabs button { padding-inline: 7px; } }
+.registro-table .notes { overflow: hidden; text-overflow: ellipsis; }
+.sheet__bottom-actions { flex-wrap: wrap; }
+.sheet__bottom-actions > .error-box { flex: 1 0 100%; margin: 0; }
+.xp--cartera .sell-sim__open { column-span: all; }
+.exposure-open { padding: 4px 12px 12px 44px; background: var(--surface); }
+.exposure-open .exposure-part { min-height: 44px; padding-inline: 14px; }
+.exposure-part, .exposure-part .ticker { font-size: var(--fs-sm); }
+@media (max-width: 600px) { :is(.renta-table, .ticker-lots, .ticker-ops, .portfolio-annual .cartera-table) > thead > tr > th:first-child { background: var(--surface-2); } }
+@media (max-width: 700px) {
+  .xp__switch--tabs { mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); padding-right: 20px; }
+  .xp--cartera .xp__head .sub { display: block; }
+}
+.file-btn { width: 100%; min-height: 44px; justify-content: center; cursor: pointer; }
+.file-btn__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Todos los desplegables, con la misma flecha. */
+:is(.import-instruments, .import-row-result details) > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; list-style: none; }
+:is(.import-instruments, .import-row-result details) > summary::-webkit-details-marker { display: none; }
+:is(.import-instruments, .import-row-result details) > summary::after { content: ''; width: 7px; height: 7px; border: solid currentcolor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; translate: 0 -2px; }
+:is(.import-instruments, .import-row-result details)[open] > summary::after { rotate: 225deg; translate: 0 2px; }
+/* La muestra enseña el color como sale en la app, adaptado al tema. */
+.color-field--up input::-webkit-color-swatch { background: var(--up) !important; }
+.color-field--down input::-webkit-color-swatch { background: var(--down) !important; }
+.setting-row input[type='time'] { min-width: 124px; }
+.op-types ~ .form__section .item-id { margin-bottom: 8px; }
+.field > .file-btn { font-size: var(--fs-md); color: var(--text); }
+.field > .file-btn.btn--primary { color: var(--accent-text); }
+@media (max-width: 700px) { .portfolio-summary .cartera-totals .hl-figure small { display: block; } }
+.tab__name { padding-right: 1px; }
+.sync__btn[aria-disabled] { cursor: default; }
+/* La cabecera del diálogo ya lo dice, y las condiciones se aceptaron al crear la cuenta. */
+.dialog--expired :is(.fam-access__title, .fam-access__sub, .fam-access__legal) { display: none; }
+.dialog--expired .fam-access { padding: 12px 0 0; border: 0; background: none; box-shadow: none; width: 100%; max-width: none; }
+.dialog--expired .fam-access__btn { white-space: normal; }
+.form > .error-box:last-child { margin-bottom: 12px; }
+.pill__mark { margin-right: 3px; font-weight: 500; }
+@media (max-width: 700px) {
+  .hl-strip .hl-group__label { flex-basis: 100%; }
+  .hl-strip .hl-group { row-gap: 2px; }
+  .topbar :is(.btn--icon, .sync__btn) { min-width: 44px; justify-content: center; }
+}
+
+/* ---------- Ajustes: acciones de una fila, y repaso de tableta ---------- */
+.settings-actions { display: flex; gap: 8px; }
+.sell-sim__notes:has(> :only-child) { padding-left: 0; list-style: none; }
+@media (max-width: 700px) { .settings-actions > .btn { flex: 1; min-height: 44px; } }
+@media (min-width: 701px) and (max-width: 1023px) and (pointer: fine) { .field .date-field { min-height: 0; } }
+.btn { user-select: none; -webkit-user-select: none; }
+/* El arranque ocupa lo mismo que lo que llega. */
+.topbar:has(> .skel-seg) { min-height: 65px; }
+.topbar > .skel-seg { padding: 0; border: 0; background: none; }
+.skel-chart { opacity: 0.55; }
+@media (max-width: 700px) {
+  .topbar:has(> .skel-seg) { min-height: 53px; }
+  .topbar .brand:has(+ .skel-seg), .topbar > .skel-seg > :not(:first-child) { display: none; }
+  .topbar > .skel-seg { padding-left: 8px; }
+  .hl-strip--skel :is(.hl-group:not(:first-child), .skel:not(:first-child)) { display: none; }
+  .hl-strip--skel .skel { width: 180px !important; }
+  .skel-page .skel-toolbar:first-child .skel-seg { gap: 14px; padding-inline: 4px; border: 0; background: none; }
+  .skel-page .skel-toolbar:first-child .skel-seg > :nth-child(-n + 3) { display: block; }
+  .skel-page .skel-toolbar:first-child > .skel { width: 44px !important; height: 44px !important; border-radius: 12px; }
+  :root:is([data-font='large'], [data-font='xlarge']) .highlights-toggle span:first-child { white-space: normal; }
+}
+@media (max-width: 340px) { .date-field .icon--calendar { display: none; } }
+/* La sesión caducada sale encima de la app: sus botones, no los de la portada. */
+.dialog--expired .fam-access .fam-access__btn { border-color: var(--border); font-family: inherit; font-size: var(--fs-md); font-weight: 600; letter-spacing: 0; text-transform: none; }
+.dialog--expired .fam-access .fam-access__btn--primary { border-color: transparent; background: var(--accent); color: var(--accent-text); }
+.dialog--expired .fam-access .fam-access__btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, black); }
+@media (min-width: 1024px) {
+  :root[data-font='xlarge'] .cartera-open .col-name .sub { flex-wrap: wrap; }
+  :root[data-font='xlarge'] .cartera-open .col-name .sub > .sub-sector { display: none; }
+}
+.table-wrap--watchlist:not(:has(tbody tr.row)) { display: none; }
+.sheet-kpi dd.delta, .cartera-table .sheet-kpi dd.delta { font-size: 1rem; }
+.cartera-table .sheet-kpi__sub.delta { font-size: var(--fs-2xs); }
+.sheet-kpis:not(.sheet-kpis--two):has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 701px) { .toasts { width: max-content; max-width: min(640px, calc(100vw - 32px)); } }
+@media (min-width: 1024px) and (max-width: 1149px) { .wl-table--app > :is(thead, tbody) > tr:not(.row-expand) > :is(th, td):not(.col-name) { padding-inline: 4px; } }
+@media (min-width: 701px) and (max-width: 1023px) {
+  .cartera-table:has(> tbody > .row-expand) > thead th { position: static; }
+  .pd-watch .wl-table--watchlist tr:not(.group-row) > .col-mobile-buy { display: table-cell !important; width: 20%; }
+  .pd-watch td.col-mobile-buy > * { margin-left: auto; }
+  .pd-watch td.col-mobile-buy .stack { align-items: flex-end; }
+  .pd-watch .wl-table--watchlist tr:not(.group-row) > .col-name { width: 36%; }
+  .pd-watch .wl-table--watchlist tr:not(.group-row) > :is(.col-mobile-price, .col-mobile-signal) { width: 22%; }
+}
+@media (max-width: 700px) {
+  .registro__count .btn { min-height: 44px; min-width: 44px; }
+  .ticker-ops .cell-link { display: block; padding-block: 12px; margin-block: -12px; }
+  .portfolio-charts h2 { white-space: nowrap; }
+}
+@media (max-width: 700px) { html:has(.toasts:popover-open) .row-expand .xp { padding-bottom: 96px; } }

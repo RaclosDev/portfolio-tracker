@@ -26,9 +26,18 @@ describe('checkOperation', () => {
   });
 
   it('cada cifra mal escrita señala su propio campo', () => {
-    expect(check({ shares: '1O' })).toEqual({ field: 'op-shares', message: 'Acciones: «1O» no es un número válido.' });
+    expect(check({ shares: '1O' })).toEqual({ field: 'op-shares', message: 'No es un número válido.' });
     expect(check({ price: '16,4217,10' })?.field).toBe('op-price');
     expect(check({ fees: 'x' })?.field).toBe('op-fees');
+  });
+
+  it('cero, negativo, vacío o desorbitado también se dicen en su campo', () => {
+    expect(check({ shares: '-5' })).toEqual({ field: 'op-shares', message: 'Tiene que ser mayor que 0' });
+    expect(check({ shares: '' })?.field).toBe('op-shares');
+    expect(check({ shares: '99999999999999999999' })).toEqual({ field: 'op-shares', message: 'Demasiado grande' });
+    expect(check({ price: '0' })).toBeNull();
+    expect(check({ amounts: [['op-amount', 'x']] })?.field).toBe('op-amount');
+    expect(check({ type: 'dividend', amounts: [['op-gross', '-3'], ['op-wh-es', '-1']] })?.field).toBe('op-wh-es');
   });
 
   it('en un cobro las comisiones son las del apartado del cobro', () => {

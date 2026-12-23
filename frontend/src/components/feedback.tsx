@@ -13,18 +13,24 @@ import { Dialog } from './Dialog.tsx';
 export interface ToastAction {
   label: string;
   onClick: () => void | Promise<void>;
+  /** Varios seguidos de la misma clase se juntan en un aviso, y su botón los deshace todos, del último al primero. */
+  group?: { key: string; text: (n: number) => string };
 }
 interface Toast {
   id: number;
   message: string;
   kind: 'ok' | 'error';
   action?: ToastAction;
+  /** Lo que queda por hacer al pulsar el botón: se vacía de atrás adelante. */
+  steps: ToastAction['onClick'][];
+  running?: boolean;
   duration: number;
 }
 interface ConfirmRequest {
   title: string;
   message: string;
   confirmLabel?: string;
+  cancelLabel?: string;
   danger?: boolean;
   resolve: (ok: boolean) => void;
 }
@@ -43,8 +49,15 @@ export function toast(message: string, opts: { kind?: 'ok' | 'error'; action?: T
   const kind = opts.kind ?? 'ok';
   // Con acción (Deshacer) o error se deja más tiempo para leerlo y reaccionar: en el móvil, 8 s no daban.
   const duration = opts.duration ?? (opts.action ? 15000 : kind === 'error' ? 7000 : 3500);
-  const t: Toast = { id: nextId++, message, kind, action: opts.action, duration };
-  toasts = [...toasts.slice(-2), t]; // como mucho 3 a la vez
+  const group = opts.action?.group;
+  const joined = group && toasts.find((x) => x.action?.group?.key === group.key && !x.running);
+  const steps = [...(joined?.steps ?? []), ...(opts.action ? [opts.action.onClick] : [])];
+  const t: Toast = { id: nextId++, message: joined ? group.text(steps.length) : message, kind, action: opts.action, steps, duration };
+  // El mismo aviso otra vez sustituye al anterior, salvo que lleve su propio «Deshacer»: se perdería.
+  const rest = toasts.filter((x) => x !== joined && (x.message !== message || (x.action && x.kind === 'ok')));
+  // Como mucho 3 a la vez; se van antes los que no ofrecen nada.
+  while (rest.length > 2) rest.splice(Math.max(0, rest.findIndex((x) => !x.action)), 1);
+  toasts = [...rest, t];
   emit();
   return t.id;
 }
@@ -66,13 +79,18 @@ export const errorText = (e: unknown, fallback = 'No se pudo completar la acció
  * Con `fields`, cada uno con su campo delante.
  */
 export function formError(e: unknown, fallback?: string, fields = false): string {
+  // Se vuelve a entrar encima del formulario: el aviso viejo no pinta nada al volver.
+  if ((e as { status?: number } | null)?.status === 401) return '';
   const issues = (e as { issues?: { path: string; message: string }[] } | null)?.issues;
   const text = issues?.map((i) => (fields && i.path ? `${i.path}: ${i.message}` : i.message)).filter(Boolean).join(' · ');
   return text || errorText(e, fallback);
 }
 
 /** Aviso de error estándar, para usar en onError o en un catch. */
-export const toastError = (fallback: string) => (e: unknown) => toast(errorText(e, fallback), { kind: 'error' });
+export const toastError = (fallback: string) => (e: unknown): void => {
+  // Sin devolver nada: el número del aviso pasaba por un «ha ido bien» en `const ok = await x.catch(toastError(…))`.
+  toast(errorText(e, fallback), { kind: 'error' });
+};
 
 /** Sustituto de window.confirm() con el estilo de la app. */
 export function confirmAction(req: Omit<ConfirmRequest, 'resolve'>) {
@@ -108,7 +126,8 @@ export function FeedbackHost() {
   // La zona de avisos es un popover manual que se vuelve a mostrar con cada aviso para quedar encima de ellos.
   useLayoutEffect(() => {
     const el = region.current;
-    if (!el?.showPopover) return;
+    // El diálogo que la contenía puede haberse cerrado ya: mostrarla suelta tumbaba la app entera.
+    if (!el?.showPopover || !el.isConnected) return;
     if (el.matches(':popover-open')) el.hidePopover();
     if (list.length) el.showPopover();
   }, [list, req, host]);
@@ -120,7 +139,7 @@ export function FeedbackHost() {
             <ToastView key={t.id} t={t} />
           ))}
         </div>,
-        host ?? document.body,
+        host?.isConnected ? host : document.body,
       )}
       {req && (
         <Dialog
@@ -130,12 +149,13 @@ export function FeedbackHost() {
           footer={
             <>
               <span className="spacer" />
-              <button type="button" className="btn" onClick={() => finishConfirm(false)}>
-                Cancelar
+              {/* Si se pierde algo, el foco va a la opción segura: Escape e Intro seguidos borraban lo escrito. */}
+              <button type="button" className="btn" data-autofocus={req.danger || undefined} onClick={() => finishConfirm(false)}>
+                {req.cancelLabel ?? 'Cancelar'}
               </button>
               <button
                 type="button"
-                data-autofocus
+                data-autofocus={!req.danger || undefined}
                 className={`btn ${req.danger ? 'btn--danger' : 'btn--primary'}`}
                 onClick={() => finishConfirm(true)}
               >
@@ -144,7 +164,7 @@ export function FeedbackHost() {
             </>
           }
         >
-          <p className="confirm__msg">{req.message}</p>
+          {req.message && <p className="confirm__msg">{req.message}</p>}
         </Dialog>
       )}
     </>
@@ -163,12 +183,15 @@ function ToastView({ t }: { t: Toast }) {
   const run = async () => {
     if (!t.action || busy) return;
     setBusy(true);
+    t.running = true;
+    const all = async () => { while (t.steps.length) { await t.steps.at(-1)!(); t.steps.pop(); } };
     try {
-      await t.action.onClick();
+      await all();
       dismissToast(t.id);
     } catch (e) {
       dismissToast(t.id);
-      toast(errorText(e, 'No se pudo deshacer.'), { kind: 'error' });
+      // Sin el botón, lo borrado ya no se podía recuperar.
+      toast((e as { status?: number } | null)?.status ? errorText(e, 'No se pudo deshacer.') : 'No se pudo deshacer.', { kind: 'error', action: { label: 'Reintentar', onClick: all } });
     }
   };
 

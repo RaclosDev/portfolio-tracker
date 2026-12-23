@@ -1,3 +1,4 @@
+import { emailProblem } from './emailProblem.ts';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { ApiError, api, reloadSession } from '../../api/client.ts';
@@ -21,7 +22,8 @@ export function ForgotPasswordPage() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!email.trim()) { setError('Escribe tu email.'); return; }
+    const problem = emailProblem(email);
+    if (problem) { setError(problem); return; }
     setBusy(true);
     setError(null);
     try {
@@ -54,7 +56,7 @@ export function ForgotPasswordPage() {
             <p className="fam-access__sub">
               Escribe el correo de tu cuenta y te mandamos un enlace para elegir una contraseña nueva.
             </p>
-            <form className="fam-access__form" onSubmit={submit} aria-labelledby="forgot-title" aria-busy={busy}>
+            <form className="fam-access__form" onSubmit={submit} aria-labelledby="forgot-title" aria-busy={busy} noValidate>
               <label className="fam-access__field">
                 Email
                 <input
@@ -167,7 +169,7 @@ export function ResetPasswordPage({ signedIn }: { signedIn: boolean }) {
       <div className="fam-access">
         <h1 id="reset-title" className="fam-access__title">Elige tu contraseña</h1>
         <p className="fam-access__sub">Al cambiarla se cierran las sesiones abiertas en todos tus dispositivos.</p>
-        <form className="fam-access__form" onSubmit={submit} aria-labelledby="reset-title" aria-busy={busy}>
+        <form className="fam-access__form" onSubmit={submit} aria-labelledby="reset-title" aria-busy={busy} noValidate>
           <label className="fam-access__field">
             <span id="reset-pass-label">Contraseña nueva</span>
             <span className="fam-access__password">

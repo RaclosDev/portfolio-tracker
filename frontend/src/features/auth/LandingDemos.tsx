@@ -4,6 +4,7 @@ import {
   computeMetrics,
   DEFAULT_STATUS_NAMES,
   localToday,
+  OPERATION_LABELS,
   type AlertRecord,
   type CarteraView,
   type FundComposition,
@@ -19,7 +20,6 @@ import { buildModel, type CarteraModel } from '../cartera/model.ts';
 import { LotsTable } from '../cartera/TickerParts.tsx';
 import { Highlights } from '../watchlist/Highlights.tsx';
 import { nearestGap } from '../watchlist/order.ts';
-import { filterRow, StatusFilter, type Filter } from '../watchlist/StatusFilter.tsx';
 import { columns, MobileLevel, PriceCell, type CellCtx } from '../watchlist/WatchlistTable.tsx';
 import './landing-demos.css';
 
@@ -123,7 +123,6 @@ const byNearest = (a: WatchlistRow, b: WatchlistRow) =>
 export function WatchDemo() {
   const data = useDemo();
   const [rows, setRows] = useState<WatchlistRow[] | null>(null);
-  const [filter, setFilter] = useState<Filter>('all');
   const [push, setPush] = useState<Push | null>(null);
   const [blink, setBlink] = useState<number | null>(null);
   useEffect(() => { if (data) setRows([...data.watch.rows].sort(byNearest)); }, [data]);
@@ -176,7 +175,7 @@ export function WatchDemo() {
   };
   const visible = TABLE_COLUMNS.map((id) => columns.find((c) => c.id === id)).filter((c) => c !== undefined);
   const level = (i: number) => columns.find((c) => c.id === `level${i}`);
-  const shown = rows.filter(filterRow(filter)).slice(0, SHOWN_ROWS);
+  const shown = rows.slice(0, SHOWN_ROWS);
   const groups: { label: string | null; span: number }[] = [];
   for (const c of visible) {
     const last = groups.at(-1);
@@ -197,9 +196,6 @@ export function WatchDemo() {
       </div>
       <div className="pd-app">
         <Highlights rows={rows} base={ctx.base} onLocate={() => undefined} quoteInfo={null} />
-        <div className="pd-watch__filters">
-          <StatusFilter rows={rows} bands={data.settings.bands} names={statusNames} value={filter} onChange={setFilter} />
-        </div>
         <div className="table-wrap table-wrap--watchlist">
           <table className="wl-table wl-table--watchlist">
             <thead>
@@ -217,7 +213,6 @@ export function WatchDemo() {
                 <th className="col-mobile-price al-right">Precio</th>
                 <th className="col-mobile-signal al-right">Estado</th>
                 <th className="col-mobile-buy al-right">Compra 1</th>
-                <th className="col-mobile-buy al-right">Compra 2</th>
               </tr>
             </thead>
             <tbody>
@@ -232,14 +227,13 @@ export function WatchDemo() {
                       {r.metrics.status === 'unknown'
                         ? <span className="muted">Sin datos</span>
                         : <span className={`pill pill--${r.metrics.status}`}>{statusNames[r.metrics.status]}</span>}
-                      {r.metrics.nearestDistancePct != null && <span className="num sub">{pct(r.metrics.nearestDistancePct)}</span>}
+                      {r.metrics.nearestDistancePct != null && r.metrics.status !== 'reached' && <span className="num sub">{pct(r.metrics.nearestDistancePct)}</span>}
                       {r.metrics.sellStatus === 'reached' && <span className="pill pill--sell">Zona de venta</span>}
                       {(r.item.orderActive || r.item.sellOrderActive) && <span className="pill watchlist-order-pill">Con orden</span>}
                     </span>
                   </td>
                   {/* En el móvil la app edita las compras en su diálogo; aquí la celda se puede pulsar también. */}
                   <td className="col-mobile-buy al-right">{level(0)?.cell(r, ctx) ?? <MobileLevel row={r} index={0} />}</td>
-                  <td className="col-mobile-buy al-right">{level(1)?.cell(r, ctx) ?? <MobileLevel row={r} index={1} />}</td>
                 </tr>
               ))}
             </tbody>
@@ -248,7 +242,7 @@ export function WatchDemo() {
       </div>
       <p className="pd-caption">
         <strong>Pulsa un precio de compra</strong> y cámbialo, como en la aplicación: súbelo hasta la cotización y
-        salta el aviso. Cotizaciones reales; listas y precios de compra de ejemplo.
+        salta el aviso. Precios de compra de ejemplo.
       </p>
     </div>
   );
@@ -477,7 +471,7 @@ function TaxFeature({ data }: { data: DemoData }) {
         <tfoot>
           <tr>
             <td>{y.balanceEstimate >= 0 ? 'A pagar (estimado)' : 'A devolver (estimado)'}</td>
-            <td className={`al-right num delta ${y.balanceEstimate >= 0 ? 'down' : 'up'}`}>{money(Math.abs(y.balanceEstimate), 'EUR', 2)}</td>
+            <td className={`al-right num${y.balanceEstimate >= 0 ? '' : ' delta up'}`}>{money(Math.abs(y.balanceEstimate), 'EUR', 2)}</td>
           </tr>
         </tfoot>
       </table>
@@ -526,7 +520,7 @@ function HistoryFeature({ data }: { data: DemoData }) {
           <li key={o.id}>
             <CompanyLogo isin={inst.get(o.ticker)?.isin ?? undefined} symbol={o.ticker} name={names.get(o.ticker) ?? o.ticker} size={24} />
             <span className="pd-hist__what"><strong>{names.get(o.ticker) ?? o.ticker}</strong><span>{shortDate(o.date)} · {o.broker ?? 'Sin bróker'}</span></span>
-            <span className={`badge pd-hist__kind pd-hist__kind--${o.type}`}>{o.type}</span>
+            <span className={`badge pd-hist__kind pd-hist__kind--${o.type}`}>{OPERATION_LABELS[o.type]}</span>
           </li>
         ))}
       </ul>

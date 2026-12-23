@@ -21,6 +21,8 @@
         <java.version>21</java.version>
         <jjwt.version>0.13.0</jjwt.version>
         <sentry.version>8.68.0</sentry.version>
+        <!-- CVE-2026-118028: quitar cuando Spring Boot traiga 11.0.29 o posterior. -->
+        <tomcat.version>11.0.29</tomcat.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     </properties>

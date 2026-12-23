@@ -122,7 +122,7 @@ export type Colors = ReturnType<typeof themeColors>;
  * Letra de la app para los ejes y etiquetas del gráfico. El lienzo no hereda nada: con «inherit» la librería
  * acababa en la letra por defecto del navegador (10 px sans-serif), más pequeña y distinta del resto de la app.
  */
-export const chartFont = () => '-apple-system, BlinkMacSystemFont, "Trebuchet MS", Roboto, Ubuntu, sans-serif';
+export const chartFont = () => '"Inter Variable", Inter, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif';
 
 /**
  * Precios de los ejes con coma decimal, como el resto de la app (16,42 y no 16.42): la librería formatea los

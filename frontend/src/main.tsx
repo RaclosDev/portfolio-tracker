@@ -1,3 +1,4 @@
+import { trackKeyboardInset } from "./lib/keyboardInset.ts";
 import { EMBED } from "./demo/embed.ts"; // antes que nada: cambia el almacenamiento si va dentro de la portada
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
@@ -69,7 +70,8 @@ preventIOSFocusZoom();
 const queryClient = new QueryClient({
   // staleTime corto: lo que trae el arranque conjunto no se vuelve a pedir al montar (los intervalos siguen igual).
   defaultOptions: {
-    queries: { refetchOnWindowFocus: true, retry: 1, staleTime: 5_000 },
+    // Sin red, leer también falla y se dice: en pausa, la pantalla se quedaba cargando sin fin.
+    queries: { refetchOnWindowFocus: true, retry: 1, staleTime: 5_000, networkMode: "always", refetchOnReconnect: true },
     // Sin red, guardar falla al momento y lo dice. Por defecto se quedaba en pausa («Guardando…») y se enviaba al
     // volver la conexión, aunque el formulario ya se hubiera cancelado.
     mutations: { networkMode: "always" },
@@ -87,6 +89,7 @@ if (!EMBED) registerServiceWorker();
 installTooltips();
 installErrorReporting();
 if (!EMBED) installWebVitals();
+trackKeyboardInset();
 
 // Tras una publicación los trozos de la versión anterior dejan de existir: si uno no carga, se
 // recarga para coger la nueva (una vez por minuto como mucho, para no entrar en bucle). Sin conexión no: la recarga

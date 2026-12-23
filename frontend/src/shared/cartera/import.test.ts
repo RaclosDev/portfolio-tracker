@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  detectImportColumns, detectImportHeader, discoverImportInstruments, importDate, importMappingProblems,
+  detectImportColumns, detectImportHeader, discoverImportInstruments, importDate, dateOrder, importMappingProblems,
   importNumber, importOptionsSchema, importRatio, operationFingerprint, previewImport, type Cell, type ImportOptions,
 } from './import.ts';
 import { computeLedger } from './ledger.ts';
@@ -57,6 +57,14 @@ describe('reconocimiento de columnas y valores', () => {
 });
 
 describe('fechas y números de exportaciones', () => {
+  it('deduce el orden de las fechas de la columna y, sin pistas, día/mes', () => {
+    expect(dateOrder(['Fecha', '03/04/2026', '25/12/2026'])).toBe('dmy');
+    expect(dateOrder(['03/04/2026', '12/25/2026'])).toBe('mdy');
+    expect(dateOrder(['01/02/2026'])).toBe('dmy');
+    expect(dateOrder(['25/12/2026', '12/25/2026'])).toBe('auto');
+    expect(dateOrder(['2026-02-01'])).toBe('auto');
+  });
+
   it('pide aclarar fechas ambiguas y rechaza fechas imposibles', () => {
     expect(() => importDate('03/04/2026', 'auto')).toThrow('ambigua');
     expect(importDate('03/04/2026', 'dmy')).toBe('2026-04-03');
@@ -91,8 +99,8 @@ describe('fechas y números de exportaciones', () => {
     expect(() => importNumber('1.234', 'auto')).toThrow('ambiguo');
     expect(importNumber('1.234', 'comma')).toBe(1234);
     expect(importNumber('1.234', 'dot')).toBe(1.234);
-    expect(() => importNumber('12,34,56', 'comma')).toThrow('no válido');
-    expect(() => importNumber('abc', 'auto')).toThrow('no válido');
+    expect(() => importNumber('12,34,56', 'comma')).toThrow('no es un número');
+    expect(() => importNumber('abc', 'auto')).toThrow('no es un número');
   });
 });
 
@@ -117,7 +125,7 @@ describe('vista previa de operaciones', () => {
     expect(preview([row], options({ amountCurrency: 'EUR', amountIncludesFees: false }))[0]?.operation?.amountEur).toBeCloseTo(123.6);
     row[8] = null;
     expect(preview([row])[0]?.operation).toBeUndefined();
-    expect(preview([row])[0]?.errors.join(' ')).toContain('histórico');
+    expect(preview([row])[0]?.errors.join(' ')).toContain('cambio a euros');
   });
 
   it('reconstruye el bruto de un dividendo neto con retenciones en euros', () => {
@@ -225,7 +233,7 @@ describe('P2-9: cambio de divisa solo donde hace falta', () => {
     const at = (type: string, fees: number | null): Cell[] => ['2026-01-15', 'AAA', type, 10, null, type === 'Scrip' ? null : 100, fees, 'USD', null];
     const opts = options({ amountCurrency: 'EUR' });
     expect(preview([at('Scrip', null), at('Dividendo', null)], opts).map((r) => r.errors)).toEqual([[], []]);
-    for (const row of [at('Compra', null), at('Dividendo', 1)]) expect(preview([row], opts)[0]!.errors.join(' ')).toContain('histórico');
+    for (const row of [at('Compra', null), at('Dividendo', 1)]) expect(preview([row], opts)[0]!.errors.join(' ')).toContain('cambio a euros');
   });
 
   it('dos tickers de la cartera con el mismo ISIN siguen siendo cada uno el suyo', () => {

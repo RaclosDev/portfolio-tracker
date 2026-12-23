@@ -15,6 +15,7 @@ import type {
   PortfolioQuotes,
   FundComposition,
   HoldingDividends,
+  PendingSplit,
   PortfolioHistory,
   Instrument,
   InstrumentInput,
@@ -137,8 +138,9 @@ function writeError(error: unknown, method: string, url: string, offline: boolea
   // Las rutas de acceso no guardan nada del usuario: su pantalla ya da su propio mensaje.
   if (method === 'GET' || isAuthRoute(url) || error instanceof ApiError) return error;
   // Sin red desde antes de enviar no ha salido nada.
-  if (offline) return new ApiError(0, 'No hay conexión a internet: no se ha guardado. Vuelve a intentarlo cuando la tengas.');
-  return new ApiError(0, UNCONFIRMED);
+  if (offline) return new ApiError(0, 'Sin conexión: no se ha guardado.');
+  // Cambiar o borrar lo que ya existe se puede repetir sin miedo: solo un alta podría quedar dos veces.
+  return new ApiError(0, method === 'POST' ? UNCONFIRMED : `No se pudo ${method === 'DELETE' ? 'borrar' : 'guardar'}. Vuelve a intentarlo.`);
 }
 
 /** Pide un access token con la cookie. Falso si no hay sesión; lanza si no hay conexión. */
@@ -227,7 +229,7 @@ async function requestWithHeaders<T>(
   const data = parsed.data as { error?: string; issues?: (string | Issue)[] };
   if (!res.ok) {
     if (!data.error && res.status >= 500) throw writeError(new Error(`Error ${res.status}`), method, url, false);
-    throw new ApiError(res.status, data.error ?? `Error ${res.status}`, data.issues?.map(toIssue));
+    throw new ApiError(res.status, data.error ?? (res.status === 429 ? 'Demasiados intentos. Espera un momento.' : `Error ${res.status}`), data.issues?.map(toIssue));
   }
   return { data: data as T, headers: res.headers };
 }
@@ -388,7 +390,10 @@ export const api = {
   portfolioQuotes: () => request<PortfolioQuotes>('GET', '/api/portfolio/quotes', undefined, shapes.portfolioQuotes),
   portfolioComposition: () => request<Record<string, FundComposition | null>>('GET', '/api/portfolio/composition'),
   portfolioDividends: () => request<Record<string, HoldingDividends>>('GET', '/api/portfolio/dividends'),
-  portfolioHistory: (from: string, to: string) => request<PortfolioHistory>('GET', `/api/portfolio/history?${new URLSearchParams({ from, to })}`),
+  /** `tickers`: solo esos valores (la cartera filtrada); sin ellos, la cartera entera. */
+  portfolioHistory: (from: string, to: string, tickers?: string[]) =>
+    request<PortfolioHistory>('GET', `/api/portfolio/history?${new URLSearchParams({ from, to, ...(tickers ? { tickers: tickers.join(',') } : {}) })}`),
+  portfolioSplits: () => request<PendingSplit[]>('GET', '/api/portfolio/splits'),
   /** `clientId`: el mismo en cada reintento del mismo alta; el servidor devuelve la ya guardada en vez de repetirla. */
   createOperation: (operation: OperationInput, instrument?: Partial<InstrumentInput>, clientId?: string) =>
     request<Operation>('POST', '/api/operations', { operation, instrument, clientId }),

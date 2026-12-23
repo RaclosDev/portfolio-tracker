@@ -51,9 +51,11 @@ test('el parpadeo de lo que está en zona se acaba', async ({ page }) => {
 
 test('la visita guiada retiene el foco y «Atrás» la cierra sin cambiar de pantalla', async ({ page }) => {
   await page.getByRole('button', { name: 'Ajustes' }).click();
+  await page.getByRole('dialog', { name: 'Ajustes' }).getByRole('button', { name: 'General', exact: true }).click();
   await page.getByRole('button', { name: 'Ver la guía' }).click();
   const tour = page.locator('.tour__pop');
   await expect(tour.getByRole('button', { name: 'Siguiente' })).toBeFocused();
+  await expect(tour).toContainText('1 / 5');
   for (const key of ['Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
     await page.keyboard.press(key);
     await expect(tour.locator(':focus')).toHaveCount(1);
@@ -83,7 +85,7 @@ test('abrir otro valor con la ficha a medias pregunta antes', async ({ page, isM
   const ask = page.getByRole('dialog', { name: '¿Descartar los cambios?' });
   const other = page.locator('tr.row').getByRole('button', { name: 'Repsol', exact: true });
   await other.click();
-  await ask.getByRole('button', { name: 'Cancelar' }).click();
+  await ask.getByRole('button', { name: 'Seguir editando' }).click();
   await expect(notes).toHaveValue('a medias');
   await other.click();
   await ask.getByRole('button', { name: 'Descartar' }).click();
@@ -103,7 +105,7 @@ test('«Atrás» con los datos del valor a medias pregunta y no cambia de pantal
   await name.fill('Otro nombre');
   const ask = page.getByRole('dialog', { name: '¿Descartar los cambios?' });
   await page.goBack();
-  await ask.getByRole('button', { name: 'Cancelar' }).click();
+  await ask.getByRole('button', { name: 'Seguir editando' }).click();
   await expect(name).toHaveValue('Otro nombre');
   await page.goBack();
   await ask.getByRole('button', { name: 'Descartar' }).click();
@@ -125,4 +127,23 @@ test('cerrar con ✕ y descartar no sale de la pantalla', async ({ page }) => {
   await page.waitForTimeout(500);
   await expect(page).toHaveURL(/\/demo\/cartera\/abiertas$/);
   await expect(page.locator('tr.row').first()).toBeVisible();
+});
+
+test('deshacer dos precios seguidos devuelve los dos, cada uno el suyo', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'en el móvil los precios se cambian en la ficha');
+  const cell = (n: number) => row(page, 'Aena').locator(`.col-level${n} .num`).first();
+  const before = [await cell(0).textContent(), await cell(1).textContent()];
+  for (const [n, value] of [[0, '20'], [1, '19']] as const) {
+    await row(page, 'Aena').locator(`.col-level${n}`).getByRole('button').click();
+    await row(page, 'Aena').locator(`.col-level${n}`).getByRole('textbox').fill(value);
+    await page.keyboard.press('Enter');
+    await expect(cell(n)).toHaveText(`${value},00 €`);
+  }
+  const undo = (n: number) => page.locator('.toast').filter({ hasText: `Compra ${n} de Aena` }).getByRole('button', { name: 'Deshacer' });
+  await undo(1).click();
+  await expect(cell(0)).toHaveText(before[0]!);
+  await expect(cell(1)).toHaveText('19,00 €');
+  await undo(2).click();
+  await expect(cell(1)).toHaveText(before[1]!);
+  await expect(cell(0)).toHaveText(before[0]!);
 });

@@ -1,6 +1,5 @@
 import { useAccountPref } from '../lib/accountPrefs.ts';
 import { LANDSCAPE_PHONE } from '../lib/useMedia.ts';
-import { scrollBehavior } from '../lib/motion.ts';
 
 /** Qué enseña la ficha en el móvil: los datos o el gráfico (se recuerda entre fichas y visitas). */
 export type FichaView = 'datos' | 'grafico';
@@ -11,6 +10,23 @@ const isView = (v: unknown) => v === 'datos' || v === 'grafico';
 /** Se guarda en la cuenta: igual en todos los dispositivos. */
 export function useFichaView() {
   return useAccountPref<FichaView>(KEY, 'datos', isView);
+}
+
+/**
+ * Lo elegido empieza justo debajo del selector, sin tener que subir o bajar. La ficha del móvil es una pantalla propia
+ * que se desliza por dentro.
+ */
+export function startUnder(bar: HTMLElement | null) {
+  // Dos cuadros: la vista nueva tiene que estar pintada para medirla.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const body = bar?.nextElementSibling;
+    const screen = bar?.closest('.xp');
+    if (!bar || !body || !screen) return;
+    const head = screen.querySelector<HTMLElement>('.xp__head')?.offsetHeight ?? 0;
+    const top = body.getBoundingClientRect().top - screen.getBoundingClientRect().top - head - bar.offsetHeight - 4;
+    // Solo sube: con el principio ya a la vista, bajar escondía los botones de encima.
+    if (top < 0) screen.scrollBy({ top, behavior: 'instant' });
+  }));
 }
 
 /**
@@ -33,16 +49,7 @@ export function FichaSwitch({ view, onChange }: { view: FichaView; onChange: (v:
               requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('ficha:chart-full')));
               return;
             }
-            // Lo elegido empieza justo debajo del selector, sin tener que subir o bajar.
-            const bar = e.currentTarget.parentElement;
-            requestAnimationFrame(() => {
-              if (!bar) return;
-              // Al bajar hasta el selector la cabecera se esconde: se lleva arriba del todo, sin dejar el hueco de
-              // la cabecera (lo ocupaba la fila de botones de la ficha y le quitaba 56 px al gráfico).
-              const top = bar.getBoundingClientRect().top;
-              if (top > 64) window.scrollBy({ top: top - 4, behavior: scrollBehavior() });
-              else bar.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
-            });
+            startUnder(e.currentTarget.parentElement);
           }}
         >
           {v === 'datos' ? 'Datos' : 'Gráfico'}

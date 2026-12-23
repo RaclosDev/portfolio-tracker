@@ -20,7 +20,7 @@ export function Donut({ title, slices }: { title: string; slices: Slice[] }) {
   const R = 60;
   const C = 2 * Math.PI * R;
   // Los pesos pequeños llevan un decimal para que no salgan varios «1 %» iguales.
-  const share = (v: number) => pct(v / total, v / total < 0.1 ? 1 : 0).replace('+', '');
+  const share = (v: number) => pct(v / total, 1).replace('+', '');
   let offset = 0;
   return (
     <figure className="donut">
@@ -50,7 +50,6 @@ export function Donut({ title, slices }: { title: string; slices: Slice[] }) {
         </svg>
         <div className="donut__center" aria-hidden>
           <span className="num">{money(total, 'EUR', 0)}</span>
-          <small>{sorted.length} {sorted.length === 1 ? 'parte' : 'partes'}</small>
         </div>
       </div>
       <table className="donut__legend">

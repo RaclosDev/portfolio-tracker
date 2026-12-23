@@ -21,6 +21,17 @@ export function nextLevels(current: readonly number[], index: number, value: num
   return next.filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0).slice(0, MAX_BUY_LEVELS);
 }
 
+/** Deshace ese cambio (`was` → `now`; con null, se quitó) sobre los precios de ahora, sin tocar los demás. */
+export function undoLevel(current: readonly number[], index: number, was: number, now: number | null): number[] {
+  const next = [...current];
+  if (now == null) next.splice(index, 0, was);
+  else {
+    const at = next[index] === now ? index : next.indexOf(now);
+    next[at < 0 ? index : at] = was;
+  }
+  return nextLevels(next, next.length, null);
+}
+
 /** Los precios y la orden de venta como se escriben en la ficha (texto), en Vigilar y en Cartera. */
 export interface SellDraft {
   sellLevels: string[];

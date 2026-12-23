@@ -1,3 +1,4 @@
+import { emailProblem } from './emailProblem.ts';
 import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams, type Location } from 'react-router';
@@ -66,6 +67,8 @@ export function AuthDialog({ background, googleClientId, registrationEnabled }: 
   useEffect(() => {
     const el = ref.current!;
     if (!el.open) el.showModal();
+    // El navegador enfoca la ✕, con su aro: mejor el título, que en el móvil tampoco abre el teclado.
+    el.querySelector<HTMLElement>('.fam-access__title')?.focus();
     return () => el.close();
   }, []);
 
@@ -166,11 +169,19 @@ AccessProps & {
     else if (result.error) setError(result.error);
   };
 
+  const [fieldError, setFieldError] = useState<{ id: string; text: string } | null>(null);
+  const invalid = (id: string) => (fieldError?.id === id ? { 'aria-invalid': true, 'aria-describedby': `${id}-error` } as const : {});
+  const fieldMessage = (id: string) => fieldError?.id === id && <span id={`${id}-error`} className="fam-access__error" role="alert">{fieldError.text}</span>;
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     // Como en las otras apps: «Continuar» siempre activo; lo que falte se dice al pulsarlo.
-    if (!email.trim()) { setError('Escribe tu email.'); return; }
-    if (!password) { setError('Escribe tu contraseña.'); return; }
+    const missing = emailProblem(email);
+    if (missing || !password) {
+      setError(null);
+      setFieldError(missing ? { id: 'login-email', text: missing } : { id: 'login-pass', text: 'Escribe tu contraseña.' });
+      document.getElementById(missing ? 'login-email' : 'login-pass')?.focus();
+      return;
+    }
     stopPasskeyAutofill();
     setBusy(true);
     setError(null);
@@ -180,6 +191,7 @@ AccessProps & {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo conectar. Inténtalo de nuevo.');
       setBusy(false);
+      requestAnimationFrame(() => document.getElementById('login-pass')?.focus()); // al desactivarse, el foco se perdía
     }
   };
 
@@ -226,18 +238,20 @@ AccessProps & {
 
   return (
     <div className="fam-access" inert={inert}>
-      <Heading id={titleId} className="fam-access__title">Entra en Portfolio Tracker</Heading>
+      <Heading id={titleId} tabIndex={-1} className="fam-access__title">Entra en Portfolio Tracker</Heading>
       <p className="fam-access__sub">
         {registrationEnabled ? 'Si es tu primera vez, se crea tu cuenta.' : 'Entra con tu cuenta.'}
       </p>
       {passkeyFirst && passkeyButton}
       {google}
       {(google || passkeyFirst) && <p className="fam-access__divider">o con tu email</p>}
-      <form className="fam-access__form" onSubmit={submit} aria-labelledby={titleId}>
+      <form className="fam-access__form" onSubmit={submit} aria-labelledby={titleId} noValidate>
         <label className="fam-access__field">
-          Email
+          <span id={`${titleId}-email`}>Email</span>
           <input
             id="login-email"
+            data-autofocus
+            aria-labelledby={`${titleId}-email`}
             className="fam-access__input"
             name="email"
             type="email"
@@ -247,10 +261,12 @@ AccessProps & {
             autoCapitalize="none"
             spellCheck={false}
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            {...invalid('login-email')}
+            onChange={(e) => { setEmail(e.target.value); setFieldError(null); }}
             disabled={busy}
             required
           />
+          {fieldMessage('login-email')}
         </label>
         <label className="fam-access__field">
           <span id={`${titleId}-pass`}>Contraseña</span>
@@ -266,7 +282,8 @@ AccessProps & {
               maxLength={200}
               aria-labelledby={`${titleId}-pass`}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              {...invalid('login-pass')}
+              onChange={(e) => { setPassword(e.target.value); setFieldError(null); }}
               disabled={busy}
               required
             />
@@ -277,6 +294,7 @@ AccessProps & {
               {showPassword ? 'Ocultar' : 'Mostrar'}
             </button>
           </span>
+          {fieldMessage('login-pass')}
         </label>
         {/* Lleva el correo escrito, para no tener que repetirlo. */}
         <button type="button" className="fam-access__forgot" disabled={busy}
