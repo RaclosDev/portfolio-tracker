@@ -135,6 +135,22 @@ describe('service worker: pulsar un aviso', () => {
     expect(sw.openWindow).not.toHaveBeenCalled();
   });
 
+  it('la demo y las páginas legales no cuentan como app abierta', async () => {
+    const sw = loadServiceWorker();
+    const open = (url: string) => {
+      const win = { url: `https://cartera.test${url}`, focus: async () => win, postMessage: vi.fn() };
+      sw.windows.push(win);
+      return win;
+    };
+    const others = ['/demo', '/demo/lista/4', '/privacidad.html'].map(open);
+    await sw.click('/lista/4');
+    expect(sw.openWindow).toHaveBeenCalledWith('https://cartera.test/lista/4');
+    const app = open('/cartera');
+    await sw.click('/lista/4');
+    expect(app.postMessage).toHaveBeenCalledOnce();
+    for (const win of others) expect(win.postMessage).not.toHaveBeenCalled();
+  });
+
   it('sin la app abierta, la abre en esa dirección; nunca en otro sitio', async () => {
     const sw = loadServiceWorker();
     await sw.click('/lista/4');

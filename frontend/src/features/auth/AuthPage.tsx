@@ -152,8 +152,9 @@ AccessProps & {
     return typeof rejected === 'string' ? rejected : null;
   });
   const [busy, setBusy] = useState(false);
-  // App de Android: selector de cuentas nativo; si falla, el botón de Google de la web.
-  const [nativeGoogle] = useState(nativeGoogleSignInAvailable);
+  // App de Android: selector de cuentas nativo; si falla, el botón de Google de la web. Con algo a medio escribir, el
+  // de la web: el nativo vuelve recargando la página.
+  const [nativeGoogle] = useState(() => !keepPage && nativeGoogleSignInAvailable());
   const [nativeFailed, setNativeFailed] = useState(false);
   const [googleDown, setGoogleDown] = useState(false);
 
@@ -166,6 +167,7 @@ AccessProps & {
     if (entryState?.[PASSKEY_ERROR_STATE]) navigate(location, { replace: true, state: { ...entryState, [PASSKEY_ERROR_STATE]: undefined } });
   });
   useEffect(() => forgetRejection(), []);
+  const aside = keepPage ? { target: '_blank', rel: 'noopener' } : {};
   const passkeyVisible = active && withPasskeys && !busy;
   usePasskeyAutoSignIn(active && withPasskeys && !tried, onDone, setError);
   const passkey = usePasskeyButton(passkeyVisible);
@@ -365,7 +367,7 @@ AccessProps & {
       </form>
       {!passkeyFirst && passkeyButton}
       <p className="fam-access__legal">
-        Al continuar aceptas las <a href="/condiciones.html">condiciones de uso</a> y la <a href="/privacidad.html">privacidad</a>.
+        Al continuar aceptas las <a href="/condiciones.html" {...aside}>condiciones de uso</a> y la <a href="/privacidad.html" {...aside}>privacidad</a>.
       </p>
     </div>
   );

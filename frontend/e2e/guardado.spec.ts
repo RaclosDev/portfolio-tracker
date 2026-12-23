@@ -415,6 +415,27 @@ for (const [what, values, session] of [
   await expect(dialog).toBeHidden();
 });
 
+test('en la app de Android, con la sesión caducada Google entra sin salir de la página', async ({ page }) => {
+  const s = await mockServer(page);
+  let expiring = false;
+  await page.route('https://accounts.google.com/**', (route) => route.abort());
+  s.intercept = async (route, path) => {
+    if (path !== '/api/auth/config' && !expiring) return false;
+    await route.fulfill(path === '/api/auth/config'
+      ? { json: { googleClientId: 'x.apps.googleusercontent.com', registrationEnabled: true } }
+      : { status: 401, json: { error: 'Tienes que iniciar sesión' } });
+    return true;
+  };
+  await page.goto('/?app=android&login=nativo&version=4');
+  const dialog = await fillBuy(page);
+  expiring = true;
+  await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
+  const expired = page.getByRole('dialog', { name: 'Tu sesión ha caducado' });
+  // El botón de la web (aquí, sin el código de Google) y no el selector nativo, que vuelve recargando la página.
+  await expect(expired.getByText('Google no está disponible ahora')).toBeVisible();
+  await expect(expired.getByRole('link', { name: 'privacidad' })).toHaveAttribute('target', '_blank');
+});
+
 test('con la sesión caducada, recuperar la contraseña se abre aparte y lo escrito sigue', async ({ page }) => {
   const s = await mockServer(page);
   const dialog = await fillBuy(page);
