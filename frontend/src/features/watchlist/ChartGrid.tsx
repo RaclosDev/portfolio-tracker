@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState, type ComponentProps } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../../api/client.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
@@ -45,6 +45,11 @@ export function ChartGrid(props: Props) {
     return () => { html.style.overflow = before; };
   }, [n]);
 
+  // Fuera de la ficha, donde quedaría por debajo de la cabecera; pero si la ficha es un diálogo, dentro de él: va en la
+  // capa superior y taparía lo montado en la página.
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  const place = useCallback((el: HTMLElement | null) => { if (el) setHost(el.closest('dialog') ?? document.body); }, []);
+
   if (n === 1) return <CandleChart {...props} layout={ctl} />;
 
   const cellSymbol = (k: number): CompareWith => others[k - 1] ?? DEFAULT_OTHERS[(k - 1) % DEFAULT_OTHERS.length]!;
@@ -55,8 +60,7 @@ export function ChartGrid(props: Props) {
     setPicking(null);
   };
 
-  // En el cuerpo de la página: dentro de la ficha quedaría por debajo de la cabecera.
-  return createPortal(
+  return <><span hidden ref={place} />{host && createPortal(
     <div className={`xp-grid xp-grid--l${layout}`} role="group" aria-label={`Disposición de ${n} gráficos`}>
       {Array.from({ length: n }, (_, k) => {
         const c = k === 0 ? null : cellSymbol(k);
@@ -77,8 +81,8 @@ export function ChartGrid(props: Props) {
         );
       })}
     </div>,
-    document.body,
-  );
+    host,
+  )}</>;
 }
 
 /** El buscador de símbolo de una celda: los índices de referencia y cualquier otro valor. */

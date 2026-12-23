@@ -51,6 +51,10 @@ import {
   insidePolygon,
   moveDrawing,
   newDrawingId,
+  patchDrawings,
+  placeDrawing,
+  eventBar,
+  barsUntil,
   defaultPeriod,
   periodFits,
   stepFor,
@@ -166,6 +170,7 @@ import {
   themeColors,
   chartFont,
   esPrice,
+  esVolume,
   crosshairOptions,
   mainSeriesOptions,
   addMainSeries,
@@ -180,6 +185,7 @@ import { SettingsPanel } from './chart/SettingsPanel.tsx';
 import { IndicatorsModal } from './chart/IndicatorsModal.tsx';
 import { IndicatorDialog } from './chart/IndicatorDialog.tsx';
 import { useChartPrefs } from './chart/useChartPrefs.ts';
+import { useFocusBack } from './chart/useFocusBack.ts';
 
 interface Props {
   symbol: string;
@@ -514,27 +520,31 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   );
   /**
    * Repetición de barras de TradingView: se elige una vela y el gráfico vuelve a ella; luego las siguientes van
-   * saliendo una a una (con el botón o solas, a la velocidad elegida). Los indicadores se calculan solo con lo visible.
+   * saliendo una a una (con el botón o solas, a la velocidad elegida). Se guarda la fecha de la última vela a la vista y no
+   * su número, que cambia al llegar historia antigua. Los indicadores se calculan solo con lo visible.
    */
-  const [replay, setReplay] = useState<{ end: number; playing: boolean; speed: number } | null>(null);
+  const [replay, setReplay] = useState<{ at: string; playing: boolean; speed: number } | null>(null);
   const [replayPick, setReplayPick] = useState(false);
+  const replayEnd = replay ? barsUntil(allBars, replay.at) : allBars.length;
+  const allBarsRef = useRef(allBars);
+  allBarsRef.current = allBars;
   const bars = useMemo(() => {
-    const shownBars = replay ? allBars.slice(0, Math.max(2, Math.min(replay.end, allBars.length))) : allBars;
+    const shownBars = replayEnd < allBars.length ? allBars.slice(0, replayEnd) : allBars;
     // Ruptura de línea: solo las velas que rompen el máximo o el mínimo de las tres anteriores (y los indicadores, con ellas).
     return chartType === 'linebreak' && !flat ? lineBreak(shownBars, 3) : shownBars;
-  }, [allBars, replay, chartType, flat]);
+  }, [allBars, replayEnd, chartType, flat]);
   const barDates = useStableDates(bars);
   useEffect(() => {
     if (!replay?.playing) return;
     const t = setInterval(() => {
       setReplay((r) => {
         if (!r) return r;
-        if (r.end >= allBars.length) return { ...r, playing: false };
-        return { ...r, end: r.end + 1 };
+        const next = allBarsRef.current[barsUntil(allBarsRef.current, r.at)];
+        return next ? { ...r, at: next.t } : { ...r, playing: false };
       });
     }, 1000 / replay.speed);
     return () => clearInterval(t);
-  }, [replay?.playing, replay?.speed, allBars.length]);
+  }, [replay?.playing, replay?.speed]);
   // Cambiar de intervalo o de valor sale de la repetición.
   useEffect(() => { setReplay(null); setReplayPick(false); }, [shown, symbol]);
   /** La comparación va en diario, semanal y mensual (las fuentes no dan intradía de los índices con dividendos). */
@@ -586,6 +596,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   useRovingToolbar(topBarRef);
   useRovingToolbar(toolsBarRef);
   useRovingToolbar(favBarRef);
+  useFocusBack(rootRef);
   /** Si el dispositivo comparte archivos (móvil): el botón de la barra comparte en vez de descargar. */
   const [shareable] = useState(canShareFiles);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -727,7 +738,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       const e = pts[0]!;
       const s = type === 'long' ? 1 : -1;
       const ahead = shown === 'W' ? 8 : shown === 'M' ? 4 : 20;
-      const end = fromLogical(datesRef.current, toLogical(datesRef.current, e.t, shown) + ahead, shown);
+      const end = fromLogical(datesRef.current, toLogical(datesRef.current, e.t, shown, effMult) + ahead, shown, effMult);
       points = [e, { t: end, p: round7(e.p * (1 + 0.05 * s)) }, { t: e.t, p: round7(e.p * (1 - 0.025 * s)) }];
     }
     const tpl = drawTpls.find((t) => t.type === type && t.def);
@@ -775,13 +786,13 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       () => toast('No se ha podido mover el aviso', { kind: 'error' }),
     );
   };
-  const live = useRef({ tool, pending, drawings, selected, multi, magnet, magnetMode, lockAll, hidden, step: shown, alerts: myAlerts, alertSel });
-  live.current = { tool, pending, drawings, selected, multi, magnet, magnetMode, lockAll, hidden, step: shown, alerts: myAlerts, alertSel };
+  const live = useRef({ tool, pending, drawings, selected, multi, magnet, magnetMode, lockAll, hidden, step: shown, mult: effMult, alerts: myAlerts, alertSel });
+  live.current = { tool, pending, drawings, selected, multi, magnet, magnetMode, lockAll, hidden, step: shown, mult: effMult, alerts: myAlerts, alertSel };
   const replayPickRef = useRef(false);
   replayPickRef.current = replayPick;
-  const startReplay = (end: number) => {
+  const startReplay = (at: string | undefined) => {
     setReplayPick(false);
-    if (end >= 2 && end < allBars.length) setReplay({ end, playing: false, speed: 1 });
+    if (at && at > allBars[0]!.t && barsUntil(allBars, at) < allBars.length) setReplay({ at, playing: false, speed: 1 });
   };
   const act = useRef({ commit, create, moveAlert, setAlertSel, startReplay, toggleInSelection });
   act.current = { commit, create, moveAlert, setAlertSel, startReplay, toggleInSelection };
@@ -891,7 +902,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         // El débil solo pega a menos de WEAK_MAGNET_PX píxeles del precio de la vela.
         if (live.current.magnetMode === 'strong' || (ny != null && Math.abs(ny - y) <= WEAK_MAGNET_PX)) price = near;
       }
-      return { t: fromLogical(datesRef.current, l, live.current.step), p: round7(price) };
+      return { t: fromLogical(datesRef.current, l, live.current.step, live.current.mult), p: round7(price) };
     };
     /** Dibujo bajo el puntero: primero las asas del seleccionado y luego los dibujos, del de encima al de abajo. */
     let slop = 0; // TOUCH_SLOP mientras se usa el dedo
@@ -929,7 +940,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       const L = live.current;
       if (replayPickRef.current) {
         const l = chart.timeScale().coordinateToLogical(x);
-        if (l != null) act.current.startReplay(Math.round(l) + 1);
+        if (l != null) act.current.startReplay(barsRef.current[Math.round(l)]?.t);
         return;
       }
       if (L.tool === 'cursor') {
@@ -943,8 +954,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         // Zona de zoom de TradingView: dos clics marcan las fechas que pasan a ocupar todo el gráfico.
         const m = prim.measure;
         if (m && !m.done) {
-          const l1 = toLogical(datesRef.current, m.a.t, live.current.step);
-          const l2 = toLogical(datesRef.current, point.t, live.current.step);
+          const l1 = toLogical(datesRef.current, m.a.t, live.current.step, live.current.mult);
+          const l2 = toLogical(datesRef.current, point.t, live.current.step, live.current.mult);
           if (Math.abs(l2 - l1) >= 2) chart.timeScale().setVisibleLogicalRange({ from: Math.min(l1, l2), to: Math.max(l1, l2) });
           prim.measure = null;
           prim.update();
@@ -1165,6 +1176,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         return;
       }
       if (drag) {
+        const from = drag;
         const l = chart.timeScale().coordinateToLogical(x);
         const p = series.coordinateToPrice(y);
         if (l == null || p == null) return;
@@ -1176,18 +1188,24 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         } else if (drag.group) {
           const dl = Math.round(l - drag.l0);
           const dp = p - drag.p0;
-          const moved = drag.group.map((g) => moveDrawing(g, dl, dp, datesRef.current, L.step));
+          const moved = drag.group.map((g) => moveDrawing(g, dl, dp, datesRef.current, L.step, L.mult));
           drag.moved = moved;
           drag.next = moved.find((m) => m.id === drag!.d.id) ?? null;
-          prim.drawings = L.drawings.map((dd) => moved.find((m) => m.id === dd.id) ?? dd);
+          prim.drawings = L.drawings.map((dd) => {
+            const m = moved.find((x) => x.id === dd.id);
+            return m ? placeDrawing(dd, m) : dd;
+          });
           prim.update();
           return;
-        } else if (drag.handle == null) next = moveDrawing(drag.d, Math.round(l - drag.l0), p - drag.p0, datesRef.current, L.step);
+        } else if (drag.handle == null) next = moveDrawing(drag.d, Math.round(l - drag.l0), p - drag.p0, datesRef.current, L.step, L.mult);
         else {
           const pt = pointAt(x, y, true);
           if (!pt) return;
           next = dragHandle(drag.d, drag.handle, pt);
         }
+        // El original de ahora, no el de cuando se pulsó: el texto que se estaba escribiendo se guarda al pulsar.
+        const now = L.drawings.find((dd) => dd.id === (from.src ?? from.d.id));
+        if (now) next = placeDrawing(from.clone ? { ...now, id: from.d.id, locked: undefined } : now, next);
         drag.next = next;
         prim.drawings = drag.clone ? [...L.drawings, next] : L.drawings.map((d) => (d.id === next.id ? next : d));
         prim.update();
@@ -1243,7 +1261,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         down = null;
         chart.applyOptions({ handleScroll: scrollRef.current, handleScale: true });
         if (moved) {
-          act.current.commit(live.current.drawings.map((dd) => moved.find((m) => m.id === dd.id) ?? dd));
+          const at = new Map(moved.map((m) => [m.id, m]));
+          act.current.commit(live.current.drawings.map((dd) => (at.has(dd.id) ? placeDrawing(dd, at.get(dd.id)!) : dd)));
           return;
         }
         if (!next && clone && src) {
@@ -1253,7 +1272,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         if (next && clone) {
           act.current.commit([...live.current.drawings, next]);
           setSelected(next.id);
-        } else if (next) act.current.commit(live.current.drawings.map((d) => (d.id === next.id ? next : d)));
+        } else if (next) act.current.commit(live.current.drawings.map((d) => (d.id === next.id ? placeDrawing(d, next) : d)));
         return;
       }
       if (!down || Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > 4) {
@@ -1395,6 +1414,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     prim.dates = datesRef.current;
     prim.closes = bars.map((b) => b.c);
     prim.step = shown;
+    prim.mult = effMult;
     prim.precision = precision;
     series.applyOptions({ priceFormat: esPrice(precision) });
     const src = kind === 'heikin' ? heikinAshi(bars) : bars;
@@ -1458,45 +1478,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bars, kind, hasData, symbol, precision]);
 
-  // Compras y ventas: una flecha en la vela que contiene su fecha (con velas semanales o mensuales, varias se juntan).
-  const marksKey = JSON.stringify(marks ?? []);
-  useEffect(() => {
-    const series = seriesRef.current;
-    if (!series || !marks?.length || !barDates.length) return;
-    const c = themeColors();
-    const days = barDates.map((t) => t.slice(0, 10));
-    const grouped = new Map<string, { bar: number; side: ChartMark['side']; n: number }>();
-    for (const m of marks) {
-      if (m.date < days[0]!) continue;
-      let lo = 0;
-      let hi = days.length - 1;
-      while (lo < hi) {
-        const mid = (lo + hi + 1) >> 1;
-        if (days[mid]! <= m.date) lo = mid;
-        else hi = mid - 1;
-      }
-      const key = `${lo}-${m.side}`;
-      const g = grouped.get(key) ?? { bar: lo, side: m.side, n: 0 };
-      g.n++;
-      grouped.set(key, g);
-    }
-    const out: SeriesMarker<Time>[] = [...grouped.values()]
-      .sort((a, b) => a.bar - b.bar)
-      .map((g) => ({
-        time: timeOf(barDates[g.bar]!, tzRef.current),
-        position: g.side === 'buy' ? 'belowBar' : 'aboveBar',
-        shape: g.side === 'buy' ? 'arrowUp' : 'arrowDown',
-        color: g.side === 'buy' ? c.up : c.down,
-        text: `${g.side === 'buy' ? 'C' : 'V'}${g.n > 1 ? ` ×${g.n}` : ''}`,
-        size: 2,
-      }));
-    const plugin = createSeriesMarkers(series, out);
-    // Si el gráfico ya se ha destruido (se cierra la ficha), quitar las marcas pediría un repintado sobre él:
-    // «Object is disposed».
-    return () => { if (seriesRef.current === series) plugin.detach(); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [barDates, seriesGen, marksKey]);
-
   // Máximo y mínimo de lo que se ve y cierre anterior, en la escala (opciones de la escala de TradingView).
   useEffect(() => {
     const chart = chartRef.current;
@@ -1536,31 +1517,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       for (const l of [...made, ...hl]) series.removePriceLine(l);
     };
   }, [cfg.highLow, cfg.prevClose, bars, seriesGen, intraday]);
-
-  // Dividendos como eventos de TradingView: una «D» en la base de la vela de la fecha ex.
-  const eventsQ = useQuery({
-    queryKey: ['dividends', symbol],
-    queryFn: () => api.dividends(symbol),
-    enabled: cfg.dividends && !flat,
-    staleTime: 6 * 3_600_000,
-    retry: false,
-  });
-  useEffect(() => {
-    const series = seriesRef.current;
-    const list = eventsQ.data?.dividends;
-    if (!series || !cfg.dividends || !list?.length || !barDates.length) return;
-    const days = barDates.map((t) => t.slice(0, 10));
-    const out: SeriesMarker<Time>[] = [];
-    for (const d of list) {
-      if (d.date < days[0]! || d.date > days.at(-1)!) continue;
-      const i = days.findIndex((t) => t >= d.date);
-      if (i < 0) continue;
-      out.push({ time: timeOf(barDates[i]!, tzRef.current), position: 'belowBar', shape: 'circle', color: '#2962FF', text: `D ${esFixed(d.amount, 3)}`, size: 1 });
-    }
-    out.sort((a, b) => Number(a.time) - Number(b.time) || String(a.time).localeCompare(String(b.time)));
-    const plugin = createSeriesMarkers(series, out);
-    return () => { if (seriesRef.current === series) plugin.detach(); };
-  }, [eventsQ.data, cfg.dividends, barDates, seriesGen]);
 
   // Perfil de volumen del rango visible (VRVP), como indicador: el primero visible manda.
   const profileInd = visibleInd.find((i) => i.kind === 'vpvr');
@@ -1604,7 +1560,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         priceLineVisible: false, lastValueVisible: !overlay, crosshairMarkerVisible: false,
         ...(scaleId ? { priceScaleId: scaleId } : {}),
         priceFormat: def.format === 'volume'
-          ? { type: 'volume' as const }
+          ? esVolume
           : esPrice(digits),
       };
       const lines = new Map<string, ISeriesApi<'Line' | 'Histogram'>>();
@@ -1676,7 +1632,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     const timeAt = (i: number) => {
       if (i < barDates.length) return timeOf(barDates[i]!, tzRef.current);
       const k = i - barDates.length;
-      while (future.length <= k) future.push(fromLogical(barDates, barDates.length + future.length, shown));
+      while (future.length <= k) future.push(fromLogical(barDates, barDates.length + future.length, shown, effMult));
       return timeOf(future[k]!, tzRef.current);
     };
     for (const { ind, def, lines, fill, band, points } of indSeriesRef.current) {
@@ -1695,6 +1651,70 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [indData, indKey, hasData, kind, symbol]);
+
+  // Las marcas van después de los indicadores: su sitio se calcula una vez, con las fechas de todas las series. Puestas
+  // antes, al pasar de diario a semanal los indicadores seguían en diario y las marcas quedaban fuera de las velas.
+  // Compras y ventas: una flecha en la vela que contiene su fecha (con velas semanales o mensuales, varias se juntan).
+  const marksKey = JSON.stringify(marks ?? []);
+  useEffect(() => {
+    const series = seriesRef.current;
+    if (!series || !marks?.length || !barDates.length) return;
+    const c = themeColors();
+    const days = barDates.map((t) => t.slice(0, 10));
+    const grouped = new Map<string, { bar: number; side: ChartMark['side']; n: number }>();
+    for (const m of marks) {
+      if (m.date < days[0]!) continue;
+      let lo = 0;
+      let hi = days.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1;
+        if (days[mid]! <= m.date) lo = mid;
+        else hi = mid - 1;
+      }
+      const key = `${lo}-${m.side}`;
+      const g = grouped.get(key) ?? { bar: lo, side: m.side, n: 0 };
+      g.n++;
+      grouped.set(key, g);
+    }
+    const out: SeriesMarker<Time>[] = [...grouped.values()]
+      .sort((a, b) => a.bar - b.bar)
+      .map((g) => ({
+        time: timeOf(barDates[g.bar]!, tzRef.current),
+        position: g.side === 'buy' ? 'belowBar' : 'aboveBar',
+        shape: g.side === 'buy' ? 'arrowUp' : 'arrowDown',
+        color: g.side === 'buy' ? c.up : c.down,
+        text: `${g.side === 'buy' ? 'C' : 'V'}${g.n > 1 ? ` ×${g.n}` : ''}`,
+        size: 2,
+      }));
+    const plugin = createSeriesMarkers(series, out);
+    // Si el gráfico ya se ha destruido (se cierra la ficha), quitar las marcas pediría un repintado sobre él:
+    // «Object is disposed».
+    return () => { if (seriesRef.current === series) plugin.detach(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [barDates, seriesGen, marksKey]);
+
+  // Dividendos como eventos de TradingView: una «D» en la base de la vela que contiene la fecha ex.
+  const eventsQ = useQuery({
+    queryKey: ['dividends', symbol],
+    queryFn: () => api.dividends(symbol),
+    enabled: cfg.dividends && !flat,
+    staleTime: 6 * 3_600_000,
+    retry: false,
+  });
+  useEffect(() => {
+    const series = seriesRef.current;
+    const list = eventsQ.data?.dividends;
+    if (!series || !cfg.dividends || !list?.length || !barDates.length) return;
+    const out: SeriesMarker<Time>[] = [];
+    for (const d of list) {
+      const i = eventBar(barDates, d.date, shown, effMult);
+      if (i == null) continue;
+      out.push({ time: timeOf(barDates[i]!, tzRef.current), position: 'belowBar', shape: 'circle', color: '#2962FF', text: `D ${esFixed(d.amount, 3)}`, size: 1 });
+    }
+    out.sort((a, b) => Number(a.time) - Number(b.time) || String(a.time).localeCompare(String(b.time)));
+    const plugin = createSeriesMarkers(series, out);
+    return () => { if (seriesRef.current === series) plugin.detach(); };
+  }, [eventsQ.data, cfg.dividends, barDates, seriesGen, shown, effMult]);
 
   // Los indicadores en euros (medias, bandas, ATR…) llevan los decimales del precio, que pueden afinarse después
   // de crearlos (llega el precio en directo con más cifras, o se pasa a intradía): se ponen al día aquí.
@@ -2020,7 +2040,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     // El estilo (color, grosor, trazo, bloqueo, visibilidad) se aplica a toda la selección; el resto, solo al principal.
     const shared = Object.keys(patch).every((k) => ['color', 'width', 'style', 'locked', 'hideOn'].includes(k));
     const ids = new Set(shared ? [selectedDrawing.id, ...multi] : [selectedDrawing.id]);
-    commit(drawings.map((d) => (ids.has(d.id) ? { ...d, ...patch } : d)));
+    commit(patchDrawings(drawings, ids, patch));
   };
   // Clonar, copiar y pegar, y el orden de pintado (traer al frente, enviar al fondo), como en TradingView.
   const clipboardRef = useRef<ChartDrawing | null>(null);
@@ -2163,7 +2183,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     const chart = chartRef.current;
     const r = chart?.timeScale().getVisibleLogicalRange();
     if (!chart || !r || !datesRef.current.length) return;
-    const at = toLogical(datesRef.current, date, shown);
+    const at = toLogical(datesRef.current, date, shown, effMult);
     const half = (r.to - r.from) / 2;
     chart.timeScale().setVisibleLogicalRange({ from: at - half, to: at + half });
   };
@@ -2992,7 +3012,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
               <button type="button" title={replay.playing ? 'Pausa' : 'Reproducir'} aria-label={replay.playing ? 'Pausa' : 'Reproducir'} onClick={() => setReplay({ ...replay, playing: !replay.playing })}>
                 <ChartIcon name={replay.playing ? 'pause' : 'play'} />
               </button>
-              <button type="button" title="Siguiente vela" aria-label="Siguiente vela" disabled={replay.end >= allBars.length} onClick={() => setReplay({ ...replay, playing: false, end: Math.min(allBars.length, replay.end + 1) })}>
+              <button type="button" title="Siguiente vela" aria-label="Siguiente vela" disabled={replayEnd >= allBars.length} onClick={() => setReplay({ ...replay, playing: false, at: allBars[replayEnd]!.t })}>
                 <ChartIcon name="stepFwd" />
               </button>
               <select aria-label="Velocidad" value={replay.speed} onChange={(e) => setReplay({ ...replay, speed: Number(e.target.value) })}>

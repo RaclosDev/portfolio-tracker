@@ -1241,6 +1241,12 @@ export const TV_COLORS: Partial<Record<IndKind, string>> = {
 export const defaultParams = (kind: IndKind) =>
   Object.fromEntries(INDICATOR_DEFS[kind].params.map((p) => [p.key, p.def]));
 
+/** Valor admisible de un parámetro: dentro de sus límites y, si cuenta velas, entero (con 14,5 no sale ninguna cifra). */
+export function cleanParam(p: ParamDef, v: number): number {
+  const x = Math.min(p.max, Math.max(p.min, v));
+  return Number.isInteger(p.step ?? 1) ? Math.round(x) : x;
+}
+
 /**
  * Indicador guardado en el navegador, validado. Acepta el formato antiguo de las medias
  * (`{ kind: 'sma', period: 20 }`) y completa o recorta los parámetros fuera de rango.
@@ -1254,7 +1260,7 @@ export function normalizeIndicator(v: unknown): Indicator | null {
   const params = Object.fromEntries(
     def.params.map((p) => {
       const x = Number(raw[p.key]);
-      return [p.key, Number.isFinite(x) ? Math.min(p.max, Math.max(p.min, x)) : p.def];
+      return [p.key, Number.isFinite(x) ? cleanParam(p, x) : p.def];
     }),
   );
   const pane = typeof o.pane === 'string' && /^[\w-]{1,80}$/.test(o.pane) ? o.pane : undefined;

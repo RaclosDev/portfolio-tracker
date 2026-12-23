@@ -14,6 +14,7 @@ import {
 } from 'lightweight-charts';
 import { useSyncExternalStore } from 'react';
 import type { ChartLine } from '../chartLines.ts';
+import { fmtVolume } from '../indicators.ts';
 import { type ChartType } from './constants.ts';
 
 /** Color CSS (variables, color-mix…) resuelto a rgb, que es lo que entiende el gráfico. */
@@ -136,6 +137,9 @@ export function esPrice(digits: number) {
   const fmt = f;
   return { type: 'custom' as const, minMove: 10 ** -digits, formatter: (p: number) => fmt.format(p) };
 }
+
+/** Volumen en el eje, escrito como en la leyenda («8,71 M»; el formato de la librería pone «8.71M»). */
+export const esVolume = { type: 'custom' as const, minMove: 0.01, formatter: fmtVolume };
 
 /**
  * Cruz del cursor: líneas discontinuas suaves y etiquetas de precio y fecha con fondo neutro que contrasta en los
