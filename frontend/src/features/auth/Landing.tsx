@@ -71,6 +71,8 @@ export function Landing({ canRegister }: { canRegister: boolean }) {
   /** Primer pintado: lo de abajo se maqueta en el primer rato libre (ver `.pt-page--first`). Con ancla, ya. */
   const [first, setFirst] = useState(() => !window.location.hash);
   useEffect(() => {
+    // Al abrir `/#funciones`, el navegador busca la sección antes de que la app la pinte: se baja aquí.
+    if (window.location.hash) document.getElementById(window.location.hash.slice(1))?.scrollIntoView();
     const settle = () => setFirst(false);
     if (!('requestIdleCallback' in window)) { const t = setTimeout(settle, 300); return () => clearTimeout(t); }
     const id = requestIdleCallback(settle, { timeout: 2000 });

@@ -41,8 +41,11 @@ test('con el servidor caído la portada sigue ahí y el error sale en el acceso,
 });
 
 test('con el registro cerrado, los botones pasan a «Entrar» cuando se sabe', async ({ page }) => {
-  await open(page, async () => { await new Promise((r) => setTimeout(r, 1_500)); return { status: 200, json: { googleClientId: null, registrationEnabled: false } }; });
+  let answer: () => void = () => undefined;
+  const gate = new Promise<void>((go) => { answer = go; });
+  await open(page, async () => { await gate; return { status: 200, json: { googleClientId: null, registrationEnabled: false } }; });
   await expect(page.getByRole('link', { name: 'Crear mi cuenta gratis' })).toBeVisible();
+  answer();
   await expect(page.getByRole('link', { name: 'Crear mi cuenta gratis' })).toHaveCount(0);
 });
 
@@ -51,4 +54,10 @@ test('con una sesión apuntada no se enseña la portada mientras se comprueba', 
   await open(page, async () => { await new Promise((r) => setTimeout(r, 2_000)); return { status: 200, json: { googleClientId: null, registrationEnabled: true } }; });
   await page.waitForTimeout(1_200);
   await expect(page.locator('.fam-cta-row')).toHaveCount(0);
+});
+
+test('un enlace con ancla baja a su sección', async ({ page }) => {
+  await open(page, async () => ({ status: 200, json: { googleClientId: null, registrationEnabled: true } }));
+  await page.goto('/?x=1#funciones');
+  await expect(page.locator('#funciones h2')).toBeInViewport();
 });

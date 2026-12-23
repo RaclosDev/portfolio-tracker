@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 
 /* «Precio medio 6,83 € → 6,98 €» al preparar otra compra de un valor que ya se tiene. */
 test('el precio medio que anuncia la compra es el que enseña Cartera al guardarla', async ({ page }) => {
+  // Tras guardar, si el valor está en Vigilar, se propone ajustar sus precios: aquí no viene al caso.
+  await page.addLocatorHandler(page.getByRole('dialog', { name: 'Precios de compra' }), () => page.keyboard.press('Escape'));
   await page.goto('/demo/cartera/abiertas?atajo=operacion');
   const dialog = page.getByRole('dialog', { name: 'Nueva operación' });
   await dialog.getByRole('button', { name: /Santander/ }).first().click();
@@ -15,6 +17,12 @@ test('el precio medio que anuncia la compra es el que enseña Cartera al guardar
   await dialog.getByRole('button', { name: 'Venta', exact: true }).click();
   await expect(line).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Compra', exact: true }).click();
+  await expect(line.locator('strong')).toHaveText(after);
+  // En qué orden va dentro del día puede cambiar la cuenta (un split de hoy): entonces no se dice.
+  await dialog.locator('.op-more > summary').click();
+  await dialog.locator('#op-dayorder').fill('1');
+  await expect(line).toHaveCount(0);
+  await dialog.locator('#op-dayorder').fill('');
   await expect(line.locator('strong')).toHaveText(after);
   await dialog.getByRole('button', { name: 'Guardar' }).click();
   await expect(dialog).toHaveCount(0);

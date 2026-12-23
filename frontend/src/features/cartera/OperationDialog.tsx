@@ -656,7 +656,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                 )}
               </div>
             )}
-            {!op && type === 'buy' && held && !numberProblem(shares) && (
+            {/* Con «Orden en el día» la compra puede ir antes que un split o una venta de hoy: ahí no se adivina. */}
+            {!op && type === 'buy' && held && !dayOrder.trim() && !numberProblem(shares) && (
               <AverageAfter holding={held} buy={fxN ? { date, shares: n(shares), price: n(priceRaw), fees: n(fees) ?? 0, amountEur: n(amountShown) ?? 0, fxRate: fxN, currency } : null} />
             )}
           </fieldset>
