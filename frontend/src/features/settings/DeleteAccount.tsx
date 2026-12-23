@@ -69,7 +69,7 @@ function DeleteAccountDialog({ session, onClose }: { session: Session; onClose: 
         Se borrarán <strong>{session.user?.email}</strong> y todos sus datos: listas, cartera, operaciones, notas, ajustes,
         avisos y copias de seguridad. No se puede deshacer.
       </p>
-      <p className="muted small">Si quieres conservar algo, descarga antes una copia en Ajustes → Copias de seguridad y Excel.</p>
+      <p className="muted small">Si quieres conservar algo, descarga antes una copia en Ajustes → Copias y Excel.</p>
       {withPassword ? (
         <form id="delete-account-form" className="form" onSubmit={submit}>
           <div className="field">

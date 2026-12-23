@@ -408,7 +408,7 @@ export function IndicatorAlertForm({ symbol, name, kind, params, label, peers = 
           </select>
         </label>
       )}
-      <label className="xp-inddlg__row">Condición
+      <label className="xp-inddlg__row">Condición, en velas diarias
         <select value={target} onChange={(e) => setTarget(e.target.value as 'price' | 'level' | 'line')}>
           <option value="price">El precio cruza la línea</option>
           <option value="level">La línea cruza un nivel</option>

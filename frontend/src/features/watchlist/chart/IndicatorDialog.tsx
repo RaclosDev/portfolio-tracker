@@ -78,6 +78,12 @@ export function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onCl
                         const n = Number(e.target.value);
                         if (e.target.value !== '' && n >= p.min && n <= p.max) setParam(p.key, n);
                       }}
+                      // Lo que no vale se corrige a la vista: antes seguía escrito y se aplicaba otro.
+                      onBlur={(e) => {
+                        const n = e.target.value === '' ? draft.params[p.key]! : Math.min(p.max, Math.max(p.min, Number(e.target.value)));
+                        e.target.value = String(n);
+                        setParam(p.key, n);
+                      }}
                     />
                   )}
                 </label>

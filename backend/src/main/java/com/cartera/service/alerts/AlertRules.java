@@ -106,6 +106,7 @@ public final class AlertRules {
         Map<Long, String> symbols = new HashMap<>();
         rows.forEach(r -> symbols.putIfAbsent(r.item().id(), r.item().symbol()));
         String nowIso = iso(now);
+        LocalDate today = now.atZone(AlertService.MADRID).toLocalDate();
         Function<String, Boolean> recently = key -> {
             String at = notified.get(key);
             return at != null && Duration.between(Instant.parse(at), now).compareTo(COOLDOWN) < 0;
@@ -178,7 +179,7 @@ public final class AlertRules {
             }
 
             // Precio en la orden de venta: la cotización sube hasta ella.
-            if (prefs.sellOrders() && item.sellOrderActive() && item.sellOrderPrice() != null && item.sellOrderPrice() != 0) {
+            if (prefs.sellOrders() && item.sellOrderLive(today) && item.sellOrderPrice() != null && item.sellOrderPrice() != 0) {
                 String key = "sorder:" + item.id() + ":" + num(item.sellOrderPrice());
                 String st = price >= item.sellOrderPrice() ? "reached" : "far";
                 String prev = levels.put(key, st);
@@ -191,7 +192,7 @@ public final class AlertRules {
             }
 
             // Precio en la orden puesta en el banco
-            if (prefs.orders() && item.orderActive() && item.orderPrice() != null && item.orderPrice() != 0) {
+            if (prefs.orders() && item.buyOrderLive(today) && item.orderPrice() != null && item.orderPrice() != 0) {
                 String key = "order:" + item.id() + ":" + num(item.orderPrice());
                 String st = price <= item.orderPrice() ? "reached" : "far";
                 String prev = levels.put(key, st);

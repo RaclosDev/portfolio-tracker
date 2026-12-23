@@ -55,6 +55,7 @@ export function forgetSavedData() {
   localStorage.removeItem(LS_HISTORY);
   localStorage.removeItem(LS_HISTORY_FILTERED);
   localStorage.removeItem(LS_SEEN);
+  localStorage.removeItem('logo-isin');
   try {
     indexedDB.deleteDatabase('cartera-velas');
     indexedDB.deleteDatabase('cartera-logos');
@@ -216,6 +217,8 @@ async function sendNow(method: string, url: string, body?: unknown, isForm = fal
     credentials: 'same-origin',
     // Nada espera sin límite a una red que no contesta: «Guardando…» se quedaba para siempre.
     signal: AbortSignal.timeout(timeoutFor(method, url)),
+    // Las preferencias se mandan también al cerrar la página: sin esto, el navegador corta la petición.
+    keepalive: url === '/api/prefs' && method === 'PATCH' && document.visibilityState === 'hidden',
     body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
   });
 }

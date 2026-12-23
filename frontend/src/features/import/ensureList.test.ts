@@ -18,6 +18,18 @@ describe('lista nueva al importar', () => {
     expect(create).toHaveBeenCalledTimes(2);
   });
 
+  it('al deshacer se quita la creada, y el siguiente intento hace otra', async () => {
+    const create = vi.fn().mockResolvedValueOnce({ id: 1 }).mockResolvedValueOnce({ id: 2 });
+    const remove = vi.fn(async () => undefined);
+    const ensure = listCreator(create, remove);
+    await ensure.undo();
+    expect(remove).not.toHaveBeenCalled();
+    await ensure('A');
+    await ensure.undo();
+    expect(remove).toHaveBeenCalledWith(1);
+    expect(await ensure('A')).toBe(2);
+  });
+
   it('con otro nombre sí es otra lista', async () => {
     const create = vi.fn().mockResolvedValueOnce({ id: 1 }).mockResolvedValueOnce({ id: 2 });
     const ensure = listCreator(create);

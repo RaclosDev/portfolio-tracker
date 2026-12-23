@@ -38,7 +38,7 @@
       "bands": { "veryNear": 5, "near": 10, "far": 20 }, "today": "2026-12-21",
       "expect": {
         "levels": ["reached"], "status": "reached", "nearestDistancePct": 0,
-        "sharesCalc": 22.5, "shares": 23, "entryPrice": 48, "netNative": 1104, "netBase": 1022.2222222222222, "diffBase": -21.296296296296294,
+        "sharesCalc": 21.6, "shares": 22, "entryPrice": 50, "netNative": 1100, "netBase": 1018.5185185185185, "diffBase": -61.11111111111111,
         "upsideBrokerPct": 0.2765957446808511, "upsideConsensusPct": 0.1702127659574468, "orderDaysLeft": -3, "orderExpired": true
       }
     },

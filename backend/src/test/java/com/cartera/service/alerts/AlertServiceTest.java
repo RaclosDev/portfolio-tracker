@@ -90,7 +90,7 @@ class AlertServiceTest {
         Settings.Notifications n = new Settings.Notifications(enabled, true, true, true, false, quiet, "22:00", "08:00",
                 summary, "00:00");
         return new Settings(d.baseCurrency(), d.defaultInvest(), d.bands(), d.statusNames(), d.tagNames(),
-                d.blinkReached(), d.refreshSeconds(), d.colors(), d.skin(), d.theme(), d.appIcon(), d.density(),
+                d.blinkReached(), d.refreshSeconds(), d.colors(), d.theme(), d.appIcon(), d.density(),
                 d.fontSize(), d.hiddenColumns(), d.extraColumns(), n, d.priceAlerts());
     }
 
@@ -219,6 +219,19 @@ class AlertServiceTest {
         tick(NOON.plusSeconds(10));
         tick(NOON.plus(Duration.ofHours(1)));
         verify(push, times(1)).sendAll(any(), any());
+    }
+
+    @Test
+    void unValorSilenciadoNoSaleEnElResumen() {
+        Row reached = reachedRow();
+        ItemResponse i = reached.item();
+        ItemResponse muted = new ItemResponse(i.id(), i.listId(), i.symbol(), i.ticker(), null, i.name(), i.buyPrices(), null,
+                null, null, null, false, null, null, List.of(), false, null, null, null, "2026-12-31", null, null);
+        use(settings(true, true), muted);
+        rows = List.of(new Row(muted, reached.quote(), null, reached.metrics()));
+        when(push.sendAll(any(), any())).thenReturn(new SendResult(1, 0));
+        tick(NOON);
+        verify(push, never()).sendAll(any(), any());
     }
 
     @Test
@@ -357,7 +370,7 @@ class AlertServiceTest {
     private static Settings custom(Settings.Notifications n) {
         Settings d = Settings.DEFAULTS;
         return new Settings(d.baseCurrency(), d.defaultInvest(), d.bands(), d.statusNames(), d.tagNames(),
-                d.blinkReached(), d.refreshSeconds(), d.colors(), d.skin(), d.theme(), d.appIcon(), d.density(),
+                d.blinkReached(), d.refreshSeconds(), d.colors(), d.theme(), d.appIcon(), d.density(),
                 d.fontSize(), d.hiddenColumns(), d.extraColumns(), n, d.priceAlerts());
     }
 
@@ -497,7 +510,7 @@ class AlertServiceTest {
     private void usePriceAlert(Settings.PriceAlert alert, Quote quote) {
         Settings d = settings(true, false);
         use(new Settings(d.baseCurrency(), d.defaultInvest(), d.bands(), d.statusNames(), d.tagNames(),
-                d.blinkReached(), d.refreshSeconds(), d.colors(), d.skin(), d.theme(), d.appIcon(), d.density(),
+                d.blinkReached(), d.refreshSeconds(), d.colors(), d.theme(), d.appIcon(), d.density(),
                 d.fontSize(), d.hiddenColumns(), d.extraColumns(), d.notifications(), List.of(alert)));
         when(watchlist.quotes(any(), any())).thenReturn(Map.of(alert.symbol(), quote));
     }
@@ -507,7 +520,7 @@ class AlertServiceTest {
     void allTheListsAndPriceAlertsShareOneQuoteRequest() {
         Settings d = settings(true, false);
         Settings s = new Settings(d.baseCurrency(), d.defaultInvest(), d.bands(), d.statusNames(), d.tagNames(),
-                d.blinkReached(), d.refreshSeconds(), d.colors(), d.skin(), d.theme(), d.appIcon(), d.density(),
+                d.blinkReached(), d.refreshSeconds(), d.colors(), d.theme(), d.appIcon(), d.density(),
                 d.fontSize(), d.hiddenColumns(), d.extraColumns(), d.notifications(),
                 List.of(new Settings.PriceAlert("a1", "AAPL", null, "below", 5, null, null)));
         ItemResponse san = WITH_ORDER;

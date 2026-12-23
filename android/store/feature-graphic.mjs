@@ -13,7 +13,7 @@ const mark = `data:image/svg+xml;base64,${(await readFile(here('../../frontend/p
 const left = await png('./capturas/01-lista-dark.png');
 const right = await png('./capturas/03-cartera-dark.png');
 
-// Misma composición que los gráficos de Ascension y LoopDeck: papel crema, tinta en diagonal y dos móviles.
+// Misma composición que los gráficos de Ascension y LoopDeck: fondo crema, tinta en diagonal y dos móviles.
 const html = `<!doctype html>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@500;700&display=swap" rel="stylesheet">
 <style>

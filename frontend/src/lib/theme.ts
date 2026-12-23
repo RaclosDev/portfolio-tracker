@@ -103,9 +103,12 @@ export function applyColors(colors: Partial<Colors> | undefined) {
   derive();
 }
 
+/** El icono elegido o el normal: el guardado puede ser de una versión anterior y haberse retirado. */
+export const knownIcon = (icon: string | undefined): Settings['appIcon'] => (icon === 'night' ? 'night' : 'ink');
+
 /** Icono de la pestaña y de «Añadir a pantalla de inicio». Se recuerda en el navegador para que salga bien desde el primer momento. */
 export function applyIcon(icon: Settings['appIcon'] | undefined) {
-  const id = icon ?? 'ink';
+  const id = knownIcon(icon);
   document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute('href', `/icons/${id}.svg`);
   document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')?.setAttribute('href', `/icons/${id}-180.png`);
   try {
@@ -116,17 +119,15 @@ export function applyIcon(icon: Settings['appIcon'] | undefined) {
 }
 try {
   const kept = localStorage.getItem('appIcon');
-  if (kept === 'paper' || kept === 'night') applyIcon(kept);
+  if (kept === 'night') applyIcon(kept);
 } catch {
   /* sin almacenamiento */
 }
 
-/** Skin, tema, icono, densidad y tamaño de letra (atributos data-* en <html> que usan styles.css y skin-paper.css). */
-export function applyAppearance(s: Pick<Settings, 'skin' | 'theme' | 'density' | 'fontSize'> & { appIcon?: Settings['appIcon'] }) {
+/** Tema, icono, densidad y tamaño de letra (atributos data-* en <html> que usa styles.css). */
+export function applyAppearance(s: Pick<Settings, 'theme' | 'density' | 'fontSize'> & { appIcon?: Settings['appIcon'] }) {
   applyIcon(s.appIcon);
   const el = document.documentElement;
-  if (s.skin === 'paper') el.dataset.skin = s.skin;
-  else delete el.dataset.skin; // la clásica es styles.css tal cual
   // Incrustada con un tema pedido, «como el sistema» es ese tema (también mientras cargan los ajustes).
   const theme = s.theme === 'system' ? EMBED_THEME ?? 'system' : s.theme;
   if (theme === 'system') delete el.dataset.theme;

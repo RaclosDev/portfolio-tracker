@@ -12,7 +12,7 @@
   --surface-2: #f1f3f6;
   --border: #e2e5ea;
   /* Borde de los campos y del interruptor apagado: el de las tarjetas (1,26:1) no los distingue. 3,4:1 sobre la
-     superficie, como el --field-edge del estilo Papel (WCAG 1.4.11). */
+     superficie (WCAG 1.4.11). */
   --field-edge: #848b98;
   --text: #16191f;
   --text-2: #5b6372;
@@ -426,6 +426,7 @@ button.chip { border: 0; cursor: help; }
 .toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
 .watchlist-filter-label, .highlights-quotes { display: none; }
 .watchlist-order-pill { color: var(--text); background: var(--order-bg); border: 1px solid var(--order-edge); }
+.watchlist-order-pill--expired { color: var(--expired-fg); background: var(--expired-bg); border-color: transparent; }
 .watchlist-filter-dialog .dialog__body, .watchlist-filter-dialog .tag-filters { display: grid; gap: 14px; }
 .watchlist-filter-dialog .dialog__body { padding-top: 14px; }
 .watchlist-filter-dialog .segmented { display: flex; flex-wrap: wrap; gap: 6px; border: 0; overflow: visible; }
@@ -469,6 +470,8 @@ button.chip { border: 0; cursor: help; }
 /* Solo la fila bajo el ratón: el desplegable (gráfico, detalle) no se pinta al operar dentro. */
 .wl-table > tbody > tr:not(.row-expand):hover > td { background: var(--surface-2); }
 .al-right { text-align: right !important; }
+/* Modo privado: lo que ya viene escrito en un campo no se ve hasta entrar en él. */
+[data-private]:not(:focus) { -webkit-text-security: disc; }
 .th-btn { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
 .th-btn:focus-visible { outline: 2px solid var(--accent); border-radius: 3px; }
 .al-right .th-btn { flex-direction: row; }
@@ -2206,7 +2209,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 /* ---------- Skeletons de carga ---------- */
 .skel {
   display: block; border-radius: 4px;
-  /* Tinta del texto muy rebajada: se ve igual de bien en claro, oscuro y papel. */
+  /* Tinta del texto muy rebajada: se ve igual de bien en claro y oscuro. */
   --skel-base: color-mix(in srgb, var(--text) 9%, transparent);
   --skel-shine: color-mix(in srgb, var(--text) 16%, transparent);
   background: linear-gradient(90deg, var(--skel-base) 0%, var(--skel-shine) 50%, var(--skel-base) 100%);

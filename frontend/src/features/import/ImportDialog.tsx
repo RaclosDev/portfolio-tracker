@@ -1,3 +1,4 @@
+import { ApiError, isUnconfirmed } from '../../api/client.ts';
 import { invalidateUserData } from '@/api/bootstrap.ts';
 import type { ImportRow, Quote, WatchList } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -83,7 +84,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
   const [busy, setBusy] = useState(false);
   const qc = useQueryClient();
   /** Lista nueva ya creada en un intento que falló: el reintento la reutiliza en vez de crear otra. */
-  const ensureNewList = useMemo(() => listCreator(api.createList), []);
+  const ensureNewList = useMemo(() => listCreator(api.createList, api.deleteList), []);
 
   const rows = table?.rows ?? [];
   // Para cada fila, los símbolos a probar en orden: el editado, o el del fichero con el sufijo y sin él.
@@ -137,6 +138,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
           (missing ? ` ${missing} ${missing === 1 ? 'no se importó' : 'no se importaron'} porque no se encuentra su cotización.` : ''),
       );
     } catch (err) {
+      if (listId === NEW_LIST && err instanceof ApiError && !isUnconfirmed(err)) await ensureNewList.undo().catch(() => undefined);
       setError(formError(err, 'No se pudo importar.', true));
     } finally {
       setBusy(false);
@@ -185,6 +187,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
               onChange={(e) => {
                 const next = parsedSheets[Number(e.target.value)]!;
                 setSheetIdx(Number(e.target.value));
+                setError(null);
                 // La lista y el nombre que se propusieron eran los de la otra hoja; lo elegido a mano se queda.
                 if (listId === proposedList(sheet.name)) setListId(proposedList(next.name));
                 if (newName === sheet.name) setNewName(next.name);

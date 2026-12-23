@@ -1,7 +1,7 @@
 import { invalidateUserData } from '@/api/bootstrap.ts';
 import { LOCALE } from '../../lib/locale.ts';
 import { USER_DATA } from '@/api/userData.ts';
-import { HIDDEN, isPrivate } from '../../lib/privacy.ts';
+import { HIDDEN, isPrivate, usePrivate } from '../../lib/privacy.ts';
 import {
   instrumentKind,
   isinInSymbol,
@@ -34,7 +34,7 @@ import { numberProblem } from '../../lib/numberProblem.ts';
 import { splitRatio, understood } from '../../lib/typedNumber.ts';
 import { QuoteSymbolField } from './QuoteSymbolField.tsx';
 import { AverageAfter } from './AverageAfter.tsx';
-import { proposeTicker } from './proposeTicker.ts';
+import { draftInstrument, freeTicker, proposeTicker } from './proposeTicker.ts';
 import { tradeTotal } from './tradeTotal.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
 import { currencyCode } from './currencyCode.ts';
@@ -58,6 +58,8 @@ export interface OperationDraft {
   currency?: string;
   shares?: number;
   price?: number;
+  /** Comisión, en la divisa del valor. */
+  fees?: number;
   /** `price` es la cotización del momento (no un precio decidido): solo vale para una operación de hoy. */
   priceIsLive?: boolean;
   date?: string;
@@ -123,16 +125,16 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 /** Alta y edición de una operación del registro (compra, venta, dividendo…). */
 export function OperationDialog({ operation: op, draft, instruments, brokers, holdings = [], onClose, onRepeat, onCreated, onUndone }: Props) {
   const { save, remove } = useOperationMutations();
+  const hidden = usePrivate();
   // Un borrador con símbolo («Lo he comprado») es del valor que ya se tiene con ese símbolo, se llame como se llame su ticker.
-  const initial =
-    (!op && draft?.symbol ? instruments.find((i) => i.symbol?.toUpperCase() === draft.symbol!.toUpperCase()) : undefined) ??
-    instruments.find((i) => i.ticker === (op?.ticker ?? draft?.ticker ?? '').trim().toUpperCase());
+  const initial = !op && draft?.symbol ? draftInstrument({ ...draft, symbol: draft.symbol }, instruments)
+    : instruments.find((i) => i.ticker === (op?.ticker ?? draft?.ticker ?? '').trim().toUpperCase());
   const [type, setType] = useState<OperationType>(op?.type ?? draft?.type ?? 'buy');
   const [date, setDate] = useState(op?.date ?? draft?.date ?? localToday());
 
   const dateRef = useRef({ date, type });
   dateRef.current = { date, type };
-  const [ticker, setTicker] = useState(op?.ticker ?? (draft?.symbol ? initial?.ticker : undefined) ?? draft?.ticker ?? '');
+  const [ticker, setTicker] = useState(op?.ticker ?? (draft?.symbol ? initial?.ticker ?? freeTicker(draft.ticker, draft.symbol, instruments) : draft?.ticker) ?? '');
   const [symbol, setSymbol] = useState<string | null>(initial?.symbol ?? draft?.symbol ?? null);
   const [name, setName] = useState(initial?.name ?? draft?.name ?? null);
   // Tal como se escribe; `currency` es la divisa que se entiende. «GBp» (peniques) no puede acabar en «GBP» (libras).
@@ -152,7 +154,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     else if (autoPrice && !priceRaw && livePrice != null && trade) setPrice(priceStr(livePrice), true);
   };
   // Un cobro importado puede traer las comisiones en su divisa (con su cambio): aquí se ven y se guardan en euros.
-  const [fees, setFees] = useState(str(op && isIncome(op.type) && op.fxRate && op.fxRate !== 1 ? round2(op.fees / op.fxRate) || null : op?.fees || null));
+  const [fees, setFees] = useState(str(op && isIncome(op.type) && op.fxRate && op.fxRate !== 1 ? round2(op.fees / op.fxRate) || null : op?.fees || draft?.fees || null));
   const [fx, setFxRaw] = useState(str(op?.fxRate));
   const [fxTouched, setFxTouched] = useState(!!op);
   const setFx = (v: string) => { setFxRaw(v); setFxTouched(v !== ''); };
@@ -579,7 +581,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
             <div className="op-pair">
               <div className="field">
                 <label htmlFor="op-shares">{type === 'scrip' ? 'Acciones recibidas' : fund ? 'Participaciones' : 'Acciones'}</label>
-                <input id="op-shares" inputMode="decimal" value={shares} onChange={(e) => setShares(e.target.value)} {...invalid('op-shares')} />
+                <input id="op-shares" data-private={hidden || undefined} inputMode="decimal" value={shares} onChange={(e) => setShares(e.target.value)} {...invalid('op-shares')} />
                 {fieldMessage('op-shares')}
                 <Seen raw={shares} />
                 {held && (type === 'sell' || type === 'transfer_out') ? (
@@ -632,6 +634,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                   <label htmlFor="op-amount">{transfer ? 'Total traspasado (€)' : type === 'buy' ? 'Total pagado (€)' : 'Total recibido (€)'}</label>
                   <input
                     id="op-amount"
+                    data-private={hidden || undefined}
                     inputMode="decimal"
                     value={amountShown}
                     onChange={(e) => {
@@ -677,7 +680,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
             <div className="op-pair">
               <div className="field">
                 <label htmlFor="op-gross">Importe bruto</label>
-                <input id="op-gross" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} {...invalid('op-gross')} />
+                <input id="op-gross" data-private={hidden || undefined} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} {...invalid('op-gross')} />
                 {fieldMessage('op-gross')}
                 <Seen raw={amount} />
               </div>

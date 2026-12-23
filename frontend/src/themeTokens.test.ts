@@ -32,12 +32,4 @@ describe('tokens del tema oscuro', () => {
     expect(forced.size).toBeGreaterThan(10);
     expect(withoutScheme(system)).toEqual(withoutScheme(forced));
   });
-
-  it('skin-paper.css: el oscuro forzado y el del sistema son iguales', () => {
-    const css = read('./skin-paper.css');
-    const forced = tokens(css, ":root[data-skin='paper'][data-theme='dark']");
-    const system = tokens(css, "  :root[data-skin='paper']:not([data-theme='light'])");
-    expect(forced.size).toBeGreaterThan(10);
-    expect(withoutScheme(system)).toEqual(withoutScheme(forced));
-  });
 });

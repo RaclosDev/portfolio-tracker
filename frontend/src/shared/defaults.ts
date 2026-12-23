@@ -119,7 +119,6 @@ export const DEFAULT_SETTINGS: Settings = {
   blinkReached: true,
   refreshSeconds: 60,
   colors: DEFAULT_COLORS,
-  skin: 'classic',
   theme: 'system',
   appIcon: 'ink',
   density: 'normal',

@@ -8,6 +8,14 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Rapidez
 
+- Se retira el estilo Papel con su letra y su icono; quien lo tuviera guardado, también en una copia, pasa al normal sin perder otros ajustes (#NNN).
+- Comprar desde Vigilar un valor con el mismo ticker que otro de la cartera crea un valor aparte en vez de sumarse a él (#NNN).
+- Una orden caducada deja de contar como puesta: ni avisa de que el precio ha llegado ni cambia la compra prevista (#NNN).
+- El modo privado también tapa las acciones y los importes en los formularios (#NNN).
+- El resumen diario no incluye los valores silenciados (#NNN).
+- La comisión de «¿Y si vendo?» pasa a la operación (#NNN).
+- Importar en Vigilar: una celda «Orden» vacía no toca la orden, y si el servidor rechaza el archivo no queda una lista vacía (#NNN).
+- Escape cierra solo la ventana de arriba (#NNN).
 - Buscar o filtrar en Cartera no cambia la posición de un fondo traspasado ni la de un valor comprado en dos bolsas (#NNN).
 - Restaurar una copia con Ajustes abierto deja el formulario con lo restaurado (#NNN).
 - El reparto por bróker suma lo que se tiene aunque se vendiera desde otro (#NNN).
@@ -21,7 +29,6 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 - El total de la hoja «Cartera» del Excel suma lo que hay en ella (#NNN).
 - Renta cabe entera en tableta, con la columna de resultado (#NNN).
 - Al imprimir, los títulos se repiten en cada página, el total sale solo al final y no quedan páginas en blanco (#NNN).
-- El estilo Papel ya no pinta barras negras en el desglose de la ganancia (#NNN).
 - Renta: el total de retenciones de «Dividendos y primas» ya no suma la de los reembolsos de fondos (#NNN).
 - Dividendos: lo cobrado se ve aunque no haya previsión, y los meses no se montan con letra grande (#NNN).
 - Exposición respeta el tipo «Fondo» puesto a mano en un valor (#NNN).

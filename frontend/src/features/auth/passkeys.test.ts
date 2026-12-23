@@ -232,8 +232,15 @@ describe('continueWithEmail (puerta única)', () => {
 
   it('con una contraseña corta no intenta crear la cuenta y explica el mínimo', async () => {
     api.login.mockRejectedValue(unauthorized());
-    await expect(continueWithEmail('a@b.es', 'corta', true)).rejects.toThrow(/al menos 12 caracteres/);
+    await expect(continueWithEmail('nueva@b.es', 'corta', true)).rejects.toThrow(/al menos 12 caracteres/);
     expect(api.register).not.toHaveBeenCalled();
+  });
+
+  it('con otra contraseña mala para un correo que ya tiene cuenta no se vuelve a pedir el alta', async () => {
+    api.login.mockRejectedValue(unauthorized());
+    api.register.mockRejectedValue(new FakeApiError(409, 'Ya existe'));
+    for (let i = 0; i < 6; i++) await expect(continueWithEmail('con-cuenta@b.es', 'una frase bastante larga', true)).rejects.toThrow('Correo o contraseña incorrectos');
+    expect(api.register).toHaveBeenCalledTimes(1);
   });
 
   it('sin registro abierto o ante otro error, no crea nada', async () => {

@@ -61,11 +61,9 @@ import { rememberAndroidApp } from "./lib/androidApp.ts";
 import { initAndroidGoogleSignIn } from "./lib/androidGoogleSignIn.ts";
 import { captureNativePushLaunch } from "./lib/nativePush.ts";
 import "@fontsource-variable/inter";
-import "@fontsource/permanent-marker"; // solo se descargan si se elige la skin «Papel»
 import "@fontsource/anton";
 import anton from "@fontsource/anton/files/anton-latin-400-normal.woff2?url";
 import "./styles.css";
-import "./skin-paper.css";
 import { watchComeBack } from "./api/comeBack.ts";
 import { preventIOSFocusZoom } from "./lib/iosNoFocusZoom.ts";
 

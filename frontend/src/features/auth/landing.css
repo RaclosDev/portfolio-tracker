@@ -1,4 +1,4 @@
-/* Portada pública (sin sesión). Usa los mismos tokens que la aplicación: sigue el tema claro/oscuro y la skin. */
+/* Portada pública (sin sesión). Usa los mismos tokens que la aplicación: sigue el tema claro/oscuro. */
 .lp {
   --lp-w: 1200px;
   --lp-ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -91,9 +91,6 @@
 /* Entrada de la tarjeta de acceso. */
 @keyframes lp-enter { from { opacity: 0; translate: 0 16px; filter: blur(6px); } }
 
-/* Skin «Papel»: la portada hereda sus hojas y su rotulador. */
-:root[data-skin='paper'] .lp :is(h1, h2) { font-family: var(--font-display); font-weight: 400; letter-spacing: 0.01em; text-transform: uppercase; }
-:root[data-skin='paper'] .lp .lp-tabs { border: 1.5px solid var(--edge); border-radius: 4px; box-shadow: var(--sheet-shadow); }
 /* Vista de entrada: lo que trae la cuenta, la tarjeta que llega y la salida hacia la app. */
 .lp-auth { position: relative; isolation: isolate; }
 .lp-auth::before {

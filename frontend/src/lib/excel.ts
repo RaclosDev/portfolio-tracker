@@ -2,7 +2,7 @@
  * Exportar a Excel (.xlsx) con el aspecto del Excel de siempre: filas amarillas con orden puesta y
  * en azul los valores en otra divisa. Las librerías se cargan solo al usarlas.
  */
-import { IMPORT_FIELDS, OPERATION_LABELS, sortOperations, type CarteraValuation, type Instrument, type Operation, type TaxYear, type WatchlistView } from '@/shared';
+import { IMPORT_FIELDS, localToday, OPERATION_LABELS, sortOperations, type CarteraValuation, type Instrument, type Operation, type TaxYear, type WatchlistView } from '@/shared';
 import type { Cell, Row, Sheet } from 'write-excel-file/browser';
 import { decodeCsv, parseCsv, type Cell as InCell } from './importTable.ts';
 
@@ -206,7 +206,7 @@ export function registroSheet(operations: Operation[], instruments: readonly Ins
 /** Descarga el registro (las operaciones que se ven, con los filtros puestos) en un .xlsx de una hoja. */
 export async function exportRegistro(operations: Operation[], instruments: readonly Instrument[]) {
   const { default: writeXlsxFile } = await import('write-excel-file/browser');
-  await writeXlsxFile([registroSheet(operations, instruments)]).toFile(`registro-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  await writeXlsxFile([registroSheet(operations, instruments)]).toFile(`registro-${localToday()}.xlsx`);
 }
 
 /** Descarga un .xlsx con una hoja por lista y las de la cartera. */
@@ -215,7 +215,7 @@ export async function exportExcel(views: WatchlistView[], cartera: { valuation: 
   const used = new Set<string>();
   const sheets: Sheet<never>[] = views.map((v) => watchlistSheet(v, sheetName(v.list.name, used)));
   if (cartera?.operations.length) sheets.push(...carteraSheets(cartera.valuation, cartera.operations, cartera.instruments, used));
-  await writeXlsxFile(sheets).toFile(`portfolio-tracker-${new Date().toISOString().slice(0, 10)}.xlsx`);
+  await writeXlsxFile(sheets).toFile(`portfolio-tracker-${localToday()}.xlsx`);
 }
 
 /** Informe de la Renta de un año en Excel: resumen, ventas y rendimientos. */

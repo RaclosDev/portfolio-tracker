@@ -234,7 +234,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
         </button>
       )}
       {/* En escritorio el aviso se pone desde «Alerta» de la barra del gráfico, como en Vigilar. */}
-      {(phone || !symbol) && <PriceAlertButton symbol={quote?.symbol ?? ticker} name={name} current={last} currency={quote?.currency} />}
+      {phone && symbol && <PriceAlertButton symbol={quote?.symbol ?? symbol} name={name} current={last} currency={quote?.currency} />}
     </>
   );
   // Lo que las tablas del móvil (desde 10.000 €) y las tarjetas enseñan sin céntimos.

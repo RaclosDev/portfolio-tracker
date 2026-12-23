@@ -41,12 +41,12 @@ export function isDarkTheme() {
 /** Qué tema se ve (claro u oscuro, piel): cambia al tocarlo en Ajustes o en el sistema. */
 export const themeKey = () => {
   const d = document.documentElement;
-  return `${d.dataset.theme ?? ''}|${d.dataset.skin ?? ''}|${d.className}|${matchMedia('(prefers-color-scheme: dark)').matches}`;
+  return `${d.dataset.theme ?? ''}|${d.className}|${matchMedia('(prefers-color-scheme: dark)').matches}`;
 };
 
 export function subscribeTheme(onChange: () => void) {
   const mo = new MutationObserver(onChange);
-  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-skin', 'class'] });
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
   const mq = matchMedia('(prefers-color-scheme: dark)');
   mq.addEventListener('change', onChange);
   return () => { mo.disconnect(); mq.removeEventListener('change', onChange); };

@@ -97,6 +97,8 @@ export function Dialog({ title, onBack, onClose, children, footer, wide, classNa
         void requestClose();
       }}
       onCancel={(e) => {
+        // El de un diálogo abierto encima sube hasta aquí: se cerraban los dos.
+        if (e.target !== ref.current) return;
         e.preventDefault();
         void requestClose();
       }}

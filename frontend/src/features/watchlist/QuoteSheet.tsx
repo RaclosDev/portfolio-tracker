@@ -1,3 +1,4 @@
+import { isPrivate } from '../../lib/privacy.ts';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { DEFAULT_STATUS_NAMES, isMuted, levelStatus, localToday, type HoldingRow, type WatchlistRow } from '@/shared';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
@@ -6,7 +7,7 @@ import { BackClose } from '../../components/backClose.ts';
 import { askDiscard, useUnsaved } from '../../components/unsaved.ts';
 import { DateField } from '../../components/DateField.tsx';
 import { Icon } from '../../components/Icon.tsx';
-import { compact, consensusDate, money, num, parseDecimal, pct, price, RECOMMENDATION_ES, shortDate } from '../../lib/format.ts';
+import { compact, consensusDate, money, num, parseDecimal, pct, price, qty, RECOMMENDATION_ES, shortDate } from '../../lib/format.ts';
 import { KEY_DATE_LABEL, upcoming } from '../../lib/keyDates.ts';
 import { AverageAfter } from '../cartera/AverageAfter.tsx';
 import { OrderRenew } from './OrderRenew.tsx';
@@ -395,11 +396,12 @@ export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline
                 autoComplete="off"
                 aria-label="Acciones"
                 data-field="shares"
+                data-private={isPrivate() || undefined}
                 value={d.shares}
-                placeholder={metrics.sharesCalc != null ? num(Math.ceil(metrics.sharesCalc)) : 'auto'}
+                placeholder={metrics.sharesCalc != null && !isPrivate() ? num(Math.ceil(metrics.sharesCalc)) : 'auto'}
                 onChange={(e) => ed.set('shares', e.target.value)}
               />
-            ) : metrics.shares != null ? num(metrics.shares) : '–'}
+            ) : qty(metrics.shares)}
           </Kpi>
           <Kpi
             edit={tap('invest')}

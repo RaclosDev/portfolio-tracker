@@ -4,6 +4,7 @@ import { InfoTip } from '../../components/HoverInfo.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { mainBroker } from '../items/boughtDraft.ts';
 import { firstInvalidNumber, money, parseDecimal, qty, share, shortDate } from '../../lib/format.ts';
+import { usePrivate } from '../../lib/privacy.ts';
 import { numberProblem } from '../../lib/numberProblem.ts';
 import { signed, type CarteraModel } from './model.ts';
 import type { OperationDraft } from './OperationDialog.tsx';
@@ -36,6 +37,7 @@ interface Props {
 export function SellSimulator({ model, ticker, name, price, currency, fxRate, onClose, onSell }: Props) {
   const t = model.ledger.byTicker.get(ticker);
   const held = t?.shares ?? 0;
+  const hidden = usePrivate();
   const whole = Number.isInteger(held);
   const [shares, setShares] = useState(typed(held));
   const [at, setAt] = useState(price != null ? typed(price) : '');
@@ -67,6 +69,9 @@ export function SellSimulator({ model, ticker, name, price, currency, fxRate, on
     const v = held * f;
     return typed(whole ? Math.max(1, Math.round(v)) : Math.round(v * 1e4) / 1e4);
   };
+  // Una venta es de un solo bróker: si en el principal no hay tantas, se elige al apuntarla.
+  const main = t ? mainBroker(t) : null;
+  const sellFrom = { broker: main && n <= main.shares + 1e-6 ? main.broker : null };
   const deferred = r?.sale.deferredLossEur ?? 0;
 
   return (
@@ -74,7 +79,7 @@ export function SellSimulator({ model, ticker, name, price, currency, fxRate, on
       <>
         <button type="button" className="btn" onClick={onClose}>Cerrar</button>
         <button type="button" className="btn btn--primary" disabled={!result || !!bad || tooMany}
-          onClick={() => onSell({ ticker, type: 'sell', broker: t ? mainBroker(t).broker : null, shares: n, price: p, priceIsLive: p === price })}>
+          onClick={() => onSell({ ticker, type: 'sell', ...sellFrom, shares: n, price: p, priceIsLive: p === price, fees: (parseDecimal(fees) ?? 0) * (rate ?? 1) || undefined })}>
           Apuntar esta venta
         </button>
       </>
@@ -82,7 +87,7 @@ export function SellSimulator({ model, ticker, name, price, currency, fxRate, on
       <div className="sell-sim__form">
         <div className="field">
           <label htmlFor="sim-shares">Acciones (tienes {qty(held)})</label>
-          <input id="sim-shares" className="input num" inputMode="decimal" autoComplete="off" value={shares} aria-invalid={tooMany || sharesBad || undefined} aria-describedby={tooMany || sharesBad ? 'sim-shares-error' : undefined} onChange={(e) => setShares(e.target.value)} />
+          <input id="sim-shares" data-private={hidden || undefined} className="input num" inputMode="decimal" autoComplete="off" value={shares} aria-invalid={tooMany || sharesBad || undefined} aria-describedby={tooMany || sharesBad ? 'sim-shares-error' : undefined} onChange={(e) => setShares(e.target.value)} />
           {(tooMany || sharesBad) && <span id="sim-shares-error" className="field__error" role="alert">{sharesBad ? 'No es un número válido.' : `Solo tienes ${qty(held)}.`}</span>}
         </div>
         <div className="field">
