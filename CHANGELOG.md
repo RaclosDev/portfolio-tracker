@@ -23,9 +23,13 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 - La gráfica de Evolución se pide por adelantado: al pasar de Vigilar a Cartera ya está (#339).
 - La portada y la pantalla de acceso salen sin esperar al servidor; la portada, además, sin preparar lo que queda más abajo (#339).
 - Abrir una ficha justo al cargar una lista larga ya no se atasca con el parpadeo de los valores en su precio (#339).
+- La primera gráfica de Evolución tras publicar ya no espera a que el servidor la calcule: la prepara al arrancar (#NNN).
+- Entrar directamente en Cartera enseña antes sus cifras: su pantalla se descarga mientras contesta la sesión (#NNN).
 
 ### Nuevo
 
+- Al añadir un valor a Vigilar, los precios de compra se ponen en un toque: «-5 %», «-10 %» y «-15 %» (#NNN).
+- Una orden caducada, o a 3 días o menos, se renueva o se quita desde la ficha (#NNN).
 - Al apuntar o preparar otra compra de un valor que ya tienes, se ve cómo quedaría tu precio medio (#339).
 - El icono de la app enseña cuántos avisos de precio han llegado sin ver (#339).
 - Atajos del icono: «Nueva operación» y «Buscar un valor» (#339).
@@ -41,6 +45,10 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Corregido
 
+- Guardar la ficha ya no pisa lo que se haya cambiado mientras tanto en otro dispositivo: solo se envía lo que se ha tocado (#NNN).
+- Los enlaces de la portada llegan justo a su sección aunque se pulsen nada más cargar (#NNN).
+- El calendario no se sale de la pantalla en móviles pequeños, y el globo de un botón no tapa su menú abierto (#NNN).
+- Accesibilidad: contraste, títulos y el lector de pantalla dice cuánto falta para cada precio (#NNN).
 - Con la letra «Muy grande» en un móvil estrecho ya no se pisan los meses de Dividendos ni se corta la Renta, los filtros de Vigilar o la cabecera de Evolución (#338).
 - Un cobro sin importe ya no se guarda como 0 €: lo pide (#338).
 - Al volver el servidor, el aviso de «Sin conexión» se quita en cuanto llegan los precios (#338).
