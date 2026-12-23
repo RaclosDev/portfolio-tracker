@@ -1,7 +1,8 @@
 import type { InstrumentInput, InstrumentPatch, ItemInput, ItemPatch, OperationInput, Settings } from '@/shared';
-import { keepPreviousData, notifyManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, notifyManager, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { invalidateUserData } from './bootstrap.ts';
+import { prefetchUnseen, rememberedQuery } from './lastSeen.ts';
 import { USER_DATA } from './userData.ts';
 import { api, type Session } from './client.ts';
 import { pollInterval } from './marketPoll.ts';
@@ -170,19 +171,20 @@ export function useOperationMutations() {
   };
 }
 
+const composition = rememberedQuery('portfolio-composition', () => api.portfolioComposition());
+const dividends = rememberedQuery('portfolio-dividends', () => api.portfolioDividends(), (all) => !Object.values(all).some((d) => d.stale));
+
+/** Para tenerlas guardadas aunque no se haya abierto Exposición ni Dividendos. */
+export const prefetchForOffline = (qc: QueryClient) => prefetchUnseen(qc, [composition, dividends]);
+
 /** Mayores posiciones de cada fondo o ETF en cartera. Cambian poco: el servidor las guarda una semana. */
 export function usePortfolioComposition(enabled = true) {
-  return useQuery({
-    queryKey: ['portfolio-composition'],
-    queryFn: api.portfolioComposition,
-    enabled,
-    staleTime: 60 * 60_000,
-  });
+  return useQuery({ ...composition, enabled });
 }
 
 /** Dividendos por acción de lo que hay en cartera: el servidor los guarda; con abrirlos una vez basta un buen rato. */
 export function usePortfolioDividends() {
-  return useQuery({ queryKey: ['portfolio-dividends'], queryFn: api.portfolioDividends, staleTime: 60 * 60_000 });
+  return useQuery(dividends);
 }
 
 /** Splits que faltan por apuntar. Bajo la clave de la cartera: al guardar una operación se vuelve a mirar. */

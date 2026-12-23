@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { touchedKey } from '../components/TouchedOrders.tsx';
 import { api, AUTH_CHANGED, LS_SNAPSHOT, type Bootstrap } from './client.ts';
-import { keys } from './hooks.ts';
+import { keys, prefetchForOffline } from './hooks.ts';
 import { prefetchHistory } from './savedHistory.ts';
 import { claimLocalPrefs, uploadLocalPrefs } from '../lib/accountPrefs.ts';
 import { isAffected } from './userData.ts';
@@ -77,9 +77,11 @@ export async function seedFirstScreen(qc: QueryClient, account?: string): Promis
     apply(qc, b);
     // En Vigilar, después de lo que pide ella: que entrar en Cartera no empiece de cero.
     if (page === 'cartera') prefetchHistory(qc, b.portfolio);
-    else setTimeout(() => {
+    setTimeout(() => {
       const now = qc.getQueryData<Bootstrap['portfolio']>(keys.portfolio);
-      if (now && !document.hidden && localStorage.getItem(AUTH_CHANGED) === account) prefetchHistory(qc, now);
+      if (!now || document.hidden || localStorage.getItem(AUTH_CHANGED) !== account) return;
+      if (page !== 'cartera') prefetchHistory(qc, now);
+      if (now.operations.length) prefetchForOffline(qc);
     }, 4000);
     if (b.prefs && account && account !== 'anonymous') uploadLocalPrefs(qc, b.prefs);
     if (b.listId != null) localStorage.setItem(LS_LIST, String(b.listId));

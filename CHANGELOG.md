@@ -26,6 +26,7 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 - La primera gráfica de Evolución tras publicar ya no espera a que el servidor la calcule: la prepara al arrancar (#340).
 - Volver a la app tras un rato pide la pantalla de una sola vez: la lista y la cartera se ponen al día antes (#NNN).
 - La búsqueda de splits usa los cierres guardados y ya no ocupa el servidor en cada visita (#NNN).
+- Dividendos y Exposición enseñan lo último recibido al instante y también sin conexión (#NNN).
 - Tras cambiar de lista, la app arranca con la última pantalla ya pintada (#NNN).
 - El gráfico de un valor sale con las velas que ya tiene el servidor y se pone al día a continuación; antes esperaba a la fuente (#NNN).
 - Con la bolsa abierta, las velas del gráfico se renuevan cada minuto, con su volumen; el precio en directo lo impedía (#NNN).
