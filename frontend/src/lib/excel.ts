@@ -12,7 +12,7 @@ const HEADER = { fontWeight: 'bold', backgroundColor: '#E7EAF0', bottomBorderSty
 
 const PRICE = '#,##0.00##';
 const PCT = '0.0%';
-const money = (cur: string) => `#,##0" ${cur === 'EUR' ? '€' : cur}"`;
+const money = (cur: string) => `#,##0.00" ${cur === 'EUR' ? '€' : cur}"`;
 
 const num = (v: number | null | undefined, format: string, style: object = {}): Cell =>
   v == null ? { value: undefined, ...style } : { value: v, type: Number, format, ...style };
