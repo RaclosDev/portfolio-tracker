@@ -187,10 +187,12 @@ const isAuthRoute = (url: string) => url.startsWith('/api/auth/');
 
 /** Guardados enviados desde que se abrió la página, y los que aún no han contestado (ver `comeBack.ts`). */
 const writes = { total: 0, active: 0 };
+/** Lo del propio móvil (avisos, versión de la app) no cambia ninguna pantalla: la app de Android lo manda justo al volver. */
+const isDeviceRoute = (url: string) => url.startsWith('/api/push/') || url === '/api/users/me/android-app';
 export const writesSeen = () => ({ ...writes });
 
 async function send(method: string, url: string, body?: unknown, isForm = false, extra?: Record<string, string>): Promise<Response> {
-  if (method === 'GET' || isAuthRoute(url)) return sendNow(method, url, body, isForm, extra);
+  if (method === 'GET' || isAuthRoute(url) || isDeviceRoute(url)) return sendNow(method, url, body, isForm, extra);
   writes.total++;
   writes.active++;
   try {

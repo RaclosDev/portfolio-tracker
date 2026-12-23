@@ -87,7 +87,8 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const request = event.request;
-  if (offlineClients.has(event.clientId) && new URL(request.url).pathname.startsWith('/assets/')) {
+  // Sin red también las demás: si el navegador ha parado el service worker, la lista de páginas se ha perdido.
+  if ((offlineClients.has(event.clientId) || self.navigator?.onLine === false) && new URL(request.url).pathname.startsWith('/assets/')) {
     event.respondWith(fetch(request).catch(async () => (await (await self.caches.open(SHELL)).match(request, BY_PATH)) || Response.error()));
     return;
   }

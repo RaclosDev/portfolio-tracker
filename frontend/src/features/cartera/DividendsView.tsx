@@ -80,7 +80,7 @@ export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: 
       </div>
     );
   if (query.isPending) return <TableSkeleton />;
-  const stale = Object.values(query.data).some((d) => d.stale);
+  const stale = query.isError || Object.values(query.data).some((d) => d.stale);
   if (!f.expected.length)
     return <p className="empty">{stale ? 'Ahora mismo no se pueden consultar los dividendos. Prueba dentro de un rato.' : 'Ninguno de los valores que tienes ha repartido dividendo en el último año.'}</p>;
 
@@ -152,7 +152,7 @@ export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: 
         </div>
         <p className="dividend-legend muted small"><span><i /> Fecha anunciada</span><span><i className="is-estimated" /> Estimado</span></p>
         {f.missingFx.length > 0 && <p className="muted small">Falta el cambio de divisa de {f.missingFx.join(', ')}: no suman.</p>}
-        {stale && <p className="muted small">Algunos dividendos no se han podido poner al día: la previsión puede estar incompleta.</p>}
+        {stale && <p className="muted small">Algunos dividendos no se han podido poner al día: la previsión puede estar incompleta.{query.isError && <> <button type="button" className="link-btn" onClick={() => void query.refetch()}>Reintentar</button></>}</p>}
       </section>
 
       <section className="pcard" aria-labelledby="dividends-calendar">

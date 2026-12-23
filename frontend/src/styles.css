@@ -1119,6 +1119,8 @@ fieldset.form__section { min-inline-size: 0; }
   border: 0; background: none; color: inherit; font: inherit; text-align: left;
 }
 button.alert-row { cursor: pointer; }
+/* Por dentro: `content-visibility` recorta lo que sale de la fila. */
+button.alert-row:focus-visible { outline-offset: -2px; }
 button.alert-row:active { background: var(--surface-2); }
 @media (hover: hover) { button.alert-row:hover { background: var(--surface-2); } }
 .alert-row .logo { grid-row: 1 / span 2; align-self: start; }

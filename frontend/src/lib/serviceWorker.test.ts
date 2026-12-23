@@ -4,7 +4,7 @@ import swSource from '../../public/sw.js?raw';
 import { clearBadge, forgetPushAccount, rememberPushAccount } from './pushAccount.ts';
 
 /** Carga `public/sw.js` con un `self` simulado y devuelve lo necesario para lanzarle pushes. */
-function loadServiceWorker(fetchImpl: (request: unknown) => Promise<Response> = async () => new Response('ok')) {
+function loadServiceWorker(fetchImpl: (request: unknown) => Promise<Response> = async () => new Response('ok'), more: object = {}) {
   const handlers: Record<string, (event: unknown) => void> = {};
   const showNotification = vi.fn(async () => {});
   const setAppBadge = vi.fn(async (_n: number) => {});
@@ -20,6 +20,7 @@ function loadServiceWorker(fetchImpl: (request: unknown) => Promise<Response> = 
     },
     skipWaiting: async () => {},
     location: { origin: 'https://cartera.test' },
+    ...more,
   };
   new Function('self', 'indexedDB', 'URL', 'fetch', swSource)(self, indexedDB, URL, fetchImpl);
   async function push(payload: object | string) {
@@ -40,9 +41,9 @@ function loadServiceWorker(fetchImpl: (request: unknown) => Promise<Response> = 
     await Promise.all(waiting);
   }
   /** Pide una página o un recurso; undefined si el service worker no responde (va a la red tal cual). */
-  async function request(mode: string, method = 'GET'): Promise<Response | undefined> {
+  async function request(mode: string, method = 'GET', path = '/lista/4'): Promise<Response | undefined> {
     let answer: Promise<Response> | undefined;
-    handlers.fetch!({ request: { mode, method, url: 'https://cartera.test/lista/4' }, preloadResponse: Promise.resolve(undefined), respondWith: (p: Promise<Response>) => { answer = p; } });
+    handlers.fetch!({ request: { mode, method, url: `https://cartera.test${path}` }, preloadResponse: Promise.resolve(undefined), respondWith: (p: Promise<Response>) => { answer = p; } });
     return answer;
   }
   return { push, click, request, showNotification, setAppBadge, windows, openWindow: self.clients.openWindow };
@@ -155,6 +156,15 @@ describe('service worker: sin conexión', () => {
     const res = await sw.request('navigate');
     expect(res!.status).toBe(503);
     expect(await res!.text()).toContain('Reintentar');
+  });
+
+  it('sin red, los ficheros salen de lo guardado aunque el navegador haya parado antes el service worker', async () => {
+    const caches = { open: async () => ({ match: async () => new Response('guardado') }) };
+    const down = async () => { throw new TypeError('Failed to fetch'); };
+    const off = loadServiceWorker(down, { caches, navigator: { onLine: false } });
+    expect(await (await off.request('cors', 'GET', '/assets/a.js'))!.text()).toBe('guardado');
+    const on = loadServiceWorker(down, { caches, navigator: { onLine: true } });
+    expect(await on.request('cors', 'GET', '/assets/a.js')).toBeUndefined();
   });
 
   it('no toca las llamadas a la API ni los recursos', async () => {

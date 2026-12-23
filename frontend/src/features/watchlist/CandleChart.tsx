@@ -299,8 +299,13 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     retry: false,
   });
   const liveQuote = liveQ.data;
+  const daily = candlesQ.data;
+  const intradayData = intradayQ.data;
+  // También al llegar velas nuevas: si no, la última se quedaba con el precio de la fuente, anterior al que ya se veía.
   useEffect(() => {
     if (!liveQuote?.price) return;
+    // Un precio que ya no se renueva no pisa unas velas más recientes.
+    if (Date.now() - (qc.getQueryState(['live', symbol])?.dataUpdatedAt ?? 0) > 30_000) return;
     const { price, priceTime } = liveQuote;
     type Data = { candles: Candle[]; stale: boolean };
     const put = (key: unknown[], s: 'D' | Exclude<Step, 'D' | 'W' | 'M'>, p: number, at: string | undefined, session?: Candle['s']) =>
@@ -317,7 +322,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     if (extHours && (phase === 'PRE' || phase === 'POST') && liveQuote.extPrice) {
       put(['candles', symbol, step, 'ext'], iv, liveQuote.extPrice, liveQuote.extTime, phase === 'PRE' ? 'pre' : 'post');
     } else put(extHours ? ['candles', symbol, step, 'ext'] : ['candles', symbol, step], iv, price, priceTime);
-  }, [liveQuote, qc, symbol, intraday, step, extHours]);
+  }, [liveQuote, qc, symbol, intraday, step, extHours, daily, intradayData]);
   // Lo guardado puede venir en el formato antiguo de las medias: se lee ya normalizado.
   const indicators = useMemo(() => storedInd.map((i) => normalizeIndicator(i)!), [storedInd]);
   // Quien ya tenía indicadores guardados de antes del volumen lo recibe una vez, como los nuevos.

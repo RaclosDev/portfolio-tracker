@@ -159,3 +159,44 @@ test('con el precio moviéndose cada dos segundos, las velas se siguen pidiendo 
   expect(price).toBeGreaterThan(10.1);
   expect(exact).toBeGreaterThan(before);
 });
+
+test('unas velas con el precio atrasado no quitan el precio en directo ya visto', async ({ page, isMobile }) => {
+  const s = await mockServer(page);
+  let exact = false;
+  s.intercept = async (route, path) => {
+    if (path.startsWith('/api/market/live/')) {
+      await route.fulfill({ json: { symbol: 'SAN.MC', price: 12.5, currency: 'EUR', marketState: 'REGULAR', priceTime: new Date().toISOString() } });
+      return true;
+    }
+    if (!path.startsWith('/api/market/candles/')) return false;
+    const saved = route.request().url().includes('saved=1');
+    if (!saved) await new Promise((r) => setTimeout(r, 4000));
+    const candles = Array.from({ length: 40 }, (_, i) => ({ t: new Date(Date.now() - (39 - i) * 864e5).toISOString().slice(0, 10), o: 11, h: 12, l: 10, c: i === 39 ? 12 : 11, v: 1000 }));
+    await route.fulfill({ json: { candles, stale: false, ...(saved ? { renew: true } : {}) } });
+    if (!saved) exact = true;
+    return true;
+  };
+  await page.goto('/?valor=SAN.MC');
+  const dialog = page.locator('dialog[open]');
+  await expect(dialog).toBeVisible();
+  if (isMobile) await dialog.getByText('Gráfico', { exact: true }).first().click();
+  const close = dialog.locator('[class*=legend]').first();
+  await expect(close).toContainText('12,50');
+  await expect.poll(() => exact, { timeout: 12_000 }).toBe(true);
+  await page.waitForTimeout(800);
+  await expect(close).toContainText('12,50');
+});
+
+test('abierta sin conexión con la app de antes, al volver la red ofrece la nueva', async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(navigator, 'onLine', { get: () => false, configurable: true }); });
+  const s = await mockServer(page);
+  let pages = 0;
+  await page.route('**/', async (route) => {
+    pages++;
+    await route.fulfill({ contentType: 'text/html', body: '<script type="module" src="/assets/index-NUEVA.js"></script>' });
+  });
+  await page.goto('/lista/1');
+  await expect(page.getByText('Hay una versión nueva')).toBeVisible();
+  expect(pages).toBe(1);
+  expect(s.calls.some((c) => c.path === '/api/health')).toBe(true);
+});

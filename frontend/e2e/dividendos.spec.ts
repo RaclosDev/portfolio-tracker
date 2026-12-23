@@ -37,4 +37,10 @@ test('sin conexión, la previsión enseña lo último que llegó en vez de un er
   await expect(title).toBeVisible();
   await expect.poll(() => s.calls.filter((c) => c.path === '/api/portfolio/dividends').length).toBeGreaterThan(1);
   await expect(page.getByText('No se ha podido cargar la previsión')).toHaveCount(0);
+  // Pero se dice que puede faltar algo, y al volver la red se pone al día.
+  const old = page.getByText('la previsión puede estar incompleta');
+  await expect(old).toBeVisible();
+  down = false;
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(old).toHaveCount(0);
 });

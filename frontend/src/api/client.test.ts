@@ -318,3 +318,15 @@ describe('cliente de la API: escrituras', () => {
     expect(await api.lists()).toEqual([]);
   });
 });
+
+describe('guardados que cambian la pantalla', () => {
+  it('lo del propio móvil no cuenta; una preferencia, sí', async () => {
+    const { api, writesSeen } = await load();
+    handler = () => json(200, {});
+    await api.nativeProbe('t').catch(() => undefined);
+    await api.androidAppVersion(4).catch(() => undefined);
+    expect(writesSeen().total).toBe(0);
+    await api.createList('Bancos').catch(() => undefined);
+    expect(writesSeen().total).toBe(1);
+  });
+});
