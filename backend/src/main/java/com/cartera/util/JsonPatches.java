@@ -70,6 +70,8 @@ public class JsonPatches {
             String label = label(prefix, where);
             throw ApiException.badRequest(label.isEmpty() ? "La petición no es válida." : label + "tipo de dato no válido");
         }
+        // Un «null» donde va un objeto (una fila vacía de una copia).
+        if (value == null) throw ApiException.badRequest(label(prefix, "") + "no es un valor");
         Set<ConstraintViolation<T>> violations = validator.validate(value);
         if (!violations.isEmpty()) {
             List<String> issues = violations.stream()
