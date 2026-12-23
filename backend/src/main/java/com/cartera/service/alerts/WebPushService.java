@@ -152,24 +152,6 @@ public class WebPushService {
         subscriptions.deleteNativeExcept(userId, FcmSender.isValidToken(keepToken) ? FcmSender.endpointFor(keepToken) : "");
     }
 
-    /**
-     * Firebase ha cambiado el token de un móvil: su registro pasa al nuevo. Lo autoriza conocer el anterior, que solo
-     * tienen esa app y el servidor. Un móvil que no está registrado no se da de alta aquí.
-     */
-    @Transactional
-    public void renewNative(String previous, String token) {
-        if (!FcmSender.isValidToken(previous) || !FcmSender.isValidToken(token) || previous.equals(token)) return;
-        subscriptions.findByEndpoint(FcmSender.endpointFor(previous)).ifPresent(s -> {
-            String endpoint = FcmSender.endpointFor(token);
-            if (subscriptions.findByEndpoint(endpoint).isPresent()) {
-                subscriptions.delete(s); // la web ya había registrado el nuevo
-                return;
-            }
-            s.setEndpoint(endpoint);
-            subscriptions.save(s);
-        });
-    }
-
     @Transactional
     public void unsubscribe(UUID userId, String endpoint) {
         subscriptions.deleteByEndpoint(userId, endpoint);

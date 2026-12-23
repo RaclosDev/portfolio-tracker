@@ -59,9 +59,6 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     /** El widget de Android se pone al día cada media hora o al tocarlo. */
     private static final String WIDGET = "/api/widget";
     static final int MAX_WIDGET_PER_MINUTE = 20;
-    /** La app de Android cambia de token muy de tarde en tarde. */
-    private static final String NATIVE_TOKEN = "/api/push/native-token";
-    static final int MAX_NATIVE_TOKENS_PER_MINUTE = 20;
     private static final String CLIENT_ERRORS = "/api/client-errors";
     private static final String CLIENT_VITALS = "/api/client-errors/vitals";
     /** Informes de errores del navegador por IP y minuto: cada página manda como mucho 5. */
@@ -143,7 +140,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     private static boolean limitedByIp(String method, String path) {
         if ("GET".equalsIgnoreCase(method)) return path.startsWith(LOGO_PREFIX) || path.equals(LOGOS) || path.equals(WIDGET);
         if (!"POST".equalsIgnoreCase(method)) return false;
-        if (isClientReport(path) || path.equals(NATIVE_TOKEN)) return true;
+        if (isClientReport(path)) return true;
         return path.startsWith(AUTH_PREFIX) && !path.startsWith("/api/auth/session/");
     }
 
@@ -213,8 +210,6 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             allowed = take(burst, "logos|" + ip, MAX_LOGO_LISTS_PER_MINUTE);
         } else if (path.equals(WIDGET)) {
             allowed = take(burst, "widget|" + ip, MAX_WIDGET_PER_MINUTE);
-        } else if (path.equals(NATIVE_TOKEN)) {
-            allowed = take(burst, "native-token|" + ip, MAX_NATIVE_TOKENS_PER_MINUTE);
         } else if (isClientReport(path)) {
             // Anónimo: sin tope, cualquiera llenaría el log y la cuota de Sentry.
             allowed = take(clientErrors, ip, MAX_CLIENT_ERRORS_PER_MINUTE) && take(clientErrors, GLOBAL, 300);

@@ -38,8 +38,6 @@ final class NativePush {
     private static final String TAG = "CarteraAvisos";
     private static final String PREFS = "cartera-avisos";
     private static final String KEY_TOKEN = "token";
-    /** El token con el que el servidor conoce este móvil, si Firebase lo ha cambiado y aún no se le ha dicho. */
-    private static final String KEY_PREVIOUS = "token-anterior";
     private static final String KEY_ASKED = "permiso-pedido";
     private static final String KEY_ACCOUNT = "cuenta";
     private static final String KEY_ACCOUNT_AT = "cuenta-desde";
@@ -85,20 +83,8 @@ final class NativePush {
         return prefs(context).getString(KEY_TOKEN, null);
     }
 
-    static synchronized void saveToken(Context context, String token) {
-        if (token == null || token.isEmpty()) return;
-        String before = token(context);
-        SharedPreferences.Editor edit = prefs(context).edit().putString(KEY_TOKEN, token);
-        if (before != null && !before.equals(token) && previousToken(context) == null) edit.putString(KEY_PREVIOUS, before);
-        edit.apply();
-    }
-
-    static String previousToken(Context context) {
-        return prefs(context).getString(KEY_PREVIOUS, null);
-    }
-
-    static void forgetPreviousToken(Context context) {
-        prefs(context).edit().remove(KEY_PREVIOUS).apply();
+    static void saveToken(Context context, String token) {
+        if (token != null && !token.isEmpty()) prefs(context).edit().putString(KEY_TOKEN, token).apply();
     }
 
     /**

@@ -161,30 +161,6 @@ class AccountIntegrationTest {
     }
 
     /** Firebase cambia el token: el registro pasa al nuevo, sin sesión y sin dar de alta a quien no estaba. */
-    @Test
-    void aRegisteredPhoneMovesToItsNewToken() throws Exception {
-        String email = email("token-nuevo");
-        register(email);
-        UUID ana = users.findByEmail(email).orElseThrow().getId();
-        String before = "anterior-" + UUID.randomUUID();
-        String after = "nuevo-" + UUID.randomUUID();
-        device(ana, "fcm-token:" + before);
-
-        mvc.perform(newToken("desconocido-" + UUID.randomUUID(), after)).andExpect(status().isNoContent());
-        assertThat(endpoints(ana)).containsExactly("fcm-token:" + before);
-        mvc.perform(newToken(before, after)).andExpect(status().isNoContent());
-        assertThat(endpoints(ana)).containsExactly("fcm-token:" + after);
-        // La web ya había registrado el nuevo: solo se quita el anterior.
-        device(ana, "fcm-token:" + before);
-        mvc.perform(newToken(before, after)).andExpect(status().isNoContent());
-        assertThat(endpoints(ana)).containsExactly("fcm-token:" + after);
-    }
-
-    private static MockHttpServletRequestBuilder newToken(String previous, String token) {
-        return post("/api/push/native-token").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"previous\":\"" + previous + "\",\"token\":\"" + token + "\"}");
-    }
-
     private void device(UUID user, String endpoint) {
         PushSubscription s = new PushSubscription();
         s.setUserId(user);
