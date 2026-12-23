@@ -8,6 +8,13 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Rapidez
 
+- Buscar o filtrar en Cartera no cambia la posición de un fondo traspasado ni la de un valor comprado en dos bolsas (#NNN).
+- Restaurar una copia con Ajustes abierto deja el formulario con lo restaurado (#NNN).
+- El reparto por bróker suma lo que se tiene aunque se vendiera desde otro (#NNN).
+- Renta descuenta la retención de una prima de emisión que solo baja el coste (#NNN).
+- Importar: un ticker que ya es de otro valor se resuelve cambiándole el identificador, y el Excel propio conserva lo apuntado a mano (#NNN).
+- El aviso de un indicador usa los parámetros recién escritos, y los umbrales de estado no se recortan (#NNN).
+- El orden y los filtros elegidos aguantan un fallo puntual del servidor (#NNN).
 - Si un aviso no se puede guardar, la lista vuelve a como estaba, y reintentar no crea otro igual (#NNN).
 - Apuntar una operación con doble toque la guarda una sola vez (#NNN).
 - Pesos objetivo reparte acciones enteras y dice el peso al que llega de verdad (#NNN).

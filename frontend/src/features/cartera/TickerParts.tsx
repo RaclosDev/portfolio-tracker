@@ -362,7 +362,7 @@ function InstrumentFields({ model, ticker, compact, onDiscard }: { model: Carter
           <input id={`tk-name-${ticker}`} value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div className={compact ? 'field field--wide' : 'field'}>
-          <QuoteSymbolField inputId={`tk-symbol-${ticker}`} value={symbol} onChange={setSymbol} onPick={(r) => { if (!name) setName(r.name); }} onQuote={acceptQuote} />
+          <QuoteSymbolField inputId={`tk-symbol-${ticker}`} value={symbol} onChange={setSymbol} onPick={(r) => { setDirty(true); if (!name) setName(r.name); }} onQuote={acceptQuote} />
         </div>
         <div className="field">
           <label htmlFor={`tk-sector-${ticker}`}>Sector</label>
