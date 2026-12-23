@@ -1,7 +1,8 @@
 import type { InstrumentInput, InstrumentPatch, ItemInput, ItemPatch, OperationInput, Settings } from '@/shared';
-import { keepPreviousData, notifyManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, notifyManager, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { invalidateUserData } from './bootstrap.ts';
+import { prefetchUnseen, rememberedQuery } from './lastSeen.ts';
 import { USER_DATA } from './userData.ts';
 import { api, type Session } from './client.ts';
 import { pollInterval } from './marketPoll.ts';
@@ -34,8 +35,10 @@ export function useSession() {
   return { data: state?.data, isError: state?.status === 'error', errorUpdateCount: state?.errorUpdateCount ?? 0 };
 }
 
-export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.settings, refetchInterval: untilLoaded });
-export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists, refetchInterval: untilLoaded });
+/** Solo cambian al guardar (que los renueva al momento) o desde otro dispositivo: no se piden en cada vuelta a la app. */
+const ACCOUNT_STALE_MS = 60_000;
+export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.settings, staleTime: ACCOUNT_STALE_MS, refetchInterval: untilLoaded });
+export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists, staleTime: ACCOUNT_STALE_MS, refetchInterval: untilLoaded });
 
 /** Los valores de todas las listas, con sus precios de compra y venta. */
 export const useItems = () => useQuery({ queryKey: keys.items, queryFn: api.items });
@@ -168,19 +171,20 @@ export function useOperationMutations() {
   };
 }
 
+const composition = rememberedQuery('portfolio-composition', () => api.portfolioComposition());
+const dividends = rememberedQuery('portfolio-dividends', () => api.portfolioDividends(), (all) => !Object.values(all).some((d) => d.stale));
+
+/** Para tenerlas guardadas aunque no se haya abierto Exposición ni Dividendos. */
+export const prefetchForOffline = (qc: QueryClient) => prefetchUnseen(qc, [composition, dividends]);
+
 /** Mayores posiciones de cada fondo o ETF en cartera. Cambian poco: el servidor las guarda una semana. */
 export function usePortfolioComposition(enabled = true) {
-  return useQuery({
-    queryKey: ['portfolio-composition'],
-    queryFn: api.portfolioComposition,
-    enabled,
-    staleTime: 60 * 60_000,
-  });
+  return useQuery({ ...composition, enabled });
 }
 
 /** Dividendos por acción de lo que hay en cartera: el servidor los guarda; con abrirlos una vez basta un buen rato. */
 export function usePortfolioDividends() {
-  return useQuery({ queryKey: ['portfolio-dividends'], queryFn: api.portfolioDividends, staleTime: 60 * 60_000 });
+  return useQuery(dividends);
 }
 
 /** Splits que faltan por apuntar. Bajo la clave de la cartera: al guardar una operación se vuelve a mirar. */

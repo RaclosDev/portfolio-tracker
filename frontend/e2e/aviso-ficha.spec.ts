@@ -127,3 +127,17 @@ test('sin sesión, un valor sin lista también espera a entrar', async ({ page }
   await page.goto('/?valor=AAPL');
   await expect(page).toHaveURL(/\/login\?next=%2F%3Fvalor%3DAAPL$/);
 });
+
+test('en el historial de avisos se toca la fila entera y va por días', async ({ page, isMobile }) => {
+  await page.goto('/demo/lista/4');
+  await expect(page.locator('tr.row').first()).toBeVisible();
+  if (isMobile) await page.locator('.bottombar button').nth(4).click();
+  else await page.getByRole('button', { name: /^Avisos/ }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Avisos' });
+  await expect(dialog.getByRole('heading', { name: 'Ayer' })).toBeVisible();
+  const row = dialog.locator('button.alert-row', { hasText: 'Repsol' }).first();
+  const box = (await row.boundingBox())!;
+  await row.click({ position: { x: box.width - 20, y: box.height - 8 } });
+  await expect(dialog).toHaveCount(0);
+  await expect(sheet(page, 'Repsol')).toBeVisible();
+});

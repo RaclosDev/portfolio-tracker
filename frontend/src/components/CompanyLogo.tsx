@@ -71,7 +71,7 @@ interface Props {
   /** Lado en píxeles. */
   size?: number;
   className?: string;
-  /** Solo el que ya está guardado; si no, iniciales (el buscador no hace que el servidor salga a por cada resultado). */
+  /** Solo el que ya está guardado o a la vista; si no, iniciales (el buscador no hace que el servidor salga a por cada resultado). */
   savedOnly?: boolean;
 }
 
@@ -102,7 +102,7 @@ export function CompanyLogo({ isin, symbol, name, size = 28, className = '', sav
   // Primero el de la petición de toda la lista (o el guardado); por su dirección, solo los que no vengan en ella.
   const listed = valid ? knownLogo(code) : null;
   useEffect(() => (valid && listed === undefined ? waitLogo(code, () => rerender((n) => n + 1)) : undefined), [code, valid, listed]);
-  if (!valid || listed === null || (savedOnly && listed === 'ask') || waiting || (until !== undefined && until > Date.now())) {
+  if (!valid || listed === null || (savedOnly && listed === 'ask' && !shown.has(`/api/public/logo/${code}?v=2`)) || waiting || (until !== undefined && until > Date.now())) {
     return (
       <span className={`logo logo--initials ${className}`} style={style} aria-hidden>
         {initials(name)}

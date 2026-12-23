@@ -74,6 +74,8 @@ test('volver a la app con el servidor caído no quita el formulario', async ({ p
     await route.fulfill({ status: 503, json: {} });
     return true;
   };
+  // La sesión recién mirada (menos de 5 s) no se vuelve a pedir.
+  await page.waitForTimeout(5_100);
   await page.evaluate("window.dispatchEvent(new Event('visibilitychange'))");
   // El primer intento y los dos reintentos (1 s y 2 s).
   await expect.poll(() => s.calls.filter((c) => c.path === '/api/auth/config').length, { timeout: 10_000 }).toBeGreaterThanOrEqual(4);

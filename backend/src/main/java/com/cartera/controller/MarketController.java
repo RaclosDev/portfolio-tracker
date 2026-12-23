@@ -141,13 +141,15 @@ public class MarketController {
     public CandlesResult candles(@PathVariable @Size(min = 1, max = 32) String symbol,
                                  @RequestParam(defaultValue = "1d") @Pattern(regexp = "1d|1m|5m|15m|30m|1h|4h") String interval,
                                  @RequestParam(defaultValue = "5y") @Pattern(regexp = "5y|max") String range,
-                                 @RequestParam(defaultValue = "0") @Pattern(regexp = "0|1") String ext) {
+                                 @RequestParam(defaultValue = "0") @Pattern(regexp = "0|1") String ext,
+                                 @RequestParam(defaultValue = "0") @Pattern(regexp = "0|1") String saved) {
         String sym = symbol.toUpperCase(Locale.ROOT);
         boolean daily = interval.equals("1d");
         // Horario ampliado (preapertura, después del cierre y sesión nocturna): solo en intradía.
         if (ext.equals("1") && !daily) return market.getExtendedCandles(sym, IntradayInterval.of(interval), range.equals("max"));
         // Toda la historia se pide aparte, cuando el gráfico se aleja hasta el principio de lo cargado (o «Máx»).
         if (range.equals("max")) return daily ? market.getAllCandles(sym) : market.getAllIntradayCandles(sym, IntradayInterval.of(interval));
+        if (daily && saved.equals("1")) return market.getCandlesSaved(sym);
         return market.getCandles(sym, daily ? null : IntradayInterval.of(interval));
     }
 

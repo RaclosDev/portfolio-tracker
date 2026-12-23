@@ -44,11 +44,14 @@ export const AUTH_CHANGED = 'watchlist.auth-changed';
 export const LS_SNAPSHOT = 'watchlist.primeraPantalla';
 /** Última gráfica de Evolución (ver `api/savedHistory.ts`); se borra con la anterior. */
 export const LS_HISTORY = 'watchlist.evolucion';
+/** Últimos dividendos y composición de los fondos (ver `api/lastSeen.ts`); se borra con las anteriores. */
+export const LS_SEEN = 'watchlist.visto';
 
 /** Al salir: lo guardado en este navegador para pintar antes (primera pantalla, Evolución, velas de `savedCandles.ts` y logos de `lib/logos.ts`: dicen qué valores se siguen). */
 export function forgetSavedData() {
   localStorage.removeItem(LS_SNAPSHOT);
   localStorage.removeItem(LS_HISTORY);
+  localStorage.removeItem(LS_SEEN);
   try {
     indexedDB.deleteDatabase('cartera-velas');
     indexedDB.deleteDatabase('cartera-logos');
@@ -182,7 +185,24 @@ function refreshAccessToken(): Promise<boolean> {
 
 const isAuthRoute = (url: string) => url.startsWith('/api/auth/');
 
+/** Guardados enviados desde que se abrió la página, y los que aún no han contestado (ver `comeBack.ts`). */
+const writes = { total: 0, active: 0 };
+/** Lo del propio móvil (avisos, versión de la app) no cambia ninguna pantalla: la app de Android lo manda justo al volver. */
+const isDeviceRoute = (url: string) => url.startsWith('/api/push/') || url === '/api/users/me/android-app';
+export const writesSeen = () => ({ ...writes });
+
 async function send(method: string, url: string, body?: unknown, isForm = false, extra?: Record<string, string>): Promise<Response> {
+  if (method === 'GET' || isAuthRoute(url) || isDeviceRoute(url)) return sendNow(method, url, body, isForm, extra);
+  writes.total++;
+  writes.active++;
+  try {
+    return await sendNow(method, url, body, isForm, extra);
+  } finally {
+    writes.active--;
+  }
+}
+
+async function sendNow(method: string, url: string, body?: unknown, isForm = false, extra?: Record<string, string>): Promise<Response> {
   if (DEMO) return (await import('../demo/backend.ts')).demoFetch(method, url, body);
   const headers: Record<string, string> = { ...extra };
   if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
@@ -443,6 +463,9 @@ export const api = {
   history: (symbol: string, range: HistoryRange) =>
     request<{ points: PricePoint[]; stale: boolean }>('GET', `/api/market/history/${encodeURIComponent(symbol)}?range=${range}`),
   /** `ext`: intradía con horario ampliado (preapertura, después del cierre y sesión nocturna). */
+  /** Las diarias que el servidor ya tenga, sin esperar a la fuente; con `renew`, conviene pedir después las de ahora. */
+  savedCandles: (symbol: string) =>
+    request<{ candles: Candle[]; stale: boolean; renew?: boolean }>('GET', `/api/market/candles/${encodeURIComponent(symbol)}?saved=1`),
   candles: (symbol: string, interval: '1d' | IntradayInterval = '1d', ext = false) =>
     request<{ candles: Candle[]; stale: boolean }>(
       'GET',

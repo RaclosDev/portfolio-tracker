@@ -1,6 +1,7 @@
 package com.cartera.service.market;
 
 import com.cartera.dto.market.AnalystTargets;
+import com.cartera.dto.market.Candle;
 import com.cartera.dto.market.DailyHistory;
 import com.cartera.dto.market.PriceJump;
 import com.cartera.dto.market.PricePoint;
@@ -93,6 +94,31 @@ class MarketServiceRetryTest {
         savedCloses(MarketService.lastUsClose(ZonedDateTime.now(NY)).minusMinutes(1));
 
         assertThat(service.getDailyHistorySaved("SAN.MC", LocalDate.now().minusYears(1)).points().getLast().c()).isEqualTo(11);
+    }
+
+    private void savedCandles(ZonedDateTime fetched) {
+        when(cache.find(eq("candles-5y"), eq("SAN.MC"))).thenReturn(new MarketCacheRepository.Row(
+                json.valueToTree(List.of(new Candle("2026-12-21", 10, 10, 10, 10))), fetched.toInstant().toEpochMilli()));
+        when(provider.getCandles(eq("SAN.MC"), any())).thenReturn(List.of(new Candle("2026-12-22", 11, 11, 11, 11)));
+    }
+
+    @Test
+    void elGraficoSaleConLasVelasGuardadasTrasElUltimoCierreSinEsperarALaFuente() {
+        savedCandles(MarketService.lastUsClose(ZonedDateTime.now(NY)).plusSeconds(1));
+
+        assertThat(service.getCandlesSaved("SAN.MC").candles().getLast().c()).isEqualTo(10);
+        verify(provider, never()).getCandles(eq("SAN.MC"), any());
+        // Quien necesita el dato exacto (la segunda petición de la web, los avisos) sigue preguntando a la fuente.
+        assertThat(service.getCandles("SAN.MC", null).candles().getLast().c()).isEqualTo(11);
+    }
+
+    @Test
+    void conVelasGuardadasDeAntesDelUltimoCierreElGraficoEspera() {
+        savedCandles(MarketService.lastUsClose(ZonedDateTime.now(NY)).minusMinutes(1));
+
+        var out = service.getCandlesSaved("SAN.MC");
+        assertThat(out.candles().getLast().c()).isEqualTo(11);
+        assertThat(out.renew()).isNull();
     }
 
     @Test

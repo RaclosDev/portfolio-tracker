@@ -99,10 +99,11 @@ describe('cliente de la API: sesión', () => {
   });
 
   it('sesión perdida: el refresco da 401, se avisa a la app y se borran las marcas de sesión', async () => {
-    const { api, ApiError, SESSION_LOST, LS_SNAPSHOT, LS_HISTORY } = await load();
+    const { api, ApiError, SESSION_LOST, LS_SNAPSHOT, LS_HISTORY, LS_SEEN } = await load();
     storage.setItem('cartera.session', '1');
     storage.setItem(LS_SNAPSHOT, '{"lista":1}');
     storage.setItem(LS_HISTORY, '{"evolucion":1}');
+    storage.setItem(LS_SEEN, '{"dividendos":1}');
     handler = (url) => (url === '/api/auth/session/refresh' ? json(401, { error: 'Sin sesión' }) : json(401, { error: 'Tienes que iniciar sesión' }));
 
     const error = await api.lists().catch((e: unknown) => e);
@@ -112,6 +113,7 @@ describe('cliente de la API: sesión', () => {
     expect(storage.getItem('cartera.session')).toBeNull();
     expect(storage.getItem(LS_SNAPSHOT)).toBeNull();
     expect(storage.getItem(LS_HISTORY)).toBeNull();
+    expect(storage.getItem(LS_SEEN)).toBeNull();
     expect(forget).toHaveBeenCalled();
     // Con la marca de sesión, el refresco va antes de la primera petición (no se gasta una petición en un 401 seguro);
     // la petición sale igual, sin token, y su 401 lanza otro intento que confirma la pérdida.
@@ -314,5 +316,17 @@ describe('cliente de la API: escrituras', () => {
     storage.setItem('cartera.session', '1');
     handler = (url) => (url === '/api/auth/session/refresh' ? json(200, { accessToken: 't', user: USER }) : json(200, []));
     expect(await api.lists()).toEqual([]);
+  });
+});
+
+describe('guardados que cambian la pantalla', () => {
+  it('lo del propio móvil no cuenta; una preferencia, sí', async () => {
+    const { api, writesSeen } = await load();
+    handler = () => json(200, {});
+    await api.nativeProbe('t').catch(() => undefined);
+    await api.androidAppVersion(4).catch(() => undefined);
+    expect(writesSeen().total).toBe(0);
+    await api.createList('Bancos').catch(() => undefined);
+    expect(writesSeen().total).toBe(1);
   });
 });

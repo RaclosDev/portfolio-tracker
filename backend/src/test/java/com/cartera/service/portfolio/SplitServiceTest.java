@@ -133,7 +133,7 @@ class SplitServiceTest {
     private void closes(double... values) {
         List<PricePoint> points = new ArrayList<>();
         for (int i = 0; i < values.length; i++) points.add(new PricePoint(today.minusDays(values.length - 1L - i).toString(), values[i]));
-        when(market.getDailyHistory(eq("OHLA.MC"), any())).thenReturn(new DailyHistoryResult("EUR", points, false));
+        when(market.getDailyHistorySaved(eq("OHLA.MC"), any())).thenReturn(new DailyHistoryResult("EUR", points, false));
     }
 
     private void registry(Operation... ops) {

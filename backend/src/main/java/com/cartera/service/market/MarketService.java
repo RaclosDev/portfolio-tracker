@@ -837,8 +837,7 @@ public class MarketService {
             saved = load(kind, symbol, DailyHistory.class);
             if (saved != null) mem.put(key, saved);
         }
-        if (saved == null || saved.value() == null || saved.value().points().isEmpty() || jumps.containsKey(symbol) || CRYPTO.matcher(symbol).matches()
-                || saved.fetchedAt() < lastUsClose(ZonedDateTime.now(NEW_YORK)).toInstant().toEpochMilli()) {
+        if (saved == null || saved.value() == null || saved.value().points().isEmpty() || !hasLastClose(symbol, saved.fetchedAt())) {
             return getDailyHistory(symbol, from);
         }
         if (System.currentTimeMillis() - saved.fetchedAt() >= HISTORY_TTL_MS && dailyAsked.asMap().putIfAbsent(key, true) == null) {
@@ -848,6 +847,12 @@ public class MarketService {
             });
         }
         return DailyHistoryResult.of(saved.value(), false);
+    }
+
+    /** ¿Lo guardado entonces tiene ya todos los días terminados? No si el precio ha saltado: puede ser un split. */
+    private boolean hasLastClose(String symbol, long fetchedAt) {
+        return !jumps.containsKey(symbol) && !CRYPTO.matcher(symbol).matches()
+                && fetchedAt >= lastUsClose(ZonedDateTime.now(NEW_YORK)).toInstant().toEpochMilli();
     }
 
     /** «BTC-EUR»: cotiza también en fin de semana, así que el cierre de Wall Street no dice si está al día. */
@@ -1000,6 +1005,34 @@ public class MarketService {
         return once(candlesPending, id, () -> loadCandles(symbol, interval));
     }
 
+    /**
+     * Velas diarias para pintar el gráfico sin esperar a la fuente (cinco años, entre 1,5 y 6 s): las guardadas, si
+     * tienen todos los días terminados. {@code renew} pide a la web las de ahora a continuación, que son las que traen
+     * bien la vela de hoy. Lo que necesita el dato exacto usa {@link #getCandles}.
+     */
+    public CandlesResult getCandlesSaved(String symbol) {
+        String key = "candles-5y:" + symbol;
+        Entry<List<Candle>> saved = memGet(key);
+        if (saved == null) {
+            saved = load("candles-5y", symbol, CANDLES);
+            if (saved != null && saved.value() != null) mem.put(key, saved);
+        }
+        if (saved == null || saved.value() == null || saved.value().isEmpty()
+                || !hasLastClose(symbol, saved.fetchedAt()) || farFromPrice(symbol, saved.value().getLast().c())) {
+            return getCandles(symbol, null);
+        }
+        boolean old = System.currentTimeMillis() - saved.fetchedAt() >= Math.max(quoteTtlMs, 30_000);
+        return new CandlesResult(saved.value(), false, old ? true : null);
+    }
+
+    /** Un split sin corregir en lo guardado: el último precio conocido no cuadra con el último cierre. */
+    private boolean farFromPrice(String symbol, double close) {
+        Entry<Quote> quote = lastQuote(symbol);
+        if (quote == null || quote.value().price() == null || quote.value().price() <= 0 || close <= 0) return false;
+        double factor = quote.value().price() / close;
+        return factor >= JUMP || factor <= 1 / JUMP;
+    }
+
     private CandlesResult loadCandles(String symbol, IntradayInterval interval) {
         boolean daily = interval == null;
         String kind = daily ? "candles-5y" : "candles-" + interval.name();
@@ -1016,7 +1049,9 @@ public class MarketService {
             if (candles != null && !candles.isEmpty()) {
                 long now = System.currentTimeMillis();
                 mem.put(key, new Entry<>(candles, now));
-                if (daily && now - candlesPersistedAt.getOrDefault(symbol, 0L) >= CANDLES_PERSIST_MS) {
+                long persisted = candlesPersistedAt.getOrDefault(symbol, 0L);
+                // También las primeras tras el cierre, que son las que sirven al volver a arrancar.
+                if (daily && (now - persisted >= CANDLES_PERSIST_MS || persisted < lastUsClose(ZonedDateTime.now(NEW_YORK)).toInstant().toEpochMilli())) {
                     cache.save(kind, symbol, candles);
                     candlesPersistedAt.put(symbol, now);
                 }

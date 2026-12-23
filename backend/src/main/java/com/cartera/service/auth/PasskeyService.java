@@ -148,15 +148,29 @@ public class PasskeyService {
     /** Opciones para que el navegador ofrezca las llaves guardadas en el dispositivo. */
     @Transactional
     public Ceremony startLogin() {
-        AssertionRequest request = relyingParty.startAssertion(StartAssertionOptions.builder()
-                .userVerification(UserVerificationRequirement.REQUIRED)
-                .timeout(CHALLENGE_TTL.toMillis())
-                .build());
+        AssertionRequest request = loginRequest();
         try {
             return newCeremony(null, request.toJson(), request.toCredentialsGetJson());
         } catch (IOException e) {
             throw new IllegalStateException("No se han podido serializar las opciones de acceso", e);
         }
+    }
+
+    private AssertionRequest loginRequest() {
+        return relyingParty.startAssertion(StartAssertionOptions.builder()
+                .userVerification(UserVerificationRequirement.REQUIRED)
+                .timeout(CHALLENGE_TTL.toMillis())
+                .build());
+    }
+
+    /**
+     * Prepara al arrancar el código de entrar con huella, que la primera vez tardaba más de dos segundos. Lo que genera
+     * se tira: no se guarda ningún reto, así que no hay nada con lo que entrar.
+     */
+    public void warmUp() throws IOException {
+        AssertionRequest request = loginRequest();
+        request.toJson();
+        request.toCredentialsGetJson();
     }
 
     /**

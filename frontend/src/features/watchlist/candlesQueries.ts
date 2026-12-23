@@ -8,7 +8,15 @@ import { api } from '../../api/client.ts';
  */
 export const candlesQuery = (symbol: string) => ({
   queryKey: ['candles', symbol] as const,
-  queryFn: () => api.candles(symbol),
+  // La primera vez valen las que tenga guardadas el servidor, que salen sin esperar a la fuente; las de ahora se piden
+  // a continuación, para quien las esté enseñando.
+  queryFn: async ({ client }: { client: QueryClient }) => {
+    const queryKey = ['candles', symbol];
+    if (client.getQueryData(queryKey) !== undefined) return api.candles(symbol);
+    const { renew, ...data } = await api.savedCandles(symbol);
+    if (renew) setTimeout(() => void client.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false }), 0);
+    return data;
+  },
   staleTime: 30_000,
 });
 

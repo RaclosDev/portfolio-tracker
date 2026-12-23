@@ -33,7 +33,8 @@ class WarmUpTest {
     private final BootstrapController bootstrap = mock(BootstrapController.class);
     private final PortfolioService portfolio = mock(PortfolioService.class);
     private final WarmUp warmUp = new WarmUp(users, bootstrap, mock(JwtUtil.class), JsonMapper.builder().build(),
-            mock(DemoPayload.class), mock(CompanyLogoService.class), portfolio);
+            mock(DemoPayload.class), mock(CompanyLogoService.class), portfolio,
+            mock(com.cartera.service.auth.PasskeyService.class));
 
     private static OperationResponse op(String date) {
         return new OperationResponse(1L, date, "X", null, 1.0, 1.0, 0, 1, 1, null, null, null, null, null, false, null, null,

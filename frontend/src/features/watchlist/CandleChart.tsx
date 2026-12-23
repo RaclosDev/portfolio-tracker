@@ -1,5 +1,5 @@
 import type { Candle, ChartDrawing, ChartDrawingType, ChartPoint } from '@/shared';
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { focusManager, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ColorType,
   createChart,
@@ -200,6 +200,18 @@ interface Props {
 }
 
 /**
+ * Vuelve a pedir las velas cada minuto. Con `refetchInterval` no llegaba nunca con la bolsa abierta: el precio en directo
+ * escribe en la misma consulta cada dos segundos y eso reinicia su temporizador.
+ */
+function useEveryMinute(refetch: () => unknown, on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    const timer = window.setInterval(() => { if (focusManager.isFocused()) void refetch(); }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [refetch, on]);
+}
+
+/**
  * Gráfico de velas (Lightweight Charts, de TradingView) con las herramientas de Financial Hub: intervalos
  * diario, semanal y mensual, velas o línea, medias móviles, escala lineal, logarítmica o en porcentaje,
  * periodos con su rentabilidad y dibujos guardados en la cuenta (líneas, canales, Fibonacci, formas, texto y
@@ -226,7 +238,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const tzRef = useRef(tz);
   const linesKey = JSON.stringify(lines);
   const qc = useQueryClient();
-  const candlesQ = useQuery({ ...candlesQuery(symbol), refetchInterval: 60_000 });
+  const candlesQ = useQuery(candlesQuery(symbol));
+  useEveryMinute(candlesQ.refetch, true);
   const drawingsQ = useQuery(drawingsQuery(qc, symbol));
   /**
    * Hasta que los dibujos del valor se han cargado bien no se puede dibujar: guardar sobre una lista que no se
@@ -270,8 +283,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const intradayQ = useQuery({
     ...intradayQuery(symbol, isIntradayInterval(step) ? step : '1h', extHours),
     enabled: intraday,
-    refetchInterval: 60_000,
   });
+  useEveryMinute(intradayQ.refetch, intraday);
   /** Al pasar por un intervalo intradía se piden ya sus velas: al pulsarlo salen sin esperar. */
   const warm = (s: Step) => {
     if (isIntradayInterval(s) && !flat) void qc.prefetchQuery(intradayQuery(symbol, s, extHours));
@@ -286,8 +299,13 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     retry: false,
   });
   const liveQuote = liveQ.data;
+  const daily = candlesQ.data;
+  const intradayData = intradayQ.data;
+  // También al llegar velas nuevas: si no, la última se quedaba con el precio de la fuente, anterior al que ya se veía.
   useEffect(() => {
     if (!liveQuote?.price) return;
+    // Un precio que ya no se renueva no pisa unas velas más recientes.
+    if (Date.now() - (qc.getQueryState(['live', symbol])?.dataUpdatedAt ?? 0) > 30_000) return;
     const { price, priceTime } = liveQuote;
     type Data = { candles: Candle[]; stale: boolean };
     const put = (key: unknown[], s: 'D' | Exclude<Step, 'D' | 'W' | 'M'>, p: number, at: string | undefined, session?: Candle['s']) =>
@@ -304,7 +322,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     if (extHours && (phase === 'PRE' || phase === 'POST') && liveQuote.extPrice) {
       put(['candles', symbol, step, 'ext'], iv, liveQuote.extPrice, liveQuote.extTime, phase === 'PRE' ? 'pre' : 'post');
     } else put(extHours ? ['candles', symbol, step, 'ext'] : ['candles', symbol, step], iv, price, priceTime);
-  }, [liveQuote, qc, symbol, intraday, step, extHours]);
+  }, [liveQuote, qc, symbol, intraday, step, extHours, daily, intradayData]);
   // Lo guardado puede venir en el formato antiguo de las medias: se lee ya normalizado.
   const indicators = useMemo(() => storedInd.map((i) => normalizeIndicator(i)!), [storedInd]);
   // Quien ya tenía indicadores guardados de antes del volumen lo recibe una vez, como los nuevos.

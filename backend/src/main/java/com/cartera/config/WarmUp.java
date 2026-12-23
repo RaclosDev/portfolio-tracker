@@ -4,10 +4,12 @@ import com.cartera.controller.BootstrapController;
 import com.cartera.model.User;
 import com.cartera.repository.UserRepository;
 import com.cartera.dto.portfolio.OperationResponse;
+import com.cartera.service.auth.PasskeyService;
 import com.cartera.service.market.CompanyLogoService;
 import com.cartera.service.market.DemoPayload;
 import com.cartera.service.portfolio.PortfolioService;
 import com.cartera.util.AppThreads;
+import java.io.IOException;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
@@ -53,6 +55,7 @@ public class WarmUp implements SmartLifecycle {
     private final DemoPayload demo;
     private final CompanyLogoService logos;
     private final PortfolioService portfolio;
+    private final PasskeyService passkeys;
     private volatile boolean running;
 
     @Override
@@ -81,6 +84,11 @@ public class WarmUp implements SmartLifecycle {
             logos.warmUp();
         } catch (RuntimeException e) {
             log.warn("Calentamiento: fallaron los logos: {}", e.toString());
+        }
+        try {
+            passkeys.warmUp();
+        } catch (IOException | RuntimeException e) {
+            log.warn("Calentamiento: falló la entrada con huella: {}", e.toString());
         }
         // La demo pública: precios, velas y su JSON listos antes de la primera visita.
         long t1 = System.currentTimeMillis();

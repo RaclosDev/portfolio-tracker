@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { healthQuery } from './healthQuery.ts';
 import { APP_NAME } from '../routes.ts';
 
@@ -10,6 +10,14 @@ function busy() {
     !!document.querySelector('dialog[open], [role="dialog"]') ||
     (el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)))
   );
+}
+
+/** El servidor ya da otra app: su página no nombra el fichero principal de esta. */
+async function isOutdated(): Promise<boolean> {
+  const entry = document.querySelector('script[type="module"][src^="/assets/"]')?.getAttribute('src');
+  const res = await fetch('/', { cache: 'no-cache' });
+  const page = res.ok ? await res.text() : '';
+  return !!entry && page.includes('src="/assets/') && !page.includes(entry);
 }
 
 /**
@@ -28,7 +36,15 @@ export function UpdateBanner() {
   });
   const first = useRef<string | null>(null);
   if (health.data && first.current == null) first.current = health.data.version;
-  const changed = !!health.data && first.current != null && health.data.version !== first.current;
+  // Abierta sin conexión sale la app guardada, y la primera versión que se conoce puede ser ya la siguiente.
+  const late = useRef(navigator.onLine === false);
+  if (!health.data && health.failureCount > 0) late.current = true;
+  const [outdated, setOutdated] = useState(false);
+  const arrived = !!health.data;
+  useEffect(() => {
+    if (arrived && late.current) void isOutdated().then(setOutdated, () => undefined);
+  }, [arrived]);
+  const changed = outdated || !!health.data && first.current != null && health.data.version !== first.current;
 
   useEffect(() => {
     if (!changed) return;

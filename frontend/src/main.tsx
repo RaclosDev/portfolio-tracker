@@ -66,6 +66,7 @@ import "@fontsource/anton";
 import anton from "@fontsource/anton/files/anton-latin-400-normal.woff2?url";
 import "./styles.css";
 import "./skin-paper.css";
+import { watchComeBack } from "./api/comeBack.ts";
 import { preventIOSFocusZoom } from "./lib/iosNoFocusZoom.ts";
 
 // Al tocar un campo en el iPhone sale el teclado y ya está: sin el zoom de Safari.
@@ -81,6 +82,7 @@ const queryClient = new QueryClient({
     mutations: { networkMode: "always" },
   },
 });
+if (!EMBED) watchComeBack(queryClient);
 
 // Dentro de la app de Google Play (android/): antes de pintar se recoge lo que la app manda en la URL
 // (versión, resultado del acceso con Google, estado de los avisos) y se limpia la URL.

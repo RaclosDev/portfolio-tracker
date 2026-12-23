@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { touchedKey } from '../components/TouchedOrders.tsx';
 import { api, AUTH_CHANGED, LS_SNAPSHOT, type Bootstrap } from './client.ts';
-import { keys } from './hooks.ts';
+import { keys, prefetchForOffline } from './hooks.ts';
 import { prefetchHistory } from './savedHistory.ts';
 import { claimLocalPrefs, uploadLocalPrefs } from '../lib/accountPrefs.ts';
 import { isAffected } from './userData.ts';
@@ -45,14 +45,31 @@ export function seedFromSnapshot(qc: QueryClient, account: string | null): boole
   }
 }
 
+const visiblePage = () => (localStorage.getItem(LS_PAGE) === 'cartera' ? 'cartera' : 'lista');
+const savedList = () => Number(localStorage.getItem(LS_LIST)) || null;
+
+/**
+ * La primera pantalla otra vez, para la app que ya estaba abierta. Devuelve cómo ponerla en la caché: no hace nada si
+ * alguno de sus datos ha cambiado aquí desde `since` (una preferencia tocada mientras viajaba la respuesta).
+ */
+export async function fetchFirstScreen(): Promise<(qc: QueryClient, since: number) => void> {
+  const b = await api.bootstrap(savedList(), visiblePage());
+  return (qc, since) => {
+    const shown = [keys.settings, keys.prefs, keys.lists, keys.visited, touchedKey, keys.portfolio, ...(b.listId != null ? [keys.watchlist(b.listId)] : [])];
+    if (shown.some((key) => (qc.getQueryState(key)?.dataUpdatedAt ?? 0) > since)) return;
+    apply(qc, b);
+    refreshSnapshot(qc);
+  };
+}
+
 /**
  * Pide la primera pantalla de una vez y la deja en la caché, para que la lista y la cartera aparezcan juntas
  * (antes eran nueve peticiones que el servidor atendía en fila y la tabla se movía al llegar la cartera).
  * Si falla, la app arranca igual y cada parte se pide por su cuenta.
  */
 export async function seedFirstScreen(qc: QueryClient, account?: string): Promise<true> {
-  const page = localStorage.getItem(LS_PAGE) === 'cartera' ? 'cartera' : 'lista';
-  const saved = Number(localStorage.getItem(LS_LIST)) || null;
+  const page = visiblePage();
+  const saved = savedList();
   // Antes de pintar nada con esta cuenta: las preferencias que dejó otra cuenta (o la demo) no son suyas.
   if (account && account !== 'anonymous') claimLocalPrefs(account);
   try {
@@ -60,9 +77,11 @@ export async function seedFirstScreen(qc: QueryClient, account?: string): Promis
     apply(qc, b);
     // En Vigilar, después de lo que pide ella: que entrar en Cartera no empiece de cero.
     if (page === 'cartera') prefetchHistory(qc, b.portfolio);
-    else setTimeout(() => {
+    setTimeout(() => {
       const now = qc.getQueryData<Bootstrap['portfolio']>(keys.portfolio);
-      if (now && !document.hidden && localStorage.getItem(AUTH_CHANGED) === account) prefetchHistory(qc, now);
+      if (!now || document.hidden || localStorage.getItem(AUTH_CHANGED) !== account) return;
+      if (page !== 'cartera') prefetchHistory(qc, now);
+      if (now.operations.length) prefetchForOffline(qc);
     }, 4000);
     if (b.prefs && account && account !== 'anonymous') uploadLocalPrefs(qc, b.prefs);
     if (b.listId != null) localStorage.setItem(LS_LIST, String(b.listId));
@@ -91,6 +110,18 @@ export async function seedFirstScreen(qc: QueryClient, account?: string): Promis
 export async function invalidateUserData(qc: QueryClient, only?: readonly string[], settled = false): Promise<void> {
   const fresh = qc.invalidateQueries({ predicate: (query) => isAffected(query.queryKey[0], only) }).then(() => refreshSnapshot(qc));
   await (settled ? fresh : Promise.race([fresh, new Promise((done) => setTimeout(done, 1000))]));
+}
+
+/** Al cambiar de lista, la copia pasa a llevar esa: con la anterior se descartaba entera y se arrancaba en blanco. */
+export function keepListInSnapshot(qc: QueryClient, listId: number) {
+  try {
+    const snap = JSON.parse(localStorage.getItem(LS_SNAPSHOT) ?? 'null') as Snapshot | null;
+    const watchlist = qc.getQueryData<Bootstrap['watchlist']>(keys.watchlist(listId));
+    if (!snap || !watchlist || snap.data.listId === listId) return;
+    localStorage.setItem(LS_SNAPSHOT, JSON.stringify({ ...snap, data: { ...snap.data, listId, watchlist } } satisfies Snapshot));
+  } catch {
+    // Sin copia o sin hueco: la siguiente carga la rehace.
+  }
 }
 
 /** La copia de la primera pantalla se rehace con lo que acaba de llegar, sin pedir el arranque conjunto otra vez. */

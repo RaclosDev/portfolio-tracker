@@ -129,7 +129,7 @@ export function ExposureView({ model, onOpen, mobile, search, filterSlot, onFilt
   const restEur = rest.reduce((s, p) => s + p.eur, 0);
   const ofPortfolio = (eur: number) => share(exposure.totalEur ? eur / exposure.totalEur : 0);
   const countText = shown.length === exposure.rows.length ? count(shown.length, 'empresa', 'empresas') : `${shown.length} de ${exposure.rows.length} empresas`;
-  const loading = compositions.isLoading ? 'Cargando la composición de los fondos…' : compositions.isError ? 'No se ha podido cargar la composición de los fondos.' : '';
+  const loading = compositions.isLoading ? 'Cargando la composición de los fondos…' : compositions.isError ? `No se ha podido ${compositions.data ? 'poner al día' : 'cargar'} la composición de los fondos.` : '';
   const info = (
     <InfoTip label="Cómo se calcula la exposición">
       Suma lo que tienes en directo y lo que llevan dentro tus fondos y ETF. De la mayoría se conoce la cartera completa; de los que solo

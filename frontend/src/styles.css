@@ -1107,19 +1107,25 @@ fieldset.form__section { min-inline-size: 0; }
 .touched-list__actions { display: flex; gap: 8px; }
 
 /* ---------- Historial de avisos ---------- */
-.alert-list { list-style: none; margin: 0; padding: 0; }
-.alert-list li { display: grid; grid-template-columns: 124px 1fr auto; gap: 12px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--border); }
-.alert-list li:last-child { border-bottom: 0; }
-.alert-list .pill, .alert-list .badge { justify-self: start; }
 .alert-list__text { display: grid; gap: 2px; }
-.alert-list__when { white-space: nowrap; }
 .alert-list__text .link-btn { text-align: left; }
 @media (pointer: coarse), (max-width: 700px) { .alert-list__text .link-btn { padding-block: 12px; margin-block: -8px; } }
-/* Móvil: etiqueta y hora arriba, el aviso a todo el ancho debajo. */
-@media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
-  .alert-list li { grid-template-columns: 1fr auto; gap: 6px 12px; }
-  .alert-list__text { grid-column: 1 / -1; grid-row: 2; }
+.alert-day h4 { margin: 12px 0 2px; font-size: var(--fs-xs); font-weight: 600; color: var(--text-2); }
+.alert-day ul { list-style: none; margin: 0 -10px; padding: 0; }
+.alert-day li { content-visibility: auto; contain-intrinsic-size: auto 76px; border-bottom: 1px solid var(--border); }
+.alert-day li:last-child { border-bottom: 0; }
+.alert-row {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; width: 100%; padding: 10px;
+  border: 0; background: none; color: inherit; font: inherit; text-align: left;
 }
+button.alert-row { cursor: pointer; }
+/* Por dentro: `content-visibility` recorta lo que sale de la fila. */
+button.alert-row:focus-visible { outline-offset: -2px; }
+button.alert-row:active { background: var(--surface-2); }
+@media (hover: hover) { button.alert-row:hover { background: var(--surface-2); } }
+.alert-row .logo { grid-row: 1 / span 2; align-self: start; }
+.alert-row__name { font-weight: 600; }
+.alert-row__what { grid-column: 2 / -1; }
 .badge--muted { background: var(--muted-bg); color: var(--muted-fg); }
 .field select, select.select { height: 34px; padding: 0 10px; border: 1px solid var(--field-edge); border-radius: 8px; background: var(--surface); }
 .setting-row input[type='time'] { height: 32px; padding: 0 8px; border: 1px solid var(--field-edge); border-radius: 8px; background: var(--surface); }

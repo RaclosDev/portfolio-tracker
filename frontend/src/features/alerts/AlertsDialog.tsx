@@ -3,11 +3,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { LOCALE } from '../../lib/locale.ts';
 import { api } from '../../api/client.ts';
+import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { SymbolPicker } from '../items/SymbolPicker.tsx';
 import { goToRow, openOnArrival } from '../watchlist/Highlights.tsx';
+import { byDay } from './byDay.ts';
 import { PushHint } from './PushHint.tsx';
 import { PriceAlertDialog, PriceAlertList, usePriceAlerts } from './PriceAlerts.tsx';
 
@@ -38,13 +40,7 @@ const PILL = {
 /** «Iberdrola: en zona de compra» → «Iberdrola»: qué ha pasado ya lo dice la etiqueta. */
 const subject = (a: { kind: string; title: string }) => (a.kind === 'price' ? a.title : a.title.split(': ')[0]!);
 
-function when(iso: string) {
-  const d = new Date(iso);
-  const today = new Date().toDateString() === d.toDateString();
-  return today
-    ? `hoy, ${d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })}`
-    : d.toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-}
+const time = (iso: string) => new Date(iso).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
 
 /** Aviso nuevo del valor elegido: su precio y su divisa se piden antes, que sin ellos no se sabe si es de subida o de bajada. */
 function NewAlert({ pick, onClose }: { pick: SymbolSearchResult; onClose: () => void }) {
@@ -112,28 +108,27 @@ export function AlertsDialog({ itemIds, onClose, onPeek, mine }: {
         <p className="muted small">Todavía no ha saltado ninguno</p>
       )}
       {q.data && q.data.length > 0 && (
-        <ul className="alert-list">
-          {q.data.map((a, i) => {
-            return (
-              <li key={`${a.at}-${i}`}>
-                <span className={`pill ${PILL[a.kind]}`}>{KIND_LABEL[a.kind]}</span>
-                <div className="alert-list__text">
-                  {itemIds.has(a.symbol) || onPeek ? (
-                    <button type="button" className="link-btn" onClick={() => open(a.symbol)}>
-                      {subject(a)}
-                    </button>
-                  ) : (
-                    <strong>{subject(a)}</strong>
-                  )}
-                  <span className="muted small">{a.body}</span>
-                </div>
-                <span className="muted small alert-list__when" title={`Mostrado en ${a.host}`}>
-                  {when(a.at)}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
+        byDay(q.data).map(({ day, alerts }) => (
+          <section key={day} className="alert-day">
+            <h4>{day}</h4>
+            <ul>
+              {alerts.map((a, i) => {
+                const opens = itemIds.has(a.symbol) || !!onPeek;
+                const Row = opens ? 'button' : 'div';
+                return (
+                  <li key={`${a.at}-${i}`}>
+                    <Row className="alert-row" type={opens ? 'button' : undefined} onClick={opens ? () => open(a.symbol) : undefined}>
+                      <CompanyLogo symbol={a.symbol} name={a.title} size={32} savedOnly />
+                      <span className="alert-row__name">{subject(a)}</span>
+                      <span className="muted small" title={`Mostrado en ${a.host}`}>{time(a.at)}</span>
+                      <span className="alert-row__what"><span className={`pill ${PILL[a.kind]}`}>{KIND_LABEL[a.kind]}</span> <span className="muted small">{a.body}</span></span>
+                    </Row>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))
       )}
     </Dialog>
     {adding === '' && (
