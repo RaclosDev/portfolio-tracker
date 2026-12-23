@@ -32,19 +32,19 @@ export function swipeEnd(dx: number, ms: number): 1 | -1 | 0 {
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const HINT = 'watchlist.ficha.swipeSeen';
 
-/** La primera vez, la cabecera se asoma un poco: así se ve que se puede deslizar, sin escribirlo. */
-function hint(parts: HTMLElement[]) {
+/** La primera vez, la ficha se asoma un poco: así se ve que se puede deslizar, sin escribirlo. */
+function hint(el: HTMLElement) {
   try {
     if (localStorage.getItem(HINT)) return;
     localStorage.setItem(HINT, '1');
   } catch { return; }
   if (still()) return;
-  for (const el of parts) el.animate([{ translate: '0' }, { translate: '-18px', offset: 0.4 }, { translate: '0' }], { duration: 700, delay: 500, easing: 'ease-in-out' });
+  el.animate([{ translate: '0' }, { translate: '-18px', offset: 0.4 }, { translate: '0' }], { duration: 700, delay: 500, easing: 'ease-in-out' });
 }
 
 /**
  * Deslizar la cabecera de la ficha del móvil pasa al valor de al lado. Solo la cabecera: debajo hay gráfico y tablas
- * que ya se mueven de lado. No repinta React mientras se arrastra.
+ * que ya se mueven de lado. La ficha entera acompaña al dedo, y React no repinta mientras se arrastra.
  */
 export function useValueSwipe(head: RefObject<HTMLElement | null>, near: Neighbours | undefined) {
   const latest = useRef(near);
@@ -52,16 +52,15 @@ export function useValueSwipe(head: RefObject<HTMLElement | null>, near: Neighbo
   const on = !!(near?.prev || near?.next);
   useEffect(() => {
     const el = head.current;
-    if (!on || !el) return;
-    const parts = ([...el.children] as HTMLElement[]).filter((c) => c.tagName !== 'BUTTON');
+    const page = el?.closest<HTMLElement>('.xp__main');
+    const screen = page?.parentElement;
+    if (!on || !el || !page || !screen) return;
     let from: { x: number; y: number; t: number } | null = null;
     let axis: 'x' | null = null;
     let dx = 0;
     const move = (px: number, back = false) => {
-      for (const p of parts) {
-        p.style.transition = back && !still() ? 'translate 180ms ease-out' : 'none';
-        p.style.translate = px ? `${px}px` : '';
-      }
+      page.style.transition = back && !still() ? 'translate 180ms ease-out' : 'none';
+      page.style.translate = px ? `${px}px` : '';
     };
     const start = (e: TouchEvent) => {
       const t = e.touches[0]!;
@@ -92,12 +91,12 @@ export function useValueSwipe(head: RefObject<HTMLElement | null>, near: Neighbo
       if (go) (go > 0 ? latest.current?.next : latest.current?.prev)?.();
     };
     el.style.touchAction = 'pan-y';
-    el.style.overflow = 'clip';
+    screen.style.overflowX = 'hidden'; // al ir a la derecha no se puede desplazar de lado
     el.addEventListener('touchstart', start, { passive: true });
     el.addEventListener('touchmove', drag, { passive: true });
     el.addEventListener('touchend', end);
     el.addEventListener('touchcancel', end);
-    hint(parts);
+    hint(page);
     return () => {
       el.removeEventListener('touchstart', start);
       el.removeEventListener('touchmove', drag);

@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router';
 import { invalidateUserData, LS_PAGE, seedFirstScreen, seedFromSnapshot } from '../../api/bootstrap.ts';
 import { AppSkeleton } from '../../components/Skeleton.tsx';
-import { AUTH_CHANGED, DEMO, SESSION_LOST, api, forgetSavedData, reloadSession, type Session } from '../../api/client.ts';
+import { AUTH_CHANGED, DEMO, SESSION_LOST, api, forgetSavedData, reloadSession, sessionHinted, type Session } from '../../api/client.ts';
 import { ENTERING, reducedMotion } from './entering.ts';
 import { forgetPushAccount, rememberPushAccount } from '../../lib/pushAccount.ts';
 import { EnterSplash } from './brand.tsx';
@@ -175,6 +175,34 @@ export function Gate({ children }: { children: ReactNode }) {
   }
   const lastPage = localStorage.getItem(LS_PAGE) === 'cartera' ? 'cartera' : 'lista';
   const { data } = session;
+  // Con el acceso abierto encima, debajo sigue la página de la que salió, montada tal cual.
+  const background = authBackground(location);
+  // Quien llega por primera vez ve la portada sin esperar al servidor (no enseña nada de ninguna cuenta). Si abre el
+  // acceso antes de que conteste, la espera o el error salen ahí. Es el mismo árbol de abajo: al llegar no se remonta.
+  const early = !data && !DEMO && !snapshotAccount && !sessionHinted() && (localStorage.getItem(AUTH_CHANGED) ?? 'anonymous') === 'anonymous'
+    && sessionStorage.getItem(ENTERING) === null && ['/', '/login', '/registro'].includes((background ?? location).pathname);
+  if (early || (data && !data.authenticated && !expired)) {
+    const { googleClientId, registrationEnabled } = data ?? { googleClientId: null, registrationEnabled: true };
+    const waiting = early ? { failed: session.errorUpdateCount > 0, retry: () => void session.refetch() } : undefined;
+    const access = { googleClientId, registrationEnabled, waiting };
+    const home = <Landing canRegister={registrationEnabled} />;
+    return (
+      <Suspense fallback={early ? <EnterSplash label="Cargando…" /> : null}>
+        <Routes location={background ?? location}>
+          <Route path="/login" element={<AuthPage {...access} />} />
+          <Route path="/registro" element={registrationEnabled
+            ? <AuthPage {...access} />
+            : <Navigate to={{ pathname: '/login', search: params.toString() && `?${params}` }} replace />} />
+          <Route path="/" element={home} />
+          {/* Un enlace a una pantalla de la app pide entrar y, después, vuelve a ella. */}
+          <Route path="*" element={parseRoute(pathname)
+            ? <Navigate to={{ pathname: '/login', search: `?next=${encodeURIComponent(pathname + (params.has('atajo') ? `?atajo=${params.get('atajo')}` : ''))}` }} replace />
+            : home} />
+        </Routes>
+        {background && <AuthDialog background={background} {...access} />}
+      </Suspense>
+    );
+  }
   // Solo sin datos: con la sesión ya cargada, volver a la app con mala red no puede quitar la pantalla ni lo escrito en
   // ella. Se mira la cuenta de fallos y no `isError`: durante cada reintento el estado vuelve a «cargando».
   // Con la copia guardada a la vista tampoco: la cabecera ya dice que no hay conexión y de cuándo son los precios.
@@ -209,29 +237,6 @@ export function Gate({ children }: { children: ReactNode }) {
     const known = (localStorage.getItem(AUTH_CHANGED) ?? 'anonymous') !== 'anonymous';
     if (known && sessionStorage.getItem(ENTERING) === null) return <AppSkeleton page={lastPage} />;
     return <EnterSplash label="Cargando…" instant={sessionStorage.getItem(ENTERING) !== null} />;
-  }
-  if (!data.authenticated && !expired) {
-    const { googleClientId, registrationEnabled } = data;
-    const access = { googleClientId, registrationEnabled };
-    const home = <Landing canRegister={registrationEnabled} />;
-    // Con el acceso abierto encima, debajo sigue la página de la que salió, montada tal cual.
-    const background = authBackground(location);
-    return (
-      <Suspense fallback={null}>
-        <Routes location={background ?? location}>
-          <Route path="/login" element={<AuthPage {...access} />} />
-          <Route path="/registro" element={registrationEnabled
-            ? <AuthPage {...access} />
-            : <Navigate to={{ pathname: '/login', search: params.toString() && `?${params}` }} replace />} />
-          <Route path="/" element={home} />
-          {/* Un enlace a una pantalla de la app pide entrar y, después, vuelve a ella. */}
-          <Route path="*" element={parseRoute(pathname)
-            ? <Navigate to={{ pathname: '/login', search: `?next=${encodeURIComponent(pathname)}` }} replace />
-            : home} />
-        </Routes>
-        {background && <AuthDialog background={background} {...access} />}
-      </Suspense>
-    );
   }
   // Con la sesión ya abierta, las páginas de acceso llevan a su destino.
   if (AUTH_PATHS.includes(pathname)) {

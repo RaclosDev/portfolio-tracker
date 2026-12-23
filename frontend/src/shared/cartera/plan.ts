@@ -91,7 +91,8 @@ export interface TargetRow extends Target {
   gapEur: number;
 }
 
-const plain = (s: string) => s.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+/** Un nombre o ticker escrito a mano, sin tildes, mayúsculas ni espacios de más. */
+export const plain = (s: string) => s.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /** Cada objetivo junto a lo que se tiene; el escrito antes de comprar se une a la posición por su ticker o su nombre. */
 export function targetRows(targets: readonly Target[], open: readonly HoldingRow[], totalEur: number): TargetRow[] {

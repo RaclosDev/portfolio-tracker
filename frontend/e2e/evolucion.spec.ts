@@ -106,3 +106,22 @@ test('tras guardar una compra se pide otra vez el histórico y la de antes no su
   release();
   await expect(heading(page)).toContainText('resultado del periodo');
 });
+
+test('un fallo suelto al pedir la gráfica por adelantado se reintenta solo, y se pide una vez', async ({ page }) => {
+  let asked = 0;
+  await open(page, () => Promise.resolve(++asked === 1 ? { status: 503, json: {} } : { json: history(1) }));
+  await page.goto('/cartera');
+  await expect(chart(page)).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(asked).toBe(2);
+});
+
+test('desde Vigilar, la gráfica ya está pedida al entrar en Cartera', async ({ page }) => {
+  let asked = 0;
+  await open(page, () => { asked++; return Promise.resolve({ json: history(1) }); });
+  await page.goto('/lista/1');
+  await expect.poll(() => asked, { timeout: 10_000 }).toBe(1);
+  await page.getByRole('link', { name: 'Cartera' }).or(page.getByRole('button', { name: 'Cartera' })).first().click();
+  await expect(chart(page)).toBeVisible();
+  expect(asked).toBe(1);
+});

@@ -278,6 +278,12 @@ html:has(.pt-page) {
 .pt-sec {
   padding-top: 112px;
 }
+/* Lo de debajo del héroe no se maqueta en el primer pintado, que así no lo espera; después la clase se quita (Landing):
+   recortaría el marco de las demos, más ancho que su sección. */
+.pt-page--first .pt-sec {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 900px;
+}
 .pt-eyebrow {
   margin: 0 0 12px;
   font-family: var(--fam-display);
@@ -452,6 +458,8 @@ html:has(.pt-page) {
   justify-items: center;
   width: min(420px, 100%);
 }
+/* Lo que ocupa el formulario con Google: al llegar no mueve el título ni el enlace de debajo. */
+.fam-access--waiting[aria-busy='true'] { min-height: 582px; }
 /* «Continuar con Google»: la cara común (.fam-access__btn) con el botón de Google encima, casi
    transparente, como .fam-google; también en la ventana, que queda fuera de .fam. Plano, sin el
    salto y la sombra de los botones de la portada. */

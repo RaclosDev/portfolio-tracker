@@ -2,7 +2,7 @@ import { localToday, type PortfolioHistory, type PortfolioHistoryPoint } from '@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api/client.ts';
-import { registryKey, savedHistory, saveHistory } from '../../api/savedHistory.ts';
+import { historyKey, registryKey, savedHistory, saveHistory } from '../../api/savedHistory.ts';
 import { Donut, type Slice } from './Donut.tsx';
 import { DateField } from '../../components/DateField.tsx';
 import { Icon } from '../../components/Icon.tsx';
@@ -65,7 +65,7 @@ function History({ first, mode, selection, onSelection, liveValue, tickers, regi
   const { period, custom } = selection;
   const { from, to } = period === 'custom' ? custom : { from: periodStart(period, today, first), to: today };
   const valid = !!from && !!to && from >= first && to <= today && from <= to;
-  const history = useQuery({ queryKey: ['portfolio-history', from, to, tickers?.join(',') ?? '', registry], queryFn: () => api.portfolioHistory(from, to, tickers),
+  const history = useQuery({ queryKey: historyKey(from, to, tickers, registry), queryFn: () => api.portfolioHistory(from, to, tickers),
     enabled: valid, staleTime: 5 * 60_000, retry: 1,
     // Tras apuntar una operación, la gráfica de antes se queda hasta que llega la nueva (sin el precio en directo).
     placeholderData: (previous: PortfolioHistory | undefined, query?: { queryKey: readonly unknown[] }) =>

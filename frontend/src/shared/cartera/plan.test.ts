@@ -59,6 +59,8 @@ describe('pesos objetivo', () => {
 
   it('un objetivo escrito antes de comprar se une a la posición al tenerla', () => {
     expect(targetRows([{ ticker: 'santandér', name: 'x', weight: 0.1 }], [{ ...holding('SAN', 100), name: 'Santander' }], 100)[0]!.row?.ticker).toBe('SAN');
+    // «SAN» puede ser Santander o Sanofi: sin la bolsa no se adivina.
+    expect(targetRows([{ ticker: 'san', name: 'x', weight: 0.1 }], [holding('SAN.PA', 100)], 100)[0]!.row).toBeNull();
   });
 
   it('con dinero de sobra para todos llega justo a los objetivos', () => {

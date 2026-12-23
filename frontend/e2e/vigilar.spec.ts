@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test';
 
 /* Vigilar en la demo: precios escritos en la tabla, avisos de precio, parpadeo y visita guiada. */
@@ -45,8 +46,9 @@ test('«17.50» en un aviso de precio es 17,50, y el aviso se crea y se borra', 
 
 test('el parpadeo de lo que está en zona se acaba', async ({ page }) => {
   const pill = page.locator('.row--reached .pill--reached').first();
-  await expect(pill).toHaveCSS('animation-name', 'blink-pill');
-  await expect(pill).toHaveCSS('animation-iteration-count', '3');
+  await expect(pill).toBeAttached();
+  const halo = await pill.evaluate((el) => { const s = getComputedStyle(el, '::after'); return [s.animationName, s.animationIterationCount]; });
+  expect(halo).toEqual(['blink-pill', '3']);
 });
 
 test('la visita guiada retiene el foco y «Atrás» la cierra sin cambiar de pantalla', async ({ page }) => {

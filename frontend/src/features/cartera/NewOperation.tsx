@@ -12,7 +12,7 @@ export const operationContext = (model: Model) => ({
   brokers: model.brokers,
   holdings: model.valuation.open.map((r) => ({
     ticker: r.ticker, members: r.ledger.members, name: r.name, shares: r.ledger.shares, price: r.price, currency: r.currency,
-    broker: mainBroker(r.ledger).broker, sharesByBroker: r.ledger.sharesByBroker,
+    fxRate: r.fxRate, ledger: r.ledger, broker: mainBroker(r.ledger).broker, sharesByBroker: r.ledger.sharesByBroker,
   })),
 });
 

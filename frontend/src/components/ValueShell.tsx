@@ -1,5 +1,6 @@
-import { useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { useContext, useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { pct, price } from '../lib/format.ts';
+import { PricesOffline } from '../lib/pricesOffline.ts';
 import { keepTabInside } from '../lib/keepTabInside.ts';
 import { tabListKeys } from '../lib/tabs.ts';
 import { holdRootClass } from '../lib/rootClass.ts';
@@ -49,6 +50,8 @@ interface Props {
   price: number | null | undefined;
   currency?: string | null;
   changePct?: number | null;
+  /** El precio es el último guardado: la fuente no contesta. */
+  stale?: boolean;
   /** Junto al precio (cotización fuera de hora). */
   extra?: ReactNode;
   /** Avisos de zona y órdenes. */
@@ -75,6 +78,7 @@ interface Props {
 export function ValueShell(p: Props) {
   const id = useId();
   const phone = useMedia(MOBILE);
+  const offline = useContext(PricesOffline) || (p.stale ? 'Precio sin actualizar' : '');
   useFillScreen(p.box);
   useKeepScroll(phone);
   const head = useRef<HTMLElement>(null);
@@ -102,7 +106,10 @@ export function ValueShell(p: Props) {
               <span className="sub">{p.sub}</span>
             </div>
             <div className="xp__quote">
-              {p.price !== undefined && <span className="xp__price num">{price(p.price, p.currency)}</span>}
+              {p.price !== undefined && <span className="xp__price num">
+                {offline && p.price != null && <span className="stale" title={offline}><Icon name="alert" label={offline} /></span>}
+                {price(p.price, p.currency)}
+              </span>}
               {p.changePct != null && <span className={`delta ${p.changePct >= 0 ? 'up' : 'down'}`}>{pct(p.changePct, 2)} hoy</span>}
               {p.extra}
             </div>

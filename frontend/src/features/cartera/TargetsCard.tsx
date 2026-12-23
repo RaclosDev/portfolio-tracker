@@ -1,6 +1,8 @@
-import { readTargets, splitContribution, targetRows, type Target } from '@/shared';
-import { useMemo, useState } from 'react';
+import { plain, readTargets, splitContribution, targetRows, type Target } from '@/shared';
+import { useMemo, useRef, useState } from 'react';
+import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
+import { shortCompany } from '../../lib/companyName.ts';
 import { formError, toast } from '../../components/feedback.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { Icon } from '../../components/Icon.tsx';
@@ -23,18 +25,36 @@ function TargetsDialog({ targets, model, save, onClose }: {
   const initial = useMemo<Draft[]>(() => targets.map((t) => ({ ticker: t.ticker, name: model.names.get(t.ticker) ?? t.name, pct: String(+(t.weight * 100).toFixed(4)).replace('.', ',') })), [targets, model]);
   const [rows, setRows] = useState(initial);
   const [added, setAdded] = useState('');
-  const { open } = model.valuation;
-  const left = open.filter((r) => !rows.some((t) => t.ticker === r.ticker));
+  const list = useRef<HTMLDivElement>(null);
+  const { open, summary } = model.valuation;
+  // Con el mismo emparejamiento que la tarjeta: un valor con objetivo puesto por su nombre o en otra bolsa no se ofrece.
+  const taken = new Set(targetRows(rows.map((r) => ({ ticker: r.ticker, name: r.name, weight: 0 })), open, summary.valueEur).map((t) => t.row?.ticker));
+  const left = open.filter((r) => !taken.has(r.ticker)).sort((a, b) => (b.valueEur ?? 0) - (a.valueEur ?? 0));
+  /** Lo que pesa hoy, hacia abajo a un decimal; vacío si no se sabe (faltan precios) o no llega. */
+  const nowPct = (valueEur: number | null) => {
+    const pct = summary.missing.length || !valueEur || !summary.valueEur ? 0 : Math.floor((valueEur / summary.valueEur) * 1000) / 10;
+    return pct ? String(pct).replace('.', ',') : '';
+  };
+  const put = (next: Draft) => {
+    setAdded('');
+    // Ya está: se va a su peso, que es lo que se querrá cambiar.
+    const same = rows.findIndex((r) => r.ticker === next.ticker || plain(r.ticker) === plain(next.ticker) || plain(r.name) === plain(next.name));
+    if (same < 0) setRows([...rows, next]);
+    else list.current?.querySelectorAll<HTMLInputElement>('.plan-pct input')[same]?.focus();
+  };
   const bad = rows.find((r) => !((parseDecimal(r.pct) ?? 0) > 0));
   const sum = rows.reduce((s, r) => s + (parseDecimal(r.pct) ?? 0), 0);
   const over = sum > 100.005;
   const add = () => {
     const text = added.trim();
     if (!text) return;
-    const row = left.find((r) => r.name === text || r.ticker.toLowerCase() === text.toLowerCase());
-    const next = row ? { ticker: row.ticker, name: row.name } : { ticker: text, name: text };
-    if (!rows.some((r) => r.ticker === next.ticker)) setRows([...rows, { ...next, pct: '' }]);
-    setAdded('');
+    // Con el emparejamiento de siempre (nombre, ticker o símbolo, sin tildes ni mayúsculas): escrito de otra manera, el
+    // mismo valor salía dos veces y el reparto lo contaba por separado.
+    const row = targetRows([{ ticker: text, name: text, weight: 0 }], open, summary.valueEur)[0]!.row;
+    // Con objetivo puesto de otra manera (su nombre, otra bolsa), el que ya está.
+    const mine = row && targetRows(rows.map((r) => ({ ticker: r.ticker, name: r.name, weight: 0 })), open, summary.valueEur).findIndex((x) => x.row?.ticker === row.ticker);
+    if (mine != null && mine >= 0) return put(rows[mine]!);
+    put(row ? { ticker: row.ticker, name: row.name, pct: '' } : { ticker: text, name: text, pct: '' });
   };
   const submit = () => save.mutate(
     rows.map((r): Target => ({ ticker: r.ticker, name: r.name, weight: parseDecimal(r.pct)! / 100 })),
@@ -48,7 +68,7 @@ function TargetsDialog({ targets, model, save, onClose }: {
         <button type="button" className="btn btn--primary" disabled={!!bad || over || !changed || save.isPending} onClick={submit}>{save.isPending ? 'Guardando…' : 'Guardar'}</button>
       </>
     )}>
-      {rows.map((r, i) => (
+      <div ref={list} className="plan-rows">{rows.map((r, i) => (
         <div key={r.ticker} className="plan-field">
           <span>{r.name}</span>
           <span className="plan-pct">
@@ -57,13 +77,23 @@ function TargetsDialog({ targets, model, save, onClose }: {
           </span>
           <button type="button" className="icon-btn" aria-label={`Quitar ${r.name}`} title="Quitar" onClick={() => setRows(rows.filter((_, k) => k !== i))}><Icon name="trash" /></button>
         </div>
-      ))}
+      ))}</div>
       <div className="plan-add">
         <input className="input" list="plan-values" placeholder="Añadir otro valor" aria-label="Añadir un valor" maxLength={80} value={added}
           onChange={(e) => setAdded(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
         <datalist id="plan-values">{left.map((r) => <option key={r.ticker} value={r.name}>{r.ticker}</option>)}</datalist>
         <button type="button" className="btn" disabled={!added.trim()} onClick={add}>Añadir</button>
       </div>
+      {left.length > 0 && (
+        <div className="op-quick" role="group" aria-label="Tus valores">
+          {left.map((r) => (
+            <button key={r.ticker} type="button" className="chip-btn" title={r.name} onClick={() => put({ ticker: r.ticker, name: r.name, pct: nowPct(r.valueEur) })}>
+              <CompanyLogo isin={r.instrument?.isin} symbol={r.instrument?.symbol} name={r.name} size={20} />
+              {shortCompany(r.name)}
+            </button>
+          ))}
+        </div>
+      )}
       {rows.length > 0 && <p className={over ? 'field__error' : 'muted small'} role="status">
         {over ? `Suman ${share(sum / 100)}: no pueden pasar del 100 %.` : `Suman ${share(sum / 100)}.`}
       </p>}
@@ -111,7 +141,10 @@ export function TargetsCard({ model }: { model: CarteraModel }) {
                 const scale = Math.max(...rows.map((x) => Math.max(x.actual, x.weight)));
                 return (
                   <li key={r.ticker}>
-                    <span className="target-list__name">{r.row?.name ?? r.name}</span>
+                    <span className="target-list__name with-logo">
+                      <CompanyLogo isin={r.row?.instrument?.isin} symbol={r.row?.instrument?.symbol} name={r.row?.name ?? r.name} size={24} />
+                      <span>{r.row?.name ?? r.name}</span>
+                    </span>
                     <span className="target-list__weights num">{share(r.actual)} <span className="muted">de {share(r.weight)}</span></span>
                     <span className="target-bar" aria-hidden><i style={{ width: `${(r.actual / scale) * 100}%` }} /><b style={{ left: `${(r.weight / scale) * 100}%` }} /></span>
                     <span className="sub">{Math.abs(diff) < CLOSE ? 'En su objetivo' : diff > 0 ? `Sobran ${eur(r.gapEur)}` : `Faltan ${eur(-r.gapEur)}`}</span>
