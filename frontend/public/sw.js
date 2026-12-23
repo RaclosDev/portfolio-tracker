@@ -1,6 +1,6 @@
 // Service worker: recibe los avisos de precio (Web Push) aunque la web esté cerrada y, al pulsar
-// una notificación, abre la app (o la trae al frente si ya está abierta). No guarda nada en caché:
-// los precios tienen que ser siempre los del servidor.
+// una notificación, abre la app (o la trae al frente si ya está abierta). No guarda ningún dato: los precios tienen
+// que ser siempre los del servidor. Solo guarda la propia app (página y ficheros) para abrirla sin conexión.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) =>
   event.waitUntil(
@@ -13,8 +13,9 @@ self.addEventListener('activate', (event) =>
 );
 
 // Sin conexión, abrir la app (o recargarla) daba la página de error del navegador. Ahora, solo si falla la red al
-// abrir una página, se enseña un aviso mínimo con «Reintentar». No se guarda nada: ni la app ni los datos, que
-// tienen que ser siempre los del servidor; con red, todo va al servidor exactamente igual que antes.
+// abrir una página, sale la app guardada, que enseña los últimos datos de esta cuenta (los tiene ella, no esto) y dice
+// que no hay conexión. Sin cuenta abierta o sin nada guardado, un aviso mínimo con «Reintentar». Con red, todo va al
+// servidor exactamente igual que antes: no se ven versiones viejas.
 const OFFLINE_PAGE = `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Sin conexión · Portfolio Tracker</title>
@@ -34,14 +35,70 @@ const OFFLINE_PAGE = `<!doctype html>
 <script>addEventListener('online', () => location.reload());</script>
 </body></html>`;
 
+const SHELL = 'app-sin-conexion';
+/** Por su ruta: con `Vary: Origin`, el fichero guardado aquí no casaba con el que pide la página. */
+const BY_PATH = { ignoreVary: true, ignoreSearch: true };
+/** Páginas abiertas con la app guardada: solo ellas buscan aquí los ficheros que la red no da. */
+const offlineClients = new Set();
+
+/** La respuesta es de la app y no, por ejemplo, la página de acceso de una wifi. */
+const ours = (res) => res.status === 200 && res.type === 'basic' && !res.redirected;
+const isHtml = (res) => (res.headers.get('Content-Type') || '').includes('text/html');
+
+/**
+ * Guarda la app que está abierta: `entry` es su fichero principal, que cambia con cada versión, y `urls`, lo que ha
+ * cargado. Primero los ficheros, después la página que los nombra y, al final, se borran los de la versión anterior.
+ */
+async function saveShell({ entry, urls }) {
+  if (!Array.isArray(urls) || ![entry, ...urls].every((u) => typeof u === 'string' && u.startsWith('/assets/'))) return;
+  const cache = await self.caches.open(SHELL);
+  for (const url of urls) {
+    if (await cache.match(url, BY_PATH)) continue;
+    const res = await fetch(url);
+    if (!ours(res) || isHtml(res)) return;
+    await cache.put(url, res);
+  }
+  const page = await cache.match('/', BY_PATH);
+  if (page && (await page.text()).includes(entry)) return;
+  const fresh = await fetch('/', { cache: 'no-cache' });
+  if (!ours(fresh) || !isHtml(fresh) || !(await fresh.clone().text()).includes(entry)) return;
+  await cache.put('/', fresh);
+  const keep = new Set(urls);
+  for (const { url } of await cache.keys()) {
+    const path = new URL(url).pathname;
+    if (path !== '/' && !keep.has(path)) await cache.delete(path, BY_PATH);
+  }
+}
+
+/** La app guardada, si hay una cuenta abierta en este navegador. La demo tiene otras cabeceras: no la usa. */
+async function savedShell(event) {
+  if (!self.caches || new URL(event.request.url).pathname.startsWith('/demo') || !(await readAccount())) return null;
+  const page = await (await self.caches.open(SHELL)).match('/', BY_PATH);
+  if (page) offlineClients.add(event.resultingClientId);
+  return page;
+}
+
+let saving = Promise.resolve();
+self.addEventListener('message', (event) => {
+  if (event.data?.type !== 'save-shell' || !self.caches) return;
+  saving = saving.then(() => saveShell(event.data)).catch(() => {});
+  event.waitUntil(saving);
+});
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
+  if (offlineClients.has(event.clientId) && new URL(request.url).pathname.startsWith('/assets/')) {
+    event.respondWith(fetch(request).catch(async () => (await (await self.caches.open(SHELL)).match(request, BY_PATH)) || Response.error()));
+    return;
+  }
   if (request.mode !== 'navigate' || request.method !== 'GET') return; // el resto, como si no hubiera service worker
   event.respondWith(
     (async () => {
       try {
         return (await event.preloadResponse) || (await fetch(request));
       } catch {
+        const shell = await savedShell(event).catch(() => null);
+        if (shell) return shell;
         return new Response(OFFLINE_PAGE, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
       }
     })(),

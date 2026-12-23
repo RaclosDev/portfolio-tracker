@@ -110,6 +110,18 @@ export async function invalidateUserData(qc: QueryClient, only?: readonly string
   await (settled ? fresh : Promise.race([fresh, new Promise((done) => setTimeout(done, 1000))]));
 }
 
+/** Al cambiar de lista, la copia pasa a llevar esa: con la anterior se descartaba entera y se arrancaba en blanco. */
+export function keepListInSnapshot(qc: QueryClient, listId: number) {
+  try {
+    const snap = JSON.parse(localStorage.getItem(LS_SNAPSHOT) ?? 'null') as Snapshot | null;
+    const watchlist = qc.getQueryData<Bootstrap['watchlist']>(keys.watchlist(listId));
+    if (!snap || !watchlist || snap.data.listId === listId) return;
+    localStorage.setItem(LS_SNAPSHOT, JSON.stringify({ ...snap, data: { ...snap.data, listId, watchlist } } satisfies Snapshot));
+  } catch {
+    // Sin copia o sin hueco: la siguiente carga la rehace.
+  }
+}
+
 /** La copia de la primera pantalla se rehace con lo que acaba de llegar, sin pedir el arranque conjunto otra vez. */
 function refreshSnapshot(qc: QueryClient) {
   try {

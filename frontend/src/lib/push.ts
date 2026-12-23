@@ -1,5 +1,5 @@
 /** Notificaciones del navegador (Web Push): activar o desactivar en ESTE dispositivo. */
-import { api, DEMO } from '../api/client.ts';
+import { api, DEMO, sessionHinted } from '../api/client.ts';
 import { clearBadge } from './pushAccount.ts';
 
 export const pushSupported = () =>
@@ -13,6 +13,7 @@ export const needsHomeScreen = () =>
 export function registerServiceWorker(open: (path: string) => void) {
   if (!('serviceWorker' in navigator)) return;
   void navigator.serviceWorker.register('/sw.js').catch(() => {});
+  keepShell();
   // Con la app delante ya no hay nada por ver en el icono. La demo no es la cuenta: no toca su número.
   const seen = () => { if (!DEMO && document.visibilityState === 'visible') void clearBadge(); };
   seen();
@@ -24,6 +25,23 @@ export function registerServiceWorker(open: (path: string) => void) {
     open(path);
   });
   navigator.serviceWorker.startMessages();
+}
+
+/**
+ * Pide al service worker que guarde la app (sus ficheros, nunca datos) para abrirla sin conexión: al rato de cargar y al
+ * dejarla, que para entonces ya ha bajado Cartera, la ficha y el gráfico. Solo con una cuenta abierta.
+ */
+function keepShell() {
+  if (DEMO) return;
+  const send = () => {
+    const entry = document.querySelector<HTMLScriptElement>('script[type="module"][src^="/assets/"]')?.getAttribute('src');
+    if (!entry || !sessionHinted() || navigator.onLine === false) return;
+    const loaded = performance.getEntriesByType('resource').map((r) => new URL(r.name)).filter((u) => u.origin === location.origin && u.pathname.startsWith('/assets/'));
+    const urls = [...new Set([entry, ...loaded.map((u) => u.pathname)])];
+    void navigator.serviceWorker.ready.then((reg) => reg.active?.postMessage({ type: 'save-shell', entry, urls }), () => undefined);
+  };
+  window.setTimeout(send, 12_000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') send(); });
 }
 
 /** Ruta de la app a la que lleva el mensaje de un aviso pulsado; null si no es eso o es de otro sitio. */

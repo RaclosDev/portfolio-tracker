@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, DEMO, sessionHinted } from './api/client.ts';
 import { EMBED } from './demo/embed.ts';
-import { invalidateUserData, LS_LIST, LS_PAGE } from './api/bootstrap.ts';
+import { invalidateUserData, keepListInSnapshot, LS_LIST, LS_PAGE } from './api/bootstrap.ts';
 import { USER_DATA } from './api/userData.ts';
 import { APP_NAME, lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
 import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSession, useSettings, useWatchlist } from './api/hooks.ts';
@@ -260,6 +260,12 @@ function AppScreen({ route }: { route: AppRoute }) {
   const [ask, promptEl] = usePrompt();
 
   const view = wl.data;
+  const listShown = !DEMO && !wl.isPlaceholderData && view != null;
+  useEffect(() => {
+    if (!listShown || listId == null) return;
+    const timer = window.setTimeout(() => keepListInSnapshot(qc, listId), 500);
+    return () => window.clearTimeout(timer);
+  }, [qc, listShown, listId]);
   // La lista abierta se ha borrado en otro sitio: al llegar las listas de ahora se pasa a la primera.
   const gone = (wl.error as { status?: number } | null)?.status === 404;
   useEffect(() => { if (gone) void qc.invalidateQueries({ queryKey: keys.lists }); }, [gone, qc]);
