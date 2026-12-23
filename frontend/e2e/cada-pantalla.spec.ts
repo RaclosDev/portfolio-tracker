@@ -76,6 +76,7 @@ test('tras volver a la lista, cerrar una ficha la deja donde estaba', async ({ p
   const index = await page.locator('tr.row').evaluateAll((rows) => rows.findIndex((r) => r.getBoundingClientRect().top > 130));
   await page.locator('tr.row').nth(index).locator('.name-btn').click();
   await expect(page.locator('.xp')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window.history.state as { dlg?: number }).dlg)).toBe(1);
   await page.goBack();
   await expect(page.locator('.xp')).toHaveCount(0);
   await expect.poll(() => y(page)).toBe(300);
@@ -92,8 +93,10 @@ test('un aviso manda sobre la posición recordada', async ({ page, isMobile }) =
   await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'notification-open', url: '/demo/lista/4?valor=ITX.MC' } })));
   await expect(page.locator('.xp, dialog[open]').filter({ hasText: 'Inditex' }).first()).toBeVisible();
   await expect(page).toHaveURL(/\/demo\/lista\/4$/);
-  if (isMobile) await page.goBack();
-  await expect(symbolRow.first()).toBeInViewport();
+  if (isMobile) return expect(symbolRow.first()).toBeInViewport();
+  // En escritorio la ficha llena la pantalla bajo su fila.
+  await page.waitForTimeout(1200);
+  await expect(page.locator('.xp')).toBeInViewport({ ratio: 0.5 });
 });
 
 /** Deja la lista como si sus datos aún no hubieran llegado: sin altura y con el esqueleto. */

@@ -16,6 +16,7 @@ import { count, num, timeAgo } from './lib/format.ts';
 import { applyAppearance, applyColors } from './lib/theme.ts';
 import { usePrompt } from './components/usePrompt.tsx';
 import { openOnArrival } from './features/watchlist/Highlights.tsx';
+import { justPlaced, switchSection } from './lib/sectionScroll.ts';
 import { WatchlistPage } from './features/watchlist/WatchlistPage.tsx';
 import { Icon } from './components/Icon.tsx';
 import { HoverInfo } from './components/HoverInfo.tsx';
@@ -95,6 +96,7 @@ export function App() {
 
 function AppScreen({ route }: { route: AppRoute }) {
   const navigate = useNavigate();
+  const { pathname, search } = useLocation();
   const settingsQ = useSettings();
   const listsQ = useLists();
   const settings = settingsQ.data ?? DEFAULT_SETTINGS;
@@ -147,8 +149,8 @@ function AppScreen({ route }: { route: AppRoute }) {
   const onPortfolio = page === 'cartera';
   /** Ir a la cartera: se queda en la pestaña abierta si ya se está en ella; si no, en la última que se usó. */
   const goCartera = useCallback(() => {
-    if (route.page !== 'cartera') navigate(lastCarteraPath());
-  }, [route.page, navigate]);
+    if (route.page !== 'cartera') switchSection(pathname, lastCarteraPath(), navigate);
+  }, [route.page, pathname, navigate]);
   // La cartera es el destino más probable: su trozo se descarga solo, poco después de arrancar.
   useEffect(() => {
     if (slowConnection()) return;
@@ -450,7 +452,7 @@ function AppScreen({ route }: { route: AppRoute }) {
     ...recent,
   ];
 
-  const openList = (id: number) => navigate(listPath(id));
+  const openList = (id: number) => (onPortfolio ? switchSection(pathname, listPath(id), navigate) : navigate(listPath(id)));
 
   const renameCurrentList = async () => {
     if (!selectedList || isVisited) return;
@@ -471,7 +473,7 @@ function AppScreen({ route }: { route: AppRoute }) {
     };
     const onScroll = () => {
       const y = window.scrollY;
-      if (!mq.matches || y < 60) set(false);
+      if (!mq.matches || y < 60 || justPlaced(y)) set(false);
       else if (Math.abs(y - last) > 8) set(y > last);
       last = y;
     };
@@ -552,7 +554,6 @@ function AppScreen({ route }: { route: AppRoute }) {
     if (window.location.pathname !== `${DEMO ? '/demo' : ''}${listPath(item.listId)}`) navigate(listPath(item.listId));
   };
   // Notificación tocada, con la app cerrada o abierta: `/lista/4?valor=IBE.MC`.
-  const { search } = useLocation();
   useEffect(() => {
     const symbol = valueParam(search);
     if (!symbol) return;
@@ -697,7 +698,7 @@ function AppScreen({ route }: { route: AppRoute }) {
         </button>
       </nav>
 
-      <main className="content" id="contenido" tabIndex={-1}>
+      <main className="content" id="contenido" tabIndex={-1} data-path={pathname}>
         <h1 className="sr-only">{title}</h1>
         <UpdateBanner />
         {!EMBED && !DEMO && <AndroidAppBanner />}
