@@ -9,6 +9,7 @@ import { errorText, toast } from '../../components/feedback.tsx';
 import { BackClose } from '../../components/backClose.ts';
 import { askDiscard, useUnsaved } from '../../components/unsaved.ts';
 import { Icon } from '../../components/Icon.tsx';
+import { changes } from '../../lib/changes.ts';
 import { pct } from '../../lib/format.ts';
 import { SellLevelsFields, SellLevelsView } from '../watchlist/SellLevels.tsx';
 import { badSellNumber, sellDataOf, sellDraftOf, type SellDraft } from '../watchlist/sell.ts';
@@ -43,6 +44,8 @@ export function SellPlan({ symbol, isin, name, price, average, currency, item }:
   const form = useRef<HTMLFormElement>(null);
   const editing = draft != null;
   const [opened, setOpened] = useState('');
+  /** El valor tal como estaba al abrir la edición: solo se guarda lo que se ha tocado. */
+  const [openedItem, setOpenedItem] = useState(item);
   const dirty = editing && JSON.stringify(draft) !== opened;
   useUnsaved(dirty);
 
@@ -59,6 +62,7 @@ export function SellPlan({ symbol, isin, name, price, average, currency, item }:
     setFocus(field);
     const start = sellDraftOf(item);
     setOpened(JSON.stringify(start));
+    setOpenedItem(item);
     setDraft(start);
   };
   const close = () => setDraft(null);
@@ -77,7 +81,10 @@ export function SellPlan({ symbol, isin, name, price, average, currency, item }:
     setSaving(true);
     setError(null);
     try {
-      if (item) await api.updateItem(item.id, data);
+      if (item) {
+        const patch = changes(openedItem ?? NO_SELL, data);
+        if (Object.keys(patch).length) await api.updateItem(item.id, patch);
+      }
       else {
         const lists = await api.lists();
         const list = lists.find((l) => l.name.trim().toLowerCase() === HELD_LIST.toLowerCase()) ?? (await api.createList(HELD_LIST));
@@ -126,6 +133,7 @@ export function SellPlan({ symbol, isin, name, price, average, currency, item }:
       ) : (
         <SellLevelsView
           item={item ?? NO_SELL}
+          saved={item}
           metrics={metrics}
           now={price}
           currency={currency}

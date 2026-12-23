@@ -26,6 +26,8 @@ export function DateField({
   id,
   label,
   className = '',
+  trigger,
+  disabled,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -38,6 +40,9 @@ export function DateField({
   /** Nombre accesible si no hay `<label>`. */
   label?: string;
   className?: string;
+  /** Texto del botón que abre el calendario, para elegir una fecha y ya está (sin enseñar la de ahora). */
+  trigger?: string;
+  disabled?: boolean;
 }) {
   const popId = useId();
   const btn = useRef<HTMLButtonElement>(null);
@@ -69,7 +74,8 @@ export function DateField({
     if (!b || !p) return;
     p.style.left = `${Math.min(Math.max(8, b.left), window.innerWidth - p.offsetWidth - 8)}px`;
     const below = window.innerHeight - b.bottom - 8;
-    p.style.top = `${below < p.offsetHeight + 6 && b.top > below ? Math.max(8, b.top - 6 - p.offsetHeight) : b.bottom + 6}px`;
+    // Si no cabe ni debajo ni encima, se sube lo justo para que se vean todos los días.
+    p.style.top = `${Math.max(8, below < p.offsetHeight + 6 && b.top > below ? b.top - 6 - p.offsetHeight : Math.min(b.bottom + 6, window.innerHeight - 8 - p.offsetHeight))}px`;
   };
   const focusDay = (date: string) => {
     setView(date.slice(0, 7));
@@ -106,13 +112,16 @@ export function DateField({
         ref={btn}
         id={id}
         type="button"
-        className={`select-menu date-field ${value ? '' : 'date-field--empty'} ${className}`.trim()}
+        className={trigger ? className : `select-menu date-field ${value ? '' : 'date-field--empty'} ${className}`.trim()}
+        disabled={disabled}
         popoverTarget={popId}
         aria-haspopup="dialog"
-        aria-label={label ? `${label}: ${value ? LONG.format(new Date(value)) : 'sin fecha'}` : undefined}
+        aria-label={trigger ? label : label ? `${label}: ${value ? LONG.format(new Date(value)) : 'sin fecha'}` : undefined}
       >
-        <span className="select-menu__value">{value ? shown(value) : 'Sin fecha'}</span>
-        <Icon name="calendar" size={16} />
+        {trigger ?? <>
+          <span className="select-menu__value">{value ? shown(value) : 'Sin fecha'}</span>
+          <Icon name="calendar" size={16} />
+        </>}
       </button>
       <div ref={pop} id={popId} popover="auto" role="dialog" aria-label={label ?? 'Elegir fecha'} className="list-menu date-pop" onToggle={onToggle} onKeyDown={onKeyDown}>
         <div className="date-pop__head">

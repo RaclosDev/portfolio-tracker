@@ -9,6 +9,8 @@ import { Icon } from '../../components/Icon.tsx';
 import { compact, consensusDate, money, num, parseDecimal, pct, price, RECOMMENDATION_ES, shortDate } from '../../lib/format.ts';
 import { KEY_DATE_LABEL, upcoming } from '../../lib/keyDates.ts';
 import { AverageAfter } from '../cartera/AverageAfter.tsx';
+import { OrderRenew } from './OrderRenew.tsx';
+import { orderEnds, orderTerm } from './orderTerm.ts';
 import { SellLevelsFields, SellLevelsView } from './SellLevels.tsx';
 import { useSheetDraft } from './useSheetDraft.ts';
 
@@ -160,10 +162,8 @@ export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline
   /** Precio de la orden activa: el nivel que coincide se marca con su color. */
   const order = item.orderActive && item.orderPrice != null ? item.orderPrice : null;
   const orderLevel = order == null ? -1 : metrics.levels.findIndex((l) => Math.abs(l.price - order) < 1e-9);
-  /** Plazo de la orden: «Orden en el banco hasta el 30/11/26 · 11 d». */
-  const orderTerm = item.orderUntil
-    ? `hasta el ${shortDate(item.orderUntil)}${metrics.orderExpired ? ' · caducada' : metrics.orderDaysLeft != null ? ` · ${metrics.orderDaysLeft} d` : ''}`
-    : '';
+  const term = orderTerm(item.orderUntil, metrics.orderExpired, metrics.orderDaysLeft);
+  const renew = onEditField && orderEnds(metrics.orderDaysLeft) && <OrderRenew item={item} side="buy" />;
   /** El consenso es una media: más de dos decimales es ruido (98,232 → 98,23). */
   const round2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -277,7 +277,7 @@ export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline
                   </span>
                   <span className={`sheet-level__price num${l ? '' : ' sheet-level__add'}`}>{l ? pr(l.price) : tap('l0') ? 'Añadir' : '–'}</span>
                   <span className="sheet-level__dist num">{l ? pct(l.distancePct, 1) : ''}</span>
-                  {l && i === orderLevel && <span className="sheet-level__order">Orden de compra {orderTerm}</span>}
+                  {l && i === orderLevel && <span className="sheet-level__order">Orden de compra {term}{renew}</span>}
                 </li>
               );
             })}
@@ -290,7 +290,7 @@ export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline
                 <span className="sheet-level__dist num">
                   {order != null && quote?.price ? pct(order / quote.price - 1, 1) : ''}
                 </span>
-                {orderTerm && <span className="sheet-level__order">{orderTerm.replace(/^h/, 'H')}</span>}
+                {term && <span className="sheet-level__order">{term.replace(/^h/, 'H')}{renew}</span>}
               </li>
             )}
           </ol>
@@ -301,7 +301,7 @@ export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline
         {editing ? (
           <SellLevelsFields draft={d} onChange={ed.setSell} now={now} currency={cur} bands={settings?.bands} names={names} />
         ) : (
-          <SellLevelsView item={item} metrics={metrics} now={now} currency={quote?.currency} names={names} tap={tap} />
+          <SellLevelsView item={item} metrics={metrics} now={now} currency={quote?.currency} names={names} tap={tap} saved={onEditField && item} />
         )}
       </Section>}
 

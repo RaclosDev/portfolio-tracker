@@ -316,6 +316,7 @@ p, li { text-wrap: pretty; }
   .date-pop { width: min(320px, calc(100vw - 16px)); }
   .date-pop__day { height: 40px; }
   .date-pop__nav { width: 40px; height: 40px; }
+  .date-pop__link, .date-pop__title { min-height: 44px; }
 }
 .tab__count { font-size: var(--fs-2xs); padding: 0 6px; border-radius: 99px; background: var(--border); }
 .tabs__sep { flex: 0 0 1px; align-self: stretch; margin: 6px 6px; background: var(--border); }
@@ -1619,6 +1620,11 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 }
 .sheet-level--order .sheet-level__price { color: var(--text); }
 .sheet-level__order { grid-column: 2 / -1; margin-top: 2px; font-size: var(--fs-xs); color: var(--text-2); }
+.order-renew { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.order-renew__btn { min-height: 32px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; }
+.order-renew__btn--quiet { color: var(--text-2); }
+.order-renew__btn:hover { text-decoration: underline; }
+@media (pointer: coarse) { .order-renew__btn { min-height: 44px; min-width: 44px; } }
 /* Los precios de venta en la ficha de Cartera, entre las cifras del resumen y sus apartados. */
 .sell-plan { margin: 14px 0; }
 .xp--cartera .xp-tab--wide .sell-plan { column-span: all; }
@@ -2874,7 +2880,7 @@ html[data-locked] #root, html[data-locked] dialog:not(.app-lock) { visibility: h
   .xp__head .xp__quote > :nth-child(n + 3) { margin-left: 4px; }
   /* Las acciones, iguales y en una línea. */
   .xp__under > .xp__tools {
-    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin: 0;
+    display: grid; grid-auto-flow: column; grid-auto-columns: auto; gap: 6px; margin: 0;
   }
   .xp__under > .xp__tools > .btn { justify-content: center; gap: 6px; min-width: 0; min-height: 44px; padding: 0 4px; font-size: var(--fs-sm); white-space: nowrap; }
   .xp__under > .xp__tools > .btn .icon { flex: none; color: var(--text-2); }

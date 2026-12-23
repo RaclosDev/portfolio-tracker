@@ -3,6 +3,7 @@ import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useSaveItem } from '../../api/hooks.ts';
 import { formError, toast } from '../../components/feedback.tsx';
 import { firstInvalidNumber, parseDecimal } from '../../lib/format.ts';
+import { changes } from '../../lib/changes.ts';
 import { sellDataOf, sellDraftOf, type SellDraft } from './sell.ts';
 
 const str = (v: number | null | undefined) => (v == null ? '' : String(v).replace('.', ','));
@@ -38,6 +39,7 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
     notes: item.notes ?? '',
   }));
   const [initial] = useState(() => JSON.stringify(d));
+  const [opened] = useState(item);
   const [error, setError] = useState<string | null>(null);
   /** Lo escrito que no es un número: la ficha marca ese campo. */
   const [invalid, setInvalid] = useState<string | null>(null);
@@ -77,9 +79,7 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
       sharesOverride: d.shares.trim() ? Math.round(parseDecimal(d.shares) ?? 0) || null : null,
       notes: d.notes.trim() || null,
     };
-    const patch = Object.fromEntries(
-      Object.entries(data).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(item[k as keyof typeof item] ?? null)),
-    );
+    const patch = changes(opened, data);
     if (!Object.keys(patch).length) {
       onDone();
       return true;

@@ -12,6 +12,7 @@ import { Icon } from '../../components/Icon.tsx';
 import { MINOR_CURRENCY, money, num, parseDecimal, pct, price, shortDate } from '../../lib/format.ts';
 import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
+import { changes } from '../../lib/changes.ts';
 import { numberProblem } from '../../lib/numberProblem.ts';
 import { understood } from '../../lib/typedNumber.ts';
 import { QuickPrices } from '../alerts/QuickPrices.tsx';
@@ -92,6 +93,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
   // Hay cambios sin guardar si el formulario difiere de como se abrió (para no perderlos al cerrar sin querer).
   const formState = JSON.stringify([query, symbol, ticker, isin, name, levels, brokerTarget, brokerName, invest, shares, orderActive, orderPrice, orderUntil, sellLevels, sellOrderActive, sellOrderPrice, sellOrderUntil, notes, muted]);
   const [initialForm] = useState(formState);
+  const [opened] = useState(item);
   // Una búsqueda a medias no es nada que perder.
   const dirty = !!symbol && formState !== initialForm;
 
@@ -211,9 +213,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
     // Al editar se envían solo los campos cambiados: si otra persona tocó el valor mientras esta ventana
     // estaba abierta (p. ej. quitó la orden), sus cambios no se pisan con los datos viejos de aquí.
     const payload = item
-      ? Object.fromEntries(
-          Object.entries(data).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(item[k as keyof typeof item] ?? null)),
-        )
+      ? changes(opened ?? item, data)
       : data;
     if (item && !Object.keys(payload).length) return onClose();
     try {
