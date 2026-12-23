@@ -140,13 +140,13 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   // Si en pantalla se ve que el precio ha llegado a una orden activa, se avisa al servidor sin esperar a su vuelta.
   const touched = useTouchedOrders(!DEMO);
   const touchKey = (view?.rows ?? [])
-    .flatMap(({ item, quote }) => {
+    .flatMap(({ item, quote, metrics }) => {
       const p = quote && !quote.stale ? quote.price : null;
       if (p == null) return [];
       const out: string[] = [];
       const known = (side: 'buy' | 'sell') => touched.data?.some((o) => o.itemId === item.id && (o.side ?? 'buy') === side);
-      if (item.orderActive && item.orderPrice != null && p <= item.orderPrice && !known('buy')) out.push(`${item.id}@${item.orderPrice}`);
-      if (item.sellOrderActive && item.sellOrderPrice != null && p >= item.sellOrderPrice && !known('sell')) {
+      if (item.orderActive && !metrics.orderExpired && item.orderPrice != null && p <= item.orderPrice && !known('buy')) out.push(`${item.id}@${item.orderPrice}`);
+      if (item.sellOrderActive && !metrics.sellOrderExpired && item.sellOrderPrice != null && p >= item.sellOrderPrice && !known('sell')) {
         out.push(`${item.id}@v${item.sellOrderPrice}`);
       }
       return out;

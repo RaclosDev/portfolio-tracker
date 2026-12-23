@@ -31,10 +31,7 @@ public record Settings(
         boolean blinkReached,
         @Min(15) @Max(3600) int refreshSeconds,
         @NotNull Map<String, @NotNull @Pattern(regexp = HEX, message = "debe ser un color #RRGGBB") String> colors,
-        @NotNull @Pattern(regexp = "classic|paper") String skin,
         @NotNull @Pattern(regexp = "system|light|dark") String theme,
-        /** Icono de la pestaña y de «Añadir a pantalla de inicio». */
-        @NotNull @Pattern(regexp = "ink|paper|night") String appIcon,
         @NotNull @Pattern(regexp = "compact|normal|comfortable") String density,
         @NotNull @Pattern(regexp = "small|normal|large|xlarge") String fontSize,
         @NotNull @Size(max = 30) List<@NotNull @Size(max = 30) String> hiddenColumns,
@@ -182,7 +179,7 @@ public record Settings(
                     "veryFar", "#000000", "sell", "#ff7a00", "equity", "#64748b", "etf", "#64748b", "base", "#64748b",
                     "fx", "#0284c7", "order", "#001eff", "expired", "#ff0000", "muted", "#a1a1aa",
                     "up", "#00ff1e", "down", "#ff0000", "broker", "#7c3aed", "consensus", "#2563eb"),
-            "classic", "system", "ink", "normal", "normal",
+            "system", "normal", "normal",
             List.of(), List.of(),
             new Notifications(true, true, true, true, true, true, "22:00", "08:00", true, "09:15"),
             List.of());

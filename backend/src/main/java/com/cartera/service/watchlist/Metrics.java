@@ -97,7 +97,7 @@ public final class Metrics {
         }
 
         double investAmount = item.investAmount() != null ? item.investAmount() : settings.defaultInvest();
-        Double entryPrice = item.orderActive() && truthy(item.orderPrice()) ? item.orderPrice()
+        Double entryPrice = item.buyOrderLive(today) && truthy(item.orderPrice()) ? item.orderPrice()
                 : item.buyPrices().isEmpty() ? null : item.buyPrices().getFirst();
         boolean entry = truthy(entryPrice);
         boolean fx = truthy(fxRate);

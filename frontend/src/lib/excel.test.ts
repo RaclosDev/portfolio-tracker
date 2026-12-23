@@ -5,7 +5,7 @@ import {
 import readXlsxFile from 'read-excel-file/node';
 import { describe, expect, it } from 'vitest';
 import writeXlsxFile from 'write-excel-file/node';
-import { registroSheet, watchlistSheet } from './excel.ts';
+import { carteraSheets, registroSheet, watchlistSheet } from './excel.ts';
 import { parseTable, type Cell } from './importTable.ts';
 
 const op = (o: Partial<Operation> & Pick<Operation, 'id' | 'date' | 'type'>): Operation => ({
@@ -126,5 +126,16 @@ describe('P2-9: el Registro exportado vuelve entero', () => {
       .map((y) => [y.year, y.gpBalance, y.rcmBalance, y.withholdingEs, y.withholdingForeign, y.taxEstimate, y.balanceEstimate]);
     expect(taxes(back)).toEqual(taxes(operations));
     expect(taxes(back)[0]![3]).toBeCloseTo(21.94, 9);
+  });
+});
+
+describe('hoja «Cartera»', () => {
+  it('el total es la suma de sus filas, sin lo ya cerrado', () => {
+    const row = (valueEur: number, historicEur: number) => ({ name: 'X', ticker: 'X', sector: null, price: 1, currency: 'EUR', valueEur, unrealizedEur: 5, unrealizedPct: 0.1, historicEur, weight: 0.5,
+      ledger: { shares: 1, costEur: 10, realizedEur: 2, dividendsEur: 3, otherIncomeEur: 1, cycleStart: null } });
+    const view = { open: [row(100, 11), row(50, 12)], closed: [], summary: { valueEur: 150, costEur: 20, unrealizedEur: 10, realizedEur: 900, incomeEur: 800, totalEur: 1700 } };
+    const [first] = carteraSheets(view as never, [], [], new Set());
+    const total = (first as unknown as Rows).data.at(-1)!.map((c) => c?.value);
+    expect(total.slice(6, 13)).toEqual([150, 20, 10, undefined, 4, 8, 23].map((v, i) => (i === 3 ? total[9] : v)));
   });
 });

@@ -22,6 +22,16 @@ describe('copia de la Evolución', () => {
     expect(m.savedHistory('r1')).toEqual(data);
   });
 
+  it('con filtro se guarda aparte: vale solo para ese filtro y no quita la otra', async () => {
+    const m = await load();
+    const filtered = { ...data, missing: ['X'] };
+    m.saveHistory('r1', data);
+    m.saveHistory('r1', filtered, ['SAN', 'BBVA']);
+    expect(m.savedHistory('r1', ['SAN', 'BBVA'])).toEqual(filtered);
+    expect(m.savedHistory('r1', ['SAN'])).toBeUndefined();
+    expect(m.savedHistory('r1')).toEqual(data);
+  });
+
   it('no enseña la de otra cuenta, la de hace más de tres días ni una ilegible', async () => {
     const m = await load();
     m.saveHistory('r1', data);

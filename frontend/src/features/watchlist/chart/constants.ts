@@ -1,7 +1,7 @@
 /** Constantes, tipos y validadores del gráfico de velas (sin React ni librería del gráfico). */
 import type { Candle, ChartDrawing, ChartDrawingType } from '@/shared';
 import { type CompareWith } from '../benchmarks.ts';
-import { type Step, type Tool } from '../chartDrawing.ts';
+import { PERIODS, type PeriodId, type Step, type Tool } from '../chartDrawing.ts';
 import { type IconName } from '../chartIcons.tsx';
 import { type Dividend } from '../dividendAdjust.ts';
 import { INDICATOR_DEFS, normalizeIndicator, type Indicator } from '../indicators.ts';
@@ -41,6 +41,11 @@ export type DrawTool = Exclude<Tool, 'cursor'>;
 export const NO_DRAWINGS: ChartDrawing[] = [];
 
 export const NO_CANDLES: Candle[] = [];
+
+export const NO_PERIODS: Record<string, PeriodId> = {};
+
+export const isPeriods = (v: unknown) =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every((x) => x === '2h' || PERIODS.some(([p]) => p === x));
 
 export const NO_DIVIDENDS: Dividend[] = [];
 

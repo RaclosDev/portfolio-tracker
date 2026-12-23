@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { LOCALE } from '../../lib/locale.ts';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Settings } from '@/shared';
 import { api, ApiError, authorizedFetch } from '../../api/client.ts';
 import { keys, useSettings } from '../../api/hooks.ts';
@@ -8,7 +8,7 @@ import { parseBody } from '../../api/responseBody.ts';
 import { parseAlertPrice, typedPrice } from './alertPrice.ts';
 import { tickRound } from './quickPrice.ts';
 import { QuickPrices } from './QuickPrices.tsx';
-import { applyAlertsUpdate, type AlertChanges, type AlertsUpdate } from './alertsUpdate.ts';
+import { applyAlertsUpdate, undoAlertsUpdate, type AlertChanges, type AlertsUpdate } from './alertsUpdate.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { formError, toast, toastError } from '../../components/feedback.tsx';
@@ -19,6 +19,8 @@ export type PriceAlert = Settings['priceAlerts'][number];
 
 const MAX = 100;
 const QUICK = [-0.1, -0.05, 0.05, 0.1];
+
+const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 const ALERTS_MUTATION = ['settings', 'priceAlerts'] as const;
 
@@ -42,7 +44,7 @@ export function usePriceAlerts() {
   const update = useMutation({
     mutationKey: ALERTS_MUTATION,
     scope: { id: 'price-alerts' },
-    mutationFn: async ({ put, remove }: AlertChanges) => {
+    mutationFn: async ({ put, remove }: AlertChanges & { before: readonly PriceAlert[] }) => {
       let saved: Settings | undefined;
       for (const a of put) saved = await sendAlert('PUT', a.id, a);
       for (const id of remove) saved = await sendAlert('DELETE', id);
@@ -52,14 +54,21 @@ export function usePriceAlerts() {
     onSuccess: (saved: Settings) => {
       if (qc.isMutating({ mutationKey: ALERTS_MUTATION }) <= 1) qc.setQueryData(keys.settings, saved);
     },
-    onError: () => qc.invalidateQueries({ queryKey: keys.settings }),
+    // Lo pintado por adelantado se quita antes de volver a pedir: sin red, el aviso se quedaba en la lista sin existir.
+    onError: (_e, { before, ...changes }) => {
+      undoAlertsUpdate(qc, keys.settings, before, changes);
+      return qc.invalidateQueries({ queryKey: keys.settings });
+    },
   });
   const alerts: PriceAlert[] = settings.data?.priceAlerts ?? [];
   /** Acepta la lista nueva o, mejor, cómo sacarla de la actual (`(cur) => …`). */
   const save = async (change: AlertsUpdate) => {
     await qc.cancelQueries({ queryKey: keys.settings });
-    return update.mutateAsync(applyAlertsUpdate(qc, keys.settings, change));
+    const before = qc.getQueryData<Settings>(keys.settings)?.priceAlerts ?? [];
+    return update.mutateAsync({ ...applyAlertsUpdate(qc, keys.settings, change), before });
   };
+  /** El del aviso que se está creando: si se pierde la respuesta y se vuelve a pulsar, es el mismo y no se duplica. */
+  const draftId = useRef(newId());
   return {
     alerts,
     save,
@@ -70,8 +79,9 @@ export function usePriceAlerts() {
         toast(`Como mucho ${MAX} avisos de precio. Borra alguno antes.`, { kind: 'error' });
         return false;
       }
-      const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-      await save((cur) => [...cur, { ...a, id, createdAt: new Date().toISOString() }]);
+      const id = draftId.current;
+      await save((cur) => [...cur.filter((x) => x.id !== id), { ...a, id, createdAt: new Date().toISOString() }]);
+      if (draftId.current === id) draftId.current = newId();
       return true;
     },
     remove: async (id: string) => {
@@ -123,7 +133,8 @@ interface DialogProps {
  */
 export function PriceAlertDialog({ symbol, name, current, currency, initial, priceState = 'ready', onClose }: DialogProps) {
   const pa = usePriceAlerts();
-  const [text, setText] = useState(initial ? typedPrice(tickRound(initial)) : '');
+  const [first] = useState(initial ? typedPrice(tickRound(initial)) : '');
+  const [text, setText] = useState(first);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const value = parseAlertPrice(text);
@@ -148,6 +159,7 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, pri
     <Dialog
       title={`Aviso de precio · ${name}`}
       onClose={onClose}
+      dirty={text !== first || note.trim() !== ''}
       busy={pa.pending}
       footer={
         <>
@@ -282,6 +294,8 @@ export function TrendAlertDialog({ symbol, name, drawing, current, currency, onC
     <Dialog
       title={`Aviso en la línea · ${name}`}
       onClose={onClose}
+      dirty={note.trim() !== ''}
+      busy={pa.pending}
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>Cancelar</button>
@@ -394,7 +408,7 @@ export function IndicatorAlertForm({ symbol, name, kind, params, label, peers = 
           </select>
         </label>
       )}
-      <label className="xp-inddlg__row">Condición
+      <label className="xp-inddlg__row">Condición, en velas diarias
         <select value={target} onChange={(e) => setTarget(e.target.value as 'price' | 'level' | 'line')}>
           <option value="price">El precio cruza la línea</option>
           <option value="level">La línea cruza un nivel</option>

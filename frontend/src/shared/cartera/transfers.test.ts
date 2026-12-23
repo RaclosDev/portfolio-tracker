@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeLedger } from './ledger.ts';
+import { brokerShares, computeLedger, pickPositions } from './ledger.ts';
 import { computePortfolioHistory } from './history.ts';
 import { instrumentInputSchema, operationInputSchema, type Operation, type OperationInput } from './schemas.ts';
 import { valueCartera } from './view.ts';
@@ -81,6 +81,44 @@ describe('traspasos de fondos con diferimiento', () => {
     // Con el traspaso todavía en camino, el coste que salió no está en ningún fondo (va en `inTransitCostEur`).
     const inTransit = ledgerOf(ops(movements.slice(0, 4)));
     expect(inTransit.byTicker.get('A')!.investedEur + inTransit.byTicker.get('B')!.investedEur + inTransit.inTransitCostEur).toBe(450);
+  });
+
+  it('al quedarse con un solo fondo, su posición es la misma y el traspaso cuenta como compra o venta en la TIR', () => {
+    const operations = ops(movements);
+    const full = ledgerOf(operations);
+    const only = (ticker: string) => pickPositions(full, operations, (t) => t.ticker === ticker);
+    expect(only('B').ledger.byTicker.get('B')).toBe(full.byTicker.get('B'));
+    expect(only('B').ledger.byTicker.has('A')).toBe(false);
+    expect(only('B').ledger.cashFlows.map((f) => f.amount)).toEqual([-150, -450]);
+    expect(only('A').ledger.cashFlows.map((f) => f.amount)).toEqual([-100, -200, 450]);
+    expect(only('A').operations).toHaveLength(3);
+    expect(pickPositions(full, operations, () => true).ledger.cashFlows).toEqual(full.cashFlows);
+    // Aún en camino: sigue con el fondo del que salió y no es una venta.
+    const pending = ops(movements.slice(0, 4));
+    const left = pickPositions(ledgerOf(pending), pending, (t) => t.ticker === 'A').ledger;
+    expect(left).toMatchObject({ inTransitEur: 450, inTransitCostEur: 200 });
+    expect(left.cashFlows.map((f) => f.amount)).toEqual([-100, -200]);
+    expect(pickPositions(ledgerOf(pending), pending, (t) => t.ticker === 'B').ledger.inTransitEur).toBe(0);
+  });
+
+  it('el mismo ISIN en dos bolsas sale entero al filtrar por una', () => {
+    const operations = ops([
+      { date: '2024-01-01', ticker: 'V.DE', type: 'buy', shares: 10, amountEur: 1000 },
+      { date: '2024-02-01', ticker: 'V.MI', type: 'buy', shares: 5, amountEur: 600 },
+    ]);
+    const full = computeLedger(operations, ['V.DE', 'V.MI'].map((ticker) => ({ ticker, symbol: ticker, isin: 'IE00BK5BQT80' })));
+    const picked = pickPositions(full, operations, (t) => t.members.includes('V.MI'));
+    expect(picked.ledger.tickers).toMatchObject([{ shares: 15, costEur: 1600 }]);
+    expect(picked.operations).toHaveLength(2);
+  });
+
+  it('vendido desde otro bróker, el reparto suma lo que se tiene', () => {
+    const t = ledgerOf(ops([
+      { date: '2024-01-01', ticker: 'A', type: 'buy', shares: 100, amountEur: 1000, broker: 'ING' },
+      { date: '2024-02-01', ticker: 'A', type: 'sell', shares: 50, amountEur: 500, broker: 'MyInvestor' },
+    ])).byTicker.get('A')!;
+    expect(brokerShares(t)).toEqual([['ING', 50]]);
+    expect(brokerShares({ shares: 30, sharesByBroker: { ING: 10, Otro: 20 } })).toEqual([['ING', 10], ['Otro', 20]]);
   });
 
   it('rechaza referencias ausentes, duplicadas, cantidades imposibles y parejas incompatibles', () => {

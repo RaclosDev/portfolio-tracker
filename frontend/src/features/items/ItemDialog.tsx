@@ -135,7 +135,8 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
 
   // Vista previa del cálculo de acciones, igual que en la tabla.
   const investN = parseDecimal(invest) ?? settings.defaultInvest;
-  const entry = (orderActive ? parseDecimal(orderPrice) : null) ?? parseDecimal(levels[0] ?? '');
+  const orderLive = orderActive && (!orderUntil || orderUntil >= localToday());
+  const entry = (orderLive ? parseDecimal(orderPrice) : null) ?? parseDecimal(levels[0] ?? '');
   const sharesCalc = entry && fxRate ? (investN * fxRate) / entry : null;
 
   /** Fija el valor elegido y lleva al primer precio. */

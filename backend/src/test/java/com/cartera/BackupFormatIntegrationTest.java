@@ -97,6 +97,36 @@ class BackupFormatIntegrationTest {
         assertThat(before.path("prefs").path("nueva").asInt()).isEqualTo(1);
     }
 
+    /** La elección de estilo y de icono se retiró: lo guardado con ella se sigue leyendo, sin perder nada más. */
+    @Test
+    void losAjustesConElEstiloRetiradoSeLeenSinPerderLosDemas() throws Exception {
+        String token = register("retirado-" + UUID.randomUUID() + "@test.invalid");
+        // Una app sin actualizar los manda con los demás.
+        String old = "\"skin\":\"paper\",\"appIcon\":\"paper\",\"theme\":\"dark\",\"defaultInvest\":900,\"colors\":{\"up\":\"#123456\"}";
+        mvc.perform(auth(patch("/api/settings"), token).contentType(MediaType.APPLICATION_JSON).content("{" + old + "}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.appIcon").doesNotExist()).andExpect(jsonPath("$.skin").doesNotExist());
+        expectKept(token);
+        // Lo que ya estaba guardado en la base de datos no se toca: se ignora al leer.
+        UUID user = userId(token);
+        jdbc.update("UPDATE cartera.user_settings SET data = CAST(? AS jsonb) WHERE user_id = ?", "{" + old + "}", user);
+        expectKept(token);
+        assertThat(jdbc.queryForObject("SELECT data->>'skin' FROM cartera.user_settings WHERE user_id = ?", String.class, user)).isEqualTo("paper");
+        mvc.perform(auth(patch("/api/settings"), token).contentType(MediaType.APPLICATION_JSON).content("{\"density\":\"compact\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.density").value("compact"));
+        expectKept(token);
+        // Una copia de entonces, restaurada en otra cuenta.
+        String other = register("retirado2-" + UUID.randomUUID() + "@test.invalid");
+        restore(other, "{\"version\":2,\"settings\":{" + old + "}," + ONE_LIST + "}");
+        expectKept(other);
+    }
+
+    private void expectKept(String token) throws Exception {
+        mvc.perform(auth(get("/api/settings"), token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.appIcon").doesNotExist()).andExpect(jsonPath("$.skin").doesNotExist())
+                .andExpect(jsonPath("$.theme").value("dark")).andExpect(jsonPath("$.defaultInvest").value(900))
+                .andExpect(jsonPath("$.colors.up").value("#123456"));
+    }
+
     @Test
     void unaCopiaDelFormato1SeRestauraSinBorrarDibujosNiPreferencias() throws Exception {
         String token = register("formato1-" + UUID.randomUUID() + "@test.invalid");

@@ -1,4 +1,5 @@
 /** Exposición real: lo que se tiene de cada empresa sumando las acciones directas y las que llevan dentro los fondos. */
+import { instrumentKind } from './kind.ts';
 import { cents, splitCents } from './money.ts';
 import type { HoldingRow } from './view.ts';
 
@@ -121,7 +122,7 @@ export function computeExposure(open: HoldingRow[], compositions: Record<string,
   const funds: { row: HoldingRow; composition: FundComposition | null }[] = [];
   for (const r of priced) {
     const composition = compositions[r.ticker];
-    if (composition?.holdings.length || isFundType(r.quote?.quoteType)) {
+    if (composition?.holdings.length || ['ETF', 'FUND'].includes(instrumentKind(r.instrument ?? { ticker: r.ticker, name: r.name }, r.quote?.quoteType))) {
       funds.push({ row: r, composition: composition ?? null });
       continue;
     }

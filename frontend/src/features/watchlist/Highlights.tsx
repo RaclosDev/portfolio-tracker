@@ -73,7 +73,9 @@ export function Highlights({ rows, base, onLocate, quoteInfo }: {
     .sort((a, b) => a.metrics.sellNearestDistancePct! - b.metrics.sellNearestDistancePct!);
   const orders = rows.filter((r) => r.item.orderActive);
   const sellOrders = rows.filter((r) => r.item.sellOrderActive);
-  const committed = orders.reduce((s, r) => s + (r.metrics.netBase ?? 0), 0);
+  const live = orders.filter((r) => !r.metrics.orderExpired);
+  const liveSells = sellOrders.filter((r) => !r.metrics.sellOrderExpired);
+  const committed = live.reduce((s, r) => s + (r.metrics.netBase ?? 0), 0);
   // Órdenes que caducan pronto, de compra y de venta, la más urgente primero.
   const urgentOrders = [
     ...orders.map((r) => ({ r, side: 'buy' as const, d: r.metrics.orderDaysLeft, p: r.item.orderPrice })),
@@ -178,7 +180,7 @@ export function Highlights({ rows, base, onLocate, quoteInfo }: {
         <Group label={`En zona de venta · ${sellReached.length}`} tone="sell" items={sellItems} />
         <Group label="Muy cerca de venta" items={sellNearItems} />
         <Group
-          label={<>Órdenes <span className="num" title={`${orders.length} de compra (${money(committed, base)}) · ${sellOrders.length} de venta`}>({orders.length + sellOrders.length})</span></>}
+          label={<>Órdenes <span className="num" title={`${live.length} de compra (${money(committed, base)}) · ${liveSells.length} de venta`}>({live.length + liveSells.length})</span></>}
           items={orderItems}
         />
         <Group label="Resultados" items={earningItems} />

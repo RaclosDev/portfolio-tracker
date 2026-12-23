@@ -1,3 +1,4 @@
+import { isPrivate } from '../../lib/privacy.ts';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { bringRow, neighboursOf, slideTo } from '../../lib/valueSwipe.ts';
 import { DEFAULT_STATUS_NAMES, DEFAULT_TAG_NAMES, displayTicker, isMuted, localToday, MAX_BUY_LEVELS, type HoldingRow, type LevelView, type WatchlistRow } from '@/shared';
@@ -6,7 +7,7 @@ import { DEFAULT_SORT, nearestGap, nextSort, savedSort, type SortDir } from './o
 import { LOCALE } from '../../lib/locale.ts';
 import { useSettings } from '../../api/hooks.ts';
 import { shortCompany } from '../../lib/companyName.ts';
-import { hasOrder, type Side } from './side.ts';
+import { hasOrder, orderExpired, type Side } from './side.ts';
 import { secondGap, shownLevels, shownTitle } from './shownLevels.ts';
 import { sameRow, sameShallow } from './rowEquality.ts';
 import { Fragment, memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, Suspense, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
@@ -26,7 +27,7 @@ import {
   pct,
   price,
   RECOMMENDATION_ES,
-  shortDate,
+  shortDate, qty,
 } from '../../lib/format.ts';
 import { KEY_DATE_LABEL, upcoming } from '../../lib/keyDates.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
@@ -526,8 +527,8 @@ export const columns: Column[] = [
     align: 'right',
     sort: (r) => r.metrics.shares,
     cell: ({ item, metrics }) => (
-      <div className="stack stack--right" title={metrics.sharesCalc != null ? `Calculado: ${money(metrics.investAmount)} / precio de entrada = ${num(metrics.sharesCalc, 1)}` : undefined}>
-        <span className="num">{num(metrics.shares)}</span>
+      <div className="stack stack--right" title={metrics.sharesCalc != null && !isPrivate() ? `Calculado: ${money(metrics.investAmount)} / precio de entrada = ${num(metrics.sharesCalc, 1)}` : undefined}>
+        <span className="num">{metrics.shares != null ? qty(metrics.shares) : num(metrics.shares)}</span>
         {item.sharesOverride != null && <span className="sub">a mano</span>}
       </div>
     ),
@@ -735,7 +736,7 @@ const Row = memo(function Row({ r, open, visible, base, sparks, findHolding, h, 
   return (
     <tr
       id={`fila-${r.item.id}`}
-      className={`row row--${r.metrics.status}${r.metrics.sellStatus === 'reached' ? ' row--sell' : ''}${r.item.orderActive || r.item.sellOrderActive ? ' row--order' : ''}${open ? ' row--open' : ''}`}
+      className={`row row--${r.metrics.status}${r.metrics.sellStatus === 'reached' ? ' row--sell' : ''}${orderExpired(r, 'all') ? '' : ' row--order'}${open ? ' row--open' : ''}${(r.quote?.price ?? 1) < 0.001 ? ' row--tiny' : ''}`}
       onClick={onRowClick}
       onDoubleClick={(e) => {
         if (!clicked.current || e.timeStamp - clicked.current > 1000) return;
@@ -754,7 +755,9 @@ const Row = memo(function Row({ r, open, visible, base, sparks, findHolding, h, 
       <td className="col-mobile-buy al-right">
         <span className="stack stack--right">
           <ShownLevelCell row={r} column={0} view={view} />
-          {hasOrder(r, view) && <span className="pill watchlist-order-pill">Con orden</span>}
+          {hasOrder(r, view) && (orderExpired(r, view)
+            ? <span className="pill watchlist-order-pill watchlist-order-pill--expired">Caducada</span>
+            : <span className="pill watchlist-order-pill">Con orden</span>)}
         </span>
       </td>
       <td className="col-mobile-buy al-right"><ShownLevelCell row={r} column={1} view={view} /></td>

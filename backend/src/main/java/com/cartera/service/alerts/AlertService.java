@@ -236,7 +236,7 @@ public class AlertService {
         // confiar en la caché: si la fuente falla, cada una volvería a pedirlos.
         Map<String, Quote> quotes = watchlist.quotes(Stream.concat(data.lists().stream().flatMap(l -> l.items().stream())
                 .map(ItemResponse::symbol), alertSymbols.stream()).distinct().toList(), maxAgeMs);
-        List<Row> rows = rows(data, quotes, false);
+        List<Row> rows = rows(data, quotes, null);
         Map<String, Quote> priceQuotes = quotes.entrySet().stream()
                 .filter(e -> e.getValue() != null && alertSymbols.contains(e.getKey()))
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
@@ -292,7 +292,7 @@ public class AlertService {
         }
 
         if (summaryNow) {
-            AlertRules.Summary summary = AlertRules.dailySummary(rows, today, s.statusNames());
+            AlertRules.Summary summary = AlertRules.dailySummary(rows.stream().filter(r -> !AlertRules.isMuted(r.item().mutedUntil(), today)).toList(), today, s.statusNames());
             SendResult res = summary == null ? null
                     : push.sendAll(userId, new PushPayload(summary.title(), summary.body(), "resumen", "/"));
             // Se da por enviado si llegó a algún dispositivo (o no había a quién). Si fallan todos se reintenta unas
@@ -428,24 +428,25 @@ public class AlertService {
         pendingPush.remove(userId); // un aviso que no llegó antes del silencio ya no se manda
         Instant next = silentUntil.get(userId);
         if (next != null && now.isBefore(next)) return;
+        LocalDate today = now.atZone(MADRID).toLocalDate();
         List<Row> orders = rows(data, watchlist.quotes(data.lists().stream().flatMap(l -> l.items().stream())
-                .filter(AlertService::hasOrder).map(ItemResponse::symbol).distinct().toList(), maxAgeMs), true);
+                .filter(i -> hasOrder(i, today)).map(ItemResponse::symbol).distinct().toList(), maxAgeMs), today);
         recordTouched(userId, orders, now);
         if (allClosed(orders)) silentUntil.put(userId, now.plus(SLOW_INTERVAL));
         else silentUntil.remove(userId);
     }
 
-    /** ¿Tiene una orden activa con precio (de compra o de venta)? Son las únicas que pueden quedar tocadas. */
-    private static boolean hasOrder(ItemResponse item) {
-        return hasBuyOrder(item) || hasSellOrder(item);
+    /** ¿Tiene una orden en vigor con precio (de compra o de venta)? Son las únicas que pueden quedar tocadas. */
+    private static boolean hasOrder(ItemResponse item, LocalDate today) {
+        return hasBuyOrder(item, today) || hasSellOrder(item, today);
     }
 
-    private static boolean hasBuyOrder(ItemResponse item) {
-        return item.orderActive() && item.orderPrice() != null && item.orderPrice() != 0;
+    private static boolean hasBuyOrder(ItemResponse item, LocalDate today) {
+        return item.buyOrderLive(today) && item.orderPrice() != null && item.orderPrice() != 0;
     }
 
-    private static boolean hasSellOrder(ItemResponse item) {
-        return item.sellOrderActive() && item.sellOrderPrice() != null && item.sellOrderPrice() != 0;
+    private static boolean hasSellOrder(ItemResponse item, LocalDate today) {
+        return item.sellOrderLive(today) && item.sellOrderPrice() != null && item.sellOrderPrice() != 0;
     }
 
     /** ¿Toca intentar el resumen? Tras un intento fallido se espera un rato antes del siguiente. */
@@ -523,11 +524,11 @@ public class AlertService {
         return out;
     }
 
-    /** {@code onlyOrders}: solo los valores con una orden activa (lo único que se mira en horas de silencio). */
-    private List<Row> rows(AlertWorkset.UserData data, Map<String, Quote> quotes, boolean onlyOrders) {
+    /** {@code withOrderOn}: solo los valores con una orden en vigor ese día (lo único que se mira en horas de silencio); null, todos. */
+    private List<Row> rows(AlertWorkset.UserData data, Map<String, Quote> quotes, LocalDate withOrderOn) {
         List<Row> rows = new ArrayList<>();
         for (AlertWorkset.ListData l : data.lists()) {
-            List<ItemResponse> listed = onlyOrders ? l.items().stream().filter(AlertService::hasOrder).toList() : l.items();
+            List<ItemResponse> listed = withOrderOn != null ? l.items().stream().filter(i -> hasOrder(i, withOrderOn)).toList() : l.items();
             if (listed.isEmpty()) continue;
             WatchlistView view = watchlist.build(l.list(), listed, data.settings(), quotes);
             rows.addAll(view.rows());
@@ -541,13 +542,14 @@ public class AlertService {
      * vuelta y la comprobación sigue: los avisos no dependen de esto.
      */
     public void recordTouched(UUID userId, List<Row> rows, Instant now) {
+        LocalDate today = now.atZone(MADRID).toLocalDate();
         try {
             for (Row row : rows) {
                 ItemResponse item = row.item();
                 Double price = row.quote() == null || row.quote().stale() ? null : row.quote().price();
                 if (price == null) continue;
-                if (hasBuyOrder(item) && price <= item.orderPrice()) recordTouched(userId, row, "buy", item.orderPrice(), price, now);
-                if (hasSellOrder(item) && price >= item.sellOrderPrice()) {
+                if (hasBuyOrder(item, today) && price <= item.orderPrice()) recordTouched(userId, row, "buy", item.orderPrice(), price, now);
+                if (hasSellOrder(item, today) && price >= item.sellOrderPrice()) {
                     recordTouched(userId, row, "sell", item.sellOrderPrice(), price, now);
                 }
             }
@@ -629,7 +631,7 @@ public class AlertService {
     /** Comprueba ahora las órdenes de todas las listas y devuelve las pendientes. */
     public List<TouchedOrderResponse> checkTouched(UUID userId) {
         AlertWorkset.UserData data = workset.get(userId);
-        if (data != null) recordTouched(userId, rows(data, null, false), Instant.now());
+        if (data != null) recordTouched(userId, rows(data, null, null), Instant.now());
         return touchedOrders(userId);
     }
 

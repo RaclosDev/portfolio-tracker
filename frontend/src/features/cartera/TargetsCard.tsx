@@ -45,7 +45,7 @@ function TargetsDialog({ targets, model, save, onClose }: {
   };
   const bad = rows.find((r) => !((parseDecimal(r.pct) ?? 0) > 0));
   const sum = rows.reduce((s, r) => s + (parseDecimal(r.pct) ?? 0), 0);
-  const over = sum > 100.005;
+  const over = sum > 100.0001;
   const add = () => {
     const text = added.trim();
     if (!text) return;
@@ -58,7 +58,7 @@ function TargetsDialog({ targets, model, save, onClose }: {
     put(row ? { ticker: row.ticker, name: row.name, pct: '' } : { ticker: text, name: text, pct: '' });
   };
   const submit = () => save.mutate(
-    rows.map((r): Target => ({ ticker: r.ticker, name: r.name, weight: parseDecimal(r.pct)! / 100 })),
+    rows.map((r): Target => ({ ticker: r.ticker, name: r.name, weight: Math.min(1, parseDecimal(r.pct)! / 100) })),
     { onSuccess: () => { toast('Pesos objetivo guardados'); onClose(); } },
   );
   const changed = JSON.stringify(rows) !== JSON.stringify(initial);
@@ -119,10 +119,7 @@ export function TargetsCard({ model, withCash }: { model: CarteraModel; /** Con 
   const n = parseDecimal(amount, { thousandsDot: true });
   const plan = n && n > 0 && !missing.length ? splitContribution(rows, valueEur, n) : null;
   // En acciones, lo que cuestan las enteras; lo que no llega a otra más se suma a lo que sobra.
-  const buys = (plan?.parts ?? []).filter((p) => p.eur >= 0.01).sort((a, b) => b.eur - a.eur).map((p) => {
-    const r = p.target.row;
-    return { ...p, cost: p.shares != null && r?.price != null && r.fxRate ? (p.shares * r.price) / r.fxRate : p.eur };
-  });
+  const buys = (plan?.parts ?? []).filter((p) => p.eur >= 0.01).sort((a, b) => b.eur - a.eur);
   const rest = n && plan ? n - buys.reduce((s, p) => s + p.cost, 0) : 0;
   return (
     <section className="pcard portfolio-targets" aria-labelledby="targets-title">
@@ -167,7 +164,7 @@ export function TargetsCard({ model, withCash }: { model: CarteraModel; /** Con 
                       <li key={p.target.ticker}>
                         <span>{p.target.row?.name ?? p.target.name}</span>
                         <span className="num"><strong>{p.cost > 0 ? eur(p.cost) : '–'}</strong>
-                          <span className="sub">{p.shares != null && (p.shares > 0 ? `${qty(p.shares)} ${p.shares === 1 ? 'acción' : 'acciones'} · ` : 'No llega a una acción · ')}pasa al {share(p.after)}</span></span>
+                          <span className="sub">{p.shares === 0 ? 'No llega a una acción' : <>{p.shares != null && `${qty(p.shares)} ${p.shares === 1 ? 'acción' : 'acciones'} · `}pasa al {share(p.after)}</>}</span></span>
                       </li>
                     ))}
                     {rest >= 0.01 && <li><span className="muted">Sobra</span><span className="num"><strong>{eur(rest)}</strong>{plan.leftEur >= 0.01 && <span className="sub">tus objetivos ya quedan cubiertos</span>}</span></li>}

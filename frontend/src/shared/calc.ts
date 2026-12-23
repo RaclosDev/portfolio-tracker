@@ -123,7 +123,9 @@ export function computeMetrics({ item, quote, targets, fxRate, settings, today }
     status === 'reached' ? 0 : pending.length ? Math.max(...pending.map((l) => l.distancePct!)) : null;
 
   const investAmount = item.investAmount ?? settings.defaultInvest;
-  const entryPrice = item.orderActive && item.orderPrice ? item.orderPrice : (item.buyPrices[0] ?? null);
+  // Una orden caducada ya no está en el banco: vale el primer precio de compra.
+  const live = item.orderActive && !(item.orderUntil && item.orderUntil < today);
+  const entryPrice = live && item.orderPrice ? item.orderPrice : (item.buyPrices[0] ?? null);
   const sharesCalc = entryPrice && fxRate ? (investAmount * fxRate) / entryPrice : null;
   const shares = item.sharesOverride ?? (sharesCalc != null ? roundUpShares(sharesCalc) : null);
   const netNative = shares != null && entryPrice ? shares * entryPrice : null;

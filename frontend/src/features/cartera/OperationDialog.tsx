@@ -1,7 +1,7 @@
 import { invalidateUserData } from '@/api/bootstrap.ts';
 import { LOCALE } from '../../lib/locale.ts';
 import { USER_DATA } from '@/api/userData.ts';
-import { HIDDEN, isPrivate } from '../../lib/privacy.ts';
+import { HIDDEN, isPrivate, usePrivate } from '../../lib/privacy.ts';
 import {
   instrumentKind,
   isinInSymbol,
@@ -34,16 +34,20 @@ import { numberProblem } from '../../lib/numberProblem.ts';
 import { splitRatio, understood } from '../../lib/typedNumber.ts';
 import { QuoteSymbolField } from './QuoteSymbolField.tsx';
 import { AverageAfter } from './AverageAfter.tsx';
-import { proposeTicker } from './proposeTicker.ts';
+import { keepInCash } from './cashUndo.ts';
+import { draftInstrument, freeTicker, proposeTicker } from './proposeTicker.ts';
 import { tradeTotal } from './tradeTotal.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
 import { currencyCode } from './currencyCode.ts';
 import { checkOperation, type OperationField, type OperationProblem } from './operationCheck.ts';
 
 /** Campo del formulario de cada dato que puede rechazar el servidor. */
-const ISSUE_FIELD: Record<string, OperationField> = {
-  shares: 'op-shares', price: 'op-price', fees: 'op-fees', fxRate: 'op-fx', amountEur: 'op-amount', splitRatio: 'op-ratio', dayOrder: 'op-dayorder', withholdingEs: 'op-wh-es', withholdingForeign: 'op-wh-f',
+const ISSUE_FIELDS: Record<string, OperationField[]> = {
+  shares: ['op-shares'], price: ['op-price'], fees: ['op-fees', 'op-fees2'], fxRate: ['op-fx'], amountEur: ['op-amount', 'op-gross'], splitRatio: ['op-ratio'], dayOrder: ['op-dayorder'],
+  withholdingEs: ['op-wh-es', 'op-wh-sale'], withholdingForeign: ['op-wh-f'],
 };
+/** El que está a la vista: el mismo dato va en un campo o en otro según el tipo de operación. */
+const issueField = (path: string) => ISSUE_FIELDS[path]?.find((id) => document.getElementById(id));
 
 /** Datos con los que abrir el alta (p. ej. «Lo he comprado» desde la lista de vigilancia). */
 export interface OperationDraft {
@@ -55,6 +59,8 @@ export interface OperationDraft {
   currency?: string;
   shares?: number;
   price?: number;
+  /** Comisión, en la divisa del valor. */
+  fees?: number;
   /** `price` es la cotización del momento (no un precio decidido): solo vale para una operación de hoy. */
   priceIsLive?: boolean;
   date?: string;
@@ -82,7 +88,7 @@ interface Props {
   /** Operación nueva guardada, si el borrador no trae ya su propio `onSaved`. */
   onCreated?: (op: OperationInput, symbol: string | null, currency: string, quoteCurrency: string | null) => void;
   /** Se ha deshecho el alta: lo que se propuso al guardarla ya no vale. */
-  onUndone?: () => void;
+  onUndone?: (op: OperationInput) => void;
 }
 
 export interface Holding {
@@ -120,16 +126,16 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 /** Alta y edición de una operación del registro (compra, venta, dividendo…). */
 export function OperationDialog({ operation: op, draft, instruments, brokers, holdings = [], onClose, onRepeat, onCreated, onUndone }: Props) {
   const { save, remove } = useOperationMutations();
+  const hidden = usePrivate();
   // Un borrador con símbolo («Lo he comprado») es del valor que ya se tiene con ese símbolo, se llame como se llame su ticker.
-  const initial =
-    (!op && draft?.symbol ? instruments.find((i) => i.symbol?.toUpperCase() === draft.symbol!.toUpperCase()) : undefined) ??
-    instruments.find((i) => i.ticker === (op?.ticker ?? draft?.ticker ?? '').trim().toUpperCase());
+  const initial = !op && draft?.symbol ? draftInstrument({ ...draft, symbol: draft.symbol }, instruments)
+    : instruments.find((i) => i.ticker === (op?.ticker ?? draft?.ticker ?? '').trim().toUpperCase());
   const [type, setType] = useState<OperationType>(op?.type ?? draft?.type ?? 'buy');
   const [date, setDate] = useState(op?.date ?? draft?.date ?? localToday());
 
   const dateRef = useRef({ date, type });
   dateRef.current = { date, type };
-  const [ticker, setTicker] = useState(op?.ticker ?? (draft?.symbol ? initial?.ticker : undefined) ?? draft?.ticker ?? '');
+  const [ticker, setTicker] = useState(op?.ticker ?? (draft?.symbol ? initial?.ticker ?? freeTicker(draft.ticker, draft.symbol, instruments) : draft?.ticker) ?? '');
   const [symbol, setSymbol] = useState<string | null>(initial?.symbol ?? draft?.symbol ?? null);
   const [name, setName] = useState(initial?.name ?? draft?.name ?? null);
   // Tal como se escribe; `currency` es la divisa que se entiende. «GBp» (peniques) no puede acabar en «GBP» (libras).
@@ -149,7 +155,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     else if (autoPrice && !priceRaw && livePrice != null && trade) setPrice(priceStr(livePrice), true);
   };
   // Un cobro importado puede traer las comisiones en su divisa (con su cambio): aquí se ven y se guardan en euros.
-  const [fees, setFees] = useState(str(op && isIncome(op.type) && op.fxRate && op.fxRate !== 1 ? round2(op.fees / op.fxRate) || null : op?.fees || null));
+  const [fees, setFees] = useState(str(op && isIncome(op.type) && op.fxRate && op.fxRate !== 1 ? round2(op.fees / op.fxRate) || null : op?.fees || draft?.fees || null));
   const [fx, setFxRaw] = useState(str(op?.fxRate));
   const [fxTouched, setFxTouched] = useState(!!op);
   const setFx = (v: string) => { setFxRaw(v); setFxTouched(v !== ''); };
@@ -270,15 +276,28 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     if (!changing && summaryQuote.isSuccess) acceptQuote(summaryHit?.price != null ? summaryHit : null);
   }, [changing, summaryQuote.isSuccess, summaryHit, acceptQuote]);
 
+  const brokerOptions = [...new Set([...brokers, ...KNOWN_BROKERS])];
   const held = holdings.find((h) => h.ticker === t || h.members.includes(t));
   // Una venta es de un solo bróker: «todas» son las que hay en el elegido.
-  const inBroker = held?.sharesByBroker?.[broker.trim()];
+  // «degiro» es el «DEGIRO» que ya tienes.
+  const brokerName = brokerOptions.find((b) => b.toLowerCase() === broker.trim().toLowerCase()) ?? broker.trim();
+  const inBroker = held?.sharesByBroker?.[brokerName];
   const sellable = held ? Math.min(inBroker ?? held.shares, held.shares) : 0;
-  // Al elegir un valor que ya tienes, su bróker sale puesto (si no se ha escrito otro).
+  // Al elegir un valor que ya tienes, su bróker sale puesto; el escrito a mano y el del borrador (o que venga por elegir) se respetan.
+  const brokerFor = useRef(t);
   useEffect(() => {
-    if (!op && !broker && held?.broker) setBroker(held.broker);
+    if (op || brokerTouched || (brokerFor.current === t && (broker || draft?.broker === null))) return;
+    brokerFor.current = t;
+    setBroker(held?.broker ?? (brokers.length === 1 ? brokers[0]! : ''));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [held?.ticker]);
+
+  /** El precio que puso la app era del valor de antes: con otro, se vuelve a rellenar con su cotización. */
+  const forgetPrice = () => {
+    if (!autoPrice) return;
+    setPrice('', true);
+    priceEmpty.current = true;
+  };
 
   // Elegir un valor que ya tienes (atajo o campo de ticker): trae su cotización, nombre y divisa.
   const chooseTicker = (value: string) => {
@@ -291,6 +310,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       setVerifiedSymbol(null);
       setWithoutQuote(false);
       setFx('');
+      forgetPrice();
     }
     return next;
   };
@@ -303,6 +323,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   });
   const pickValue = (r: SymbolSearchResult) => {
     focusData();
+    forgetPrice();
     const s = r.symbol.trim().toUpperCase();
     const owned = instruments.find((i) => i.symbol?.toUpperCase() === s || (!!r.isin && i.isin === r.isin && !i.symbol));
     setChanging(false);
@@ -326,8 +347,10 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     return true;
   };
 
+  const sending = useRef(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (sending.current) return;
     setError(null);
     setFieldError(null);
     const problem = checkOperation({
@@ -352,7 +375,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       withholdingEs: income || fundSale ? n(whEs) : null,
       withholdingForeign: income ? n(whForeign) : null,
       splitRatio: type === 'split' ? ratioParsed.value : null,
-      broker: broker.trim() || null,
+      broker: brokerName || null,
       notes: notes.trim() || null,
       needsReview: review,
       source: op?.source ?? 'manual',
@@ -366,6 +389,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     const instrument = { symbol: quoteSymbol.trim() || null, name, currency, ...(isin ? { isin } : {}) };
     const payload = JSON.stringify([data, instrument]);
     sent.current.add(payload);
+    sending.current = true;
     try {
       const saved = await save.mutateAsync({ id: op?.id, data, instrument, clientId, edited: sent.current.size > 1 });
       onClose();
@@ -378,7 +402,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
               return invalidateUserData(qc, USER_DATA.operations);
             }
             await api.deleteOperation(saved.id, saved.version);
-            onUndone?.();
+            onUndone?.(data);
             await invalidateUserData(qc, USER_DATA.operations);
           },
         },
@@ -395,11 +419,13 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       // Vender más de lo que hay: el aviso, junto a las acciones y no al final del formulario.
       if (!isUnconfirmed(err) && !(err instanceof ApiError && err.status === 409) && (type === 'sell' || type === 'transfer_out') && (n(shares) ?? 0) > sellable && document.getElementById('op-shares'))
         return setFieldError({ field: 'op-shares', message: isPrivate() ? 'No tienes tantas.' : formError(err, 'No tienes tantas.') });
-      const issue = err instanceof ApiError ? err.issues?.find((i) => document.getElementById(ISSUE_FIELD[i.path] ?? '')) : undefined;
-      if (issue) return setFieldError({ field: ISSUE_FIELD[issue.path]!, message: issue.message });
+      const issue = err instanceof ApiError ? err.issues?.find((i) => issueField(i.path)) : undefined;
+      if (issue) return setFieldError({ field: issueField(issue.path)!, message: issue.message });
       setError(isUnconfirmed(err)
         ? 'Se ha cortado la conexión y no se sabe si se ha guardado. Pulsa «Guardar» otra vez: no se duplicará.'
         : formError(err, 'No se pudo guardar la operación. Vuelve a intentarlo.'));
+    } finally {
+      sending.current = false;
     }
   };
 
@@ -420,7 +446,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
         label: 'Deshacer',
         group: { key: 'operation', text: (n) => `${n} operaciones borradas.` },
         onClick: async () => {
-          await api.createOperation(operationInputSchema.parse(op), undefined, undoId);
+          const back = await api.createOperation(operationInputSchema.parse(op), undefined, undoId);
+          await keepInCash(qc, op, back.id).catch(() => undefined); // la operación ya está; solo faltaría el efectivo
           await invalidateUserData(qc, USER_DATA.operations);
           toast('Operación recuperada.');
         },
@@ -443,7 +470,6 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     return () => cancelAnimationFrame(frame);
   }, [draft?.repeat]);
 
-  const brokerOptions = [...new Set([...KNOWN_BROKERS, ...brokers])];
   return (
     <Dialog
       title={op ? 'Editar operación' : 'Nueva operación'}
@@ -571,12 +597,12 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
             <div className="op-pair">
               <div className="field">
                 <label htmlFor="op-shares">{type === 'scrip' ? 'Acciones recibidas' : fund ? 'Participaciones' : 'Acciones'}</label>
-                <input id="op-shares" inputMode="decimal" value={shares} onChange={(e) => setShares(e.target.value)} {...invalid('op-shares')} />
+                <input id="op-shares" data-private={hidden || undefined} inputMode="decimal" value={shares} onChange={(e) => setShares(e.target.value)} {...invalid('op-shares')} />
                 {fieldMessage('op-shares')}
                 <Seen raw={shares} />
                 {held && (type === 'sell' || type === 'transfer_out') ? (
                   <span className="field__help">
-                    {fieldError?.field !== 'op-shares' && <>Tienes {fmtShares(sellable)}{sellable < held.shares && ` en ${broker.trim()} (${fmtShares(held.shares)} en total)`}{!op && n(shares) !== sellable && ' · '}</>}
+                    {fieldError?.field !== 'op-shares' && <>Tienes {fmtShares(sellable)}{sellable < held.shares && ` en ${brokerName} (${fmtShares(held.shares)} en total)`}{!op && n(shares) !== sellable && ' · '}</>}
                     {/* Al editar no: cambiaría las acciones de una venta ya hecha y no lo cobrado. */}
                     {!op && n(shares) !== sellable && <><button type="button" className="link" onClick={() => { setShares(str(sellable)); setAmountTouched(false); }}>{type === 'sell' ? 'Vender todas' : 'Traspasar todas'}</button></>}
                   </span>
@@ -624,6 +650,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                   <label htmlFor="op-amount">{transfer ? 'Total traspasado (€)' : type === 'buy' ? 'Total pagado (€)' : 'Total recibido (€)'}</label>
                   <input
                     id="op-amount"
+                    data-private={hidden || undefined}
                     inputMode="decimal"
                     value={amountShown}
                     onChange={(e) => {
@@ -669,7 +696,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
             <div className="op-pair">
               <div className="field">
                 <label htmlFor="op-gross">Importe bruto</label>
-                <input id="op-gross" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} {...invalid('op-gross')} />
+                <input id="op-gross" data-private={hidden || undefined} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} {...invalid('op-gross')} />
                 {fieldMessage('op-gross')}
                 <Seen raw={amount} />
               </div>

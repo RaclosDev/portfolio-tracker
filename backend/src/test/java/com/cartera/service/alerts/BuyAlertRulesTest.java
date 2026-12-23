@@ -151,6 +151,15 @@ class BuyAlertRulesTest {
     // --- P2-24: valores silenciados
 
     @Test
+    void unaOrdenCaducadaNoAvisaDeQueElPrecioHaLlegado() {
+        List<AlertKind> kinds = run(row(orders(10d, TODAY.minusDays(4), 20d, TODAY.minusDays(4)), 9d, false), EMPTY, T0).alerts()
+                .stream().map(Alert::kind).toList();
+        assertThat(kinds).doesNotContain(AlertKind.orderTouched, AlertKind.sellOrderTouched);
+        assertThat(run(row(orders(10d, TODAY, null, null), 9d, false), EMPTY, T0).alerts())
+                .extracting(Alert::kind).contains(AlertKind.orderTouched);
+    }
+
+    @Test
     void silenciadoHastaUnDiaIncluyeEseDia() {
         assertThat(AlertRules.isMuted(null, TODAY)).isFalse();
         assertThat(AlertRules.isMuted("2026-12-20", TODAY)).isFalse();

@@ -12,7 +12,7 @@
   --surface-2: #f1f3f6;
   --border: #e2e5ea;
   /* Borde de los campos y del interruptor apagado: el de las tarjetas (1,26:1) no los distingue. 3,4:1 sobre la
-     superficie, como el --field-edge del estilo Papel (WCAG 1.4.11). */
+     superficie (WCAG 1.4.11). */
   --field-edge: #848b98;
   --text: #16191f;
   --text-2: #5b6372;
@@ -320,6 +320,9 @@ p, li { text-wrap: pretty; }
 }
 .tab__count { font-size: var(--fs-2xs); padding: 0 6px; border-radius: 99px; background: var(--border); }
 .tabs__sep { flex: 0 0 1px; align-self: stretch; margin: 6px 6px; background: var(--border); }
+.topbar :is(.brand__name, .chip) { white-space: nowrap; }
+/* Con varias divisas, la primera: las demás están en la ficha y aquí echaban al nombre de la lista. */
+@media (min-width: 701px) and (max-width: 1439px) { .topbar__right .chip ~ .chip { display: none; } }
 .topbar__right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .chip {
   font-size: var(--fs-xs); padding: 3px 8px; border-radius: 99px;
@@ -423,6 +426,7 @@ button.chip { border: 0; cursor: help; }
 .toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
 .watchlist-filter-label, .highlights-quotes { display: none; }
 .watchlist-order-pill { color: var(--text); background: var(--order-bg); border: 1px solid var(--order-edge); }
+.watchlist-order-pill--expired { color: var(--expired-fg); background: var(--expired-bg); border-color: transparent; }
 .watchlist-filter-dialog .dialog__body, .watchlist-filter-dialog .tag-filters { display: grid; gap: 14px; }
 .watchlist-filter-dialog .dialog__body { padding-top: 14px; }
 .watchlist-filter-dialog .segmented { display: flex; flex-wrap: wrap; gap: 6px; border: 0; overflow: visible; }
@@ -466,6 +470,8 @@ button.chip { border: 0; cursor: help; }
 /* Solo la fila bajo el ratón: el desplegable (gráfico, detalle) no se pinta al operar dentro. */
 .wl-table > tbody > tr:not(.row-expand):hover > td { background: var(--surface-2); }
 .al-right { text-align: right !important; }
+/* Modo privado: lo que ya viene escrito en un campo no se ve hasta entrar en él. */
+[data-private]:not(:focus) { -webkit-text-security: disc; }
 .th-btn { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
 .th-btn:focus-visible { outline: 2px solid var(--accent); border-radius: 3px; }
 .al-right .th-btn { flex-direction: row; }
@@ -915,18 +921,15 @@ fieldset.form__section { min-inline-size: 0; }
 .settings__reset { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); margin-bottom: 14px; }
 .settings__reset:hover:not(:disabled) { color: var(--text); }
 .settings__logout { display: inline-flex; align-items: center; gap: 8px; }
-.setting-row { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.setting-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.setting-row:has(select) { grid-template-columns: minmax(0, 1fr) fit-content(68%); }
+.setting-row:has(select) > * { min-width: 0; }
+.setting-row select { max-width: 100%; text-overflow: ellipsis; }
 .setting-row:last-child { border-bottom: 0; }
 .settings__panel .setting-row:last-child { border-bottom-width: 1px; }
 .setting-row__label { display: grid; gap: 2px; }
 .setting-row__label strong { font-weight: 600; font-size: var(--fs-sm); }
 .setting-row__label span { font-size: var(--fs-xs); color: var(--text-2); }
-.icon-picker { display: flex; gap: 6px; }
-.icon-picker__opt { display: grid; justify-items: center; gap: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-size: var(--fs-xs); color: var(--text-2); }
-.icon-picker__opt input { position: absolute; opacity: 0; pointer-events: none; }
-.icon-picker__opt img { border-radius: 8px; }
-.icon-picker__opt:has(input:checked) { border-color: var(--accent); color: var(--text); box-shadow: 0 0 0 1px var(--accent); }
-.icon-picker__opt:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .setting-row input[type='text'], .setting-row input:not([type]), .setting-row select {
   height: 32px; padding: 0 10px; border: 1px solid var(--field-edge); border-radius: 8px; background: var(--surface); min-width: 110px;
 }
@@ -947,8 +950,8 @@ fieldset.form__section { min-inline-size: 0; }
 .bands__card, .bands__list { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .bands__card { padding: 16px 18px 14px; }
 .bands__scale { display: flex; align-items: flex-start; gap: 3px; padding: 26px 22px 0 0; user-select: none; }
-.bands__zone { position: relative; flex: 0 0 64px; height: 44px; }
-.bands__track { position: relative; flex: 1; height: 44px; touch-action: none; }
+.bands__zone { position: relative; flex: 0 0 64px; height: 24px; }
+.bands__track { position: relative; flex: 1; height: 24px; touch-action: none; }
 .bands__part { position: absolute; top: 0; height: 100%; padding-left: 3px; }
 .bands__part:first-child { padding-left: 0; }
 .bands__seg { display: block; height: 10px; border-radius: 3px; }
@@ -959,10 +962,6 @@ fieldset.form__section { min-inline-size: 0; }
 .bands__seg--near { background: var(--near-fg); }
 .bands__seg--far { background: var(--far-fg); }
 .bands__seg--veryFar { background: var(--veryFar-fg); }
-.bands__label {
-  display: block; margin-top: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center;
-  font-size: var(--fs-xs); color: var(--text-2);
-}
 .bands__tick { position: absolute; top: -22px; left: 0; transform: translateX(-50%); font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }
 .bands__handle {
   position: absolute; top: -26px; width: 44px; height: 46px; margin-left: -22px;
@@ -1022,6 +1021,7 @@ fieldset.form__section { min-inline-size: 0; }
   .bands__row .bands__range { grid-column: 2; justify-content: flex-start; text-align: left; }
   .bands__card { padding-inline: 12px; }
   .bands__zone { flex-basis: 48px; }
+  .bands__value { padding-inline: 2px; font-size: 11px; }
 }
 @media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   .dialog--settings .dialog__footer { padding-inline: 10px; }
@@ -1050,8 +1050,6 @@ fieldset.form__section { min-inline-size: 0; }
   .settings__panel .switch::before { content: ''; position: absolute; inset: -11px -4px; }
   .settings__panel { padding: 14px 14px 24px; }
   /* Los nombres y colores están en la lista de debajo. */
-  .bands__label { display: none; }
-  .bands__scale { margin-bottom: -18px; }
 }
 
 /* ---------- Aviso de actualización (app de escritorio) ---------- */
@@ -1775,6 +1773,8 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .col-mobile-price .mkt { display: none; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .col-mobile-buy .stack--right { align-items: flex-end; gap: 2px; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .col-mobile-buy .num { font-size: var(--fs-sm); }
+  /* «0,0000123 $»: tres cifras así no caben a su tamaño. */
+  table.wl-table.wl-table--watchlist.wl-table--watchlist tr.row--tiny > :is(.col-mobile-price, .col-mobile-buy) .num:not(#x) { font-size: min(var(--fs-2xs), 2.6vw); letter-spacing: -0.02em; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .col-mobile-buy .pill { font-size: var(--fs-2xs); padding: 1px 4px; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .th-btn { min-width: 0; }
 }
@@ -2103,6 +2103,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .renta-hero { grid-template-columns: auto minmax(0, 560px); justify-content: space-between; align-items: start; }
   .renta-hero > .pcard__note { grid-column: 1 / -1; margin: 0; }
 }
+@media (min-width: 701px) and (max-width: 899px) { .renta-table :is(th, td):not(#x) { padding-inline: 5px; } .renta-table td:nth-child(3) { white-space: normal; } }
 .renta-hero__main { min-width: 0; }
 .renta-hero__main p { margin: 0; }
 .renta-hero__figure { font-size: var(--fs-4xl); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
@@ -2202,7 +2203,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 /* ---------- Skeletons de carga ---------- */
 .skel {
   display: block; border-radius: 4px;
-  /* Tinta del texto muy rebajada: se ve igual de bien en claro, oscuro y papel. */
+  /* Tinta del texto muy rebajada: se ve igual de bien en claro y oscuro. */
   --skel-base: color-mix(in srgb, var(--text) 9%, transparent);
   --skel-shine: color-mix(in srgb, var(--text) 16%, transparent);
   background: linear-gradient(90deg, var(--skel-base) 0%, var(--skel-shine) 50%, var(--skel-base) 100%);
@@ -2664,7 +2665,15 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
   .portfolio-dates, .portfolio-history__share, .twr__pick, .xp-candles, .demo-banner, [role='tablist'] { display: none !important; }
   .row--open { box-shadow: none !important; background: none !important; }
   .pcard, .table-wrap { break-inside: avoid; box-shadow: none; }
-  .wl-table thead th { position: static; }
+  /* Los títulos se repiten en cada página; el total, solo al final. */
+  .wl-table thead th { position: static !important; }
+  /* Chromium no repite los botones en las páginas siguientes; el texto suelto, sí. */
+  .wl-table thead .th-btn { display: contents; }
+  .wl-table tfoot { display: table-row-group !important; }
+  .cartera-open.cartera-open.cartera-open > :is(thead, tbody, tfoot) > :is(tr, tr.row):not(.row-expand) > .col-shares:not(#x) { display: table-cell; padding: 7px 6px; vertical-align: middle; border-bottom: 1px solid var(--border); }
+  .table-wrap { overflow: visible !important; }
+  .wl-table tr { break-inside: avoid; }
+  .pcard__head button { display: none !important; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
@@ -2780,12 +2789,12 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 .dividends__h { margin: 0 0 8px; font-size: var(--fs-md); }
 .dividend-months { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 4px; margin-top: 12px; }
 .dividend-months button {
-  display: grid; grid-template-rows: 16px 120px auto; gap: 4px; padding: 4px 0; min-width: 0; border: 0; border-radius: 6px;
+  display: grid; grid-template: 16px 120px auto / minmax(0, 1fr); gap: 4px; padding: 4px 0; min-width: 0; border: 0; border-radius: 6px;
   background: none; color: var(--text); font: inherit; cursor: pointer;
 }
 .dividend-months button:disabled { color: var(--text-2); cursor: default; }
 .dividend-months button[aria-pressed='true'] { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--accent); }
-.dividend-months__value { font-size: var(--fs-2xs); text-align: center; }
+.dividend-months__value { justify-self: center; font-size: var(--fs-2xs); white-space: nowrap; }
 .dividend-months__bar { display: flex; flex-direction: column; justify-content: flex-end; width: min(100%, 34px); margin: 0 auto; border-bottom: 1px solid var(--border); }
 .dividend-months__bar i { display: block; background: var(--accent); }
 .dividend-months__bar .is-estimated, .dividend-legend .is-estimated { background: color-mix(in oklab, var(--accent) 38%, transparent); }
@@ -2902,7 +2911,6 @@ dialog select:not([multiple]) {
   .portfolio-summary .cartera-totals .hl-cell { display: flex; flex-direction: column; justify-content: flex-start; }
   .setting-row .input-suffix input { width: 72px; min-width: 0; }
   .settings__panel .setting-row--stacked { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .setting-row--stacked .icon-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tag-row__name { height: 40px; }
 }
 /* En los móviles más estrechos, un punto menos de letra: «Broadcom» o «Hathaway» entran enteros. */
@@ -3104,7 +3112,7 @@ dialog select:not([multiple]) {
     display: table-cell; padding: 7px 6px; vertical-align: middle; border-bottom: 1px solid var(--border);
   }
   .cartera-exposure:not(#x) :is(.col-name, .col-direct, .col-funds, .col-total, .col-weight) { width: auto; }
-  .cartera-exposure:not(#x) .col-name { width: 36%; }
+  .cartera-exposure:not(#x) .col-name { width: 27%; }
   .cartera-open .col-name .sub > .sub-sector { display: none; }
   .registro-table:not(#x) { table-layout: auto; }
   .registro-table:not(#x) > :is(thead, tbody) > tr > :is(.col-date, .col-shares, .col-price, .col-broker) {
@@ -3273,8 +3281,14 @@ dialog .toasts { bottom: auto !important; top: calc(8px + env(safe-area-inset-to
   :root[data-font='xlarge'] .portfolio-chart-tabs button { padding-inline: 4px; }
   :root[data-font='xlarge'] .pcard__head h2 { min-width: 0; white-space: normal; }
   :root[data-font='xlarge'] .watchlist-toolbar .side-filter button { padding-inline: min(8px, 2.2vw - 3px); font-size: min(var(--fs-sm), 4.6vw); }
-  :root[data-font='xlarge'] :is(.dividend-months__name i, .dividend-calendar .logo) { display: none; }
-  :root[data-font='xlarge'] button[aria-pressed='false'] > .dividend-months__value { visibility: hidden; }
+  :root[data-font='xlarge'] .dividend-calendar .logo, :root:is([data-font='large'], [data-font='xlarge']) .dividend-months__name i { display: none; }
+  :root:is([data-font='large'], [data-font='xlarge']) button[aria-pressed='false'] > .dividend-months__value { visibility: hidden; }
+}
+@media (max-width: 350px) {
+  .dividend-months__name i { display: none; }
+  button[aria-pressed='false'] > .dividend-months__value { visibility: hidden; }
+  :root[data-font='xlarge'] .wl-table.cartera-compact:not(.registro-table) thead th.al-right { font-size: 0.66em; letter-spacing: -0.02em; }
+  :root[data-font='xlarge'] .cartera-open tfoot td.al-right .sub { display: none; }
 }
 :root .renta-list li > .sub.num:nth-child(3) { white-space: normal !important; }
 /* Marcar operaciones no mueve la tabla: la barra flota abajo. */

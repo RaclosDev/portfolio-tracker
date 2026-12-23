@@ -1,3 +1,4 @@
+import { understood } from '../../lib/typedNumber.ts';
 import { invalidateUserData } from '@/api/bootstrap.ts';
 import {
   COLOR_DEFS,
@@ -22,7 +23,7 @@ import { useExtraCards } from '../cartera/useExtraCards.ts';
 import { api, DEMO, downloadFile, reloadSession } from '../../api/client.ts';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton.tsx';
 import { buildModel } from '../cartera/model.ts';
-import { useImportBackup, useListMutations, useSession, useUpdateSettings } from '../../api/hooks.ts';
+import { keys as queryKeys, useImportBackup, useListMutations, useSession, useUpdateSettings } from '../../api/hooks.ts';
 import { BackClose } from '../../components/backClose.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { fetchHealthDetail, healthQuery } from '../../components/healthQuery.ts';
@@ -121,12 +122,6 @@ interface Props {
   initialSection?: Section;
 }
 
-const APP_ICONS: { id: Settings['appIcon']; label: string }[] = [
-  { id: 'ink', label: 'Tinta' },
-  { id: 'paper', label: 'Papel' },
-  { id: 'night', label: 'Noche' },
-];
-
 function Row({ label, hint, info, stacked, children }: {
   label: string; hint?: string; /** Lo que hace falta saber pero no leer cada vez: tras una (i). */ info?: string;
   /** En el móvil, el control debajo del texto. */ stacked?: boolean; children: ReactNode;
@@ -152,14 +147,17 @@ function Switch({ checked, onChange, label, disabled }: { checked: boolean; onCh
 }
 
 function NumberInput({ value, onChange, suffix, label }: { value: string; onChange: (v: string) => void; suffix: string; label: string }) {
+  const seen = understood(value, parseDecimal(value));
   return (
     <span className="input-suffix">
       <input inputMode="decimal" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
       {suffix}
+      {seen && <span className="field__help num" aria-live="polite">{seen}</span>}
     </span>
   );
 }
 
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const str = (n: number) => String(n).replace('.', ',');
 
 export function SettingsDialog({ settings, lists, onClose, onStartTour, initialSection }: Props) {
@@ -225,9 +223,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const [names, setNames] = useState<StatusNames>(settings.statusNames);
   const [tagNames, setTagNames] = useState<TagNames>(settings.tagNames ?? DEFAULT_TAG_NAMES);
   const [blink, setBlink] = useState(settings.blinkReached);
-  const [skin, setSkin] = useState(settings.skin ?? 'classic');
   const [theme, setTheme] = useState(settings.theme);
-  const [appIcon, setAppIcon] = useState(settings.appIcon ?? 'ink');
   const [density, setDensity] = useState(settings.density);
   const [fontSize, setFontSize] = useState(settings.fontSize);
   const [rotateFull, setRotateFull] = useState(rotateFullEnabled);
@@ -247,7 +243,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   // Vista previa en vivo del aspecto; si se cancela, se vuelve a lo guardado.
   const saved = useRef(settings);
   useEffect(() => applyColors(colors), [colors]);
-  useEffect(() => applyAppearance({ skin, theme, appIcon, density, fontSize }), [skin, theme, appIcon, density, fontSize]);
+  useEffect(() => applyAppearance({ theme, density, fontSize }), [theme, density, fontSize]);
   useEffect(
     () => () => {
       applyColors(saved.current.colors);
@@ -284,11 +280,30 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
 
   // Cambios sin guardar: «Atrás», ✕ y Cancelar preguntan antes de perderlos.
   const formState = JSON.stringify([
-    invest, baseCurrency, refresh, bands, names, tagNames, blink, skin, theme, appIcon, density, fontSize, hidden, extra, colors, notif,
+    invest, baseCurrency, refresh, bands, names, tagNames, blink, theme, density, fontSize, hidden, extra, colors, notif,
   ]);
-  const [initialForm] = useState(formState);
+  const [initialForm, setInitialForm] = useState(formState);
+  /** Tras restaurar una copia, el formulario pasa a lo restaurado: con lo de antes, «Guardar» lo deshacía sin avisar. */
+  const loadRestored = async () => {
+    const s = await qc.fetchQuery({ queryKey: queryKeys.settings, queryFn: api.settings, staleTime: 0 }).catch(() => null);
+    // La copia ya está restaurada: sin sus ajustes, se arranca de nuevo antes que enseñar los de antes.
+    if (!s) return window.location.reload();
+    saved.current = s;
+    const form = {
+      invest: str(s.defaultInvest), baseCurrency: s.baseCurrency, refresh: String(s.refreshSeconds), bands: s.bands, names: s.statusNames,
+      tagNames: s.tagNames ?? DEFAULT_TAG_NAMES, blink: s.blinkReached, theme: s.theme,
+      density: s.density, fontSize: s.fontSize, hidden: s.hiddenColumns, extra: s.extraColumns ?? [], colors: { ...DEFAULT_COLORS, ...s.colors },
+      notif: s.notifications ?? DEFAULT_SETTINGS.notifications,
+    };
+    setInvest(form.invest); setBaseCurrency(form.baseCurrency); setRefresh(form.refresh); setBands(form.bands); setNames(form.names);
+    setTagNames(form.tagNames); setBlink(form.blink); setTheme(form.theme);
+    setDensity(form.density); setFontSize(form.fontSize); setHidden(form.hidden); setExtra(form.extra); setColors(form.colors); setNotif(form.notif);
+    setCardsDraft({});
+    setInitialForm(JSON.stringify(Object.values(form)));
+  };
 
   // --- Copias guardadas en el servidor
+  const [restoring, setRestoring] = useState<number | null>(null);
   const snapshots = useQuery({ queryKey: ['snapshots'], queryFn: api.snapshots, enabled: section === 'copias' });
 
   const save = async () => {
@@ -320,9 +335,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       statusNames: cleanNames,
       tagNames: cleanTags,
       blinkReached: blink,
-      skin,
       theme,
-      appIcon,
       density,
       fontSize,
       notifications: notif,
@@ -333,7 +346,9 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     try {
       const before: ExtraCards = { wealth: savedCards.wealth, targets: savedCards.targets };
       if (cardsChanged) await savedCards.save.mutateAsync(cards);
-      const res = await update.mutateAsync(next).catch((e: unknown) => {
+      // Solo lo que cambia: con el objeto entero se pisaba lo guardado mientras tanto en otro dispositivo.
+      const changed = Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(saved.current[k as keyof Settings]))) as Partial<Settings>;
+      const res = await update.mutateAsync(changed).catch((e: unknown) => {
         // O se guarda todo o nada: «Cancelar» tiene que dejarlo como estaba.
         if (cardsChanged) savedCards.save.mutate(before);
         throw e;
@@ -394,8 +409,9 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     }
     try {
       const res = await importM.mutateAsync(copy);
+      await loadRestored();
       setMsg(
-        `Importadas ${res.lists} listas con ${res.items} valores.` +
+        `${res.lists === 1 ? 'Importada 1 lista' : `Importadas ${res.lists} listas`} con ${count(res.items, 'valor', 'valores')}.` +
           (res.savedTo ? ` Lo que había antes se ha guardado en ${res.savedTo}` : ''),
       );
     } catch (e) {
@@ -553,29 +569,12 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     ),
     tema: (
       <>
-        <Row label="Estilo">
-          <select aria-label="Estilo" value={skin} onChange={(e) => setSkin(e.target.value as Settings['skin'])}>
-            <option value="classic">Clásico</option>
-            <option value="paper">Papel</option>
-          </select>
-        </Row>
         <Row label="Tema">
           <select aria-label="Tema" value={theme} onChange={(e) => setTheme(e.target.value as Settings['theme'])}>
             <option value="system">Como el dispositivo</option>
             <option value="light">Claro</option>
             <option value="dark">Oscuro</option>
           </select>
-        </Row>
-        <Row label="Icono" stacked hint="El de la pestaña y el de «Añadir a pantalla de inicio».">
-          <div className="icon-picker" role="radiogroup" aria-label="Icono">
-            {APP_ICONS.map((i) => (
-              <label key={i.id} className="icon-picker__opt">
-                <input type="radio" name="appIcon" value={i.id} checked={appIcon === i.id} onChange={() => setAppIcon(i.id)} />
-                <img src={`/icons/${i.id}.svg`} alt="" width={36} height={36} />
-                <span>{i.label}</span>
-              </label>
-            ))}
-          </div>
         </Row>
         <Row label="Densidad de la tabla">
           <select aria-label="Densidad" value={density} onChange={(e) => setDensity(e.target.value as Settings['density'])}>
@@ -806,7 +805,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                   {new Date(c.createdAt).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })}
                   <span className="muted small">
                     {' '}
-                    · {c.reason} · {c.items} valores{c.operations ? `, ${c.operations} operaciones de cartera` : ''}
+                    · {c.reason} · {count(c.items, 'valor', 'valores')}{c.operations ? `, ${count(c.operations, 'operación', 'operaciones')} de cartera` : ''}
                   </span>
                 </span>
                 <span className="list-admin__actions">
@@ -825,16 +824,21 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                         danger: true,
                       });
                       if (!ok) return;
+                      setRestoring(c.id);
                       try {
                         const r = await api.restoreSnapshot(c.id);
                         await invalidateUserData(qc);
-                        setMsg(`Restaurada: ${r.lists} listas, ${r.items} valores y ${r.operations} operaciones de cartera.`);
+                        await loadRestored();
+                        setMsg(`Restaurada: ${count(r.lists, 'lista', 'listas')}, ${count(r.items, 'valor', 'valores')} y ${count(r.operations, 'operación', 'operaciones')} de cartera.`);
                       } catch (e) {
                         toastError('No se pudo restaurar la copia.')(e);
+                      } finally {
+                        setRestoring(null);
                       }
                     }}
+                    disabled={restoring != null}
                   >
-                    Restaurar
+                    {restoring === c.id ? 'Restaurando…' : 'Restaurar'}
                   </button>
                 </span>
               </li>

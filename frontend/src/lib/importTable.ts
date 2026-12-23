@@ -282,8 +282,10 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
     const until = day('orderUntil');
     const orderPrice = num('orderPrice');
     // Una fecha «hasta» o un precio de orden implican orden puesta (en el Excel eran las filas amarillas).
-    const active = columns.orderActive != null ? yes(get('orderActive')) : !!until || !!orderPrice;
-    if (columns.orderActive != null || until || orderPrice) {
+    // La columna con la celda vacía no dice nada: el valor que ya esté en la lista conserva su orden.
+    const said = text(get('orderActive')) != null;
+    const active = said ? yes(get('orderActive')) : !!until || !!orderPrice;
+    if (said || until || orderPrice) {
       row.orderActive = active;
       if (active && orderPrice && orderPrice > 0) row.orderPrice = orderPrice;
       if (active && until) row.orderUntil = until;
@@ -293,8 +295,9 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
     const sellUntil = day('sellOrderUntil');
     const sellOrderPrice = num('sellOrderPrice');
     // Igual que la de compra: una fecha o un precio de orden de venta implican orden puesta.
-    const sellActive = columns.sellOrderActive != null ? yes(get('sellOrderActive')) : !!sellUntil || !!sellOrderPrice;
-    if (columns.sellOrderActive != null || sellUntil || sellOrderPrice) {
+    const sellSaid = text(get('sellOrderActive')) != null;
+    const sellActive = sellSaid ? yes(get('sellOrderActive')) : !!sellUntil || !!sellOrderPrice;
+    if (sellSaid || sellUntil || sellOrderPrice) {
       row.sellOrderActive = sellActive;
       if (sellActive && sellOrderPrice && sellOrderPrice > 0) row.sellOrderPrice = sellOrderPrice;
       if (sellActive && sellUntil) row.sellOrderUntil = sellUntil;

@@ -1,11 +1,11 @@
-import { averageNativePrice, type HoldingRow } from '@/shared';
+import { averageNativePrice, brokerShares, type HoldingRow } from '@/shared';
 import { avgPrice, money, pct, qty } from '../../lib/format.ts';
 import { HoverInfo } from '../../components/HoverInfo.tsx';
 
 /** Lo que tienes de un valor de Vigilar en la cartera: icono con el resumen al pasar el ratón. */
 export function HoldingInfo({ h }: { h: HoldingRow }) {
   const avg = averageNativePrice(h.ledger, h.currency, h.fxRate);
-  const brokers = Object.entries(h.ledger.sharesByBroker).filter(([, n]) => n > 1e-9);
+  const brokers = brokerShares(h.ledger);
   const tone = h.unrealizedEur == null || Math.abs(h.unrealizedEur) < 0.005 ? '' : h.unrealizedEur > 0 ? 'up' : 'down';
   return (
     <HoverInfo

@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test';
 import { mockServer, TODAY, type Server } from './mockServer';
 
@@ -124,4 +125,24 @@ test('desde Vigilar, la gráfica ya está pedida al entrar en Cartera', async ({
   await page.getByRole('link', { name: 'Cartera' }).or(page.getByRole('button', { name: 'Cartera' })).first().click();
   await expect(chart(page)).toBeVisible();
   expect(asked).toBe(1);
+});
+
+test('con un filtro guardado, al volver también sale la gráfica de la última vez', async ({ page }) => {
+  let release: () => void = () => undefined;
+  let gate = Promise.resolve();
+  const s = await open(page, async () => { await gate; return { json: history(1) }; });
+  await page.addInitScript(() => localStorage.setItem('cartera.filtros', JSON.stringify({ type: 'all', currency: 'EUR' })));
+  const asked: boolean[] = [];
+  page.on('request', (r) => { if (r.url().includes('/api/portfolio/history')) asked.push(r.url().includes('tickers=')); });
+  await page.goto('/cartera');
+  await expect(heading(page)).toContainText('resultado del periodo');
+  await expect.poll(() => asked.includes(true)).toBe(true);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('watchlist.evolucion.filtrada') !== null)).toBe(true);
+  gate = new Promise((done) => { release = done; });
+  await page.reload();
+  await expect(chart(page)).toBeVisible();
+  await expect(heading(page)).toContainText('actualizando');
+  release();
+  await expect(heading(page)).toContainText('resultado del periodo');
+  expect(s.ops).toHaveLength(1);
 });

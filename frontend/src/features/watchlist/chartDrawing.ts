@@ -185,7 +185,13 @@ export const PERIODS = [
   ['1d', '1D'], ['5d', '5D'], ['1m', '1M'], ['3m', '3M'], ['6m', '6M'], ['ytd', 'Año'],
   ['1y', '1A'], ['5y', '5A'], ['max', 'Todo'],
 ] as const;
-export type PeriodId = (typeof PERIODS)[number][0];
+export type PeriodId = (typeof PERIODS)[number][0] | '2h';
+
+/** Con velas de un minuto: las últimas dos horas, que en el móvil es lo que se lee, y nada más largo que lo que da la fuente. */
+const MINUTE_PERIODS: (readonly [PeriodId, string])[] = [['2h', '2H'], ...PERIODS.filter(([id]) => ['1d', '5d', '1m', 'max'].includes(id))];
+export const periodsOf = (step: Step): readonly (readonly [PeriodId, string])[] => (step === '1m' ? MINUTE_PERIODS : PERIODS);
+
+const PERIOD_MONTHS = { '1m': 1, '3m': 3, '6m': 6, '1y': 12, '5y': 60 } as const;
 
 /** Fecha `months` meses antes de `t`, el mismo día (o el último del mes si no existe). */
 function monthsBack(t: string, months: number): string {
@@ -199,14 +205,14 @@ export function periodBase(candles: Candle[], id: PeriodId): number | null {
   const n = candles.length;
   if (!n) return null;
   if (id === 'max') return 0;
+  if (id === '2h') return n > 1 ? n - 2 : null;
   if (id === '1d' || id === '5d') {
     const i = n - 1 - (id === '1d' ? 1 : 5);
     return i >= 0 ? i : null;
   }
   const last = candles[n - 1]!.t;
   // El YTD se mide desde el cierre del año anterior; los demás, desde la última sesión hasta esa fecha.
-  const months = { '1m': 1, '3m': 3, '6m': 6, '1y': 12, '5y': 60 }[id as Exclude<PeriodId, 'max' | '1d' | '5d' | 'ytd'>];
-  const limit = id === 'ytd' ? `${last.slice(0, 4)}-01-01` : monthsBack(last, months);
+  const limit = id === 'ytd' ? `${last.slice(0, 4)}-01-01` : monthsBack(last, PERIOD_MONTHS[id]);
   let i = -1;
   for (let k = 0; k < n; k++) {
     const t = candles[k]!.t;
@@ -214,6 +220,64 @@ export function periodBase(candles: Candle[], id: PeriodId): number | null {
     else break;
   }
   return i >= 0 ? i : null;
+}
+
+/** Periodo de serie de cada tamaño de vela: ni un año de velas de un minuto ni un día de velas diarias. */
+export function defaultPeriod(step: Step, n = 1, narrow = false): PeriodId {
+  if (isIntraday(step)) {
+    const minutes = INTRADAY_MINUTES[step] * n;
+    if (minutes === 1 && narrow) return '2h';
+    return minutes < 15 ? '1d' : minutes < 60 ? '5d' : minutes < 240 ? '1m' : '3m';
+  }
+  if (step === 'M') return 'max';
+  return step === 'W' || n >= 5 ? '5y' : n > 1 ? '1y' : '6m';
+}
+
+/** Sin negociar más de esto entre dos velas, empieza otra sesión. */
+const SESSION_GAP = 8 * 3_600_000;
+
+/**
+ * Primera vela intradía de un periodo. Los días son sesiones con negociación: en fin de semana, en festivo o antes de
+ * abrir, «1D» es la última que hubo, y las velas de la preapertura de hoy van detrás. Lo que cotiza sin parar (cripto)
+ * cuenta 24 horas por día. `short`: no hay velas de tan atrás.
+ */
+export function intradayStart(bars: readonly Candle[], id: PeriodId): { from: number; short: boolean } {
+  const all = { from: 0, short: true };
+  let last = bars.length - 1;
+  while (last > 0 && bars[last]!.s) last--;
+  if (last < 0 || id === 'max') return all;
+  if (id === '2h') {
+    // Dos horas negociadas: recién abierta la bolsa, también las últimas de ayer.
+    const every = last > 0 ? Math.max(1, Math.min(...bars.slice(-60).map((b, i, l) => (i ? utc(b.t) - utc(l[i - 1]!.t) : Infinity))) / 60_000) : 1;
+    const from = last + 1 - Math.round(120 / every);
+    return from > 0 ? { from, short: false } : all;
+  }
+  if (id === '1d' || id === '5d') {
+    const days = id === '1d' ? 1 : 5;
+    let sessions = 1;
+    let first = last;
+    let opened = utc(bars[last]!.t);
+    for (let i = last - 1; i >= 0; i--) {
+      if (bars[i]!.s) continue;
+      const t = utc(bars[i]!.t);
+      if (utc(bars[first]!.t) - t > SESSION_GAP) {
+        if (sessions === days) return { from: first, short: false };
+        sessions++;
+        opened = t;
+      } else if (opened - t >= DAY) {
+        const since = utc(bars[last]!.t) - days * DAY;
+        const from = bars.findIndex((b) => utc(b.t) > since);
+        return { from, short: from === 0 };
+      }
+      first = i;
+    }
+    return sessions === days ? { from: first, short: false } : all;
+  }
+  const day = bars[last]!.t.slice(0, 10);
+  const limit = id === 'ytd' ? `${Number(day.slice(0, 4)) - 1}-12-31` : monthsBack(day, PERIOD_MONTHS[id]);
+  const from = bars.findIndex((b) => b.t.slice(0, 10) > limit);
+  // Con velas de hasta unos días después del límite, está entero: puede caer en festivo.
+  return { from, short: from === 0 && utc(bars[0]!.t.slice(0, 10)) - utc(limit) > 5 * DAY };
 }
 
 /** Rentabilidad de un periodo, en tanto por uno (null si no hay datos de tan atrás). */

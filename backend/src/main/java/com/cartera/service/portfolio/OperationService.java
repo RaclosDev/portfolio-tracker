@@ -205,7 +205,7 @@ public class OperationService {
         for (OperationRequest op : additions) {
             Operation o = new Operation();
             o.setUserId(userId);
-            PortfolioMapper.apply(o, op.withSource("excel"));
+            PortfolioMapper.apply(o, op);
             operations.save(o);
         }
         Set<String> tickers = new HashSet<>();

@@ -55,20 +55,24 @@ export function RentaView({ model, onOpen }: { model: CarteraModel; onOpen: (tic
   const thisYear = new Date().getFullYear();
   const years = [...model.taxYears].reverse();
   // El último cerrado, que es el que se declara; en noviembre y diciembre, el que está por cerrar.
-  const [year, setYear] = useState(() => years.find((y) => y.year < thisYear + (new Date().getMonth() >= 10 ? 1 : 0))?.year ?? years[0]?.year);
+  const [picked, setYear] = useState<number | null>(null);
+  const year = years.some((y) => y.year === picked) ? picked
+    : years.find((y) => y.year < thisYear + (new Date().getMonth() >= 10 ? 1 : 0))?.year ?? years[0]?.year;
   const [busy, setBusy] = useState(false);
   const mobile = useMedia(MOBILE);
   const y: TaxYear | undefined = years.find((x) => x.year === year);
   if (!y) return <p className="empty">Todavía no hay nada que declarar.</p>;
   const name = (t: string) => model.names.get(t) ?? t;
   const carriedUsed = y.carriedUsed.reduce((s, c) => s + c.amount, 0);
-  const pays = y.balanceEstimate >= 0;
+  const pays = y.balanceEstimate > -0.005;
   const sales = y.sales.length + y.rights.length;
   // «Computable» solo aporta si la regla de recompra cambia algún resultado.
   const showComputable = y.sales.some((s) => Math.abs(s.computableEur - s.taxGainEur) > 0.005);
   const hasFees = y.rcmLines.some((l) => l.item.feesEur);
   const hasForeign = y.rcmLines.some((l) => l.item.withholdingForeign);
   const hasEs = y.rcmLines.some((l) => l.withholdingEs);
+  // Solo la de estos cobros: `y.withholdingEs` lleva además la de los reembolsos de fondos.
+  const rcmWithheldEs = y.rcmLines.reduce((s, l) => s + l.withholdingEs, 0);
   // Ventas con pérdida de valores cuyo tipo es una deducción: el plazo de la recompra (dos meses o un año) depende de él.
   const guessedKinds = [...new Map(y.sales
     .filter((s) => s.taxGainEur < -0.005 || s.deferredLossEur > 0.005)
@@ -287,7 +291,7 @@ export function RentaView({ model, onOpen }: { model: CarteraModel; onOpen: (tic
                 left={<>{shortDate(i.date)}{i.type !== 'dividend' && ` · ${OPERATION_LABELS[i.type].toLowerCase()}`}{i.feesEur ? <><br />Comisiones {eur(i.feesEur)}</> : null}</>}
                 right={<Withheld es={withholdingEs} estimated={estimated} foreign={i.withholdingForeign} />} />
             ))}
-            <Entry name="Total" value={y.rcmBalance} neutral right={<Withheld es={y.withholdingEs} foreign={y.withholdingForeign} />} />
+            <Entry name="Total" value={y.rcmBalance} neutral right={<Withheld es={rcmWithheldEs} foreign={y.withholdingForeign} />} />
           </ul>
         ) : (
           <div className="table-wrap">
@@ -328,7 +332,7 @@ export function RentaView({ model, onOpen }: { model: CarteraModel; onOpen: (tic
                   <th scope="row" colSpan={2}>Total</th>
                   {hasFees && <td className="al-right num">{eur(y.rcmGross)}</td>}
                   {hasFees && <td className="al-right num">{eur(y.rcmFees)}</td>}
-                  {hasEs && <td className="al-right num">{eur(y.withholdingEs)}</td>}
+                  {hasEs && <td className="al-right num">{eur(rcmWithheldEs)}</td>}
                   {hasForeign && <td className="al-right num">{eur(y.withholdingForeign)}</td>}
                   <td className="al-right num">{eur(y.rcmBalance)}</td>
                 </tr>

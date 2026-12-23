@@ -1,5 +1,6 @@
 /** Efectivo por bróker, pesos objetivo y reparto de una aportación. */
-import { NO_BROKER, type Ledger } from './ledger.ts';
+import { brokerShares, NO_BROKER, type Ledger } from './ledger.ts';
+import { instrumentKind } from './kind.ts';
 import { cents } from './money.ts';
 import type { Operation } from './schemas.ts';
 import type { HoldingRow } from './view.ts';
@@ -10,6 +11,8 @@ export interface CashBalance {
   /** Día en que se puso el saldo y última operación que había entonces. */
   date: string;
   lastOpId: number;
+  /** Operaciones que ya contaba y que, borradas y recuperadas, han vuelto con otro número. */
+  included?: number[];
 }
 export type CashBalances = Record<string, CashBalance>;
 
@@ -22,8 +25,20 @@ export function readCash(saved: unknown): CashBalances {
   if (!isObject(saved)) return {};
   return Object.fromEntries(Object.entries(saved).filter((e): e is [string, CashBalance] => {
     const v = e[1];
-    return isObject(v) && isNumber(v.eur) && isDate(v.date) && isNumber(v.lastOpId);
+    return isObject(v) && isNumber(v.eur) && isDate(v.date) && isNumber(v.lastOpId)
+      && (v.included === undefined || (Array.isArray(v.included) && v.included.every(isNumber)));
   }));
+}
+
+const brokerOf = (o: Pick<Operation, 'broker'>) => o.broker?.trim() || NO_BROKER;
+const inBalance = (balance: CashBalance, id: number) => id <= balance.lastOpId || !!balance.included?.includes(id);
+
+/** El efectivo tras recuperar una operación borrada, o null si no hay nada que anotar. */
+export function recreatedInCash(cash: CashBalances, deleted: Pick<Operation, 'id' | 'broker' | 'date'>, newId: number): CashBalances | null {
+  const broker = brokerOf(deleted);
+  const balance = cash[broker];
+  if (!balance || deleted.date < balance.date || !inBalance(balance, deleted.id)) return null;
+  return { ...cash, [broker]: { ...balance, included: [...(balance.included ?? []).filter((id) => id !== deleted.id), newId] } };
 }
 
 export interface BrokerWealth {
@@ -52,14 +67,14 @@ export function wealthByBroker(args: {
   };
   for (const r of open) {
     if (r.valueEur == null || r.ledger.shares <= 0) continue;
-    for (const [b, n] of Object.entries(r.ledger.sharesByBroker)) if (n > 0) get(b).stocksEur += (n * r.valueEur) / r.ledger.shares;
+    for (const [b, n] of brokerShares(r.ledger)) get(b).stocksEur += (n * r.valueEur) / r.ledger.shares;
   }
   const income = new Map(ledger.income.map((i) => [i.id, i.econEur - (i.withholdingEs ?? 0)]));
   for (const [broker, balance] of Object.entries(cash)) {
     const w = get(broker);
     w.since = balance.date;
     for (const o of operations) {
-      if (o.id <= balance.lastOpId || o.date < balance.date || o.date > today || (o.broker?.trim() || NO_BROKER) !== broker) continue;
+      if (inBalance(balance, o.id) || o.date < balance.date || o.date > today || brokerOf(o) !== broker) continue;
       w.movedEur += o.type === 'buy' ? -o.amountEur : o.type === 'sell' ? o.amountEur - (o.withholdingEs ?? 0) : (income.get(o.id) ?? 0);
     }
     w.movedEur = cents(w.movedEur);
@@ -109,7 +124,9 @@ export interface ContributionPart {
   eur: number;
   /** Acciones enteras que caben; null sin precio o en un fondo (admite decimales). */
   shares: number | null;
-  /** Peso después de la aportación. */
+  /** Lo que se compra de verdad: las acciones enteras o, si admite decimales, todo lo suyo. */
+  cost: number;
+  /** Peso después de comprar eso. */
   after: number;
 }
 
@@ -135,11 +152,11 @@ export function splitContribution(rows: readonly TargetRow[], totalEur: number, 
   const parts = rows.map((target, i) => {
     const r = target.row;
     const price = r?.price != null && r.fxRate ? r.price / r.fxRate : null;
-    return {
-      target, eur: eur[i]!,
-      shares: price && r?.instrument?.kind !== 'FUND' ? Math.floor(eur[i]! / price + 1e-9) : null,
-      after: after ? (target.valueEur + eur[i]!) / after : 0,
-    };
+    const shares = price && !(r?.instrument && instrumentKind(r.instrument, r.quote?.quoteType) === 'FUND') ? Math.floor(eur[i]! / price + 1e-9) : null;
+    return { target, eur: eur[i]!, shares, cost: shares != null ? cents(shares * price!) : eur[i]! };
   });
-  return { parts, leftEur: Math.max(0, cents(amountEur - sum(eur))) };
+  const leftEur = Math.max(0, cents(amountEur - sum(eur)));
+  // El pico que no llega a una acción no se invierte; lo que no tiene objetivo se da por invertido en otra cosa.
+  const total = totalEur + sum(parts.map((p) => p.cost)) + leftEur;
+  return { parts: parts.map((p) => ({ ...p, after: total ? (p.target.valueEur + p.cost) / total : 0 })), leftEur };
 }

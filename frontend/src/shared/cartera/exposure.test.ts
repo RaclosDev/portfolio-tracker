@@ -21,6 +21,13 @@ describe('exposición real', () => {
     expect(companyKey('Johnson & Johnson')).toBe('johnson johnson');
   });
 
+  it('un fondo marcado así por la persona no cuenta como empresa, aunque la cotización no diga qué es', () => {
+    const fund = { ticker: 'F', name: 'Renta fija', valueEur: 100, quote: null, instrument: { ticker: 'F', symbol: null, isin: null, kind: 'FUND' } } as unknown as HoldingRow;
+    const result = computeExposure([fund, holding('SAN', 'Santander', 50)], {});
+    expect(result.rows.map((r) => r.name)).toEqual(['Santander']);
+    expect(result.rest).toMatchObject([{ ticker: 'F', eur: 100 }]);
+  });
+
   it('suma lo directo y lo que llevan los fondos, y deja aparte lo que no desglosan', () => {
     const open = [
       holding('NVDA', 'NVIDIA Corporation', 1000, 'EQUITY', 'US67066G1040'),

@@ -12,6 +12,18 @@ export interface AlertChanges {
   remove: string[];
 }
 
+/** Si no se ha podido guardar: cada aviso tocado vuelve a como estaba en `before`; los demás, como estén ahora. */
+export function undoAlertsUpdate(qc: QueryClient, key: QueryKey, before: readonly PriceAlert[], { put, remove }: AlertChanges): void {
+  const touched = new Set([...put.map((a) => a.id), ...remove]);
+  qc.setQueryData<Settings>(key, (s) => {
+    if (!s) return s;
+    const now = new Map(s.priceAlerts.map((a) => [a.id, a]));
+    const known = new Set(before.map((a) => a.id));
+    const back = before.map((a) => (touched.has(a.id) ? a : now.get(a.id))).filter((a) => a !== undefined);
+    return { ...s, priceAlerts: [...back, ...s.priceAlerts.filter((a) => !known.has(a.id) && !touched.has(a.id))] };
+  });
+}
+
 /**
  * Aplica el cambio sobre los avisos que hay ahora en la caché de ajustes (no sobre los del pintado en que se pulsó),
  * lo deja ya puesto y devuelve solo lo que ha cambiado. Antes se mandaba la lista entera: con la app abierta en dos

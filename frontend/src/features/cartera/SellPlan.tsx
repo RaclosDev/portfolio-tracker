@@ -119,7 +119,7 @@ export function SellPlan({ symbol, isin, name, price, stale, average, currency, 
         {editing ? (
           <span className="sheet__edit-actions">
             <button type="button" className="icon-btn sheet__edit" onClick={close} aria-label="Cancelar" title="Cancelar (Esc)">×</button>
-            <button type="submit" className="icon-btn sheet__edit sheet__save" disabled={saving} aria-label="Guardar" title="Guardar (Intro)">
+            <button type="submit" className="icon-btn sheet__edit sheet__save" disabled={saving} onClick={(e) => { if (e.detail > 1) e.preventDefault(); }} aria-label="Guardar" title="Guardar (Intro)">
               <Icon name="check" />
             </button>
           </span>

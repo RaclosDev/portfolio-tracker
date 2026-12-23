@@ -109,8 +109,8 @@ class ParityTest {
             Settings d = Settings.DEFAULTS;
             Settings settings = new Settings(d.baseCurrency(), c.get("defaultInvest").asDouble(),
                     new Settings.Bands(b.get("veryNear").asDouble(), b.get("near").asDouble(), b.get("far").asDouble()),
-                    d.statusNames(), d.tagNames(), d.blinkReached(), d.refreshSeconds(), d.colors(), d.skin(), d.theme(),
-                    d.appIcon(), d.density(), d.fontSize(), d.hiddenColumns(), d.extraColumns(), d.notifications(),
+                    d.statusNames(), d.tagNames(), d.blinkReached(), d.refreshSeconds(), d.colors(), d.theme(),
+                    d.density(), d.fontSize(), d.hiddenColumns(), d.extraColumns(), d.notifications(),
                     d.priceAlerts());
 
             RowMetrics m = Metrics.compute(item, quote, targets, num(c.get("fxRate")), settings,

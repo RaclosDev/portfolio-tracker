@@ -2,12 +2,14 @@ import {
   computeLedger,
   computeTaxYears,
   localToday,
+  pickPositions,
   valueCartera,
   withKinds,
   type CarteraValuation,
   type CarteraView,
   type Ledger,
   type TaxYear,
+  type TickerLedger,
 } from '@/shared';
 import { useMemo } from 'react';
 
@@ -23,7 +25,18 @@ export interface CarteraModel {
 
 /** Libro FIFO, valoración y Renta a partir del registro (todo en el navegador, con el motor compartido). */
 export function buildModel(view: CarteraView): CarteraModel {
-  const ledger = computeLedger(view.operations, withKinds(view.instruments, view.quotes));
+  return modelOf(view, computeLedger(view.operations, withKinds(view.instruments, view.quotes)));
+}
+
+/** El modelo con solo las posiciones que pasan el filtro. El peso de cada una sigue siendo sobre la cartera entera. */
+export function filterModel(full: CarteraModel, keep: (t: TickerLedger) => boolean): CarteraModel {
+  const { ledger, operations } = pickPositions(full.ledger, full.view.operations, keep);
+  const m = modelOf({ ...full.view, operations }, ledger);
+  const weights = new Map(full.valuation.open.map((r) => [r.ticker, r.weight]));
+  return { ...m, valuation: { ...m.valuation, open: m.valuation.open.map((r) => ({ ...r, weight: weights.get(r.ticker) ?? r.weight })) } };
+}
+
+function modelOf(view: CarteraView, ledger: Ledger): CarteraModel {
   const valuation = valueCartera({
     ledger,
     instruments: view.instruments,
@@ -33,7 +46,8 @@ export function buildModel(view: CarteraView): CarteraModel {
   });
   const taxYears = computeTaxYears(ledger, new Date().getFullYear());
   const names = new Map<string, string>();
-  for (const r of [...valuation.open, ...valuation.closed]) names.set(r.ticker, r.name);
+  // También los otros tickers de la posición: Registro y Renta citan el de cada operación.
+  for (const r of [...valuation.open, ...valuation.closed]) for (const t of [r.ticker, ...r.ledger.members]) names.set(t, r.name);
   const brokers = [...new Set(view.operations.map((o) => o.broker).filter((b): b is string => !!b))].sort();
   return { view, ledger, valuation, taxYears, names, brokers };
 }

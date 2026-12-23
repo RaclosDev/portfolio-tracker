@@ -30,6 +30,12 @@ describe('parseTable', () => {
     ]);
   });
 
+  it('la columna «Orden» con la celda vacía no quita la orden que ya tenga el valor', () => {
+    const t = parseTable([['Ticker', 'Orden', 'Orden venta'], ['SAN.MC', '', ''], ['BBVA.MC', 'No', 'Sí']])!;
+    expect(t.rows[0]).toEqual({ symbol: 'SAN.MC' });
+    expect(t.rows[1]).toEqual({ symbol: 'BBVA.MC', orderActive: false, sellOrderActive: true });
+  });
+
   it('entiende lo que exporta la app y no toca lo que viene vacío', () => {
     const t = parseTable([
       ['Nombre', 'Ticker', 'Compra 1', 'Dist. 1', 'Objetivo bróker', 'Bróker', 'Orden', 'Precio orden', 'Hasta'],

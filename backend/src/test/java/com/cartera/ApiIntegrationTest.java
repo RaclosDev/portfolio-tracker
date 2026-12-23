@@ -212,6 +212,13 @@ class ApiIntegrationTest {
         mvc.perform(auth(post("/api/portfolio/import"), token).contentType(MediaType.APPLICATION_JSON)
                         .content(req.replace("\"amountEur\":500", "\"amountEur\":-500")))
                 .andExpect(status().isBadRequest());
+        // El origen es el que dice el archivo: el Excel propio trae operaciones apuntadas a mano.
+        mvc.perform(auth(post("/api/portfolio/import"), token).contentType(MediaType.APPLICATION_JSON)
+                        .content(req.replace("2026-01-05", "2026-01-06").replace("\"amountEur\":500", "\"amountEur\":500,\"source\":\"excel\"")))
+                .andExpect(status().isOk());
+        mvc.perform(auth(get("/api/portfolio"), token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.operations[?(@.source == 'manual')].date").value("2026-01-05"))
+                .andExpect(jsonPath("$.operations[?(@.source == 'excel')].date").value("2026-01-06"));
         mvc.perform(auth(get("/api/portfolio/history"), token).param("from", "2026-02-30").param("to", "2026-03-01"))
                 .andExpect(status().isBadRequest());
     }

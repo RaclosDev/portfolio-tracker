@@ -20,7 +20,7 @@ it('la clase sigue puesta mientras la use alguien, y soltarla dos veces no la qu
   expect(classes.has('has-ficha')).toBe(false);
 });
 
-it.each(['styles.css', 'skin-paper.css'])('%s no lleva :has() en la raíz (repasa la página entera en cada cambio)', (file) => {
+it.each(['styles.css'])('%s no lleva :has() en la raíz (repasa la página entera en cada cambio)', (file) => {
   const text: string = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
   expect(text.length).toBeGreaterThan(1000);
   const css = text.replace(/\/\*[\s\S]*?\*\//g, '');

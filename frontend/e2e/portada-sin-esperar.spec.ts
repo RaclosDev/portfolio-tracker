@@ -36,9 +36,10 @@ test('con el servidor caído la portada sigue ahí y el error sale en el acceso,
   await enter(page).click();
   const dialog = page.locator('dialog.auth-dialog');
   await expect(dialog).toContainText('No se puede conectar con el servidor.', { timeout: 15_000 });
-  up = true;
+  // La app también reintenta sola: con el servidor ya en pie, el botón podía desaparecer antes de pulsarlo.
   await dialog.getByRole('button', { name: 'Reintentar' }).click();
-  await expect(dialog.getByRole('textbox').first()).toBeVisible();
+  up = true;
+  await expect(dialog.getByRole('textbox').first()).toBeVisible({ timeout: 20_000 });
 });
 
 test('con el registro cerrado, los botones pasan a «Entrar» cuando se sabe', async ({ page }) => {

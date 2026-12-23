@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeLedger } from './ledger.ts';
-import { readCash, readTargets, splitContribution, targetRows, wealthByBroker, type CashBalances } from './plan.ts';
+import { readCash, readTargets, recreatedInCash, splitContribution, targetRows, wealthByBroker, type CashBalances } from './plan.ts';
 import { operationInputSchema, type Operation, type OperationInput } from './schemas.ts';
 import type { HoldingRow } from './view.ts';
 
@@ -32,6 +32,17 @@ describe('efectivo por bróker', () => {
       { date: '2026-12-08', ticker: 'X', type: 'buy', shares: 1, amountEur: 100, broker: 'Otro' },
     ], cash);
     expect(r.find((w) => w.broker === 'ING')).toMatchObject({ movedEur: 266, cashEur: 766 });
+  });
+
+  it('borrar y recuperar una operación que ya estaba en el saldo no vuelve a restarla', () => {
+    const included: CashBalances = { ING: { eur: 500, date: '2026-12-01', lastOpId: 2 } };
+    const bought: OperationInput = { date: '2026-12-05', ticker: 'X', type: 'buy', shares: 1, amountEur: 100, broker: 'ING' };
+    const next = recreatedInCash(included, { id: 2, broker: 'ING', date: '2026-12-05' }, 3)!;
+    // La 3 es la recuperada; la 2 ya no existe.
+    expect(wealth([{ ...bought, broker: 'Otro' }, bought], readCash(next)).find((w) => w.broker === 'ING')).toMatchObject({ cashEur: 500 });
+    // Una posterior al saldo se vuelve a contar, y otra vez borrada y recuperada sigue dentro.
+    expect(recreatedInCash(included, { id: 5, broker: 'ING', date: '2026-12-05' }, 6)).toBeNull();
+    expect(recreatedInCash(next, { id: 3, broker: 'ING', date: '2026-12-05' }, 9)!.ING!.included).toEqual([9]);
   });
 
   it('importar operaciones antiguas o apuntar una futura no mueve el saldo de hoy', () => {
@@ -75,6 +86,15 @@ describe('pesos objetivo', () => {
     expect(parts.map((p) => p.eur)).toEqual([0, 20, 80]);
     expect(parts[1]!.shares).toBe(2);
     expect(parts[2]!.shares).toBeNull();
+  });
+
+  it('el peso de después es el de las acciones enteras que se compran, no el del dinero que les tocaba', () => {
+    const two = targetRows([{ ticker: 'A', name: 'A', weight: 0.5 }, { ticker: 'B', name: 'B', weight: 0.5 }], [holding('A', 500, 60), holding('B', 500, 400)], 1000);
+    const { parts } = splitContribution(two, 1000, 200);
+    // 100 € para cada uno: una acción de A (60 €) y ninguna de B.
+    expect(parts.map((p) => [p.shares, p.cost])).toEqual([[1, 60], [0, 0]]);
+    expect(parts[0]!.after).toBeCloseTo(560 / 1060);
+    expect(parts[1]!.after).toBeCloseTo(500 / 1060);
   });
 
   it('si los objetivos no suman el 100 %, dice lo que queda sin destino', () => {

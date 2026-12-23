@@ -49,8 +49,7 @@ export function checkOperation(d: OperationDraftCheck): OperationProblem | null 
     (trade && at('op-shares', d.shares.trim() ? null : 'Indica cuántas')) ||
     (trade && at('op-price', bad(d.price))) ||
     at(isIncome(d.type) ? 'op-fees2' : 'op-fees', bad(d.fees)) ||
-    // El bruto de un cobro puede ir en negativo (una corrección del bróker); lo demás, no.
-    d.amounts?.map(([field, raw]) => at(field, numberProblem(raw, { zero: true, negative: field === 'op-gross', max: MAX_AMOUNT }))).find(Boolean);
+    d.amounts?.map(([field, raw]) => at(field, numberProblem(raw, { zero: true, max: MAX_AMOUNT }))).find(Boolean);
   if (badNumber) return badNumber;
   if (isIncome(d.type) && d.amounts?.some(([field, raw]) => field === 'op-gross' && !raw.trim())) return at('op-gross', 'Indica el importe.');
   if (d.type === 'split') {

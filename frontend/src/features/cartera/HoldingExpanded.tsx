@@ -1,5 +1,6 @@
+import { operationCurrency } from './operationCurrency.ts';
 import { PriceAlertButton } from '../alerts/PriceAlerts.tsx';
-import { DEFAULT_SETTINGS, OPERATION_LABELS, instrumentKind, localToday, positionStats, sellMetrics, tradingViewSymbol, type Item, type Operation } from '@/shared';
+import { brokerShares, DEFAULT_SETTINGS, OPERATION_LABELS, instrumentKind, localToday, positionStats, sellMetrics, tradingViewSymbol, type Item, type Operation } from '@/shared';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { avgPrice, money, pct, qty, share, shortDate, shortMoney } from '../../lib/format.ts';
 import { useSize } from '../../lib/useSize.ts';
@@ -152,7 +153,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const dayPct = holding?.dayChangeEur != null && holding.valueEur != null && holding.valueEur - holding.dayChangeEur > 0
     ? holding.dayChangeEur / (holding.valueEur - holding.dayChangeEur)
     : null;
-  const brokers = Object.entries(t.sharesByBroker).filter(([, n]) => n > 1e-9);
+  const brokers = brokerShares(t);
   // En las tarjetas, sin céntimos o abreviado si no cabe; el importe exacto va entonces en el detalle.
   const eur = (v: number | null | undefined) => phone || tiny ? shortMoney(v, { cents: holding ? 0 : 10_000 }) : shortMoney(v, { cents: 100_000 });
   const tirKpi = (
@@ -234,7 +235,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
         </button>
       )}
       {/* En escritorio el aviso se pone desde «Alerta» de la barra del gráfico, como en Vigilar. */}
-      {(phone || !symbol) && <PriceAlertButton symbol={quote?.symbol ?? ticker} name={name} current={last} currency={quote?.currency} />}
+      {phone && symbol && <PriceAlertButton symbol={quote?.symbol ?? symbol} name={name} current={last} currency={quote?.currency} />}
     </>
   );
   // Lo que las tablas del móvil (desde 10.000 €) y las tarjetas enseñan sin céntimos.
@@ -302,7 +303,9 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
         <SellSimulator model={model} ticker={ticker} name={name} price={last} currency={cur} fxRate={fxRate} onClose={() => setSimulating(false)}
           onSell={(draft) => {
             setSimulating(false);
-            onAddOperation(draft);
+            // El precio es de la bolsa que cotiza: la venta va a ese valor; si no es ninguno de los tuyos, se deja por escribir.
+            const at = row?.listings.find((i) => i.symbol && i.symbol === quote?.symbol);
+            onAddOperation(at || !quote || cur === inst?.currency ? { ...draft, ticker: at?.ticker ?? draft.ticker } : { ...draft, price: undefined, fees: undefined });
           }} />
       )}
       {!phone && tabBar}
@@ -532,7 +535,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                 ))}
               </div>
             )}
-            <OperationsTable ops={shownOps} t={t} cur={cur} onEdit={onEditOperation} compact={!wide} tiny={tiny} />
+            <OperationsTable ops={shownOps} t={t} curOf={(o) => { const i = model.view.instruments.find((x) => x.ticker === o.ticker); return operationCurrency(o, i, i?.symbol ? quotes[i.symbol]?.currency : cur); }} onEdit={onEditOperation} compact={!wide} tiny={tiny} />
           </>
         )}
         {data === 'fondo' && composition && (

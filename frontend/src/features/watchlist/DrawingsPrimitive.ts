@@ -743,8 +743,10 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
           ctx.fillStyle = ctx.strokeStyle;
           stroke([seg]);
           const l = levels[i] ?? 0;
-          const [p0, p1, p2] = d.points as [ChartPoint, ChartPoint, ChartPoint];
-          const label = d.type === 'fibext' ? `${l.toLocaleString('es-ES')} (${es(p2.p + (p1.p - p0.p) * l, this.precision)})` : l.toLocaleString('es-ES');
+          const [p0, p1, p2] = d.points as [ChartPoint, ChartPoint, ChartPoint | undefined];
+          // Con dos puntos puestos aún no hay niveles que nombrar.
+          if (d.type === 'fibext' && !p2) return;
+          const label = d.type === 'fibext' && p2 ? `${l.toLocaleString('es-ES')} (${es(p2.p + (p1.p - p0.p) * l, this.precision)})` : l.toLocaleString('es-ES');
           ctx.fillText(label, seg[0] + 4, seg[1] - 3);
         });
         const [a, b, c] = g.handles;

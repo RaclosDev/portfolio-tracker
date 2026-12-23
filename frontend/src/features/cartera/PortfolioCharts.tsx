@@ -70,14 +70,15 @@ function History({ first, mode, selection, onSelection, liveValue, tickers, regi
     // Tras apuntar una operación, la gráfica de antes se queda hasta que llega la nueva (sin el precio en directo).
     placeholderData: (previous: PortfolioHistory | undefined, query?: { queryKey: readonly unknown[] }) =>
       query && query.queryKey[1] === from && query.queryKey[2] === to && query.queryKey[3] === (tickers?.join(',') ?? '') ? previous : undefined });
-  // La de un año sin filtros es la que sale al entrar: se pinta la última guardada hasta que llegue la de ahora, y se
+  // La de un año (con el filtro guardado, si lo hay) es la que sale al entrar: se pinta la última guardada hasta que llegue la de ahora, y se
   // queda si no llega. No entra en la caché de consultas: así se pide siempre.
-  const isDefault = period === '1y' && !tickers;
-  const saved = useMemo(() => savedHistory(registry), [registry]);
+  const isDefault = period === '1y';
+  const tickersKey = tickers?.join(',');
+  const saved = useMemo(() => savedHistory(registry, tickersKey?.split(',')), [registry, tickersKey]);
   const data = history.data ?? (isDefault && valid ? saved : undefined);
   const updating = history.isPlaceholderData || (!history.data && !!data && !history.isError);
   const points = !data ? [] : data.available ? data.available.points : history.isPlaceholderData ? data.points : withLiveToday(data.points, today, liveValue);
-  useEffect(() => { if (isDefault && history.data && !history.isPlaceholderData) saveHistory(registry, history.data); }, [isDefault, history.data, history.isPlaceholderData, registry]);
+  useEffect(() => { if (isDefault && history.data && !history.isPlaceholderData) saveHistory(registry, history.data, tickersKey?.split(',')); }, [isDefault, history.data, history.isPlaceholderData, registry, tickersKey]);
   useEffect(() => onUpdating(updating), [onUpdating, updating]);
   const setDate = (field: 'from' | 'to', value: string) => {
     onSelection({ custom: { from, to, [field]: value }, period: 'custom' });
@@ -133,12 +134,6 @@ export function PortfolioCharts({ model, full }: { model: CarteraModel; full: Ca
   const [shareSlot, setShareSlot] = useState<HTMLElement | null>(null);
   const first = model.view.operations.reduce((d, o) => o.date < d ? o.date : d, localToday());
   const tickers = useMemo(() => (model === full ? undefined : [...new Set(model.view.operations.map((o) => o.ticker))].sort()), [model, full]);
-  // Un traspaso a un fondo que el filtro esconde sigue sumando «en camino» en el resumen: ahí mandan los cierres.
-  const crossing = useMemo(() => {
-    if (!tickers) return false;
-    const refs = new Set(model.view.operations.map((o) => o.transferRef).filter(Boolean));
-    return full.view.operations.some((o) => o.transferRef && refs.has(o.transferRef) && !tickers.includes(o.ticker));
-  }, [model, full, tickers]);
   const { operations, instruments } = full.view;
   const registry = useMemo(() => registryKey({ operations, instruments }), [operations, instruments]);
   const [selection, setSelection] = useState<HistorySelection>(() => ({
@@ -154,7 +149,7 @@ export function PortfolioCharts({ model, full }: { model: CarteraModel; full: Ca
       {VIEWS.map(({ label, title }, i) => <button type="button" key={label} title={title} aria-pressed={view === i} onClick={() => setView(i)}>{label}</button>)}
     </div>
     <History first={first} mode={VIEWS[view]!.mode} selection={selection} onSelection={setSelection} shareSlot={shareSlot} onUpdating={setUpdating}
-      tickers={tickers} registry={registry} liveValue={crossing || model.valuation.summary.missing.length ? null : model.valuation.summary.valueEur} />
+      tickers={tickers} registry={registry} liveValue={model.valuation.summary.missing.length ? null : model.valuation.summary.valueEur} />
   </section>;
 }
 

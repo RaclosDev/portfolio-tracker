@@ -23,6 +23,15 @@ public record ItemResponse(
                 i.getCreatedAt(), i.getUpdatedAt());
     }
 
+    /** Con orden de compra puesta y sin caducar ({@code orderUntil} incluido): caducada, el banco ya la ha quitado. */
+    public boolean buyOrderLive(LocalDate today) {
+        return orderActive && (orderUntil == null || !orderUntil.isBefore(today));
+    }
+
+    public boolean sellOrderLive(LocalDate today) {
+        return sellOrderActive && (sellOrderUntil == null || !sellOrderUntil.isBefore(today));
+    }
+
     public ItemResponse withIsin(String isin) {
         return new ItemResponse(id, listId, symbol, ticker, isin, name, buyPrices, brokerTarget, brokerName,
                 investAmount, sharesOverride, orderActive, orderPrice, orderUntil, sellPrices, sellOrderActive, sellOrderPrice,
