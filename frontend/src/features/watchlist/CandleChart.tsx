@@ -30,6 +30,7 @@ import { confirmAction, toast } from '../../components/feedback.tsx';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { PriceAlertDialog, TrendAlertDialog, usePriceAlerts, type PriceAlert } from '../alerts/PriceAlerts.tsx';
 import { BENCHMARKS } from './benchmarks.ts';
+import { scrollBehavior } from '../../lib/motion.ts';
 import { canShareFiles, composeImage, downloadImage, shareImage } from '../../lib/shareImage.ts';
 import { inverse, type DrawingsChange } from './drawingsChange.ts';
 import { drawingsQuery, useDrawingsSave } from './drawingsQuery.ts';
@@ -2203,6 +2204,21 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     setAutoOn(true);
     showPeriod(period);
   };
+  /** Como recién abierto: la vista del periodo y, si la ficha va en la página, pegada otra vez a la cabecera. */
+  const recenter = () => {
+    resetView();
+    const root = rootRef.current;
+    if (!root || full || root.closest('dialog')) return;
+    // Lo mismo que queda arriba al abrirla: la fila del valor o, si está oculta, la ficha.
+    const tr = root.closest('tr');
+    const row = tr?.previousElementSibling as HTMLElement | null | undefined;
+    const top = row?.offsetHeight ? row : tr ?? root.closest('.xp');
+    if (!top) return;
+    // Con la página arriba del todo la cabecera aún no está pegada: cuenta lo que ocupará cuando lo esté.
+    const bar = document.querySelector('.topbar')?.getBoundingClientRect();
+    const header = bar ? Math.min(bar.bottom, bar.height) : 0;
+    window.scrollBy({ top: top.getBoundingClientRect().top - Math.max(0, header), behavior: scrollBehavior() });
+  };
   // El doble clic en el eje de tiempo se suscribe una vez por gráfico: llama a la última versión (con el periodo y el
   // intervalo de ahora, no los de cuando se creó el gráfico), como fitRef.
   const resetViewRef = useRef(resetView);
@@ -2268,7 +2284,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   };
   // «Ir a la última vela» (»|) de TradingView: aparece al alejarse del final; y doble clic en el eje de tiempo
   // lo restablece.
-  const [awayFromEnd, setAwayFromEnd] = useState<{ bottom: number; right: number } | null>(null);
+  const [corner, setCorner] = useState<{ bottom: number; right: number; away: boolean } | null>(null);
   useEffect(() => {
     const chart = chartRef.current;
     const box = boxRef.current;
@@ -2277,10 +2293,9 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     const check = () => {
       const r = ts.getVisibleLogicalRange();
       const away = !!r && r.to < barsRef.current.length - 2;
-      setAwayFromEnd((prev) => {
-        if (!away) return null;
-        const next = { bottom: ts.height() + 10, right: chart.priceScale('right').width() + 10 };
-        return prev && prev.bottom === next.bottom && prev.right === next.right ? prev : next;
+      setCorner((prev) => {
+        const next = { bottom: ts.height() + 10, right: chart.priceScale('right').width() + 10, away };
+        return prev && prev.bottom === next.bottom && prev.right === next.right && prev.away === away ? prev : next;
       });
     };
     ts.subscribeVisibleLogicalRangeChange(check);
@@ -2840,6 +2855,11 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
               ))}
             </div>
           )}
+          {!phone && (
+            <button type="button" className="xp-candles__tb" title="Centrar" aria-label="Centrar" onClick={recenter}>
+              <ChartIcon name="locate" />
+            </button>
+          )}
           {/* Entrar y salir, siempre en el mismo sitio y fuera de lo que se desliza. */}
           <button
             type="button"
@@ -3049,16 +3069,28 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
               <small>{(() => { const c = parseInterval(typedInterval); return c ? intervalTitle(c.step, c.n) : 'Ej.: 5, 2h, D, S, M'; })()}</small>
             </form>
           )}
-          {awayFromEnd && (
+          {corner?.away && (
             <button
               type="button"
               className="xp-candles__latest"
-              style={{ bottom: awayFromEnd.bottom, right: awayFromEnd.right }}
+              style={{ bottom: corner.bottom, right: corner.right }}
               title="Ir a la última vela"
               aria-label="Ir a la última vela"
               onClick={() => chartRef.current?.timeScale().scrollToRealTime()}
             >
               <ChartIcon name="latest" />
+            </button>
+          )}
+          {/* En el móvil la barra va llena: sale aquí, junto al anterior, solo cuando se ha movido la vista. */}
+          {phone && corner && (custom || !autoOn) && (
+            <button
+              type="button"
+              className="xp-candles__latest"
+              style={{ bottom: corner.bottom, right: corner.right + (corner.away ? 44 : 0) }}
+              aria-label="Centrar"
+              onClick={recenter}
+            >
+              <ChartIcon name="locate" />
             </button>
           )}
           {dropPane && <div className="xp-candles__drop" style={{ top: dropPane.top, height: dropPane.height }} aria-hidden="true" />}

@@ -8,6 +8,7 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Gráfico
 
+- Vuelve «Centrar»: deja el gráfico y la ficha como recién abiertos, también en Cartera y en el móvil (#346).
 - Al pasar a semanal o mensual siguen a la vista las compras, las ventas y los dividendos, cada uno en su vela (#345).
 - Arrastrar un texto recién escrito no lo pierde (#345).
 - La repetición de barras empieza en la vela elegida y no salta de fecha al llegar historia antigua (#345).
