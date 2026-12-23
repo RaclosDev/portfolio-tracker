@@ -2969,6 +2969,8 @@ dialog select:not([multiple]) {
   .sheet__edit-actions { display: none; }
 }
 .xp__tools .btn:not(.preview__add-more) > .icon { display: none; }
+/* Las ventas van de un solo color: las lejanas, con el punto hueco, como en el carril. */
+.sheet-levels--sell .sheet-level--far .sheet-level__dot { background: none; box-shadow: inset 0 0 0 1.5px var(--lv); }
 .sheet-level--unknown .sheet-level__dot { background: none; box-shadow: inset 0 0 0 1.5px var(--text-2); opacity: 0.5; }
 /* «Visitados» no tiene precios puestos: sus columnas solo enseñaban guiones. */
 .wl-table--visited :is(th, td).col-mobile-buy { display: none !important; }
