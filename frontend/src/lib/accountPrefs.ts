@@ -116,7 +116,7 @@ function pick<T>(server: Prefs | undefined, loaded: boolean, local: unknown, key
 const SYNCED_PREFIXES = ['watchlist.velas.', 'watchlist.orden.', 'watchlist.filtros.', 'watchlist.cartera.orden.'];
 const SYNCED_KEYS = new Set([
   'cartera.filtros', 'watchlist.ficha.movil', 'watchlist.evolucion.indice', 'watchlist.detalle.vista',
-  'watchlist.cartera.reparto', 'watchlist.cartera.detalle.pestana', 'watchlist.cartera.detalle.resumen',
+  'watchlist.cartera.reparto', 'watchlist.cartera.evolucion', 'watchlist.cartera.detalle.pestana', 'watchlist.cartera.detalle.resumen',
   'watchlist.cartera.columnaMovil', 'watchlist.cartera.etiquetas',
 ]);
 export const isSyncedKey = (key: string) => SYNCED_KEYS.has(key) || SYNCED_PREFIXES.some((p) => key.startsWith(p));
