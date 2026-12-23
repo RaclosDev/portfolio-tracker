@@ -39,6 +39,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -49,6 +51,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Vigilancia de precios: en cada comprobación calcula el estado de todos los valores de las listas del usuario,
@@ -227,10 +230,16 @@ public class AlertService {
             if (until != null && now.isBefore(until) && !(summaryNow && n.enabled())) return List.of();
         }
 
-        List<Row> rows = rows(data, maxAgeMs, false);
         List<Settings.PriceAlert> priceAlerts = s.priceAlerts() == null ? List.of() : s.priceAlerts();
-        Map<String, Quote> priceQuotes = priceAlerts.isEmpty() ? Map.of()
-                : watchlist.quotes(priceAlerts.stream().map(Settings.PriceAlert::symbol).distinct().toList(), maxAgeMs);
+        Set<String> alertSymbols = priceAlerts.stream().map(Settings.PriceAlert::symbol).collect(Collectors.toSet());
+        // Una sola petición para todas las listas y los avisos de precio. Los precios se pasan a cada lista en vez de
+        // confiar en la caché: si la fuente falla, cada una volvería a pedirlos.
+        Map<String, Quote> quotes = watchlist.quotes(Stream.concat(data.lists().stream().flatMap(l -> l.items().stream())
+                .map(ItemResponse::symbol), alertSymbols.stream()).distinct().toList(), maxAgeMs);
+        List<Row> rows = rows(data, quotes, false);
+        Map<String, Quote> priceQuotes = quotes.entrySet().stream()
+                .filter(e -> e.getValue() != null && alertSymbols.contains(e.getKey()))
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
         boolean priceOpen = priceQuotes.values().stream().anyMatch(q -> q != null && !still(q));
         if (!force && (!n.enabled() || (allClosed(rows) && !priceOpen))) slowUntil.put(userId, now.plus(SLOW_INTERVAL));
         else slowUntil.remove(userId);
@@ -346,17 +355,19 @@ public class AlertService {
     }
 
     /**
-     * Dirección que abre el aviso al pulsarlo: la lista del valor ({@code /lista/:id}, ruta de la web). Un aviso de
-     * precio no cuelga de ninguna lista: si el valor está en alguna se abre esa y, si no, la última pantalla ({@code /}).
+     * Dirección que abre el aviso al pulsarlo: la ficha del valor en su lista ({@code /lista/4?valor=IBE.MC}, ver
+     * {@code valueParam.ts}). Un aviso de precio no cuelga de ninguna lista: si el valor está en alguna se abre esa y, si
+     * no, la ficha sobre la última pantalla. Una web anterior no conoce {@code valor} y abre la lista, como siempre.
      */
     static String urlOf(Alert alert, List<Row> rows) {
+        String value = "?valor=" + URLEncoder.encode(alert.symbol(), StandardCharsets.UTF_8);
         for (Row row : rows) {
             ItemResponse item = row.item();
             boolean same = alert.kind() == AlertKind.price ? item.symbol().equals(alert.symbol())
                     : item.id() != null && item.id() == alert.itemId();
-            if (same && item.listId() != null && item.listId() > 0) return "/lista/" + item.listId();
+            if (same && item.listId() != null && item.listId() > 0) return "/lista/" + item.listId() + value;
         }
-        return "/";
+        return "/" + value;
     }
 
     /** ¿Ha llegado a algún dispositivo, o no había a quién mandarlo? Un fallo al enviar cuenta como no entregado. */
@@ -417,7 +428,8 @@ public class AlertService {
         pendingPush.remove(userId); // un aviso que no llegó antes del silencio ya no se manda
         Instant next = silentUntil.get(userId);
         if (next != null && now.isBefore(next)) return;
-        List<Row> orders = rows(data, maxAgeMs, true);
+        List<Row> orders = rows(data, watchlist.quotes(data.lists().stream().flatMap(l -> l.items().stream())
+                .filter(AlertService::hasOrder).map(ItemResponse::symbol).distinct().toList(), maxAgeMs), true);
         recordTouched(userId, orders, now);
         if (allClosed(orders)) silentUntil.put(userId, now.plus(SLOW_INTERVAL));
         else silentUntil.remove(userId);
@@ -512,12 +524,12 @@ public class AlertService {
     }
 
     /** {@code onlyOrders}: solo los valores con una orden activa (lo único que se mira en horas de silencio). */
-    private List<Row> rows(AlertWorkset.UserData data, Long maxAgeMs, boolean onlyOrders) {
+    private List<Row> rows(AlertWorkset.UserData data, Map<String, Quote> quotes, boolean onlyOrders) {
         List<Row> rows = new ArrayList<>();
         for (AlertWorkset.ListData l : data.lists()) {
             List<ItemResponse> listed = onlyOrders ? l.items().stream().filter(AlertService::hasOrder).toList() : l.items();
             if (listed.isEmpty()) continue;
-            WatchlistView view = watchlist.build(l.list(), listed, data.settings(), false, maxAgeMs);
+            WatchlistView view = watchlist.build(l.list(), listed, data.settings(), quotes);
             rows.addAll(view.rows());
         }
         return rows;

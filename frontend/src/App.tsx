@@ -1,9 +1,9 @@
-import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, localToday, type Item, type OperationInput, type TouchedOrder, type SymbolSearchResult, type WatchlistRow } from '@/shared';
+import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, localToday, type Item, type OperationInput, type TouchedOrder, type SymbolSearchResult, type WatchlistRow, type WatchlistView } from '@/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { Navigate, useLocation, useNavigate } from 'react-router';
-import { api, DEMO } from './api/client.ts';
+import { api, DEMO, sessionHinted } from './api/client.ts';
 import { EMBED } from './demo/embed.ts';
 import { invalidateUserData, LS_LIST, LS_PAGE } from './api/bootstrap.ts';
 import { USER_DATA } from './api/userData.ts';
@@ -22,7 +22,9 @@ import { HoverInfo } from './components/HoverInfo.tsx';
 import { useOnline } from './lib/useOnline.ts';
 import { PricesOffline } from './lib/pricesOffline.ts';
 import { MOBILE, useMedia } from './lib/useMedia.ts';
-import { backSettled } from './components/backClose.ts';
+import { backSettled, closeAll } from './components/backClose.ts';
+import { unlocked } from './lib/openPath.ts';
+import { keptSearch, valueParam } from './lib/valueParam.ts';
 import { setPrivate, usePrivate } from './lib/privacy.ts';
 import { usePullToRefresh } from './lib/usePullToRefresh.ts';
 import { ListMenu } from './components/ListMenu.tsx';
@@ -47,6 +49,12 @@ import { retryableLazy, SectionBoundary } from './lib/sectionBoundary.tsx';
 // (sin conexión), el siguiente intento la vuelve a pedir (ver `lib/sectionBoundary.tsx`).
 const loadCartera = () => import('./features/cartera/CarteraPage.tsx').then((m) => ({ default: m.CarteraPage }));
 const CarteraPage = retryableLazy(loadCartera);
+// Quien abre directamente la Cartera (por la dirección o por ser lo último que vio) necesita su trozo seguro: se pide ya,
+// mientras contesta la sesión, y no cuando llegan los datos. Sin sesión se verá la portada, que no lo usa; en la demo no
+// hay sesión que esperar y competiría con sus datos (medido: 150 ms más lenta).
+if (!DEMO && sessionHinted() && (parseRoute(window.location.pathname)?.page ?? localStorage.getItem(LS_PAGE)) === 'cartera') {
+  void loadCartera().catch(() => undefined);
+}
 const NewOperation = retryableLazy(() => import('./features/cartera/NewOperation.tsx').then((m) => ({ default: m.NewOperation })));
 const ItemDialog = retryableLazy(() => import('./features/items/ItemDialog.tsx').then((m) => ({ default: m.ItemDialog })));
 const SettingsDialog = retryableLazy(() => import('./features/settings/SettingsDialog.tsx').then((m) => ({ default: m.SettingsDialog })));
@@ -79,9 +87,9 @@ function scrollToTop() {
 const refreshError = (e: unknown) => { if (navigator.onLine !== false) toastError('No se pudieron actualizar las cotizaciones.')(e); };
 
 export function App() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const route = parseRoute(pathname);
-  if (!route) return <Navigate to={lastPath()} replace />;
+  if (!route) return <Navigate to={lastPath() + keptSearch(search)} replace />;
   return <AppScreen route={route} />;
 }
 
@@ -501,6 +509,39 @@ function AppScreen({ route }: { route: AppRoute }) {
     setTimeout(run, 0);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Abre la ficha de un valor desde un aviso (la campana o la notificación): en su lista o, si no está en ninguna, la previa. */
+  const lastOpen = useRef(0);
+  const openValue = async (symbol: string, fromNotification = false) => {
+    const mine = ++lastOpen.current;
+    // La lista que ya está cargada contesta sin pedir nada; y si la petición falla, puede haber llegado mientras.
+    const here = () => (listId == null || listId === VISITED_LIST_ID ? undefined
+      : qc.getQueryData<WatchlistView>(keys.watchlist(listId))?.rows.find((r) => r.item.symbol === symbol)?.item);
+    const item = here()
+      ?? await qc.fetchQuery({ queryKey: keys.items, queryFn: api.items }).then((all) => all.find((i) => i.symbol === symbol && i.listId === listId) ?? all.find((i) => i.symbol === symbol), () => here());
+    // Otro aviso tocado mientras: vale el último, y lo que hubiera abierto el anterior se cierra.
+    if (mine !== lastOpen.current || (fromNotification && !(await closeAll())) || mine !== lastOpen.current) return;
+    // También lo que aún no ha llegado a salir (se descarga al abrirse).
+    setPeek(null);
+    setLocate(null);
+    if (!item) return setPeek({ symbol });
+    await backSettled();
+    if (mine !== lastOpen.current) return;
+    openOnArrival();
+    setLocate(item.id);
+    if (window.location.pathname !== `${DEMO ? '/demo' : ''}${listPath(item.listId)}`) navigate(listPath(item.listId));
+  };
+  // Notificación tocada, con la app cerrada o abierta: `/lista/4?valor=IBE.MC`.
+  const { search } = useLocation();
+  useEffect(() => {
+    const symbol = valueParam(search);
+    if (!symbol) return;
+    // Fuera de la dirección: ni recargar ni «Atrás» la vuelven a abrir.
+    // Con el mismo estado del historial, que lleva las ventanas abiertas (`backClose.ts`); el enrutador se entera por el aviso.
+    window.history.replaceState(window.history.state, '', window.location.pathname);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    void unlocked().then(() => openValue(symbol, true));
+  }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <PricesOffline value={!online ? 'Sin conexión: precio guardado' : refetchFailed ? 'Sin conexión con el servidor: precio guardado' : ''}>
     <div className="app">
@@ -777,14 +818,7 @@ function AppScreen({ route }: { route: AppRoute }) {
             itemIds={new Map((view?.rows ?? []).map((r) => [r.item.symbol, r.item.id]))}
             mine={myValues}
             onClose={() => setShowAlerts(false)}
-            onPeek={(symbol) => void qc.fetchQuery({ queryKey: keys.items, queryFn: api.items }).catch(() => []).then(async (items) => {
-              const item = items.find((i) => i.symbol === symbol);
-              if (!item) return setPeek({ symbol });
-              await backSettled();
-              openOnArrival();
-              setLocate(item.id);
-              navigate(listPath(item.listId));
-            })}
+            onPeek={(symbol) => void openValue(symbol)}
           />
         )}
       </Suspense>

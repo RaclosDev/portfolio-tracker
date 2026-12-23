@@ -15,26 +15,28 @@ const DASH = '–';
 
 /**
  * Decimales que trae un número (máx. 6): 20.345 → 3. Antes se queda en 7 cifras significativas, las que guarda
- * un float de 32 bits: Yahoo da 22.790000915527344 por 22.79 y no son seis decimales.
+ * un float de 32 bits: Yahoo da 22.790000915527344 por 22.79 y no son seis decimales. En precios ínfimos (criptos),
+ * los que den tres cifras: 0,0000111 y no 0,000011.
  */
 export const decimals = (v: number) => {
-  const s = String(Number(Number(v.toPrecision(7)).toFixed(6)));
-  const i = s.indexOf('.');
-  return i < 0 ? 0 : s.length - i - 1;
+  const abs = Math.abs(v);
+  const max = abs > 0 && abs < 0.001 ? Math.min(12, 2 - Math.floor(Math.log10(abs))) : 6;
+  return Number(v.toPrecision(7)).toFixed(max).replace(/\.?0+$/, '').split('.')[1]?.length ?? 0;
 };
 
 /**
  * Precio con decimales adaptados a su magnitud (2,485 vs 276,47). Con `currency` (la de la cotización)
  * añade su símbolo: 276,47 $, 2,485 €. Las libras en peniques (GBp) llevan «p».
- * Nunca redondea: si el precio trae más decimales (20,345 · 1,2345), se muestran todos (hasta 6, para no enseñar ruido de coma flotante).
+ * Nunca redondea: si el precio trae más decimales (20,345 · 1,2345), se muestran todos (hasta 6, o tres cifras en los ínfimos, para no enseñar ruido de coma flotante).
  */
 /**
  * Precio calculado (medio de compra, coste por lote): redondeado como una cotización, 3 decimales
- * por debajo de 10 y 2 por encima. `price` enseñaría todos los decimales de la división (6,828444 €).
+ * por debajo de 10 y 2 por encima (tres cifras si no llega a un céntimo). `price` enseñaría todos los decimales de la división (6,828444 €).
  */
 export function avgPrice(v: number | null | undefined, currency?: string | null) {
   if (v == null) return DASH;
-  return price(Number(v.toFixed(Math.abs(v) < 10 ? 3 : 2)), currency);
+  const abs = Math.abs(v);
+  return price(Number(abs < 0.01 ? v.toPrecision(3) : v.toFixed(abs < 10 ? 3 : 2)), currency);
 }
 
 export function price(v: number | null | undefined, currency?: string | null) {

@@ -29,6 +29,13 @@ class PriceAlertRulesTest {
     }
 
     @Test
+    void losPreciosInfimosNoSalenComoCero() {
+        assertThat(AlertRules.money(0.0000111, "EUR")).startsWith("0,0000111");
+        assertThat(AlertRules.money(0.411, "EUR")).startsWith("0,411");
+        assertThat(AlertRules.money(64.2, "EUR")).startsWith("64,20");
+    }
+
+    @Test
     void avisaAlCruzarUnaVezYOtraTrasVolverYLaEspera() {
         AlertRules.Memory m = new AlertRules.Memory(null, null, null);
         var r1 = AlertRules.evaluatePrice(List.of(below, above), quotes(8.3, 16.5), m, T0);

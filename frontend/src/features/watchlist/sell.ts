@@ -52,7 +52,7 @@ export const sellDraftOf = (item?: Partial<SellItem> | null): SellDraft => ({
 });
 
 /** El primer número mal escrito, si lo hay: no se trata como «vacío», que borraría el dato que ya había. */
-export const badSellNumber = (d: SellDraft) => firstInvalidNumber([...d.sellLevels, d.sellOrderPrice]);
+export const badSellNumber = (d: SellDraft) => firstInvalidNumber([...d.sellLevels, d.sellOrderActive ? d.sellOrderPrice : '']);
 
 /** Lo escrito, como se guarda. Una orden sin precio toma el de la primera venta. */
 export function sellDataOf(d: SellDraft): SellItem {

@@ -13,6 +13,13 @@ const DELAY = 350;
 /** Popover nativo (Chrome 114+, Safari 17+): sin él, `:popover-open` no es un selector válido y `matches` lanza. */
 export const HAS_POPOVER = typeof HTMLElement !== 'undefined' && 'showPopover' in HTMLElement.prototype;
 
+/** Con su menú abierto, el globo taparía la primera opción. */
+function menuOpen(el: Element): boolean {
+  const id = el.getAttribute('popovertarget');
+  if (id && document.getElementById(id)?.matches(':popover-open')) return true;
+  return el.hasAttribute('aria-haspopup') && el.getAttribute('aria-expanded') === 'true';
+}
+
 export function installTooltips(): void {
   // Sin popover se queda el `title` nativo del navegador.
   if (!HAS_POPOVER) return;
@@ -73,7 +80,7 @@ export function installTooltips(): void {
     if (!el) return;
     target = el;
     timer = window.setTimeout(() => {
-      if (target !== el || !el.isConnected) return;
+      if (target !== el || !el.isConnected || menuOpen(el)) return;
       tip.textContent = el.getAttribute('data-tip');
       tip.showPopover();
       place(el);
@@ -99,7 +106,7 @@ export function installTooltips(): void {
       described = focused;
     }
     timer = window.setTimeout(() => {
-      if (target !== el || !el.isConnected) return;
+      if (target !== el || !el.isConnected || menuOpen(el)) return;
       tip.showPopover();
       place(el);
     }, DELAY);

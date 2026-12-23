@@ -9,12 +9,13 @@ const precisionFor = (price: number) => (price < 1 ? 4 : price < 10 ? 3 : 2);
  * la mitad o más los necesita: los máximos, mínimos y el precio en directo traen fracciones de céntimo
  * (58,4234 en un cruce fuera del mercado principal) que ponían el eje a cinco decimales. Hay que pasarle las velas sin
  * ajustar por dividendos: las ajustadas salen de multiplicar por un factor y tienen decimales de sobra.
+ * Más de 6 solo salen en precios ínfimos (ver `decimals`).
  */
 export function pricePrecision(bars: Candle[], ...prices: (number | null | undefined)[]) {
   const base = precisionFor(bars.at(-1)?.c ?? prices.find((p) => p != null) ?? 1);
   const closes = bars.slice(-60).map((b) => decimals(b.c));
-  if (!closes.length) return Math.min(6, Math.max(base, ...prices.map((p) => (p == null ? 0 : decimals(p)))));
+  if (!closes.length) return Math.min(12, Math.max(base, ...prices.map((p) => (p == null ? 0 : decimals(p)))));
   let d = base;
-  while (d < 6 && closes.filter((n) => n > d).length >= closes.length * 0.5) d++;
+  while (d < 12 && closes.filter((n) => n > d).length >= closes.length * 0.5) d++;
   return d;
 }

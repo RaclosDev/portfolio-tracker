@@ -17,6 +17,8 @@ import {
 } from '@/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ExtraCards } from '../cartera/extraCards.ts';
+import { useExtraCards } from '../cartera/useExtraCards.ts';
 import { api, DEMO, downloadFile, reloadSession } from '../../api/client.ts';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton.tsx';
 import { buildModel } from '../cartera/model.ts';
@@ -140,10 +142,10 @@ function Row({ label, hint, info, stacked, children }: {
   );
 }
 
-function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <label className="switch" title={label}>
-      <input type="checkbox" role="switch" aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" role="switch" aria-label={label} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span />
     </label>
   );
@@ -273,6 +275,13 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   // --- Avisos (los manda el servidor; valen para todos los dispositivos)
   const [notif, setNotif] = useState(settings.notifications ?? DEFAULT_SETTINGS.notifications);
 
+  // --- Tarjetas opcionales del Resumen (van con las preferencias de la cuenta)
+  const savedCards = useExtraCards();
+  const [cardsDraft, setCardsDraft] = useState<Partial<ExtraCards>>({});
+  const cards: ExtraCards = { wealth: cardsDraft.wealth ?? savedCards.wealth, targets: cardsDraft.targets ?? savedCards.targets };
+  // Sin las preferencias de la cuenta no se sabe cómo están: ni se enseñan como apagadas ni se guardan.
+  const cardsChanged = savedCards.ready && (cards.wealth !== savedCards.wealth || cards.targets !== savedCards.targets);
+
   // Cambios sin guardar: «Atrás», ✕ y Cancelar preguntan antes de perderlos.
   const formState = JSON.stringify([
     invest, baseCurrency, refresh, bands, names, tagNames, blink, skin, theme, appIcon, density, fontSize, hidden, extra, colors, notif,
@@ -322,7 +331,13 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       colors,
     };
     try {
-      const res = await update.mutateAsync(next);
+      const before: ExtraCards = { wealth: savedCards.wealth, targets: savedCards.targets };
+      if (cardsChanged) await savedCards.save.mutateAsync(cards);
+      const res = await update.mutateAsync(next).catch((e: unknown) => {
+        // O se guarda todo o nada: «Cancelar» tiene que dejarlo como estaba.
+        if (cardsChanged) savedCards.save.mutate(before);
+        throw e;
+      });
       saved.current = res;
       toast('Ajustes guardados.');
       onClose();
@@ -407,6 +422,13 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         </Row>
         <Row label="Guía de la app">
           <button type="button" className="btn" onClick={onStartTour}>Ver la guía</button>
+        </Row>
+        <h4 className="settings-sub">En el resumen de Cartera</h4>
+        <Row label="Patrimonio">
+          <Switch label="Patrimonio" disabled={!savedCards.ready} checked={cards.wealth} onChange={(v) => setCardsDraft({ ...cardsDraft, wealth: v })} />
+        </Row>
+        <Row label="Pesos objetivo">
+          <Switch label="Pesos objetivo" disabled={!savedCards.ready} checked={cards.targets} onChange={(v) => setCardsDraft({ ...cardsDraft, targets: v })} />
         </Row>
       </>
     ),
@@ -841,7 +863,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     ),
   };
 
-  const dirty = formState !== initialForm;
+  const dirty = formState !== initialForm || cardsChanged;
   const failed = !!error || logout.isError;
 
   return (
@@ -851,7 +873,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       onBack={mobile && inside ? () => setInside(false) : undefined}
       onClose={onClose}
       dirty={dirty}
-      busy={update.isPending}
+      busy={update.isPending || savedCards.save.isPending}
       className="dialog--settings"
       // Sin cambios no hay nada que guardar.
       footer={!dirty && !failed ? undefined : (
@@ -872,7 +894,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                 logout.reset();
                 void save();
               }}
-              disabled={update.isPending || logout.isPending}
+              disabled={update.isPending || savedCards.save.isPending || logout.isPending}
             >
               Guardar
             </button>

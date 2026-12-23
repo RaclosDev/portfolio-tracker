@@ -13,9 +13,8 @@ import { confirmLeave } from '../../components/unsaved.ts';
 import { tabListKeys } from '../../lib/tabs.ts';
 import { PortfolioCharts, PortfolioMix } from './PortfolioCharts.tsx';
 import { ExposureView } from './ExposureView.tsx';
-import { TargetsCard } from './TargetsCard.tsx';
 import { SplitNotice } from './SplitNotice.tsx';
-import { WealthCard } from './WealthCard.tsx';
+import { useExtraCards } from './useExtraCards.ts';
 import { DividendsView } from './DividendsView.tsx';
 import { ClosedView, HoldingsView, type CarteraTag } from './HoldingsView.tsx';
 import { buildModel, signed, type CarteraModel } from './model.ts';
@@ -33,6 +32,7 @@ import { useEur } from './useEur.ts';
 import { retryableLazy, SectionBoundary } from '../../lib/sectionBoundary.tsx';
 import { NoMatch } from './NoMatch.tsx';
 import { MoreMenu } from '../../components/MoreMenu.tsx';
+import { useMovable } from '../../lib/movable.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { bringRow, neighboursOf, slideTo } from '../../lib/valueSwipe.ts';
 import type { ExtraFilters } from './extraFilters.ts';
@@ -40,6 +40,11 @@ import { InfoTip } from '../../components/HoverInfo.tsx';
 import { CARTERA_TAB_LABELS, CARTERA_TABS, carteraPath, LS_CARTERA_TAB, parseRoute, type CarteraTab } from '../../routes.ts';
 
 const CarteraImportDialog = lazy(() => import('./CarteraImportDialog.tsx').then((m) => ({ default: m.CarteraImportDialog })));
+
+const WealthCard = retryableLazy(() => import('./WealthCard.tsx').then((m) => ({ default: m.WealthCard })));
+const TargetsCard = retryableLazy(() => import('./TargetsCard.tsx').then((m) => ({ default: m.TargetsCard })));
+/** Guarda el sitio de una tarjeta mientras baja, para que las de debajo no salten. */
+const CardLoading = () => <div className="pcard" style={{ minHeight: 260 }} aria-hidden />;
 
 const YearDialog = retryableLazy(() => import('./YearDialog.tsx').then((m) => ({ default: m.YearDialog })));
 
@@ -128,6 +133,11 @@ const nothing = () => {};
 
 function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin filtros: el patrimonio y los pesos son de la cartera entera. */ full: CarteraModel; mobile: boolean }) {
   const eur = useEur();
+  const cards = useExtraCards();
+  // En una columna, las tarjetas van en el código en el orden en que se ven: el tabulador las recorre igual.
+  const narrow = useMedia('(max-width: 1050px)');
+  // En dos, el reparto va en la de la izquierda si no están los pesos, que la llenan: si no, quedaba un hueco.
+  const mixLeft = !narrow && !cards.targets;
   const { open } = model.valuation;
   const byBroker = useMemo(() => {
     const m = new Map<string, number>();
@@ -143,18 +153,26 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
   const others = years.some((y) => Math.abs(y.otherEur) >= 0.005);
   const max = Math.max(1, ...years.map((y) => Math.abs(y.totalEur)));
   const s = model.valuation.summary;
+  const mix = useMovable(<SectionBoundary label="el reparto" onReset={nothing}><PortfolioMix model={model} byBroker={byBroker} /></SectionBoundary>);
+  const charts = useMovable(<SectionBoundary label="la evolución" onReset={nothing}><PortfolioCharts model={model} full={full} /></SectionBoundary>);
 
   return (
     <div className="portfolio-overview">
       <div className="portfolio-ledger">
         <Totals model={model} mobile={mobile} />
+        {narrow && charts.slot}
         {mobile && <Breakdown model={model} className="pcard portfolio-breakdown" />}
-        <SectionBoundary label="el patrimonio" onReset={nothing}><WealthCard model={full} /></SectionBoundary>
-        <SectionBoundary label="los pesos objetivo" onReset={nothing}><TargetsCard model={full} /></SectionBoundary>
+        {cards.wealth && (
+          <SectionBoundary label="el patrimonio" onReset={WealthCard.retry}><Suspense fallback={<CardLoading />}><WealthCard model={full} /></Suspense></SectionBoundary>
+        )}
+        {cards.targets && (
+          <SectionBoundary label="los pesos objetivo" onReset={TargetsCard.retry}><Suspense fallback={<CardLoading />}><TargetsCard model={full} withCash={cards.wealth} /></Suspense></SectionBoundary>
+        )}
+        {mixLeft && mix.slot}
       </div>
       <div className="portfolio-analytics">
-        <SectionBoundary label="la evolución" onReset={nothing}><PortfolioCharts model={model} full={full} /></SectionBoundary>
-        <SectionBoundary label="el reparto" onReset={nothing}><PortfolioMix model={model} byBroker={byBroker} /></SectionBoundary>
+        {!narrow && charts.slot}
+        {!narrow && !mixLeft && mix.slot}
         <section className="pcard portfolio-annual" aria-labelledby="annual-results-title">
           <div className="pcard__head">
             <h2 id="annual-results-title">Ventas y cobros por año</h2>
@@ -200,6 +218,7 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
             </table>
           </div>
         </section>
+        {narrow && mix.slot}
         <details className="pcard portfolio-lifetime">
           <summary><h2>Desde el principio</h2><Icon name="chevron" /></summary>
           <table className="renta-summary">
@@ -220,6 +239,8 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
           </table>
         </details>
       </div>
+      {charts.content}
+      {mix.content}
       {openYear != null && (
         <SectionBoundary label="el resumen del año" asToast onReset={() => { YearDialog.retry(); setOpenYear(null); }}>
           <Suspense fallback={null}><YearDialog model={model} year={openYear} filtered={model !== full} onClose={() => setOpenYear(null)} /></Suspense>

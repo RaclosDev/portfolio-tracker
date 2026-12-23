@@ -2874,14 +2874,14 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         )}
 
         <div className="xp-candles__pane">
-          {/* El lienzo es una imagen con su descripción (intervalo, último cierre y variación); los mensajes y el «+» van
-              fuera de ella, porque lo que hay dentro de una imagen no lo lee el lector de pantalla. */}
+          {/* El lienzo es una figura con su descripción (intervalo, último cierre y variación). No «img»: lleva dentro el
+              enlace de TradingView, y lo que hay en una imagen no lo lee el lector de pantalla. */}
           <div
             className={`xp-candles__chart${tool !== 'cursor' ? ' is-drawing' : ` is-cursor-${cursorKind}`}`}
             ref={boxRef}
             onContextMenu={hasData ? openMenu : undefined}
             aria-label={chartLabel}
-            role="img"
+            role="figure"
           />
           {hasData && (
             <button

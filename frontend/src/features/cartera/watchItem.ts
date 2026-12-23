@@ -22,6 +22,7 @@ export interface SellListing {
   isin: string | null;
   item: Item | undefined;
   price: number | null;
+  stale: boolean;
   currency: string;
 }
 
@@ -34,5 +35,5 @@ export function sellListing(listings: Instrument[], items: Item[] | undefined, q
   const at = own.find((o) => o.item && hasSell(o.item)) ?? own.find((o) => o.item) ?? own[0];
   if (!at) return null;
   const quote = quotes[at.symbol];
-  return { symbol: at.symbol, isin: at.instrument.isin ?? quote?.isin ?? null, item: at.item, price: quote?.price ?? null, currency: quote?.currency ?? at.instrument.currency };
+  return { symbol: at.symbol, isin: at.instrument.isin ?? quote?.isin ?? null, item: at.item, price: quote?.price ?? null, stale: quote?.stale ?? false, currency: quote?.currency ?? at.instrument.currency };
 }

@@ -1,28 +1,17 @@
-import { localToday, readCash, wealthByBroker, type BrokerWealth, type CashBalances } from '@/shared';
+import { localToday, type BrokerWealth, type CashBalances } from '@/shared';
 import { useMemo, useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { formError, toast } from '../../components/feedback.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { parseDecimal, shortDate } from '../../lib/format.ts';
-import { useSavedPref } from '../../lib/savedPref.ts';
+import type { useSavedPref } from '../../lib/savedPref.ts';
 import { useEur } from './useEur.ts';
 import type { CarteraModel } from './model.ts';
+import { useWealth } from './useWealth.ts';
+import './plan.css';
 
-const KEY = 'cartera.efectivo';
 const typed = (v: number | null) => (v == null ? '' : String(v).replace('.', ','));
 const amount = (raw: string) => parseDecimal(raw, { thousandsDot: true });
-
-export function useWealth(model: CarteraModel) {
-  const pref = useSavedPref(KEY);
-  const cash = useMemo(() => readCash(pref.value), [pref.value]);
-  const today = localToday();
-  const rows = useMemo(
-    () => wealthByBroker({ open: model.valuation.open, operations: model.view.operations, ledger: model.ledger, cash, today }),
-    [model, cash, today],
-  );
-  const known = rows.filter((r) => r.cashEur != null);
-  return { ...pref, cash, rows, cashEur: known.length ? known.reduce((s, r) => s + r.cashEur!, 0) : null };
-}
 
 function CashDialog({ rows, model, cash, save, onClose }: {
   rows: BrokerWealth[]; model: CarteraModel; cash: CashBalances; save: ReturnType<typeof useSavedPref>['save']; onClose: () => void;

@@ -3,6 +3,8 @@ import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useSaveItem } from '../../api/hooks.ts';
 import { formError, toast } from '../../components/feedback.tsx';
 import { firstInvalidNumber, parseDecimal } from '../../lib/format.ts';
+import { changes } from '../../lib/changes.ts';
+import { useOrderPrice } from './orderPrice.ts';
 import { sellDataOf, sellDraftOf, type SellDraft } from './sell.ts';
 
 const str = (v: number | null | undefined) => (v == null ? '' : String(v).replace('.', ','));
@@ -38,13 +40,21 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
     notes: item.notes ?? '',
   }));
   const [initial] = useState(() => JSON.stringify(d));
+  const [opened] = useState(item);
   const [error, setError] = useState<string | null>(null);
   /** Lo escrito que no es un número: la ficha marca ese campo. */
   const [invalid, setInvalid] = useState<string | null>(null);
   const save = useSaveItem();
 
   const set = <K extends keyof SheetDraft>(k: K, v: SheetDraft[K]) => setD((p) => ({ ...p, [k]: v }));
-  const setLevel = (i: number, v: string) => setD((p) => ({ ...p, levels: p.levels.map((x, j) => (j === i ? v : x)) }));
+  const order = useOrderPrice('buy');
+  const now = row.quote?.stale ? null : row.quote?.price ?? null;
+  const setLevel = (i: number, v: string) => {
+    const levels = d.levels.map((x, j) => (j === i ? v : x));
+    setD({ ...d, levels, orderPrice: order.releveled(d.orderPrice, levels, now) });
+  };
+  const setOrderPrice = (orderPrice: string) => { order.typed(); setD((p) => ({ ...p, orderPrice })); };
+  const setOrder = (on: boolean) => setD({ ...d, orderActive: on, orderPrice: order.toggled(on, d.orderPrice, d.levels, now) });
   const setSell = (patch: Partial<SellDraft>) => setD((p) => ({ ...p, ...patch }));
 
   /** El guardado en curso: salir de la ficha y pulsar ✕ a la vez no lo manda dos veces. */
@@ -58,7 +68,7 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
   const store = async (): Promise<boolean> => {
     setError(null);
     setInvalid(null);
-    const bad = firstInvalidNumber([...d.levels, d.orderPrice, ...d.sellLevels, d.sellOrderPrice, d.brokerTarget, d.invest, d.shares]);
+    const bad = firstInvalidNumber([...d.levels, d.orderActive ? d.orderPrice : '', ...d.sellLevels, d.sellOrderActive ? d.sellOrderPrice : '', d.brokerTarget, d.invest, d.shares]);
     if (bad != null) {
       setInvalid(bad);
       setError(`«${bad}» no es un número válido.`);
@@ -77,9 +87,7 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
       sharesOverride: d.shares.trim() ? Math.round(parseDecimal(d.shares) ?? 0) || null : null,
       notes: d.notes.trim() || null,
     };
-    const patch = Object.fromEntries(
-      Object.entries(data).filter(([k, v]) => JSON.stringify(v ?? null) !== JSON.stringify(item[k as keyof typeof item] ?? null)),
-    );
+    const patch = changes(opened, data);
     if (!Object.keys(patch).length) {
       onDone();
       return true;
@@ -106,5 +114,5 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
     }
   };
 
-  return { d, dirty: JSON.stringify(d) !== initial, set, setLevel, setSell, submit, keys, error, invalid, pending: save.isPending };
+  return { d, dirty: JSON.stringify(d) !== initial, set, setLevel, setOrder, setOrderPrice, setSell, submit, keys, error, invalid, pending: save.isPending };
 }

@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { Icon } from '../../components/Icon.tsx';
 import { shortCompany } from '../../lib/companyName.ts';
 import { money, pct, price } from '../../lib/format.ts';
+import { orderEnds } from './orderTerm.ts';
 import { upcoming } from '../../lib/keyDates.ts';
 
 const name = (r: WatchlistRow) => r.item.name ?? r.quote?.name ?? r.item.symbol;
@@ -52,9 +53,6 @@ function Group({ label, tone, items, max = 4 }: { label: ReactNode; tone?: strin
   );
 }
 
-/** Órdenes que se avisan en el resumen: caducadas o que caducan en estos días (el resto se ve en la tabla). */
-const ORDER_WARN_DAYS = 3;
-
 /**
  * Franja de avisos encima de la tabla: solo lo que pide hacer algo. Valores en zona de compra o de venta, o muy cerca
  * (según las bandas del usuario), órdenes a punto de caducar y resultados de la semana (días en que el
@@ -81,7 +79,7 @@ export function Highlights({ rows, base, onLocate, quoteInfo }: {
     ...orders.map((r) => ({ r, side: 'buy' as const, d: r.metrics.orderDaysLeft, p: r.item.orderPrice })),
     ...sellOrders.map((r) => ({ r, side: 'sell' as const, d: r.metrics.sellOrderDaysLeft, p: r.item.sellOrderPrice })),
   ]
-    .filter((o): o is typeof o & { d: number } => o.d != null && o.d <= ORDER_WARN_DAYS)
+    .filter((o): o is typeof o & { d: number } => orderEnds(o.d))
     .sort((a, b) => a.d - b.d);
   const earnings = rows
     .map((r) => ({ r, d: upcoming(r).find((k) => k.kind === 'earnings' && k.days <= 7) }))

@@ -69,6 +69,29 @@ export async function backSettled(): Promise<void> {
   do await new Promise((r) => window.setTimeout(r, 30)); while (ownPops > 0);
 }
 
+/**
+ * Cierra todo lo que haya abierto, como si se pulsara Atrás hasta el final (al tocar una notificación). Falso si algo
+ * se queda abierto porque se ha preferido seguir editando.
+ */
+export async function closeAll(): Promise<boolean> {
+  const wait = () => new Promise((r) => window.setTimeout(r, 50));
+  const until = Date.now() + 15_000;
+  while (stack.length) {
+    const before = new Set(stack);
+    const top = stack.at(-1)!;
+    // Algo nuevo encima es la pregunta de descartar: se espera a que se conteste.
+    const asking = () => stack.some((e) => !before.has(e));
+    top.onBack();
+    for (let i = 0; i < 6 && stack.includes(top) && !asking(); i++) await wait();
+    const asked = asking();
+    while (asking()) await wait();
+    await backSettled();
+    // Sin pregunta y sin cerrarse, está guardando: se vuelve a probar cuando acabe.
+    if (stack.includes(top) && (asked || Date.now() > until)) return false;
+  }
+  return true;
+}
+
 /** Lo mismo como componente, para montarlo solo cuando hace falta (la ficha en el móvil, la pantalla completa). */
 export function BackClose({ onBack }: { onBack: () => void }): null {
   useBackClose(onBack);

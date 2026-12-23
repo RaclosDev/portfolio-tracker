@@ -10,7 +10,8 @@ import { money, parseDecimal, qty, share } from '../../lib/format.ts';
 import { usePrivate } from '../../lib/privacy.ts';
 import { useSavedPref } from '../../lib/savedPref.ts';
 import type { CarteraModel } from './model.ts';
-import { useWealth } from './WealthCard.tsx';
+import { useWealth } from './useWealth.ts';
+import './plan.css';
 
 const KEY = 'cartera.objetivos';
 const eur = (v: number) => money(v, 'EUR', 2);
@@ -103,10 +104,11 @@ function TargetsDialog({ targets, model, save, onClose }: {
 }
 
 /** Cuánto pesa cada valor frente a lo que se quiere, y cómo repartir dinero nuevo para acercarse sin vender. */
-export function TargetsCard({ model }: { model: CarteraModel }) {
+export function TargetsCard({ model, withCash }: { model: CarteraModel; /** Con «Patrimonio» a la vista, la aportación propuesta es el efectivo libre. */ withCash: boolean }) {
   const { value, ready, save } = useSavedPref(KEY);
   const targets = useMemo(() => readTargets(value), [value]);
-  const { cashEur } = useWealth(model);
+  const wealth = useWealth(model);
+  const cashEur = withCash ? wealth.cashEur : null;
   const [editing, setEditing] = useState(false);
   const [typedAmount, setAmount] = useState<string | null>(null);
   const { valueEur, missing } = model.valuation.summary;

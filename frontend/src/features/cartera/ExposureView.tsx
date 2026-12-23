@@ -186,9 +186,9 @@ export function ExposureView({ model, onOpen, mobile, search, filterSlot, onFilt
       />}
       {rest.length > 0 && (
         <>
-          <h3 className="renta__h">
+          <h2 className="renta__h">
             Sin desglosar · {money(restEur, 'EUR', 2)}
-          </h3>
+          </h2>
           <div className="table-wrap">
             <table className="wl-table cartera-table cartera-rest">
               <thead>

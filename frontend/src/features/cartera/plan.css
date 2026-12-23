@@ -1,0 +1,32 @@
+/* Patrimonio (efectivo por bróker) y pesos objetivo: apagados de serie, así que sus estilos bajan con ellos. */
+.plan-edit { margin-left: auto; }
+.plan-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0 0 12px; }
+.plan-totals dt { color: var(--text-2); font-size: var(--fs-sm); }
+.plan-totals dd { margin: 0; font-size: var(--fs-lg); font-weight: 650; }
+.plan-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.plan-table :is(th, td) { padding: 8px 0; border-top: 1px solid var(--border); text-align: right; font-weight: 400; vertical-align: top; }
+.plan-table :is(th, td):first-child { text-align: left; overflow-wrap: anywhere; }
+.plan-table thead th { border-top: 0; color: var(--text-2); }
+.plan-table .sub { display: block; }
+.plan-field { display: flex; align-items: center; gap: 10px; min-height: 52px; }
+.plan-field > span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.plan-field .input { width: 130px; text-align: right; }
+.plan-pct { flex: none; }
+.plan-pct .input { width: 96px; }
+.plan-add { display: flex; gap: 8px; margin: 10px 0; }
+.plan-add .input { flex: 1; min-width: 0; }
+.target-list, .contribution__list { list-style: none; margin: 0; padding: 0; }
+.target-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 9px 0; border-top: 1px solid var(--border); }
+.target-list li:first-child { border-top: 0; }
+.target-bar { position: relative; grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--surface-2); }
+.target-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.target-bar b { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; background: var(--text); }
+.target-list .sub { grid-column: 1 / -1; }
+.contribution { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.contribution__list li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; }
+.contribution__list li > span:last-child { text-align: right; flex: none; }
+.contribution__list .sub { display: block; }
+:is(.plan-field, .plan-add) .input {
+  min-height: 40px; padding: 6px 10px; border: 1px solid var(--field-edge); border-radius: 8px;
+  background: var(--surface); color: var(--text); font: inherit;
+}

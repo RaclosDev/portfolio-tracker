@@ -103,11 +103,7 @@ public class WatchlistViewService {
         return build(list, rows, settings.get(userId), force, maxAgeMs);
     }
 
-    /**
-     * Monta la vista con datos que ya se tienen (el vigilante de avisos los guarda en memoria): no lee nada de la
-     * base de datos, solo pide precios, consenso y cambios a la caché de mercado.
-     */
-    /** Cotizaciones de unos símbolos sueltos (los de los avisos de precio), de la misma caché que la lista. */
+    /** Cotizaciones de unos símbolos, de la misma caché que la lista. El vigilante pide así las de todas a la vez. */
     public Map<String, Quote> quotes(List<String> symbols, Long maxAgeMs) {
         if (symbols.isEmpty()) return Map.of();
         return market.getQuotes(symbols, false, maxAgeMs != null ? maxAgeMs : market.quoteTtlMs());
@@ -115,8 +111,15 @@ public class WatchlistViewService {
 
     public WatchlistView build(ListResponse list, List<ItemResponse> rows, Settings s, boolean force, Long maxAgeMs) {
         List<String> symbols = rows.stream().map(ItemResponse::symbol).toList();
+        return build(list, rows, s, market.getQuotes(symbols, force, maxAgeMs != null ? maxAgeMs : market.quoteTtlMs()));
+    }
 
-        Map<String, Quote> quotes = market.getQuotes(symbols, force, maxAgeMs != null ? maxAgeMs : market.quoteTtlMs());
+    /**
+     * Monta la vista con datos que ya se tienen (el vigilante de avisos los guarda en memoria) y sus cotizaciones ya
+     * pedidas: no lee nada de la base de datos, solo pide consenso y cambios a la caché de mercado.
+     */
+    public WatchlistView build(ListResponse list, List<ItemResponse> rows, Settings s, Map<String, Quote> quotes) {
+        List<String> symbols = rows.stream().map(ItemResponse::symbol).toList();
         List<String> equities = symbols.stream().filter(sym -> {
             Quote q = quotes.get(sym);
             return !MarketService.NO_ANALYST_COVERAGE.contains(q == null || q.quoteType() == null ? "" : q.quoteType());

@@ -9,6 +9,7 @@ import { errorText, toast } from '../../components/feedback.tsx';
 import { BackClose } from '../../components/backClose.ts';
 import { askDiscard, useUnsaved } from '../../components/unsaved.ts';
 import { Icon } from '../../components/Icon.tsx';
+import { changes } from '../../lib/changes.ts';
 import { pct } from '../../lib/format.ts';
 import { SellLevelsFields, SellLevelsView } from '../watchlist/SellLevels.tsx';
 import { badSellNumber, sellDataOf, sellDraftOf, type SellDraft } from '../watchlist/sell.ts';
@@ -20,6 +21,8 @@ interface Props {
   name: string;
   /** Precio de hoy y tu precio medio, los dos en la divisa del valor. */
   price: number | null;
+  /** El precio es el último guardado: no sirve para proponer el de una orden. */
+  stale?: boolean;
   average: number | null;
   currency: string;
   /** El valor de Vigilar, si ya está en alguna lista. */
@@ -32,7 +35,7 @@ const NO_SELL = { sellPrices: [], sellOrderActive: false, sellOrderPrice: null, 
  * «Tus precios de venta» en la ficha de Cartera. Son los mismos que en Vigilar (un solo sitio donde guardarlos y los
  * mismos avisos); si el valor no estaba en ninguna lista, al guardar se añade a «En cartera».
  */
-export function SellPlan({ symbol, isin, name, price, average, currency, item }: Props) {
+export function SellPlan({ symbol, isin, name, price, stale, average, currency, item }: Props) {
   const qc = useQueryClient();
   const settings = useSettings().data ?? DEFAULT_SETTINGS;
   const names = settings.statusNames ?? DEFAULT_STATUS_NAMES;
@@ -43,6 +46,8 @@ export function SellPlan({ symbol, isin, name, price, average, currency, item }:
   const form = useRef<HTMLFormElement>(null);
   const editing = draft != null;
   const [opened, setOpened] = useState('');
+  /** El valor tal como estaba al abrir la edición: solo se guarda lo que se ha tocado. */
+  const [openedItem, setOpenedItem] = useState(item);
   const dirty = editing && JSON.stringify(draft) !== opened;
   useUnsaved(dirty);
 
@@ -59,6 +64,7 @@ export function SellPlan({ symbol, isin, name, price, average, currency, item }:
     setFocus(field);
     const start = sellDraftOf(item);
     setOpened(JSON.stringify(start));
+    setOpenedItem(item);
     setDraft(start);
   };
   const close = () => setDraft(null);
@@ -77,7 +83,10 @@ export function SellPlan({ symbol, isin, name, price, average, currency, item }:
     setSaving(true);
     setError(null);
     try {
-      if (item) await api.updateItem(item.id, data);
+      if (item) {
+        const patch = changes(openedItem ?? NO_SELL, data);
+        if (Object.keys(patch).length) await api.updateItem(item.id, patch);
+      }
       else {
         const lists = await api.lists();
         const list = lists.find((l) => l.name.trim().toLowerCase() === HELD_LIST.toLowerCase()) ?? (await api.createList(HELD_LIST));
@@ -122,10 +131,11 @@ export function SellPlan({ symbol, isin, name, price, average, currency, item }:
       </h3>
       {error && <p className="error-box sheet__error" role="alert">{error}</p>}
       {draft ? (
-        <SellLevelsFields draft={draft} onChange={(p) => setDraft((d) => d && { ...d, ...p })} now={price} currency={currency} bands={settings.bands} names={names} />
+        <SellLevelsFields draft={draft} onChange={(p) => setDraft((d) => d && { ...d, ...p })} now={price} stale={stale} currency={currency} bands={settings.bands} names={names} />
       ) : (
         <SellLevelsView
           item={item ?? NO_SELL}
+          saved={item}
           metrics={metrics}
           now={price}
           currency={currency}
