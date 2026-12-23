@@ -23,7 +23,7 @@ export function SessionExpiredDialog({ googleClientId, onSignedIn, onLeave }: {
     <Dialog title="Tu sesión ha caducado" onClose={() => void leave()} className="dialog--expired">
       <p>Lo que has escrito sigue aquí.</p>
       {/* Aquí solo se vuelve a entrar: un correo mal escrito no crea otra cuenta. */}
-      <AccessForm active onDone={onSignedIn} googleClientId={googleClientId} registrationEnabled={false} heading="h2" titleId="expired-title" />
+      <AccessForm active keepPage onDone={onSignedIn} googleClientId={googleClientId} registrationEnabled={false} heading="h2" titleId="expired-title" />
     </Dialog>
   );
 }

@@ -95,3 +95,41 @@ test('la app de Android también abre en la portada', async ({ page }) => {
   await expect(headline(page)).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
 });
+
+test('sin el botón de Google, se dice y se puede entrar con el email', async ({ page }) => {
+  await mockApi(page);
+  await page.route('**/api/auth/config', (route) => route.fulfill({ json: { googleClientId: 'x.apps.googleusercontent.com', registrationEnabled: true } }));
+  await page.route('https://accounts.google.com/**', (route) => route.abort());
+  await page.goto('/login');
+  await expect(page.getByText('Google no está disponible ahora. Entra con tu email.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continuar con Google' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Continuar', exact: true })).toBeEnabled();
+});
+
+test('una llave borrada se avisa una vez y no se vuelve a pedir en cada visita', async ({ page }) => {
+  const calls: { url: string; body: unknown }[] = [];
+  await mockApi(page, calls);
+  await page.route('**/api/auth/passkeys/login', (route) => {
+    calls.push({ url: '/api/auth/passkeys/login', body: null });
+    return route.fulfill({ status: 401, json: { error: 'No se ha podido entrar con esta llave de acceso.' } });
+  });
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('puesta')) localStorage.setItem('cartera.llaveEnDispositivo', '1');
+    sessionStorage.setItem('puesta', '1');
+    const bytes = () => new Uint8Array(8).buffer;
+    navigator.credentials.get = (async () => ({
+      type: 'public-key', id: 'k', rawId: bytes(), getClientExtensionResults: () => ({}),
+      response: { clientDataJSON: bytes(), authenticatorData: bytes(), signature: bytes(), userHandle: null },
+    })) as unknown as typeof navigator.credentials.get;
+    PublicKeyCredential.isConditionalMediationAvailable = () => Promise.resolve(false);
+  });
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('link', { name: 'Entrar', exact: true }).first().click();
+  await expect(page.getByRole('alert')).toHaveText('No se ha podido entrar con esta llave de acceso.');
+  await page.goto('/login');
+  await expect(page.getByRole('heading', { name: 'Entra en Portfolio Tracker' })).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(calls.filter((c) => c.url === '/api/auth/passkeys/login')).toHaveLength(1);
+});

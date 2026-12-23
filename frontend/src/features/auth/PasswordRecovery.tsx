@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { ApiError, api, reloadSession } from '../../api/client.ts';
 import { AccessShell, usePageTitle } from './AccessShell.tsx';
 import { EyeIcon, EyeOffIcon } from './eyeIcons.tsx';
+import { RECOVERY_EMAIL } from './safeNext.ts';
 import { MIN_PASSWORD, newPasswordProblem } from './passwordRules.ts';
 
 const TOO_MANY = 'Demasiados intentos. Espera un rato e inténtalo de nuevo.';
@@ -14,7 +15,7 @@ export function ForgotPasswordPage() {
   const location = useLocation();
   const [email, setEmail] = useState(() => {
     const typed = (location.state as { email?: unknown } | null)?.email;
-    return typeof typed === 'string' ? typed : '';
+    return typeof typed === 'string' ? typed : sessionStorage.getItem(RECOVERY_EMAIL) ?? '';
   });
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);

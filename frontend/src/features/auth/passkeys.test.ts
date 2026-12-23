@@ -41,7 +41,7 @@ import { signInWithPasskey } from './passkeys.ts';
 import { FRESH_MS, preparePasskeyTap, takePasskeyTap } from './passkeyOnTap.ts';
 import { continueWithEmail } from './continueWithEmail.ts';
 import { authBackground } from './authOverlay.ts';
-import { opensAutomatically } from './usePasskeys.ts';
+import { offerConditionalPasskey, opensAutomatically } from './usePasskeys.ts';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
 const MAC_SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
@@ -186,10 +186,94 @@ describe('signInWithPasskey', () => {
     expect(localStorage.getItem(DEVICE_KEY)).toBe('2');
   });
 
-  it('un fallo del servidor se cuenta con su mensaje, salvo si la llave se abrió sola', async () => {
-    api.loginWithPasskey.mockRejectedValue(new FakeApiError(401, 'No se ha podido entrar con esta llave de acceso.'));
-    expect(await signInWithPasskey({ ceremony })).toEqual({ ok: false, error: 'No se ha podido entrar con esta llave de acceso.' });
-    expect(await signInWithPasskey({ ceremony, automatic: true })).toEqual({ ok: false });
+  it('una llave rechazada se cuenta aunque se abriera sola, y deja de pedirse', async () => {
+    const error = 'No se ha podido entrar con esta llave de acceso.';
+    api.loginWithPasskey.mockRejectedValue(new FakeApiError(401, error));
+    for (const automatic of [false, true]) {
+      markDeviceHasPasskey();
+      expect(await signInWithPasskey({ ceremony, automatic })).toEqual({ ok: false, error });
+      expect(deviceHasPasskey()).toBe(false);
+    }
+  });
+
+  it('un fallo de red, un 429 o un 5xx no olvidan la llave ni se cuentan si se abrió sola', async () => {
+    markDeviceHasPasskey();
+    for (const failure of [new FakeApiError(429, 'x'), new FakeApiError(503, 'x'), new TypeError('red')]) {
+      api.loginWithPasskey.mockRejectedValue(failure);
+      expect(await signInWithPasskey({ ceremony, automatic: true })).toEqual({ ok: false });
+    }
+    api.passkeyLoginOptions.mockRejectedValue(new FakeApiError(401, 'x'));
+    expect(await signInWithPasskey({ automatic: true })).toEqual({ ok: false });
+    expect(localStorage.getItem(DEVICE_KEY)).toBe('1');
+  });
+
+  it('ni la del autocompletado ni las que corta la app cuentan como cancelaciones', async () => {
+    markDeviceHasPasskey();
+    const get = vi.fn(async () => { throw new DOMException('x', 'NotAllowedError'); });
+    vi.stubGlobal('navigator', { userAgent: IPHONE, credentials: { get } });
+    await signInWithPasskey({ ceremony, automatic: true, conditional: true });
+    vi.stubGlobal('navigator', { userAgent: ANDROID, credentials: { get: hangingGet() } });
+    const replaced = signInWithPasskey({ ceremony, automatic: true });
+    cancelPendingPasskey();
+    await replaced;
+    expect(localStorage.getItem(DEVICE_KEY)).toBe('1');
+  });
+});
+
+describe('la llave en el autocompletado del correo', () => {
+  let visible: string;
+  let onVisibility: () => void;
+  const offer = async (get: unknown) => {
+    vi.useFakeTimers();
+    visible = 'visible';
+    vi.stubGlobal('document', {
+      get visibilityState() { return visible; },
+      addEventListener: (_: string, listener: () => void) => { onVisibility = listener; },
+      removeEventListener: () => undefined,
+    });
+    vi.stubGlobal('navigator', { userAgent: IPHONE, credentials: { get } });
+    api.passkeyLoginOptions.mockResolvedValue(ceremony);
+    const controller = new AbortController();
+    const onRejected = vi.fn();
+    const onSignedIn = vi.fn();
+    offerConditionalPasskey(controller.signal, onRejected, onSignedIn);
+    await vi.advanceTimersByTimeAsync(0);
+    return { controller, onRejected, onSignedIn };
+  };
+
+  it('renueva el reto cada 4 minutos con la pestaña a la vista, y al volver a ella', async () => {
+    const { controller } = await offer(hangingGet());
+    const asked = () => api.passkeyLoginOptions.mock.calls.length;
+    expect(asked()).toBe(1);
+    await vi.advanceTimersByTimeAsync(FRESH_MS + 10_000);
+    expect(asked()).toBe(2);
+    visible = 'hidden';
+    await vi.advanceTimersByTimeAsync(5 * FRESH_MS);
+    expect(asked()).toBe(2);
+    visible = 'visible';
+    onVisibility();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(asked()).toBe(3);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(5 * FRESH_MS);
+    expect(asked()).toBe(3);
+  });
+
+  it('se vuelve a ofrecer tras un fallo, sin insistir sin fin', async () => {
+    const { controller } = await offer(vi.fn(async () => { throw new DOMException('x', 'NotAllowedError'); }));
+    await vi.advanceTimersByTimeAsync(FRESH_MS - 1_000);
+    expect(api.passkeyLoginOptions).toHaveBeenCalledTimes(4);
+    controller.abort();
+  });
+
+  it('una llave rechazada se cuenta y se puede elegir otra', async () => {
+    api.loginWithPasskey.mockRejectedValueOnce(new FakeApiError(401, 'No vale')).mockResolvedValue(undefined);
+    const { onRejected, onSignedIn } = await offer(vi.fn(async () => assertion));
+    expect(onRejected).toHaveBeenCalledWith('No vale');
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(onSignedIn).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(5 * FRESH_MS);
+    expect(api.passkeyLoginOptions).toHaveBeenCalledTimes(2);
   });
 });
 

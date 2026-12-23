@@ -1,10 +1,10 @@
 /** Entrar con una llave de acceso y añadir una en este dispositivo. */
 import { ApiError, api, type PasskeyCeremony, type PasskeySummary } from '../../api/client.ts';
-import { markDeviceHasPasskey, notePasskeyAutoCancel } from './passkeyDevice.ts';
+import { forgetDevicePasskey, markDeviceHasPasskey, notePasskeyAutoCancel } from './passkeyDevice.ts';
 import { createPasskey, deviceName, getPasskey, isPasskeyCancel } from './webauthn.ts';
 
 export interface PasskeySignInArgs {
-  /** La abre la app sola (al abrir el acceso o al tocar «Entrar»): entonces no se muestran errores. */
+  /** La abre la app sola (al abrir el acceso o al tocar «Entrar»): solo se cuenta si el servidor rechaza la llave. */
   automatic?: boolean;
   /** Se ofrece en el autocompletado del campo de correo. */
   conditional?: boolean;
@@ -20,17 +20,26 @@ export type PasskeySignInResult = { ok: true } | { ok: false; error?: string };
 export async function signInWithPasskey(
   { automatic = false, conditional = false, signal, ceremony }: PasskeySignInArgs = {},
 ): Promise<PasskeySignInResult> {
+  let signed = false;
   try {
     const { requestId, options } = ceremony ?? (await api.passkeyLoginOptions());
     if (signal?.aborted) return { ok: false };
     const credential = await getPasskey(options, { conditional, signal });
+    signed = true;
     await api.loginWithPasskey(requestId, credential);
     // La próxima vez la llave se ofrece la primera y se abre sola.
     markDeviceHasPasskey();
     return { ok: true };
   } catch (error) {
+    // Ya se ha puesto la huella: si la llave no vale hay que decirlo, y no pedirla en cada visita.
+    if (signed && error instanceof ApiError && error.status === 401) {
+      forgetDevicePasskey();
+      return { ok: false, error: error.message };
+    }
     if (isPasskeyCancel(error) || signal?.aborted) {
-      if (automatic) notePasskeyAutoCancel();
+      // Solo si la ha cerrado la persona: ni la del autocompletado, que no abre nada, ni las que corta la app.
+      const closed = error instanceof DOMException && error.name === 'NotAllowedError' && !signal?.aborted;
+      if (automatic && !conditional && closed) notePasskeyAutoCancel();
       return { ok: false };
     }
     if (automatic) return { ok: false };

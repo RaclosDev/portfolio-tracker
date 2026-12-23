@@ -16,10 +16,10 @@ export function opensAutomatically(userAgent?: string): boolean {
  * Si este dispositivo ya entró con una llave, la pide en cuanto aparece el acceso, sin pulsar nada. Una vez cada vez
  * que se muestra: si la cierran, quedan los botones de siempre.
  */
-export function usePasskeyAutoSignIn(active: boolean, onSignedIn: () => void) {
+export function usePasskeyAutoSignIn(active: boolean, onSignedIn: () => void, onRejected: (error: string) => void) {
   const tried = useRef(false);
-  const latest = useRef(onSignedIn);
-  useEffect(() => { latest.current = onSignedIn; });
+  const latest = useRef({ onSignedIn, onRejected });
+  useEffect(() => { latest.current = { onSignedIn, onRejected }; });
 
   useEffect(() => {
     if (!active) {
@@ -31,30 +31,34 @@ export function usePasskeyAutoSignIn(active: boolean, onSignedIn: () => void) {
     tried.current = true;
     const controller = new AbortController();
     void signInWithPasskey({ automatic: true, signal: controller.signal }).then((result) => {
-      if (result.ok) latest.current();
+      if (result.ok) latest.current.onSignedIn();
+      else if (result.error && !controller.signal.aborted) latest.current.onRejected(result.error);
     });
     return () => controller.abort();
   }, [active]);
 }
+
+/** Un reto vale 5 minutos en el servidor: se renueva antes. */
+const CEREMONY_FRESH_MS = 4 * 60_000;
 
 /**
  * Ofrece las llaves en el autocompletado del campo de correo (mediación condicional) donde no se abren solas: por
  * ejemplo, una llave sincronizada desde otro dispositivo. Devuelve cómo cancelarla antes de enviar el formulario o de
  * pedir la llave con el botón (el navegador solo admite una petición a la vez).
  */
-export function useConditionalPasskey(active: boolean, onSignedIn: () => void): () => void {
+export function useConditionalPasskey(active: boolean, onSignedIn: () => void, onRejected: (error: string) => void): () => void {
   const controller = useRef<AbortController | null>(null);
-  const latest = useRef(onSignedIn);
-  useEffect(() => { latest.current = onSignedIn; });
+  const latest = useRef({ onSignedIn, onRejected });
+  useEffect(() => { latest.current = { onSignedIn, onRejected }; });
 
   useEffect(() => {
     if (!active || opensAutomatically()) return;
     const current = new AbortController();
     controller.current = current;
-    void conditionalPasskeysAvailable().then(async (available) => {
-      if (!available || current.signal.aborted) return;
-      const result = await signInWithPasskey({ conditional: true, automatic: true, signal: current.signal });
-      if (result.ok) latest.current();
+    void conditionalPasskeysAvailable().then((available) => {
+      if (available && !current.signal.aborted) {
+        offerConditionalPasskey(current.signal, (error) => latest.current.onRejected(error), () => latest.current.onSignedIn());
+      }
     });
     return () => current.abort();
   }, [active]);
@@ -62,8 +66,52 @@ export function useConditionalPasskey(active: boolean, onSignedIn: () => void): 
   return useCallback(() => controller.current?.abort(), []);
 }
 
-/** Un reto vale 5 minutos en el servidor: se renueva antes. */
-const CEREMONY_FRESH_MS = 4 * 60_000;
+/** Tras un intento fallido se vuelve a ofrecer a los 2 s, como mucho estas veces por cada reto renovado a su hora. */
+const MAX_RETRIES = 3;
+const RETRY_MS = 2_000;
+
+/**
+ * Mantiene la llave ofrecida en el autocompletado hasta que se cancele: el reto se renueva antes de caducar (con la
+ * pestaña a la vista, o al volver a ella) y tras un intento fallido.
+ */
+export function offerConditionalPasskey(signal: AbortSignal, onRejected: (error: string) => void, onSignedIn: () => void): void {
+  let attempt = 0;
+  let startedAt = 0;
+  let retries = 0;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  const start = async () => {
+    const mine = ++attempt;
+    startedAt = Date.now();
+    clearTimeout(retry);
+    const result = await signInWithPasskey({ conditional: true, automatic: true, signal });
+    if (signal.aborted) return;
+    if (result.ok) {
+      stop();
+      onSignedIn();
+      return;
+    }
+    if (result.error) onRejected(result.error);
+    // Si ya hay otra más nueva, esta solo ha dejado su sitio.
+    if (mine === attempt && retries < MAX_RETRIES) {
+      retries++;
+      retry = setTimeout(() => void start(), RETRY_MS);
+    }
+  };
+  const renew = () => {
+    if (document.visibilityState !== 'visible' || Date.now() - startedAt < CEREMONY_FRESH_MS) return;
+    retries = 0;
+    void start();
+  };
+  const timer = setInterval(renew, CEREMONY_FRESH_MS);
+  document.addEventListener('visibilitychange', renew);
+  const stop = () => {
+    clearInterval(timer);
+    clearTimeout(retry);
+    document.removeEventListener('visibilitychange', renew);
+  };
+  signal.addEventListener('abort', stop, { once: true });
+  void start();
+}
 
 /**
  * Tiene un reto del servidor listo mientras `active`, para pedir la llave sin esperar a la red: Safari solo abre

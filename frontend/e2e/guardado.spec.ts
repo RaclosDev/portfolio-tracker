@@ -372,3 +372,66 @@ test('si falla la búsqueda no dice que no hay resultados', async ({ page, isMob
   await page.locator('#op-symbol').fill('telefonica');
   await expect(page.getByText('No se pudo buscar.')).toBeVisible({ timeout: 15_000 });
 });
+
+/** Otra pestaña del mismo navegador: aquí solo escribe lo que deja apuntado al entrar o salir. */
+async function otherTab(page: Page) {
+  await page.evaluate(() => { (window as unknown as { alive: boolean }).alive = true; });
+  const tab = await page.context().newPage();
+  await tab.goto('/condiciones.html');
+  return (value: string) => tab.evaluate((v) => localStorage.setItem('watchlist.auth-changed', v), value);
+}
+const alive = (page: Page) => page.evaluate(() => (window as unknown as { alive?: boolean }).alive === true).catch(() => false);
+
+test('volver a entrar en otra pestaña con la misma cuenta no quita lo que se escribe en esta', async ({ page }) => {
+  const s = await mockServer(page);
+  const dialog = await fillBuy(page);
+  const note = await otherTab(page);
+  const refreshes = () => s.calls.filter((c) => c.path === '/api/auth/session/refresh').length;
+  const before = refreshes();
+  await note('cambio:1');
+  await expect.poll(refreshes).toBe(before + 1);
+  await note('u-1');
+  await page.waitForTimeout(500);
+  expect(await alive(page)).toBe(true);
+  await expect(dialog.getByLabel('Acciones', { exact: true })).toHaveValue('100');
+});
+
+for (const [what, values, session] of [
+  ['entra otra cuenta', ['cambio:1'], { status: 200, json: { accessToken: 't2', user: { ...USER, id: 'u-2' } } }],
+  ['ya se sabe que la cuenta es otra', ['u-2'], undefined],
+  ['se cierra la sesión', ['cambio:1'], { status: 401, json: {} }],
+  ['no se puede saber quién ha entrado', ['cambio:1'], { status: 503, json: {} }],
+] as const) test(`si en otra pestaña ${what}, esta se recarga aunque haya algo a medias`, async ({ page }) => {
+  const s = await mockServer(page);
+  const dialog = await fillBuy(page);
+  const note = await otherTab(page);
+  s.intercept = async (route, path) => {
+    if (!session || path !== '/api/auth/session/refresh') return false;
+    await route.fulfill(session);
+    return true;
+  };
+  for (const value of values) await note(value);
+  await expect.poll(() => alive(page)).toBe(false);
+  await expect(dialog).toBeHidden();
+});
+
+test('con la sesión caducada, recuperar la contraseña se abre aparte y lo escrito sigue', async ({ page }) => {
+  const s = await mockServer(page);
+  const dialog = await fillBuy(page);
+  s.intercept = async (route, path) => {
+    if (path === '/api/auth/config') return false;
+    await route.fulfill({ status: 401, json: { error: 'Tienes que iniciar sesión' } });
+    return true;
+  };
+  await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
+  const expired = page.getByRole('dialog', { name: 'Tu sesión ha caducado' });
+  await expired.getByLabel('Email', { exact: true }).fill(USER.email);
+  const [tab] = await Promise.all([
+    page.context().waitForEvent('page'),
+    expired.getByRole('link', { name: '¿Has olvidado tu contraseña?' }).click(),
+  ]);
+  await expect(tab).toHaveURL(/\/recuperar$/);
+  await expect(tab.getByLabel('Email', { exact: true })).toHaveValue(USER.email);
+  await expect(expired).toBeVisible();
+  await expect(page.locator('dialog[open]').getByLabel('Acciones', { exact: true })).toHaveValue('100');
+});
