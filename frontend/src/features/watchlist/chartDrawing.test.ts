@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle, ChartDrawing } from '@/shared';
 import {
-  addWeekdays, aggregate, channelOffset, defaultPeriod, distToSegment, dragHandle, ema, fromLogical, insidePolygon, intradayStart, isIntraday, mergeLive, moveDrawing,
-  periodBase, periodReturn, periodsOf, sma, snapPrice, toLogical, weekdaysBetween,
+  addWeekdays, aggregate, channelOffset, defaultPeriod, distToSegment, dragHandle, ema, fromLogical, insidePolygon, intervalLabel, intradayStart, isIntraday, mergeLive, moveDrawing,
+  periodBase, periodReturn, periodFits, PERIODS, sma, snapPrice, stepFor, toLogical, weekdaysBetween,
 } from './chartDrawing.ts';
 
 // Jueves 13 a miércoles 19 de noviembre de 2026, sin el fin de semana.
@@ -103,17 +103,28 @@ describe('periodo de cada tamaño de vela', () => {
 
   it('cada tamaño tiene el suyo, también los personalizados', () => {
     expect((['1m', '5m', '15m', '30m', '1h', '4h', 'D', 'W', 'M'] as const).map((s) => defaultPeriod(s))).toEqual(['1d', '1d', '5d', '5d', '1m', '3m', '6m', '5y', 'max']);
-    expect(defaultPeriod('1m', 1, true)).toBe('2h');
-    expect([defaultPeriod('1m', 3, true), defaultPeriod('15m', 3), defaultPeriod('1h', 2), defaultPeriod('D', 2)]).toEqual(['1d', '5d', '1m', '1y']);
-    expect(periodsOf('1m').map(([id]) => id)).toEqual(['2h', '1d', '5d', '1m', 'max']);
-    expect(periodsOf('1h').some(([id]) => id === '2h')).toBe(false);
+    expect([defaultPeriod('1m', 3), defaultPeriod('15m', 3), defaultPeriod('1h', 2), defaultPeriod('D', 2)]).toEqual(['1d', '5d', '1m', '1y']);
+  });
+
+  it('el periodo que se lee con la vela de ahora no la cambia; el que no, pasa a la suya', () => {
+    const now = new Date('2026-12-23T12:00:00Z');
+    const fits = (step: Parameters<typeof periodFits>[1], n = 1) => PERIODS.map(([id]) => id).filter((id) => periodFits(id, step, n, now));
+    expect(fits('1m')).toEqual(['1d']);
+    expect(fits('5m')).toEqual(['1d', '5d']);
+    expect(fits('1h')).toEqual(['5d', '1m', '3m']);
+    expect(fits('1h', 2)).toEqual(['1m', '3m', '6m']);
+    expect(fits('D')).toEqual(['3m', '6m', 'ytd', '1y', '5y', 'max']);
+    expect(PERIODS.map(([id]) => { const s = stepFor(id, now); return `${id} ${intervalLabel(s.step, s.n)}`; }))
+      .toEqual(['1d 5m', '5d 15m', '1m 2h', '3m 4h', '6m D', 'ytd D', '1y D', '5y S', 'max S']);
+    // A principios de año, «Año» son pocas sesiones. Y la vela propuesta siempre sirve para su periodo.
+    expect(stepFor('ytd', new Date('2027-01-06T12:00:00Z'))).toEqual({ step: '15m', n: 1 });
+    for (const [id] of PERIODS) { const s = stepFor(id, now); expect(periodFits(id, s.step, s.n, now)).toBe(true); }
   });
 
   it('un día es la última sesión que hubo y cinco días, cinco sesiones, sin contar el fin de semana', () => {
     const bars = sessions(week, 5);
     expect(first(bars, '1d')).toBe('2026-12-22T08:00Z');
     expect(first(bars, '5d')).toBe('2026-12-16T08:00Z');
-    expect(first(bars, '2h')).toBe('2026-12-22T14:30Z');
   });
 
   it('antes de abrir, la sesión de ayer con la preapertura de hoy detrás', () => {

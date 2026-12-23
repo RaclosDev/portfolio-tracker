@@ -52,7 +52,8 @@ import {
   moveDrawing,
   newDrawingId,
   defaultPeriod,
-  periodsOf,
+  periodFits,
+  stepFor,
   intradayStart,
   periodBase,
   periodReturn,
@@ -171,7 +172,7 @@ import {
   lineColor,
 } from './chart/theme.ts';
 import { heikinAshi, prependOlder, useStableDates, sameBar } from './chart/bars.ts';
-import { ChartError, GoToDate, Clock, Check, ScaleMenu, BarMenu, MenuRow } from './chart/controls.tsx';
+import { ChartError, CustomStep, GoToDate, Clock, Check, ScaleMenu, BarMenu, MenuRow } from './chart/controls.tsx';
 import { Legend } from './chart/Legend.tsx';
 import { tplStyle, EditBar } from './chart/EditBar.tsx';
 import { SidePanel } from './chart/SidePanel.tsx';
@@ -389,10 +390,15 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const ink = (color: string) => legible(color, cfg.bg || surface);
   const patchSettings = (patch: Partial<ChartSettings>) => setSettings((prev) => ({ ...DEFAULT_CHART_SETTINGS, ...prev, ...patch }));
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [customText, setCustomText] = useState('');
   /** Lo que se escribe con números sobre el gráfico para cambiar de intervalo («5», «2h»…), como en TradingView. */
   const [typedInterval, setTypedInterval] = useState<string | null>(null);
   const pickInterval = (s: Step, n = 1) => { setStep(s); setMult(n); };
+  /** Una vela propia: se queda en la lista para la próxima vez. */
+  const addStep = (c: { step: Step; n: number }) => {
+    const txt = intervalLabel(c.step, c.n);
+    if (c.n > 1 && !customSteps.includes(txt)) setCustomSteps([...customSteps, txt]);
+    pickInterval(c.step, c.n);
+  };
   const [full, setFull] = useState(false);
   // La escala de precio se ajusta sola hasta que se estira a mano (arrastrando el eje), como el «auto» de TradingView.
   const [autoOn, setAutoOn] = useState(true);
@@ -500,9 +506,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   /** Un fondo en intradía se ve en diario: entonces el multiplicador no vale (2 h no son 2 días). */
   const effMult = shown === step ? mult : 1;
   const stepText = intervalLabel(shown, effMult);
-  const periodList = periodsOf(shown);
   const chosen = periods[stepText];
-  const period = periodList.some(([id]) => id === chosen) ? chosen! : defaultPeriod(shown, effMult, phone);
+  const period = chosen && PERIODS.some(([id]) => id === chosen) && (flat || periodFits(chosen, shown, effMult)) ? chosen : defaultPeriod(shown, effMult);
   const allBars = useMemo(
     () => groupBars(intraday ? intradayBars : aggregate(adjCandles, shown), effMult, intraday),
     [adjCandles, intradayBars, intraday, shown, effMult],
@@ -1325,6 +1330,18 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     chart.timeScale().setVisibleLogicalRange({ from: start.from, to: n - 1 + right });
   };
   fitRef.current = () => showPeriod(period);
+  /** Los periodos son siempre los mismos: si con la vela de ahora no se lee el elegido, la vela cambia sola. */
+  const pickPeriod = (id: PeriodId) => {
+    const best = stepFor(id);
+    const target = flat && isIntraday(best.step) ? { step: 'D' as const, n: 1 } : best;
+    const keep = flat && shown === 'D' ? true : periodFits(id, shown, effMult);
+    const next = keep ? { step: shown, n: effMult } : target;
+    setPeriods((all) => ({ ...all, [intervalLabel(next.step, next.n)]: id }));
+    if (keep) return showPeriod(id);
+    setCustom(false);
+    userMoveRef.current = 0;
+    pickInterval(next.step, next.n);
+  };
 
   // Al acercarse al principio de lo cargado (o pedir «Máx»), se trae toda la historia del valor.
   useEffect(() => {
@@ -2449,7 +2466,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const periodScale = (
     <>
         <div className="xp-candles__periods" role="group" aria-label="Periodo">
-          {periodList.map(([id, label]) => {
+          {PERIODS.map(([id, label]) => {
             const r = returns.get(id) ?? null;
             return (
               <button
@@ -2457,9 +2474,9 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
                 type="button"
                 className={marked === id ? 'on' : ''}
                 aria-pressed={marked === id}
-                disabled={r == null && id !== 'max' && id !== '2h'}
-                title={id === '2h' ? 'Últimas dos horas' : r == null ? 'Sin datos de tan atrás' : `${label}: ${fmtPct(r)}`}
-                onClick={() => { setPeriods((all) => ({ ...all, [stepText]: id })); showPeriod(id); }}
+                disabled={r == null && id !== 'max'}
+                title={r == null ? 'Sin datos de tan atrás' : `${label}: ${fmtPct(r)}`}
+                onClick={() => pickPeriod(id)}
               >
                 {/* Solo la etiqueta, como TradingView; la rentabilidad del rango va en el título. */}
                 {label}
@@ -2469,9 +2486,9 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         </div>
         {custom && rangeText && !phone && <span className="xp-candles__range num" title="Fechas a la vista">{rangeText}</span>}
         {row ? null : phone ? (
-          <ScaleMenu scale={scale} onScale={setScale} auto={autoOn} onAuto={autoScaleNow} onGo={goToDate} />
+          <ScaleMenu scale={scale} onScale={setScale} auto={autoOn} onAuto={autoScaleNow} onGo={goToDate} from={candles[0]?.t} />
         ) : (<>
-        <GoToDate onGo={goToDate} />
+        <GoToDate onGo={goToDate} from={candles[0]?.t} />
         {!noClock && <Clock tz={tz} zone={zone} onZone={setZone} />}
         {/* Como TradingView: «%», «log» y «auto» como interruptores de texto, abajo a la derecha. */}
         <div className="xp-candles__scales" role="group" aria-label="Escala">
@@ -2521,22 +2538,21 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         {full && <BackClose onBack={toggleFull} />}
         <div className="xp-candles__scroll">
         {stepSelect ? (
-          <select
-            className="xp-candles__step-select"
-            aria-label="Intervalo"
-            value={effMult === 1 ? step : ''}
-            onChange={(e) => {
-              if (e.target.value === 'otro') return setTypedInterval('');
-              const next = STEPS.find(([s]) => s === e.target.value)?.[0];
-              if (next) pickInterval(next);
-            }}
-          >
-            {effMult > 1 && <option value="" hidden>{stepText}</option>}
-            {STEPS.map(([s, label]) => (
-              <option key={s} value={s} disabled={flat && isIntraday(s)}>{label}</option>
-            ))}
-            <option value="otro">Otro…</option>
-          </select>
+          <BarMenu label="Intervalo" className="xp-candles__step-select" onOpen={() => setTopMenu(null)} trigger={<><span>{stepText}</span><ChartIcon name="caret" /></>}>
+            {(pick) => (
+              <>
+                {STEPS.map(([s, , title]) => (
+                  <MenuRow key={s} radio label={title} on={shown === s && effMult === 1} disabled={flat && isIntraday(s)} onClick={() => pick(() => pickInterval(s))} />
+                ))}
+                {[...new Set([...customSteps, ...(effMult > 1 ? [stepText] : [])])].map((txt) => {
+                  const c = parseInterval(txt)!;
+                  return <MenuRow key={txt} radio label={intervalTitle(c.step, c.n)} on={shown === c.step && effMult === c.n} disabled={flat && isIntraday(c.step)} onClick={() => pick(() => pickInterval(c.step, c.n))} />;
+                })}
+                <hr className="list-menu__sep" />
+                <CustomStep daily={flat} onAdd={(c) => pick(() => addStep(c))} />
+              </>
+            )}
+          </BarMenu>
         ) : (
         <>
         {/* Como TradingView: el símbolo (abre el buscador), «+» para comparar, los intervalos favoritos con un
@@ -2621,22 +2637,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
                     </div>
                   );
                 })}
-                <form
-                  className="xp-candles__dd-form"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const c = parseInterval(customText);
-                    if (!c) return toast('Escribe un intervalo como 3m, 2h, 2D o 2S');
-                    const txt = intervalLabel(c.step, c.n);
-                    if (c.n > 1 && !customSteps.includes(txt)) setCustomSteps([...customSteps, txt]);
-                    pickInterval(c.step, c.n);
-                    setCustomText('');
-                    setTopMenu(null);
-                  }}
-                >
-                  <input type="text" inputMode="text" aria-label="Intervalo personalizado" placeholder="3m, 2h, 2D…" value={customText} onChange={(e) => setCustomText(e.target.value)} />
-                  <button type="submit" className="btn btn--small">Añadir</button>
-                </form>
+                <CustomStep daily={flat} onAdd={(c) => { addStep(c); setTopMenu(null); }} />
               </div>
             </div>
           )}
@@ -2690,6 +2691,19 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
         >
           <ChartIcon name="compare" /><span className="xp-candles__lbl"> Comparar</span>
         </button>}
+        <button
+          type="button"
+          className={`xp-candles__tb${adjustDiv && !flat ? ' on' : ''}`}
+          aria-pressed={adjustDiv && !flat}
+          aria-label="Ajustar por dividendos"
+          disabled={flat}
+          title={flat ? 'Los fondos ya reinvierten o reparten en su valor liquidativo'
+            : adjustDiv && dividendsQ.isSuccess && !dividends.length ? 'Este valor no tiene dividendos en las fuentes'
+            : adjustDiv ? 'Precios con dividendos: pulsa para verlos como cotizaron' : 'Ver los precios con dividendos'}
+          onClick={() => setAdjustDiv(!adjustDiv)}
+        >
+          Div.
+        </button>
         {!touch && !noUndo && (
         <div className="xp-candles__icons">
           <button type="button" title="Deshacer (Ctrl+Z)" aria-label="Deshacer" disabled={!undoRef.current.length} onClick={undo}><ChartIcon name="undo" /></button>
@@ -2710,15 +2724,6 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
                   <MenuRow icon="redo" label="Rehacer" disabled={!redoRef.current.length} onClick={() => pick(redo)} />
                 </>}
                 <hr className="list-menu__sep" />
-                <MenuRow
-                  icon="percent"
-                  label="Ajustar por dividendos"
-                  on={adjustDiv && !flat}
-                  disabled={flat}
-                  title={flat ? 'Los fondos ya reinvierten o reparten en su valor liquidativo'
-                    : adjustDiv && dividendsQ.isSuccess && !dividends.length ? 'Este valor no tiene dividendos en las fuentes' : undefined}
-                  onClick={() => pick(() => setAdjustDiv(!adjustDiv))}
-                />
                 <MenuRow
                   icon="sun"
                   label="Horario ampliado"
@@ -2742,9 +2747,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
                     <MenuRow label="Escala logarítmica" on={scale === 'log'} onClick={() => pick(() => setScale(scale === 'log' ? 'normal' : 'log'))} />
                     <MenuRow label="Escala en %" on={scale === 'percent'} onClick={() => pick(() => setScale(scale === 'percent' ? 'normal' : 'percent'))} />
                     {row && <MenuRow label="Ajuste automático" on={autoOn} onClick={() => pick(autoScaleNow)} />}
-                    {row && <label className="xp-candles__popfield">Ir a una fecha
-                      <input type="date" onChange={(e) => { if (e.target.value) goToDate(e.target.value); }} />
-                    </label>}
+                    {row && <GoToDate menu onGo={(d) => pick(() => goToDate(d))} from={candles[0]?.t} />}
                   </>
                 )}
                 {noClock && (

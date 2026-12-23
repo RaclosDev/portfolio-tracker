@@ -126,7 +126,9 @@ describe('reglas de compensación (art. 49 LIRPF)', () => {
     expect(fourth(2022).carriedUsed).toEqual([{ year: 2018, amount: 1000 }]);
     expect(fourth(2022).gpBase).toBe(0);
     const fifth = yearsOf([...loss, ...trade('G', 2023, 1000, 2000)], 2023);
-    expect(fifth(2022).carriedPending).toEqual([{ year: 2018, amount: 1000 }]);
+    // En el cuarto año ya no queda para más adelante: caduca con él.
+    expect(fifth(2021).carriedPending).toEqual([{ year: 2018, amount: 1000 }]);
+    expect(fifth(2022).carriedPending).toEqual([]);
     expect(fifth(2023).carriedUsed).toEqual([]);
     expect(fifth(2023).carriedPending).toEqual([]);
     expect(fifth(2023).gpBase).toBe(1000);

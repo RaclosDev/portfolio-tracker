@@ -42,6 +42,7 @@ function ChangePasswordDialog({ email, onClose }: { email: string; onClose: () =
   return (
     <Dialog
       title="Cambiar la contraseña"
+      busy={busy}
       onClose={onClose}
       footer={
         <>

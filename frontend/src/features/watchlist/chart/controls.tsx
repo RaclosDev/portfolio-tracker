@@ -1,3 +1,7 @@
+import { localToday } from '@/shared';
+import { DateField } from '../../../components/DateField.tsx';
+import { SelectMenu, type SelectOption } from '../../../components/SelectMenu.tsx';
+import { parseInterval, type Step } from '../chartDrawing.ts';
 import { BackClose } from '../../../components/backClose.ts';
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useMenuPopover } from '../../../components/useMenuPopover.ts';
@@ -76,31 +80,48 @@ export function MenuRow({ icon, label, on, radio, disabled, title, onClick }: {
   );
 }
 
-/** Calendario de la barra de abajo: ir a una fecha. */
-export function GoToDate({ onGo }: { onGo: (date: string) => void }) {
-  const [open, setOpen] = useState(false);
+/** Ir a una fecha, con el calendario de la app: un icono en la barra de abajo o, en un menú, una fila más. */
+export function GoToDate({ onGo, from, menu }: { onGo: (date: string) => void; from?: string; menu?: boolean }) {
   return (
-    <span className="xp-candles__goto">
-      <button type="button" className="xp-candles__tb" title="Ir a una fecha" aria-label="Ir a una fecha" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <ChartIcon name="calendar" />
-      </button>
-      {open && (
-        <input
-          type="date"
-          aria-label="Fecha a la que ir"
-          autoFocus
-          onChange={(e) => { if (e.target.value) { onGo(e.target.value); setOpen(false); } }}
-          onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }}
-          onBlur={() => setOpen(false)}
-        />
-      )}
-    </span>
+    <DateField
+      value=""
+      onChange={onGo}
+      min={from?.slice(0, 10)}
+      max={localToday()}
+      label="Ir a una fecha"
+      className={menu ? 'list-menu__item xp-candles__gotorow' : 'xp-candles__tb'}
+      trigger={menu ? <><ChartIcon name="calendar" /><span className="list-menu__name">Ir a una fecha</span></> : <ChartIcon name="calendar" />}
+    />
+  );
+}
+
+type Unit = 'm' | 'h' | 'D' | 'S' | 'M';
+const UNITS: SelectOption<Unit>[] = [
+  { value: 'm', label: 'Minutos' }, { value: 'h', label: 'Horas' }, { value: 'D', label: 'Días' }, { value: 'S', label: 'Semanas' }, { value: 'M', label: 'Meses' },
+];
+/** Una vela de otro tamaño: cuántos y de qué. `daily`: el valor solo tiene un precio al día. */
+export function CustomStep({ daily, onAdd }: { daily: boolean; onAdd: (c: { step: Step; n: number }) => void }) {
+  const [count, setCount] = useState('');
+  const [unit, setUnit] = useState<Unit>(daily ? 'D' : 'h');
+  const found = /^\d+$/.test(count.trim()) ? parseInterval(`${count.trim()}${unit}`) : null;
+  return (
+    <form
+      className="xp-candles__custom"
+      aria-label="Vela personalizada"
+      onSubmit={(e) => { e.preventDefault(); if (found) { onAdd(found); setCount(''); } }}
+      // Las teclas de este formulario no son del menú que lo lleva; Escape cierra solo la lista de unidades si está abierta.
+      onKeyDown={(e) => { if (e.key !== 'Escape' || document.querySelector('.xp-candles__custom .list-menu:popover-open')) e.stopPropagation(); }}
+    >
+      <input className="input num" inputMode="numeric" maxLength={4} autoComplete="off" aria-label="Cuántos" placeholder="2" value={count} onChange={(e) => setCount(e.target.value)} />
+      <SelectMenu value={unit} options={daily ? UNITS.slice(2) : UNITS} onChange={setUnit} label="Unidad" />
+      <button type="submit" className="btn btn--primary" disabled={!found}>Añadir</button>
+    </form>
   );
 }
 
 /** En el móvil, lo que no son periodos va detrás de un botón: escala, ajuste automático y saltar a una fecha. */
-export function ScaleMenu({ scale, onScale, auto, onAuto, onGo }: {
-  scale: ScaleMode; onScale: (s: ScaleMode) => void; auto: boolean; onAuto: () => void; onGo: (date: string) => void;
+export function ScaleMenu({ scale, onScale, auto, onAuto, onGo, from }: {
+  scale: ScaleMode; onScale: (s: ScaleMode) => void; auto: boolean; onAuto: () => void; onGo: (date: string) => void; from?: string;
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLSpanElement>(null);
@@ -133,9 +154,7 @@ export function ScaleMenu({ scale, onScale, auto, onAuto, onGo }: {
           {row('Escala logarítmica', scale === 'log', () => onScale('log'), 'menuitemradio')}
           {row('Escala en %', scale === 'percent', () => onScale('percent'), 'menuitemradio')}
           {row('Ajuste automático', auto, onAuto, 'menuitemcheckbox')}
-          <label className="xp-candles__scaledate">Ir a una fecha
-            <input type="date" onChange={(e) => { if (e.target.value) { onGo(e.target.value); setOpen(false); } }} />
-          </label>
+          <GoToDate menu from={from} onGo={(d) => { onGo(d); setOpen(false); }} />
         </div>
       )}
     </span>

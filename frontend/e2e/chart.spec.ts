@@ -41,16 +41,11 @@ test('el gráfico de velas cambia de intervalo, y alterna dividendos sin errores
   // La barra del gráfico puede quedar bajo la cabecera fija: se vuelve arriba.
   await page.evaluate('window.scrollTo(0, 0)');
   for (const s of ['1 hora', 'Diario']) await pickStep(s);
-  // Lo de uso ocasional está en «⋯», con su marca: ajustar por dividendos se enciende y se apaga.
-  const more = chart.getByRole('button', { name: 'Más opciones', exact: true });
-  const dividends = chart.getByRole('menuitemcheckbox', { name: 'Ajustar por dividendos' });
-  await more.click();
-  const before = await dividends.getAttribute('aria-checked');
+  // Ajustar por dividendos, a la vista en la barra, se enciende y se apaga.
+  const dividends = chart.getByRole('button', { name: 'Ajustar por dividendos' });
+  const before = await dividends.getAttribute('aria-pressed');
   await dividends.click();
-  await more.click();
-  await expect(dividends).toHaveAttribute('aria-checked', before === 'true' ? 'false' : 'true');
-  await page.keyboard.press('Escape');
-  await expect(dividends).toBeHidden();
+  await expect(dividends).toHaveAttribute('aria-pressed', before === 'true' ? 'false' : 'true');
   await expect(canvas).toBeVisible();
 
   expect(errors).toEqual([]);
@@ -195,8 +190,9 @@ test('en el móvil, el gráfico cambia de intervalo y abre y cierra la pantalla 
   page.on('pageerror', (e) => errors.push(e.message));
   const box = await openMobileChart(page);
   const chart = page.locator('.xp-candles');
-  for (const step of ['1h', '15m', 'W', 'M', 'D']) {
-    await chart.getByLabel('Intervalo', { exact: true }).selectOption(step);
+  for (const step of ['1 hora', '15 minutos', 'Semanal', 'Mensual', 'Diario']) {
+    await chart.getByRole('button', { name: 'Intervalo', exact: true }).click();
+    await chart.getByRole('menuitemradio', { name: step, exact: true }).click();
     await expect(box.locator('canvas').first()).toBeVisible();
     await expect(chart.getByText(/No se han podido cargar|No hay velas/)).toHaveCount(0);
   }

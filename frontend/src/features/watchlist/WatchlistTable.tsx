@@ -1,3 +1,4 @@
+import { useStableColumns } from '../../lib/useStableColumns.ts';
 import { isPrivate } from '../../lib/privacy.ts';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { bringRow, neighboursOf, slideTo } from '../../lib/valueSwipe.ts';
@@ -978,9 +979,12 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
   const unused = `${rows.some((r) => r.metrics.levels[2]) ? '' : ' no-level2'}${rows.some((r) => r.metrics.sellLevels?.[2]) ? '' : ' no-sell2'}${
     rows.some((r) => r.item.orderActive || r.item.sellOrderActive) ? '' : ' no-order'}`;
 
+  useStableColumns(table, `${visible.map((c) => c.id).join()}|${rows.map((r) => r.item.id).sort().join()}|${side}${unused}`);
+
   return (
     <div className="table-wrap table-wrap--watchlist" ref={wrapRef} onScroll={markMore}>
       <table ref={table} className={`wl-table wl-table--watchlist wl-table--app view-${side}${blink ? ' wl-table--blink' : ''}${onBought ? '' : ' wl-table--visited'}${unused}`}>
+        <colgroup data-stable />
         <thead>
           {hasGroups && (
             <tr className="group-row">
