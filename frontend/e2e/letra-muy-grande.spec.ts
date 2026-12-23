@@ -71,46 +71,53 @@ const clashes = (box: Locator) => box.evaluate((root) => {
   return out;
 });
 
-test.use({ viewport: { width: 320, height: 640 } });
 test.beforeEach(({ isMobile }) => test.skip(!isMobile, 'Solo móvil'));
-
-test('a 320 px con la letra muy grande, el calendario de dividendos no pisa textos', async ({ page }) => {
-  await open(page, 'xlarge');
-  await page.goto('/cartera/dividendos');
-  const calendar = page.getByRole('region', { name: 'Calendario' });
-  await expect(calendar.getByRole('heading', { level: 3 }).first()).toBeVisible();
-  expect(await clashes(calendar)).toEqual([]);
-});
 
 async function ficha(page: Page) {
   await page.goto('/cartera/abiertas');
   await page.locator('.cartera-open tr.row', { hasText: 'Vanguard' }).click();
 }
 
-test('a 320 px con la letra muy grande, «¿Y si vendo?» no pisa textos', async ({ page }) => {
-  await open(page, 'xlarge');
-  await ficha(page);
-  await page.getByRole('button', { name: /¿Y si vendo\?/ }).click();
-  const dialog = page.getByRole('dialog', { name: /¿Y si vendo/ });
-  await dialog.getByLabel('Precio (EUR)').fill('45,2');
-  await expect(dialog.getByText('Te queda, con impuestos')).toBeVisible();
-  // Lo desplazado fuera no cuenta: se mira primero el formulario y luego el resultado.
-  await dialog.getByLabel(/tienes/).scrollIntoViewIfNeeded();
-  expect(await clashes(dialog)).toEqual([]);
-  await dialog.locator('.sell-sim__result').scrollIntoViewIfNeeded();
-  expect(await clashes(dialog)).toEqual([]);
-});
+for (const width of [320, 360, 390]) {
+  test.describe(() => {
+    test.use({ viewport: { width, height: 640 } });
 
-test('a 320 px con la letra muy grande, «Cerrar sesión» cabe en su tarjeta', async ({ page }) => {
-  await open(page, 'xlarge');
-  await page.goto('/cartera/abiertas');
-  await page.getByRole('button', { name: 'Ajustes' }).first().click();
-  const dialog = page.locator('.dialog--settings');
-  await dialog.getByRole('button', { name: /^Cuenta/ }).last().click();
-  const row = dialog.locator('.setting-row', { has: page.locator('.settings__logout') });
-  await expect(row).toBeVisible();
-  expect(await clashes(row)).toEqual([]);
-});
+    test(`a ${width} px con la letra muy grande, el calendario de dividendos no pisa textos`, async ({ page }) => {
+      await open(page, 'xlarge');
+      await page.goto('/cartera/dividendos');
+      const calendar = page.getByRole('region', { name: 'Calendario' });
+      await expect(calendar.getByRole('heading', { level: 3 }).first()).toBeVisible();
+      expect(await clashes(calendar)).toEqual([]);
+    });
+
+    test(`a ${width} px con la letra muy grande, «¿Y si vendo?» no pisa textos`, async ({ page }) => {
+      await open(page, 'xlarge');
+      await ficha(page);
+      await page.getByRole('button', { name: /¿Y si vendo\?/ }).click();
+      const dialog = page.getByRole('dialog', { name: /¿Y si vendo/ });
+      await dialog.getByLabel('Precio (EUR)').fill('45,2');
+      await expect(dialog.getByText('Te queda, con impuestos')).toBeVisible();
+      // Lo desplazado fuera no cuenta: se mira primero el formulario y luego el resultado.
+      await dialog.getByLabel(/tienes/).scrollIntoViewIfNeeded();
+      expect(await clashes(dialog)).toEqual([]);
+      await dialog.locator('.sell-sim__result').scrollIntoViewIfNeeded();
+      expect(await clashes(dialog)).toEqual([]);
+    });
+
+    test(`a ${width} px con la letra muy grande, «Cerrar sesión» y «Cerrar todas» caben en su tarjeta`, async ({ page }) => {
+      await open(page, 'xlarge');
+      await page.goto('/cartera/abiertas');
+      await page.getByRole('button', { name: 'Ajustes' }).first().click();
+      const dialog = page.locator('.dialog--settings');
+      await dialog.getByRole('button', { name: /^Cuenta/ }).last().click();
+      for (const name of ['Cerrar sesión', 'Cerrar todas']) {
+        const row = dialog.locator('.setting-row', { has: page.getByRole('button', { name }) });
+        await expect(row).toBeVisible();
+        expect(await clashes(row)).toEqual([]);
+      }
+    });
+  });
+}
 
 test('la ficha de un fondo habla de participaciones', async ({ page }) => {
   await open(page, 'normal');

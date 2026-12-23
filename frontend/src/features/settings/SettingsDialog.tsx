@@ -481,7 +481,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
           </button>
         </Row>}
         {session?.authenticated && !DEMO && <Row label="Todos los dispositivos">
-          <button type="button" className="btn" onClick={() => void signOutEverywhere()} disabled={logout.isPending}>
+          <button type="button" className="btn settings__logout-all" onClick={() => void signOutEverywhere()} disabled={logout.isPending}>
             Cerrar todas
           </button>
         </Row>}
