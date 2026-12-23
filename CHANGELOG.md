@@ -19,6 +19,13 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 - El buscador ofrece al instante los valores que ya tienes o sigues, y las filas llevan logo (#NNN).
 - «Variación de hoy» del Resumen se puede tocar: abre «En cartera» ordenada por lo que más ha movido el día (#NNN).
 - Si una gráfica del Resumen falla, el resto de la cartera sigue; y volver a entrar tras caducar la sesión cierra siempre el aviso (#NNN).
+- La página ya no da un salto al llegar la letra en la primera visita (#NNN).
+
+### Nuevo
+
+- Al tocar un año en «Ventas y cobros por año» sale su resumen: de dónde viene, los que más contaron, comisiones y retenciones, con imagen para compartir (#NNN).
+- «Nuevo aviso» en la campana: se busca el valor y se pone el precio sin pasar por su ficha (#NNN).
+- En el móvil, deslizar la cabecera de la ficha pasa al valor de al lado, en Vigilar y en Cartera (#NNN).
 
 ### Operación
 

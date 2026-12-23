@@ -751,6 +751,7 @@ function AppScreen({ route }: { route: AppRoute }) {
         {showAlerts && (
           <AlertsDialog
             itemIds={new Map((view?.rows ?? []).map((r) => [r.item.symbol, r.item.id]))}
+            mine={myValues}
             onClose={() => setShowAlerts(false)}
             onPeek={(symbol) => void qc.fetchQuery({ queryKey: keys.items, queryFn: api.items }).catch(() => []).then(async (items) => {
               const item = items.find((i) => i.symbol === symbol);

@@ -8,6 +8,7 @@ import { useEscape } from '../../lib/useEscape.ts';
 import { LANDSCAPE_PHONE, MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { startUnder, useFichaView } from '../../components/FichaSwitch.tsx';
 import { PanelTabs, ValueShell } from '../../components/ValueShell.tsx';
+import type { Neighbours } from '../../lib/valueSwipe.ts';
 import { confirmLeave } from '../../components/unsaved.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { useItems, useSettings } from '../../api/hooks.ts';
@@ -37,6 +38,7 @@ interface Props {
   onWatch?: (value: PreviewPick, item: Item | undefined) => void;
   /** Carril con los demás valores de la tabla, como en Vigilar. */
   rail?: ReactNode;
+  near?: Neighbours;
 }
 
 function Row({ label, children, tone }: { label: string; children: ReactNode; tone?: string }) {
@@ -100,7 +102,7 @@ function useScrollIntoPlace(box: React.RefObject<HTMLDivElement | null>, ticker:
  * Detalle de un valor de la cartera bajo su fila, con el mismo visor que Vigilar: velas a la izquierda
  * (con el coste medio marcado) y, a la derecha, el resumen, los lotes, las operaciones y sus datos.
  */
-export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAddOperation, onWatch, rail }: Props) {
+export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAddOperation, onWatch, rail, near }: Props) {
   const d = useTicker(model, ticker);
   const itemsQ = useItems();
   const bands = (useSettings().data ?? DEFAULT_SETTINGS).bands;
@@ -251,6 +253,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
       className="xp--cartera"
       active
       rail={rail}
+      near={near}
       name={name}
       isin={inst?.isin ?? quote?.isin}
       symbol={quote?.symbol}

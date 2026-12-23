@@ -1,10 +1,11 @@
-import { useId, useLayoutEffect, type ReactNode, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { pct, price } from '../lib/format.ts';
 import { keepTabInside } from '../lib/keepTabInside.ts';
 import { tabListKeys } from '../lib/tabs.ts';
 import { holdRootClass } from '../lib/rootClass.ts';
 import { useKeepScroll } from '../lib/useKeepScroll.ts';
 import { MOBILE, useMedia } from '../lib/useMedia.ts';
+import { useValueSwipe, type Neighbours } from '../lib/valueSwipe.ts';
 import { BackClose } from './backClose.ts';
 import { CompanyLogo } from './CompanyLogo.tsx';
 import type { FichaView } from './FichaSwitch.tsx';
@@ -38,6 +39,8 @@ interface Props {
   active?: boolean;
   /** Carril con los demás valores, a la izquierda (solo en escritorio). */
   rail?: ReactNode;
+  /** Los valores de al lado: en el móvil se pasa a ellos deslizando la cabecera. */
+  near?: Neighbours;
   name: string;
   isin?: string | null;
   symbol?: string | null;
@@ -74,6 +77,8 @@ export function ValueShell(p: Props) {
   const phone = useMedia(MOBILE);
   useFillScreen(p.box);
   useKeepScroll(phone);
+  const head = useRef<HTMLElement>(null);
+  useValueSwipe(head, phone ? p.near : undefined);
   // En el móvil la ficha tapa la página: la de detrás no se desliza. En el buscador va en un diálogo, que ya lo hace.
   useLayoutEffect(() => (p.box.current?.closest('.row-expand') ? holdRootClass('has-ficha') : undefined), [p.box]);
   const closeBtn = (
@@ -90,7 +95,7 @@ export function ValueShell(p: Props) {
       {p.rail}
       <div className="xp__main">
         {(phone || !p.chart) && (
-          <header className="xp__head">
+          <header ref={head} className="xp__head">
             <CompanyLogo className="xp__logo" isin={p.isin} symbol={p.symbol} name={p.name} size={36} />
             <div className="xp__id" aria-hidden>
               <span className="xp__name" title={p.name}>{p.name}</span>

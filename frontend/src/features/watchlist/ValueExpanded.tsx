@@ -10,6 +10,7 @@ import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { FichaSwitch, useFichaView } from '../../components/FichaSwitch.tsx';
 import { PanelTabs, ValueShell } from '../../components/ValueShell.tsx';
 import { confirmLeave } from '../../components/unsaved.ts';
+import type { Neighbours } from '../../lib/valueSwipe.ts';
 import { watchlistLines } from './chartLines.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { CandleChart } from './LazyCandleChart.tsx';
@@ -60,6 +61,7 @@ interface Props {
   onClose: () => void;
   /** Carril con los demás valores de la lista, a la izquierda (solo en escritorio). */
   rail?: ReactNode;
+  near?: Neighbours;
   /** Es el detalle que protagoniza la transición al saltar de un valor a otro. */
   active?: boolean;
 }
@@ -68,7 +70,7 @@ interface Props {
  * Detalle de un valor de Vigilar: la ficha común con sus botones y, en el panel, los precios y datos del valor (y, en
  * los fondos, lo que llevan dentro).
  */
-export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIncome, onClose, rail, active, actions }: Props) {
+export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIncome, onClose, rail, near, active, actions }: Props) {
   const settings = useSettings().data;
   /** Cerrar la ficha sin llevarse por delante lo que se esté editando en ella. */
   const close = () => void confirmLeave().then((ok) => { if (ok) onClose(); });
@@ -144,6 +146,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
       width={width}
       active={active}
       rail={rail}
+      near={near}
       name={item.name ?? item.symbol}
       isin={item.isin ?? quote?.isin}
       symbol={item.symbol}

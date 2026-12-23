@@ -1764,6 +1764,8 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .cartera-table td { white-space: nowrap; }
 .cartera-table .num.delta, .cartera-table .delta { font-size: inherit; }
 .row--click { cursor: pointer; }
+.year-btn { display: inline-flex; align-items: center; gap: 2px; min-height: 24px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.year-btn svg { rotate: -90deg; }
 .segmented .count--warn { color: var(--down); opacity: 1; }
 /* Sobre la pestaña activa el rojo no se lee contra el color de acento: hereda el del botón. */
 .segmented button.on .count--warn { color: inherit; }

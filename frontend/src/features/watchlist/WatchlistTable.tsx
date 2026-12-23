@@ -1,4 +1,5 @@
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
+import { bringRow, neighboursOf, slideTo } from '../../lib/valueSwipe.ts';
 import { DEFAULT_STATUS_NAMES, DEFAULT_TAG_NAMES, displayTicker, isMuted, localToday, MAX_BUY_LEVELS, type HoldingRow, type LevelView, type WatchlistRow } from '@/shared';
 import { sellStatusName } from './sell.ts';
 import { DEFAULT_SORT, nearestGap, nextSort, savedSort, type SortDir } from './order.ts';
@@ -874,6 +875,16 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
     if (activeId == null || !open.has(activeId)) setActiveId(last ?? null);
   }, [open, activeId]);
 
+  const swap = (from: WatchlistRow, to: WatchlistRow) => flushSync(() => {
+    setOpen((prev) => {
+      const next = new Set(prev);
+      next.delete(from.item.id);
+      next.add(to.item.id);
+      return next;
+    });
+    setActiveId(to.item.id);
+  });
+
   /**
    * Salto desde el carril: el valor abierto vuelve a su fila y se abre el elegido en su sitio. La página
    * se recoloca al instante para que el detalle no se mueva, y la transición solo cuenta el cambio: el
@@ -882,15 +893,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
   const switchTo = (from: WatchlistRow, to: WatchlistRow) => {
     flushSync(() => setActiveId(from.item.id));
     const apply = () => {
-      flushSync(() => {
-        setOpen((prev) => {
-          const next = new Set(prev);
-          next.delete(from.item.id);
-          next.add(to.item.id);
-          return next;
-        });
-        setActiveId(to.item.id);
-      });
+      swap(from, to);
       snapToRow(to.item.id);
     };
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -902,6 +905,12 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
     root.dataset.xpSwitch = sorted.indexOf(to) > sorted.indexOf(from) ? 'down' : 'up';
     document.startViewTransition(apply).finished.finally(() => delete root.dataset.xpSwitch);
   };
+  /** Lo mismo en el móvil, deslizando la cabecera de la ficha. */
+  const slide = (from: WatchlistRow) => (to: WatchlistRow, dir: 1 | -1) => void confirmLeave().then((ok) => {
+    if (!ok) return;
+    bringRow(document.getElementById(`fila-${to.item.id}`));
+    slideTo(dir, () => swap(from, to));
+  });
   const railItems = useMemo<RailItem[]>(
     () =>
       sorted.map((r) => ({
@@ -940,6 +949,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
       onIncome={onIncome && h && (() => onIncome(r, h))}
       onClose={() => toggleRow(r)} // la ficha ya ha preguntado
       active={r.item.id === activeId}
+      near={neighboursOf(sorted, sorted.indexOf(r), slide(r))}
       rail={r.item.id === activeId && sorted.length > 1 ? (
         <TickerRail
           items={railItems}
