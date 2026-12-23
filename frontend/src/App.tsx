@@ -432,7 +432,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   /** Lista propia donde se añade por defecto (en «Visitados», la primera). */
   const ownListId = isVisited ? (lists[0]?.id ?? null) : (listId ?? null);
   /** En «Visitados» no hay nada que editar: se abre la ficha, con «Añadir a…». */
-  const peekRow = (row: WatchlistRow) => setPeek({ symbol: row.item.symbol, name: row.item.name, isin: row.item.isin });
+  const peekRow = (row: WatchlistRow, among?: string[]) => setPeek({ symbol: row.item.symbol, name: row.item.name, isin: row.item.isin, among });
 
   const addFromPreview = (to: number) => {
     setPrefill(peek ?? undefined);
@@ -634,7 +634,7 @@ function AppScreen({ route }: { route: AppRoute }) {
               <Icon name="search" size={20} />
             </span>
           </button>
-          {fxBadges}
+          {fxBadges.length > 0 && <div className="topbar__fx">{fxBadges}</div>}
           {/* Un corte de segundos lo dice el botón de actualizar; el texto, cuando los precios ya son viejos. */}
           {(anyStale || !online || (refetchFailed && now - Date.parse(generatedAt ?? '') > 60_000)) && <span className="updated updated--stale">{updateLabel}</span>}
           <span className="sr-only" role="status">{offlineAnnouncement}</span>
@@ -808,6 +808,7 @@ function AppScreen({ route }: { route: AppRoute }) {
           <SymbolPreview
             pick={peek}
             existing={isVisited ? undefined : view?.rows.find((r) => r.item.symbol === peek.symbol.toUpperCase())}
+            saved={isVisited ? view?.rows.find((r) => r.item.symbol === peek.symbol.toUpperCase()) : undefined}
             settings={view?.settings ?? settings}
             lists={lists}
             listId={ownListId}
@@ -836,10 +837,9 @@ function AppScreen({ route }: { route: AppRoute }) {
         )}
         {showAlerts && (
           <AlertsDialog
-            itemIds={new Map((view?.rows ?? []).map((r) => [r.item.symbol, r.item.id]))}
             mine={myValues}
             onClose={() => setShowAlerts(false)}
-            onPeek={(symbol) => void openValue(symbol)}
+            onOpen={(symbol) => void openValue(symbol)}
           />
         )}
       </Suspense>

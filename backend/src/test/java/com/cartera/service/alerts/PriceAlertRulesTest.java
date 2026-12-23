@@ -36,6 +36,13 @@ class PriceAlertRulesTest {
     }
 
     @Test
+    void losPeniquesSeEscribenComoEnLaApp() {
+        assertThat(AlertRules.money(80, "GBp")).isEqualTo("80,00\u00a0p");
+        assertThat(AlertRules.money(71.234, "GBp")).isEqualTo("71,23\u00a0p");
+        assertThat(AlertRules.money(80, "GBP")).isEqualTo("80,00\u00a0GBP");
+    }
+
+    @Test
     void avisaAlCruzarUnaVezYOtraTrasVolverYLaEspera() {
         AlertRules.Memory m = new AlertRules.Memory(null, null, null);
         var r1 = AlertRules.evaluatePrice(List.of(below, above), quotes(8.3, 16.5), m, T0);

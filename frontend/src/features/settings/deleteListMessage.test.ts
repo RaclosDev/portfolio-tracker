@@ -9,4 +9,9 @@ describe('aviso al borrar una lista', () => {
     expect(text).toContain('No se hace una copia antes de borrarla');
     expect(text).not.toContain('copia automática');
   });
+
+  it('con un valor o ninguno, en singular o sin contarlos', () => {
+    expect(deleteListMessage('Dos', 1)).toContain('«Dos» con su único valor. No se hace');
+    expect(deleteListMessage('Dos', 0)).toContain('«Dos». No se hace');
+  });
 });

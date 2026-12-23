@@ -46,6 +46,29 @@ class MetricsTest {
         assertThat(Metrics.levelStatus(79.9, 100.0, BANDS)).isEqualTo(LevelStatus.veryFar);
     }
 
+    private static Quote quoteOf(String type, double price) {
+        return new Quote("X", "X", "EUR", price, null, null, null, null, type, null, null, null, null, null, null,
+                null, null, false, false);
+    }
+
+    @Test
+    void lasCriptomonedasSeCompranEnFraccionesYLosIndicesNoSeCompran() {
+        // Los mismos números que calc.test.ts.
+        RowMetrics btc = Metrics.compute(item(List.of(55000.0), 2500.0, false, null, null),
+                quoteOf("CRYPTOCURRENCY", 61234.56), null, 1.0, Settings.DEFAULTS, TODAY);
+        assertThat(btc.shares()).isEqualTo(0.04545454);
+        assertThat(btc.netBase()).isCloseTo(2500, org.assertj.core.api.Assertions.within(0.01));
+        for (String type : List.of("INDEX", "CURRENCY")) {
+            RowMetrics m = Metrics.compute(item(List.of(11000.0), 2500.0, false, null, null), quoteOf(type, 12345), null,
+                    1.0, Settings.DEFAULTS, TODAY);
+            assertThat(m.sharesCalc()).isNull();
+            assertThat(m.shares()).isNull();
+            assertThat(m.netBase()).isNull();
+        }
+        assertThat(Metrics.compute(item(List.of(10.0), 1005.0, false, null, null), quoteOf("EQUITY", 12), null, 1.0,
+                Settings.DEFAULTS, TODAY).shares()).isEqualTo(101);
+    }
+
     @Test
     void elMejorEstadoEsElMasUrgente() {
         assertThat(Metrics.bestStatus(List.of())).isEqualTo(LevelStatus.unknown);

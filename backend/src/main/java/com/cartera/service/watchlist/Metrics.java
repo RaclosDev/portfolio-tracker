@@ -76,6 +76,19 @@ public final class Metrics {
         return (int) Math.ceil(exact - 1e-9);
     }
 
+    /**
+     * Cantidad prevista: las criptomonedas se compran en fracciones (hasta ocho decimales, sin pasarse del importe); lo
+     * demás, en acciones enteras.
+     */
+    private static double plannedShares(double exact, String quoteType) {
+        return "CRYPTOCURRENCY".equals(quoteType) ? Math.floor(exact * 1e8 + 1e-6) / 1e8 : roundUpShares(exact);
+    }
+
+    /** Un índice o un cambio de divisa se siguen, pero no se compran. */
+    private static boolean buyable(String quoteType) {
+        return !"INDEX".equals(quoteType) && !"CURRENCY".equals(quoteType);
+    }
+
     /** {@code fxRate}: unidades de la divisa del valor por 1 de divisa base (1 si coinciden). */
     public static RowMetrics compute(ItemResponse item, Quote quote, AnalystTargets targets, Double fxRate,
                                      Settings settings, LocalDate today) {
@@ -101,9 +114,10 @@ public final class Metrics {
                 : item.buyPrices().isEmpty() ? null : item.buyPrices().getFirst();
         boolean entry = truthy(entryPrice);
         boolean fx = truthy(fxRate);
-        Double sharesCalc = entry && fx ? investAmount * fxRate / entryPrice : null;
-        Integer shares = item.sharesOverride() != null ? item.sharesOverride()
-                : sharesCalc != null ? Integer.valueOf(roundUpShares(sharesCalc)) : null;
+        String type = quote == null ? null : quote.quoteType();
+        Double sharesCalc = entry && fx && buyable(type) ? investAmount * fxRate / entryPrice : null;
+        Double shares = item.sharesOverride() != null ? Double.valueOf(item.sharesOverride())
+                : sharesCalc != null ? Double.valueOf(plannedShares(sharesCalc, type)) : null;
         Double netNative = shares != null && entry ? shares * entryPrice : null;
         Double netBase = netNative != null && fx ? netNative / fxRate : null;
         Double diffBase = shares != null && entry && hasPrice && fx ? shares * (price - entryPrice) / fxRate : null;

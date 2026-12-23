@@ -6,6 +6,7 @@ import { api, ApiError, authorizedFetch } from '../../api/client.ts';
 import { keys, useSettings } from '../../api/hooks.ts';
 import { parseBody } from '../../api/responseBody.ts';
 import { parseAlertPrice, typedPrice } from './alertPrice.ts';
+import { alertLine, trendValueNow } from './trendLine.ts';
 import { tickRound } from './quickPrice.ts';
 import { QuickPrices } from './QuickPrices.tsx';
 import { applyAlertsUpdate, undoAlertsUpdate, type AlertChanges, type AlertsUpdate } from './alertsUpdate.ts';
@@ -131,7 +132,9 @@ interface DialogProps {
  * Crear un aviso de precio. Se escribe el precio o se elige una cifra rápida (bajada de un 5 o 10 %, subida de un
  * 5 o 10 %): si queda por encima del precio de ahora avisa al subir; si queda por debajo, al bajar.
  */
-export function PriceAlertDialog({ symbol, name, current, currency, initial, priceState = 'ready', onClose }: DialogProps) {
+export function PriceAlertDialog({ symbol, name, current, currency, initial, priceState: asked = 'ready', onClose }: DialogProps) {
+  // Sin precio no se sabe si el aviso es de subida o de bajada.
+  const priceState = asked === 'ready' && current == null ? 'missing' : asked;
   const pa = usePriceAlerts();
   const [first] = useState(initial ? typedPrice(tickRound(initial)) : '');
   const [text, setText] = useState(first);
@@ -176,7 +179,7 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, pri
         {priceState === 'missing' && <p className="error-box" role="alert">Este valor no tiene precio ahora. Prueba más tarde.</p>}
         {current != null && <p className="muted">Ahora cotiza a <strong className="num">{fmtPrice(current, currency ?? undefined)}</strong>.</p>}
         <div className="field">
-          <label htmlFor="price-alert-price">Avisarme cuando el precio {value == null ? 'llegue a' : op === 'above' ? 'suba de' : 'baje de'}</label>
+          <label htmlFor="price-alert-price">Avisarme cuando el precio {value == null || current == null ? 'llegue a' : op === 'above' ? 'suba de' : 'baje de'}</label>
           <input id="price-alert-price" className="input num" inputMode="decimal" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} placeholder="Precio" autoFocus={!initial} />
           {diff != null && <span className="field__help">{value != null && text.includes('.') && `= ${typedPrice(value)} · `}{diff >= 0 ? '+' : ''}{(diff * 100).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} % desde ahora</span>}
         </div>
@@ -242,48 +245,28 @@ export function PriceAlertButton(props: Omit<DialogProps, 'onClose' | 'initial'>
   );
 }
 
-/**
- * Valor de una línea de tendencia ahora, como la calcula el servidor: el tiempo corre por sesiones (sin fines de
- * semana), en días para las de diario y en horas para las de intradía.
- */
-export function trendValueNow(t1: string, p1: number, t2: string, p2: number, now = Date.now()): number | null {
-  const daily = t1.length === 10;
-  const session = (ms: number) => {
-    const day = Math.floor(ms / 86_400_000);
-    const fromMonday = day + 3;
-    const weeks = Math.floor(fromMonday / 7);
-    const dow = ((fromMonday % 7) + 7) % 7;
-    const weekdays = weeks * 5 + Math.min(dow, 5);
-    if (daily) return weekdays;
-    return weekdays * 24 + (dow >= 5 ? 24 : (((ms % 86_400_000) + 86_400_000) % 86_400_000) / 3_600_000);
-  };
-  const ms = (t: string) => (t.length === 10 ? Date.parse(`${t}T00:00:00Z`) : Date.parse(t));
-  const a = session(ms(t1));
-  const b = session(ms(t2));
-  if (a === b) return null;
-  return p1 + ((p2 - p1) * (session(now) - a)) / (b - a);
-}
-
 interface TrendProps {
   symbol: string;
   name: string;
   drawing: { points: { t: string; p: number }[] };
+  /** Minutos de la vela del gráfico, o null si es de un día o más. */
+  step: number | null;
   current: number | null;
   currency?: string | null;
   onClose: () => void;
 }
 
 /** Aviso al romper una línea de tendencia dibujada (se prolonga en el tiempo, como en TradingView). */
-export function TrendAlertDialog({ symbol, name, drawing, current, currency, onClose }: TrendProps) {
+export function TrendAlertDialog({ symbol, name, drawing, step, current, currency, onClose }: TrendProps) {
   const pa = usePriceAlerts();
-  const [a, b] = drawing.points as [{ t: string; p: number }, { t: string; p: number }];
-  const now = trendValueNow(a.t, a.p, b.t, b.p);
+  const line = alertLine(drawing.points, step);
+  const now = trendValueNow(symbol, line);
   const [op, setOp] = useState<PriceAlert['op']>(current != null && now != null && current > now ? 'below' : 'above');
   const [note, setNote] = useState('');
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const ok = await pa
-      .add({ symbol, name, op, price: 0, note: note.trim() || null, kind: 'line', line: { t1: a.t, p1: a.p, t2: b.t, p2: b.p } })
+      .add({ symbol, name, op, price: 0, note: note.trim() || null, kind: 'line', line })
       .catch(toastError('No se pudo guardar el aviso.'));
     if (ok) {
       toast(`Te avisaremos si ${name} rompe la línea ${op === 'above' ? 'al alza' : 'a la baja'}`);

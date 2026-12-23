@@ -3457,6 +3457,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
           symbol={symbol}
           name={name}
           drawing={lineAlert}
+          step={isIntraday(shown) ? INTRADAY_MINUTES[shown]! * effMult : null}
           current={liveQuote?.price ?? quoted ?? bars.at(-1)?.c ?? null}
           currency={liveQuote?.currency}
           onClose={() => setLineAlert(null)}

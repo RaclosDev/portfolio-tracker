@@ -11,6 +11,10 @@ async function open(page: Page) {
       await (mode.value === 'offline' ? route.abort('internetdisconnected') : route.fulfill({ json: { ...SETTINGS, priceAlerts: [...saved.values()] } }));
       return true;
     }
+    if (path === '/api/market/quote/SAN.MC') {
+      await route.fulfill({ json: { symbol: 'SAN.MC', name: 'Banco Santander', price: 11.15, currency: 'EUR', quoteType: 'EQUITY' } });
+      return true;
+    }
     if (!path.startsWith('/api/settings/price-alerts/')) return false;
     if (mode.value === 'offline') { await route.abort('internetdisconnected'); return true; }
     const alert = route.request().postDataJSON() as { id: string; price: number };

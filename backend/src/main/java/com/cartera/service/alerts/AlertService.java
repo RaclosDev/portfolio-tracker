@@ -501,7 +501,7 @@ public class AlertService {
             double price = q.price();
             try {
                 if ("line".equals(pa.kindOrPrice()) && pa.line() != null) {
-                    Double at = AlertRules.lineAt(pa.line(), now);
+                    Double at = AlertRules.lineAt(pa.symbol(), pa.line(), now);
                     if (at != null) out.put(pa.id(), new double[] {price, at});
                 } else if ("indicator".equals(pa.kindOrPrice()) && pa.ind() != null) {
                     double[] c = closes.computeIfAbsent(pa.symbol(), sym -> dailyCloses(sym, price, "REGULAR".equalsIgnoreCase(q.marketState()), now));
@@ -593,9 +593,8 @@ public class AlertService {
         t.setPrice(price);
         if (row.quote().currency() != null) t.setCurrency(row.quote().currency());
         // Acciones previstas solo en la compra; la venta las propone la cartera con lo que tienes.
-        Integer shares = side.equals("sell") ? null
-                : item.sharesOverride() != null ? item.sharesOverride() : row.metrics().shares();
-        t.setShares(shares == null ? null : shares.doubleValue());
+        t.setShares(side.equals("sell") ? null
+                : item.sharesOverride() != null ? Double.valueOf(item.sharesOverride()) : row.metrics().shares());
         t.setTouchedAt(now);
         try {
             touched.saveAndFlush(t);

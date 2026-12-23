@@ -1,0 +1,85 @@
+package com.cartera.service.alerts;
+
+import com.cartera.dto.Settings.Line;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.util.List;
+import java.util.regex.Pattern;
+
+/**
+ * El tiempo de una línea de tendencia, contado como el gráfico: por velas y no por reloj. En diario, un día por sesión;
+ * en intradía, solo las horas de sesión de su bolsa. Las criptomonedas cotizan también el fin de semana. Sin velas (no
+ * se piden para vigilar una línea): lo único que no sabe son los festivos. Igual en la web ({@code trendLine.ts}).
+ *
+ * @param open  minuto del día en que abre la bolsa, en su zona
+ * @param close minuto en que cierra
+ * @param step  minutos de cada vela; null, horas seguidas
+ */
+record TrendTime(ZoneId zone, int open, int close, boolean everyDay, boolean daily, Integer step) {
+
+    private record Hours(Pattern symbol, String zone, int open, int close) {
+        Hours(String symbol, String zone, int open, int close) {
+            this(Pattern.compile(symbol), zone, open, close);
+        }
+    }
+
+    private static final Pattern CRYPTO = Pattern.compile("-[A-Z]{3,}$");
+
+    /** Horario por el sufijo del símbolo de Yahoo; sin sufijo, Estados Unidos. */
+    private static final List<Hours> HOURS = List.of(
+            new Hours("\\.MC$|^\\^IBEX$", "Europe/Madrid", 540, 1050),
+            new Hours("\\.(DE|F)$|^\\^(GDAXI|STOXX50E)$", "Europe/Berlin", 540, 1050),
+            new Hours("\\.PA$|^\\^FCHI$", "Europe/Paris", 540, 1050),
+            new Hours("\\.AS$", "Europe/Amsterdam", 540, 1050),
+            new Hours("\\.MI$", "Europe/Rome", 540, 1050),
+            new Hours("\\.BR$", "Europe/Brussels", 540, 1050),
+            new Hours("\\.LS$", "Europe/Lisbon", 480, 990),
+            new Hours("\\.L$|^\\^FTSE$", "Europe/London", 480, 990),
+            new Hours("\\.SW$", "Europe/Zurich", 540, 1050),
+            new Hours("\\.TO$", "America/Toronto", 570, 960),
+            new Hours("\\.T$", "Asia/Tokyo", 540, 930),
+            new Hours("\\.HK$", "Asia/Hong_Kong", 570, 960),
+            new Hours("^[A-Z]+(-[A-Z]{1,2})?$|^\\^(GSPC|DJI|IXIC|NDX|RUT)$", "America/New_York", 570, 960));
+
+    static TrendTime of(String symbol, Line l) {
+        boolean daily = l.t1().length() == 10 && l.t2().length() == 10;
+        if (CRYPTO.matcher(symbol).find()) return new TrendTime(ZoneOffset.UTC, 0, 1440, true, daily, l.step());
+        for (Hours h : HOURS) {
+            if (h.symbol().matcher(symbol).find()) {
+                return new TrendTime(ZoneId.of(h.zone()), h.open(), h.close(), false, daily, l.step());
+            }
+        }
+        // Divisas, futuros y bolsas sin horario conocido: el día entero, de lunes a viernes.
+        return new TrendTime(ZoneOffset.UTC, 0, 1440, false, daily, l.step());
+    }
+
+    double at(String t) {
+        // Una fecha sin hora es, en intradía, la primera vela de ese día.
+        return t.length() == 10 ? position(LocalDate.parse(t).toEpochDay(), open) : at(Instant.parse(t.replace("Z", ":00Z")));
+    }
+
+    double at(Instant t) {
+        ZonedDateTime local = t.atZone(daily ? ZoneOffset.UTC : zone);
+        return position(local.toLocalDate().toEpochDay(), local.getHour() * 60 + local.getMinute());
+    }
+
+    private double position(long day, int minute) {
+        // El 1-1-1970 fue jueves: se cuenta desde el lunes anterior (día −3).
+        long fromMonday = day + 3;
+        long dow = Math.floorMod(fromMonday, 7);
+        long days = everyDay ? day : Math.floorDiv(fromMonday, 7) * 5 + Math.min(dow, 5);
+        if (daily) return days;
+        int length = close - open;
+        boolean closed = !everyDay && dow >= 5;
+        if (step == null) {
+            return (days * length + (closed ? 0 : Math.clamp(minute - open, 0, length))) / 60.0;
+        }
+        // Antes de abrir y en fin de semana, la última vela es la de la sesión anterior.
+        int bars = Math.ceilDiv(length, step);
+        return days * (double) bars + (closed || minute < open ? -1 : Math.min((minute - open) / step, bars - 1));
+    }
+}

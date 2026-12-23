@@ -89,7 +89,7 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
   /** Su empresa ya se sabe por el ISIN: «Más bolsas» sale con la fila y no aparece luego bajo el dedo. */
   const mineOf = (r: SymbolSearchResult): Company | undefined => (r.isin
     ? { key: r.symbol, name: r.name, type: r.type, product: { isin: r.isin, name: r.name, type: r.type }, tickers: [r], direct: r } : undefined);
-  const ofMine = own.map((r) => (r.isin ? companyOf(r, companies, listed) : undefined));
+  const ofMine = own.map((r) => companyOf(r, companies, listed));
 
   const showRecent = !product && !value.trim() && !!recent?.length;
   const found: Option[] = showRecent
@@ -101,7 +101,10 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
         ...extras(product, (listings.data ?? []).map((l) => l.symbol)).map((t) => ({ kind: 'listing' as const, key: `x:${t.symbol}`, listing: { ...t, currency: null, price: null, priceOnly: false } })),
       ]
     : [
-        ...own.map((result, i) => ({ kind: 'mine' as const, key: `m:${result.symbol}`, result, company: ofMine[i] ?? mineOf(result), more: !!result.isin })),
+        ...own.map((result, i) => {
+          const company = ofMine[i] ?? mineOf(result);
+          return { kind: 'mine' as const, key: `m:${result.symbol}`, result, company, more: !!result.isin || (!!company && venues(company) !== 1) };
+        }),
         ...companies.filter((c) => !ofMine.includes(c)).map((company) => ({ kind: 'company' as const, key: company.key, company, more: venues(company) !== 1 })),
       ];
   const fetching = product ? listings.isFetching : tickers.isFetching || products.isFetching;
@@ -134,6 +137,11 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
     onPick(r);
     setProduct(null);
     setOpen(false);
+  };
+  /** Con las flechas, la elegida siempre a la vista. */
+  const moveTo = (i: number) => {
+    setActive(i);
+    document.getElementById(`${listId}-${i}`)?.scrollIntoView({ block: 'nearest' });
   };
   const openVenues = (c: Company) => (setProduct(c), setActive(1));
   const choose = (o: Option) => {
@@ -208,10 +216,10 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
           if (!showList) return;
           if (e.key === 'ArrowDown') {
             e.preventDefault();
-            setActive((a) => Math.min(a + 1, options.length - 1));
+            moveTo(Math.min(active + 1, options.length - 1));
           } else if (e.key === 'ArrowUp') {
             e.preventDefault();
-            setActive((a) => Math.max(a - 1, 0));
+            moveTo(Math.max(active - 1, 0));
           } else if (e.key === 'ArrowRight' && e.currentTarget.selectionStart === value.length) {
             const o = options[active];
             if ((o?.kind === 'company' || o?.kind === 'mine') && o.more && o.company) openVenues(o.company);
@@ -238,7 +246,8 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
                 aria-selected={i === active}
                 className={`combo__row--${o.kind}${i === active ? ' active' : ''}`}
                 onMouseDown={(e) => (e.preventDefault(), choose(o))}
-                onMouseEnter={() => setActive(i)}
+                // Al moverse la lista bajo el ratón quieto (con las flechas) no se cambia de fila.
+                onMouseMove={(e) => { if (i !== active && (e.movementX || e.movementY)) setActive(i); }}
               >
                 <OptionContent option={o} product={product} onMore={openVenues} />
               </li>

@@ -31,7 +31,7 @@ public record WatchlistView(
 
     public record RowMetrics(
             List<LevelView> levels, LevelStatus status, Double nearestDistancePct, Double fxRate, double investAmount,
-            Double sharesCalc, Integer shares, Double entryPrice, Double netNative, Double netBase, Double diffBase,
+            Double sharesCalc, Double shares, Double entryPrice, Double netNative, Double netBase, Double diffBase,
             Double upsideBrokerPct, Double upsideConsensusPct, Long orderDaysLeft, boolean orderExpired,
             /* Venta: niveles (distancia positiva = lo que le falta por subir), estado, nivel más cercano y orden. */
             List<LevelView> sellLevels, LevelStatus sellStatus, Double sellNearestDistancePct, Long sellOrderDaysLeft,

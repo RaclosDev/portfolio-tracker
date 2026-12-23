@@ -74,7 +74,7 @@ export function watchlistSheet(v: WatchlistView, name: string): Sheet<never> {
       num(metrics.upsideConsensusPct, PCT, style),
       num(targets?.analysts, '0', style),
       num(metrics.investAmount, money(base), style),
-      num(metrics.shares, '0', style),
+      num(metrics.shares, metrics.shares != null && !Number.isInteger(metrics.shares) ? '0.########' : '0', style),
       num(item.sharesOverride, '0', style),
       num(metrics.netBase, money(base), style),
       num(metrics.diffBase, money(base), style),
