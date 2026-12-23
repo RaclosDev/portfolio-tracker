@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { mockServer } from './mockServer';
 
 /* Dibujos, marcas y teclado del gráfico de la ficha, contra un servidor simulado que guarda lo dibujado. */
-type Drawing = { id: string; type: string; text?: string; points: { t: string; p: number }[] };
+type Drawing = { id: string; type: string; text?: string; levels?: number[]; points: { t: string; p: number }[] };
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const days = (() => {
   const out: string[] = [];
@@ -197,4 +197,83 @@ test('un dividendo en el primer día cargado no tira la ficha en intradía', asy
   await expect(chart.getByRole('button', { name: '1h', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.waitForTimeout(500);
   await expect(chart).toBeVisible();
+});
+
+test('clonar y pegar apartan la copia y la dejan elegida', async ({ page }) => {
+  const { chart, saved, line } = await open(page);
+  await line();
+  const bar = chart.getByRole('toolbar', { name: 'Dibujo seleccionado' });
+  await bar.getByRole('button', { name: 'Más opciones del dibujo' }).click();
+  await page.getByRole('menuitem', { name: 'Clonar' }).click();
+  await expect.poll(() => saved.drawings.length).toBe(2);
+  await page.keyboard.press('Control+c');
+  await page.keyboard.press('Control+v');
+  await page.keyboard.press('Control+v');
+  await expect.poll(() => saved.drawings.length).toBe(4);
+  const first = saved.drawings.map((d) => d.points[0]!);
+  for (let i = 1; i < 4; i++) {
+    expect(first[i]!.t > first[i - 1]!.t).toBe(true);
+    expect(first[i]!.p).toBeLessThan(first[i - 1]!.p);
+  }
+  // Se elige la copia: borrar se lleva la última.
+  await page.keyboard.press('Delete');
+  await expect.poll(() => saved.drawings.length).toBe(3);
+  expect(saved.drawings.map((d) => d.points[0])).toEqual(first.slice(0, 3));
+});
+
+test('varios textos anclados elegidos se mueven juntos y no se salen por abajo', async ({ page }) => {
+  const pinned = (id: string, k: number): Drawing => ({ id, type: 'anchoredtext', text: 'Mi nota', levels: [k, k], points: [{ t: days.at(-30)!, p: 10 }] });
+  const { chart, saved } = await open(page, { drawings: [pinned('a', 0.2), pinned('b', 0.4)] });
+  const pane = await chart.locator('.xp-candles__chart').evaluate((box) => {
+    const r = Array.from(box.querySelectorAll('canvas')).map((c) => c.getBoundingClientRect()).sort((a, b) => b.width * b.height - a.width * a.height)[0]!;
+    return { x: r.x, y: r.y, w: r.width, h: r.height };
+  });
+  const at = (k: number) => [pane.x + k * pane.w + 15, pane.y + k * pane.h + 10] as const;
+  await page.mouse.click(...at(0.2));
+  await page.keyboard.down('Control');
+  await page.mouse.click(...at(0.4));
+  await page.keyboard.up('Control');
+  await expect(chart.getByText('2 dibujos')).toBeVisible();
+  await page.mouse.move(...at(0.4));
+  await page.mouse.down();
+  await page.mouse.move(at(0.4)[0] + 80, at(0.4)[1] + 60, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(() => saved.drawings.map((d) => d.levels![0]! * pane.w)).toEqual([expect.closeTo(0.2 * pane.w + 80, 0), expect.closeTo(0.4 * pane.w + 80, 0)]);
+  await page.mouse.move(at(0.4)[0] + 80, at(0.4)[1] + 60);
+  await page.mouse.down();
+  await page.mouse.move(at(0.4)[0] + 80, pane.y + pane.h - 2, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(() => saved.drawings[1]!.levels![1]! * pane.h).toBeCloseTo(pane.h - 24, 0);
+});
+
+test.describe('con el dedo', () => {
+  test.use({ hasTouch: true });
+  test('un toque con temblor pone y elige un dibujo; un deslizamiento, no', async ({ page }) => {
+    const { chart, saved, more } = await open(page);
+    await chart.getByRole('button', { name: 'Herramientas de dibujo' }).first().click();
+    const box = (await chart.locator('.xp-candles__chart').boundingBox())!;
+    const cdp = await page.context().newCDPSession(page);
+    const tap = async (x: number, y: number, shake: number) => {
+      const [px, py] = [box.x + x, box.y + y];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: px, y: py }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: px + shake, y: py }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    const bar = chart.getByRole('toolbar', { name: 'Dibujo seleccionado' });
+    await more('Líneas', 'Línea horizontal');
+    await tap(300, 250, 30);
+    await page.waitForTimeout(300);
+    expect(saved.drawings).toHaveLength(0);
+    await tap(300, 250, 8);
+    await expect.poll(() => saved.drawings.length).toBe(1);
+    await tap(300, 120, 0);
+    await expect(bar).toHaveCount(0);
+    await tap(300, 250, 8);
+    await expect(bar).toBeVisible();
+    // La trayectoria se termina tocando cerca del último punto.
+    await more('Formas', 'Trayectoria');
+    for (const [x, y] of [[200, 300], [260, 200], [320, 270], [328, 273]] as const) await tap(x, y, 0);
+    await expect.poll(() => saved.drawings.length).toBe(2);
+    expect(saved.drawings[1]!.points).toHaveLength(3);
+  });
 });

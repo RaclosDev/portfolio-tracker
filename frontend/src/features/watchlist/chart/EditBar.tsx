@@ -75,6 +75,7 @@ export function EditBar({ drawing: d, locked, onPatch, onRemove, onClone, onOrde
   const off = locked || !!d.locked;
   const textInput = TEXT_TYPES.has(d.type) && (
     <input
+      className="input"
       aria-label="Texto"
       value={text}
       maxLength={200}
@@ -88,7 +89,7 @@ export function EditBar({ drawing: d, locked, onPatch, onRemove, onClone, onOrde
   );
   const levelsInput = fibDefault && (
     <input
-      className="xp-candles__levels"
+      className="input xp-candles__levels"
       aria-label="Niveles de Fibonacci"
       title="Niveles separados por punto y coma (vacío: los de serie)"
       value={levels}
@@ -144,7 +145,7 @@ export function EditBar({ drawing: d, locked, onPatch, onRemove, onClone, onOrde
         </div>
       ))}
       <form className="xp-candles__tplsave" onSubmit={(e) => { e.preventDefault(); saveTpl(); }}>
-        <input aria-label="Nombre de la plantilla" placeholder="Guardar estilo como…" maxLength={40} value={tplName} onChange={(e) => setTplName(e.target.value)} />
+        <input className="input" aria-label="Nombre de la plantilla" placeholder="Guardar estilo como…" maxLength={40} value={tplName} onChange={(e) => setTplName(e.target.value)} />
         <button type="submit" className="icon-btn" disabled={!tplName.trim()} title="Guardar la plantilla" aria-label="Guardar la plantilla"><ChartIcon name="plus" /></button>
       </form>
     </>

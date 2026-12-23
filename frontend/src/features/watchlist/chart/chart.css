@@ -280,11 +280,12 @@
 .xp-candles__custom { display: flex; align-items: center; gap: 6px; padding: 6px 10px; }
 .xp-candles__custom > * { flex: none; }
 /* La casilla, igual que el desplegable de al lado. */
-.xp-candles__custom .input {
-  width: 58px; min-width: 0; height: 36px; box-sizing: border-box; padding: 0 8px; text-align: center;
+.xp-candles__custom .input { width: 58px; text-align: center; }
+:is(.xp-candles__custom, .xp-candles__edit, .xp-candles__dd-form) .input {
+  min-width: 0; height: 36px; box-sizing: border-box; padding: 0 8px;
   border: 1px solid var(--field-edge); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit;
 }
-.xp-candles__custom .input:hover { border-color: color-mix(in oklab, var(--field-edge), var(--text) 30%); }
+:is(.xp-candles__custom, .xp-candles__edit, .xp-candles__dd-form) .input:hover:not(:disabled) { border-color: color-mix(in oklab, var(--field-edge), var(--text) 30%); }
 .xp-candles__custom .select-menu { flex: 1; min-width: 104px; height: 36px; box-sizing: border-box; }
 .xp-candles__custom .btn { height: 36px; padding-inline: 12px; }
 .xp-candles__gotorow { display: flex; align-items: center; gap: 10px; width: 100%; }
@@ -420,7 +421,9 @@
   }
   /* El intervalo: la flecha va pegada a la letra. */
   .xp-candles.is-compact .xp-candles__top .xp-candles__step-select:not([popover] *) { gap: 4px; min-width: 52px; color: var(--text); }
-  .xp-candles__custom :is(.input, .select-menu, .btn) { height: 44px; }
+  .xp-candles__custom :is(.select-menu, .btn), :is(.xp-candles__custom, .xp-candles__edit, .xp-candles__dd-form) .input { height: 44px; }
+  /* Con letra menor, el iPhone amplía la página al escribir. */
+  :is(.xp-candles__edit, .xp-candles__dd-form) .input { font-size: max(16px, 1em); }
   .xp-candles__gotorow.xp-candles__gotorow { min-height: 44px; }
   .xp-candles.is-compact .xp-candles__top .xp-candles__exit { gap: 4px; padding: 0 10px; color: var(--text); background: var(--surface); }
   .xp-candles__pop .list-menu__item, .xp-candles__layouts button, .xp-candles__popfield :is(input, select) { min-height: 44px; }
