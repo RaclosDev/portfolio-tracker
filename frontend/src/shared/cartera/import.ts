@@ -375,3 +375,21 @@ export function operationFingerprint(o: OperationData): string {
   return JSON.stringify([o.date, o.ticker.toUpperCase(), o.type, n(o.shares), n(o.price), cents(o.amountEur), n(o.fees), n(o.fxRate),
     n(o.withholdingEs ?? 0), n(o.withholdingForeign ?? 0), n(o.splitRatio), normalizeImportText(o.broker), o.transferRef ?? null]);
 }
+
+/** Operaciones ya vistas, para avisar de «Posible duplicada». Sin bróker en una de las dos, coincide con cualquiera: se pudo asignar después. */
+export function seenOperations(operations: readonly OperationData[] = []) {
+  const brokers = new Map<string, Set<string>>();
+  const movement = (o: OperationData) => operationFingerprint({ ...o, broker: null });
+  const seen = {
+    has(o: OperationData): boolean {
+      const known = brokers.get(movement(o)), broker = normalizeImportText(o.broker);
+      return !!known && (!broker || known.has('') || known.has(broker));
+    },
+    add(o: OperationData) {
+      const key = movement(o), known = brokers.get(key);
+      if (known) known.add(normalizeImportText(o.broker)); else brokers.set(key, new Set([normalizeImportText(o.broker)]));
+    },
+  };
+  operations.forEach(seen.add);
+  return seen;
+}

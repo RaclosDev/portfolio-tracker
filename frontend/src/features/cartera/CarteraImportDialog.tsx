@@ -1,7 +1,7 @@
 import {
   applyInstrumentChange, computeLedger, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, IMPORT_FIELDS,
   importMappingProblems, importOperationType, importOptionsSchema, instrumentInputSchema,
-  normalizeImportText, operationFingerprint, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, previewImport, signedTypes,
+  normalizeImportText, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, previewImport, seenOperations, signedTypes,
   type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationType, withKinds,
 } from '@/shared';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
@@ -108,12 +108,11 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   const unresolvedTypes = unknownTypes.filter(([key]) => !options.typeMap[key]);
   const preview = useMemo(() => previewImport(rows, headerIndex, options, instruments), [rows, headerIndex, options, instruments]);
   const reviewed = useMemo(() => {
-    const seen = new Set(view.operations.map(operationFingerprint));
+    const seen = seenOperations(view.operations);
     return preview.map((row) => {
-      const key = row.operation && operationFingerprint(row.operation);
-      const duplicate = !!key && seen.has(key);
+      const duplicate = !!row.operation && seen.has(row.operation);
       const selected = !row.skipped && !row.errors.length && !excluded.has(row.line) && (!duplicate || allowDuplicates);
-      if (key && selected) seen.add(key);
+      if (row.operation && selected) seen.add(row.operation);
       return { ...row, duplicate, selected };
     });
   }, [preview, view.operations, excluded, allowDuplicates]);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyInstrumentChange, detectImportColumns, detectImportHeader, discoverImportInstruments, importDate, dateOrder, importMappingProblems,
-  importNumber, importOptionsSchema, importRatio, operationFingerprint, previewImport, signedTypes, type Cell, type ImportOptions,
+  importNumber, importOptionsSchema, importRatio, operationFingerprint, previewImport, seenOperations, signedTypes, type Cell, type ImportOptions,
 } from './import.ts';
 import { computeLedger } from './ledger.ts';
 import { instrumentInputSchema, operationInputSchema } from './schemas.ts';
@@ -322,5 +322,16 @@ describe('fechas y cifras tal como las escriben los brókeres', () => {
   it('lee cifras con la divisa o el signo +, y no pierde los peniques', () => {
     expect(['5,00 EUR', '+10', 'USD 12.50', '-1.234,56 EUR', 'EUR -3,5', '(5,00) EUR'].map((v) => importNumber(v, 'auto'))).toEqual([5, 10, 12.5, -1234.56, -3.5, -5]);
     for (const bad of ['520 GBp', '520 GBX', '+-5', 'EUR', '10 títulos']) expect(() => importNumber(bad, 'auto'), bad).toThrow();
+  });
+});
+
+describe('duplicadas con el bróker asignado después', () => {
+  const op = operationInputSchema.parse({ date: '2025-03-14', ticker: 'SAN', type: 'buy', shares: 10, price: 5, amountEur: 50 });
+  it('sin bróker en una de las dos coincide con cualquiera; con dos distintos, no', () => {
+    expect(seenOperations([{ ...op, broker: 'ING' }]).has(op)).toBe(true);
+    expect(seenOperations([op]).has({ ...op, broker: 'ING' })).toBe(true);
+    expect(seenOperations([{ ...op, broker: 'ING' }]).has({ ...op, broker: ' ing ' })).toBe(true);
+    expect(seenOperations([{ ...op, broker: 'ING' }]).has({ ...op, broker: 'DEGIRO' })).toBe(false);
+    expect(seenOperations([{ ...op, broker: 'ING' }]).has({ ...op, amountEur: 51 })).toBe(false);
   });
 });
