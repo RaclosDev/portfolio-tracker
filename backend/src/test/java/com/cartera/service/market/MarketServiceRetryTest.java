@@ -91,7 +91,8 @@ class MarketServiceRetryTest {
 
     @Test
     void losDeAntesDelUltimoCierreSePidenAntesDeContestar() {
-        savedCloses(MarketService.lastUsClose(ZonedDateTime.now(NY)).minusMinutes(1));
+        // Más de una hora antes: lo de hace menos vale tal cual, y en la hora siguiente al cierre la prueba fallaba.
+        savedCloses(MarketService.lastUsClose(ZonedDateTime.now(NY)).minusMinutes(61));
 
         assertThat(service.getDailyHistorySaved("SAN.MC", LocalDate.now().minusYears(1)).points().getLast().c()).isEqualTo(11);
     }
