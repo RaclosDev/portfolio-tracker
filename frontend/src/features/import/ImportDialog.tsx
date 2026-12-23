@@ -337,9 +337,9 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
                             </span>
                           </span>
                         ) : quotesQ.isFetching ? (
-                          <span className="muted">…</span>
+                          '…'
                         ) : !quotesQ.data ? (
-                          <span className="muted">–</span>
+                          '–'
                         ) : (
                           <span className="error-text">No encontrado</span>
                         )}
