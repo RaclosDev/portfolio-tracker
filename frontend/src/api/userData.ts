@@ -11,6 +11,8 @@ export const NOT_USER_DATA = new Set([
   'session', 'bootstrap', 'health', 'push-key', 'push-devices', 'passkeys',
   'candles', 'dividends', 'fx', 'history', 'live', 'quote', 'quotes', 'import-quotes',
   'search', 'market-search', 'instruments', 'listings', 'targets', 'composition', 'sparks',
+  // Su clave lleva la huella de las operaciones: al cambiar una ya es otra consulta (ver `savedHistory.ts`).
+  'portfolio-history',
 ]);
 
 /**

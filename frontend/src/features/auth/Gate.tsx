@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router';
 import { invalidateUserData, LS_PAGE, seedFirstScreen, seedFromSnapshot } from '../../api/bootstrap.ts';
 import { AppSkeleton } from '../../components/Skeleton.tsx';
-import { AUTH_CHANGED, DEMO, LS_SNAPSHOT, SESSION_LOST, api, reloadSession, type Session } from '../../api/client.ts';
+import { AUTH_CHANGED, DEMO, LS_HISTORY, LS_SNAPSHOT, SESSION_LOST, api, reloadSession, type Session } from '../../api/client.ts';
 import { ENTERING, reducedMotion } from './entering.ts';
 import { forgetPushAccount, rememberPushAccount } from '../../lib/pushAccount.ts';
 import { EnterSplash } from './brand.tsx';
@@ -82,7 +82,7 @@ export function Gate({ children }: { children: ReactNode }) {
   useEffect(() => {
     // La demo no es una cuenta: si anotase su usuario, las pestañas abiertas de la app de verdad se recargarían.
     if (!accountId || DEMO) return;
-    if (accountId === 'anonymous') localStorage.removeItem(LS_SNAPSHOT);
+    if (accountId === 'anonymous') [LS_SNAPSHOT, LS_HISTORY].forEach((key) => localStorage.removeItem(key));
     const pinned = initialAccount ?? (snapshotAccount && accountId !== 'anonymous' ? snapshotAccount : undefined);
     if (pinned && pinned !== accountId) {
       localStorage.setItem(AUTH_CHANGED, accountId);

@@ -172,8 +172,8 @@ export function usePortfolioDividends() {
 }
 
 /** Splits que faltan por apuntar. Bajo la clave de la cartera: al guardar una operación se vuelve a mirar. */
-export function usePortfolioSplits() {
-  return useQuery({ queryKey: [...keys.portfolio, 'splits'], queryFn: api.portfolioSplits, staleTime: 60 * 60_000, retry: false });
+export function usePortfolioSplits(enabled: boolean) {
+  return useQuery({ enabled, queryKey: [...keys.portfolio, 'splits'], queryFn: api.portfolioSplits, staleTime: 60 * 60_000, retry: false });
 }
 
 /** Minigráficos de 1 año de los valores en cartera. */

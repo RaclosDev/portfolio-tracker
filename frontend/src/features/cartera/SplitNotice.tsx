@@ -1,3 +1,5 @@
+import { useIsFetching } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { shortDate } from '../../lib/format.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { usePortfolioSplits } from '../../api/hooks.ts';
@@ -8,9 +10,29 @@ import type { OperationDraft } from './OperationDialog.tsx';
 const isList = (v: unknown) => Array.isArray(v);
 const round = (n: number) => Number(n.toFixed(4)).toString().replace('.', ',');
 
+/** Lo que se espera a la gráfica de Evolución antes de mirar los splits. */
+const PATIENCE_MS = 8_000;
+
+/**
+ * Los splits se miran cuando Evolución ya ha llegado (o ha fallado): las dos peticiones a la vez se repartían el
+ * procesador del servidor y la gráfica, que es lo que se está mirando, salía más tarde. En las pestañas sin gráfica no
+ * hay nada que esperar.
+ */
+function useAfterHistory(): boolean {
+  const drawing = useIsFetching({ queryKey: ['portfolio-history'] }) > 0;
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (settled) return;
+    // Medio segundo de margen: al montar, la gráfica todavía no ha pedido nada.
+    const id = window.setTimeout(() => setSettled(true), drawing ? PATIENCE_MS : 500);
+    return () => window.clearTimeout(id);
+  }, [drawing, settled]);
+  return settled;
+}
+
 /** Un split que la cartera todavía no tiene apuntado: se abre ya relleno y solo hay que guardarlo. */
 export function SplitNotice({ model, onApply }: { model: CarteraModel; onApply: (draft: OperationDraft) => void }) {
-  const { data } = usePortfolioSplits();
+  const { data } = usePortfolioSplits(useAfterHistory());
   const [hidden, setHidden] = useAccountPref<string[]>('cartera.splits.ocultos', [], isList);
   const pending = (data ?? []).map((s) => ({ ...s, key: `${s.ticker}:${round(s.ratio)}` })).filter((s) => !hidden.includes(s.key));
   return pending.map((s) => {

@@ -68,6 +68,15 @@ class SplitServiceTest {
         assertThat(service.pending(user)).containsExactly(new PendingSplit("OHLA", today.minusDays(1).toString(), 0.1));
     }
 
+    /** Los cierres se guardan por año de inicio: pedirlos desde otra fecha que la gráfica los descargaba dos veces. */
+    @Test
+    void closesAreAskedFromTheSameDateAsTheChart() {
+        registry(buy(today.minusDays(60)));
+        assertThat(SplitService.historyStart(operations.findAllOrdered(user))).isEqualTo(today.minusDays(61));
+        registry(buy(today.minusYears(3)), buy(today.minusDays(60)));
+        assertThat(SplitService.historyStart(operations.findAllOrdered(user))).isEqualTo(today.minusYears(1).minusDays(1));
+    }
+
     @Test
     void theDayThePriceJumpedLiveIsTheRealDate() {
         registry(buy(today.minusDays(60)));

@@ -21,8 +21,16 @@ COPY backend/.mvn ./.mvn
 # Todas las dependencias y plugins en una capa que solo se rehace si cambia el pom.xml. La compilación de abajo va
 # sin red (-o): Maven Central respondía a veces 429 y la imagen fallaba al azar (también en Render).
 # La primera vez, el 429 llega ya al bajar el propio Maven, que el wrapper no reintenta: se repite el paso entero.
-RUN for i in 1 2 3 4 5 6; do \
-      sh ./mvnw dependency:go-offline -B && exit 0; \
+# Un intento sí y otro no va contra la copia de Maven Central que mantiene Google (el 23-12-2026 los seis intentos
+# seguidos dieron 429): también el propio Maven, con su SHA-256 fijado (la dirección se cambia en el fichero del wrapper
+# porque el paso de abajo lo busca por ella). El espejo lleva el id «central»:
+# la compilación sin red de abajo solo acepta lo que venga de ese repositorio.
+RUN central=https://repo.maven.apache.org/maven2; espejo=https://maven-central.storage-download.googleapis.com/maven2; \
+    wrapper=.mvn/wrapper/maven-wrapper.properties; \
+    printf '<settings><mirrors><mirror><id>central</id><mirrorOf>central</mirrorOf><url>%s</url></mirror></mirrors></settings>' "$espejo" > /tmp/maven-espejo.xml; \
+    for i in 1 2 3 4 5 6; do \
+      if [ $((i % 2)) = 1 ]; then sed -i "s#$espejo#$central#" $wrapper; sh ./mvnw dependency:go-offline -B -C && exit 0; \
+      else sed -i "s#$central#$espejo#" $wrapper; sh ./mvnw -s /tmp/maven-espejo.xml dependency:go-offline -B -C && exit 0; fi; \
       echo "Intento $i fallido"; sleep $((i * 15)); \
     done; exit 1
 

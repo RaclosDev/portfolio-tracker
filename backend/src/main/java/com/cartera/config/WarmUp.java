@@ -3,6 +3,7 @@ package com.cartera.config;
 import com.cartera.controller.BootstrapController;
 import com.cartera.model.User;
 import com.cartera.repository.UserRepository;
+import com.cartera.service.market.CompanyLogoService;
 import com.cartera.service.market.DemoPayload;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,6 +35,7 @@ public class WarmUp implements SmartLifecycle {
     private final JwtUtil jwt;
     private final JsonMapper json;
     private final DemoPayload demo;
+    private final CompanyLogoService logos;
     private volatile boolean running;
 
     @Override
@@ -55,6 +57,11 @@ public class WarmUp implements SmartLifecycle {
             log.warn("Calentamiento interrumpido: {}", e.toString());
         }
         log.info("Calentamiento: {} cuentas en {} ms", done, System.currentTimeMillis() - t0);
+        try {
+            logos.warmUp();
+        } catch (RuntimeException e) {
+            log.warn("Calentamiento: fallaron los logos: {}", e.toString());
+        }
         // La demo pública: precios, velas y su JSON listos antes de la primera visita.
         long t1 = System.currentTimeMillis();
         try {

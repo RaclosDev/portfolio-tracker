@@ -4,6 +4,18 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 **Formato.** Una entrada por día de despliegue, la más reciente arriba, con el título `## AAAA-MM-DD` y los cambios agrupados por área (Cálculos y renta, Seguridad, Backend, Web, Gráfico, Operación…). Cada línea dice qué cambia en una frase y termina con el número del pull request. Lo que obliga a hacer algo al desplegar (una variable nueva, una migración) va también en **Al desplegar**. Las actualizaciones de dependencias solo se apuntan si arreglan una vulnerabilidad o cambian el comportamiento.
 
+## 2026-12-23
+
+### Rapidez
+
+- La gráfica de Evolución sale al momento con la de la última visita y se pone al día sola; antes quedaba en blanco unos segundos (#NNN).
+- Al apuntar una operación, la gráfica se vuelve a calcular con ella; mientras llega no la enseña como ganancia (#NNN).
+- Los logos están listos desde que arranca el servidor y los splits se miran después de la gráfica, sin descargar dos veces los mismos cierres (#NNN).
+
+### Operación
+
+- Construir la imagen ya no depende solo de Maven Central: si limita las descargas, prueba con la copia que mantiene Google (#NNN).
+
 ## 2026-12-22
 
 Arreglos de la auditoría integral del 21 de diciembre de 2026 y funciones nuevas de cartera.

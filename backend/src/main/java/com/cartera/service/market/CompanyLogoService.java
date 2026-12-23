@@ -99,14 +99,17 @@ public class CompanyLogoService {
     /**
      * Tras un arranque la memoria está vacía y el navegador pide los logos de toda la lista a la vez. Uno a uno eran
      * decenas de consultas por las 5 conexiones del pool, que además hay que abrir (con 0,1 CPU, solo eso pasa del
-     * segundo). La primera petición trae los más recientes en una consulta y las demás la esperan.
+     * segundo). Se traen los más recientes en una consulta, en el calentamiento del arranque ({@code WarmUp}); sin él (en
+     * local), con la primera petición, y las demás la esperan.
      */
-    private void warmUp() {
+    public void warmUp() {
         if (warmed) return;
         synchronized (warming) {
             if (warmed) return;
-            store.findRecent(WARM_ROWS, WARM_MAX_CHARS).forEach(memory::putIfAbsent);
+            Map<String, Row> recent = store.findRecent(WARM_ROWS, WARM_MAX_CHARS);
+            recent.forEach(memory::putIfAbsent);
             warmed = true;
+            log.info("Logos en memoria: {}", recent.size());
         }
     }
 
