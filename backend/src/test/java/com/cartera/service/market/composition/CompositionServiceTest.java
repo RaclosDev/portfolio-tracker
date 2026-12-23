@@ -3,6 +3,7 @@ package com.cartera.service.market.composition;
 import com.cartera.dto.market.FundComposition;
 import com.cartera.dto.market.FundHolding;
 import com.cartera.repository.MarketCacheRepository;
+import com.cartera.service.market.MarketSourceException;
 import com.cartera.service.market.OpenFigiClient;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
@@ -13,8 +14,13 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class CompositionServiceTest {
@@ -113,6 +119,111 @@ class CompositionServiceTest {
         org.mockito.Mockito.verify(cache).find(CompositionService.KIND, "IWDA.AS");
         org.mockito.Mockito.verify(cache).find(CompositionService.KIND, "IE00B4L5Y983");
         org.mockito.Mockito.verify(cache, org.mockito.Mockito.never()).find(CompositionService.KIND, "../../V1/X?Y=");
+    }
+
+    // --- Una fuente mejor falla
+
+    private static final CompositionSource.Ref WITH_ISIN = new CompositionSource.Ref("IE00B4L5Y983", "IWDA.AS");
+    private static final long DAY = 24 * 3_600_000L;
+    private final JsonMapper mapper = JsonMapper.builder().build();
+    private final MarketCacheRepository saved = mock(MarketCacheRepository.class);
+    private final CompositionSource best = mock(CompositionSource.class);
+    private final CompositionSource other = mock(CompositionSource.class);
+
+    private CompositionService twoSources() {
+        when(best.id()).thenReturn("completa");
+        when(other.id()).thenReturn("diez");
+        when(other.getComposition(any())).thenReturn(new CompositionSource.Result(holdings(10), null));
+        return new CompositionService(List.of(best, other), saved, mapper, mock(OpenFigiClient.class));
+    }
+
+    private static List<FundHolding> holdings(int n) {
+        return java.util.stream.IntStream.range(0, n).mapToObj(i -> new FundHolding("Empresa " + i, null, "T" + i, 1.0 / n)).toList();
+    }
+
+    private void stored(String key, int size, long ageMs) {
+        when(saved.find(CompositionService.KIND, key)).thenReturn(new MarketCacheRepository.Row(
+                mapper.valueToTree(new FundComposition(holdings(size), null, "completa", "")), System.currentTimeMillis() - ageMs));
+    }
+
+    @Test
+    void siFallaLaFuenteBuenaSeConservaLaGuardadaMasCompletaYNoSeInsisteEnCadaPeticion() {
+        stored("IE00B4L5Y983", 1300, 8 * DAY);
+        CompositionService service = twoSources();
+        when(best.getComposition(any())).thenThrow(new MarketSourceException("caída"));
+
+        for (int i = 0; i < 3; i++) assertThat(service.getComposition(WITH_ISIN).holdings()).hasSize(1300);
+
+        verify(best, times(1)).getComposition(any());
+        verify(saved, never()).save(eq(CompositionService.KIND), any(), any());
+    }
+
+    @Test
+    void sinNadaGuardadoLaAlternativaSaleEnseguidaPeroNoSeGuardaUnaSemana() {
+        CompositionService service = twoSources();
+        when(best.getComposition(any())).thenThrow(new MarketSourceException("caída"));
+
+        for (int i = 0; i < 3; i++) assertThat(service.getComposition(WITH_ISIN).holdings()).hasSize(10);
+
+        verify(best, times(1)).getComposition(any());
+        verify(saved, never()).save(eq(CompositionService.KIND), any(), any());
+    }
+
+    @Test
+    void unaComposicionCortaLegitimaSustituyeALaLarga() {
+        stored("IE00B4L5Y983", 1300, 8 * DAY);
+        CompositionService service = twoSources();
+        when(best.getComposition(any())).thenReturn(new CompositionSource.Result(holdings(30), null));
+
+        assertThat(service.getComposition(WITH_ISIN).holdings()).hasSize(30);
+        verify(saved).save(eq(CompositionService.KIND), eq("IE00B4L5Y983"), any());
+
+        // «No la tiene» no es un fallo: vale la siguiente fuente, y se guarda.
+        when(best.getComposition(any())).thenReturn(null);
+        stored("IE00B5BMR087", 500, 8 * DAY);
+        assertThat(service.getComposition(new CompositionSource.Ref("IE00B5BMR087", "CSPX.AS")).holdings()).hasSize(10);
+        verify(saved).save(eq(CompositionService.KIND), eq("IE00B5BMR087"), any());
+    }
+
+    @Test
+    void siLaFuenteBuenaFallaSiempreLaGuardadaNoSeQuedaMasDeUnMes() {
+        stored("IE00B4L5Y983", 1300, 31 * DAY);
+        CompositionService service = twoSources();
+        when(best.getComposition(any())).thenThrow(new MarketSourceException("caída"));
+
+        assertThat(service.getComposition(WITH_ISIN).holdings()).hasSize(10);
+    }
+
+    @Test
+    void elIsinDeUnSimboloSeRecuerdaYLaClaveNoCambiaSiLaCotizacionNoLoTrae() {
+        CompositionService service = twoSources();
+        when(best.getComposition(any())).thenReturn(new CompositionSource.Result(holdings(1300), null));
+        service.rememberIsin("IWDA.AS", "IE00B4L5Y983");
+        service.rememberIsin("IWDA.AS", "IE00B4L5Y983");
+        verify(saved, times(1)).save(CompositionService.SYMBOL_ISIN_KIND, "IWDA.AS", "IE00B4L5Y983");
+
+        service.getComposition(WITH_ISIN);
+        assertThat(service.getComposition(new CompositionSource.Ref(null, "IWDA.AS")).holdings()).hasSize(1300);
+        verify(best, times(1)).getComposition(WITH_ISIN);
+
+        // Tras un reinicio, el ISIN sale de la base de datos.
+        when(saved.find(CompositionService.SYMBOL_ISIN_KIND, "IWDA.AS"))
+                .thenReturn(new MarketCacheRepository.Row(mapper.valueToTree("IE00B4L5Y983"), System.currentTimeMillis()));
+        twoSources().getComposition(new CompositionSource.Ref(null, "IWDA.AS"));
+        verify(best, times(2)).getComposition(WITH_ISIN);
+    }
+
+    @Test
+    void loGuardadoConElSimboloSirveDeReservaCuandoYaSeSabeElIsin() {
+        stored("IWDA.AS", 1300, DAY);
+        CompositionService service = twoSources();
+        when(best.getComposition(any())).thenThrow(new MarketSourceException("caída"));
+        // El ISIN que escribe un usuario no basta para darle lo del símbolo a todos.
+        assertThat(service.getComposition(WITH_ISIN).holdings()).hasSize(10);
+
+        CompositionService again = twoSources();
+        again.rememberIsin("IWDA.AS", "IE00B4L5Y983");
+        assertThat(again.getComposition(WITH_ISIN).holdings()).hasSize(1300);
     }
 
     @Test

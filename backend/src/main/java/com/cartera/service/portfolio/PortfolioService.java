@@ -288,6 +288,7 @@ public class PortfolioService {
                     : MarketSymbols.isinInSymbol(i.getSymbol());
             boolean candidate = quote != null && quote.quoteType() != null ? MarketSymbols.isFundType(quote.quoteType()) : isin != null;
             if (candidate) {
+                if (quote != null) compositions.rememberIsin(i.getSymbol(), quote.isin());
                 funds.add(new Fund(i.getTicker(), new CompositionSource.Ref(
                         isin != null ? isin.toUpperCase(java.util.Locale.ROOT) : null, i.getSymbol())));
             }

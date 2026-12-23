@@ -94,6 +94,7 @@ public class MarketController {
         String isin = quote.isin() != null ? quote.isin() : MarketSymbols.isinInSymbol(sym);
         boolean fund = quote.quoteType() != null ? MarketSymbols.isFundType(quote.quoteType()) : isin != null;
         if (!fund) return ResponseEntity.noContent().build();
+        compositions.rememberIsin(sym, quote.isin());
         FundComposition c = compositions.getComposition(
                 new CompositionSource.Ref(isin != null ? isin.toUpperCase(Locale.ROOT) : null, sym));
         return c != null && !c.holdings().isEmpty() ? ResponseEntity.ok(c) : ResponseEntity.noContent().build();
