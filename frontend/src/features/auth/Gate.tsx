@@ -104,7 +104,10 @@ export function Gate({ children }: { children: ReactNode }) {
   /** Tras volver a entrar con el aviso puesto: la misma cuenta sigue donde estaba; con otra, se empieza de cero. */
   const resume = useCallback(async () => {
     const next = await qc.fetchQuery<Session>({ queryKey: ['session'], staleTime: 0, retry: 5 }).catch(() => null);
-    if (next?.authenticated) void invalidateUserData(qc);
+    if (!next?.authenticated) return;
+    void invalidateUserData(qc);
+    // Lo que se pidió con la sesión caducada y no son datos del usuario (velas, histórico) se quedaba en error.
+    void qc.refetchQueries({ type: 'active', predicate: (query) => query.state.status === 'error' });
   }, [qc]);
 
   useEffect(() => {

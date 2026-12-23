@@ -41,6 +41,9 @@ describe('copia de la Evolución', () => {
     expect(m.savedHistory('r2')).toBeUndefined();
     m.saveHistory('r1', { ...data, stale: true });
     expect(m.savedHistory('r1')).toEqual(data);
+    const at = (sector: string | null, symbol = 'SAN.MC') => ({ operations: [{ id: 1, version: 0 }], instruments: [{ ticker: 'SAN', symbol, sector }] }) as never;
+    expect(m.registryKey(at('Banca'))).toBe(m.registryKey(at(null)));
+    expect(m.registryKey(at(null, 'SAN'))).not.toBe(m.registryKey(at(null)));
     const view = { operations: [{ id: 1, version: 0 }], instruments: [] } as never;
     expect(m.registryKey(view)).toBe(m.registryKey(structuredClone(view)));
     expect(m.registryKey(view)).not.toBe(m.registryKey({ operations: [{ id: 1, version: 1 }], instruments: [] } as never));

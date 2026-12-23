@@ -16,7 +16,8 @@ const account = () => {
  * es otro: sumarle el precio en directo de la cartera de ahora enseñaba la compra como si fuera ganancia.
  */
 export function registryKey({ operations, instruments }: Pick<CarteraView, 'operations' | 'instruments'>): string {
-  const text = JSON.stringify([operations, instruments]);
+  // De cada valor, solo lo que mueve el cálculo: el servidor rellena sector y nombre por su cuenta, y las notas dan igual.
+  const text = JSON.stringify([operations, instruments.map((i) => [i.ticker, i.symbol, i.currency, i.kind, i.isin])]);
   let hash = 5381;
   for (let i = 0; i < text.length; i++) hash = (hash * 33 + text.charCodeAt(i)) | 0;
   return `${operations.length}.${text.length}.${hash >>> 0}`;
