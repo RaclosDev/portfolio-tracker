@@ -44,7 +44,7 @@ import { PasskeySettings } from './PasskeySettings.tsx';
 import { AppLockSettings } from './AppLockSettings.tsx';
 import { WidgetSettings } from './WidgetSettings.tsx';
 import { saveLock } from '../../lib/appLock.ts';
-import { androidWidgetAvailable } from '../../lib/androidApp.ts';
+import { androidWidgetAvailable, disconnectWidget } from '../../lib/androidApp.ts';
 import { applyAppearance, applyColors } from '../../lib/theme.ts';
 import { COLUMN_OPTIONS } from '../watchlist/WatchlistTable.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
@@ -194,7 +194,10 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         notifications?.forEach((notification) => notification.close());
       } catch { /* La sesión ya está cerrada aunque el navegador no permita limpiar avisos. */ }
     },
-    onSuccess: () => reloadSession(),
+    onSuccess: async () => {
+      await disconnectWidget();
+      reloadSession();
+    },
   });
   const signOut = async () => {
     setError(null);
@@ -205,7 +208,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     if (await confirmAction({
       title: 'Cerrar sesión en todos los dispositivos',
       message: 'También en este: tendrás que volver a entrar. En los demás se cierra en unos 15 minutos como mucho.\n\n' +
-        'Si has perdido un móvil, quita además sus avisos en Notificaciones y su llave de acceso aquí, en Cuenta.',
+        'Si has perdido un móvil, quita además los avisos de su navegador en Notificaciones y su llave de acceso aquí, en Cuenta.',
       confirmLabel: 'Cerrar todas',
       danger: true,
     })) logout.mutate(true);

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { api, reloadSession } from '../../api/client.ts';
 import { lastSeen, LOCK_CHANGED, markSeen, readLock, saveLock, verifyLock } from '../../lib/appLock.ts';
 import { shouldLock } from '../../lib/appLockRules.ts';
+import { disconnectWidget } from '../../lib/androidApp.ts';
 import { forgetNativeDevice } from '../../lib/nativePush.ts';
 import { disablePush } from '../../lib/push.ts';
 
@@ -65,6 +66,7 @@ function LockScreen({ onUnlock }: { onUnlock: () => void }) {
       return;
     }
     saveLock(null);
+    await disconnectWidget();
     reloadSession();
   };
 

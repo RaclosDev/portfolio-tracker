@@ -115,6 +115,19 @@ export function openWidgetSetup(token: string): void {
   );
 }
 
+/** Primera versión de la app que sabe quitar del widget lo que enseña. */
+const WIDGET_DISCONNECT_VERSION = 5;
+
+/**
+ * Tras cerrar la sesión: el widget deja de enseñar la cartera ya, sin esperar a su próxima consulta. Hay que llamarla
+ * poco después de un toque y antes de recargar, que cortaría la apertura de la pantalla nativa.
+ */
+export async function disconnectWidget(): Promise<void> {
+  if (!isAndroidApp() || (androidAppVersion() ?? 0) < WIDGET_DISCONNECT_VERSION) return;
+  window.location.assign(`intent://widget?desconectar=1#Intent;scheme=${ANDROID_SCHEME};package=${ANDROID_PACKAGE};end`);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+}
+
 /** Cómo llegar a mano a los ajustes de notificaciones de la app. */
 export const ANDROID_NOTIFICATION_STEPS =
   'Ajustes del móvil → Aplicaciones → Cartera → Notificaciones, y actívalas.';
