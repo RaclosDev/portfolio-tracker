@@ -157,6 +157,8 @@ function NumberInput({ value, onChange, suffix, label }: { value: string; onChan
   );
 }
 
+/** Copias que se ven de entrada y las que añade cada «Ver más». */
+const COPIES_PAGE = 10;
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const str = (n: number) => String(n).replace('.', ',');
 
@@ -174,7 +176,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const importM = useImportBackup();
   const fileRef = useRef<HTMLInputElement>(null);
   const [ask, promptEl] = usePrompt();
-  const [msg, setMsg] = useState<string | null>(null);
+  const [copiesShown, setCopiesShown] = useState(COPIES_PAGE);
   const [error, setError] = useState<string | null>(null);
   /** ID token de Google a la espera de que se confirme la contraseña para vincularlo. */
   const [googleToLink, setGoogleToLink] = useState<string | null>(null);
@@ -258,7 +260,6 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const openSection = (id: Section) => {
     setSection(id);
     setInside(true);
-    setMsg(null);
   };
   // Al entrar en un apartado o volver a la lista desaparece lo que tenía el foco: pasa al título o al apartado dejado.
   const navRef = useRef<HTMLElement>(null);
@@ -370,7 +371,6 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const [importing, setImporting] = useState<{ fileName: string; sheets: ReadSheet[] } | null>(null);
   const onExportExcel = async () => {
     setExporting(true);
-    setMsg(null);
     try {
       const [views, cartera] = await Promise.all([Promise.all(lists.map((l) => api.watchlist(l.id))), api.portfolio()]);
       if (isPrivate() && !(await confirmAction({
@@ -380,17 +380,16 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       }))) return;
       await exportExcel(views, { valuation: buildModel(cartera).valuation, operations: cartera.operations, instruments: cartera.instruments });
     } catch (e) {
-      setMsg(errorText(e, 'No se pudo crear el Excel.'));
+      toastError('No se pudo crear el Excel.')(e);
     } finally {
       setExporting(false);
     }
   };
   const onPickTable = async (file: File) => {
-    setMsg(null);
     try {
       setImporting({ fileName: file.name, sheets: await readSpreadsheet(file) });
     } catch {
-      setMsg('No se pudo leer el fichero. Tiene que ser un Excel .xlsx o un CSV.');
+      toast('No se pudo leer el fichero. Tiene que ser un Excel .xlsx o un CSV.', { kind: 'error' });
     }
   };
 
@@ -408,18 +407,20 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     try {
       copy = JSON.parse(await file.text()) as Backup;
     } catch {
-      return setMsg('El fichero no es una copia válida.');
+      toast('El fichero no es una copia válida.', { kind: 'error' });
+      return;
     }
     try {
       const res = await importM.mutateAsync(copy);
       await loadRestored();
-      setMsg(
+      toast(
         `${res.lists === 1 ? 'Importada 1 lista' : `Importadas ${res.lists} listas`} con ${count(res.items, 'valor', 'valores')}.` +
           (res.savedTo ? ` Lo que había antes se ha guardado en ${res.savedTo}` : ''),
+        { duration: 10_000 },
       );
     } catch (e) {
       // El motivo de verdad (qué falla en la copia, sin conexión…): antes todo era «no es una copia válida».
-      setMsg(formError(e, 'No se pudo importar la copia. Vuelve a intentarlo.', true));
+      toast(formError(e, 'No se pudo importar la copia. Vuelve a intentarlo.', true), { kind: 'error', duration: 15_000 });
     }
   };
 
@@ -799,10 +800,16 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
           </InfoTip>
         </div>
         {snapshots.isPending && <p className="muted small">Cargando…</p>}
+        {snapshots.isError && !snapshots.data && (
+          <div className="error-box" role="alert">
+            No se pudieron leer las copias.{' '}
+            <button type="button" className="btn btn--small" onClick={() => void snapshots.refetch()}>Reintentar</button>
+          </div>
+        )}
         {snapshots.data?.length === 0 && <p className="muted small">Aún no hay copias: la primera se hace hoy.</p>}
         {snapshots.data && snapshots.data.length > 0 && (
           <ul className="list-admin snapshot-list">
-            {snapshots.data.slice(0, 10).map((c) => (
+            {snapshots.data.slice(0, copiesShown).map((c) => (
               <li key={c.id}>
                 <span>
                   {new Date(c.createdAt).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })}
@@ -832,7 +839,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                         const r = await api.restoreSnapshot(c.id);
                         await invalidateUserData(qc);
                         await loadRestored();
-                        setMsg(`Restaurada: ${count(r.lists, 'lista', 'listas')}, ${count(r.items, 'valor', 'valores')} y ${count(r.operations, 'operación', 'operaciones')} de cartera.`);
+                        toast(`Restaurada: ${count(r.lists, 'lista', 'listas')}, ${count(r.items, 'valor', 'valores')} y ${count(r.operations, 'operación', 'operaciones')} de cartera.`, { duration: 10_000 });
                       } catch (e) {
                         toastError('No se pudo restaurar la copia.')(e);
                       } finally {
@@ -848,9 +855,11 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             ))}
           </ul>
         )}
-        {msg && section === 'copias' && (
-          <p className="small" role="status">
-            {msg}
+        {snapshots.data && snapshots.data.length > copiesShown && (
+          <p className="center">
+            <button type="button" className="btn" onClick={() => setCopiesShown((n) => n + COPIES_PAGE)}>
+              Ver más ({snapshots.data.length - copiesShown} restantes)
+            </button>
           </p>
         )}
         <p className="muted small" style={{ marginTop: 18 }}>
@@ -962,7 +971,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
           onClose={() => setImporting(null)}
           onDone={(_listId, message) => {
             setImporting(null);
-            setMsg(message);
+            toast(message, { duration: 10_000 });
           }}
         />
       )}

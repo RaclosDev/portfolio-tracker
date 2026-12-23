@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeCsv, parseCsv, parseTable, symbolCandidates, toIsoDate } from './importTable.ts';
+import { decodeCsv, parseCsv, parseTable, symbolCandidates, tickersWithMarket, toIsoDate } from './importTable.ts';
 
 describe('parseTable', () => {
   it('entiende el Excel original («Vigilar nuevas»)', () => {
@@ -167,5 +167,26 @@ describe('P2-8: números y fechas con dos lecturas', () => {
     const lines = ['Ticker;Hasta', 'AAA;03/04/2027'];
     expect(read(lines).doubts.dates).toBe('03/04/2027');
     expect(read(lines, { dates: 'mdy' })).toMatchObject({ doubts: { dates: null }, rows: [{ orderUntil: '2027-03-04' }] });
+  });
+});
+
+describe('separador de un CSV con líneas sueltas delante', () => {
+  it('una primera línea con comas no rompe un fichero con «;», ni los decimales con coma', () => {
+    const rows = parseCsv('Titular: ANA, Cuenta 1234\nFecha;Ticker;Cantidad;Precio\n14/03/2025;SAN;43,12;11,5');
+    expect(rows[1]).toEqual(['Fecha', 'Ticker', 'Cantidad', 'Precio']);
+    expect(rows[2]).toEqual(['14/03/2025', 'SAN', '43,12', '11,5']);
+    expect(parseCsv('Ticker;Compra 1\nSAN;5,1\nITX;6,2')[1]).toEqual(['SAN', '5,1']);
+  });
+  it('y al revés, un preámbulo con «;» no rompe uno con comas', () => {
+    expect(parseCsv('Cuenta; 1234\nFecha,Ticker,Precio\n14/03/2025,SAN,"5,1"')[2]).toEqual(['14/03/2025', 'SAN', '5,1']);
+    expect(parseCsv('Fecha\tTicker\n14/03/2025\tSAN')[1]).toEqual(['14/03/2025', 'SAN']);
+  });
+});
+
+describe('tickers que ya van como en Yahoo', () => {
+  it('lo dicen las columnas «Bolsa» y «Divisa» del Excel de la app', () => {
+    expect(tickersWithMarket(['Nombre', 'Ticker', 'Bolsa', 'Divisa'])).toBe(true);
+    expect(tickersWithMarket(['Ticker', 'Compra 1'])).toBe(false);
+    expect(tickersWithMarket(['Ticker', 'Divisa'])).toBe(false);
   });
 });

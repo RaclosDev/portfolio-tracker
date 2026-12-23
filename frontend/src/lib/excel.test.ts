@@ -5,7 +5,7 @@ import {
 import readXlsxFile from 'read-excel-file/node';
 import { describe, expect, it } from 'vitest';
 import writeXlsxFile from 'write-excel-file/node';
-import { carteraSheets, registroSheet, watchlistSheet } from './excel.ts';
+import { carteraSheets, readSpreadsheet, registroSheet, watchlistSheet } from './excel.ts';
 import { parseTable, type Cell } from './importTable.ts';
 
 const op = (o: Partial<Operation> & Pick<Operation, 'id' | 'date' | 'type'>): Operation => ({
@@ -89,7 +89,7 @@ describe('watchlistSheet', () => {
 
 describe('P2-9: el Registro exportado vuelve entero', () => {
   const instruments = [
-    { ticker: 'SAN', currency: 'EUR', isin: 'ES0113900J37', name: 'Santander' },
+    { ticker: 'SAN', symbol: 'SAN.MC', currency: 'EUR', isin: 'ES0113900J37', name: 'Santander' },
     { ticker: 'KO', currency: 'USD', isin: 'US1912161007', name: 'Coca-Cola' },
     { ticker: 'FONA', currency: 'EUR', name: 'Fondo A', kind: 'FUND' }, { ticker: 'FONB', currency: 'EUR', name: 'Fondo B', kind: 'FUND' },
   ].map((i) => instrumentInputSchema.parse(i));
@@ -128,8 +128,8 @@ describe('P2-9: el Registro exportado vuelve entero', () => {
     const { found, rows } = await roundTrip(existing as typeof instruments);
     expect(rows.map((r) => r.errors).flat()).toEqual([]);
     expect(rows.map((r) => r.operation)).toEqual(sortOperations(operations).map(({ id: _id, ...o }) => o));
-    expect(found.map((i) => [i.ticker, i.currency, i.isin, i.name]).sort())
-      .toEqual(instruments.map((i) => [i.ticker, i.currency, i.isin, i.name]).sort());
+    expect(found.map((i) => [i.ticker, i.symbol, i.currency, i.isin, i.name]).sort())
+      .toEqual(instruments.map((i) => [i.ticker, i.symbol, i.currency, i.isin, i.name]).sort());
   });
 
   it('y la Renta sale igual', async () => {
@@ -149,5 +149,11 @@ describe('hoja «Cartera»', () => {
     const [first] = carteraSheets(view as never, [], [], new Set());
     const total = (first as unknown as Rows).data.at(-1)!.map((c) => c?.value);
     expect(total.slice(6, 13)).toEqual([150, 20, 10, undefined, 4, 8, 23].map((v, i) => (i === 3 ? total[9] : v)));
+  });
+});
+
+describe('readSpreadsheet', () => {
+  it('un .xlsx que no lo es se dice en español', async () => {
+    await expect(readSpreadsheet(new File(['hola'], 'foto.xlsx'))).rejects.toThrow('no es un Excel .xlsx válido');
   });
 });

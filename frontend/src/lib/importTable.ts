@@ -94,6 +94,12 @@ export function detectColumns(header: Cell[]): Partial<Record<Field, number>> {
   return out;
 }
 
+/** Con «Bolsa» y «Divisa», como en el Excel que exporta la app, los tickers ya van como en Yahoo: «SAN» es el de Nueva York. */
+export const tickersWithMarket = (header: Cell[]) => {
+  const titles = header.map(normalize);
+  return titles.includes('bolsa') && titles.includes('divisa');
+};
+
 /** Nombre del bróker implícito en el título («P.O. R4» → Renta 4). */
 function brokerFromHeader(h: Cell): string | null {
   const m = normalize(h).match(/^(?:p o|po|precio objetivo|objetivo) ([a-z0-9]+)$/);
@@ -329,20 +335,29 @@ export function parseCsv(input: string): string[][] {
   const delimiters = [';', '\t', ','];
   let delim = declared?.[1] ?? ';';
   if (!declared) {
-    // Los separadores dentro de títulos entrecomillados no cuentan.
+    // El que parte más líneas en las mismas columnas: una primera línea suelta («Titular: ANA, Cuenta 1234») o los
+    // decimales con coma no deciden. Los separadores dentro de comillas no cuentan.
     let quoted = false;
     let counts = [0, 0, 0];
+    const lines: number[][] = [];
     for (const c of textIn) {
       if (c === '"') quoted = !quoted;
       else if (!quoted && (c === '\n' || c === '\r')) {
-        if (counts.some((n) => n > 0)) break;
+        if (counts.some((n) => n > 0)) lines.push(counts);
+        if (lines.length === 50) break;
         counts = [0, 0, 0];
       } else if (!quoted) {
         const index = delimiters.indexOf(c);
         if (index >= 0) counts[index] = counts[index]! + 1;
       }
     }
-    delim = delimiters[counts.indexOf(Math.max(...counts))]!;
+    if (lines.length < 50) lines.push(counts);
+    const score = delimiters.map((_, d) => {
+      const same = new Map<number, number>();
+      for (const line of lines) same.set(line[d]!, (same.get(line[d]!) ?? 0) + 1);
+      return Math.max(...[...same].map(([separators, times]) => separators * times));
+    });
+    delim = delimiters[score.indexOf(Math.max(...score))]!;
   }
   const out: string[][] = [];
   let row: string[] = [];
