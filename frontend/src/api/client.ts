@@ -42,6 +42,20 @@ export const SESSION_LOST = 'watchlist:sin-sesion';
 export const AUTH_CHANGED = 'watchlist.auth-changed';
 /** Última primera pantalla recibida (ver `api/bootstrap.ts`); se borra al perder la sesión. */
 export const LS_SNAPSHOT = 'watchlist.primeraPantalla';
+/** Última gráfica de Evolución (ver `api/savedHistory.ts`); se borra con la anterior. */
+export const LS_HISTORY = 'watchlist.evolucion';
+
+/** Al salir: lo guardado en este navegador para pintar antes (primera pantalla, Evolución, velas de `savedCandles.ts` y logos de `lib/logos.ts`: dicen qué valores se siguen). */
+export function forgetSavedData() {
+  localStorage.removeItem(LS_SNAPSHOT);
+  localStorage.removeItem(LS_HISTORY);
+  try {
+    indexedDB.deleteDatabase('cartera-velas');
+    indexedDB.deleteDatabase('cartera-logos');
+  } catch {
+    /* sin almacenamiento (o bloqueado) no hay nada guardado, y salir no puede fallar por esto */
+  }
+}
 
 export function reloadSession(to = '/') {
   localStorage.setItem(AUTH_CHANGED, crypto.randomUUID());
@@ -111,7 +125,7 @@ function setAccessToken(token: string | null, user: SessionUser | null = null) {
     if (user && !DEMO) void rememberPushAccount(user.id);
   } else {
     localStorage.removeItem(SESSION_HINT);
-    localStorage.removeItem(LS_SNAPSHOT);
+    forgetSavedData();
     if (!DEMO) void forgetPushAccount();
   }
 }

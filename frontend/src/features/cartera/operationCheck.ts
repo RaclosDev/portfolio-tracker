@@ -52,6 +52,7 @@ export function checkOperation(d: OperationDraftCheck): OperationProblem | null 
     // El bruto de un cobro puede ir en negativo (una corrección del bróker); lo demás, no.
     d.amounts?.map(([field, raw]) => at(field, numberProblem(raw, { zero: true, negative: field === 'op-gross', max: MAX_AMOUNT }))).find(Boolean);
   if (badNumber) return badNumber;
+  if (isIncome(d.type) && d.amounts?.some(([field, raw]) => field === 'op-gross' && !raw.trim())) return at('op-gross', 'Indica el importe.');
   if (d.type === 'split') {
     const ratio = splitRatio(d.ratio);
     if (ratio.value == null) return at('op-ratio', `Proporción del split: ${ratio.error ?? 'escribe acciones nuevas por cada antigua (2, 0,5 o 1:3).'}`);

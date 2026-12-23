@@ -5,6 +5,7 @@ import { isPrivate } from '../../lib/privacy.ts';
 import { confirmAction } from '../../components/feedback.tsx';
 import { money, qty, shortDate } from '../../lib/format.ts';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
+import { LossesNow } from './LossesNow.tsx';
 import { signed, type CarteraModel } from './model.ts';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { SelectMenu } from '../../components/SelectMenu.tsx';
@@ -50,9 +51,11 @@ function Withheld({ es, estimated, foreign }: { es?: number | null; estimated?: 
 }
 
 /** «Renta»: lo que hay que declarar cada año en la base del ahorro, con exportación a Excel e impresión. */
-export function RentaView({ model }: { model: CarteraModel }) {
+export function RentaView({ model, onOpen }: { model: CarteraModel; onOpen: (ticker: string) => void }) {
+  const thisYear = new Date().getFullYear();
   const years = [...model.taxYears].reverse();
-  const [year, setYear] = useState(() => years.find((y) => y.year < new Date().getFullYear())?.year ?? years[0]?.year);
+  // El último cerrado, que es el que se declara; en noviembre y diciembre, el que está por cerrar.
+  const [year, setYear] = useState(() => years.find((y) => y.year < thisYear + (new Date().getMonth() >= 10 ? 1 : 0))?.year ?? years[0]?.year);
   const [busy, setBusy] = useState(false);
   const mobile = useMedia(MOBILE);
   const y: TaxYear | undefined = years.find((x) => x.year === year);
@@ -87,7 +90,7 @@ export function RentaView({ model }: { model: CarteraModel }) {
           label="Ejercicio"
           value={year ?? 0}
           onChange={setYear}
-          options={years.map((x) => ({ value: x.year, label: `${x.year}${x.year === new Date().getFullYear() ? ' (en curso)' : ''}` }))}
+          options={years.map((x) => ({ value: x.year, label: `${x.year}${x.year === thisYear ? ' (en curso)' : ''}` }))}
         />
         <span className="spacer" />
         <button
@@ -118,7 +121,7 @@ export function RentaView({ model }: { model: CarteraModel }) {
 
       <section className="pcard renta-hero" aria-label={`Resultado estimado de ${y.year}`}>
         <div className="renta-hero__main">
-          <p className="hl-label">Renta {y.year}{y.year === new Date().getFullYear() ? ' (en curso)' : ''} · {pays ? 'a pagar' : 'a devolver'} (estimado)</p>
+          <p className="hl-label">Renta {y.year}{y.year === thisYear ? ' (en curso)' : ''} · {pays ? 'a pagar' : 'a devolver'} (estimado)</p>
           <p className={`renta-hero__figure num${pays ? '' : ' delta up'}`}>{eur(Math.abs(y.balanceEstimate))}</p>
         </div>
         <table className="renta-summary">
@@ -180,6 +183,8 @@ export function RentaView({ model }: { model: CarteraModel }) {
           </p>
         )}
       </section>
+
+      {y.year === thisYear && y.gpBalance > 0 && <LossesNow open={model.valuation.open} onOpen={onOpen} />}
 
       <section className="pcard renta-block">
         <div className="pcard__head">

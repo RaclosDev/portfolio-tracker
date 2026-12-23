@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useSession } from '../api/hooks.ts';
 import { api } from '../api/client.ts';
 import { androidAppOutdated, isAndroidApp, openAndroidStoreListing, reportAndroidAppVersion } from '../lib/androidApp.ts';
 import {
@@ -33,7 +34,7 @@ export function useNativePush(): NotificationPermission | null {
 export function AndroidAppBanner() {
   const qc = useQueryClient();
   const [inApp] = useState(isAndroidApp);
-  const session = useQuery({ queryKey: ['session'], queryFn: api.session, staleTime: Infinity, enabled: inApp });
+  const session = useSession();
   const userId = session.data?.user?.id;
   const native = useNativePush();
   const [dismissed, setDismissed] = useState(false);

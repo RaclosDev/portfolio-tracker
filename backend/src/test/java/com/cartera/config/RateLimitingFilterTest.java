@@ -87,8 +87,21 @@ class RateLimitingFilterTest {
         assertThat(filter.shouldNotFilter(other)).isTrue();
     }
 
+    @Test
+    void listsOfLogosHaveTheirOwnLimit() throws Exception {
+        for (int i = 0; i < RateLimitingFilter.MAX_LOGO_LISTS_PER_MINUTE; i++) {
+            assertThat(logo("198.51.100.3", "/api/public/logos").getStatus()).isEqualTo(200);
+        }
+        assertThat(logo("198.51.100.3", "/api/public/logos").getStatus()).isEqualTo(429);
+        assertThat(logo("198.51.100.3").getStatus()).isEqualTo(200);
+    }
+
     private MockHttpServletResponse logo(String ip) throws Exception {
-        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/public/logo/ES0113900J37");
+        return logo(ip, "/api/public/logo/ES0113900J37");
+    }
+
+    private MockHttpServletResponse logo(String ip, String path) throws Exception {
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", path);
         req.setRemoteAddr(ip);
         MockHttpServletResponse res = new MockHttpServletResponse();
         filter.doFilter(req, res, new MockFilterChain());

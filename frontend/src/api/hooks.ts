@@ -1,9 +1,9 @@
 import type { InstrumentInput, InstrumentPatch, ItemInput, ItemPatch, OperationInput, Settings } from '@/shared';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { keepPreviousData, notifyManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { invalidateUserData } from './bootstrap.ts';
 import { USER_DATA } from './userData.ts';
-import { api } from './client.ts';
+import { api, type Session } from './client.ts';
 import { pollInterval } from './marketPoll.ts';
 
 export const keys = {
@@ -21,6 +21,18 @@ const retryPause = (failures: number) => [5_000, 10_000, 30_000][Math.min(failur
 /** Lo que se pide una sola vez: si falló al arrancar se insiste, o la cabecera se quedaba sin listas hasta recargar. */
 const untilLoaded = (query: { state: { data?: unknown; errorUpdateCount: number } }) =>
   query.state.data == null && query.state.errorUpdateCount > 0 ? retryPause(query.state.errorUpdateCount) : false;
+
+/**
+ * La sesión que pide la puerta (`Gate`), solo para mirarla, sin suscribirse como otra consulta: TanStack usa las opciones
+ * del último componente que se monta, y con una función distinta (o ninguna) la siguiente comprobación o su reintento no
+ * eran los de la puerta, que es la que sabe qué hacer si ha caducado con algo a medio escribir.
+ */
+export function useSession() {
+  const qc = useQueryClient();
+  const subscribe = useCallback((changed: () => void) => qc.getQueryCache().subscribe(notifyManager.batchCalls(changed)), [qc]);
+  const state = useSyncExternalStore(subscribe, () => qc.getQueryState<Session>(['session']));
+  return { data: state?.data, isError: state?.status === 'error', errorUpdateCount: state?.errorUpdateCount ?? 0 };
+}
 
 export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.settings, refetchInterval: untilLoaded });
 export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists, refetchInterval: untilLoaded });
@@ -172,8 +184,8 @@ export function usePortfolioDividends() {
 }
 
 /** Splits que faltan por apuntar. Bajo la clave de la cartera: al guardar una operación se vuelve a mirar. */
-export function usePortfolioSplits() {
-  return useQuery({ queryKey: [...keys.portfolio, 'splits'], queryFn: api.portfolioSplits, staleTime: 60 * 60_000, retry: false });
+export function usePortfolioSplits(enabled: boolean) {
+  return useQuery({ enabled, queryKey: [...keys.portfolio, 'splits'], queryFn: api.portfolioSplits, staleTime: 60 * 60_000, retry: false });
 }
 
 /** Minigráficos de 1 año de los valores en cartera. */

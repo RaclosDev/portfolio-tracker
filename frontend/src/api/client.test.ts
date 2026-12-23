@@ -99,9 +99,10 @@ describe('cliente de la API: sesión', () => {
   });
 
   it('sesión perdida: el refresco da 401, se avisa a la app y se borran las marcas de sesión', async () => {
-    const { api, ApiError, SESSION_LOST, LS_SNAPSHOT } = await load();
+    const { api, ApiError, SESSION_LOST, LS_SNAPSHOT, LS_HISTORY } = await load();
     storage.setItem('cartera.session', '1');
     storage.setItem(LS_SNAPSHOT, '{"lista":1}');
+    storage.setItem(LS_HISTORY, '{"evolucion":1}');
     handler = (url) => (url === '/api/auth/session/refresh' ? json(401, { error: 'Sin sesión' }) : json(401, { error: 'Tienes que iniciar sesión' }));
 
     const error = await api.lists().catch((e: unknown) => e);
@@ -110,6 +111,7 @@ describe('cliente de la API: sesión', () => {
     expect(events).toEqual([SESSION_LOST]);
     expect(storage.getItem('cartera.session')).toBeNull();
     expect(storage.getItem(LS_SNAPSHOT)).toBeNull();
+    expect(storage.getItem(LS_HISTORY)).toBeNull();
     expect(forget).toHaveBeenCalled();
     // Con la marca de sesión, el refresco va antes de la primera petición (no se gasta una petición en un 401 seguro);
     // la petición sale igual, sin token, y su 401 lanza otro intento que confirma la pérdida.

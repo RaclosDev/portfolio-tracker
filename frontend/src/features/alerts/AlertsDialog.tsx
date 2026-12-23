@@ -1,10 +1,15 @@
+import type { SymbolSearchResult } from '@/shared';
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { LOCALE } from '../../lib/locale.ts';
 import { api } from '../../api/client.ts';
 import { Dialog } from '../../components/Dialog.tsx';
+import { Icon } from '../../components/Icon.tsx';
+import { useRecentSymbols } from '../../lib/recentSymbols.ts';
+import { SymbolPicker } from '../items/SymbolPicker.tsx';
 import { goToRow, openOnArrival } from '../watchlist/Highlights.tsx';
 import { PushHint } from './PushHint.tsx';
-import { PriceAlertList, usePriceAlerts } from './PriceAlerts.tsx';
+import { PriceAlertDialog, PriceAlertList, usePriceAlerts } from './PriceAlerts.tsx';
 
 const KIND_LABEL = {
   reached: 'Zona de compra',
@@ -41,13 +46,29 @@ function when(iso: string) {
     : d.toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
-/** Historial de los avisos que ha detectado el servidor. */
-export function AlertsDialog({ itemIds, onClose, onPeek }: {
+/** Aviso nuevo del valor elegido: su precio y su divisa se piden antes, que sin ellos no se sabe si es de subida o de bajada. */
+function NewAlert({ pick, onClose }: { pick: SymbolSearchResult; onClose: () => void }) {
+  const quote = useQuery({ queryKey: ['alert-quote', pick.symbol], queryFn: () => api.quotes([pick.symbol]), staleTime: 30_000 });
+  const q = quote.data?.find((x) => x.symbol === pick.symbol) ?? quote.data?.[0];
+  return (
+    <PriceAlertDialog symbol={pick.symbol} name={pick.name || pick.symbol} current={q?.price ?? null} currency={q?.currency} onClose={onClose}
+      priceState={q?.price != null ? 'ready' : quote.isPending ? 'loading' : 'missing'} />
+  );
+}
+
+/** Los avisos de precio puestos, los que ya han saltado y, desde aquí mismo, uno nuevo. */
+export function AlertsDialog({ itemIds, onClose, onPeek, mine }: {
   itemIds: Map<string, number>;
   onClose: () => void;
   /** Abre la ficha de un valor que no está en la lista abierta. */
   onPeek?: (symbol: string) => void;
+  /** Tus valores, para el buscador del aviso nuevo. */
+  mine?: () => SymbolSearchResult[];
 }) {
+  /** Aviso nuevo: `''` mientras se busca el valor y, después, el elegido. */
+  const [adding, setAdding] = useState<SymbolSearchResult | '' | null>(null);
+  const [text, setText] = useState('');
+  const recent = useRecentSymbols();
   const q = useQuery({ queryKey: ['alerts'], queryFn: api.alerts, refetchInterval: 30_000 });
   const pa = usePriceAlerts();
   const open = (symbol: string) => {
@@ -72,7 +93,9 @@ export function AlertsDialog({ itemIds, onClose, onPeek }: {
   const currencyOf = (symbol: string) => quotes.data?.find((q) => q.symbol === symbol)?.currency;
 
   return (
-    <Dialog title="Avisos" onClose={onClose} wide>
+    <>
+    <Dialog title="Avisos" onClose={onClose} wide
+      footer={<button type="button" className="btn btn--primary" onClick={() => setAdding('')}><Icon name="plus" size={16} /> Nuevo aviso</button>}>
       <section className="price-alert__section">
         {pa.alerts.length > 0 && (
           <>
@@ -113,5 +136,15 @@ export function AlertsDialog({ itemIds, onClose, onPeek }: {
         </ul>
       )}
     </Dialog>
+    {adding === '' && (
+      <Dialog title="Nuevo aviso" onBack={() => setAdding(null)} onClose={() => setAdding(null)} wide>
+        <div className="field item-search item-search--only">
+          <label htmlFor="alert-symbol">Nombre, ticker, ISIN o WKN</label>
+          <SymbolPicker inputId="alert-symbol" value={text} autoFocus placeholder="" recent={recent} mine={mine} onChange={setText} onPick={(r) => { setText(''); setAdding(r); }} />
+        </div>
+      </Dialog>
+    )}
+    {adding && <NewAlert pick={adding} onClose={() => setAdding(null)} />}
+    </>
   );
 }

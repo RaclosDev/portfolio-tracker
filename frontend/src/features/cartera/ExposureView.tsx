@@ -55,6 +55,7 @@ export function ExposureView({ model, onOpen, mobile, search, filterSlot, onFilt
   const eur = (v: number) => <span className="num">{v ? euros(v) : '–'}</span>;
   const compositions = usePortfolioComposition(model.valuation.open.length > 0);
   const exposure = useMemo(() => computeExposure(model.valuation.open, compositions.data ?? {}), [model.valuation.open, compositions.data]);
+  const instOf = useMemo(() => new Map(model.valuation.open.map((r) => [r.ticker, r.instrument])), [model.valuation.open]);
   const [filter, setFilter] = useState<ExposureFilter>(NO_FILTER);
   const sources = useMemo(() => exposureSources(exposure.rows), [exposure.rows]);
   const shown = useMemo(() => filterExposure(exposure.rows, exposure.totalEur, { ...filter, q: search }), [exposure, filter, search]);
@@ -201,17 +202,20 @@ export function ExposureView({ model, onOpen, mobile, search, filterSlot, onFilt
                 {rest.map((p) => (
                   <tr key={p.ticker} className="row row--click" onClick={() => onOpen(p.ticker)}>
                     <td>
-                      <span className="stack">
-                        {/* La fila entera se pulsa con el ratón; el nombre es el botón que llega con el teclado. */}
-                        <button type="button" className="name name-btn" onClick={(event) => {
-                          event.stopPropagation();
-                          onOpen(p.ticker);
-                        }}>{p.name}</button>
-                        <span className="sub">
-                          {p.weight == null
-                            ? compositions.isLoading ? 'Cargando su composición…' : 'Sin composición conocida'
-                            : `${share(p.weight)} del fondo · ${origin(compositions.data?.[p.ticker])}`}
-                        </span>
+                      <span className="with-logo">
+                        <CompanyLogo isin={instOf.get(p.ticker)?.isin} symbol={instOf.get(p.ticker)?.symbol} name={p.name} />
+                        <span className="stack">
+                          {/* La fila entera se pulsa con el ratón; el nombre es el botón que llega con el teclado. */}
+                          <button type="button" className="name name-btn" onClick={(event) => {
+                            event.stopPropagation();
+                            onOpen(p.ticker);
+                          }}>{p.name}</button>
+                          <span className="sub">
+                            {p.weight == null
+                              ? compositions.isLoading ? 'Cargando su composición…' : 'Sin composición conocida'
+                              : `${share(p.weight)} del fondo · ${origin(compositions.data?.[p.ticker])}`}
+                            </span>
+                      </span>
                       </span>
                     </td>
                     <td className="al-right num">{euros(p.eur)}</td>

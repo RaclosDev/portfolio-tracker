@@ -1,0 +1,16 @@
+.year { display: grid; gap: 18px; padding-top: 10px; }
+.year p, .year dl, .year dd, .year h3 { margin: 0; }
+.year__total { font-size: var(--fs-4xl); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.year__total + .muted { margin-top: -12px; }
+.year__parts { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 12px; }
+.year dt { font-size: var(--fs-xs); color: var(--text-2); }
+.year__parts dd { font-size: var(--fs-lg); font-weight: 600; }
+.year h3 { margin-bottom: 4px; font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); }
+.year__list { margin: 0; padding: 0; list-style: none; }
+.year__list li { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--border); }
+.year__list li:last-child { border-bottom: 0; }
+.year__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.year__facts { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--border); }
+.year__facts > div { display: flex; justify-content: space-between; gap: 12px; }
+.year__facts dt { font-size: var(--fs-sm); }
+.year__facts dd { font-size: var(--fs-sm); }

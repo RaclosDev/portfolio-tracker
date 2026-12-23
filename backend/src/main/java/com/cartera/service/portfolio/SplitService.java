@@ -53,6 +53,7 @@ public class SplitService {
         Map<String, Instrument> byTicker = new ConcurrentHashMap<>();
         all.forEach(i -> byTicker.put(i.getTicker(), i));
         LocalDate since = LocalDate.now(MADRID).minusDays(LOOK_BACK_DAYS);
+        LocalDate start = historyStart(ops);
         Map<String, PendingSplit> found = new ConcurrentHashMap<>();
         List<Instrument> held = Ledger.compute(ops, all).positions().stream().filter(Ledger.Position::open)
                 .map(p -> byTicker.get(p.ticker()))
@@ -63,7 +64,7 @@ public class SplitService {
                             && canonical.getOrDefault(o.getTicker(), o.getTicker()).equals(i.getTicker()))
                     .map(Operation::getDate).toList();
             if (!applied.isEmpty()) renewIsin(userId, i, all);
-            Split split = find(i.getSymbol(), since);
+            Split split = find(i.getSymbol(), since, start);
             if (split == null) return;
             LocalDate date = LocalDate.parse(split.date());
             if (applied.stream().anyMatch(d -> SplitDetector.near(d, date))) return;
@@ -75,13 +76,23 @@ public class SplitService {
         return found.values().stream().sorted(Comparator.comparing(PendingSplit::ticker)).toList();
     }
 
+    /**
+     * El mismo arranque que pide la gráfica de Evolución al entrar (un año, o la primera operación, y su víspera): los cierres se guardan por año
+     * de inicio, y con «hace 90 días» se descargaba y guardaba otra vez lo mismo de cada valor.
+     */
+    static LocalDate historyStart(List<Operation> ops) {
+        LocalDate year = LocalDate.now(MADRID).minusYears(1);
+        LocalDate first = ops.stream().map(Operation::getDate).min(Comparator.naturalOrder()).orElse(year);
+        return (first.isAfter(year) ? first : year).minusDays(1);
+    }
+
     /** El último split: el que publica la fuente y, si no publica ninguno, el contrasplit que se ve en los cierres. */
-    private Split find(String symbol, LocalDate since) {
+    private Split find(String symbol, LocalDate since, LocalDate start) {
         Split published = market.getSplits(symbol, since).stream().filter(s -> SplitDetector.relevant(s.ratio()))
                 .filter(s -> !LocalDate.parse(s.date()).isAfter(LocalDate.now(MADRID)))
                 .max(Comparator.comparing(Split::date)).orElse(null);
         if (published != null) return published;
-        Split seen = SplitDetector.reverseSplitInCloses(market.getDailyHistory(symbol, since).points(), since);
+        Split seen = SplitDetector.reverseSplitInCloses(market.getDailyHistory(symbol, start).points(), since);
         // La fuente puede haber corregido ya unos días: si se vio saltar el precio en directo, esa es la fecha buena.
         PriceJump jump = seen == null ? null : market.recentJump(symbol);
         if (jump == null || Math.abs(Math.log(jump.after() / jump.before() * seen.ratio())) > Math.log(1.25)) return seen;

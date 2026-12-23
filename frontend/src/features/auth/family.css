@@ -9,7 +9,7 @@
   --fam-muted: #48505c;
   --fam-accent: #0b5f74;
   --fam-rule: rgba(17, 24, 39, 0.16);
-  --fam-display: 'Anton', 'Arial Narrow', sans-serif;
+  --fam-display: 'Anton', 'Anton respaldo', 'Arial Narrow', sans-serif;
   --fam-content: 1120px;
   --fam-gutter: clamp(20px, 4vw, 40px);
   --fam-ease: cubic-bezier(0.22, 1, 0.36, 1);

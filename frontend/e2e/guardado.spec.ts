@@ -95,8 +95,12 @@ test('la pantalla de error del arranque se quita sola cuando el servidor vuelve'
   await expect(page.getByRole('button', { name: 'Añadir operación' }).first()).toBeVisible({ timeout: 20_000 });
 });
 
-test('si la sesión caduca al guardar, se vuelve a entrar sin perder lo escrito', async ({ page }) => {
+for (const fromCopy of [false, true]) test(`si la sesión caduca al guardar, se vuelve a entrar sin perder lo escrito${fromCopy ? ' (arrancando de la copia guardada)' : ''}`, async ({ page }) => {
   const s = await mockServer(page);
+  if (fromCopy) {
+    await page.goto('/cartera/registro');
+    await expect.poll(() => page.evaluate("localStorage.getItem('watchlist.primeraPantalla') != null")).toBe(true);
+  }
   const dialog = await fillBuy(page);
   let open = false;
   s.intercept = async (route, path) => {
@@ -280,6 +284,31 @@ test('la ficha de Vigilar: con el lápiz pregunta antes de perder lo escrito; ed
   await page.goBack();
   await expect(page.locator('.sheet [data-edit="notes"]')).toHaveText('nota guardada al volver');
   await expect(page).toHaveURL(/\/demo\/lista\/1$/);
+});
+
+test('Escape varias veces seguidas no esconde el formulario', async ({ page }) => {
+  const s = await mockServer(page);
+  const dialog = await fillBuy(page);
+  s.intercept = async (route, path) => {
+    if (path !== '/api/operations') return false;
+    await new Promise((r) => setTimeout(r, 1_000));
+    await route.fulfill({ status: 500, json: {} });
+    return true;
+  };
+  // Guardando: no se cierra, y el error que llega después se ve.
+  await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
+  await expect(dialog.locator('.error-box')).toBeVisible();
+  // Con cambios: pregunta, la quita, vuelve a preguntar; «Seguir editando» devuelve el formulario.
+  const ask = page.getByRole('dialog', { name: '¿Descartar los cambios?' });
+  await page.keyboard.press('Escape');
+  await expect(ask).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(ask).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await ask.getByRole('button', { name: 'Seguir editando' }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Guardar', exact: true })).toBeEnabled();
 });
 
 test('Escape mientras guarda no pregunta si descartar: espera y se cierra sola', async ({ page }) => {

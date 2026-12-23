@@ -7,6 +7,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -97,16 +100,48 @@ public class CompanyLogoService {
     }
 
     /**
+     * Los logos ya guardados de varios valores, para pintar una lista con una sola petición. Nunca espera a la fuente ni
+     * busca valores nuevos: los que no están guardados (o son muy grandes) no salen y se piden de uno en uno. Con valor
+     * null, los que se sabe que no tienen. Lo caducado se sirve y se comprueba en segundo plano, como en {@link #svg}.
+     */
+    public Map<String, String> saved(Collection<String> isins) {
+        warmUp();
+        Map<String, String> out = new HashMap<>();
+        Set<String> unknown = new LinkedHashSet<>();
+        long now = System.currentTimeMillis();
+        for (String isin : isins) {
+            String key = isin.trim().toUpperCase(Locale.ROOT);
+            Row row = memory.get(key);
+            if (row == null) unknown.add(key);
+            else add(out, key, row, now);
+        }
+        store.findAll(unknown, WARM_MAX_CHARS).forEach((key, row) -> {
+            memory.putIfAbsent(key, row);
+            add(out, key, row, now);
+        });
+        return out;
+    }
+
+    private void add(Map<String, String> out, String key, Row row, long now) {
+        if (row.svg() != null && row.svg().length() > WARM_MAX_CHARS) return;
+        if (stale(row, now)) refreshLater(key, row);
+        out.put(key, row.svg());
+    }
+
+    /**
      * Tras un arranque la memoria está vacía y el navegador pide los logos de toda la lista a la vez. Uno a uno eran
      * decenas de consultas por las 5 conexiones del pool, que además hay que abrir (con 0,1 CPU, solo eso pasa del
-     * segundo). La primera petición trae los más recientes en una consulta y las demás la esperan.
+     * segundo). Se traen los más recientes en una consulta, en el calentamiento del arranque ({@code WarmUp}); sin él (en
+     * local), con la primera petición, y las demás la esperan.
      */
-    private void warmUp() {
+    public void warmUp() {
         if (warmed) return;
         synchronized (warming) {
             if (warmed) return;
-            store.findRecent(WARM_ROWS, WARM_MAX_CHARS).forEach(memory::putIfAbsent);
+            Map<String, Row> recent = store.findRecent(WARM_ROWS, WARM_MAX_CHARS);
+            recent.forEach(memory::putIfAbsent);
             warmed = true;
+            log.info("Logos en memoria: {}", recent.size());
         }
     }
 

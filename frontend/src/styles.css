@@ -1,3 +1,8 @@
+/* Mientras llega Inter, una letra del sistema con sus mismas medidas: al cambiar no se mueve nada. */
+@font-face { font-family: 'Inter respaldo'; src: local('Arial'), local('ArialMT'), local('Roboto'); size-adjust: 107%; ascent-override: 90%; descent-override: 22.5%; line-gap-override: 0%; font-weight: 100 500; }
+@font-face { font-family: 'Inter respaldo'; src: local('Arial Bold'), local('Arial-BoldMT'), local('Roboto Bold'); size-adjust: 107%; ascent-override: 90%; descent-override: 22.5%; line-gap-override: 0%; font-weight: 600 900; }
+@font-face { font-family: 'Anton respaldo'; src: local('Arial'), local('ArialMT'), local('Roboto'); size-adjust: 67%; ascent-override: 176%; descent-override: 49%; line-gap-override: 0%; }
+
 :root {
   --session-pre: #e67700;
   --session-post: #2962ff;
@@ -76,7 +81,7 @@
   --fs-3xl: 1.7143rem;
   --fs-4xl: 2rem;
 
-  font-family: 'Inter Variable', Inter, 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  font-family: 'Inter Variable', Inter, 'Inter respaldo', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
   font-feature-settings: 'cv11', 'ss03';
   font-size: 87.5%;
   line-height: 1.4;
@@ -362,6 +367,9 @@ button.chip { border: 0; cursor: help; }
 .hl-cell { flex: 1 1 220px; min-width: 0; padding: 10px 16px 12px; background: var(--surface); }
 .hl-label { font-size: var(--fs-xs); color: var(--text-2); margin-bottom: 4px !important; }
 .hl-value { font-size: var(--fs-lg); }
+.hl-cell--open { display: flex; flex-direction: column; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.hl-cell--open > .hl-label { display: flex; align-items: center; gap: 2px; }
+.hl-cell--open svg { rotate: -90deg; }
 .highlights .link-btn { text-align: left; }
 /* Franja de avisos de la lista: grupos en una línea (rótulo + valores), solo con lo que pide actuar. */
 .hl-strip {
@@ -498,9 +506,14 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 .with-logo { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .with-logo > .stack { min-width: 0; }
 .logo {
-  flex: none; width: var(--logo-size); height: var(--logo-size); border-radius: 50%;
-  object-fit: cover; background: var(--surface-2);
+  display: inline-block; flex: none; width: var(--logo-size); height: var(--logo-size); border-radius: 50%;
+  overflow: hidden; background: var(--surface-2);
 }
+.logo > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* El logo va encima de las iniciales. Las iniciales esperan un poco: uno que ya estaba en el navegador sale sin ellas. */
+.logo--wait > * { grid-area: 1 / 1; }
+.logo--wait > span { animation: logo-wait 0s 0.12s both; }
+@keyframes logo-wait { from { opacity: 0; } }
 .logo--initials {
   display: inline-grid; place-items: center; background: var(--surface-2); color: var(--text-2);
   font-size: calc(var(--logo-size) * 0.38); font-weight: 650; letter-spacing: 0.02em; line-height: 1; user-select: none;
@@ -711,13 +724,15 @@ fieldset.form__section { min-inline-size: 0; }
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / 18%);
 }
 .combo__list li {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 10px; align-items: center;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 1px; align-items: center;
   padding: 7px 8px; border-radius: 6px; cursor: pointer;
 }
-.combo__list li > .sub { display: block; grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.combo__list li > :is(.combo__price, .combo__more) { grid-column: 2; grid-row: 1 / span 2; }
+.combo__list li > .logo { grid-row: 1 / span 2; margin-right: 10px; }
+.combo__list li > :is(.combo__name, .sub) { grid-column: 2; }
+.combo__list li > .sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.combo__list li > :is(.combo__price, .combo__more) { margin-left: 10px; grid-column: 3; grid-row: 1 / span 2; }
 .combo__more { font-size: var(--fs-xs); color: var(--text-2); white-space: nowrap; }
-.combo__more--tap { margin: -7px -8px; padding: 14px 8px; color: var(--accent); font-weight: 600; }
+.combo__list li > .combo__more--tap { margin: -7px -8px -7px 2px; padding: 14px 8px; color: var(--accent); font-weight: 600; }
 .combo__list li.active { background: var(--surface-2); }
 .combo__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .combo__list li.combo__group { display: block; padding: 8px 8px 4px; cursor: default; font-size: var(--fs-xs); color: var(--text-2); }
@@ -1749,6 +1764,8 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .cartera-table td { white-space: nowrap; }
 .cartera-table .num.delta, .cartera-table .delta { font-size: inherit; }
 .row--click { cursor: pointer; }
+.year-btn { display: inline-flex; align-items: center; gap: 2px; min-height: 24px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.year-btn svg { rotate: -90deg; }
 .segmented .count--warn { color: var(--down); opacity: 1; }
 /* Sobre la pestaña activa el rojo no se lee contra el color de acento: hereda el del botón. */
 .segmented button.on .count--warn { color: inherit; }
@@ -2067,7 +2084,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .donut__ring { width: 160px; }
 }
 
-.renta { display: grid; gap: 12px; }
+.renta { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .renta > .toolbar { margin: 0; }
 .renta-hero { display: grid; gap: 14px 40px; }
 @media (min-width: 701px) {
@@ -2468,7 +2485,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .content { padding-bottom: calc(var(--nav-bottom) + 80px); }
   .toasts { bottom: calc(var(--nav-bottom) + 68px) !important; }
   /* Registro: al elegir varias, la barra de la selección ocupa el sitio de la de navegación. */
-  .bottombar:is(html:has(.bulkbar) *) { display: none; }
+  html.has-bulkbar .bottombar { display: none; }
   .bulkbar { position: fixed; top: auto; left: 12px; right: 12px; bottom: calc(var(--nav-bottom) + env(safe-area-inset-bottom, 0px)); z-index: 40; margin: 0; flex-wrap: wrap; border-radius: 16px; }
   .bulkbar > strong { flex: 1 0 calc(100% - 60px); }
   .bulkbar__close { order: 1; width: 44px; height: 44px; margin: -6px -6px -6px 0; }
@@ -2552,7 +2569,7 @@ html.is-private .topbar { box-shadow: inset 0 -3px 0 var(--accent); }
   }
   .sheet__bottom-actions .btn { min-height: 44px; flex: 1 1 0; justify-content: center; }
   /* Con el teclado abierto la barra de abajo sube con él y tapaba el campo: se esconde mientras se escribe. */
-  html:has(:is(input:not([type=checkbox], [type=radio], [type=button], [type=submit]), textarea):focus) .bottombar { display: none; }
+  html.is-typing .bottombar { display: none; }
 }
 
 /* ---------- Cartera en el móvil: más datos y menos adornos ---------- */
@@ -2679,9 +2696,9 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
   :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist thead tr:not(.group-row) > th.col-mobile-buy ~ th.col-mobile-buy:not(#x):not(#y),
   :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist tr.row > td.col-mobile-buy ~ td.col-mobile-buy:not(#x):not(#y) { display: none; }
   :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist .col-name .logo { display: none; }
-  :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-name { width: 40%; }
-  :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-price { width: 30%; }
-  :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-buy { width: 30%; }
+  :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-name { width: 36%; }
+  :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-price { width: 31%; }
+  :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-buy { width: 33%; }
 }
 /* Zonas táctiles de 44 px en lo que faltaba: campos de los formularios, buscadores, menús desplegables y las
    pestañas de la ficha. */
@@ -2753,6 +2770,7 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 .dividend-months__bar { display: flex; flex-direction: column; justify-content: flex-end; width: min(100%, 34px); margin: 0 auto; border-bottom: 1px solid var(--border); }
 .dividend-months__bar i { display: block; background: var(--accent); }
 .dividend-months__bar .is-estimated, .dividend-legend .is-estimated { background: color-mix(in oklab, var(--accent) 38%, transparent); }
+.dividend-months__name i { font-style: normal; }
 .dividend-months__name { font-size: var(--fs-2xs); text-align: center; }
 .dividend-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--accent); }
 .dividend-calendar { display: grid; gap: 14px; }
@@ -2763,6 +2781,9 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
   display: grid; grid-template-columns: 74px minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%; min-height: 48px; padding: 6px 0;
   border: 0; border-top: 1px solid var(--border); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
+.dividend-row--two { grid-template-columns: minmax(0, 1fr) auto; }
+.dividend-row--two > .num { font-size: inherit; }
+@media (max-width: 360px) { :is(.dividend-calendar, .cartera-rest) .logo { display: none; } }
 .dividend-row:hover { background: var(--surface-2); }
 .dividend-row__date { white-space: nowrap; }
 .dividend-row .stack--right { align-items: flex-end; }
@@ -2920,7 +2941,7 @@ dialog select:not([multiple]) {
   .cartera-table.cartera-rest tr.row td { display: block; padding: 0; border: 0; }
   .cartera-table.cartera-rest tr.row td.al-right { text-align: right !important; }
   .cartera-table.cartera-rest tr.row td::before { content: none; }
-  .cartera-rest .name-btn { white-space: normal; text-align: left; }
+  .cartera-rest .name-btn { white-space: normal; text-align: left; font-size: var(--fs-md); }
 }
 .xp:focus { outline: none; }
 .xp-rail__price, .xp-rail__chg { text-align: right; justify-self: end; }
@@ -2959,7 +2980,7 @@ dialog select:not([multiple]) {
 @keyframes ficha-in { from { opacity: 0; translate: 0 16px; } }
 @keyframes sheet-in { from { translate: 0 100%; } }
 @media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
-  html:has(.row-expand .xp) { overflow: hidden; }
+  html.has-ficha { overflow: hidden; }
   .row-expand .xp {
     position: fixed; inset: 0; z-index: 45; width: auto !important; padding: 0 14px 24px;
     overflow-y: auto; overscroll-behavior: contain; background: var(--bg); animation: ficha-in 180ms ease-out;
@@ -3203,7 +3224,7 @@ dialog select:not([multiple]) {
 @media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
   /* Al editar la ficha, el pie va pegado abajo y a todo el ancho, como en los diálogos, y sube con el teclado. */
   .sheet--editing { columns: auto !important; padding-bottom: 72px; }
-  .sheet__bottom-actions, html:has(:is(input, textarea):focus) .sheet__bottom-actions {
+  .sheet__bottom-actions, html.is-writing .sheet__bottom-actions {
     position: fixed; inset: auto 0 var(--kb, 0px); z-index: 5; margin: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
     border-top: 1px solid var(--border); border-radius: 0; box-shadow: none;
   }
@@ -3260,6 +3281,10 @@ dialog .toasts { bottom: auto !important; top: calc(8px + env(safe-area-inset-to
 @media (max-width: 500px) {
   :root[data-font='xlarge'] .watchlist-toolbar .side-filter .count { display: none; }
   :root[data-font='xlarge'] .portfolio-chart-tabs button { padding-inline: 4px; }
+  :root[data-font='xlarge'] .pcard__head h2 { min-width: 0; white-space: normal; }
+  :root[data-font='xlarge'] .watchlist-toolbar .side-filter button { padding-inline: min(8px, 2.2vw - 3px); font-size: min(var(--fs-sm), 4.6vw); }
+  :root[data-font='xlarge'] :is(.dividend-months__name i, .dividend-calendar .logo) { display: none; }
+  :root[data-font='xlarge'] button[aria-pressed='false'] > .dividend-months__value { visibility: hidden; }
 }
 :root .renta-list li > .sub.num:nth-child(3) { white-space: normal !important; }
 /* Marcar operaciones no mueve la tabla: la barra flota abajo. */
@@ -3361,4 +3386,4 @@ dialog .toasts { bottom: auto !important; top: calc(8px + env(safe-area-inset-to
   .ticker-ops .cell-link { display: block; padding-block: 12px; margin-block: -12px; }
   .portfolio-charts h2 { white-space: nowrap; }
 }
-@media (max-width: 700px) { html:has(.toasts:popover-open) .row-expand .xp { padding-bottom: 96px; } }
+@media (max-width: 700px) { html.has-toasts .row-expand .xp { padding-bottom: 96px; } }

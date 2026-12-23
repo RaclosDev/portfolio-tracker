@@ -1,6 +1,7 @@
 import { KNOWN_BROKERS, OPERATION_LABELS, OPERATION_TYPES, sortOperations, type Operation, type OperationType } from '@/shared';
 import { Fragment, useMemo, useState } from 'react';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
+import { useRootClass } from '../../lib/rootClass.ts';
 import { useLongPress } from '../../lib/useLongPress.ts';
 import { LOCALE } from '../../lib/locale.ts';
 import { createPortal } from 'react-dom';
@@ -112,6 +113,8 @@ export function RegistroView({
     setSelected((s) => new Set(s).add(id));
   }, mobile);
   const showChecks = !mobile || picking;
+  const showBulk = selected.size > 0 || (mobile && picking);
+  useRootClass('has-bulkbar', showBulk);
   const instruments = useMemo(() => new Map(model.view.instruments.map((i) => [i.ticker, i])), [model.view.instruments]);
 
   // Cambio de bróker en bloque: nunca con el campo vacío (vaciaba el bróker de todas), con confirmación si son
@@ -209,7 +212,7 @@ export function RegistroView({
         )}
       </>, filterSlot)}
 
-      {(selected.size > 0 || (mobile && picking)) && (
+      {showBulk && (
         <div className="bulkbar" role="region" aria-label="Operaciones seleccionadas">
           <strong aria-live="polite">{selected.size === 1 ? '1 seleccionada' : `${selected.size} seleccionadas`}</strong>
           <label htmlFor="bulk-broker" className={mobile ? 'sr-only' : undefined}>Cambiar bróker a</label>
@@ -282,7 +285,7 @@ export function RegistroView({
                 </td>
                 <td className="col-instrument">
                   <div className="with-logo">
-                  {mobile && <CompanyLogo isin={instruments.get(o.ticker)?.isin} symbol={instruments.get(o.ticker)?.symbol ?? undefined} name={model.names.get(o.ticker) ?? o.ticker} />}
+                  <CompanyLogo isin={instruments.get(o.ticker)?.isin} symbol={instruments.get(o.ticker)?.symbol ?? undefined} name={model.names.get(o.ticker) ?? o.ticker} />
                   <div className="stack">
                     <button type="button" className="name name-btn" onClick={(event) => {
                       event.stopPropagation();

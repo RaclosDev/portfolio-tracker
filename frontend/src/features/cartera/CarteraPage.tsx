@@ -1,8 +1,8 @@
-import { DEFAULT_TAG_NAMES, instrumentKind, type CarteraRowBase, type Item, type Operation, type OperationInput } from '@/shared';
+import { DEFAULT_TAG_NAMES, instrumentKind, yearTotals, type CarteraRowBase, type Item, type Operation, type OperationInput } from '@/shared';
 import type { PreviewPick } from '../search/SymbolPreview.tsx';
 import { LOCALE } from '../../lib/locale.ts';
 import { fold } from '../../lib/fold.ts';
-import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { flushSync } from 'react-dom';
 import { money, pct, shortDate, shortMoney } from '../../lib/format.ts';
@@ -30,26 +30,32 @@ import { PortfolioSkeleton } from '../../components/Skeleton.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { useEur } from './useEur.ts';
+import { retryableLazy, SectionBoundary } from '../../lib/sectionBoundary.tsx';
 import { NoMatch } from './NoMatch.tsx';
 import { MoreMenu } from '../../components/MoreMenu.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
+import { bringRow, neighboursOf, slideTo } from '../../lib/valueSwipe.ts';
 import type { ExtraFilters } from './extraFilters.ts';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { CARTERA_TAB_LABELS, CARTERA_TABS, carteraPath, LS_CARTERA_TAB, parseRoute, type CarteraTab } from '../../routes.ts';
 
 const CarteraImportDialog = lazy(() => import('./CarteraImportDialog.tsx').then((m) => ({ default: m.CarteraImportDialog })));
 
+const YearDialog = retryableLazy(() => import('./YearDialog.tsx').then((m) => ({ default: m.YearDialog })));
+
 type Tab = CarteraTab;
 const TABS: { id: Tab; label: string }[] = CARTERA_TABS.map((id) => ({ id, label: CARTERA_TAB_LABELS[id] }));
 
-function Figure({ label, value, sub, delta, title }: { label: string; value: string; sub?: string; delta?: number | null; title?: string }) {
+function Figure({ label, value, sub, delta, title, onOpen }: { label: string; value: string; sub?: string; delta?: number | null; title?: string; /** La cifra se puede tocar: lleva a de dónde sale. */ onOpen?: () => void }) {
+  const Cell = onOpen ? 'button' : 'div';
+  const Line = onOpen ? 'span' : 'p'; // un botón no admite párrafos
   return (
-    <div className="hl-cell" title={title}>
-      <p className="hl-label">{label}</p>
-      <p className={`hl-figure num${delta !== undefined ? ` delta ${signed(delta)}` : ''}`}>
+    <Cell className={`hl-cell${onOpen ? ' hl-cell--open' : ''}`} title={title} type={onOpen && 'button'} onClick={onOpen}>
+      <Line className="hl-label">{label}{onOpen && <Icon name="chevron" size={14} />}</Line>
+      <Line className={`hl-figure num${delta !== undefined ? ` delta ${signed(delta)}` : ''}`}>
         {value} {sub && <small>{sub}</small>}
-      </p>
-    </div>
+      </Line>
+    </Cell>
   );
 }
 
@@ -71,15 +77,18 @@ function Breakdown({ model, className = '' }: { model: CarteraModel; className?:
 }
 
 function Totals({ model, mobile }: { model: CarteraModel; mobile: boolean }) {
+  const navigate = useNavigate();
   const s = model.valuation.summary;
   const complete = s.missing.length === 0;
+  /** Qué valores han movido el día: «En cartera» por lo de hoy, solo en esta visita (el orden guardado no se toca). */
+  const openDay = () => navigate(carteraPath('abiertas'), { state: { daySort: s.dayChangeEur != null && s.dayChangeEur < 0 ? 'asc' : 'desc' } });
   // En el móvil, dos cifras por línea: desde 100.000 € van sin céntimos para no tocarse.
   const head = (v: number | null) => (mobile ? shortMoney(v, { cents: 100_000 }) : money(v, 'EUR', 2));
   return (
     <div className="pcard portfolio-summary">
     <section className="highlights cartera-totals" aria-label="Resumen de la cartera">
       <Figure label="Valor actual en acciones" value={head(complete ? s.valueEur : null)} title="Posiciones abiertas a precio de mercado. No incluye saldo en efectivo" />
-      <Figure label={anyQuoteToday(model.valuation.open.map((r) => r.quote)) ? 'Variación de hoy' : 'Última sesión'} value={head(complete ? s.dayChangeEur : null)} sub={pct(complete ? s.dayChangePct : null, 2)} delta={s.dayChangeEur}
+      <Figure label={anyQuoteToday(model.valuation.open.map((r) => r.quote)) ? 'Variación de hoy' : 'Última sesión'} value={head(complete ? s.dayChangeEur : null)} sub={pct(complete ? s.dayChangePct : null, 2)} delta={s.dayChangeEur} onOpen={model.valuation.open.length > 1 ? openDay : undefined}
         title="Variación de precio de las acciones que tienes ahora, al cambio actual. No es el resultado diario de la cuenta ni incluye ventas o cobros de hoy" />
       <Figure
         label="Ganancia total"
@@ -114,6 +123,9 @@ function Totals({ model, mobile }: { model: CarteraModel; mobile: boolean }) {
   );
 }
 
+/** Las tarjetas del Resumen no tienen nada que soltar al reintentar: se vuelven a pintar. Si una falla, las demás siguen. */
+const nothing = () => {};
+
 function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin filtros: el patrimonio y los pesos son de la cartera entera. */ full: CarteraModel; mobile: boolean }) {
   const eur = useEur();
   const { open } = model.valuation;
@@ -126,18 +138,10 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
     }
     return [...m].map(([label, value]) => ({ label, value }));
   }, [open]);
-  const years = useMemo(() => {
-    const m = new Map<number, { realized: number; dividends: number; other: number }>();
-    const get = (y: number) => m.get(y) ?? (m.set(y, { realized: 0, dividends: 0, other: 0 }), m.get(y)!);
-    for (const s of model.ledger.sales) get(s.year).realized += s.gainEur;
-    for (const i of model.ledger.income) {
-      if (i.type === 'dividend' || i.type === 'attendance_premium') get(i.year).dividends += i.econEur;
-      else get(i.year).other += i.econEur;
-    }
-    return [...m].sort((a, b) => b[0] - a[0]);
-  }, [model.ledger]);
-  const others = years.some(([, v]) => Math.abs(v.other) >= 0.005);
-  const max = Math.max(1, ...years.map(([, v]) => Math.abs(v.realized + v.dividends + v.other)));
+  const years = useMemo(() => yearTotals(model.ledger), [model.ledger]);
+  const [openYear, setOpenYear] = useState<number | null>(null);
+  const others = years.some((y) => Math.abs(y.otherEur) >= 0.005);
+  const max = Math.max(1, ...years.map((y) => Math.abs(y.totalEur)));
   const s = model.valuation.summary;
 
   return (
@@ -145,12 +149,12 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
       <div className="portfolio-ledger">
         <Totals model={model} mobile={mobile} />
         {mobile && <Breakdown model={model} className="pcard portfolio-breakdown" />}
-        <WealthCard model={full} />
-        <TargetsCard model={full} />
+        <SectionBoundary label="el patrimonio" onReset={nothing}><WealthCard model={full} /></SectionBoundary>
+        <SectionBoundary label="los pesos objetivo" onReset={nothing}><TargetsCard model={full} /></SectionBoundary>
       </div>
       <div className="portfolio-analytics">
-        <PortfolioCharts model={model} full={full} />
-        <PortfolioMix model={model} byBroker={byBroker} />
+        <SectionBoundary label="la evolución" onReset={nothing}><PortfolioCharts model={model} full={full} /></SectionBoundary>
+        <SectionBoundary label="el reparto" onReset={nothing}><PortfolioMix model={model} byBroker={byBroker} /></SectionBoundary>
         <section className="pcard portfolio-annual" aria-labelledby="annual-results-title">
           <div className="pcard__head">
             <h2 id="annual-results-title">Ventas y cobros por año</h2>
@@ -169,27 +173,22 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
               </thead>
               <tbody>
                 {years.length === 0 && <tr><td colSpan={5} className="muted">Todavía no hay ventas ni cobros registrados.</td></tr>}
-                {years.map(([y, v]) => {
-                  const total = v.realized + v.dividends + v.other;
-                  return (
-                    <tr key={y}>
-                      <td className="num">{y}</td>
-                      <td className={`al-right num delta ${signed(v.realized)}`}>{eur(v.realized)}</td>
-                      <td className="al-right num">{eur(v.dividends)}</td>
-                      {others && <td className="al-right num">{eur(v.other)}</td>}
-                      <td className="al-right">
-                        <span className="databar">
-                          <span
-                            className={`databar__fill${total < 0 ? ' databar__fill--neg' : ''}`}
-                            style={{ width: `${(Math.abs(total) / max) * 100}%` }}
-                            aria-hidden
-                          />
-                          <span className={`databar__text num delta ${signed(total)}`}>{eur(total)}</span>
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {years.map((y) => (
+                  <tr key={y.year} className="row--click" onClick={() => setOpenYear(y.year)}>
+                    <td className="num">
+                      <button type="button" className="year-btn" aria-label={`Resumen de ${y.year}`}>{y.year}<Icon name="chevron" size={14} /></button>
+                    </td>
+                    <td className={`al-right num delta ${signed(y.realizedEur)}`}>{eur(y.realizedEur)}</td>
+                    <td className="al-right num">{eur(y.dividendsEur)}</td>
+                    {others && <td className="al-right num">{eur(y.otherEur)}</td>}
+                    <td className="al-right">
+                      <span className="databar">
+                        <span className={`databar__fill${y.totalEur < 0 ? ' databar__fill--neg' : ''}`} style={{ width: `${(Math.abs(y.totalEur) / max) * 100}%` }} aria-hidden />
+                        <span className={`databar__text num delta ${signed(y.totalEur)}`}>{eur(y.totalEur)}</span>
+                      </span>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
               {years.length > 0 && <tfoot><tr>
                 <th scope="row">Total</th>
@@ -221,6 +220,11 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
           </table>
         </details>
       </div>
+      {openYear != null && (
+        <SectionBoundary label="el resumen del año" asToast onReset={() => { YearDialog.retry(); setOpenYear(null); }}>
+          <Suspense fallback={null}><YearDialog model={model} year={openYear} filtered={model !== full} onClose={() => setOpenYear(null)} /></Suspense>
+        </SectionBoundary>
+      )}
     </div>
   );
 }
@@ -325,6 +329,8 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
   const [ticker, setTicker] = useState<string | null>(null);
   /** Valor desplegado bajo su fila en «En cartera» y «Cerradas», como en Vigilar. */
   const [openTicker, setOpenTicker] = useState<string | null>(null);
+  const openNow = useRef(openTicker);
+  useLayoutEffect(() => { openNow.current = openTicker; });
   // Antes de cambiar de ficha, lo que se esté editando en la abierta.
   const toggleOpen = (t: string) => void confirmLeave().then((ok) => {
     if (!ok) return;
@@ -389,11 +395,18 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
     root.dataset.xpSwitch = at(to) > at(from) ? 'down' : 'up';
     document.startViewTransition(apply).finished.finally(() => delete root.dataset.xpSwitch);
   };
+  /** Lo mismo en el móvil, deslizando la cabecera de la ficha. */
+  const slide = (from: string) => (r: CarteraRowBase, dir: 1 | -1) => void confirmLeave().then((ok) => {
+    if (!ok || openNow.current !== from) return;
+    bringRow(document.querySelector(`[data-row-key="${CSS.escape(r.ticker)}"]`));
+    slideTo(dir, () => flushSync(() => setOpenTicker(r.ticker)));
+  });
   const expand = (t: string, rows: CarteraRowBase[]) =>
     t === openTicker ? (
       <HoldingExpanded
         model={full}
         ticker={t}
+        near={neighboursOf(rows, rows.findIndex((r) => r.ticker === t), slide(t))}
         rail={rows.length > 1 ? (
           <TickerRail
             label="Otros valores de la tabla"
@@ -564,7 +577,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
           {tab === 'dividendos' && <DividendsView model={model} onOpen={openFicha} />}
           {tab === 'cerradas' && <ClosedView model={model} onOpen={toggleOpen} onTag={onTag} expanded={expand} />}
           {tab === 'registro' && <RegistroView model={model} search={typed} filterSlot={filterSlot} menuSlot={menuSlot} mobile={mobile} onFilters={setExtra} onImport={() => setImporting(true)} onEdit={(op) => setEditing({ op })} />}
-          {tab === 'renta' && <RentaView model={full} />}
+          {tab === 'renta' && <RentaView model={full} onOpen={openFicha} />}
         </>
       )}
       {mobile && printable && (
@@ -585,10 +598,12 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
       )}
       {editing && (
         <OperationDialog
+          key={editing.op?.id ?? 'nueva'}
           operation={editing.op}
           draft={editing.draft}
           {...operationContext(full)}
           onClose={() => setEditing(null)}
+          onRepeat={(draft) => setEditing({ op: null, draft })}
           onCreated={onOperationSaved}
           onUndone={onOperationUndone}
         />

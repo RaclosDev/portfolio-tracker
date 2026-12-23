@@ -20,7 +20,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, DEMO, downloadFile, reloadSession } from '../../api/client.ts';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton.tsx';
 import { buildModel } from '../cartera/model.ts';
-import { useImportBackup, useListMutations, useUpdateSettings } from '../../api/hooks.ts';
+import { useImportBackup, useListMutations, useSession, useUpdateSettings } from '../../api/hooks.ts';
 import { BackClose } from '../../components/backClose.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { fetchHealthDetail, healthQuery } from '../../components/healthQuery.ts';
@@ -178,11 +178,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const [error, setError] = useState<string | null>(null);
   /** ID token de Google a la espera de que se confirme la contraseña para vincularlo. */
   const [googleToLink, setGoogleToLink] = useState<string | null>(null);
-  const { data: session } = useQuery({
-    queryKey: ['session'],
-    queryFn: api.session,
-    staleTime: Infinity,
-  });
+  const { data: session } = useSession();
   const logout = useMutation({
     /** `everywhere`: en todos los dispositivos. El token de aquí aún vale para quitar los avisos de este. */
     mutationFn: async (everywhere: boolean) => {

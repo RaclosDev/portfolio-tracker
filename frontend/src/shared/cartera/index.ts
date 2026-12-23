@@ -12,3 +12,4 @@ export * from './money.ts';
 export * from './simulate.ts';
 export * from './dividends.ts';
 export * from './plan.ts';
+export * from './year.ts';

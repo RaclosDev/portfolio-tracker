@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router';
 import { invalidateUserData, LS_PAGE, seedFirstScreen, seedFromSnapshot } from '../../api/bootstrap.ts';
 import { AppSkeleton } from '../../components/Skeleton.tsx';
-import { AUTH_CHANGED, DEMO, LS_SNAPSHOT, SESSION_LOST, api, reloadSession, type Session } from '../../api/client.ts';
+import { AUTH_CHANGED, DEMO, SESSION_LOST, api, forgetSavedData, reloadSession, type Session } from '../../api/client.ts';
 import { ENTERING, reducedMotion } from './entering.ts';
 import { forgetPushAccount, rememberPushAccount } from '../../lib/pushAccount.ts';
 import { EnterSplash } from './brand.tsx';
@@ -33,6 +33,7 @@ if ((localStorage.getItem(AUTH_CHANGED) ?? 'anonymous') === 'anonymous' && !DEMO
 
 /** Cada cuánto se vuelve a probar si el servidor no contesta al arrancar. */
 const RETRY_MS = 5_000;
+const RETRY_MAX_MS = 30_000;
 
 /** ¿Hay algo que se perdería al quitar la app? Un diálogo abierto, la ficha en edición o el formulario del valor. */
 const somethingOpen = () => document.querySelector('dialog[open], .sheet--editing, .xp form.form') !== null;
@@ -50,24 +51,37 @@ export function Gate({ children }: { children: ReactNode }) {
   /** La sesión ha caducado con algo a medio escribir: la app sigue montada debajo del aviso para volver a entrar. */
   const [expired, setExpired] = useState(false);
   const expiredRef = useRef(false);
+  /** La cuenta cuya copia guardada se está viendo mientras no llega la sesión. */
+  const copyShown = useRef<string | null>(null);
+  /**
+   * La sesión se pide siempre con esta, que además pone y quita el aviso de sesión caducada; el resto de la app solo la
+   * mira (`useSession`).
+   */
+  const loadSession = useCallback(async () => {
+    const next = await api.session();
+    let previous = qc.getQueryData<Session>(['session']);
+    // Se estaba viendo la copia guardada con el servidor sin contestar, y al volver dice que la sesión ha caducado: con
+    // algo a medio escribir se trata como cualquier otra sesión caducada, sin quitar la pantalla.
+    const known = copyShown.current;
+    if (!previous && known && !next.authenticated && somethingOpen()) {
+      previous = { ...next, authenticated: true, user: { id: known, email: '', googleLinked: false } };
+    }
+    if (next.authenticated && expiredRef.current) {
+      // Ha vuelto a entrar: la misma cuenta sigue donde estaba; con otra, se empieza de cero.
+      if (next.user?.id !== previous?.user?.id) reloadSession('/');
+      else setExpired(expiredRef.current = false);
+    }
+    // Sin sesión pero con la misma cuenta apuntada: así el efecto de abajo no recarga la página.
+    if (next.authenticated || !previous?.user || !(expiredRef.current || (previous.authenticated && somethingOpen()))) return next;
+    setExpired(expiredRef.current = true);
+    return { ...next, user: previous.user };
+  }, [qc]);
   const session = useQuery({
     queryKey: ['session'],
-    queryFn: async () => {
-      const next = await api.session();
-      const previous = qc.getQueryData<Session>(['session']);
-      if (next.authenticated && expiredRef.current) {
-        // Ha vuelto a entrar: la misma cuenta sigue donde estaba; con otra, se empieza de cero.
-        if (next.user?.id !== previous?.user?.id) reloadSession('/');
-        else setExpired(expiredRef.current = false);
-      }
-      // Sin sesión pero con la misma cuenta apuntada: así el efecto de abajo no recarga la página.
-      if (next.authenticated || !previous?.user || !(expiredRef.current || (previous.authenticated && somethingOpen()))) return next;
-      setExpired(expiredRef.current = true);
-      return { ...next, user: previous.user };
-    },
+    queryFn: loadSession,
     staleTime: Infinity, refetchOnWindowFocus: 'always', retry: 2,
     // Sin poder conectar al arrancar, se vuelve a probar solo hasta que el servidor conteste.
-    refetchInterval: (query) => (query.state.data === undefined && query.state.errorUpdateCount > 0 ? RETRY_MS : false),
+    refetchInterval: (query) => (query.state.data === undefined && query.state.errorUpdateCount > 0 ? Math.min(RETRY_MS * query.state.errorUpdateCount, RETRY_MAX_MS) : false),
   });
   // Quien ya entró en este navegador ve al instante su última pantalla mientras llegan la sesión y los datos.
   const [snapshotAccount] = useState(() => {
@@ -77,12 +91,13 @@ export function Gate({ children }: { children: ReactNode }) {
     const known = localStorage.getItem(AUTH_CHANGED);
     return sessionStorage.getItem(ENTERING) === null && seedFromSnapshot(qc, known) ? known : null;
   });
+  copyShown.current = snapshotAccount;
   const [initialAccount, setInitialAccount] = useState<string>();
   const accountId = session.data ? session.data.user?.id ?? 'anonymous' : undefined;
   useEffect(() => {
     // La demo no es una cuenta: si anotase su usuario, las pestañas abiertas de la app de verdad se recargarían.
     if (!accountId || DEMO) return;
-    if (accountId === 'anonymous') localStorage.removeItem(LS_SNAPSHOT);
+    if (accountId === 'anonymous') forgetSavedData();
     const pinned = initialAccount ?? (snapshotAccount && accountId !== 'anonymous' ? snapshotAccount : undefined);
     if (pinned && pinned !== accountId) {
       localStorage.setItem(AUTH_CHANGED, accountId);
@@ -103,9 +118,12 @@ export function Gate({ children }: { children: ReactNode }) {
 
   /** Tras volver a entrar con el aviso puesto: la misma cuenta sigue donde estaba; con otra, se empieza de cero. */
   const resume = useCallback(async () => {
-    const next = await qc.fetchQuery<Session>({ queryKey: ['session'], staleTime: 0, retry: 5 }).catch(() => null);
-    if (next?.authenticated) void invalidateUserData(qc);
-  }, [qc]);
+    const next = await qc.fetchQuery<Session>({ queryKey: ['session'], queryFn: loadSession, staleTime: 0, retry: 5 }).catch(() => null);
+    if (!next?.authenticated) return;
+    void invalidateUserData(qc);
+    // Lo que se pidió con la sesión caducada y no son datos del usuario (velas, histórico) se quedaba en error.
+    void qc.refetchQueries({ type: 'active', predicate: (query) => query.state.status === 'error' });
+  }, [qc, loadSession]);
 
   useEffect(() => {
     const lost = () => {
@@ -159,7 +177,8 @@ export function Gate({ children }: { children: ReactNode }) {
   const { data } = session;
   // Solo sin datos: con la sesión ya cargada, volver a la app con mala red no puede quitar la pantalla ni lo escrito en
   // ella. Se mira la cuenta de fallos y no `isError`: durante cada reintento el estado vuelve a «cargando».
-  if (!data && session.errorUpdateCount > 0) {
+  // Con la copia guardada a la vista tampoco: la cabecera ya dice que no hay conexión y de cuándo son los precios.
+  if (!data && !snapshotAccount && session.errorUpdateCount > 0) {
     return (
       <main className="login">
         <div className="login__card">

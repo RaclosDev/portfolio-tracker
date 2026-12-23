@@ -1,8 +1,10 @@
 import { trackKeyboardInset } from "./lib/keyboardInset.ts";
+import { trackTyping } from "./lib/rootClass.ts";
 import { EMBED } from "./demo/embed.ts"; // antes que nada: cambia el almacenamiento si va dentro de la portada
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { preload } from "react-dom";
 import { BrowserRouter } from "react-router";
 import { App } from "./App.tsx";
 import { DEMO } from "./api/client.ts";
@@ -60,6 +62,7 @@ import { captureNativePushLaunch } from "./lib/nativePush.ts";
 import "@fontsource-variable/inter";
 import "@fontsource/permanent-marker"; // solo se descargan si se elige la skin «Papel»
 import "@fontsource/anton";
+import anton from "@fontsource/anton/files/anton-latin-400-normal.woff2?url";
 import "./styles.css";
 import "./skin-paper.css";
 import { preventIOSFocusZoom } from "./lib/iosNoFocusZoom.ts";
@@ -85,11 +88,17 @@ if (!EMBED && !DEMO) {
   captureNativePushLaunch();
   rememberAndroidApp();
 }
+// Sin sesión se abre la portada: la letra de sus títulos se pide ya, que descubierta en la hoja de estilos llegaba tarde
+// y el titular cambiaba de tamaño a la vista.
+if (location.pathname === "/" && !localStorage.getItem("cartera.session")) {
+  preload(anton, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
+}
 if (!EMBED) registerServiceWorker();
 installTooltips();
 installErrorReporting();
 if (!EMBED) installWebVitals();
 trackKeyboardInset();
+trackTyping();
 
 // Tras una publicación los trozos de la versión anterior dejan de existir: si uno no carga, se
 // recarga para coger la nueva (una vez por minuto como mucho, para no entrar en bucle). Sin conexión no: la recarga

@@ -1,7 +1,8 @@
-import { localToday, type PortfolioHistoryPoint } from '@/shared';
+import { localToday, type PortfolioHistory, type PortfolioHistoryPoint } from '@/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api/client.ts';
+import { registryKey, savedHistory, saveHistory } from '../../api/savedHistory.ts';
 import { Donut, type Slice } from './Donut.tsx';
 import { DateField } from '../../components/DateField.tsx';
 import { Icon } from '../../components/Icon.tsx';
@@ -47,10 +48,14 @@ function withLiveToday(points: PortfolioHistoryPoint[], today: string, live: num
   return [...points.slice(0, -1), { ...last, valueEur: live, constantFxEur: add(last.constantFxEur), resultEur: add(last.resultEur) }];
 }
 
-function History({ first, mode, selection, onSelection, liveValue, tickers, shareSlot }: {
+function History({ first, mode, selection, onSelection, liveValue, tickers, registry, shareSlot, onUpdating }: {
   first: string; mode: HistoryMode | 'twr'; selection: HistorySelection; onSelection: (selection: HistorySelection) => void; liveValue: number | null; tickers?: string[];
+  /** Las operaciones con las que se calcula (ver `registryKey`). */
+  registry: string;
   /** Hueco de la cabecera de la tarjeta donde va el botón de la imagen. */
   shareSlot: HTMLElement | null;
+  /** Se está viendo la gráfica guardada mientras llega la de ahora. */
+  onUpdating: (updating: boolean) => void;
 }) {
   const mobile = useMedia(MOBILE);
   const [showDates, setShowDates] = useState(selection.period === 'custom');
@@ -60,8 +65,20 @@ function History({ first, mode, selection, onSelection, liveValue, tickers, shar
   const { period, custom } = selection;
   const { from, to } = period === 'custom' ? custom : { from: periodStart(period, today, first), to: today };
   const valid = !!from && !!to && from >= first && to <= today && from <= to;
-  const history = useQuery({ queryKey: ['portfolio', 'history', from, to, tickers?.join(',') ?? ''], queryFn: () => api.portfolioHistory(from, to, tickers),
-    enabled: valid, staleTime: 5 * 60_000, retry: 1 });
+  const history = useQuery({ queryKey: ['portfolio-history', from, to, tickers?.join(',') ?? '', registry], queryFn: () => api.portfolioHistory(from, to, tickers),
+    enabled: valid, staleTime: 5 * 60_000, retry: 1,
+    // Tras apuntar una operación, la gráfica de antes se queda hasta que llega la nueva (sin el precio en directo).
+    placeholderData: (previous: PortfolioHistory | undefined, query?: { queryKey: readonly unknown[] }) =>
+      query && query.queryKey[1] === from && query.queryKey[2] === to && query.queryKey[3] === (tickers?.join(',') ?? '') ? previous : undefined });
+  // La de un año sin filtros es la que sale al entrar: se pinta la última guardada hasta que llegue la de ahora, y se
+  // queda si no llega. No entra en la caché de consultas: así se pide siempre.
+  const isDefault = period === '1y' && !tickers;
+  const saved = useMemo(() => savedHistory(registry), [registry]);
+  const data = history.data ?? (isDefault && valid ? saved : undefined);
+  const updating = history.isPlaceholderData || (!history.data && !!data && !history.isError);
+  const points = !data ? [] : data.available ? data.available.points : history.isPlaceholderData ? data.points : withLiveToday(data.points, today, liveValue);
+  useEffect(() => { if (isDefault && history.data && !history.isPlaceholderData) saveHistory(registry, history.data); }, [isDefault, history.data, history.isPlaceholderData, registry]);
+  useEffect(() => onUpdating(updating), [onUpdating, updating]);
   const setDate = (field: 'from' | 'to', value: string) => {
     onSelection({ custom: { from, to, [field]: value }, period: 'custom' });
   };
@@ -79,19 +96,19 @@ function History({ first, mode, selection, onSelection, liveValue, tickers, shar
       </div>
     )}
     {!valid ? <p role="alert" className="error-box">Elige un periodo entre tu primera operación y hoy, con la fecha inicial anterior o igual a la final.</p>
-      : history.isPending ? <ChartSkeleton height={mobile ? 327 : 294} label="Cargando precios y cambios históricos…" />
-      : history.isError ? <div className="error-box" role="alert">No se pudo cargar el histórico. <button className="btn" onClick={() => void history.refetch()}>Reintentar</button></div>
+      : !data && !history.isError ? <ChartSkeleton height={mobile ? 327 : 294} label="Cargando precios y cambios históricos…" />
+      : !data ? <div className="error-box" role="alert">No se pudo cargar el histórico. <button className="btn" onClick={() => void history.refetch()}>Reintentar</button></div>
       : <>
-        {history.data.available && <p className="small" role="status">
-          Histórico parcial: {history.data.available.included} de {history.data.available.included + history.data.available.excluded.length} valores.
-          {' '}Sin histórico disponible de {history.data.available.excluded.map(i => i.name).join(', ')}.
+        {data.available && <p className="small" role="status">
+          Histórico parcial: {data.available.included} de {data.available.included + data.available.excluded.length} valores.
+          {' '}Sin histórico disponible de {data.available.excluded.map(i => i.name).join(', ')}.
           {' '}El gráfico y su resultado excluyen esos valores y todas sus compras, ventas y cobros.
         </p>}
         {mode === 'twr'
-          ? <TwrChart key={`${from}:${to}`} points={history.data.available ? history.data.available.points : withLiveToday(history.data.points, today, liveValue)} shareSlot={shareSlot} />
-          : <PortfolioHistoryChart key={`${from}:${to}`} points={history.data.available ? history.data.available.points : withLiveToday(history.data.points, today, liveValue)} mode={mode} shareSlot={shareSlot} dateSlot={showDates ? dateSlot : null} />}
-        {history.data.stale && <p className="small muted">No se han podido actualizar todos los históricos. Se muestran los datos disponibles en caché. <button className="link-btn" onClick={() => void history.refetch()}>Reintentar</button></p>}
-        {!history.data.available && history.data.missing.length > 0 && <p className="small muted">Hay huecos por falta de datos de {history.data.missing.join(', ')}. No se suman valores parciales.</p>}
+          ? <TwrChart key={`${from}:${to}`} points={points} shareSlot={shareSlot} />
+          : <PortfolioHistoryChart key={`${from}:${to}`} points={points} mode={mode} shareSlot={shareSlot} dateSlot={showDates ? dateSlot : null} />}
+        {((data.stale && !updating) || (!history.data && history.isError)) && <p className="small muted">No se han podido actualizar todos los históricos. Se muestran los datos disponibles en caché. <button className="link-btn" onClick={() => void history.refetch()}>Reintentar</button></p>}
+        {!data.available && data.missing.length > 0 && <p className="small muted">Hay huecos por falta de datos de {data.missing.join(', ')}. No se suman valores parciales.</p>}
       </>}
   </>;
 }
@@ -112,6 +129,7 @@ function chartNote(mode: HistoryMode | 'twr'): string {
  */
 export function PortfolioCharts({ model, full }: { model: CarteraModel; full: CarteraModel }) {
   const [view, setView] = useState(0);
+  const [updating, setUpdating] = useState(false);
   const [shareSlot, setShareSlot] = useState<HTMLElement | null>(null);
   const first = model.view.operations.reduce((d, o) => o.date < d ? o.date : d, localToday());
   const tickers = useMemo(() => (model === full ? undefined : [...new Set(model.view.operations.map((o) => o.ticker))].sort()), [model, full]);
@@ -121,20 +139,22 @@ export function PortfolioCharts({ model, full }: { model: CarteraModel; full: Ca
     const refs = new Set(model.view.operations.map((o) => o.transferRef).filter(Boolean));
     return full.view.operations.some((o) => o.transferRef && refs.has(o.transferRef) && !tickers.includes(o.ticker));
   }, [model, full, tickers]);
+  const { operations, instruments } = full.view;
+  const registry = useMemo(() => registryKey({ operations, instruments }), [operations, instruments]);
   const [selection, setSelection] = useState<HistorySelection>(() => ({
     period: '1y', custom: { from: periodStart('1y', localToday(), first), to: localToday() },
   }));
   return <section className="pcard portfolio-charts" aria-labelledby="portfolio-chart-title">
     <div className="pcard__head">
-      <h2 id="portfolio-chart-title">Evolución <span className="pcard__sub">· {VIEWS[view]!.title.toLowerCase()}</span></h2>
+      <h2 id="portfolio-chart-title">Evolución <span className="pcard__sub">· {updating ? 'actualizando…' : VIEWS[view]!.title.toLowerCase()}</span></h2>
       <InfoTip label={`Cómo se calcula: ${VIEWS[view]!.title.toLowerCase()}`}>{chartNote(VIEWS[view]!.mode)}</InfoTip>
       <span className="portfolio-charts__share" ref={setShareSlot} />
     </div>
     <div className="portfolio-chart-tabs" role="group" aria-label="Elegir gráfica">
       {VIEWS.map(({ label, title }, i) => <button type="button" key={label} title={title} aria-pressed={view === i} onClick={() => setView(i)}>{label}</button>)}
     </div>
-    <History first={first} mode={VIEWS[view]!.mode} selection={selection} onSelection={setSelection} shareSlot={shareSlot}
-      tickers={tickers} liveValue={crossing || model.valuation.summary.missing.length ? null : model.valuation.summary.valueEur} />
+    <History first={first} mode={VIEWS[view]!.mode} selection={selection} onSelection={setSelection} shareSlot={shareSlot} onUpdating={setUpdating}
+      tickers={tickers} registry={registry} liveValue={crossing || model.valuation.summary.missing.length ? null : model.valuation.summary.valueEur} />
   </section>;
 }
 

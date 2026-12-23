@@ -10,6 +10,8 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.Timestamp;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -70,6 +72,27 @@ public class CompanyLogoRepository {
                     }, maxChars, limit));
         } catch (DataAccessException e) {
             log.warn("No se pudieron leer los logos guardados: {}", MarketCacheRepository.reason(e));
+        }
+        return out;
+    }
+
+    /** Los guardados de esos ISIN, tengan logo o no, en una sola consulta. Sin los que pasan de {@code maxChars}. */
+    public Map<String, Row> findAll(Collection<String> isins, int maxChars) {
+        Map<String, Row> out = new HashMap<>();
+        if (isins.isEmpty()) return out;
+        Object[] args = new Object[isins.size() + 1];
+        int n = 0;
+        args[n++] = maxChars;
+        for (String isin : isins) args[n++] = isin;
+        try {
+            outside.executeWithoutResult(tx -> jdbc.query("SELECT isin, svg, source_url, checked_at FROM " + table
+                            + " WHERE (svg IS NULL OR length(svg) <= ?) AND isin IN ("
+                            + String.join(",", Collections.nCopies(isins.size(), "?")) + ")",
+                    rs -> {
+                        out.put(rs.getString(1), new Row(rs.getString(2), rs.getString(3), toMillis(rs.getTimestamp(4))));
+                    }, args));
+        } catch (DataAccessException e) {
+            log.warn("No se pudieron leer los logos de una lista: {}", MarketCacheRepository.reason(e));
         }
         return out;
     }

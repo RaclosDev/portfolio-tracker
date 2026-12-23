@@ -109,6 +109,8 @@ interface DialogProps {
   /** Precio de ahora: decide si el aviso es de subida o de bajada y da las cifras rápidas. */
   current: number | null;
   currency?: string | null;
+  /** Si el precio de ahora aún se está pidiendo o no lo hay: sin él no se puede crear. */
+  priceState?: 'ready' | 'loading' | 'missing';
   /** Precio propuesto (el del punto del gráfico donde se pulsó). */
   initial?: number | null;
   onClose: () => void;
@@ -118,7 +120,7 @@ interface DialogProps {
  * Crear un aviso de precio. Se escribe el precio o se elige una cifra rápida (bajada de un 5 o 10 %, subida de un
  * 5 o 10 %): si queda por encima del precio de ahora avisa al subir; si queda por debajo, al bajar.
  */
-export function PriceAlertDialog({ symbol, name, current, currency, initial, onClose }: DialogProps) {
+export function PriceAlertDialog({ symbol, name, current, currency, initial, priceState = 'ready', onClose }: DialogProps) {
   const pa = usePriceAlerts();
   const [text, setText] = useState(initial ? typedPrice(tickRound(initial)) : '');
   const [note, setNote] = useState('');
@@ -131,7 +133,7 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (value == null) return;
+    if (value == null || priceState !== 'ready') return;
     setError(null);
     const ok = await pa
       .add({ symbol, name, op, price: Math.round(value * 10_000) / 10_000, note: note.trim() || null })
@@ -150,7 +152,7 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
       footer={
         <>
           <button type="button" className="btn" onClick={onClose}>Cancelar</button>
-          <button type="submit" form="price-alert-form" className="btn btn--primary" disabled={value == null || pa.pending}>
+          <button type="submit" form="price-alert-form" className="btn btn--primary" disabled={value == null || pa.pending || priceState !== 'ready'}>
             Crear aviso
           </button>
         </>
@@ -158,6 +160,8 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, onC
     >
       <form id="price-alert-form" className="price-alert" onSubmit={submit}>
         {error && <p className="error-box" role="alert">{error}</p>}
+        {priceState === 'loading' && <p className="muted" role="status">Buscando su precio…</p>}
+        {priceState === 'missing' && <p className="error-box" role="alert">Este valor no tiene precio ahora. Prueba más tarde.</p>}
         {current != null && <p className="muted">Ahora cotiza a <strong className="num">{fmtPrice(current, currency ?? undefined)}</strong>.</p>}
         <div className="field">
           <label htmlFor="price-alert-price">Avisarme cuando el precio {value == null ? 'llegue a' : op === 'above' ? 'suba de' : 'baje de'}</label>

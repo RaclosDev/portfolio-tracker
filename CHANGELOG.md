@@ -4,6 +4,43 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 **Formato.** Una entrada por día de despliegue, la más reciente arriba, con el título `## AAAA-MM-DD` y los cambios agrupados por área (Cálculos y renta, Seguridad, Backend, Web, Gráfico, Operación…). Cada línea dice qué cambia en una frase y termina con el número del pull request. Lo que obliga a hacer algo al desplegar (una variable nueva, una migración) va también en **Al desplegar**. Las actualizaciones de dependencias solo se apuntan si arreglan una vulnerabilidad o cambian el comportamiento.
 
+## 2026-12-23
+
+### Rapidez
+
+- La gráfica de Evolución sale al momento con la de la última visita y se pone al día sola; antes quedaba en blanco unos segundos (#338).
+- Al apuntar una operación, la gráfica se vuelve a calcular con ella; mientras llega no la enseña como ganancia (#338).
+- Los logos están listos desde que arranca el servidor y los splits se miran después de la gráfica, sin descargar dos veces los mismos cierres (#338).
+
+- Abrir y cerrar la ficha de un valor responde antes, sobre todo en el móvil y con listas largas (#338).
+- El gráfico de un valor ya visto sale al momento con las velas de la última vez, y los logos enseñan las iniciales mientras llegan (#338).
+- Con el servidor caído, los datos guardados siguen a la vista en vez de una pantalla de error (#338).
+- Los logos de una lista llegan en una sola petición y se guardan una semana en el navegador (#338).
+- El buscador ofrece al instante los valores que ya tienes o sigues, y las filas llevan logo (#338).
+- «Variación de hoy» del Resumen se puede tocar: abre «En cartera» ordenada por lo que más ha movido el día (#338).
+- Si una gráfica del Resumen falla, el resto de la cartera sigue; y volver a entrar tras caducar la sesión cierra siempre el aviso (#338).
+- La página ya no da un salto al llegar la letra en la primera visita (#338).
+
+### Nuevo
+
+- Al tocar un año en «Ventas y cobros por año» sale su resumen: de dónde viene, los que más contaron, comisiones y retenciones, con imagen para compartir (#338).
+- «Nuevo aviso» en la campana: se busca el valor y se pone el precio sin pasar por su ficha (#338).
+- En el móvil, deslizar la cabecera de la ficha pasa al valor de al lado, en Vigilar y en Cartera (#338).
+- «Repetir» en una compra, venta o dividendo ya apuntado: abre una operación nueva con el mismo valor, cantidad y bróker, la fecha de hoy y el precio de ahora (#338).
+- La Renta del año en curso enseña qué posiciones están en pérdidas; en noviembre y diciembre se abre en ese año (#338).
+- El calendario de dividendos, los fondos sin desglosar y el Registro en el ordenador llevan los logos del resto de la Cartera (#338).
+
+### Corregido
+
+- Con la letra «Muy grande» en un móvil estrecho ya no se pisan los meses de Dividendos ni se corta la Renta, los filtros de Vigilar o la cabecera de Evolución (#338).
+- Un cobro sin importe ya no se guarda como 0 €: lo pide (#338).
+- Al volver el servidor, el aviso de «Sin conexión» se quita en cuanto llegan los precios (#338).
+- Pulsar Escape varias veces mientras se guarda ya no esconde el formulario (#338).
+
+### Operación
+
+- Construir la imagen ya no depende solo de Maven Central: si limita las descargas, prueba con la copia que mantiene Google (#338).
+
 ## 2026-12-22
 
 Arreglos de la auditoría integral del 21 de diciembre de 2026 y funciones nuevas de cartera.

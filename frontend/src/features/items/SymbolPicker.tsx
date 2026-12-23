@@ -5,6 +5,8 @@ import { api } from '../../api/client.ts';
 import { price } from '../../lib/format.ts';
 import { useDebounced } from '../../lib/useDebounced.ts';
 import { groupResults, type Company } from './groupResults.ts';
+import { companyOf, myMatches } from './myMatches.ts';
+import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { resultsMatchTyped } from './searchEnter.ts';
 
 const LISTINGS_STALE = 5 * 60_000;
@@ -22,6 +24,8 @@ interface Props {
   typed?: boolean;
   /** Valores buscados antes: se ofrecen al entrar en el campo vacío. */
   recent?: SymbolSearchResult[];
+  /** Los que ya tienes o sigues: salen los primeros, sin esperar a la búsqueda. */
+  mine?: () => SymbolSearchResult[];
   /** Id del mensaje de error del campo, si lo hay: lo marca como no válido y lo lee como su descripción. */
   errorId?: string;
 }
@@ -34,6 +38,7 @@ const typeLabel = (t: string | null) => (t ? (TYPE_LABEL[t.toUpperCase()] ?? t) 
 
 /** Una fila elegible: una empresa, uno de los buscados antes, una bolsa de la empresa abierta o «volver». */
 type Option =
+  | { kind: 'mine'; key: string; result: SymbolSearchResult; company?: Company; more: boolean }
   | { kind: 'company'; key: string; company: Company; more: boolean }
   | { kind: 'ticker'; key: string; result: SymbolSearchResult }
   | { kind: 'listing'; key: string; listing: Listing }
@@ -46,7 +51,7 @@ const TICKER = /^[a-z0-9][a-z0-9.^=-]{0,14}$/i;
  * Campo de símbolo, como en los brókers: se busca la empresa por nombre, ticker, ISIN o WKN (una fila por empresa) y,
  * solo si cotiza en más de una bolsa, se elige en cuál seguirla. Un ticker escrito tal cual se elige directamente.
  */
-export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'symbol', placeholder, className, recent, errorId, typed }: Props) {
+export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'symbol', placeholder, className, recent, mine, errorId, typed }: Props) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [product, setProduct] = useState<Company | null>(null);
@@ -79,6 +84,13 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
     return known ? symbols.length + extras(c, symbols).length : null;
   };
 
+  const own = open && !product && mine ? myMatches(value, mine()) : [];
+  const companies = product ? [] : groupResults(q, tickers.data ?? [], products.data ?? [], listed);
+  /** Su empresa ya se sabe por el ISIN: «Más bolsas» sale con la fila y no aparece luego bajo el dedo. */
+  const mineOf = (r: SymbolSearchResult): Company | undefined => (r.isin
+    ? { key: r.symbol, name: r.name, type: r.type, product: { isin: r.isin, name: r.name, type: r.type }, tickers: [r], direct: r } : undefined);
+  const ofMine = own.map((r) => (r.isin ? companyOf(r, companies, listed) : undefined));
+
   const showRecent = !product && !value.trim() && !!recent?.length;
   const found: Option[] = showRecent
     ? recent!.map((result) => ({ kind: 'ticker' as const, key: `r:${result.symbol}`, result }))
@@ -88,7 +100,10 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
         ...(listings.data ?? []).map((listing) => ({ kind: 'listing' as const, key: `l:${listing.symbol}`, listing })),
         ...extras(product, (listings.data ?? []).map((l) => l.symbol)).map((t) => ({ kind: 'listing' as const, key: `x:${t.symbol}`, listing: { ...t, currency: null, price: null, priceOnly: false } })),
       ]
-    : groupResults(q, tickers.data ?? [], products.data ?? [], listed).map((company) => ({ kind: 'company' as const, key: company.key, company, more: venues(company) !== 1 }));
+    : [
+        ...own.map((result, i) => ({ kind: 'mine' as const, key: `m:${result.symbol}`, result, company: ofMine[i] ?? mineOf(result), more: !!result.isin })),
+        ...companies.filter((c) => !ofMine.includes(c)).map((company) => ({ kind: 'company' as const, key: company.key, company, more: venues(company) !== 1 })),
+      ];
   const fetching = product ? listings.isFetching : tickers.isFetching || products.isFetching;
   const noResults = searching && !fetching && (tickers.isFetched || tickers.isError) && found.length === 0;
   const failed = noResults && tickers.isError && (products.isError || q.length < 3);
@@ -99,7 +114,7 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
   // Las bolsas tardan un par de segundos en frío: se piden ya para la empresa resaltada (o la primera), antes de elegirla.
   // Al llegar se vuelve a pintar: sabiendo sus bolsas, los tickers con otro nombre se juntan con ella.
   const [, repaint] = useState(0);
-  const isinOf = (o: Option | undefined) => (o?.kind === 'company' ? o.company.product?.isin : undefined);
+  const isinOf = (o: Option | undefined) => (o?.kind === 'company' || o?.kind === 'mine' ? o.company?.product?.isin : undefined);
   const highlightedIsin = isinOf(options[active]) ?? isinOf(options.find((o) => isinOf(o)));
   useEffect(() => {
     if (!highlightedIsin) return;
@@ -123,7 +138,7 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
   const openVenues = (c: Company) => (setProduct(c), setActive(1));
   const choose = (o: Option) => {
     if (o.kind === 'back') return (setProduct(null), setActive(0));
-    if (o.kind === 'ticker' || o.kind === 'typed') return pick(o.result);
+    if (o.kind === 'mine' || o.kind === 'ticker' || o.kind === 'typed') return pick(o.result);
     if (o.kind === 'company') {
       const { direct, product: hit } = o.company;
       if (!direct) return openVenues(o.company);
@@ -184,7 +199,7 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
           // La lista se abre al escribir o con la flecha: al entrar en un campo ya relleno no hay nada que elegir.
           if (!open && e.key === 'ArrowDown') return (e.preventDefault(), setOpen(true));
           // Intro antes de que lleguen los resultados: se elige el primero en cuanto estén.
-          if (e.key === 'Enter' && open && !product && value.trim().length >= 2 && (!listIsCurrent || (fetching && !options.length))) {
+          if (e.key === 'Enter' && open && !product && options[active]?.kind !== 'mine' && value.trim().length >= 2 && (!listIsCurrent || (fetching && !options.length))) {
             e.preventDefault();
             return setEntered(value);
           }
@@ -199,7 +214,7 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
             setActive((a) => Math.max(a - 1, 0));
           } else if (e.key === 'ArrowRight' && e.currentTarget.selectionStart === value.length) {
             const o = options[active];
-            if (o?.kind === 'company' && o.more) openVenues(o.company);
+            if ((o?.kind === 'company' || o?.kind === 'mine') && o.more && o.company) openVenues(o.company);
           } else if (e.key === 'Enter' && options.length) {
             e.preventDefault();
             choose(options[Math.min(active, options.length - 1)]!);
@@ -244,19 +259,32 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
 
 const info = (...parts: (string | null | undefined)[]) => <span className="sub">{parts.filter(Boolean).join(' · ')}</span>;
 
+/** Logo de una fila: solo si ya lo tenemos. Buscar no puede salir a por el de cada resultado. */
+const RowLogo = ({ name, symbol, isin }: { name: string; symbol?: string; isin?: string | null }) =>
+  <CompanyLogo isin={isin} symbol={symbol} name={name} size={30} savedOnly />;
+
 function OptionContent({ option: o, product, onMore }: { option: Option; product: Company | null; onMore: (c: Company) => void }) {
+  // La fila elige el ticker; esto abre las demás bolsas sin elegirlo.
+  const otherVenues = (c: Company) => <span className="combo__more combo__more--tap" onMouseDown={(e) => (e.preventDefault(), e.stopPropagation(), onMore(c))}>Más bolsas ›</span>;
   switch (o.kind) {
+    case 'mine':
+      return (
+        <>
+          <RowLogo name={o.result.name} symbol={o.result.symbol} isin={o.result.isin} />
+          <span className="combo__name">{o.result.name}</span>
+          {info(o.result.symbol, o.result.exchange, typeLabel(o.result.type))}
+          {o.more && o.company && otherVenues(o.company)}
+        </>
+      );
     case 'company': {
       const c = o.company;
       const t = c.direct ?? (c.tickers.length === 1 ? c.tickers[0] : null);
       return (
         <>
+          <RowLogo name={c.name} symbol={t?.symbol} isin={c.product?.isin ?? t?.isin} />
           <span className="combo__name">{c.name}</span>
           {info(t?.symbol ?? c.product?.isin, t?.exchange, typeLabel(c.type))}
-          {o.more && (c.direct ? (
-            // La fila elige el ticker escrito; esto abre las demás bolsas sin elegirlo.
-            <span className="combo__more combo__more--tap" onMouseDown={(e) => (e.preventDefault(), e.stopPropagation(), onMore(c))}>Más bolsas ›</span>
-          ) : <span className="combo__more">Bolsas ›</span>)}
+          {o.more && (c.direct ? otherVenues(c) : <span className="combo__more">Bolsas ›</span>)}
         </>
       );
     }
@@ -265,6 +293,7 @@ function OptionContent({ option: o, product, onMore }: { option: Option; product
     case 'ticker':
       return (
         <>
+          <RowLogo name={o.result.name} symbol={o.result.symbol} isin={o.result.isin} />
           <span className="combo__name">{o.result.name}</span>
           {info(o.result.symbol, o.result.exchange, typeLabel(o.result.type))}
         </>

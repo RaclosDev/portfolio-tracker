@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, localToday, type Item, type OperationInput, type TouchedOrder, type SymbolSearchResult, type WatchlistRow } from '@/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, DEMO } from './api/client.ts';
@@ -8,7 +8,7 @@ import { EMBED } from './demo/embed.ts';
 import { invalidateUserData, LS_LIST, LS_PAGE } from './api/bootstrap.ts';
 import { USER_DATA } from './api/userData.ts';
 import { APP_NAME, lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
-import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSettings, useWatchlist } from './api/hooks.ts';
+import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSession, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
 import { useCarteraModel } from './features/cartera/model.ts';
 import { toast, toastError } from './components/feedback.tsx';
@@ -333,7 +333,18 @@ function AppScreen({ route }: { route: AppRoute }) {
   usePullToRefresh(() => (onPortfolio ? refreshPortfolio() : listId ? refresh.mutateAsync(listId).catch(refreshError) : undefined));
   const fetching = onPortfolio ? pf.isFetching || pfRefreshing : wl.isFetching || refresh.isPending;
   const generatedAt = onPortfolio ? pf.data?.generatedAt : view?.generatedAt;
-  const refetchFailed = onPortfolio ? pf.isRefetchError : wl.isRefetchError;
+  // Al abrir con la copia guardada y el servidor caído, lo primero que falla es la sesión: se dice ya, sin esperar a los precios.
+  const session = useSession();
+  const noSession = session.data === undefined && session.errorUpdateCount > 0;
+  // Los precios ya llegan: la sesión se pide ya, sin esperar a su siguiente reintento (hasta 30 s con el aviso puesto).
+  const pricesAt = onPortfolio ? pf.dataUpdatedAt : wl.dataUpdatedAt;
+  const sessionAskedAt = useRef(0);
+  useEffect(() => {
+    if (!noSession || Date.now() - sessionAskedAt.current < 10_000) return;
+    sessionAskedAt.current = Date.now();
+    void qc.refetchQueries({ queryKey: ['session'] });
+  }, [pricesAt, noSession, qc]);
+  const refetchFailed = noSession || (onPortfolio ? pf.isRefetchError : wl.isRefetchError);
   const shownQuotes = onPortfolio ? Object.values(pf.data?.quotes ?? {}) : (view?.rows.map((r) => r.quote) ?? []);
   // Solo la actualización pedida a mano: el refresco automático (cada 2 s) no cambia la cabecera.
   const manualRefreshing = onPortfolio ? pfRefreshing : refresh.isPending;
@@ -399,6 +410,15 @@ function AppScreen({ route }: { route: AppRoute }) {
     setEditing('new');
   };
 
+  /** Lo que ya está en memoria de tus listas y tu cartera, para que el buscador lo ofrezca al instante. */
+  const myValues = (): SymbolSearchResult[] => [
+    ...qc.getQueriesData<{ rows: WatchlistRow[] }>({ queryKey: ['watchlist'] }).flatMap(([, v]) => v?.rows ?? []).map((r) => (
+      { symbol: r.item.symbol, name: r.item.name ?? r.quote?.name ?? r.item.symbol, exchange: r.quote?.exchange ?? null, type: r.quote?.quoteType ?? null, isin: r.item.isin ?? r.quote?.isin })),
+    ...(carteraModel?.valuation.open ?? []).filter((r) => r.instrument?.symbol).map((r) => (
+      { symbol: r.instrument!.symbol!, name: r.name, exchange: r.quote?.exchange ?? null, type: r.quote?.quoteType ?? null, isin: r.instrument!.isin ?? r.quote?.isin })),
+    ...recent,
+  ];
+
   const openList = (id: number) => navigate(listPath(id));
 
   const renameCurrentList = async () => {
@@ -428,7 +448,10 @@ function AppScreen({ route }: { route: AppRoute }) {
     // Alto real de la cabecera (cambia con la letra y al partirse en dos líneas): los títulos de las columnas y el
     // selector Datos · Gráfico se quedan fijos justo debajo.
     const bar = document.querySelector<HTMLElement>('.topbar');
-    const ro = bar ? new ResizeObserver(() => document.documentElement.style.setProperty('--topbar-h', `${bar.offsetHeight}px`)) : null;
+    let height = 0;
+    const ro = bar ? new ResizeObserver(() => {
+      if (height !== bar.offsetHeight) document.documentElement.style.setProperty('--topbar-h', `${height = bar.offsetHeight}px`);
+    }) : null;
     if (bar) ro!.observe(bar);
     return () => {
       window.removeEventListener('scroll', onScroll);
@@ -516,6 +539,7 @@ function AppScreen({ route }: { route: AppRoute }) {
             value={peekQ}
             onChange={setPeekQ}
             recent={recent}
+            mine={myValues}
             onPick={(r) => {
               rememberSymbol(r);
               setPeek({ symbol: r.symbol, name: r.name, isin: r.isin ?? null });
@@ -735,6 +759,7 @@ function AppScreen({ route }: { route: AppRoute }) {
         {showAlerts && (
           <AlertsDialog
             itemIds={new Map((view?.rows ?? []).map((r) => [r.item.symbol, r.item.id]))}
+            mine={myValues}
             onClose={() => setShowAlerts(false)}
             onPeek={(symbol) => void qc.fetchQuery({ queryKey: keys.items, queryFn: api.items }).catch(() => []).then(async (items) => {
               const item = items.find((i) => i.symbol === symbol);

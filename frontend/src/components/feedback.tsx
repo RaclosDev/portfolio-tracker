@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { useRootClass } from '../lib/rootClass.ts';
 import { offlineHint, readableError } from '../lib/errorMessage.ts';
 import { Dialog } from './Dialog.tsx';
 
@@ -111,6 +112,7 @@ export function FeedbackHost() {
   const list = useSyncExternalStore(subscribe, () => toasts);
   const req = useSyncExternalStore(subscribe, () => confirmReq);
   const region = useRef<HTMLDivElement>(null);
+  useRootClass('has-toasts', list.length > 0);
   // Con un diálogo modal abierto, todo lo que está fuera es inerte: el aviso se veía encima pero «Deshacer» no
   // se podía tocar. Mientras haya avisos, la zona va dentro del diálogo abierto de más arriba.
   const [host, setHost] = useState<Element | null>(null);
