@@ -31,11 +31,12 @@ export const decimals = (v: number) => {
  */
 /**
  * Precio calculado (medio de compra, coste por lote): redondeado como una cotización, 3 decimales
- * por debajo de 10 y 2 por encima. `price` enseñaría todos los decimales de la división (6,828444 €).
+ * por debajo de 10 y 2 por encima (tres cifras si no llega a un céntimo). `price` enseñaría todos los decimales de la división (6,828444 €).
  */
 export function avgPrice(v: number | null | undefined, currency?: string | null) {
   if (v == null) return DASH;
-  return price(Number(v.toFixed(Math.abs(v) < 10 ? 3 : 2)), currency);
+  const abs = Math.abs(v);
+  return price(Number(abs < 0.01 ? v.toPrecision(3) : v.toFixed(abs < 10 ? 3 : 2)), currency);
 }
 
 export function price(v: number | null | undefined, currency?: string | null) {

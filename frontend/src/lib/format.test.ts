@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { consensusDate, decimals, firstInvalidNumber, parseDecimal, price, shortMoney } from './format.ts';
+import { avgPrice, consensusDate, decimals, firstInvalidNumber, parseDecimal, price, shortMoney } from './format.ts';
 import { HIDDEN } from './privacy.ts';
 
 describe('parseDecimal', () => {
@@ -78,6 +78,8 @@ describe('shortMoney', () => {
 it('un precio ínfimo enseña tres cifras, igual que en los avisos', () => {
   expect(price(0.0000111)).toBe('0,0000111');
   expect(price(0.0000004)).toBe('0,0000004');
+  expect(avgPrice(0.0000111333)).toBe('0,0000111');
+  expect(avgPrice(6.828444)).toBe('6,828');
   expect(decimals(22.790000915527344)).toBe(2);
   expect(decimals(20.345)).toBe(3);
   expect(decimals(1200)).toBe(0);

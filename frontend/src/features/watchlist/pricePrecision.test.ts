@@ -24,3 +24,8 @@ describe('decimales del gráfico', () => {
     expect(pricePrecision(us, 58.695)).toBe(2);
   });
 });
+
+it('un precio ínfimo no se queda en ceros', () => {
+  expect(pricePrecision([bar('2026-11-11', 0.0000004)])).toBe(7);
+  expect(pricePrecision([bar('2026-11-11', 0.0000111)])).toBe(7);
+});

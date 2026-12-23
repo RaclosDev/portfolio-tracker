@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { mockServer, portfolio, SETTINGS } from './mockServer';
 /// <reference lib="dom" />
 
 /* Tocar una notificación lleva a la ficha del valor (la dirección la pone el servidor: AlertService.urlOf). */
@@ -66,4 +67,63 @@ test('sin sesión, el valor sobrevive a entrar, y un símbolo raro se ignora', a
     : route.fulfill({ status: 401, json: {} })));
   await page.goto('/lista/7?valor=SAN.MC');
   await expect(page).toHaveURL(/\/login\?next=%2Flista%2F7%3Fvalor%3DSAN\.MC$/);
+});
+
+test('si falla la petición de valores, la ficha sale de la lista ya cargada', async ({ page }) => {
+  const s = await mockServer(page);
+  const item = { id: 9, listId: 1, position: 0, version: 0, symbol: 'SAN.MC', ticker: 'SAN', isin: null, name: 'Banco Santander', buyPrices: [10], sellPrices: [], brokerTarget: null, brokerName: null, investAmount: null, sharesOverride: null, notes: null, muted: false, orderActive: false, orderPrice: null, orderUntil: null, sellOrderActive: false, sellOrderPrice: null, sellOrderUntil: null };
+  s.intercept = async (route, path) => {
+    if (path === '/api/items') { await route.fulfill({ status: 500, json: {} }); return true; }
+    if (path !== '/api/bootstrap' && !path.endsWith('/watchlist')) return false;
+    const list = { id: 1, name: 'Mi lista', itemCount: 1 };
+    const quote = { symbol: 'SAN.MC', name: 'Banco Santander', price: 11.15, currency: 'EUR', quoteType: 'EQUITY' };
+    const watchlist = { list, rows: [{ item, quote, metrics: { levels: [], sellLevels: [] } }], fx: {}, settings: SETTINGS, generatedAt: new Date().toISOString() };
+    await route.fulfill({ json: path === '/api/bootstrap' ? { settings: SETTINGS, lists: [list], visited: [], touchedOrders: [], listId: 1, watchlist, portfolio: portfolio(s), prefs: {} } : watchlist });
+    return true;
+  };
+  await page.goto('/lista/1?valor=SAN.MC');
+  await expect(page.locator('form.sheet, .xp').filter({ hasText: /precios de compra/i }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Compra', exact: true }).first()).toBeVisible();
+});
+
+test('dos avisos seguidos: se queda el último y «Atrás» lo cierra a la primera', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'la ficha es una ventana');
+  await page.goto('/demo/lista/4');
+  await expect(page.locator('tr.row').first()).toBeVisible();
+  for (const [first, second, name] of [['%5EIBEX', 'ITX.MC', 'Inditex'], ['IBE.MC', 'ITX.MC', 'Inditex'], ['ITX.MC', '%5EIBEX', 'IBEX']]) {
+    for (const gap of [0, 40, 300]) {
+      await tap(page, `/demo/lista/4?valor=${first}`);
+      await page.waitForTimeout(gap);
+      await tap(page, `/demo/lista/4?valor=${second}`);
+      await expect(sheet(page, name)).toBeVisible();
+      await page.waitForTimeout(500);
+      const open = () => page.evaluate(() => (history.state as { dlg?: number }).dlg ?? 0);
+      expect(await open()).toBe(1);
+      await page.goBack();
+      await expect.poll(open).toBe(0);
+      await expect(page.locator('dialog[open], .xp__logo')).toHaveCount(0);
+      await page.waitForTimeout(100);
+    }
+  }
+});
+
+test('el resumen del día, con la app abierta, no cierra nada ni gasta un «Atrás»', async ({ page }) => {
+  await mockServer(page);
+  await page.goto('/cartera');
+  await page.getByRole('button', { name: 'Ajustes' }).first().click();
+  await expect(page.locator('dialog.dialog--settings')).toBeVisible();
+  await page.waitForTimeout(300);
+  const before = await page.evaluate(() => history.length);
+  await tap(page, '/');
+  await page.waitForTimeout(400);
+  await expect(page.locator('dialog.dialog--settings')).toBeVisible();
+  expect(await page.evaluate(() => history.length)).toBe(before);
+});
+
+test('sin sesión, un valor sin lista también espera a entrar', async ({ page }) => {
+  await page.route('**/api/**', (route) => (route.request().url().endsWith('/api/auth/config')
+    ? route.fulfill({ json: { googleClientId: null, registrationEnabled: true } })
+    : route.fulfill({ status: 401, json: {} })));
+  await page.goto('/?valor=AAPL');
+  await expect(page).toHaveURL(/\/login\?next=%2F%3Fvalor%3DAAPL$/);
 });

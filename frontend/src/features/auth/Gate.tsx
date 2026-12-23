@@ -194,7 +194,10 @@ export function Gate({ children }: { children: ReactNode }) {
           <Route path="/registro" element={registrationEnabled
             ? <AuthPage {...access} />
             : <Navigate to={{ pathname: '/login', search: params.toString() && `?${params}` }} replace />} />
-          <Route path="/" element={home} />
+          {/* Una notificación de un valor sin lista llega a «/?valor=…»: también se guarda para después de entrar. */}
+          <Route path="/" element={keptSearch(location.search)
+            ? <Navigate to={{ pathname: '/login', search: `?next=${encodeURIComponent('/' + keptSearch(location.search))}` }} replace />
+            : home} />
           {/* Un enlace a una pantalla de la app pide entrar y, después, vuelve a ella. */}
           <Route path="*" element={parseRoute(pathname)
             ? <Navigate to={{ pathname: '/login', search: `?next=${encodeURIComponent(pathname + keptSearch(location.search))}` }} replace />

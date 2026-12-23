@@ -26,6 +26,9 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 - La primera gráfica de Evolución tras publicar ya no espera a que el servidor la calcule: la prepara al arrancar (#NNN).
 - Entrar directamente en Cartera enseña antes sus cifras: su pantalla se descarga mientras contesta la sesión (#NNN).
 
+- Con una orden de venta y la cotización antigua, Cartera ya no propone precio; y los precios ínfimos se leen enteros en la app, el gráfico y los avisos (#NNN).
+- El servidor pide de una vez los precios de todas las listas al revisar los avisos (#NNN).
+
 ### Nuevo
 
 - Tocar una notificación abre la ficha del valor, no solo su lista; si no está en ninguna, su ficha previa (#NNN).

@@ -151,3 +151,19 @@ test('en una columna, el tabulador recorre las tarjetas en el orden en que se ve
     else expect(new Set(tops.map((t) => Math.round(t.x))).size).toBeGreaterThan(1);
   }
 });
+
+test('girar la tableta conserva lo elegido en Evolución', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await page.goto('/demo/cartera');
+  const charts = page.locator('.portfolio-charts');
+  await charts.getByRole('button', { name: '1M', exact: true }).click();
+  await charts.getByRole('button', { name: 'Valor', exact: true }).click();
+  const pressed = () => charts.locator('button[aria-pressed="true"], button.on').allTextContents();
+  const chosen = await pressed();
+  expect(chosen).toContain('1M');
+  for (const [width, height] of [[1180, 820], [820, 1180]]) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(400);
+    expect(await pressed()).toEqual(chosen);
+  }
+});

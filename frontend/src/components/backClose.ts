@@ -74,15 +74,20 @@ export async function backSettled(): Promise<void> {
  * se queda abierto porque se ha preferido seguir editando.
  */
 export async function closeAll(): Promise<boolean> {
+  const wait = () => new Promise((r) => window.setTimeout(r, 50));
+  const until = Date.now() + 15_000;
   while (stack.length) {
     const before = new Set(stack);
     const top = stack.at(-1)!;
-    top.onBack();
-    await backSettled();
     // Algo nuevo encima es la pregunta de descartar: se espera a que se conteste.
-    while (stack.some((e) => !before.has(e))) await new Promise((r) => window.setTimeout(r, 50));
+    const asking = () => stack.some((e) => !before.has(e));
+    top.onBack();
+    for (let i = 0; i < 6 && stack.includes(top) && !asking(); i++) await wait();
+    const asked = asking();
+    while (asking()) await wait();
     await backSettled();
-    if (stack.includes(top)) return false;
+    // Sin pregunta y sin cerrarse, está guardando: se vuelve a probar cuando acabe.
+    if (stack.includes(top) && (asked || Date.now() > until)) return false;
   }
   return true;
 }
