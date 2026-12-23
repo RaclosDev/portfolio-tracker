@@ -22,6 +22,8 @@ test('al añadir un valor, los precios de compra se ponen en un toque y cada uno
   await expect(dialog.locator('.item-price .field__help', { hasText: '-15,0 %' })).toBeVisible();
   await quick.first().click();
   for (const button of await quick.all()) await expect(button).toBeDisabled();
+  // Pulsados «-10», «-15» y «-5»: quedan del más cercano al más lejano.
+  await expect(dialog.locator('.item-price .field__help', { hasText: '%' })).toHaveText([/-5,0/, /-10,0/, /-15,0/]);
   await dialog.getByRole('button', { name: 'Guardar' }).click();
   await expect(dialog).toHaveCount(0);
 });

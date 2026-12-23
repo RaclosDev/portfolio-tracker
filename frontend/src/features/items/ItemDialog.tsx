@@ -276,10 +276,15 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
   const showQuick = !item && !(quoteQ.isFetched && quickFrom == null) && !(full && !quickPut.some((q) => levels.includes(q.text)));
   const pickQuick = (text: string, byKeyboard: boolean, step: number) => {
     const at = levels.findIndex((v) => !v.trim());
-    setQuickPut((put) => [...put.filter((q) => q.step !== step), { step, text }]);
-    putLevels(levels.map((v, i) => (i === at ? text : v)));
+    const put = [...quickPut.filter((q) => q.step !== step), { step, text }];
+    setQuickPut(put);
+    const next = levels.map((v, i) => (i === at ? text : v));
+    // Si todos son de los botones, del más cercano al más lejano, se pulsen en el orden que se pulsen. Lo escrito a mano no se mueve.
+    const typed = next.some((v) => v.trim() && !put.some((q) => q.text === v));
+    if (!typed) next.sort((a, b) => (parseDecimal(b) ?? 0) - (parseDecimal(a) ?? 0));
+    putLevels(next);
     setShownLevels((x) => ({ ...x, lvl: Math.max(x.lvl, at + 1) }));
-    if (byKeyboard) focusNext.current = `lvl${at}`;
+    if (byKeyboard) focusNext.current = `lvl${next.indexOf(text)}`;
   };
 
   const priceRows = (id: 'lvl' | 'sell', label: string, list: string[], set: (next: string[]) => void) => (
