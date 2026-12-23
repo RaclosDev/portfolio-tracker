@@ -116,6 +116,7 @@
 }
 :root[data-skin='paper'] .btn:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--edge); }
 @media (min-width: 701px) and (pointer: fine) { :root[data-skin='paper'] .topbar .topbar__private { width: auto; height: auto; min-width: 0; min-height: 0; } }
+@media (max-width: 700px) { :root[data-skin='paper'] .topbar__right .btn { border-color: transparent; box-shadow: none; background: transparent; } }
 :root[data-skin='paper'] .xp-candles__top .btn { border-color: transparent; box-shadow: none; }
 :root[data-skin='paper'] .btn--danger-ghost { border-color: transparent; box-shadow: none; }
 :root[data-skin='paper'] .icon-btn { border-radius: 4px; }
@@ -136,9 +137,10 @@
 :root[data-skin='paper'] .highlights { background: var(--edge); }
 /* Dentro del resumen de cartera las cifras ya van sobre una hoja: sin marco propio. */
 :root[data-skin='paper'] :is(.portfolio-summary, .cartera-breakdown) .highlights { background: transparent; border: 0; box-shadow: none; }
+:root[data-skin='paper'] .pcard .table-wrap { border: 0; box-shadow: none; }
 :root[data-skin='paper'] .login__card { background-image: var(--paper-lines); }
 :root[data-skin='paper'] .empty { border: 1.5px dashed var(--edge); }
-:root[data-skin='paper'] .wl-table th { border-bottom: 1.5px solid var(--edge); }
+:root[data-skin='paper'] .wl-table thead th { border-bottom: 1.5px solid var(--edge); }
 :root[data-skin='paper'] .pf-total :is(th, td) { border-top-color: var(--edge); }
 
 /* ---------- Diálogos y avisos ---------- */
