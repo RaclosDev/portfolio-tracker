@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test';
 
 /* Vigilar en la demo: precios escritos en la tabla, avisos de precio, parpadeo y visita guiada. */

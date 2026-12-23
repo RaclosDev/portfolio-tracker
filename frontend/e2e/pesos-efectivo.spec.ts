@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import { expect, test } from '@playwright/test';
 
 test('el efectivo por bróker suma al patrimonio y propone cuánto repartir', async ({ page }) => {

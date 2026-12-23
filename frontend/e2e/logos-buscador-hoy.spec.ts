@@ -85,5 +85,5 @@ test('el logo de la cabecera del gráfico mide lo suyo', async ({ page }, info) 
   await page.locator('.name-btn').first().click();
   const logo = page.locator('.xp-candles__logo');
   await expect(logo.locator('img')).toBeVisible();
-  expect(await logo.evaluate((e) => [e.offsetWidth, e.offsetHeight])).toEqual([18, 18]);
+  expect(await logo.evaluate((e) => { const el = e as HTMLElement; return [el.offsetWidth, el.offsetHeight]; })).toEqual([18, 18]);
 });

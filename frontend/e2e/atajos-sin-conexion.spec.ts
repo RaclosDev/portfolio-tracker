@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import { expect, test } from '@playwright/test';
 
 /* Atajos del icono (manifest) y el aviso de precios viejos dentro de la ficha. */

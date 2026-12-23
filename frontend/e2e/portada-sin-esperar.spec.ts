@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test';
 
 /** La portada con el servidor lento o caído: `config` decide qué contesta `/api/auth/config`. */
