@@ -1,5 +1,5 @@
 import { invalidateUserData } from '@/api/bootstrap.ts';
-import { displayTicker, isinInSymbol, itemInputSchema, localToday, tickerFromSymbol, MAX_BUY_LEVELS, roundUpShares, type ItemInput, type Settings, type WatchlistRow, type WatchlistView } from '@/shared';
+import { displayTicker, isinInSymbol, isMuted, itemInputSchema, localToday, tickerFromSymbol, MAX_BUY_LEVELS, roundUpShares, type ItemInput, type Settings, type WatchlistRow, type WatchlistView } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, api } from '../../api/client.ts';
@@ -64,6 +64,8 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
   const [notes, setNotes] = useState(item?.notes ?? '');
   /** '' = avisos activados · 'always' · o una fecha AAAA-MM-DD hasta la que se silencian */
   const [muted, setMuted] = useState<string>(item?.mutedUntil ?? '');
+  /** Con la fecha ya pasada se ve como activados, pero no se toca: al guardar no cambia. */
+  const silenced = isMuted(muted, localToday());
   const [error, setError] = useState<string | null>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() }); }, [error]);
@@ -427,13 +429,13 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
         <textarea id="notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
     ) },
-    { key: 'muted', filled: !!item?.mutedUntil, content: (
+    { key: 'muted', filled: isMuted(item?.mutedUntil, localToday()), content: (
       <div className="field field--wide">
         <label htmlFor="muted">Avisos</label>
         <select
           id="muted"
           className="select"
-          value={muted === '' || muted === 'always' ? muted : 'fecha'}
+          value={!silenced ? '' : muted === 'always' ? muted : 'fecha'}
           onChange={(e) => {
             const v = e.target.value;
             if (v === '' || v === 'always') return setMuted(v);
@@ -448,7 +450,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
           <option value="7">Silenciar una semana</option>
           <option value="30">Silenciar un mes</option>
           <option value="always">Silenciar hasta que los vuelva a activar</option>
-          {muted && muted !== 'always' && <option value="fecha">Silenciados hasta el {shortDate(muted)}</option>}
+          {silenced && muted !== 'always' && <option value="fecha">Silenciados hasta el {shortDate(muted)}</option>}
         </select>
       </div>
     ) },
