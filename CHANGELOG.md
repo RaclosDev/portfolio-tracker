@@ -8,18 +8,18 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Detalles y avisos
 
-- Cerrar todas las sesiones, o cambiar o restablecer la contraseña, quita los avisos de los demás móviles con la app; se activan solos al volver a entrar (#NNN).
-- Ajustes dice si el móvil no está registrado para los avisos y deja activarlo (#NNN).
-- Los avisos de índices y divisas ya no se sustituyen entre sí en Android (#NNN).
-- Los avisos de RSI y MACD no ofrecen cruzar el precio, y un silencio pasado ya no sale como vigente (#NNN).
-- Excel: euros con céntimos, participaciones con todos sus decimales y la fecha de ejemplo al importar en español (#NNN).
-- La letra «Muy grande» no pisa textos en móviles pequeños, y los fondos hablan de participaciones (#NNN).
-- Gráfico: Escape deja la repetición de barras sin cerrar la ficha (#NNN).
+- Cerrar todas las sesiones, o cambiar o restablecer la contraseña, quita los avisos de los demás móviles con la app; se activan solos al volver a entrar (#344).
+- Ajustes dice si el móvil no está registrado para los avisos y deja activarlo (#344).
+- Los avisos de índices y divisas ya no se sustituyen entre sí en Android (#344).
+- Los avisos de RSI y MACD no ofrecen cruzar el precio, y un silencio pasado ya no sale como vigente (#344).
+- Excel: euros con céntimos, participaciones con todos sus decimales y la fecha de ejemplo al importar en español (#344).
+- La letra «Muy grande» no pisa textos en móviles pequeños, y los fondos hablan de participaciones (#344).
+- Gráfico: Escape deja la repetición de barras sin cerrar la ficha (#344).
 
 ### Backend
 
-- Una copia mal formada se rechaza sin tocar la cartera (#NNN).
-- Los datos mal formados y las fechas u horas imposibles dan un 400 con su motivo (#NNN).
+- Una copia mal formada se rechaza sin tocar la cartera (#344).
+- Los datos mal formados y las fechas u horas imposibles dan un 400 con su motivo (#344).
 
 ### Tablas y gráfico
 
