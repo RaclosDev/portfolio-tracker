@@ -8,6 +8,7 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Rapidez
 
+- El periodo del gráfico va con el tamaño de la vela: dos horas o un día en 1 minuto, un mes en 1 hora, seis meses en diario. El que se elija se recuerda solo para esa vela (#NNN).
 - La gráfica de Evolución sale al momento con la de la última visita y se pone al día sola; antes quedaba en blanco unos segundos (#338).
 - Al apuntar una operación, la gráfica se vuelve a calcular con ella; mientras llega no la enseña como ganancia (#338).
 - Los logos están listos desde que arranca el servidor y los splits se miran después de la gráfica, sin descargar dos veces los mismos cierres (#338).

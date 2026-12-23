@@ -51,6 +51,9 @@ import {
   insidePolygon,
   moveDrawing,
   newDrawingId,
+  defaultPeriod,
+  periodsOf,
+  intradayStart,
   periodBase,
   periodReturn,
   PERIODS,
@@ -228,7 +231,7 @@ export function CandleChart(props: Props) {
 function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, layout, onPickSymbol, sync, head, tz }: Props & { tz?: string }) {
   const {
     zone, setZone, step, setStep, extHours, setExtHours, chartType, setChartType, scale, setScale,
-    period, setPeriod, storedInd, setIndicators, volumeAdded, setVolumeAdded, magnet, setMagnet,
+    periods, setPeriods, storedInd, setIndicators, volumeAdded, setVolumeAdded, magnet, setMagnet,
     magnetMode, setMagnetMode, fitLines, setFitLines, cursorKind, setCursorKind, drawTpls, setDrawTpls,
     inverted, setInverted, side, setSide, indLabels, setIndLabels, countdown, setCountdown, settings,
     setSettings, favSteps, setFavSteps, mult, setMult, customSteps, setCustomSteps, barFolded,
@@ -433,6 +436,12 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   /** El encuadre lo ha movido la persona (arrastrar, rueda, pellizcar, acercar): el periodo deja de valer. */
   const [custom, setCustom] = useState(false);
   const userMoveRef = useRef(0);
+  const customRef = useRef(custom);
+  customRef.current = custom;
+  /** No hay velas de tan atrás como pide el periodo: se ve todo lo que hay. */
+  const [short, setShort] = useState(false);
+  /** Primera vela del periodo encuadrado y si faltaba historia: al cambiar (otra sesión, llega lo antiguo) se encuadra otra vez. */
+  const periodKeyRef = useRef('');
   const [rangeText, setRangeText] = useState('');
   /** Desplazamiento de la página al entrar en pantalla completa, para volver al mismo sitio al salir. */
   const enterTopRef = useRef<number | null>(null);
@@ -491,6 +500,9 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   /** Un fondo en intradía se ve en diario: entonces el multiplicador no vale (2 h no son 2 días). */
   const effMult = shown === step ? mult : 1;
   const stepText = intervalLabel(shown, effMult);
+  const periodList = periodsOf(shown);
+  const chosen = periods[stepText];
+  const period = periodList.some(([id]) => id === chosen) ? chosen! : defaultPeriod(shown, effMult, phone);
   const allBars = useMemo(
     () => groupBars(intraday ? intradayBars : aggregate(adjCandles, shown), effMult, intraday),
     [adjCandles, intradayBars, intraday, shown, effMult],
@@ -559,7 +571,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   aheadRef.current = ahead;
   // Las series y los paneles se rehacen solo si cambia qué se ve o su color; los parámetros solo cambian datos.
   const indKey = visibleInd.map((i) => `${i.id}:${i.kind}:${i.color}:${paneOf(i)}:${i.on ?? ''}:${JSON.stringify(i.style ?? {})}`).join('|');
-  const returns = useMemo(() => new Map(PERIODS.map(([id]) => [id, periodReturn(adjCandles, id)])), [adjCandles]);
+  const returns = useMemo(() => new Map<PeriodId, number | null>(PERIODS.map(([id]) => [id, periodReturn(adjCandles, id)])), [adjCandles]);
 
   const rootRef = useRef<HTMLDivElement>(null);
   // Barras con una sola parada de Tab: dentro, las flechas.
@@ -661,6 +673,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   /** Precios que la escala debe abarcar (con «Ver todas las líneas»), o null. */
   const fitPricesRef = useRef<number[] | null>(null);
   const stepRef = useRef(step);
+  /** Vela de lo encuadrado: el intervalo con su multiplicador (1h y 2h salen de las mismas velas). */
+  const viewRef = useRef('');
   const savedRangeRef = useRef<LogicalRange | null>(null);
   const legendRef = useRef<((i: number | null) => void) | null>(null);
   /** Ventana de datos: la vela bajo el cursor, como la leyenda. */
@@ -1288,19 +1302,27 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     };
   }, [hasData, kind, symbol]);
 
+  /** Primera vela de un periodo en lo que se pinta. Los días y meses de las velas intradía se cuentan en ellas mismas. */
+  const periodStart = (id: PeriodId): { from: number; short: boolean } => {
+    if (intraday) return intradayStart(barsRef.current, id);
+    const base = periodBase(candles, id);
+    if (base == null || id === 'max') return { from: 0, short: true };
+    return { from: Math.max(0, toLogical(datesRef.current, candles[base]!.t, shown)), short: false };
+  };
+  const startKey = ({ from, short: s }: { from: number; short: boolean }) => `${datesRef.current[Math.round(from)] ?? ''}${s}`;
   const showPeriod = (id: PeriodId) => {
     setCustom(false);
     userMoveRef.current = 0;
     const chart = chartRef.current;
     const n = datesRef.current.length;
     if (!chart || !n) return;
-    const base = periodBase(candles, id);
-    // En intradía el periodo empieza en la primera vela de la sesión siguiente a la de referencia.
-    const start = base == null ? undefined : intraday ? candles[base + 1]?.t : candles[base]!.t;
-    const from = start == null ? 0 : Math.max(0, toLogical(datesRef.current, start, shown));
-    // Siempre se ven unas cuantas barras, aunque el periodo sea de uno o cinco días. A la derecha cabe además
-    // lo que algún indicador proyecta al futuro (la nube de Ichimoku), como en TradingView.
-    chart.timeScale().setVisibleLogicalRange({ from: Math.min(from, n - 15), to: n - 1 + Math.max(RIGHT_OFFSET, aheadRef.current + 3) });
+    const start = periodStart(id);
+    periodKeyRef.current = startKey(start);
+    setShort(start.short);
+    // Con pocas barras (un día en velas de 4 h) queda sitio a la derecha: ni barras gigantes ni días de más. Ahí cabe
+    // además lo que algún indicador proyecta al futuro (la nube de Ichimoku), como en TradingView.
+    const right = Math.max(RIGHT_OFFSET, aheadRef.current + 3, 15 - (n - start.from));
+    chart.timeScale().setVisibleLogicalRange({ from: start.from, to: n - 1 + right });
   };
   fitRef.current = () => showPeriod(period);
 
@@ -1372,7 +1394,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     // La primera vela se compara entera: al activar o quitar el ajuste por dividendos cambia todo lo anterior a la
     // última fecha ex, también la primera vela, aunque las del final (posteriores a esa fecha) sigan igual.
     const grown = bars.length - prev.length;
-    const tick = dataSeriesRef.current === series && stepRef.current === shown && prev.length > 1 && (grown === 0 || grown === 1)
+    const tick = dataSeriesRef.current === series && viewRef.current === stepText && prev.length > 1 && (grown === 0 || grown === 1)
       && sameBar(bars[0]!, prev[0]!) && sameBar(bars[prev.length - 2]!, prev[prev.length - 2]!)
       // update() solo admite la última vela o una posterior: si la última cambió de fecha hacia atrás, se recarga todo.
       && bars[prev.length - 1]!.t === prev[prev.length - 1]!.t;
@@ -1389,20 +1411,24 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     if (!done) line.setData(bars.map(point) as never);
     dataSeriesRef.current = series;
     // Al llegar la historia antigua, las barras se anteponen: se corre el zoom para que no salte.
-    const added = prevFirst && stepRef.current === shown && bars[0]!.t < prevFirst ? bars.findIndex((b) => b.t >= prevFirst) : 0;
+    const sameView = viewRef.current === stepText;
+    const added = prevFirst && sameView && bars[0]!.t < prevFirst ? bars.findIndex((b) => b.t >= prevFirst) : 0;
     if (fittedRef.current && added > 0) {
-      if (period === 'max') showPeriod('max');
-      else if (before) chart.timeScale().setVisibleLogicalRange({ from: before.from + added, to: before.to + added });
+      if (before) chart.timeScale().setVisibleLogicalRange({ from: before.from + added, to: before.to + added });
     }
-    if (!fittedRef.current || stepRef.current !== shown) {
+    // Mientras se ve el periodo, sigue viéndose ese: llega historia que faltaba o se abre otra sesión. Lo movido a mano se queda.
+    if (fittedRef.current && sameView && (!tick || grown > 0) && !customRef.current && !replay && chart.timeScale().width() > 0
+      && periodKeyRef.current !== startKey(periodStart(period))) showPeriod(period);
+    if (!fittedRef.current || !sameView) {
       const saved = savedRangeRef.current;
-      if (!fittedRef.current && saved && stepRef.current === shown) chart.timeScale().setVisibleLogicalRange(saved);
+      if (!fittedRef.current && saved && sameView && customRef.current) chart.timeScale().setVisibleLogicalRange(saved);
       // Sin ancho todavía (el detalle se está colocando), el encuadre espera a que lo tenga: si no, las velas
       // quedarían apretadas en una franja de unos píxeles.
       else if (chart.timeScale().width() === 0) needFitRef.current = true;
       else showPeriod(period);
       fittedRef.current = true;
       stepRef.current = shown;
+      viewRef.current = stepText;
       savedRangeRef.current = null;
     }
     prim.update();
@@ -2116,6 +2142,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   };
   /** «Ir a» de TradingView: centra la vista en una fecha, con el mismo zoom. */
   const goToDate = (date: string) => {
+    userMoveRef.current = performance.now() + 700;
     const chart = chartRef.current;
     const r = chart?.timeScale().getVisibleLogicalRange();
     if (!chart || !r || !datesRef.current.length) return;
@@ -2416,21 +2443,23 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       <ChartIcon name={icon} />
     </button>
   );
+  // Sin velas de tan atrás, ya pedidas todas, lo que se ve es todo lo que hay: se marca eso.
+  const marked = custom ? null : short && (intraday ? intraAllQ.isFetched : allQ.isFetched) ? 'max' : period;
   const flyoutGroup = flyout && GROUPS.find((g) => g.id === flyout.group);
   const periodScale = (
     <>
         <div className="xp-candles__periods" role="group" aria-label="Periodo">
-          {PERIODS.map(([id, label]) => {
+          {periodList.map(([id, label]) => {
             const r = returns.get(id) ?? null;
             return (
               <button
                 key={id}
                 type="button"
-                className={period === id && !custom ? 'on' : ''}
-                aria-pressed={period === id && !custom}
-                disabled={r == null && id !== 'max'}
-                title={r == null ? 'Sin datos de tan atrás' : `${label}: ${fmtPct(r)}`}
-                onClick={() => { setPeriod(id); showPeriod(id); }}
+                className={marked === id ? 'on' : ''}
+                aria-pressed={marked === id}
+                disabled={r == null && id !== 'max' && id !== '2h'}
+                title={id === '2h' ? 'Últimas dos horas' : r == null ? 'Sin datos de tan atrás' : `${label}: ${fmtPct(r)}`}
+                onClick={() => { setPeriods((all) => ({ ...all, [stepText]: id })); showPeriod(id); }}
               >
                 {/* Solo la etiqueta, como TradingView; la rentabilidad del rango va en el título. */}
                 {label}

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle, ChartDrawing } from '@/shared';
 import {
-  addWeekdays, aggregate, channelOffset, distToSegment, dragHandle, ema, fromLogical, insidePolygon, isIntraday, mergeLive, moveDrawing,
-  periodBase, periodReturn, sma, snapPrice, toLogical, weekdaysBetween,
+  addWeekdays, aggregate, channelOffset, defaultPeriod, distToSegment, dragHandle, ema, fromLogical, insidePolygon, intradayStart, isIntraday, mergeLive, moveDrawing,
+  periodBase, periodReturn, periodsOf, sma, snapPrice, toLogical, weekdaysBetween,
 } from './chartDrawing.ts';
 
 // Jueves 13 a miércoles 19 de noviembre de 2026, sin el fin de semana.
@@ -89,6 +89,56 @@ describe('intervalos, medias y periodos', () => {
     expect(periodReturn(cs, 'max')).toBeCloseTo(1);
     expect(periodBase(cs, '5y')).toBeNull();
     expect(periodBase([], 'max')).toBeNull();
+  });
+});
+
+describe('periodo de cada tamaño de vela', () => {
+  /** Velas cada `every` minutos, de `open` a `close` (hora UTC), en cada uno de esos días. */
+  const sessions = (days: string[], every: number, open = 8, close = 16.5, s?: Candle['s']) => days.flatMap((d) =>
+    Array.from({ length: Math.ceil(((close - open) * 60) / every) }, (_, i) => ({
+      ...candle(`${new Date(Date.parse(`${d}T00:00:00Z`) + (open * 60 + i * every) * 60_000).toISOString().slice(0, 16)}Z`, 10), ...(s ? { s } : {}),
+    })));
+  const week = ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-21', '2026-12-22'];
+  const first = (bars: Candle[], id: Parameters<typeof intradayStart>[1]) => bars[intradayStart(bars, id).from]!.t;
+
+  it('cada tamaño tiene el suyo, también los personalizados', () => {
+    expect((['1m', '5m', '15m', '30m', '1h', '4h', 'D', 'W', 'M'] as const).map((s) => defaultPeriod(s))).toEqual(['1d', '1d', '5d', '5d', '1m', '3m', '6m', '5y', 'max']);
+    expect(defaultPeriod('1m', 1, true)).toBe('2h');
+    expect([defaultPeriod('1m', 3, true), defaultPeriod('15m', 3), defaultPeriod('1h', 2), defaultPeriod('D', 2)]).toEqual(['1d', '5d', '1m', '1y']);
+    expect(periodsOf('1m').map(([id]) => id)).toEqual(['2h', '1d', '5d', '1m', 'max']);
+    expect(periodsOf('1h').some(([id]) => id === '2h')).toBe(false);
+  });
+
+  it('un día es la última sesión que hubo y cinco días, cinco sesiones, sin contar el fin de semana', () => {
+    const bars = sessions(week, 5);
+    expect(first(bars, '1d')).toBe('2026-12-22T08:00Z');
+    expect(first(bars, '5d')).toBe('2026-12-16T08:00Z');
+    expect(first(bars, '2h')).toBe('2026-12-22T14:30Z');
+  });
+
+  it('antes de abrir, la sesión de ayer con la preapertura de hoy detrás', () => {
+    const bars = [...sessions(week, 5, 14.5, 21), ...sessions(['2026-12-23'], 5, 9, 11, 'pre')];
+    expect(first(bars, '1d')).toBe('2026-12-22T14:30Z');
+  });
+
+  it('una sesión que cambia de día en UTC (Sídney) no se parte', () => {
+    expect(first(sessions(week, 5, 23, 29), '1d')).toBe('2026-12-22T23:00Z');
+  });
+
+  it('lo que cotiza sin parar cuenta 24 horas por día', () => {
+    const bars = sessions(week, 60, 0, 24);
+    expect(bars.length - intradayStart(bars, '1d').from).toBe(24);
+    const all = sessions(['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22'], 60, 0, 24);
+    expect(all.length - intradayStart(all, '5d').from).toBe(120);
+  });
+
+  it('los meses, por fecha; sin velas de tan atrás, todo lo que hay y se dice', () => {
+    const bars = sessions(['2026-11-19', '2026-11-20', '2026-11-23', ...week], 60);
+    expect(first(bars, '1m')).toBe('2026-11-23T08:00Z');
+    expect(intradayStart(bars, '1y')).toEqual({ from: 0, short: true });
+    expect(intradayStart(sessions(['2026-12-22'], 5), '5d')).toEqual({ from: 0, short: true });
+    expect(intradayStart(sessions(['2026-12-22'], 5), '1d')).toEqual({ from: 0, short: false });
+    expect(intradayStart([], '1d')).toEqual({ from: 0, short: true });
   });
 });
 

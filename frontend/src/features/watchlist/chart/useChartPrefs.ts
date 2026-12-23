@@ -1,6 +1,6 @@
 import { useAccountPref } from '../../../lib/accountPrefs.ts';
 import { EXT_KEY, STEP_KEY } from '../candlesQueries.ts';
-import { parseInterval, PERIODS, type PeriodId, type Step } from '../chartDrawing.ts';
+import { parseInterval, type PeriodId, type Step } from '../chartDrawing.ts';
 import { type Indicator } from '../indicators.ts';
 import {
   type ChartType,
@@ -23,6 +23,8 @@ import {
   NO_TEMPLATES,
   isTemplates,
   NO_HEIGHTS,
+  NO_PERIODS,
+  isPeriods,
   isHeights,
   isIndicators,
 } from './constants.ts';
@@ -46,7 +48,9 @@ export function useChartPrefs() {
   const [extHours, setExtHours] = usePersisted<boolean>(EXT_KEY, false, (v) => typeof v === 'boolean');
   const [chartType, setChartType] = usePersisted<ChartType>('watchlist.velas.tipo', 'candles', (v) => CHART_TYPES.some(([t]) => t === v));
   const [scale, setScale] = usePersisted<ScaleMode>('watchlist.velas.escala', 'normal', (v) => SCALES.some(([s]) => s === v));
-  const [period, setPeriod] = usePersisted<PeriodId>('watchlist.velas.periodo', '1y', (v) => PERIODS.some(([p]) => p === v));
+  // Periodo elegido a mano en cada tamaño de vela («1h», «D», «2D»…). El que había antes, uno solo para todos
+  // (`watchlist.velas.periodo`), ya no se lee: con velas de un minuto enseñaba un año.
+  const [periods, setPeriods] = usePersisted<Record<string, PeriodId>>('watchlist.velas.periodos', NO_PERIODS, isPeriods);
   const [storedInd, setIndicators] = usePersisted<Indicator[]>('watchlist.velas.indicadores', DEFAULT_INDICATORS, isIndicators);
   const [volumeAdded, setVolumeAdded] = usePersisted<boolean>(VOLUME_ADDED_KEY, false, (v) => v === true || v === 1 || v === '1');
   const [magnet, setMagnet] = usePersisted<boolean>('watchlist.velas.iman', false, (v) => typeof v === 'boolean');
@@ -90,7 +94,7 @@ export function useChartPrefs() {
   const [myTemplates, setMyTemplates] = usePersisted<SavedTemplate[]>('watchlist.velas.plantillas', NO_TEMPLATES, isTemplates);
   return {
     zone, setZone, step, setStep, extHours, setExtHours, chartType, setChartType, scale, setScale,
-    period, setPeriod, storedInd, setIndicators, volumeAdded, setVolumeAdded, magnet, setMagnet,
+    periods, setPeriods, storedInd, setIndicators, volumeAdded, setVolumeAdded, magnet, setMagnet,
     magnetMode, setMagnetMode, fitLines, setFitLines, cursorKind, setCursorKind, drawTpls, setDrawTpls,
     inverted, setInverted, side, setSide, indLabels, setIndLabels, countdown, setCountdown, settings,
     setSettings, favSteps, setFavSteps, mult, setMult, customSteps, setCustomSteps, barFolded,
