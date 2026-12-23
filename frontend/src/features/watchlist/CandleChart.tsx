@@ -368,7 +368,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   /** «+» que sigue al cursor junto a la escala de precios (aviso o línea horizontal a ese precio). */
   const plusRef = useRef<HTMLButtonElement>(null);
   const sideRef = useRef(side);
-  const [scaleLeftW, setScaleLeftW] = useState(0);
+  const [scaleW, setScaleW] = useState(56);
   sideRef.current = side;
   const menuRef = useRef<HTMLDivElement>(null);
   const [indOpen, setIndOpen] = useState(false);
@@ -1738,8 +1738,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     for (const p of chart.panes()) {
       for (const se of p.getSeries()) if ((se.options().priceScaleId ?? 'right') === other) se.applyOptions({ priceScaleId: side });
     }
-    // La leyenda se aparta del ancho de la escala izquierda (se mide ya pintada).
-    const raf = requestAnimationFrame(() => setScaleLeftW(side === 'left' ? chart.priceScale('left').width() : 0));
+    // La leyenda se aparta del ancho de la escala (se mide ya pintada): con precios largos ocupa más.
+    const raf = requestAnimationFrame(() => setScaleW(chart.priceScale(side).width() || 56));
     return () => cancelAnimationFrame(raf);
   }, [side, seriesGen, hasData, kind, symbol, indKey, cmpSeries, comparing, barDates]);
 
@@ -2514,7 +2514,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       ref={rootRef}
       tabIndex={-1}
       onKeyDown={onKeyDown}
-      style={{ '--tv-up': cfg.up, '--tv-down': cfg.down, '--scale-left': `${scaleLeftW}px` } as CSSProperties}
+      style={{ '--tv-up': cfg.up, '--tv-down': cfg.down, '--scale-left': `${side === 'left' ? scaleW : 0}px`, '--scale-right': `${side === 'right' ? scaleW : 0}px` } as CSSProperties}
     >
       <div className="xp-candles__top" ref={topBarRef} role="toolbar" aria-label="Opciones del gráfico">
         {head && <div className="xp-candles__head">{head}</div>}
