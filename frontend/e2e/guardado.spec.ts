@@ -433,7 +433,7 @@ test('en la app de Android, con la sesión caducada Google entra sin salir de la
   const expired = page.getByRole('dialog', { name: 'Tu sesión ha caducado' });
   // El botón de la web (aquí, sin el código de Google) y no el selector nativo, que vuelve recargando la página.
   await expect(expired.getByText('Google no está disponible ahora')).toBeVisible();
-  await expect(expired.getByRole('link', { name: 'privacidad' })).toHaveAttribute('target', '_blank');
+  await expect(page.locator('dialog[open]').getByLabel('Acciones', { exact: true })).toHaveValue('100');
 });
 
 test('con la sesión caducada, recuperar la contraseña se abre aparte y lo escrito sigue', async ({ page }) => {
