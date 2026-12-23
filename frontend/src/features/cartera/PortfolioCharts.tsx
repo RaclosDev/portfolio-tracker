@@ -178,14 +178,14 @@ export function PortfolioCharts({ model, full }: { model: CarteraModel; full: Ca
 }
 
 /** Reparto del valor actual: un solo gráfico que cambia entre valor, sector y bróker con las flechas. */
-export function PortfolioMix({ model, byBroker }: { model: CarteraModel; byBroker: Slice[] }) {
+export function PortfolioMix({ model, byBroker, onOpen }: { model: CarteraModel; byBroker: Slice[]; onOpen: (ticker: string) => void }) {
   const [mixId, setMixId] = useAccountPref<string>(MIX_KEY, MIXES[0]!.id, isMixId);
   const i = Math.max(0, MIXES.findIndex((m) => m.id === mixId));
   const go = (step: number) => setMixId(MIXES[(i + step + MIXES.length) % MIXES.length]!.id);
   const mix = MIXES[i]!;
   const prev = MIXES[(i + MIXES.length - 1) % MIXES.length]!;
   const next = MIXES[(i + 1) % MIXES.length]!;
-  const slices = mix.id === 'valor' ? model.valuation.open.map((r) => ({ label: r.name, value: r.valueEur ?? 0 }))
+  const slices = mix.id === 'valor' ? model.valuation.open.map((r) => ({ label: r.name, value: r.valueEur ?? 0, ticker: r.ticker }))
     : mix.id === 'sector' ? model.valuation.bySector.map((s) => ({ label: s.sector, value: s.valueEur }))
     : mix.id === 'divisa' ? mixByCurrency(model.valuation.open) : byBroker;
   return <section className="pcard portfolio-mix" aria-labelledby="portfolio-mix-title">
@@ -203,7 +203,7 @@ export function PortfolioMix({ model, byBroker }: { model: CarteraModel; byBroke
         </button>
       </div>
     </div>
-    <Donut title={`Reparto ${mix.title.toLowerCase()}`} slices={slices} />
+    <Donut title={`Reparto ${mix.title.toLowerCase()}`} slices={slices} onOpen={onOpen} />
     {mix.id === 'divisa' && <p className="pcard__note">La divisa en la que cotiza cada valor: un fondo en euros puede invertir en dólares.</p>}
     {model.valuation.summary.missing.length > 0 && <p className="pcard__note">Reparto parcial: faltan precios de {model.valuation.summary.missing.join(', ')}.</p>}
   </section>;

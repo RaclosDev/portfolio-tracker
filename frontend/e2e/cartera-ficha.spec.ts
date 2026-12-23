@@ -91,3 +91,57 @@ test('abrir una compra desde la ficha y cancelar no pregunta por cambios que no 
   await dialog.getByRole('button', { name: 'Cancelar' }).click();
   await expect(page.locator('dialog[open]')).toHaveCount(0);
 });
+
+test('en Reparto por valor, tocar una fila abre su ficha; «Otros» y los demás repartos no responden', async ({ page, isMobile }) => {
+  await page.goto('/demo/cartera');
+  const legend = page.locator('.donut__legend');
+  const name = legend.locator('th button').nth(2);
+  await name.scrollIntoViewIfNeeded();
+  const text = (await name.innerText()).trim();
+  const y = await page.evaluate('scrollY');
+  // En las cifras: la fila entera responde.
+  await legend.locator('tr').nth(2).locator('td').first().click();
+  const ficha = page.locator('.xp--cartera');
+  await expect(ficha).toBeFocused();
+  await expect(ficha.getByRole('heading', { name: `Detalle de ${text}` })).toBeAttached();
+  if (isMobile) {
+    await page.goBack();
+    await expect(ficha).toHaveCount(0);
+    await expect(name).toBeFocused();
+    await expect.poll(() => page.evaluate('scrollY')).toBe(y);
+    expect((await name.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  } else {
+    await expect(page).toHaveURL(/\/cartera\/abiertas$/);
+    // El primer «Atrás» cierra la ficha; el segundo vuelve al Resumen.
+    await page.goBack();
+    await expect(ficha).toHaveCount(0);
+    await page.goBack();
+    await expect(name).toBeVisible();
+  }
+  await expect(legend.locator('tr', { hasText: 'Otros' }).locator('button')).toHaveCount(0);
+  const sector = page.getByRole('button', { name: 'Ver reparto por sector' });
+  await sector.click();
+  await expect(legend.locator('tr').first()).toBeVisible();
+  await expect(legend.locator('button, .row--click')).toHaveCount(0);
+});
+
+test('abrir la ficha desde Reparto o Dividendos lleva el foco a ella y no quita un filtro que ya deja ver el valor', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'en el móvil la ficha sale encima');
+  await page.goto('/demo/cartera');
+  await page.getByRole('button', { name: 'Filtros' }).click();
+  await page.getByRole('dialog', { name: 'Filtros' }).getByRole('button', { name: 'USD' }).click();
+  await page.getByRole('button', { name: 'Listo' }).click();
+  const first = page.locator('.donut__legend th button').first();
+  await first.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.xp--cartera')).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Filtros (1)' })).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.xp--cartera')).toHaveCount(0);
+  await page.goBack();
+  await expect(first).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Filtros (1)' })).toBeVisible();
+  await page.goto('/demo/cartera/dividendos');
+  await page.locator('.cartera-table .name-btn').first().click();
+  await expect(page.locator('.xp--cartera')).toBeFocused();
+});
