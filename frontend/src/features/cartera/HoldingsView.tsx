@@ -138,13 +138,14 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
         <span className="name-price num" title={r.quote?.source}>
           {price(r.price, r.currency)}
           {r.quote?.stale && (
-            <span className="stale" title="Sin conexión: último precio guardado">
-              <Icon name="alert" label="Último precio guardado" />
+            <span className="stale" title="Precio sin actualizar">
+              <Icon name="alert" label="Precio sin actualizar" />
             </span>
           )}
         </span>
       )} />,
-      total: `Total · ${open.length} ${open.length === 1 ? 'valor' : 'valores'}`,
+      // Sin el precio de alguno, el total es solo de los demás: se dice de cuántos.
+      total: `Total · ${s.missing.length ? `${open.length - s.missing.length} de ` : ''}${open.length} ${open.length === 1 ? 'valor' : 'valores'}`,
     },
     {
       id: 'shares',
@@ -179,8 +180,8 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
           <span className="num" title={r.quote?.source}>
             {price(r.price, r.currency)}
             {r.quote?.stale && (
-              <span className="stale" title="Sin conexión: último precio guardado">
-                <Icon name="alert" label="Último precio guardado" />
+              <span className="stale" title="Precio sin actualizar">
+                <Icon name="alert" label="Precio sin actualizar" />
               </span>
             )}
           </span>

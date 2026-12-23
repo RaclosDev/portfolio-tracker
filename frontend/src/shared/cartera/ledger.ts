@@ -238,6 +238,21 @@ export function sortOperations<T extends Pick<Operation, 'date' | 'type' | 'id'>
 }
 
 /**
+ * «Orden en el día» que hay que dar para que `op`, borrada y recuperada con otro número, vuelva a ir delante de las que
+ * tenía detrás (`before`). Vacío si ya queda delante. Lo mismo que hace el servidor (`OperationService.putBack`).
+ */
+export function putBackOrder<T extends Pick<Operation, 'date' | 'type' | 'id'> & { dayOrder?: number | null }>(ops: readonly T[], op: T, before: readonly number[]): Map<number, number> {
+  const day = sortOperations(ops.filter((o) => o.date === op.date && o.id !== op.id).concat(op));
+  const at = day.findIndex((o) => before.includes(o.id));
+  if (at < 0 || day.indexOf(op) < at) return new Map();
+  day.splice(day.indexOf(op), 1);
+  day.splice(at, 0, op);
+  const last = Math.max(at, day.findLastIndex((o) => o.dayOrder != null));
+  if (last >= 99) return new Map();
+  return new Map(day.slice(0, last + 1).map((o, i) => [o.id, i + 1]));
+}
+
+/**
  * Lo que el motor necesita de un valor: su ISIN para agrupar y su tipo para la recompra y los traspasos.
  * `kindSource`: de dónde sale el tipo (ver `instrumentKindInfo`); sin él, se da por guardado si hay tipo.
  */

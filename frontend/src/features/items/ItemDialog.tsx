@@ -1,5 +1,5 @@
 import { invalidateUserData } from '@/api/bootstrap.ts';
-import { displayTicker, isinInSymbol, isMuted, itemInputSchema, localToday, tickerFromSymbol, MAX_BUY_LEVELS, plannedShares, isBuyable, type ItemInput, type Settings, type WatchlistRow, type WatchlistView } from '@/shared';
+import { displayTicker, instrumentKind, isinInSymbol, isMuted, itemInputSchema, localToday, tickerFromSymbol, MAX_BUY_LEVELS, plannedShares, isBuyable, type ItemInput, type Settings, type WatchlistRow, type WatchlistView } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, api } from '../../api/client.ts';
@@ -403,7 +403,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
             {help('inv', understood(invest, parseDecimal(invest)))}
           </div>
           <div className="field">
-            <label htmlFor="sh">Acciones</label>
+            <label htmlFor="sh">{instrumentKind({ ticker: ticker || symbol, symbol, name }, quote?.quoteType) === 'FUND' ? 'Participaciones' : 'Acciones'}</label>
             <input
               id="sh"
               {...invalid('sh')}

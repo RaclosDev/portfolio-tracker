@@ -6,6 +6,14 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ## 2026-12-23
 
+### Cartera
+
+- Deshacer el borrado de una operación la devuelve a su puesto del día: no cambian los lotes, la ganancia ni la Renta (#347).
+- Un precio caducado ya no dice «Sin conexión»: dice cuántos están sin actualizar (#347).
+- Si falta algún precio, En cartera y Exposición lo avisan junto al total (#347).
+- Con letra grande en tableta, el Registro se lee y las tarjetas de la ficha no se salen (#347).
+- Los fondos hablan de participaciones y los splits enseñan su proporción (#347).
+
 ### Vigilar y avisos
 
 - Tocar un aviso abre siempre su ficha, también desde Cartera o con la lista filtrada (#347).

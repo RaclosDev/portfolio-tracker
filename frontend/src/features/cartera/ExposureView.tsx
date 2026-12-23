@@ -130,6 +130,7 @@ export function ExposureView({ model, onOpen, mobile, search, filterSlot, onFilt
   const ofPortfolio = (eur: number) => share(exposure.totalEur ? eur / exposure.totalEur : 0);
   const countText = shown.length === exposure.rows.length ? count(shown.length, 'empresa', 'empresas') : `${shown.length} de ${exposure.rows.length} empresas`;
   const loading = compositions.isLoading ? 'Cargando la composición de los fondos…' : compositions.isError ? `No se ha podido ${compositions.data ? 'poner al día' : 'cargar'} la composición de los fondos.` : '';
+  const { missing } = model.valuation.summary;
   const info = (
     <InfoTip label="Cómo se calcula la exposición">
       Suma lo que tienes en directo y lo que llevan dentro tus fondos y ETF. De la mayoría se conoce la cartera completa; de los que solo
@@ -167,9 +168,9 @@ export function ExposureView({ model, onOpen, mobile, search, filterSlot, onFilt
         {sourceChips && <><span className="watchlist-filter-label">De dónde sale</span>{sourceChips}</>}
       </>, filterSlot)}
       {!shown.length && !rest.length && <NoMatch search={search} />}
-      {(shown.length > 0 || loading) && (
+      {(shown.length > 0 || loading || missing.length > 0) && (
         <div className="muted small exposure__count">
-          {countText}{loading && ` · ${loading}`}
+          {countText}{missing.length > 0 && ` · faltan precios de ${missing.join(', ')}`}{loading && ` · ${loading}`}
           {compositions.isError && <button type="button" className="btn btn--small" onClick={() => void compositions.refetch()}>Reintentar</button>}
           {info}
         </div>

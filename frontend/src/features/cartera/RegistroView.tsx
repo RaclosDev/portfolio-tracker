@@ -294,14 +294,14 @@ export function RegistroView({
                       else onEdit(o);
                     }} aria-label={`${mobile && picking ? 'Seleccionar' : 'Editar'} ${o.ticker} del ${shortDate(o.date)}`}>{model.names.get(o.ticker) ?? o.ticker}</button>
                     {model.names.get(o.ticker) !== o.ticker && <span className="sub ticker registro-desktop">{o.ticker}</span>}
-                    <span className="sub registro-mobile">{shortDate(o.date)}{o.broker ? ` · ${o.broker}` : ''}</span>
+                    <span className="sub registro-mobile">{shortDate(o.date)}{o.dayOrder != null && ` ·${o.dayOrder}`}{o.broker ? ` · ${o.broker}` : ''}</span>
                     {o.needsReview && <span className="sub registro-mobile">Por revisar</span>}
                   </div>
                   </div>
                 </td>
                 <td className="col-type">
                   <span className={`optype optype--${o.type}`}>{OPERATION_LABELS[o.type]}</span>
-                  {o.type === 'split' && <span className="sub"> {ratioLabel(o.splitRatio)}</span>}
+                  {o.type === 'split' && <> <span className="sub">{ratioLabel(o.splitRatio)}</span></>}
                 </td>
                 <td className="al-right num col-shares">{o.shares ? qty(o.shares) : ''}</td>
                 <td className="al-right num col-price">{o.price ? price(o.price, currencyOf(o)) : ''}</td>
