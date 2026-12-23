@@ -3285,6 +3285,13 @@ dialog .toasts { bottom: auto !important; top: calc(8px + env(safe-area-inset-to
   :root:is([data-font='large'], [data-font='xlarge']) button[aria-pressed='false'] > .dividend-months__value { visibility: hidden; }
 }
 @media (max-width: 350px) {
+  :root[data-font='xlarge'] .dividend-row { grid-template-columns: minmax(0, 1fr) auto; }
+  :root[data-font='xlarge'] .dividend-row__date { grid-column: 1 / -1; }
+  :root[data-font='xlarge'] .sell-sim__result dt { min-width: auto; }
+  :root[data-font='xlarge'] .sell-sim__result .sheet__sub { white-space: normal; }
+  :root[data-font='xlarge'] .settings__panel .setting-row:has(.settings__logout) { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+}
+@media (max-width: 350px) {
   .dividend-months__name i { display: none; }
   button[aria-pressed='false'] > .dividend-months__value { visibility: hidden; }
   :root[data-font='xlarge'] .wl-table.cartera-compact:not(.registro-table) thead th.al-right { font-size: 0.66em; letter-spacing: -0.02em; }

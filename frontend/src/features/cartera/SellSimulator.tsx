@@ -25,6 +25,7 @@ interface Props {
   model: CarteraModel;
   ticker: string;
   name: string;
+  fund: boolean;
   /** Precio de hoy en la divisa del valor y cuántas unidades de ella son un euro. */
   price: number | null;
   currency: string;
@@ -34,9 +35,10 @@ interface Props {
 }
 
 /** «¿Y si vendo?»: lo que ganarías, lo que sumaría al impuesto de este año y lo que te quedaría, sin apuntar nada. */
-export function SellSimulator({ model, ticker, name, price, currency, fxRate, onClose, onSell }: Props) {
+export function SellSimulator({ model, ticker, name, fund, price, currency, fxRate, onClose, onSell }: Props) {
   const t = model.ledger.byTicker.get(ticker);
   const held = t?.shares ?? 0;
+  const unit = fund ? 'participaciones' : 'acciones';
   const hidden = usePrivate();
   const whole = Number.isInteger(held);
   const [shares, setShares] = useState(typed(held));
@@ -86,7 +88,7 @@ export function SellSimulator({ model, ticker, name, price, currency, fxRate, on
     )}>
       <div className="sell-sim__form">
         <div className="field">
-          <label htmlFor="sim-shares">Acciones (tienes {qty(held)})</label>
+          <label htmlFor="sim-shares">{fund ? 'Participaciones' : 'Acciones'} (tienes {qty(held)})</label>
           <input id="sim-shares" data-private={hidden || undefined} className="input num" inputMode="decimal" autoComplete="off" value={shares} aria-invalid={tooMany || sharesBad || undefined} aria-describedby={tooMany || sharesBad ? 'sim-shares-error' : undefined} onChange={(e) => setShares(e.target.value)} />
           {(tooMany || sharesBad) && <span id="sim-shares-error" className="field__error" role="alert">{sharesBad ? 'No es un número válido.' : `Solo tienes ${qty(held)}.`}</span>}
         </div>
@@ -109,7 +111,7 @@ export function SellSimulator({ model, ticker, name, price, currency, fxRate, on
         {bad && !sharesBad ? <p className="field__error">«{bad}» no es un número.</p>
           : tooBig ? <p className="field__error">Demasiado grande</p>
             : rate == null ? <p className="field__error">Falta el cambio de {currency} a euros: no se puede calcular ahora.</p>
-              : !r ? <p className="muted">Escribe cuántas acciones y a qué precio.</p>
+              : !r ? <p className="muted">Escribe cuántas {unit} y a qué precio.</p>
                 : (
                   <div className={result && !tooMany ? undefined : 'is-stale'}>
                     <dl className="sheet__section sell-sim__result">
@@ -125,13 +127,13 @@ export function SellSimulator({ model, ticker, name, price, currency, fxRate, on
                     <ul className="sell-sim__notes">
                       {r.offsetEur > 0.005 && <li>{eur(r.offsetEur)} de la ganancia no pagan: se compensan con pérdidas.</li>}
                       {Math.abs(r.sale.taxGainEur - r.sale.gainEur) > 0.5 && <li>Para Hacienda el resultado es {eur(r.sale.taxGainEur)}: el coste fiscal es distinto por primas, derechos o pérdidas aplazadas.</li>}
-                      {deferred > 0.005 && <li>{eur(deferred)} de la pérdida no se pueden restar todavía, porque compraste hace poco y sigues teniendo esas acciones.</li>}
+                      {deferred > 0.005 && <li>{eur(deferred)} de la pérdida no se pueden restar todavía, porque compraste hace poco y sigues teniendo esas {unit}.</li>}
                       {r.repurchaseUntil && <li>Si vuelves a comprar hasta el {shortDate(r.repurchaseUntil)}, la pérdida se aplaza en la parte que recompres.</li>}
                       {r.pendingLossEur > 0.005 && <li>{eur(r.pendingLossEur)} de pérdida quedarían para compensar en los cuatro años siguientes.</li>}
                       {r.fundWithholdingEur > 0 && <li>La gestora te retendría unos {eur(r.fundWithholdingEur)} al reembolsar; se descuentan luego en la Renta. Un traspaso a otro fondo no paga ahora.</li>}
-                      <li style={r.sharesLeft > 0 ? undefined : { visibility: 'hidden' }}>Te quedarían {qty(Math.max(0, r.sharesLeft))} acciones.</li>
+                      <li style={r.sharesLeft > 0 ? undefined : { visibility: 'hidden' }}>Te quedarían {qty(Math.max(0, r.sharesLeft))} {unit}.</li>
                     </ul>
-                    <p className="muted small">Estimación <InfoTip label="Cómo se calcula">Con lo que llevas apuntado este año. Se venden primero las acciones más antiguas, estén en el bróker que estén.</InfoTip></p>
+                    <p className="muted small">Estimación <InfoTip label="Cómo se calcula">Con lo que llevas apuntado este año. Se venden primero las {unit} más antiguas, estén en el bróker que estén.</InfoTip></p>
                   </div>
                 )}
       </div>
