@@ -41,6 +41,12 @@ public class CarteraMessagingService extends FirebaseMessagingService {
     @Override
     public void onNewToken(String token) {
         NativePush.saveToken(this, token);
+        // El servidor sigue enviando al de antes, que ya no llega: la web no se entera hasta que se vuelve a abrir la app.
+        String previous = NativePush.previousToken(this);
+        if (previous != null && post("/api/push/native-token",
+                "{\"previous\":" + JSONObject.quote(previous) + ",\"token\":" + JSONObject.quote(token) + "}")) {
+            NativePush.forgetPreviousToken(this);
+        }
     }
 
     @Override
@@ -94,7 +100,8 @@ public class CarteraMessagingService extends FirebaseMessagingService {
         }
     }
 
-    private void post(String path, String json) {
+    /** Si el servidor lo ha aceptado. */
+    private boolean post(String path, String json) {
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(NativePush.ORIGIN + path).openConnection();
@@ -108,9 +115,11 @@ public class CarteraMessagingService extends FirebaseMessagingService {
             try (OutputStream out = connection.getOutputStream()) {
                 out.write(body);
             }
-            connection.getResponseCode();
+            int status = connection.getResponseCode();
+            return status >= 200 && status < 300;
         } catch (Exception e) {
             Log.w(TAG, "No se pudo contestar al servidor");
+            return false;
         } finally {
             if (connection != null) connection.disconnect();
         }

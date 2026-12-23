@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 o superior: el token de avisos, el permiso ya pedido y la llave del widget solo valen en este móvil. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="cartera-avisos.xml" />
+        <exclude domain="sharedpref" path="cartera-widget.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="cartera-avisos.xml" />
+        <exclude domain="sharedpref" path="cartera-widget.xml" />
+    </device-transfer>
+</data-extraction-rules>
