@@ -8,6 +8,7 @@ import { ENTERING, reducedMotion } from './entering.ts';
 import { forgetPushAccount, rememberPushAccount } from '../../lib/pushAccount.ts';
 import { EnterSplash } from './brand.tsx';
 import { AUTH_PATHS, RECOVERY_PATHS, safeNext } from './safeNext.ts';
+import { keptSearch } from '../../lib/valueParam.ts';
 import { parseRoute, rememberRoute } from '../../routes.ts';
 import { AppLock } from './AppLock.tsx';
 import { authBackground } from './authOverlay.ts';
@@ -196,7 +197,7 @@ export function Gate({ children }: { children: ReactNode }) {
           <Route path="/" element={home} />
           {/* Un enlace a una pantalla de la app pide entrar y, después, vuelve a ella. */}
           <Route path="*" element={parseRoute(pathname)
-            ? <Navigate to={{ pathname: '/login', search: `?next=${encodeURIComponent(pathname + (params.has('atajo') ? `?atajo=${params.get('atajo')}` : ''))}` }} replace />
+            ? <Navigate to={{ pathname: '/login', search: `?next=${encodeURIComponent(pathname + keptSearch(location.search))}` }} replace />
             : home} />
         </Routes>
         {background && <AuthDialog background={background} {...access} />}

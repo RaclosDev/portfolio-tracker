@@ -23,6 +23,8 @@ export function useOrderPrice(side: 'buy' | 'sell') {
       auto.current = null;
       return mine ? '' : price;
     },
+    /** Al escribir en el precio: desde ahí es de quien lo escribe, aunque coincida con el propuesto. */
+    typed() { auto.current = null; },
     /** Al cambiar los niveles con la orden marcada. */
     releveled(price: string, levels: readonly string[], now: number | null): string {
       return auto.current == null || price !== auto.current ? price : (auto.current = suggestedOrder(levels, now, side));

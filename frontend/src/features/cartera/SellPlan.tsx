@@ -21,6 +21,8 @@ interface Props {
   name: string;
   /** Precio de hoy y tu precio medio, los dos en la divisa del valor. */
   price: number | null;
+  /** El precio es el último guardado: no sirve para proponer el de una orden. */
+  stale?: boolean;
   average: number | null;
   currency: string;
   /** El valor de Vigilar, si ya está en alguna lista. */
@@ -33,7 +35,7 @@ const NO_SELL = { sellPrices: [], sellOrderActive: false, sellOrderPrice: null, 
  * «Tus precios de venta» en la ficha de Cartera. Son los mismos que en Vigilar (un solo sitio donde guardarlos y los
  * mismos avisos); si el valor no estaba en ninguna lista, al guardar se añade a «En cartera».
  */
-export function SellPlan({ symbol, isin, name, price, average, currency, item }: Props) {
+export function SellPlan({ symbol, isin, name, price, stale, average, currency, item }: Props) {
   const qc = useQueryClient();
   const settings = useSettings().data ?? DEFAULT_SETTINGS;
   const names = settings.statusNames ?? DEFAULT_STATUS_NAMES;
@@ -129,7 +131,7 @@ export function SellPlan({ symbol, isin, name, price, average, currency, item }:
       </h3>
       {error && <p className="error-box sheet__error" role="alert">{error}</p>}
       {draft ? (
-        <SellLevelsFields draft={draft} onChange={(p) => setDraft((d) => d && { ...d, ...p })} now={price} currency={currency} bands={settings.bands} names={names} />
+        <SellLevelsFields draft={draft} onChange={(p) => setDraft((d) => d && { ...d, ...p })} now={price} stale={stale} currency={currency} bands={settings.bands} names={names} />
       ) : (
         <SellLevelsView
           item={item ?? NO_SELL}

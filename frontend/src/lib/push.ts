@@ -9,7 +9,8 @@ export const pushSupported = () =>
 export const needsHomeScreen = () =>
   /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.matchMedia('(display-mode: standalone)').matches;
 
-export function registerServiceWorker() {
+/** `open` lleva a la dirección del aviso que se toque con la app abierta (ver `openPath.ts`). */
+export function registerServiceWorker(open: (path: string) => void) {
   if (!('serviceWorker' in navigator)) return;
   void navigator.serviceWorker.register('/sw.js').catch(() => {});
   // Con la app delante ya no hay nada por ver en el icono. La demo no es la cuenta: no toca su número.
@@ -20,9 +21,7 @@ export function registerServiceWorker() {
   navigator.serviceWorker.addEventListener('message', (event: MessageEvent) => {
     const path = notificationPath(event.data, location.origin);
     if (path == null || path === location.pathname + location.search) return;
-    // Sin recargar: el enrutador (BrowserRouter) sigue el historial, así que basta con añadir la entrada y avisarle.
-    history.pushState(null, '', path);
-    window.dispatchEvent(new PopStateEvent('popstate'));
+    open(path);
   });
   navigator.serviceWorker.startMessages();
 }

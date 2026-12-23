@@ -937,6 +937,7 @@ fieldset.form__section { min-inline-size: 0; }
 .switch span { position: absolute; inset: 0; border-radius: 99px; background: var(--field-edge); transition: background 0.15s; pointer-events: none; }
 .switch span::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
 .switch input:checked + span { background: var(--accent); }
+.switch:has(:disabled) { opacity: .5; }
 .switch input:checked + span::after { transform: translateX(18px); }
 .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .columns-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px 14px; padding: 8px 0; }
@@ -1890,12 +1891,6 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 @media (max-width: 1050px) {
   .portfolio-overview { grid-template-columns: minmax(0, 1fr); }
   .portfolio-ledger, .portfolio-analytics { display: contents; }
-  .portfolio-summary { order: 0; }
-  .portfolio-charts { order: 1; }
-  .portfolio-breakdown { order: 2; }
-  .portfolio-annual { order: 2; }
-  .portfolio-mix { order: 3; }
-  .portfolio-lifetime { order: 4; }
 }
 @media (max-width: 600px) {
   .portfolio-overview { gap: 14px; }

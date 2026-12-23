@@ -14,7 +14,15 @@ test('al marcar una orden sale el nivel que toca, sigue a los niveles y se va al
   await expect(price).toHaveValue(level);
   await second.fill('15');
   await expect(price).toHaveValue('15');
+  // Tecleado, aunque quede igual que el propuesto, ya no lo mueven los niveles.
+  await price.fill('14');
+  await price.fill('15');
+  await second.fill('15,5');
+  await expect(price).toHaveValue('15');
+  await price.fill('');
+  await check.uncheck();
   await second.fill(level);
+  await check.check();
   // Desmarcada sin tocar el precio, no queda nada pendiente: «Cancelar» y cerrar no preguntan.
   await check.uncheck();
   await check.check();

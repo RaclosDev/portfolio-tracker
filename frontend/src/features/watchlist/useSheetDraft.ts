@@ -53,6 +53,7 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
     const levels = d.levels.map((x, j) => (j === i ? v : x));
     setD({ ...d, levels, orderPrice: order.releveled(d.orderPrice, levels, now) });
   };
+  const setOrderPrice = (orderPrice: string) => { order.typed(); setD((p) => ({ ...p, orderPrice })); };
   const setOrder = (on: boolean) => setD({ ...d, orderActive: on, orderPrice: order.toggled(on, d.orderPrice, d.levels, now) });
   const setSell = (patch: Partial<SellDraft>) => setD((p) => ({ ...p, ...patch }));
 
@@ -113,5 +114,5 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
     }
   };
 
-  return { d, dirty: JSON.stringify(d) !== initial, set, setLevel, setOrder, setSell, submit, keys, error, invalid, pending: save.isPending };
+  return { d, dirty: JSON.stringify(d) !== initial, set, setLevel, setOrder, setOrderPrice, setSell, submit, keys, error, invalid, pending: save.isPending };
 }

@@ -23,6 +23,8 @@ import { useOnline } from './lib/useOnline.ts';
 import { PricesOffline } from './lib/pricesOffline.ts';
 import { MOBILE, useMedia } from './lib/useMedia.ts';
 import { backSettled } from './components/backClose.ts';
+import { unlocked } from './lib/openPath.ts';
+import { keptSearch, valueParam } from './lib/valueParam.ts';
 import { setPrivate, usePrivate } from './lib/privacy.ts';
 import { usePullToRefresh } from './lib/usePullToRefresh.ts';
 import { ListMenu } from './components/ListMenu.tsx';
@@ -85,9 +87,9 @@ function scrollToTop() {
 const refreshError = (e: unknown) => { if (navigator.onLine !== false) toastError('No se pudieron actualizar las cotizaciones.')(e); };
 
 export function App() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const route = parseRoute(pathname);
-  if (!route) return <Navigate to={lastPath()} replace />;
+  if (!route) return <Navigate to={lastPath() + keptSearch(search)} replace />;
   return <AppScreen route={route} />;
 }
 
@@ -507,6 +509,26 @@ function AppScreen({ route }: { route: AppRoute }) {
     setTimeout(run, 0);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Abre la ficha de un valor desde un aviso (la campana o la notificación): en su lista o, si no está en ninguna, la previa. */
+  const openValue = (symbol: string) => qc.fetchQuery({ queryKey: keys.items, queryFn: api.items }).catch(() => []).then(async (items) => {
+    const mine = items.filter((i) => i.symbol === symbol);
+    const item = mine.find((i) => i.listId === listId) ?? mine[0];
+    if (!item) return setPeek({ symbol });
+    await backSettled();
+    openOnArrival();
+    setLocate(item.id);
+    if (window.location.pathname !== `${DEMO ? '/demo' : ''}${listPath(item.listId)}`) navigate(listPath(item.listId));
+  });
+  // Notificación tocada, con la app cerrada o abierta: `/lista/4?valor=IBE.MC`.
+  const { pathname, search } = useLocation();
+  useEffect(() => {
+    const symbol = valueParam(search);
+    if (!symbol) return;
+    // Fuera de la dirección: ni recargar ni «Atrás» la vuelven a abrir.
+    navigate(pathname, { replace: true });
+    void unlocked().then(() => openValue(symbol));
+  }, [search]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
     <PricesOffline value={!online ? 'Sin conexión: precio guardado' : refetchFailed ? 'Sin conexión con el servidor: precio guardado' : ''}>
     <div className="app">
@@ -783,14 +805,7 @@ function AppScreen({ route }: { route: AppRoute }) {
             itemIds={new Map((view?.rows ?? []).map((r) => [r.item.symbol, r.item.id]))}
             mine={myValues}
             onClose={() => setShowAlerts(false)}
-            onPeek={(symbol) => void qc.fetchQuery({ queryKey: keys.items, queryFn: api.items }).catch(() => []).then(async (items) => {
-              const item = items.find((i) => i.symbol === symbol);
-              if (!item) return setPeek({ symbol });
-              await backSettled();
-              openOnArrival();
-              setLocate(item.id);
-              navigate(listPath(item.listId));
-            })}
+            onPeek={(symbol) => void openValue(symbol)}
           />
         )}
       </Suspense>

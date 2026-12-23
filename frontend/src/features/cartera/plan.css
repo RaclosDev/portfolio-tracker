@@ -30,4 +30,3 @@
   min-height: 40px; padding: 6px 10px; border: 1px solid var(--field-edge); border-radius: 8px;
   background: var(--surface); color: var(--text); font: inherit;
 }
-@media (max-width: 1050px) { .portfolio-wealth, .portfolio-targets { order: 2; } }

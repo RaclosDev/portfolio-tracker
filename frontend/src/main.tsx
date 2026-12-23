@@ -55,6 +55,7 @@ import { installTooltips } from "./components/tooltips.ts";
 import { scrollBehavior } from "./lib/motion.ts";
 import { installErrorReporting } from "./lib/errorReporting.ts";
 import { installWebVitals } from "./lib/webVitals.ts";
+import { openPath } from "./lib/openPath.ts";
 import { registerServiceWorker } from "./lib/push.ts";
 import { rememberAndroidApp } from "./lib/androidApp.ts";
 import { initAndroidGoogleSignIn } from "./lib/androidGoogleSignIn.ts";
@@ -93,7 +94,7 @@ if (!EMBED && !DEMO) {
 if (location.pathname === "/" && !localStorage.getItem("cartera.session")) {
   preload(anton, { as: "font", type: "font/woff2", crossOrigin: "anonymous" });
 }
-if (!EMBED) registerServiceWorker();
+if (!EMBED) registerServiceWorker((path) => void openPath(path));
 installTooltips();
 installErrorReporting();
 if (!EMBED) installWebVitals();

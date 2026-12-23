@@ -210,7 +210,7 @@ export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline
             data-field="orderPrice"
             value={d.orderPrice}
             placeholder={d.levels[0] || cur}
-            onChange={(e) => ed.set('orderPrice', e.target.value)}
+            onChange={(e) => ed.setOrderPrice(e.target.value)}
           />
         ) : null}
         <span className="sheet-level__dist num">{d.orderActive ? pct(distTo(d.orderPrice || d.levels[0] || ''), 1) : ''}</span>

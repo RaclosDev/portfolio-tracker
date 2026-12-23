@@ -142,10 +142,10 @@ function Row({ label, hint, info, stacked, children }: {
   );
 }
 
-function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <label className="switch" title={label}>
-      <input type="checkbox" role="switch" aria-label={label} checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" role="switch" aria-label={label} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span />
     </label>
   );
@@ -279,7 +279,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const savedCards = useExtraCards();
   const [cardsDraft, setCardsDraft] = useState<Partial<ExtraCards>>({});
   const cards: ExtraCards = { wealth: cardsDraft.wealth ?? savedCards.wealth, targets: cardsDraft.targets ?? savedCards.targets };
-  const cardsChanged = cards.wealth !== savedCards.wealth || cards.targets !== savedCards.targets;
+  // Sin las preferencias de la cuenta no se sabe cómo están: ni se enseñan como apagadas ni se guardan.
+  const cardsChanged = savedCards.ready && (cards.wealth !== savedCards.wealth || cards.targets !== savedCards.targets);
 
   // Cambios sin guardar: «Atrás», ✕ y Cancelar preguntan antes de perderlos.
   const formState = JSON.stringify([
@@ -330,8 +331,13 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       colors,
     };
     try {
+      const before: ExtraCards = { wealth: savedCards.wealth, targets: savedCards.targets };
       if (cardsChanged) await savedCards.save.mutateAsync(cards);
-      const res = await update.mutateAsync(next);
+      const res = await update.mutateAsync(next).catch((e: unknown) => {
+        // O se guarda todo o nada: «Cancelar» tiene que dejarlo como estaba.
+        if (cardsChanged) savedCards.save.mutate(before);
+        throw e;
+      });
       saved.current = res;
       toast('Ajustes guardados.');
       onClose();
@@ -419,10 +425,10 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         </Row>
         <h4 className="settings-sub">En el resumen de Cartera</h4>
         <Row label="Patrimonio">
-          <Switch label="Patrimonio" checked={cards.wealth} onChange={(v) => setCardsDraft({ ...cardsDraft, wealth: v })} />
+          <Switch label="Patrimonio" disabled={!savedCards.ready} checked={cards.wealth} onChange={(v) => setCardsDraft({ ...cardsDraft, wealth: v })} />
         </Row>
         <Row label="Pesos objetivo">
-          <Switch label="Pesos objetivo" checked={cards.targets} onChange={(v) => setCardsDraft({ ...cardsDraft, targets: v })} />
+          <Switch label="Pesos objetivo" disabled={!savedCards.ready} checked={cards.targets} onChange={(v) => setCardsDraft({ ...cardsDraft, targets: v })} />
         </Row>
       </>
     ),
@@ -867,7 +873,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       onBack={mobile && inside ? () => setInside(false) : undefined}
       onClose={onClose}
       dirty={dirty}
-      busy={update.isPending}
+      busy={update.isPending || savedCards.save.isPending}
       className="dialog--settings"
       // Sin cambios no hay nada que guardar.
       footer={!dirty && !failed ? undefined : (
@@ -888,7 +894,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                 logout.reset();
                 void save();
               }}
-              disabled={update.isPending || logout.isPending}
+              disabled={update.isPending || savedCards.save.isPending || logout.isPending}
             >
               Guardar
             </button>

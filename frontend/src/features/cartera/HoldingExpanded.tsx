@@ -371,6 +371,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                 isin={sellAt.isin}
                 name={name}
                 price={sellAt.price}
+                stale={sellAt.stale}
                 average={sellAt.currency === cur ? avgNative : null}
                 currency={sellAt.currency}
                 item={item}

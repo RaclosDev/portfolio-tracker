@@ -327,7 +327,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
           <div className="grid-3">
             <div className="field">
               <label htmlFor="op">Precio límite</label>
-              <input id="op" {...invalid('op')} inputMode="decimal" value={orderPrice} placeholder={levels[0]} onChange={(e) => setOrderPrice(e.target.value)} />
+              <input id="op" {...invalid('op')} inputMode="decimal" value={orderPrice} placeholder={levels[0]} onChange={(e) => { buyOrder.typed(); setOrderPrice(e.target.value); }} />
               {help('op', understood(orderPrice, parseDecimal(orderPrice)))}
             </div>
             <div className="field">
@@ -349,7 +349,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
           <div className="grid-3">
             <div className="field">
               <label htmlFor="sop">Precio límite</label>
-              <input id="sop" {...invalid('sop')} inputMode="decimal" value={sellOrderPrice} placeholder={sellLevels[0]} onChange={(e) => setSellOrderPrice(e.target.value)} />
+              <input id="sop" {...invalid('sop')} inputMode="decimal" value={sellOrderPrice} placeholder={sellLevels[0]} onChange={(e) => { sellOrder.typed(); setSellOrderPrice(e.target.value); }} />
               {help('sop', understood(sellOrderPrice, parseDecimal(sellOrderPrice)))}
             </div>
             <div className="field">

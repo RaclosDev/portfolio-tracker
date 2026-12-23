@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test';
+import { mockServer } from './mockServer';
 
 /** Las dos tarjetas están apagadas de serie: se encienden en Ajustes, como lo haría cualquiera. */
 async function cards(page: Page, change: Record<string, boolean>) {
@@ -104,4 +105,49 @@ test('los pesos objetivo no pasan del 100 % y reparten la aportación', async ({
   await expect(card.locator('.target-list li')).toHaveCount(5);
   await card.getByLabel('Aportación (€)').fill('2000');
   await expect(card.locator('.contribution__list li').first()).toContainText('pasa al');
+});
+
+test('sin las preferencias de la cuenta, las tarjetas no se pueden cambiar: no se sabe cómo estaban', async ({ page, isMobile }) => {
+  const s = await mockServer(page);
+  s.intercept = async (route, path) => {
+    if (path !== '/api/bootstrap' && !path.includes('prefs')) return false;
+    await route.fulfill({ status: 500, json: {} });
+    return true;
+  };
+  await page.goto('/cartera');
+  await page.getByRole('button', { name: 'Ajustes' }).first().click();
+  const dialog = page.locator('dialog.dialog--settings');
+  if (isMobile) await dialog.locator('[data-section="general"]').click();
+  await expect(dialog.getByRole('switch', { name: 'Patrimonio' })).toBeDisabled();
+  await expect(dialog.getByRole('switch', { name: 'Pesos objetivo' })).toBeDisabled();
+});
+
+test('si los ajustes no se guardan, las tarjetas vuelven a como estaban', async ({ page, isMobile }) => {
+  const s = await mockServer(page);
+  s.intercept = async (route, path, method) => {
+    if (path !== '/api/settings' || method === 'GET') return false;
+    await route.fulfill({ status: 500, json: {} });
+    return true;
+  };
+  await page.goto('/cartera');
+  await page.getByRole('button', { name: 'Ajustes' }).first().click();
+  const dialog = page.locator('dialog.dialog--settings');
+  if (isMobile) await dialog.locator('[data-section="general"]').click();
+  await dialog.getByRole('switch', { name: 'Patrimonio' }).dispatchEvent('click');
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  const sent = () => s.calls.filter((c) => c.path.includes('prefs') && c.method !== 'GET').map((c) => JSON.stringify(c.body)).filter((b) => b.includes('cartera.tarjetas'));
+  await expect.poll(() => sent().length).toBe(2);
+  expect(sent()[1]).toContain('"wealth":false');
+});
+
+test('en una columna, el tabulador recorre las tarjetas en el orden en que se ven', async ({ page }) => {
+  for (const width of [390, 820, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/demo/cartera');
+    await expect(page.locator('.portfolio-mix')).toBeVisible();
+    const tops = await page.locator('.portfolio-overview .pcard').evaluateAll((els) => els.map((e) => ({ y: e.getBoundingClientRect().top, x: e.getBoundingClientRect().left })));
+    if (width < 1050) expect(tops.map((t) => t.y)).toEqual(tops.map((t) => t.y).sort((a, b) => a - b));
+    else expect(new Set(tops.map((t) => Math.round(t.x))).size).toBeGreaterThan(1);
+  }
 });

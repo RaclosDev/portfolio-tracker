@@ -38,7 +38,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -76,7 +75,7 @@ class AlertServiceTest {
     void setUp() {
         when(states.findById(user)).thenReturn(Optional.empty());
         when(states.save(any(AlertState.class))).thenAnswer(i -> i.getArgument(0));
-        when(watchlist.build(any(), any(), any(), anyBoolean(), any()))
+        when(watchlist.build(any(), any(), any(), any()))
                 .thenAnswer(i -> new WatchlistView(null, Settings.DEFAULTS, rows, Map.of(), List.of(), "", null));
         use(settings(true, false));
     }
@@ -149,9 +148,9 @@ class AlertServiceTest {
         tick(NOON);
         tick(NOON.plusSeconds(10));
         tick(NOON.plusSeconds(20));
-        verify(watchlist, times(1)).build(any(), any(), any(), anyBoolean(), any());
+        verify(watchlist, times(1)).build(any(), any(), any(), any());
         tick(NOON.plus(AlertService.SLOW_INTERVAL).plusSeconds(1));
-        verify(watchlist, times(2)).build(any(), any(), any(), anyBoolean(), any());
+        verify(watchlist, times(2)).build(any(), any(), any(), any());
     }
 
     @Test
@@ -159,7 +158,7 @@ class AlertServiceTest {
         rows = List.of(row("CLOSED"), row("CLOSED"));
         tick(NOON);
         tick(NOON.plusSeconds(10));
-        verify(watchlist, times(1)).build(any(), any(), any(), anyBoolean(), any());
+        verify(watchlist, times(1)).build(any(), any(), any(), any());
     }
 
     @Test
@@ -167,7 +166,7 @@ class AlertServiceTest {
         rows = List.of(row("CLOSED"), row("REGULAR"));
         tick(NOON);
         tick(NOON.plusSeconds(10));
-        verify(watchlist, times(2)).build(any(), any(), any(), anyBoolean(), any());
+        verify(watchlist, times(2)).build(any(), any(), any(), any());
     }
 
     @Test
@@ -176,7 +175,7 @@ class AlertServiceTest {
         tick(NOON);
         service.onUserDataChanged(new UserDataChangedEvent(user));
         tick(NOON.plusSeconds(10));
-        verify(watchlist, times(2)).build(any(), any(), any(), anyBoolean(), any());
+        verify(watchlist, times(2)).build(any(), any(), any(), any());
     }
 
     @Test
@@ -186,7 +185,7 @@ class AlertServiceTest {
         tick(NOON);
         tick(NOON.plusSeconds(10));
         // Los precios se siguen mirando (los avisos funcionan) y la copia se intenta una sola vez por ahora.
-        verify(watchlist, times(2)).build(any(), any(), any(), anyBoolean(), any());
+        verify(watchlist, times(2)).build(any(), any(), any(), any());
         verify(backup, times(1)).dailySnapshot(any());
         tick(NOON.plus(AlertService.BACKUP_RETRY).plusSeconds(1));
         verify(backup, times(2)).dailySnapshot(any());
@@ -260,16 +259,16 @@ class AlertServiceTest {
         rows = List.of(row("REGULAR"));
         tick(NIGHT);
         tick(NIGHT.plusSeconds(10));
-        verify(watchlist, never()).build(any(), any(), any(), anyBoolean(), any());
+        verify(watchlist, never()).build(any(), any(), any(), any());
         // Con una orden y su bolsa cerrada se mira de vez en cuando, no cada vuelta.
         service.onUserDataChanged(new UserDataChangedEvent(user));
         use(settings(true, false, true), WITH_ORDER);
         rows = List.of(orderRow("CLOSED"));
         tick(NIGHT.plusSeconds(20));
         tick(NIGHT.plusSeconds(30));
-        verify(watchlist, times(1)).build(any(), any(), any(), anyBoolean(), any());
+        verify(watchlist, times(1)).build(any(), any(), any(), any());
         tick(NIGHT.plusSeconds(20).plus(AlertService.SLOW_INTERVAL).plusSeconds(1));
-        verify(watchlist, times(2)).build(any(), any(), any(), anyBoolean(), any());
+        verify(watchlist, times(2)).build(any(), any(), any(), any());
     }
 
     // --- B5: un aviso que no llega a ningún dispositivo se reintenta, pocas veces
@@ -311,11 +310,11 @@ class AlertServiceTest {
         tick(NOON);
         var payload = org.mockito.ArgumentCaptor.forClass(com.cartera.dto.alerts.AlertDtos.PushPayload.class);
         verify(push).sendAll(eq(user), payload.capture());
-        assertThat(payload.getValue().url()).isEqualTo("/lista/7");
-        // Un aviso de precio de un valor que no está en ninguna lista abre la última pantalla.
+        assertThat(payload.getValue().url()).isEqualTo("/lista/7?valor=SAN.MC");
+        // Un aviso de precio de un valor que no está en ninguna lista abre su ficha sobre la última pantalla.
         var price = new com.cartera.dto.alerts.AlertDtos.Alert(com.cartera.dto.alerts.AlertDtos.AlertKind.price, 0,
-                "OTRO", "t", "b");
-        assertThat(AlertService.urlOf(price, rows)).isEqualTo("/");
+                "^IBEX", "t", "b");
+        assertThat(AlertService.urlOf(price, rows)).isEqualTo("/?valor=%5EIBEX");
     }
 
     // --- O12: durante un despliegue solo avisa la instancia que tiene el relevo
@@ -408,7 +407,7 @@ class AlertServiceTest {
         when(push.sendAll(any(), any())).thenReturn(new SendResult(1, 0));
         tick(NOON);
         tick(NOON.plusSeconds(10));
-        verify(watchlist, times(1)).build(any(), any(), any(), anyBoolean(), any());
+        verify(watchlist, times(1)).build(any(), any(), any(), any());
     }
 
     // --- P2-17: una orden tocada no se pierde si la base de datos falla
@@ -489,7 +488,7 @@ class AlertServiceTest {
         rows = List.of(row("CLOSED"), fund("MUTUALFUND", "2026-11-25"));
         tick(NOON);
         tick(NOON.plusSeconds(10));
-        verify(watchlist, times(1)).build(any(), any(), any(), anyBoolean(), any());
+        verify(watchlist, times(1)).build(any(), any(), any(), any());
         // Un valor de bolsa sin estado (la fuente no lo dice) puede estar cotizando: se sigue mirando.
         assertThat(AlertService.allClosed(List.of(fund("ETF", "2026-11-25")))).isFalse();
         assertThat(AlertService.allClosed(List.of(fund("MUTUALFUND", null)))).isFalse();
@@ -503,17 +502,35 @@ class AlertServiceTest {
         when(watchlist.quotes(any(), any())).thenReturn(Map.of(alert.symbol(), quote));
     }
 
+    /** Con varias listas y un aviso de precio, los precios se piden una sola vez por vuelta, sin repetir valores. */
+    @Test
+    void allTheListsAndPriceAlertsShareOneQuoteRequest() {
+        Settings d = settings(true, false);
+        Settings s = new Settings(d.baseCurrency(), d.defaultInvest(), d.bands(), d.statusNames(), d.tagNames(),
+                d.blinkReached(), d.refreshSeconds(), d.colors(), d.skin(), d.theme(), d.appIcon(), d.density(),
+                d.fontSize(), d.hiddenColumns(), d.extraColumns(), d.notifications(),
+                List.of(new Settings.PriceAlert("a1", "AAPL", null, "below", 5, null, null)));
+        ItemResponse san = WITH_ORDER;
+        when(workset.get(user)).thenReturn(new AlertWorkset.UserData(s, List.of(
+                new AlertWorkset.ListData(new ListResponse(7L, "Una", 1), List.of(san)),
+                new AlertWorkset.ListData(new ListResponse(8L, "Otra", 1), List.of(san)))));
+        tick(NOON);
+        verify(watchlist, times(1)).quotes(any(), any());
+        verify(watchlist).quotes(org.mockito.ArgumentMatchers.argThat(l -> l.size() == 2 && l.containsAll(List.of("SAN.MC", "AAPL"))), any());
+        verify(watchlist, times(2)).build(any(), any(), any(), any());
+    }
+
     @Test
     void aPriceAlertOnAnOpenMarketKeepsTheNormalPace() {
         rows = List.of(row("CLOSED"));
         usePriceAlert(new Settings.PriceAlert("a1", "AAPL", null, "below", 5, null, null), row("REGULAR").quote());
         tick(NOON);
         tick(NOON.plusSeconds(10));
-        verify(watchlist, times(2)).build(any(), any(), any(), anyBoolean(), any());
+        verify(watchlist, times(2)).build(any(), any(), any(), any());
         usePriceAlert(new Settings.PriceAlert("a1", "AAPL", null, "below", 5, null, null), row("CLOSED").quote());
         tick(NOON.plusSeconds(20));
         tick(NOON.plusSeconds(30));
-        verify(watchlist, times(3)).build(any(), any(), any(), anyBoolean(), any());
+        verify(watchlist, times(3)).build(any(), any(), any(), any());
     }
 
     // --- P2-24: valores silenciados, fines de semana y cambio de tramos

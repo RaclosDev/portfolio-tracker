@@ -343,7 +343,7 @@ public class MarketService {
         try {
             fetched = provider.getQuotes(missing);
         } catch (RuntimeException e) {
-            onProviderError(e, "No se pudieron obtener cotizaciones (" + String.join(", ", missing) + ")");
+            onProviderError(e, "No se pudieron obtener " + missing.size() + " cotizaciones");
         }
         Map<String, Quote> bySymbol = new HashMap<>();
         for (Quote q : fetched) bySymbol.put(q.symbol().toUpperCase(Locale.ROOT), q);

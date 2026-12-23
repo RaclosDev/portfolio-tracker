@@ -134,7 +134,7 @@ export function SellLevelsFields({ draft: d, onChange, now, stale, currency, ban
             data-field="sellOrderPrice"
             value={d.sellOrderPrice}
             placeholder={d.sellLevels[0] || currency}
-            onChange={(e) => onChange({ sellOrderPrice: e.target.value })}
+            onChange={(e) => { order.typed(); onChange({ sellOrderPrice: e.target.value }); }}
           />
         ) : null}
         <span className="sheet-level__dist num">{d.sellOrderActive ? pct(distTo(d.sellOrderPrice || d.sellLevels[0] || ''), 1) : ''}</span>
