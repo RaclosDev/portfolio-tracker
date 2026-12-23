@@ -1,16 +1,18 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import swSource from '../../public/sw.js?raw';
-import { forgetPushAccount, rememberPushAccount } from './pushAccount.ts';
+import { clearBadge, forgetPushAccount, rememberPushAccount } from './pushAccount.ts';
 
 /** Carga `public/sw.js` con un `self` simulado y devuelve lo necesario para lanzarle pushes. */
 function loadServiceWorker(fetchImpl: (request: unknown) => Promise<Response> = async () => new Response('ok')) {
   const handlers: Record<string, (event: unknown) => void> = {};
   const showNotification = vi.fn(async () => {});
-  const windows: { url: string; focus: () => Promise<unknown>; postMessage: ReturnType<typeof vi.fn> }[] = [];
+  const setAppBadge = vi.fn(async (_n: number) => {});
+  const windows: { url: string; visibilityState?: string; focus: () => Promise<unknown>; postMessage: ReturnType<typeof vi.fn> }[] = [];
   const self = {
     addEventListener: (type: string, handler: (event: unknown) => void) => { handlers[type] = handler; },
     registration: { showNotification },
+    navigator: { setAppBadge },
     clients: {
       claim: async () => {},
       matchAll: async () => windows,
@@ -43,7 +45,7 @@ function loadServiceWorker(fetchImpl: (request: unknown) => Promise<Response> = 
     handlers.fetch!({ request: { mode, method, url: 'https://cartera.test/lista/4' }, preloadResponse: Promise.resolve(undefined), respondWith: (p: Promise<Response>) => { answer = p; } });
     return answer;
   }
-  return { push, click, request, showNotification, windows, openWindow: self.clients.openWindow };
+  return { push, click, request, showNotification, setAppBadge, windows, openWindow: self.clients.openWindow };
 }
 
 const aviso = { title: 'ACME', body: 'Ha tocado tu nivel', tag: 'a1', url: '/lista', accountId: 'cuenta-1' };
@@ -84,6 +86,40 @@ describe('service worker: avisos push', () => {
     const sw = loadServiceWorker();
     await sw.push({ title: 'ACME', body: 'x' });
     expect(sw.showNotification).not.toHaveBeenCalled();
+  });
+});
+
+describe('service worker: número en el icono', () => {
+  beforeEach(async () => { await forgetPushAccount(); });
+
+  it('cuenta los avisos distintos hasta que se abre la app', async () => {
+    await rememberPushAccount('cuenta-1');
+    const sw = loadServiceWorker();
+    await sw.push(aviso);
+    await sw.push(aviso);
+    await sw.push({ ...aviso, tag: 'a2' });
+    expect(sw.setAppBadge.mock.calls.map(([n]) => n)).toEqual([1, 1, 2]);
+    await clearBadge();
+    await sw.push({ ...aviso, tag: 'a3' });
+    expect(sw.setAppBadge).toHaveBeenLastCalledWith(1);
+  });
+
+  it('con la app delante no suma, y lo de otra cuenta tampoco', async () => {
+    await rememberPushAccount('cuenta-1');
+    const sw = loadServiceWorker();
+    await sw.push({ ...aviso, accountId: 'cuenta-2' });
+    sw.windows.push({ url: 'https://cartera.test/', visibilityState: 'visible', focus: async () => null, postMessage: vi.fn() });
+    await sw.push(aviso);
+    expect(sw.showNotification).toHaveBeenCalledTimes(1);
+    expect(sw.setAppBadge).not.toHaveBeenCalled();
+  });
+
+  it('si el número falla, el aviso sale igual', async () => {
+    await rememberPushAccount('cuenta-1');
+    const sw = loadServiceWorker();
+    sw.setAppBadge.mockRejectedValueOnce(new Error('no'));
+    await sw.push(aviso);
+    expect(sw.showNotification).toHaveBeenCalledTimes(1);
   });
 });
 

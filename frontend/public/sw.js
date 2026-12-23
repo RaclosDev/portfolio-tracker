@@ -70,6 +70,34 @@ function readAccount() {
   });
 }
 
+// Número del icono: los avisos que llegan con la app cerrada, sin repetir los que se sustituyen (mismo `tag`). La página
+// lo borra al abrirse (src/lib/pushAccount.ts). No se cuentan las notificaciones: al descartarlas dejan de estar.
+async function countUnseen(tag) {
+  if (!self.navigator?.setAppBadge) return;
+  const windows = await self.clients.matchAll({ type: 'window' });
+  if (windows.some((w) => w.visibilityState === 'visible')) return;
+  const total = await new Promise((resolve, reject) => {
+    const open = indexedDB.open('cartera-push', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('account');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('account', 'readwrite');
+      const store = tx.objectStore('account');
+      let count = 0;
+      const get = store.get('unseen');
+      get.onsuccess = () => {
+        const unseen = new Set(get.result ?? []).add(tag || `sin-tag-${Date.now()}`);
+        count = unseen.size;
+        store.put([...unseen], 'unseen');
+      };
+      tx.oncomplete = () => { db.close(); resolve(count); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  });
+  await self.navigator.setAppBadge(total);
+}
+
 self.addEventListener('push', (event) => {
   let data = {};
   try {
@@ -93,6 +121,7 @@ self.addEventListener('push', (event) => {
         renotify: !!data.tag,
         data: { url: data.url || '/' },
       });
+      await countUnseen(data.tag).catch(() => {});
     })().catch(() => {}),
   );
 });

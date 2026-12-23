@@ -1,5 +1,7 @@
-import type { CarteraView, PortfolioHistory } from '@/shared';
-import { AUTH_CHANGED, DEMO, LS_HISTORY } from './client.ts';
+import { localToday, type CarteraView, type PortfolioHistory } from '@/shared';
+import type { QueryClient } from '@tanstack/react-query';
+import { periodStart } from '../features/cartera/historyRange.ts';
+import { api, AUTH_CHANGED, DEMO, LS_HISTORY } from './client.ts';
 
 /** Como la copia de la primera pantalla (`bootstrap.ts`): pasado este tiempo, mejor el esqueleto que una línea vieja. */
 const MAX_AGE_MS = 3 * 24 * 3600_000;
@@ -35,6 +37,24 @@ export function savedHistory(registry: string): PortfolioHistory | undefined {
   } catch {
     return undefined;
   }
+}
+
+export const historyKey = (from: string, to: string, tickers: string[] | undefined, registry: string) =>
+  ['portfolio-history', from, to, tickers?.join(',') ?? '', registry];
+
+/**
+ * Pide la Evolución de un año en cuanto se conocen las operaciones, sin esperar a que se monte Cartera: es lo que más
+ * tarda. Con una copia guardada no hace falta (se pinta ella mientras llega la de ahora).
+ */
+export function prefetchHistory(qc: QueryClient, view: CarteraView) {
+  const registry = registryKey(view);
+  if (!view.operations.length || savedHistory(registry)) return;
+  const to = localToday();
+  const from = periodStart('1y', to, view.operations.reduce((d, o) => (o.date < d ? o.date : d), to));
+  const asked = account();
+  // Se guarda aunque no se llegue a abrir Cartera: si no, se repetiría en cada arranque.
+  void qc.fetchQuery({ queryKey: historyKey(from, to, undefined, registry), queryFn: () => api.portfolioHistory(from, to), staleTime: 5 * 60_000, retry: false })
+    .then((data) => { if (account() === asked) saveHistory(registry, data); }, () => undefined);
 }
 
 export function saveHistory(registry: string, data: PortfolioHistory) {

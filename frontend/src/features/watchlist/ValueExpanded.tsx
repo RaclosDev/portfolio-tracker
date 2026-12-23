@@ -158,6 +158,7 @@ export function ValueExpanded({ row, base, width, onEdit, onBought, onSold, onIn
       price={shownPrice ?? null}
       currency={quote?.currency}
       changePct={quote?.changePct}
+      stale={quote?.stale}
       extra={<ExtQuote quote={quote} iconAlone />}
       status={status}
       tools={tools}

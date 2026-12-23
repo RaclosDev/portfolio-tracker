@@ -276,6 +276,9 @@ html:has(.pt-page) {
 
 /* ---------- Secciones ---------- */
 .pt-sec {
+  /* Lo de debajo del héroe no se maqueta hasta acercarse: el primer pintado no lo espera. */
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 900px;
   padding-top: 112px;
 }
 .pt-eyebrow {

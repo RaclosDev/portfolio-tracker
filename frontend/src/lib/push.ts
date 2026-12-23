@@ -1,5 +1,6 @@
 /** Notificaciones del navegador (Web Push): activar o desactivar en ESTE dispositivo. */
-import { api } from '../api/client.ts';
+import { api, DEMO } from '../api/client.ts';
+import { clearBadge } from './pushAccount.ts';
 
 export const pushSupported = () =>
   typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -11,6 +12,10 @@ export const needsHomeScreen = () =>
 export function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   void navigator.serviceWorker.register('/sw.js').catch(() => {});
+  // Con la app delante ya no hay nada por ver en el icono. La demo no es la cuenta: no toca su número.
+  const seen = () => { if (!DEMO && document.visibilityState === 'visible') void clearBadge(); };
+  seen();
+  document.addEventListener('visibilitychange', seen);
   // Al pulsar un aviso con la app abierta, el service worker pide ir a su dirección (public/sw.js).
   navigator.serviceWorker.addEventListener('message', (event: MessageEvent) => {
     const path = notificationPath(event.data, location.origin);

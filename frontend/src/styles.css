@@ -839,10 +839,15 @@ fieldset.form__section { min-inline-size: 0; }
  * rato y con una lista larga ocupaba el procesador entero de un móvil con la pantalla quieta.
  */
 .wl-table--blink .row--reached td { background: var(--reached-bg); animation: blink-reached 1.4s ease-in-out 3; }
-.wl-table--blink .row--reached .pill--reached { animation: blink-pill 1.4s ease-in-out 3; }
-@keyframes blink-pill { 50% { box-shadow: 0 0 0 3px var(--reached-bg); } }
+/* El halo cambia de opacidad y no de sombra: la sombra repintaba la página en cada cuadro y frenaba abrir una ficha. */
+.wl-table--blink .row--reached .pill--reached { position: relative; }
+.wl-table--blink .row--reached .pill--reached::after {
+  content: ''; position: absolute; inset: 0.5px; border-radius: inherit; box-shadow: 0 0 0 3.5px var(--reached-bg);
+  opacity: 0; pointer-events: none; animation: blink-pill 1.4s ease-in-out 3;
+}
+@keyframes blink-pill { 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .wl-table--blink .row--reached td, .wl-table--blink .row--reached .pill--reached { animation: none; }
+  .wl-table--blink .row--reached td, .wl-table--blink .row--reached .pill--reached::after { animation: none; }
 }
 
 /* ---------- Densidad de la tabla (Ajustes → Aspecto) ---------- */
@@ -1391,6 +1396,7 @@ fieldset.form__section { min-inline-size: 0; }
 }
 .xp__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
 .xp__quote { display: flex; align-items: baseline; gap: 10px; }
+.xp__price .stale { margin: 0 6px 0 0; }
 .xp__id { display: none; }
 /* En escritorio el detalle es la ficha del valor: su fila de la tabla repetía precio, compras y orden, así que se oculta
    y el nombre sube a la cabecera. El carril de la izquierda ya dice qué valor está abierto. */
@@ -1717,7 +1723,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .wl-table--watchlist .col-mobile-price .stack--right { align-items: flex-end; }
   .wl-table--watchlist .col-mobile-price .num.strong { font-size: var(--fs-md); }
   .wl-table--watchlist .col-mobile-signal .stack--right { align-items: flex-end; }
-  .wl-table--watchlist .col-mobile-signal .pill { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+  .wl-table--watchlist .col-mobile-signal .pill { display: inline-block; max-width: 100%; overflow: clip; overflow-clip-margin: 3px; text-overflow: ellipsis; vertical-align: middle; }
   .wl-table--watchlist tr.row--open td { background: var(--surface-2); }
   .wl-table--watchlist tr.row-expand { display: table-row; border: 0; border-radius: 0; }
   .wl-table--watchlist tr.row-expand > td {
@@ -2699,6 +2705,10 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
   :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-name { width: 36%; }
   :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-price { width: 31%; }
   :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-buy { width: 33%; }
+  @media (max-width: 350px) {
+    :root:root[data-font='xlarge'] table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-name { width: 31%; }
+    :root:root[data-font='xlarge'] table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-buy { width: 38%; }
+  }
 }
 /* Zonas táctiles de 44 px en lo que faltaba: campos de los formularios, buscadores, menús desplegables y las
    pestañas de la ficha. */

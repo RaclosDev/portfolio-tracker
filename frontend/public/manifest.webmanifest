@@ -17,8 +17,9 @@
     { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
+    { "name": "Nueva operación", "short_name": "Operación", "url": "/cartera?atajo=operacion", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Buscar un valor", "short_name": "Buscar", "url": "/lista?atajo=buscar", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
     { "name": "Mi cartera", "short_name": "Cartera", "url": "/cartera", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Registro de operaciones", "short_name": "Registro", "url": "/cartera/registro", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] },
     { "name": "Lista de vigilancia", "short_name": "Lista", "url": "/lista", "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }] }
   ]
 }

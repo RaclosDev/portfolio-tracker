@@ -186,7 +186,7 @@ export function Gate({ children }: { children: ReactNode }) {
     const access = { googleClientId, registrationEnabled };
     const home = <Landing canRegister={registrationEnabled} />;
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={early ? <EnterSplash label="Cargando…" /> : null}>
         <Routes location={background ?? location}>
           <Route path="/login" element={<AuthPage {...access} />} />
           <Route path="/registro" element={registrationEnabled

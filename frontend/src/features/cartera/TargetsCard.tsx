@@ -35,7 +35,7 @@ function TargetsDialog({ targets, model, save, onClose }: {
     return pct ? String(pct).replace('.', ',') : '';
   };
   const put = (next: Draft) => {
-    if (!rows.some((r) => r.ticker === next.ticker)) setRows([...rows, next]);
+    if (!rows.some((r) => r.ticker.toLowerCase() === next.ticker.toLowerCase())) setRows([...rows, next]);
     setAdded('');
   };
   const bad = rows.find((r) => !((parseDecimal(r.pct) ?? 0) > 0));
@@ -44,7 +44,10 @@ function TargetsDialog({ targets, model, save, onClose }: {
   const add = () => {
     const text = added.trim();
     if (!text) return;
-    const row = left.find((r) => r.name === text || r.ticker.toLowerCase() === text.toLowerCase());
+    // Con el emparejamiento de siempre (nombre, ticker o símbolo, sin tildes ni mayúsculas): escrito de otra manera, el
+    // mismo valor salía dos veces y el reparto lo contaba por separado.
+    const row = targetRows([{ ticker: text, name: text, weight: 0 }], open, summary.valueEur)[0]!.row;
+    if (row && taken.has(row.ticker)) return setAdded('');
     put(row ? { ticker: row.ticker, name: row.name, pct: '' } : { ticker: text, name: text, pct: '' });
   };
   const submit = () => save.mutate(

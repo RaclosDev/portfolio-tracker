@@ -325,14 +325,17 @@ export function LiveApp() {
   }, []);
   const tabs = useRef<HTMLDivElement>(null);
   const [pill, setPill] = useState<{ x: number; w: number } | null>(null);
+  const measured = useRef(false);
   useLayoutEffect(() => {
     const el = tabs.current;
     if (!el) return;
     const measure = () => {
       const tab = el.querySelector<HTMLElement>('[aria-selected="true"]');
+      measured.current = true;
       if (tab) setPill({ x: tab.offsetLeft, w: tab.offsetWidth });
     };
-    measure();
+    // La primera medida la da el observador: aquí obligaría a maquetar una sección que aún no se ve.
+    if (measured.current) measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();

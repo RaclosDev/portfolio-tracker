@@ -41,6 +41,15 @@ test('los pesos objetivo no pasan del 100 % y reparten la aportación', async ({
   await dialog.getByLabel('Añadir un valor').fill('Oro');
   await dialog.getByRole('button', { name: 'Añadir', exact: true }).click();
   await dialog.getByLabel('Objetivo de Oro (%)').fill('60');
+  // El mismo valor escrito de otra manera no se repite.
+  const rows = dialog.getByLabel(/^Objetivo de/);
+  const before = await rows.count();
+  for (const again of ['oro', 'banco santander', 'SAN.MC', 'san']) {
+    await dialog.getByLabel('Añadir un valor').fill(again);
+    await dialog.getByRole('button', { name: 'Añadir', exact: true }).click();
+    await expect(dialog.getByLabel('Añadir un valor')).toHaveValue('');
+  }
+  expect(await rows.count()).toBe(before);
   await expect(dialog.getByText('no pueden pasar del 100 %')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Guardar' })).toBeDisabled();
   await dialog.getByLabel('Objetivo de Oro (%)').fill('5');

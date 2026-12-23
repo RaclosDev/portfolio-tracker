@@ -20,9 +20,17 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 - «Variación de hoy» del Resumen se puede tocar: abre «En cartera» ordenada por lo que más ha movido el día (#338).
 - Si una gráfica del Resumen falla, el resto de la cartera sigue; y volver a entrar tras caducar la sesión cierra siempre el aviso (#338).
 - La página ya no da un salto al llegar la letra en la primera visita (#338).
+- La gráfica de Evolución se pide por adelantado: al pasar de Vigilar a Cartera ya está (#NNN).
+- La portada sale sin esperar al servidor y sin preparar lo que queda más abajo (#NNN).
+- Abrir una ficha justo al cargar una lista larga ya no se atasca con el parpadeo de los valores en su precio (#NNN).
 
 ### Nuevo
 
+- El icono de la app enseña cuántos avisos de precio han llegado sin ver (#NNN).
+- Atajos del icono: «Nueva operación» y «Buscar un valor» (#NNN).
+- En el móvil, la ficha marca el precio cuando es el último guardado por falta de conexión (#NNN).
+- Los pesos objetivo se eligen tocando tus valores, con lo que pesan hoy, y un mismo valor no se repite (#NNN).
+- Al pasar de un valor a otro deslizando se mueve la ficha entera; las ventas «Lejos» llevan el punto hueco (#NNN).
 - Al tocar un año en «Ventas y cobros por año» sale su resumen: de dónde viene, los que más contaron, comisiones y retenciones, con imagen para compartir (#338).
 - «Nuevo aviso» en la campana: se busca el valor y se pone el precio sin pasar por su ficha (#338).
 - En el móvil, deslizar la cabecera de la ficha pasa al valor de al lado, en Vigilar y en Cartera (#338).

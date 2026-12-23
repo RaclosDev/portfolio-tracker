@@ -20,6 +20,7 @@ import { WatchlistPage } from './features/watchlist/WatchlistPage.tsx';
 import { Icon } from './components/Icon.tsx';
 import { HoverInfo } from './components/HoverInfo.tsx';
 import { useOnline } from './lib/useOnline.ts';
+import { PricesOffline } from './lib/pricesOffline.ts';
 import { MOBILE, useMedia } from './lib/useMedia.ts';
 import { backSettled } from './components/backClose.ts';
 import { setPrivate, usePrivate } from './lib/privacy.ts';
@@ -264,6 +265,7 @@ function AppScreen({ route }: { route: AppRoute }) {
 
   // Móvil: el buscador de la cabecera se despliega sobre ella al pulsar la lupa.
   const [searching, setSearching] = useState(false);
+  const [shortcut] = useState(() => new URLSearchParams(window.location.search).get('atajo'));
   const openSearch = () => {
     flushSync(() => setSearching(true)); // el foco va en el mismo toque: así el iPhone abre el teclado
     document.getElementById('buscar-cualquier-valor')?.focus();
@@ -486,7 +488,21 @@ function AppScreen({ route }: { route: AppRoute }) {
     else toast('Abre una lista tuya para añadir valores.');
   };
 
+  // Atajos del icono (`manifest.webmanifest`): se quita de la dirección para que recargar o «Atrás» no lo repita, y con la
+  // app bloqueada se espera a la huella. Solo abre lo de siempre: no guarda ni rellena nada.
+  useEffect(() => {
+    if (!shortcut) return;
+    window.history.replaceState(window.history.state, '', window.location.pathname);
+    const run = () => {
+      if (document.documentElement.hasAttribute('data-locked')) return void setTimeout(run, 200);
+      if (shortcut === 'operacion') addFromBar();
+      else if (shortcut === 'buscar') openSearch();
+    };
+    setTimeout(run, 0);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   return (
+    <PricesOffline value={!online ? 'Sin conexión: precio guardado' : refetchFailed ? 'Sin conexión con el servidor: precio guardado' : ''}>
     <div className="app">
       <a className="skip-link" href="#contenido">Saltar al contenido</a>
       {DEMO && !EMBED && (
@@ -774,5 +790,6 @@ function AppScreen({ route }: { route: AppRoute }) {
       </Suspense>
       </SectionBoundary>
     </div>
+    </PricesOffline>
   );
 }

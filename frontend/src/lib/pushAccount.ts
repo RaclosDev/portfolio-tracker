@@ -7,6 +7,8 @@
 const DB_NAME = 'cartera-push';
 const STORE = 'account';
 const KEY = 'accountId';
+/** Avisos llegados con la app cerrada: el número del icono. Los apunta `public/sw.js`. */
+const UNSEEN = 'unseen';
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -17,13 +19,18 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
-async function write(id: string | null): Promise<void> {
+/** Quita el número del icono: la app está delante, o ya no hay sesión. */
+export function clearBadge(): Promise<void> {
+  void navigator.clearAppBadge?.().catch(() => {});
+  return inStore((store) => store.delete(UNSEEN)).catch(() => {});
+}
+
+async function inStore(change: (store: IDBObjectStore) => void): Promise<void> {
   const db = await openDb();
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite');
-      if (id === null) tx.objectStore(STORE).delete(KEY);
-      else tx.objectStore(STORE).put(id, KEY);
+      change(tx.objectStore(STORE));
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
@@ -34,7 +41,10 @@ async function write(id: string | null): Promise<void> {
 }
 
 /** Anota la cuenta de la sesión abierta (al iniciar sesión y al arrancar con sesión). No lanza. */
-export const rememberPushAccount = (id: string) => write(id).catch(() => {});
+export const rememberPushAccount = (id: string) => inStore((store) => store.put(id, KEY)).catch(() => {});
 
 /** Borra la cuenta (al cerrar o perder la sesión): sin ella, el service worker descarta los avisos. No lanza. */
-export const forgetPushAccount = () => write(null).catch(() => {});
+export const forgetPushAccount = async () => {
+  await inStore((store) => store.delete(KEY)).catch(() => {});
+  await clearBadge();
+};
