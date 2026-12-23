@@ -70,14 +70,15 @@ function History({ first, mode, selection, onSelection, liveValue, tickers, regi
     // Tras apuntar una operación, la gráfica de antes se queda hasta que llega la nueva (sin el precio en directo).
     placeholderData: (previous: PortfolioHistory | undefined, query?: { queryKey: readonly unknown[] }) =>
       query && query.queryKey[1] === from && query.queryKey[2] === to && query.queryKey[3] === (tickers?.join(',') ?? '') ? previous : undefined });
-  // La de un año sin filtros es la que sale al entrar: se pinta la última guardada hasta que llegue la de ahora, y se
+  // La de un año (con el filtro guardado, si lo hay) es la que sale al entrar: se pinta la última guardada hasta que llegue la de ahora, y se
   // queda si no llega. No entra en la caché de consultas: así se pide siempre.
-  const isDefault = period === '1y' && !tickers;
-  const saved = useMemo(() => savedHistory(registry), [registry]);
+  const isDefault = period === '1y';
+  const tickersKey = tickers?.join(',');
+  const saved = useMemo(() => savedHistory(registry, tickersKey?.split(',')), [registry, tickersKey]);
   const data = history.data ?? (isDefault && valid ? saved : undefined);
   const updating = history.isPlaceholderData || (!history.data && !!data && !history.isError);
   const points = !data ? [] : data.available ? data.available.points : history.isPlaceholderData ? data.points : withLiveToday(data.points, today, liveValue);
-  useEffect(() => { if (isDefault && history.data && !history.isPlaceholderData) saveHistory(registry, history.data); }, [isDefault, history.data, history.isPlaceholderData, registry]);
+  useEffect(() => { if (isDefault && history.data && !history.isPlaceholderData) saveHistory(registry, history.data, tickersKey?.split(',')); }, [isDefault, history.data, history.isPlaceholderData, registry, tickersKey]);
   useEffect(() => onUpdating(updating), [onUpdating, updating]);
   const setDate = (field: 'from' | 'to', value: string) => {
     onSelection({ custom: { from, to, [field]: value }, period: 'custom' });

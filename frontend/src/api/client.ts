@@ -44,6 +44,8 @@ export const AUTH_CHANGED = 'watchlist.auth-changed';
 export const LS_SNAPSHOT = 'watchlist.primeraPantalla';
 /** Última gráfica de Evolución (ver `api/savedHistory.ts`); se borra con la anterior. */
 export const LS_HISTORY = 'watchlist.evolucion';
+/** La misma, con el filtro de Cartera puesto (se guarda en la cuenta, así que es la que ve al entrar quien lo usa). */
+export const LS_HISTORY_FILTERED = 'watchlist.evolucion.filtrada';
 /** Últimos dividendos y composición de los fondos (ver `api/lastSeen.ts`); se borra con las anteriores. */
 export const LS_SEEN = 'watchlist.visto';
 
@@ -51,6 +53,7 @@ export const LS_SEEN = 'watchlist.visto';
 export function forgetSavedData() {
   localStorage.removeItem(LS_SNAPSHOT);
   localStorage.removeItem(LS_HISTORY);
+  localStorage.removeItem(LS_HISTORY_FILTERED);
   localStorage.removeItem(LS_SEEN);
   try {
     indexedDB.deleteDatabase('cartera-velas');
