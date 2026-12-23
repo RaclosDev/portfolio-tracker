@@ -2,6 +2,7 @@ package com.cartera.service.market.composition;
 
 import com.cartera.util.AppThreads;
 import com.cartera.dto.market.FundComposition;
+import com.cartera.dto.market.FundHolding;
 import com.cartera.repository.MarketCacheRepository;
 import com.cartera.service.market.MarketSourceException;
 import com.cartera.service.market.OpenFigiClient;
@@ -15,9 +16,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -91,6 +94,11 @@ public class CompositionService {
     private final ExecutorService figiWorkers = AppThreads.perTask("figi");
     /** Cuánto se espera a OpenFIGI antes de servir la composición sin los tickers que falten (se completan después). */
     long figiWaitMs = 2_000;
+    /** Los ISIN que ya se están preguntando, para no ponerlos otra vez en la cola con cada petición. */
+    private final Set<String> figiAsked = ConcurrentHashMap.newKeySet();
+    /** Si OpenFIGI deja de contestar (sin clave, 25 consultas por minuto), hasta cuándo no se le pregunta. */
+    private volatile long figiPausedUntil;
+    private static final long FIGI_PAUSE_MS = 60_000;
 
     public CompositionService(List<CompositionSource> sources, MarketCacheRepository cache, JsonMapper json, OpenFigiClient figi) {
         this.sources = sources;
@@ -235,6 +243,7 @@ public class CompositionService {
         if (comp == null) return null;
         List<String> missing = comp.holdings().stream()
                 .filter(h -> h.ticker() == null && h.isin() != null)
+                .sorted(Comparator.comparingDouble(FundHolding::weight).reversed())
                 .map(h -> h.isin().toUpperCase(Locale.ROOT)).distinct()
                 .filter(i -> !isinTicker.containsKey(i)).toList();
         if (!missing.isEmpty()) {
@@ -244,10 +253,19 @@ public class CompositionService {
                 if (ticker != null || now - r.fetchedAtMillis() < UNKNOWN_TICKER_TTL_MS) isinTicker.put(isin, ticker != null ? ticker : "");
             });
             List<String> ask = missing.stream().filter(i -> !isinTicker.containsKey(i)).toList();
-            if (!ask.isEmpty()) {
-                Future<?> resolving = figiWorkers.submit(() -> resolveTickers(ask));
+            if (!ask.isEmpty() && now >= figiPausedUntil) {
+                // Con otra consulta en marcha no se espera: a esta no le toca hasta que acabe aquella.
+                boolean busy = !figiAsked.isEmpty();
+                List<String> mine = ask.stream().filter(figiAsked::add).toList();
+                Future<?> resolving = mine.isEmpty() ? CompletableFuture.completedFuture(null) : figiWorkers.submit(() -> {
+                    try {
+                        resolveTickers(mine);
+                    } finally {
+                        mine.forEach(figiAsked::remove);
+                    }
+                });
                 try {
-                    resolving.get(figiWaitMs, TimeUnit.MILLISECONDS);
+                    if (!busy) resolving.get(figiWaitMs, TimeUnit.MILLISECONDS);
                 } catch (TimeoutException e) {
                     // Sigue en segundo plano: esta vez sin esos tickers, la próxima ya los tiene.
                 } catch (InterruptedException e) {
@@ -264,22 +282,29 @@ public class CompositionService {
         }).toList());
     }
 
-    /** Pregunta a OpenFIGI lo que aún no se sabe, de uno en uno entre todas las peticiones. */
+    /**
+     * Pregunta a OpenFIGI lo que aún no se sabe, de uno en uno entre todas las peticiones y por tandas en el orden en que
+     * llegan (las empresas de más peso primero): lo que ya se sabe se puede enseñar aunque falte el resto.
+     */
     private void resolveTickers(List<String> isins) {
         figiLock.lock();
         try {
             List<String> ask = isins.stream().filter(i -> !isinTicker.containsKey(i)).toList();
-            if (ask.isEmpty()) return;
-            Map<String, String> found;
-            try {
-                found = figi.homeTickers(ask);
-            } catch (RuntimeException e) {
-                found = Map.of();
+            for (int i = 0; i < ask.size() && System.currentTimeMillis() >= figiPausedUntil; i += OpenFigiClient.BATCH) {
+                List<String> batch = ask.subList(i, Math.min(ask.size(), i + OpenFigiClient.BATCH));
+                Map<String, String> found;
+                try {
+                    found = figi.homeTickers(batch);
+                } catch (RuntimeException e) {
+                    found = Map.of();
+                }
+                found.forEach((isin, ticker) -> {
+                    isinTicker.put(isin, ticker != null ? ticker : "");
+                    cache.save(ISIN_TICKER_KIND, isin, ticker);
+                });
+                // Los que no conoce salen como null: si falta alguno es que ha dejado de contestar.
+                if (found.size() < batch.size()) figiPausedUntil = System.currentTimeMillis() + FIGI_PAUSE_MS;
             }
-            found.forEach((isin, ticker) -> {
-                isinTicker.put(isin, ticker != null ? ticker : "");
-                cache.save(ISIN_TICKER_KIND, isin, ticker);
-            });
         } finally {
             figiLock.unlock();
         }

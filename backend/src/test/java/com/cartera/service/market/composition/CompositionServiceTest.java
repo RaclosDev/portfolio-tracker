@@ -121,6 +121,67 @@ class CompositionServiceTest {
         org.mockito.Mockito.verify(cache, org.mockito.Mockito.never()).find(CompositionService.KIND, "../../V1/X?Y=");
     }
 
+    // --- Tickers de OpenFIGI
+
+    /** 25 empresas con ISIN, de menos a más peso. */
+    private CompositionService bigFund(OpenFigiClient figi) {
+        List<FundHolding> big = java.util.stream.IntStream.range(0, 25)
+                .mapToObj(i -> new FundHolding("Empresa " + i, "US" + (1000000000L + i), null, i / 1000.0)).toList();
+        when(best.id()).thenReturn("completa");
+        when(best.getComposition(any())).thenReturn(new CompositionSource.Result(big, null));
+        return new CompositionService(List.of(best), saved, mapper, figi);
+    }
+
+    private static Map<String, String> known(List<String> isins) {
+        return isins.stream().collect(java.util.stream.Collectors.toMap(i -> i, i -> "T" + i.substring(10)));
+    }
+
+    private static long tickers(FundComposition c) {
+        return c.holdings().stream().filter(h -> h.ticker() != null).count();
+    }
+
+    @Test
+    void lasEmpresasDeMasPesoSeCompletanPrimeroYTrasElLimiteNoSeEsperaNiSeInsiste() {
+        OpenFigiClient figi = mock(OpenFigiClient.class);
+        List<List<String>> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        when(figi.homeTickers(anyList())).thenAnswer(i -> {
+            asked.add(List.copyOf(i.getArgument(0)));
+            return asked.size() == 1 ? known(i.getArgument(0)) : Map.of(); // a la segunda, 429
+        });
+        CompositionService service = bigFund(figi);
+
+        for (int i = 0; i < 3; i++) {
+            FundComposition c = service.getComposition(WITH_ISIN);
+            assertThat(tickers(c)).isEqualTo(10);
+            assertThat(c.holdings().subList(15, 25)).allMatch(h -> h.ticker() != null);
+        }
+        assertThat(asked).as("tras el límite no se vuelve a preguntar").hasSize(2);
+        assertThat(asked.getFirst().getFirst()).isEqualTo("US1000000024");
+    }
+
+    @Test
+    void conUnaConsultaEnMarchaLaSiguientePeticionNoEsperaNiLaRepite() {
+        CountDownLatch release = new CountDownLatch(1);
+        OpenFigiClient figi = mock(OpenFigiClient.class);
+        when(figi.homeTickers(anyList())).thenAnswer(i -> {
+            release.await(20, TimeUnit.SECONDS);
+            return known(i.getArgument(0));
+        });
+        CompositionService service = bigFund(figi);
+        service.figiWaitMs = 100;
+        service.getComposition(WITH_ISIN);
+        service.figiWaitMs = 10_000;
+
+        long start = System.nanoTime();
+        for (int i = 0; i < 3; i++) service.getComposition(WITH_ISIN);
+        assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)).isLessThan(3_000);
+
+        release.countDown();
+        verify(figi, org.mockito.Mockito.timeout(5_000).times(3)).homeTickers(anyList());
+        org.awaitility.Awaitility.await().until(() -> tickers(service.getComposition(WITH_ISIN)) == 25);
+        verify(figi, times(3)).homeTickers(anyList());
+    }
+
     // --- Una fuente mejor falla
 
     private static final CompositionSource.Ref WITH_ISIN = new CompositionSource.Ref("IE00B4L5Y983", "IWDA.AS");
