@@ -458,6 +458,9 @@ export const api = {
   history: (symbol: string, range: HistoryRange) =>
     request<{ points: PricePoint[]; stale: boolean }>('GET', `/api/market/history/${encodeURIComponent(symbol)}?range=${range}`),
   /** `ext`: intradía con horario ampliado (preapertura, después del cierre y sesión nocturna). */
+  /** Las diarias que el servidor ya tenga, sin esperar a la fuente; con `renew`, conviene pedir después las de ahora. */
+  savedCandles: (symbol: string) =>
+    request<{ candles: Candle[]; stale: boolean; renew?: boolean }>('GET', `/api/market/candles/${encodeURIComponent(symbol)}?saved=1`),
   candles: (symbol: string, interval: '1d' | IntradayInterval = '1d', ext = false) =>
     request<{ candles: Candle[]; stale: boolean }>(
       'GET',

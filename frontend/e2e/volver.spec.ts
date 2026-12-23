@@ -110,3 +110,52 @@ test('si al volver la sesión ya es de otra cuenta, no se enseña lo suyo con la
   await reloaded;
   expect(await page.evaluate(() => localStorage.getItem('watchlist.auth-changed'))).toBeTruthy();
 });
+
+test('el gráfico sale con las velas guardadas en el servidor y pide después las de ahora', async ({ page, isMobile }) => {
+  const s = await mockServer(page);
+  const asked: string[] = [];
+  const day = (n: number, c: number) => ({ t: new Date(Date.UTC(2026, 10, 1 + n)).toISOString().slice(0, 10), o: c, h: c + 1, l: c - 1, c, v: 1000 });
+  s.intercept = async (route, path) => {
+    if (!path.startsWith('/api/market/candles/')) return false;
+    const saved = route.request().url().includes('saved=1');
+    if (!route.request().url().includes('range=max')) asked.push(saved ? 'guardadas' : 'ahora');
+    if (!saved) await new Promise((r) => setTimeout(r, 2500));
+    await route.fulfill({ json: { candles: Array.from({ length: 40 }, (_, i) => day(i, 10 + (i % 5))), stale: false, ...(saved ? { renew: true } : {}) } });
+    return true;
+  };
+  await page.goto('/?valor=SAN.MC');
+  await expect(page.locator('dialog[open]')).toBeVisible();
+  const chartTab = page.locator('dialog[open]').getByText('Gráfico', { exact: true });
+  if (isMobile) await chartTab.first().click();
+  await expect(page.locator('dialog[open] canvas').first()).toBeVisible({ timeout: 2000 });
+  await expect.poll(() => asked).toEqual(['guardadas', 'ahora']);
+});
+
+test('con el precio moviéndose cada dos segundos, las velas se siguen pidiendo cada minuto', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'mismo código: con el reloj simulado, en el móvil la pestaña del gráfico no llega a abrirse');
+  await page.clock.install();
+  const s = await mockServer(page);
+  let exact = 0;
+  let price = 10;
+  s.intercept = async (route, path) => {
+    if (path.startsWith('/api/market/live/')) {
+      price += 0.01;
+      await route.fulfill({ json: { symbol: 'SAN.MC', price, currency: 'EUR', marketState: 'REGULAR', priceTime: new Date().toISOString() } });
+      return true;
+    }
+    if (!path.startsWith('/api/market/candles/')) return false;
+    if (!/range=max|saved=1/.test(route.request().url())) exact++;
+    const candles = Array.from({ length: 40 }, (_, i) => ({ t: new Date(Date.now() - (40 - i) * 864e5).toISOString().slice(0, 10), o: 10, h: 11, l: 9, c: 10 + (i % 3) / 10, v: 1000 }));
+    await route.fulfill({ json: { candles, stale: false } });
+    return true;
+  };
+  await page.goto('/?valor=SAN.MC');
+  await page.clock.runFor(3000);
+  await expect(page.locator('dialog[open]')).toBeVisible();
+  await page.clock.runFor(3000);
+  await expect(page.locator('dialog[open] canvas').first()).toBeVisible();
+  const before = exact;
+  for (let i = 0; i < 35; i++) { await page.clock.runFor(2000); await page.waitForTimeout(30); }
+  expect(price).toBeGreaterThan(10.1);
+  expect(exact).toBeGreaterThan(before);
+});

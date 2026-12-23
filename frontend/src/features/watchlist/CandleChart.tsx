@@ -1,5 +1,5 @@
 import type { Candle, ChartDrawing, ChartDrawingType, ChartPoint } from '@/shared';
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { focusManager, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ColorType,
   createChart,
@@ -200,6 +200,18 @@ interface Props {
 }
 
 /**
+ * Vuelve a pedir las velas cada minuto. Con `refetchInterval` no llegaba nunca con la bolsa abierta: el precio en directo
+ * escribe en la misma consulta cada dos segundos y eso reinicia su temporizador.
+ */
+function useEveryMinute(refetch: () => unknown, on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    const timer = window.setInterval(() => { if (focusManager.isFocused()) void refetch(); }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [refetch, on]);
+}
+
+/**
  * Gráfico de velas (Lightweight Charts, de TradingView) con las herramientas de Financial Hub: intervalos
  * diario, semanal y mensual, velas o línea, medias móviles, escala lineal, logarítmica o en porcentaje,
  * periodos con su rentabilidad y dibujos guardados en la cuenta (líneas, canales, Fibonacci, formas, texto y
@@ -226,7 +238,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const tzRef = useRef(tz);
   const linesKey = JSON.stringify(lines);
   const qc = useQueryClient();
-  const candlesQ = useQuery({ ...candlesQuery(symbol), refetchInterval: 60_000 });
+  const candlesQ = useQuery(candlesQuery(symbol));
+  useEveryMinute(candlesQ.refetch, true);
   const drawingsQ = useQuery(drawingsQuery(qc, symbol));
   /**
    * Hasta que los dibujos del valor se han cargado bien no se puede dibujar: guardar sobre una lista que no se
@@ -270,8 +283,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const intradayQ = useQuery({
     ...intradayQuery(symbol, isIntradayInterval(step) ? step : '1h', extHours),
     enabled: intraday,
-    refetchInterval: 60_000,
   });
+  useEveryMinute(intradayQ.refetch, intraday);
   /** Al pasar por un intervalo intradía se piden ya sus velas: al pulsarlo salen sin esperar. */
   const warm = (s: Step) => {
     if (isIntradayInterval(s) && !flat) void qc.prefetchQuery(intradayQuery(symbol, s, extHours));

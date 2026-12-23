@@ -18,8 +18,12 @@ export function watchComeBack(qc: QueryClient): void {
     let leftAt = 0;
     let turn = 0;
     let waiting = false;
+    let held = false;
     const release = () => {
       waiting = false;
+      // Sin haberse marcado fuera no hay cambio que avisar: se avisa directamente, como hace la librería.
+      if (!held) return setFocused();
+      held = false;
       focusManager.setFocused(undefined);
     };
     const onChange = () => {
@@ -27,6 +31,7 @@ export function watchComeBack(qc: QueryClient): void {
       if (document.visibilityState === 'hidden') {
         // Si se va otra vez sin que haya llegado nada, sigue contando desde la primera.
         if (!waiting) leftAt = Date.now();
+        held = true;
         return setFocused(false);
       }
       const account = qc.getQueryData<Session>(['session']);
