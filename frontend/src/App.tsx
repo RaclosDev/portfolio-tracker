@@ -336,6 +336,11 @@ function AppScreen({ route }: { route: AppRoute }) {
   // Al abrir con la copia guardada y el servidor caído, lo primero que falla es la sesión: se dice ya, sin esperar a los precios.
   const session = useSession();
   const noSession = session.data === undefined && session.errorUpdateCount > 0;
+  // Los precios ya llegan: la sesión se pide ya, sin esperar a su siguiente reintento (hasta 30 s con el aviso puesto).
+  const pricesAt = onPortfolio ? pf.dataUpdatedAt : wl.dataUpdatedAt;
+  useEffect(() => {
+    if (noSession) void qc.refetchQueries({ queryKey: ['session'] });
+  }, [pricesAt, noSession, qc]);
   const refetchFailed = noSession || (onPortfolio ? pf.isRefetchError : wl.isRefetchError);
   const shownQuotes = onPortfolio ? Object.values(pf.data?.quotes ?? {}) : (view?.rows.map((r) => r.quote) ?? []);
   // Solo la actualización pedida a mano: el refresco automático (cada 2 s) no cambia la cabecera.

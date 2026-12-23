@@ -30,6 +30,12 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 - La Renta del año en curso enseña qué posiciones están en pérdidas; en noviembre y diciembre se abre en ese año (#NNN).
 - El calendario de dividendos, los fondos sin desglosar y el Registro en el ordenador llevan los logos del resto de la Cartera (#NNN).
 
+### Corregido
+
+- Con la letra «Muy grande» en un móvil estrecho ya no se pisan los meses de Dividendos ni se corta la Renta, los filtros de Vigilar o la cabecera de Evolución (#NNN).
+- Un cobro sin importe ya no se guarda como 0 €: lo pide (#NNN).
+- Al volver el servidor, el aviso de «Sin conexión» se quita en cuanto llegan los precios (#NNN).
+
 ### Operación
 
 - Construir la imagen ya no depende solo de Maven Central: si limita las descargas, prueba con la copia que mantiene Google (#NNN).

@@ -21,14 +21,21 @@ interface Props {
   busy?: boolean;
 }
 
+/** Botón que abrió el diálogo que se acaba de quitar: si otro ocupa su sitio en el mismo cambio, lo hereda. */
+let handedOver: HTMLElement | null = null;
+
 /** Modal accesible basado en <dialog> nativo (foco, Escape y fondo gestionados por el navegador). */
 export function Dialog({ title, onBack, onClose, children, footer, wide, className, dirty, busy }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   useUnloadGuard(!!dirty);
   const titleId = useId(); // único: puede haber dos abiertos a la vez (la confirmación sobre un formulario)
 
+  const saving = useRef(busy);
+  useEffect(() => { saving.current = busy; });
   const requestClose = async () => {
-    if (busy || (dirty && !(await askDiscard()))) return;
+    // «Guardar» y Escape casi a la vez: que se guarda se sabe un instante después, y entonces no se pregunta.
+    if (dirty && !busy) await new Promise((done) => window.setTimeout(done, 0));
+    if (busy || saving.current || (dirty && !(await askDiscard()))) return;
     onClose();
   };
   // «Atrás» (gesto del móvil incluido) cierra el diálogo como el botón ✕.
@@ -37,7 +44,8 @@ export function Dialog({ title, onBack, onClose, children, footer, wide, classNa
   useEffect(() => {
     const el = ref.current!;
     // Al cerrarse, el foco vuelve al botón que lo abrió (el navegador no lo hace si el diálogo sale antes de la página).
-    const opener = document.activeElement as HTMLElement | null;
+    const active = document.activeElement as HTMLElement | null;
+    const opener = active === document.body ? handedOver ?? active : active;
     if (!el.open) el.showModal();
     openedAt.current = performance.now();
     // showModal() enfoca el primer control (el botón cerrar, con su marco de foco): preferimos el campo marcado y, si
@@ -47,6 +55,8 @@ export function Dialog({ title, onBack, onClose, children, footer, wide, classNa
     else if (document.activeElement?.matches('.dialog__header > .icon-btn')) el.querySelector<HTMLElement>('.dialog__header > h2')?.focus();
     return () => {
       el.close();
+      handedOver = opener;
+      queueMicrotask(() => { handedOver = null; });
       requestAnimationFrame(() => {
         if (document.activeElement !== document.body) return;
         opener?.focus({ preventScroll: true });

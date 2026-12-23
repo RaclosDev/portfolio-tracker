@@ -30,13 +30,20 @@ test('«Repetir» abre una operación nueva con lo mismo, la fecha de hoy y sin 
   await expect(page.locator('.registro-table tr.row')).toHaveCount(rows + 1);
 });
 
-test('repetir un dividendo deja el importe por escribir', async ({ page }) => {
+test('repetir un dividendo deja el importe por escribir, no lo guarda vacío y al cerrar vuelve el foco', async ({ page }) => {
   await page.goto('/demo/cartera/registro');
-  await page.locator('.registro-table tr.row', { hasText: 'Dividendo' }).first().locator('.name-btn').click();
+  const row = page.locator('.registro-table tr.row', { hasText: 'Dividendo' }).first().locator('.name-btn');
+  await row.focus();
+  await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Repetir' }).click();
   await expect(page.getByRole('heading', { name: 'Nueva operación' })).toBeVisible();
   await expect(page.locator(':is(#op-gross, #op-amount)').first()).toHaveValue('');
-  await expect(page.locator(':is(#op-gross, #op-amount)').first()).toBeFocused();
+  await expect(page.locator('#op-gross')).toBeFocused();
+  await page.getByRole('button', { name: 'Guardar' }).click();
+  await expect(page.getByText('Indica el importe.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await expect(row).toBeFocused();
 });
 
 test('la Renta enseña en diciembre el año en curso y lo que está en pérdidas, que abre su ficha', async ({ page }) => {

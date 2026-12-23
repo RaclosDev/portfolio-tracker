@@ -145,7 +145,7 @@ export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: 
                   <i className="is-estimated" style={{ height: `${(m.estimatedEur / max) * 100}%` }} />
                   <i style={{ height: `${(m.confirmedEur / max) * 100}%` }} />
                 </span>
-                <span className="dividend-months__name">{monthName(m.month, 'short')}</span>
+                <span className="dividend-months__name">{monthName(m.month, 'short')[0]}<i>{monthName(m.month, 'short').slice(1)}</i></span>
               </button>
             );
           })}

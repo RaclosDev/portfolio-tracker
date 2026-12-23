@@ -2084,7 +2084,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .donut__ring { width: 160px; }
 }
 
-.renta { display: grid; gap: 12px; }
+.renta { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .renta > .toolbar { margin: 0; }
 .renta-hero { display: grid; gap: 14px 40px; }
 @media (min-width: 701px) {
@@ -2696,9 +2696,9 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
   :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist thead tr:not(.group-row) > th.col-mobile-buy ~ th.col-mobile-buy:not(#x):not(#y),
   :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist tr.row > td.col-mobile-buy ~ td.col-mobile-buy:not(#x):not(#y) { display: none; }
   :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist .col-name .logo { display: none; }
-  :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-name { width: 40%; }
-  :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-price { width: 30%; }
-  :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-buy { width: 30%; }
+  :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-name { width: 36%; }
+  :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-price { width: 31%; }
+  :root:is([data-font='large'], [data-font='xlarge']) table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-buy { width: 33%; }
 }
 /* Zonas táctiles de 44 px en lo que faltaba: campos de los formularios, buscadores, menús desplegables y las
    pestañas de la ficha. */
@@ -2770,6 +2770,7 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 .dividend-months__bar { display: flex; flex-direction: column; justify-content: flex-end; width: min(100%, 34px); margin: 0 auto; border-bottom: 1px solid var(--border); }
 .dividend-months__bar i { display: block; background: var(--accent); }
 .dividend-months__bar .is-estimated, .dividend-legend .is-estimated { background: color-mix(in oklab, var(--accent) 38%, transparent); }
+.dividend-months__name i { font-style: normal; }
 .dividend-months__name { font-size: var(--fs-2xs); text-align: center; }
 .dividend-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--accent); }
 .dividend-calendar { display: grid; gap: 14px; }
@@ -3280,6 +3281,10 @@ dialog .toasts { bottom: auto !important; top: calc(8px + env(safe-area-inset-to
 @media (max-width: 500px) {
   :root[data-font='xlarge'] .watchlist-toolbar .side-filter .count { display: none; }
   :root[data-font='xlarge'] .portfolio-chart-tabs button { padding-inline: 4px; }
+  :root[data-font='xlarge'] .pcard__head h2 { min-width: 0; white-space: normal; }
+  :root[data-font='xlarge'] .watchlist-toolbar .side-filter button { padding-inline: min(8px, 2.2vw - 3px); }
+  :root[data-font='xlarge'] :is(.dividend-months__name i, .dividend-calendar .logo) { display: none; }
+  :root[data-font='xlarge'] button[aria-pressed='false'] > .dividend-months__value { visibility: hidden; }
 }
 :root .renta-list li > .sub.num:nth-child(3) { white-space: normal !important; }
 /* Marcar operaciones no mueve la tabla: la barra flota abajo. */

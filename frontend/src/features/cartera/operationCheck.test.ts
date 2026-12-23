@@ -21,6 +21,13 @@ describe('checkOperation', () => {
     expect(checkOperation(ok)).toBeNull();
   });
 
+  it('un cobro sin importe no se guarda como 0 €; un 0 escrito a propósito, sí', () => {
+    const income = (raw: string) => check({ type: 'dividend', shares: '', price: '', amounts: [['op-gross', raw], ['op-wh-es', '']] });
+    expect(income('')).toEqual({ field: 'op-gross', message: 'Indica el importe.' });
+    expect(income('12,5')).toBeNull();
+    expect(income('0')).toBeNull();
+  });
+
   it('sin valor, el error va al buscador', () => {
     expect(check({ ticker: '' })?.field).toBe('op-symbol');
   });

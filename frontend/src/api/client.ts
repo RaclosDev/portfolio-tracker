@@ -49,9 +49,12 @@ export const LS_HISTORY = 'watchlist.evolucion';
 export function forgetSavedData() {
   localStorage.removeItem(LS_SNAPSHOT);
   localStorage.removeItem(LS_HISTORY);
-  if (typeof indexedDB === 'undefined') return;
-  indexedDB.deleteDatabase('cartera-velas');
-  indexedDB.deleteDatabase('cartera-logos');
+  try {
+    indexedDB.deleteDatabase('cartera-velas');
+    indexedDB.deleteDatabase('cartera-logos');
+  } catch {
+    /* sin almacenamiento (o bloqueado) no hay nada guardado, y salir no puede fallar por esto */
+  }
 }
 
 export function reloadSession(to = '/') {
