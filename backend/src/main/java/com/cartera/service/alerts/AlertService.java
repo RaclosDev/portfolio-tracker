@@ -282,7 +282,7 @@ public class AlertService {
                 log.warn("No se pudo guardar el historial de avisos: {}", e.toString());
             }
             for (Alert a : alerts) {
-                String tag = a.kind() == AlertKind.price ? "precio-" + a.symbol() : a.kind() + "-" + a.itemId();
+                String tag = a.kind() == AlertKind.price ? priceTag(a.symbol()) : a.kind() + "-" + a.itemId();
                 PushPayload payload = new PushPayload(a.title(), a.body(), tag, urlOf(a, rows));
                 // El aviso ya está decidido y apuntado (no se vuelve a calcular). Si no llega a ningún dispositivo
                 // se reintenta el envío unas pocas veces; antes se daba por enviado y se perdía.
@@ -313,6 +313,20 @@ public class AlertService {
             }
         }
         return alerts;
+    }
+
+    /**
+     * Etiqueta de los avisos de precio de un valor: el siguiente sustituye al anterior. La app de Android solo admite
+     * letras, números y {@code _ . : -}; con otra cosa ({@code ^IBEX}, {@code EURUSD=X}) usaba la misma para todos. Los
+     * demás caracteres van con su código entre guiones bajos.
+     */
+    static String priceTag(String symbol) {
+        StringBuilder tag = new StringBuilder("precio-");
+        symbol.chars().forEach(c -> {
+            if (c < 128 && Character.isLetterOrDigit(c) || c == '.' || c == ':' || c == '-') tag.append((char) c);
+            else tag.append('_').append(Integer.toHexString(c)).append('_');
+        });
+        return tag.toString();
     }
 
     /**

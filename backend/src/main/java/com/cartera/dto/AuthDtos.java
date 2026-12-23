@@ -40,7 +40,8 @@ public final class AuthDtos {
 
     public record ChangePasswordRequest(
             @NotBlank @Size(max = 200) String currentPassword,
-            @NotBlank @Size(max = 200) String newPassword) {
+            @NotBlank @Size(max = 200) String newPassword,
+            @Size(max = 4096) String nativeToken) {
     }
 
     /** Para borrar la cuenta se confirma con la contraseña o, si la cuenta solo entra con Google, con un ID token. */

@@ -87,8 +87,8 @@ public class SecurityConfig {
                 // Refresco y logout: se autentican con la cookie del refresh token.
                 .requestMatchers(HttpMethod.POST, "/api/auth/session/**").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/client-errors", "/api/client-errors/vitals").permitAll()
-                // La app de Android contesta si tiene los avisos activados (ver NativePushProbeService).
-                .requestMatchers(HttpMethod.POST, "/api/push/native-state").permitAll()
+                // La app de Android contesta si tiene los avisos activados (ver NativePushProbeService) y dice su token nuevo.
+                .requestMatchers(HttpMethod.POST, "/api/push/native-state", "/api/push/native-token").permitAll()
                 // El widget de Android se autentica con su propio permiso (ver WidgetController).
                 .requestMatchers(HttpMethod.GET, "/api/widget").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/auth/config", "/api/health", "/api/public/**").permitAll()

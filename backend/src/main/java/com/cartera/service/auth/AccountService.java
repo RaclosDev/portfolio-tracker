@@ -4,6 +4,7 @@ import com.cartera.event.UserDeletedEvent;
 import com.cartera.exception.ApiException;
 import com.cartera.model.User;
 import com.cartera.repository.UserRepository;
+import com.cartera.service.alerts.WebPushService;
 import com.cartera.service.auth.SessionService.SessionTokens;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,14 +33,17 @@ public class AccountService {
     private final PasswordAuthService passwordAuth;
     private final GoogleAuthService googleAuth;
     private final SessionService sessions;
+    private final WebPushService push;
     private final ApplicationEventPublisher events;
 
     /**
      * Cambia la contraseña, cierra todas las sesiones abiertas (también las de un posible intruso, que podían durar
-     * 180 días) y abre una nueva para este dispositivo.
+     * 180 días) y abre una nueva para este dispositivo. Los móviles con la app dejan de recibir avisos, menos este si
+     * es uno de ellos ({@code nativeToken}, su token de avisos).
      */
     @Transactional
-    public SessionTokens changePassword(UUID userId, String currentPassword, String newPassword, String ip) {
+    public SessionTokens changePassword(UUID userId, String currentPassword, String newPassword, String nativeToken,
+                                        String ip) {
         User user = load(userId);
         if (user.getPasswordHash() == null) {
             throw ApiException.badRequest("Tu cuenta entra con Google y no tiene contraseña.");
@@ -50,14 +54,16 @@ public class AccountService {
         }
         passwordAuth.setPassword(user, newPassword);
         sessions.endAll(userId);
+        push.unsubscribeAllNative(userId, nativeToken);
         log.info("Contraseña de {} cambiada; sesiones anteriores cerradas.", userId);
         return sessions.start(user);
     }
 
-    /** Cierra todas las sesiones del usuario, en todos sus dispositivos. */
+    /** Cierra todas las sesiones del usuario, en todos sus dispositivos; los móviles con la app dejan de recibir avisos. */
     @Transactional
     public void closeAllSessions(UUID userId) {
         sessions.endAll(userId);
+        push.unsubscribeAllNative(userId, null);
     }
 
     /**

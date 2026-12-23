@@ -5,6 +5,7 @@ import com.cartera.dto.alerts.AlertDtos.NativeDeviceRequest;
 import com.cartera.dto.alerts.AlertDtos.NativeProbeResponse;
 import com.cartera.dto.alerts.AlertDtos.NativeStateAnswer;
 import com.cartera.dto.alerts.AlertDtos.NativeStateResponse;
+import com.cartera.dto.alerts.AlertDtos.NativeTokenChange;
 import com.cartera.dto.alerts.AlertDtos.OkResponse;
 import com.cartera.dto.alerts.AlertDtos.PushDevice;
 import com.cartera.dto.alerts.AlertDtos.PushKey;
@@ -101,6 +102,13 @@ public class PushController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void nativeState(@Valid @RequestBody NativeStateAnswer body) {
         probes.answer(body.probe(), body.enabled());
+    }
+
+    /** Firebase ha cambiado el token de este móvil. Sin sesión, como la anterior: la autoriza el token de antes. */
+    @PostMapping("/native-token")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void nativeToken(@Valid @RequestBody NativeTokenChange body) {
+        push.renewNative(body.previous(), body.token());
     }
 
     @PostMapping("/test")

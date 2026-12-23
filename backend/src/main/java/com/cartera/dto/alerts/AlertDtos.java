@@ -65,6 +65,10 @@ public final class AlertDtos {
     public record NativeDeviceRequest(@NotBlank @Size(max = 4096) String token) {
     }
 
+    /** El token nuevo de un móvil ya registrado con {@code previous}. */
+    public record NativeTokenChange(@NotBlank @Size(max = 4096) String previous, @NotBlank @Size(max = 4096) String token) {
+    }
+
     public record NativeProbeResponse(java.util.UUID probe) {
     }
 
