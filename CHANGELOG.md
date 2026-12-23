@@ -8,7 +8,7 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Rapidez
 
-- Se retira el estilo Papel con su letra y su icono; quien lo tuviera guardado, también en una copia, pasa al normal sin perder otros ajustes (#NNN).
+- Se retira el estilo Papel con su letra, y el selector de icono (los que quedaban eran iguales); quien los tuviera guardado, también en una copia, pasa a lo normal sin perder otros ajustes (#NNN).
 - Comprar desde Vigilar un valor con el mismo ticker que otro de la cartera crea un valor aparte en vez de sumarse a él (#NNN).
 - Una orden caducada deja de contar como puesta: ni avisa de que el precio ha llegado ni cambia la compra prevista (#NNN).
 - El modo privado también tapa las acciones y los importes en los formularios (#NNN).

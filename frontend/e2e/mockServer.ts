@@ -6,7 +6,7 @@ export const SETTINGS = {
   baseCurrency: 'EUR', defaultInvest: 2500, bands: { veryNear: 5, near: 10, far: 20 },
   statusNames: { reached: 'En zona', veryNear: 'Muy cerca', near: 'Cerca', far: 'Lejos', veryFar: 'Muy lejos' },
   tagNames: { equity: 'ACC', etf: 'ETF', muted: 'Sin avisos' }, blinkReached: true, refreshSeconds: 60, colors: {},
-  theme: 'system', appIcon: 'ink', density: 'normal', fontSize: 'normal', hiddenColumns: [], extraColumns: [], priceAlerts: [],
+  theme: 'system', density: 'normal', fontSize: 'normal', hiddenColumns: [], extraColumns: [], priceAlerts: [],
   notifications: {
     enabled: true, reached: true, near: true, orders: true, skipWeekends: true, quietHours: true, quietFrom: '22:00', quietTo: '08:00',
     dailySummary: true, dailySummaryAt: '09:15', sellReached: null, sellNear: null, sellOrders: null,

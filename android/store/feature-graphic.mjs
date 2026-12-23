@@ -9,7 +9,7 @@ const require = createRequire(new URL('../../frontend/package.json', import.meta
 const { chromium } = require('@playwright/test');
 const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 const png = async (path) => `data:image/png;base64,${(await readFile(here(path))).toString('base64')}`;
-const mark = `data:image/svg+xml;base64,${(await readFile(here('../../frontend/public/icons/ink.svg'))).toString('base64')}`;
+const mark = `data:image/svg+xml;base64,${(await readFile(here('../../frontend/public/favicon.svg'))).toString('base64')}`;
 const left = await png('./capturas/01-lista-dark.png');
 const right = await png('./capturas/03-cartera-dark.png');
 

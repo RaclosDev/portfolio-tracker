@@ -90,7 +90,7 @@ class AlertServiceTest {
         Settings.Notifications n = new Settings.Notifications(enabled, true, true, true, false, quiet, "22:00", "08:00",
                 summary, "00:00");
         return new Settings(d.baseCurrency(), d.defaultInvest(), d.bands(), d.statusNames(), d.tagNames(),
-                d.blinkReached(), d.refreshSeconds(), d.colors(), d.theme(), d.appIcon(), d.density(),
+                d.blinkReached(), d.refreshSeconds(), d.colors(), d.theme(), d.density(),
                 d.fontSize(), d.hiddenColumns(), d.extraColumns(), n, d.priceAlerts());
     }
 
@@ -370,7 +370,7 @@ class AlertServiceTest {
     private static Settings custom(Settings.Notifications n) {
         Settings d = Settings.DEFAULTS;
         return new Settings(d.baseCurrency(), d.defaultInvest(), d.bands(), d.statusNames(), d.tagNames(),
-                d.blinkReached(), d.refreshSeconds(), d.colors(), d.theme(), d.appIcon(), d.density(),
+                d.blinkReached(), d.refreshSeconds(), d.colors(), d.theme(), d.density(),
                 d.fontSize(), d.hiddenColumns(), d.extraColumns(), n, d.priceAlerts());
     }
 
@@ -510,7 +510,7 @@ class AlertServiceTest {
     private void usePriceAlert(Settings.PriceAlert alert, Quote quote) {
         Settings d = settings(true, false);
         use(new Settings(d.baseCurrency(), d.defaultInvest(), d.bands(), d.statusNames(), d.tagNames(),
-                d.blinkReached(), d.refreshSeconds(), d.colors(), d.theme(), d.appIcon(), d.density(),
+                d.blinkReached(), d.refreshSeconds(), d.colors(), d.theme(), d.density(),
                 d.fontSize(), d.hiddenColumns(), d.extraColumns(), d.notifications(), List.of(alert)));
         when(watchlist.quotes(any(), any())).thenReturn(Map.of(alert.symbol(), quote));
     }
@@ -520,7 +520,7 @@ class AlertServiceTest {
     void allTheListsAndPriceAlertsShareOneQuoteRequest() {
         Settings d = settings(true, false);
         Settings s = new Settings(d.baseCurrency(), d.defaultInvest(), d.bands(), d.statusNames(), d.tagNames(),
-                d.blinkReached(), d.refreshSeconds(), d.colors(), d.theme(), d.appIcon(), d.density(),
+                d.blinkReached(), d.refreshSeconds(), d.colors(), d.theme(), d.density(),
                 d.fontSize(), d.hiddenColumns(), d.extraColumns(), d.notifications(),
                 List.of(new Settings.PriceAlert("a1", "AAPL", null, "below", 5, null, null)));
         ItemResponse san = WITH_ORDER;

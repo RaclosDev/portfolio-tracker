@@ -139,7 +139,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   }, []);
 
   useEffect(() => applyColors(settings.colors), [settings.colors]);
-  useEffect(() => applyAppearance(settings), [settings.theme, settings.appIcon, settings.density, settings.fontSize]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => applyAppearance(settings), [settings.theme, settings.density, settings.fontSize]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Página visible: una lista de vigilancia o la cartera real.
   const page = route.page;

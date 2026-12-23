@@ -147,7 +147,6 @@ export const settingsSchema = z.object({
   colors: colorsSchema.default(DEFAULT_COLORS),
   theme: z.enum(['system', 'light', 'dark']).default('system'),
   /** Icono de la pestaña y de «Añadir a pantalla de inicio» (el de la app instalada es siempre el de serie). */
-  appIcon: z.enum(['ink', 'night']).default('ink'),
   density: z.enum(['compact', 'normal', 'comfortable']).default('normal'),
   fontSize: z.enum(['small', 'normal', 'large', 'xlarge']).default('normal'),
   /** Columnas ocultas de la tabla (ids). */

@@ -120,7 +120,6 @@ export const DEFAULT_SETTINGS: Settings = {
   refreshSeconds: 60,
   colors: DEFAULT_COLORS,
   theme: 'system',
-  appIcon: 'ink',
   density: 'normal',
   fontSize: 'normal',
   hiddenColumns: [],

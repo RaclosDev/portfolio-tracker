@@ -32,8 +32,6 @@ public record Settings(
         @Min(15) @Max(3600) int refreshSeconds,
         @NotNull Map<String, @NotNull @Pattern(regexp = HEX, message = "debe ser un color #RRGGBB") String> colors,
         @NotNull @Pattern(regexp = "system|light|dark") String theme,
-        /** Icono de la pestaña y de «Añadir a pantalla de inicio». */
-        @NotNull @Pattern(regexp = "ink|night") String appIcon,
         @NotNull @Pattern(regexp = "compact|normal|comfortable") String density,
         @NotNull @Pattern(regexp = "small|normal|large|xlarge") String fontSize,
         @NotNull @Size(max = 30) List<@NotNull @Size(max = 30) String> hiddenColumns,
@@ -41,11 +39,6 @@ public record Settings(
         @NotNull @Valid Notifications notifications,
         /** Avisos de precio libres: «avísame si X sube de / baja de». Los vigila el servidor y llegan por push. */
         @NotNull @Size(max = 100) List<@NotNull @Valid PriceAlert> priceAlerts) {
-
-    /** El icono «paper» se retiró: quien lo tenga guardado, en una copia o en una app sin actualizar pasa al normal. */
-    public Settings {
-        if ("paper".equals(appIcon)) appIcon = "ink";
-    }
 
     private static final String HEX = "#[0-9a-fA-F]{6}";
     private static final String HHMM = "[0-9]{2}:[0-9]{2}";
@@ -186,7 +179,7 @@ public record Settings(
                     "veryFar", "#000000", "sell", "#ff7a00", "equity", "#64748b", "etf", "#64748b", "base", "#64748b",
                     "fx", "#0284c7", "order", "#001eff", "expired", "#ff0000", "muted", "#a1a1aa",
                     "up", "#00ff1e", "down", "#ff0000", "broker", "#7c3aed", "consensus", "#2563eb"),
-            "system", "ink", "normal", "normal",
+            "system", "normal", "normal",
             List.of(), List.of(),
             new Notifications(true, true, true, true, true, true, "22:00", "08:00", true, "09:15"),
             List.of());

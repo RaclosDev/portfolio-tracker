@@ -45,7 +45,7 @@ import { AppLockSettings } from './AppLockSettings.tsx';
 import { WidgetSettings } from './WidgetSettings.tsx';
 import { saveLock } from '../../lib/appLock.ts';
 import { androidWidgetAvailable } from '../../lib/androidApp.ts';
-import { applyAppearance, applyColors, knownIcon } from '../../lib/theme.ts';
+import { applyAppearance, applyColors } from '../../lib/theme.ts';
 import { COLUMN_OPTIONS } from '../watchlist/WatchlistTable.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { Icon, type IconName } from '../../components/Icon.tsx';
@@ -121,11 +121,6 @@ interface Props {
   /** Apartado con el que se abre. Sin él, General en el escritorio y la lista de apartados en el móvil. */
   initialSection?: Section;
 }
-
-const APP_ICONS: { id: Settings['appIcon']; label: string }[] = [
-  { id: 'ink', label: 'Tinta' },
-  { id: 'night', label: 'Noche' },
-];
 
 function Row({ label, hint, info, stacked, children }: {
   label: string; hint?: string; /** Lo que hace falta saber pero no leer cada vez: tras una (i). */ info?: string;
@@ -229,7 +224,6 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const [tagNames, setTagNames] = useState<TagNames>(settings.tagNames ?? DEFAULT_TAG_NAMES);
   const [blink, setBlink] = useState(settings.blinkReached);
   const [theme, setTheme] = useState(settings.theme);
-  const [appIcon, setAppIcon] = useState(knownIcon(settings.appIcon));
   const [density, setDensity] = useState(settings.density);
   const [fontSize, setFontSize] = useState(settings.fontSize);
   const [rotateFull, setRotateFull] = useState(rotateFullEnabled);
@@ -249,7 +243,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   // Vista previa en vivo del aspecto; si se cancela, se vuelve a lo guardado.
   const saved = useRef(settings);
   useEffect(() => applyColors(colors), [colors]);
-  useEffect(() => applyAppearance({ theme, appIcon, density, fontSize }), [theme, appIcon, density, fontSize]);
+  useEffect(() => applyAppearance({ theme, density, fontSize }), [theme, density, fontSize]);
   useEffect(
     () => () => {
       applyColors(saved.current.colors);
@@ -286,7 +280,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
 
   // Cambios sin guardar: «Atrás», ✕ y Cancelar preguntan antes de perderlos.
   const formState = JSON.stringify([
-    invest, baseCurrency, refresh, bands, names, tagNames, blink, theme, appIcon, density, fontSize, hidden, extra, colors, notif,
+    invest, baseCurrency, refresh, bands, names, tagNames, blink, theme, density, fontSize, hidden, extra, colors, notif,
   ]);
   const [initialForm, setInitialForm] = useState(formState);
   /** Tras restaurar una copia, el formulario pasa a lo restaurado: con lo de antes, «Guardar» lo deshacía sin avisar. */
@@ -297,12 +291,12 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     saved.current = s;
     const form = {
       invest: str(s.defaultInvest), baseCurrency: s.baseCurrency, refresh: String(s.refreshSeconds), bands: s.bands, names: s.statusNames,
-      tagNames: s.tagNames ?? DEFAULT_TAG_NAMES, blink: s.blinkReached, theme: s.theme, appIcon: knownIcon(s.appIcon),
+      tagNames: s.tagNames ?? DEFAULT_TAG_NAMES, blink: s.blinkReached, theme: s.theme,
       density: s.density, fontSize: s.fontSize, hidden: s.hiddenColumns, extra: s.extraColumns ?? [], colors: { ...DEFAULT_COLORS, ...s.colors },
       notif: s.notifications ?? DEFAULT_SETTINGS.notifications,
     };
     setInvest(form.invest); setBaseCurrency(form.baseCurrency); setRefresh(form.refresh); setBands(form.bands); setNames(form.names);
-    setTagNames(form.tagNames); setBlink(form.blink); setTheme(form.theme); setAppIcon(form.appIcon);
+    setTagNames(form.tagNames); setBlink(form.blink); setTheme(form.theme);
     setDensity(form.density); setFontSize(form.fontSize); setHidden(form.hidden); setExtra(form.extra); setColors(form.colors); setNotif(form.notif);
     setCardsDraft({});
     setInitialForm(JSON.stringify(Object.values(form)));
@@ -342,7 +336,6 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       tagNames: cleanTags,
       blinkReached: blink,
       theme,
-      appIcon,
       density,
       fontSize,
       notifications: notif,
@@ -582,17 +575,6 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             <option value="light">Claro</option>
             <option value="dark">Oscuro</option>
           </select>
-        </Row>
-        <Row label="Icono" stacked hint="El de la pestaña y el de «Añadir a pantalla de inicio».">
-          <div className="icon-picker" role="radiogroup" aria-label="Icono">
-            {APP_ICONS.map((i) => (
-              <label key={i.id} className="icon-picker__opt">
-                <input type="radio" name="appIcon" value={i.id} checked={appIcon === i.id} onChange={() => setAppIcon(i.id)} />
-                <img src={`/icons/${i.id}.svg`} alt="" width={36} height={36} />
-                <span>{i.label}</span>
-              </label>
-            ))}
-          </div>
         </Row>
         <Row label="Densidad de la tabla">
           <select aria-label="Densidad" value={density} onChange={(e) => setDensity(e.target.value as Settings['density'])}>
