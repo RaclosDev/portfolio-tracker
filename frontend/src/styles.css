@@ -1256,7 +1256,8 @@ button.alert-row:active { background: var(--surface-2); }
 .settings-sub { font-size: var(--fs-sm); margin: 14px 0 6px; }
 .import-preview { max-height: 46vh; overflow: auto; margin-top: 8px; border: 1px solid var(--border); border-radius: var(--radius); }
 .import-preview .wl-table thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
-.import-symbol { width: 9.5em; font-family: var(--font-mono); text-transform: uppercase; }
+.import-symbol { width: 9.5em; height: 34px; margin: 4px 8px; padding: 0 8px; border: 1px solid var(--field-edge); border-radius: 8px; background: var(--surface); font-family: var(--font-mono); text-transform: uppercase; }
+@media (pointer: coarse) { .import-symbol { height: 44px; font-size: 16px; } }
 .row--missing td { background: var(--expired-bg); }
 .import-mapping { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px 18px; }
 .portfolio-import .field { min-width: 0; }
@@ -3335,7 +3336,7 @@ dialog .toasts { bottom: auto !important; top: calc(8px + env(safe-area-inset-to
   .xp__switch--tabs { mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); padding-right: 20px; }
   .xp--cartera .xp__head .sub { display: block; }
 }
-.file-btn { width: 100%; min-height: 44px; justify-content: center; cursor: pointer; }
+.file-btn { width: 100%; min-width: 0; min-height: 44px; justify-content: center; cursor: pointer; }
 .file-btn__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* Todos los desplegables, con la misma flecha. */

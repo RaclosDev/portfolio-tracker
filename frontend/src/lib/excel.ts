@@ -299,6 +299,9 @@ export async function readSpreadsheet(file: File): Promise<ReadSheet[]> {
     return [{ name: file.name.replace(/\.[^.]+$/, ''), data: parseCsv(decodeCsv(await file.arrayBuffer())) }];
   }
   const { default: readXlsxFile } = await import('read-excel-file/browser');
-  const sheets = await readXlsxFile(file);
+  const sheets = await readXlsxFile(file).catch(() => {
+    // La librería lo dice en inglés («invalid zip data»).
+    throw new Error('Este archivo no es un Excel .xlsx válido.');
+  });
   return sheets.map((s) => ({ name: s.sheet, data: s.data as InCell[][] }));
 }

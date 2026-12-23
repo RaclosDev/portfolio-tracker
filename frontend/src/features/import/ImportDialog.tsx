@@ -10,7 +10,8 @@ import { InfoTip } from '../../components/HoverInfo.tsx';
 import type { ReadSheet } from '../../lib/excel.ts';
 import { price, qty, shortDate } from '../../lib/format.ts';
 import { listCreator } from './ensureList.ts';
-import { FIELD_LABEL, parseTable, symbolCandidates, type DateOrder, type DecimalSeparator, type Field } from '../../lib/importTable.ts';
+import { quoteLoader } from './quoteBatches.ts';
+import { FIELD_LABEL, parseTable, symbolCandidates, tickersWithMarket, type DateOrder, type DecimalSeparator, type Field, type ParsedTable } from '../../lib/importTable.ts';
 
 /** Sufijos de Yahoo para tickers que vienen sin mercado (como en el Excel con datos de Microsoft). */
 const SUFFIXES = [
@@ -35,6 +36,12 @@ interface Props {
 }
 
 const NEW_LIST = -1;
+/** Filas que admite el servidor en una petición. */
+const MAX_ROWS = 1000;
+
+/** Sufijo propuesto para los tickers sin mercado: Madrid, salvo que el fichero diga que ya están como en Yahoo. */
+const proposedSuffix = (s: ReadSheet & { table: ParsedTable | null }) =>
+  s.table?.rows.some((r) => !/[.\s]/.test(r.symbol)) && !tickersWithMarket(s.data[s.table.headerRow]!) ? '.MC' : '';
 
 /** Ticker editable: se comprueba en Yahoo al salir del campo o con Enter (no en cada tecla). */
 function SymbolCell({ label, initial, onCommit }: { label: string; initial: string; onCommit: (v: string) => void }) {
@@ -78,7 +85,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
   const [listId, setListId] = useState<number>(() => proposedList(sheet.name));
   const [newName, setNewName] = useState(sheet.name);
   const bareCount = table?.rows.filter((r) => !/[.\s]/.test(r.symbol)).length ?? 0;
-  const [suffix, setSuffix] = useState(bareCount ? '.MC' : '');
+  const [suffix, setSuffix] = useState(proposedSuffix(sheet));
   const [edits, setEdits] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -94,9 +101,10 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
     return symbolCandidates(r.symbol, suffix);
   });
   const allSymbols = [...new Set(candidates.flat())].sort();
+  const loadQuotes = useMemo(() => quoteLoader(api.quotes), []);
   const quotesQ = useQuery({
     queryKey: ['import-quotes', allSymbols.join(',')],
-    queryFn: () => api.quotes(allSymbols),
+    queryFn: () => loadQuotes(allSymbols),
     enabled: allSymbols.length > 0,
     staleTime: 5 * 60_000,
   });
@@ -130,7 +138,12 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
         if (!name) throw new Error('Pon un nombre a la lista nueva.');
         target = await ensureNewList(name);
       }
-      const res = await api.importRows(target, toImport);
+      const res = { created: 0, updated: 0 };
+      for (let i = 0; i < toImport.length; i += MAX_ROWS) {
+        const part = await api.importRows(target, toImport.slice(i, i + MAX_ROWS));
+        res.created += part.created;
+        res.updated += part.updated;
+      }
       await invalidateUserData(qc);
       onDone(
         target,
@@ -191,7 +204,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
                 // La lista y el nombre que se propusieron eran los de la otra hoja; lo elegido a mano se queda.
                 if (listId === proposedList(sheet.name)) setListId(proposedList(next.name));
                 if (newName === sheet.name) setNewName(next.name);
-                setSuffix(next.table?.rows.some((r) => !/[.\s]/.test(r.symbol)) ? '.MC' : '');
+                setSuffix(proposedSuffix(next));
                 setEdits({});
                 setDecimal('');
                 setDates('');
@@ -276,6 +289,12 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
               {table.warnings.length > 5 && <div>Y {table.warnings.length - 5} fechas más.</div>}
             </div>
           )}
+          {quotesQ.isError && !quotesQ.data && !quotesQ.isFetching && (
+            <div className="error-box" role="alert">
+              No se pudieron comprobar las cotizaciones.{' '}
+              <button type="button" className="btn btn--small" onClick={() => void quotesQ.refetch()}>Reintentar</button>
+            </div>
+          )}
           {missing > 0 && (
             <p className="notice" role="status">
               {missing === 1 ? '1 ticker no se encuentra: corrígelo o se quedará fuera.' : `${missing} tickers no se encuentran: corrígelos o se quedarán fuera.`}
@@ -319,6 +338,8 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
                           </span>
                         ) : quotesQ.isFetching ? (
                           <span className="muted">…</span>
+                        ) : !quotesQ.data ? (
+                          <span className="muted">–</span>
                         ) : (
                           <span className="error-text">No encontrado</span>
                         )}

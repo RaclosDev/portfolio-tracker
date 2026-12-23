@@ -5,7 +5,7 @@ import {
 import readXlsxFile from 'read-excel-file/node';
 import { describe, expect, it } from 'vitest';
 import writeXlsxFile from 'write-excel-file/node';
-import { carteraSheets, registroSheet, watchlistSheet } from './excel.ts';
+import { carteraSheets, readSpreadsheet, registroSheet, watchlistSheet } from './excel.ts';
 import { parseTable, type Cell } from './importTable.ts';
 
 const op = (o: Partial<Operation> & Pick<Operation, 'id' | 'date' | 'type'>): Operation => ({
@@ -149,5 +149,11 @@ describe('hoja «Cartera»', () => {
     const [first] = carteraSheets(view as never, [], [], new Set());
     const total = (first as unknown as Rows).data.at(-1)!.map((c) => c?.value);
     expect(total.slice(6, 13)).toEqual([150, 20, 10, undefined, 4, 8, 23].map((v, i) => (i === 3 ? total[9] : v)));
+  });
+});
+
+describe('readSpreadsheet', () => {
+  it('un .xlsx que no lo es se dice en español', async () => {
+    await expect(readSpreadsheet(new File(['hola'], 'foto.xlsx'))).rejects.toThrow('no es un Excel .xlsx válido');
   });
 });

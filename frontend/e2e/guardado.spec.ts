@@ -219,14 +219,14 @@ test('Ajustes: al importar una copia se dice qué falla', async ({ page }) => {
     await page.getByRole('button', { name: 'Importar y reemplazar' }).click();
   };
   await load('esto no es json');
-  await expect(settings.getByRole('status').filter({ hasText: 'no es una copia válida' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'no es una copia válida' })).toBeVisible();
   s.intercept = async (route, path) => {
     if (path !== '/api/backup') return false;
     await route.fulfill({ status: 400, json: { error: 'version: la copia debe ser de la versión 1 o 2' } });
     return true;
   };
   await load('{"version":9}');
-  await expect(settings.getByRole('status').filter({ hasText: 'la copia debe ser de la versión 1 o 2' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'la copia debe ser de la versión 1 o 2' })).toBeVisible();
 });
 
 test('un valor de Londres propone el cambio en peniques', async ({ page }) => {
