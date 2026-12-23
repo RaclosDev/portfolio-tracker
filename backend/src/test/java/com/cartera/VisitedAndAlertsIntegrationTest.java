@@ -4,6 +4,7 @@ import com.cartera.dto.ItemResponse;
 import com.cartera.dto.Settings;
 import com.cartera.dto.WatchlistView.Row;
 import com.cartera.dto.market.Quote;
+import com.cartera.exception.ApiException;
 import com.cartera.model.PushSubscription;
 import com.cartera.repository.PushSubscriptionRepository;
 import com.cartera.service.alerts.AlertService;
@@ -18,6 +19,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -35,6 +37,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -211,7 +214,8 @@ class VisitedAndAlertsIntegrationTest {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             return FcmSender.Result.GONE;
         });
-        new NativePushProbeService(devices, fcm).start(userId, token);
+        assertThatThrownBy(() -> new NativePushProbeService(devices, fcm).start(userId, token))
+                .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.GONE));
         assertThat(devices.findByEndpoint(FcmSender.endpointFor(token))).isEmpty();
         assertThat(AopUtils.isAopProxy(probes)).as("sin @Transactional, Spring no envuelve el servicio").isFalse();
     }
