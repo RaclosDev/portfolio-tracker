@@ -24,13 +24,13 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 - La portada y la pantalla de acceso salen sin esperar al servidor; la portada, además, sin preparar lo que queda más abajo (#339).
 - Abrir una ficha justo al cargar una lista larga ya no se atasca con el parpadeo de los valores en su precio (#339).
 - La primera gráfica de Evolución tras publicar ya no espera a que el servidor la calcule: la prepara al arrancar (#340).
-- Volver a la app tras un rato pide la pantalla de una sola vez: la lista y la cartera se ponen al día antes (#NNN).
-- La búsqueda de splits usa los cierres guardados y ya no ocupa el servidor en cada visita (#NNN).
-- Dividendos y Exposición enseñan lo último recibido al instante y también sin conexión (#NNN).
-- Tras cambiar de lista, la app arranca con la última pantalla ya pintada (#NNN).
-- El gráfico de un valor sale con las velas que ya tiene el servidor y se pone al día a continuación; antes esperaba a la fuente (#NNN).
-- Con la bolsa abierta, las velas del gráfico se renuevan cada minuto, con su volumen; el precio en directo lo impedía (#NNN).
-- La primera entrada con huella tras publicar ya no espera (#NNN).
+- Volver a la app tras un rato pide la pantalla de una sola vez: la lista y la cartera se ponen al día antes (#341).
+- La búsqueda de splits usa los cierres guardados y ya no ocupa el servidor en cada visita (#341).
+- Dividendos y Exposición enseñan lo último recibido al instante y también sin conexión (#341).
+- Tras cambiar de lista, la app arranca con la última pantalla ya pintada (#341).
+- El gráfico de un valor sale con las velas que ya tiene el servidor y se pone al día a continuación; antes esperaba a la fuente (#341).
+- Con la bolsa abierta, las velas del gráfico se renuevan cada minuto, con su volumen; el precio en directo lo impedía (#341).
+- La primera entrada con huella tras publicar ya no espera (#341).
 - Entrar directamente en Cartera enseña antes sus cifras: su pantalla se descarga mientras contesta la sesión (#340).
 
 - Con una orden de venta y la cotización antigua, Cartera ya no propone precio; y los precios ínfimos se leen enteros en la app, el gráfico y los avisos (#340).
@@ -38,8 +38,8 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Nuevo
 
-- Sin conexión, la app se abre con los últimos datos guardados en el dispositivo; con red, todo sigue viniendo del servidor (#NNN).
-- El historial de avisos lleva logos, va por días y cada fila se toca entera (#NNN).
+- Sin conexión, la app se abre con los últimos datos guardados en el dispositivo; con red, todo sigue viniendo del servidor (#341).
+- El historial de avisos lleva logos, va por días y cada fila se toca entera (#341).
 - Tocar una notificación abre la ficha del valor, no solo su lista; si no está en ninguna, su ficha previa (#340).
 - Al añadir un valor a Vigilar, los precios de compra se ponen en un toque: «-5 %», «-10 %» y «-15 %» (#340).
 - «Patrimonio» y «Pesos objetivo» del Resumen se activan en Ajustes → General, cada uno por separado; de serie están apagados. Lo que hubiera apuntado se conserva (#340).
