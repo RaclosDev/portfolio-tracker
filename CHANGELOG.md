@@ -6,6 +6,27 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ## 2026-12-23
 
+### Vigilar y avisos
+
+- Tocar un aviso abre siempre su ficha, también desde Cartera o con la lista filtrada (#347).
+- Visitados abre la ficha con «Añadir a…» y ya no ofrece precios que no se guardaban (#347).
+- El aviso de línea de tendencia avanza como el gráfico, también en intradía y en criptomonedas (#347).
+- La compra prevista de criptomonedas lleva decimales; los índices y las divisas ya no la calculan (#347).
+- Sin cotización no se puede crear un aviso de precio, que antes salía siempre «a la baja» (#347).
+- Buscador: la opción elegida con el teclado siempre se ve y tus valores no salen repetidos (#347).
+- Los avisos de valores en peniques se escriben «80,00 p», como en el resto de la app (#347).
+- La cabecera ya no aplasta el nombre de la lista cuando hay varias divisas (#347).
+- Detalles: el guion de «Nivel 2», la sección «Empresa» vacía y el texto al borrar una lista con un valor (#347).
+
+### Acceso
+
+- Volver a entrar en una pestaña ya no borra lo que estabas escribiendo en otra, ni el enlace para cambiar la contraseña (#347).
+- Con la sesión caducada, «¿Has olvidado tu contraseña?» se abre aparte y lo escrito sigue (#347).
+- Si una llave de acceso ya no vale, se dice y deja de pedirse en cada visita. La del campo de email ya no caduca a los 5 minutos (#347).
+- En iPhone, cancelar Face ID una vez cuenta como una, no como varias (#347).
+- Si Google no carga, el botón se apaga y se explica (#347).
+- El error del aviso de sesión caducada se lee bien en el tema oscuro (#347).
+
 ### Gráfico
 
 - Vuelve «Centrar»: deja el gráfico y la ficha como recién abiertos, también en Cartera y en el móvil (#346).
