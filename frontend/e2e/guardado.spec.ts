@@ -286,6 +286,31 @@ test('la ficha de Vigilar: con el lápiz pregunta antes de perder lo escrito; ed
   await expect(page).toHaveURL(/\/demo\/lista\/1$/);
 });
 
+test('Escape varias veces seguidas no esconde el formulario', async ({ page }) => {
+  const s = await mockServer(page);
+  const dialog = await fillBuy(page);
+  s.intercept = async (route, path) => {
+    if (path !== '/api/operations') return false;
+    await new Promise((r) => setTimeout(r, 1_000));
+    await route.fulfill({ status: 500, json: {} });
+    return true;
+  };
+  // Guardando: no se cierra, y el error que llega después se ve.
+  await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Escape');
+  await expect(dialog.locator('.error-box')).toBeVisible();
+  // Con cambios: pregunta, la quita, vuelve a preguntar; «Seguir editando» devuelve el formulario.
+  const ask = page.getByRole('dialog', { name: '¿Descartar los cambios?' });
+  await page.keyboard.press('Escape');
+  await expect(ask).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(ask).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await ask.getByRole('button', { name: 'Seguir editando' }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Guardar', exact: true })).toBeEnabled();
+});
+
 test('Escape mientras guarda no pregunta si descartar: espera y se cierra sola', async ({ page }) => {
   const s = await mockServer(page);
   const dialog = await fillBuy(page);

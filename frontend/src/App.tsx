@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, localToday, type Item, type OperationInput, type TouchedOrder, type SymbolSearchResult, type WatchlistRow } from '@/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { Suspense, useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, DEMO } from './api/client.ts';
@@ -338,8 +338,11 @@ function AppScreen({ route }: { route: AppRoute }) {
   const noSession = session.data === undefined && session.errorUpdateCount > 0;
   // Los precios ya llegan: la sesión se pide ya, sin esperar a su siguiente reintento (hasta 30 s con el aviso puesto).
   const pricesAt = onPortfolio ? pf.dataUpdatedAt : wl.dataUpdatedAt;
+  const sessionAskedAt = useRef(0);
   useEffect(() => {
-    if (noSession) void qc.refetchQueries({ queryKey: ['session'] });
+    if (!noSession || Date.now() - sessionAskedAt.current < 10_000) return;
+    sessionAskedAt.current = Date.now();
+    void qc.refetchQueries({ queryKey: ['session'] });
   }, [pricesAt, noSession, qc]);
   const refetchFailed = noSession || (onPortfolio ? pf.isRefetchError : wl.isRefetchError);
   const shownQuotes = onPortfolio ? Object.values(pf.data?.quotes ?? {}) : (view?.rows.map((r) => r.quote) ?? []);

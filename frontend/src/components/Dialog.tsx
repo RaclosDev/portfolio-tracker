@@ -88,10 +88,19 @@ export function Dialog({ title, onBack, onClose, children, footer, wide, classNa
     <dialog
       ref={ref}
       className={`dialog${wide ? ' dialog--wide' : ''}${className ? ` ${className}` : ''}`}
+      // Escape se atiende aquí: a la segunda seguida, Chrome cierra el diálogo sin dejar impedirlo y el formulario se
+      // quedaba escondido, con el aviso de error dentro. Con una lista desplegada, el primer Escape es suyo.
+      onKeyDown={(e) => {
+        const el = e.target as Element;
+        if (e.key !== 'Escape' || e.defaultPrevented || el.closest('dialog') !== ref.current || ref.current?.querySelector(':popover-open')) return;
+        e.preventDefault();
+        void requestClose();
+      }}
       onCancel={(e) => {
         e.preventDefault();
         void requestClose();
       }}
+      onClose={(e) => { if (e.target === ref.current && ref.current.isConnected && !ref.current.open && !document.querySelector('dialog[open]')) ref.current.showModal(); }}
       onMouseDown={(e) => {
         // Recién abierto no: el segundo de dos toques seguidos en «Añadir» caía en el fondo y lo cerraba.
         if (e.target === ref.current && !dirty && e.timeStamp - openedAt.current > 400) onClose();

@@ -35,6 +35,7 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 - Con la letra «Muy grande» en un móvil estrecho ya no se pisan los meses de Dividendos ni se corta la Renta, los filtros de Vigilar o la cabecera de Evolución (#NNN).
 - Un cobro sin importe ya no se guarda como 0 €: lo pide (#NNN).
 - Al volver el servidor, el aviso de «Sin conexión» se quita en cuanto llegan los precios (#NNN).
+- Pulsar Escape varias veces mientras se guarda ya no esconde el formulario (#NNN).
 
 ### Operación
 
