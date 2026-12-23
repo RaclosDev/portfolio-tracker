@@ -192,7 +192,7 @@ function LevelCell({ row, index, onSave, side = 'buy' }: { row: WatchlistRow; in
       className="cell-edit stack stack--right"
       onClick={start}
       onDoubleClick={(e) => e.stopPropagation()}
-      aria-label={`Cambiar ${what.toLowerCase()} ${index + 1}: ${price(level.price, row.quote?.currency)}`}
+      aria-label={`Cambiar ${what.toLowerCase()} ${index + 1}: ${price(level.price, row.quote?.currency)}${statusName ? `, ${pct(level.distancePct)}, ${statusName}` : ''}`}
     >
       <span className="num">{price(level.price, row.quote?.currency)}</span>
       <span className={`pill ${pillClass}`} title={statusName}>

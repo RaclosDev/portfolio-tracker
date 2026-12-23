@@ -3262,6 +3262,7 @@ dialog select:not([multiple]) {
 .xp__under > .xp__tools > .pill { justify-self: start; }
 .xp-rail__item--on { cursor: pointer; }
 .xp-rail__item--on .delta.down { color: color-mix(in srgb, var(--down), var(--text) 22%); }
+.xp-rail__item--on .delta.up { color: color-mix(in srgb, var(--up), var(--text) 22%); }
 @media (min-width: 1024px) and (pointer: coarse) {
   .xp--compact .xp__data > .xp__tools > .btn { min-height: 44px; }
   .xp--compact .xp__data > .xp__tools > .icon-btn { width: 44px; height: 44px; }
