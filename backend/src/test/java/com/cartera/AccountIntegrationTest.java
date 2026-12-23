@@ -166,7 +166,6 @@ class AccountIntegrationTest {
         assertThat(endpoints(other)).containsExactly("fcm-token:" + foreign);
     }
 
-    /** Firebase cambia el token: el registro pasa al nuevo, sin sesión y sin dar de alta a quien no estaba. */
     private void device(UUID user, String endpoint) {
         PushSubscription s = new PushSubscription();
         s.setUserId(user);

@@ -183,6 +183,14 @@ test('Escape deja la repetición de barras sin cerrar la ficha', async ({ page, 
   await page.mouse.click(box.x + box.width / 2, box.y + 60);
   const bar = chart.getByRole('toolbar', { name: 'Repetición de barras' });
   await expect(bar).toBeVisible();
+  // Un diálogo encima se cierra antes que la repetición.
+  await chart.getByRole('button', { name: 'Más opciones' }).click();
+  await chart.getByRole('menuitem', { name: 'Ajustes del gráfico' }).click();
+  const options = page.getByRole('dialog', { name: 'Ajustes del gráfico' });
+  await expect(options).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(options).toBeHidden();
+  await expect(bar).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(bar).toBeHidden();
   await expect(chart).toBeVisible();

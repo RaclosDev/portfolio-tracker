@@ -148,7 +148,11 @@ public class GlobalExceptionHandler {
         }
         // Las consultas hechas a mano con el EntityManager no pasan por la traducción de excepciones de Spring.
         String badValue = badValue(e);
-        if (badValue != null) return ResponseEntity.badRequest().body(new ErrorResponse(badValue));
+        if (badValue != null) {
+            // Sin los valores. Si se repite, puede ser una consulta nuestra mal hecha y no un dato del usuario.
+            log.warn("La base de datos ha rechazado un valor: {} ({})", badValue, e.getClass().getSimpleName());
+            return ResponseEntity.badRequest().body(new ErrorResponse(badValue));
+        }
         log.error("Error no controlado", e);
         return ResponseEntity.internalServerError().body(new ErrorResponse("Error interno. Vuelve a intentarlo."));
     }
