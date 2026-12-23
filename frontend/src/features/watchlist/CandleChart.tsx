@@ -2356,6 +2356,24 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       && (!q || fold(`${d.name} ${d.short} ${label}`).includes(q))),
   })).filter((c) => c.items.length);
 
+  /**
+   * Escape deja la repetición, o la elección de su vela, sin cerrar la ficha. Se escucha en el documento porque al
+   * elegirla en el menú el foco ya no está en el gráfico. Lo que haya abierto encima (menú, herramienta) va primero.
+   */
+  const replayEscape = replayPick || (!!replay && !full && tool === 'cursor' && !selected && !indOpen && !cmpOpen && !flyout && !topMenu);
+  useEffect(() => {
+    if (!replayEscape) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || (e.target as Element | null)?.closest?.('input, textarea, select') || document.querySelector('[popover]:popover-open')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setReplay(null);
+      setReplayPick(false);
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [replayEscape]);
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     const tag = (e.target as HTMLElement).tagName;
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
