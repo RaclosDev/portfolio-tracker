@@ -3,7 +3,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router';
 import { invalidateUserData, LS_PAGE, seedFirstScreen, seedFromSnapshot } from '../../api/bootstrap.ts';
 import { AppSkeleton } from '../../components/Skeleton.tsx';
-import { AUTH_CHANGED, DEMO, SESSION_LOST, api, forgetSavedData, reloadSession, sessionHinted, type Session } from '../../api/client.ts';
+import { AUTH_CHANGED, DEMO, SESSION_LOST, SESSION_MOVED, api, forgetSavedData, reloadSession, sessionHinted, type Session } from '../../api/client.ts';
 import { ENTERING, reducedMotion } from './entering.ts';
 import { forgetPushAccount, rememberPushAccount } from '../../lib/pushAccount.ts';
 import { EnterSplash } from './brand.tsx';
@@ -35,6 +35,9 @@ if ((localStorage.getItem(AUTH_CHANGED) ?? 'anonymous') === 'anonymous' && !DEMO
 /** Cada cuánto se vuelve a probar si el servidor no contesta al arrancar. */
 const RETRY_MS = 5_000;
 const RETRY_MAX_MS = 30_000;
+
+/** Lo que se espera a saber qué cuenta ha entrado en otra pestaña; sin respuesta, se recarga. */
+const CHECK_MS = 5_000;
 
 /** ¿Hay algo que se perdería al quitar la app? Un diálogo abierto, la ficha en edición o el formulario del valor. */
 const somethingOpen = () => document.querySelector('dialog[open], .sheet--editing, .xp form.form') !== null;
@@ -97,19 +100,27 @@ export function Gate({ children }: { children: ReactNode }) {
   copyShown.current = snapshotAccount;
   const [initialAccount, setInitialAccount] = useState<string>();
   const accountId = session.data ? session.data.user?.id ?? 'anonymous' : undefined;
+  /** La cuenta ha cambiado con el enlace del correo abierto: se recarga al salir de ahí, que antes perdería el enlace. */
+  const [stale, setStale] = useState(false);
+  const recovering = RECOVERY_PATHS.includes(pathname) && !DEMO;
+  useEffect(() => { if (stale && !recovering) window.location.reload(); }, [stale, recovering]);
   useEffect(() => {
     // La demo no es una cuenta: si anotase su usuario, las pestañas abiertas de la app de verdad se recargarían.
     if (!accountId || DEMO) return;
     if (accountId === 'anonymous') forgetSavedData();
     const pinned = initialAccount ?? (snapshotAccount && accountId !== 'anonymous' ? snapshotAccount : undefined);
     if (pinned && pinned !== accountId) {
+      if (recovering) {
+        setStale(true);
+        return;
+      }
       localStorage.setItem(AUTH_CHANGED, accountId);
       window.location.reload();
       return;
     }
     setInitialAccount(accountId);
     if (localStorage.getItem(AUTH_CHANGED) !== accountId) localStorage.setItem(AUTH_CHANGED, accountId);
-  }, [accountId, initialAccount, snapshotAccount]);
+  }, [accountId, initialAccount, snapshotAccount, recovering]);
 
   // El service worker solo enseña los avisos push de la cuenta con la sesión abierta aquí (ver lib/pushAccount.ts).
   const sessionOpen = session.data?.authenticated === true;
@@ -134,10 +145,20 @@ export function Gate({ children }: { children: ReactNode }) {
       qc.setQueryData<Session>(['session'], (previous) => previous && { ...previous, authenticated: false });
     };
     window.addEventListener(SESSION_LOST, lost);
+    /** Con algo a medio escribir solo se recarga si ya no es la misma cuenta (o no se puede saber). */
+    const checkAccount = async (open: string) => {
+      const timeout = new Promise<null>((resolve) => { window.setTimeout(() => resolve(null), CHECK_MS); });
+      const now = await Promise.race([api.cookieAccount().catch(() => null), timeout]);
+      if (now !== open) window.location.reload();
+    };
     const changed = (event: StorageEvent) => {
       if (DEMO || event.key !== AUTH_CHANGED) return;
       // Ha entrado en otra pestaña mientras aquí se le pedía: se sigue sin recargar, que perdería lo escrito.
       if (expiredRef.current) void resume();
+      else if (recovering) setStale(true);
+      // Primero llega el aviso de que la sesión ha cambiado y luego la cuenta: si es la de aquí, no hay nada que hacer.
+      else if (accountId && event.newValue === accountId) return;
+      else if (accountId && event.newValue?.startsWith(SESSION_MOVED) && somethingOpen()) void checkAccount(accountId);
       else window.location.reload();
     };
     window.addEventListener('storage', changed);
@@ -145,7 +166,7 @@ export function Gate({ children }: { children: ReactNode }) {
       window.removeEventListener(SESSION_LOST, lost);
       window.removeEventListener('storage', changed);
     };
-  }, [qc, resume]);
+  }, [qc, resume, accountId, recovering]);
 
   const authenticated = session.data?.authenticated === true;
   // Con sesión, la primera pantalla llega en una sola petición y la app se monta con todo ya en la caché.
@@ -169,13 +190,14 @@ export function Gate({ children }: { children: ReactNode }) {
   }, [authenticated]);
 
   // Recuperar la contraseña no depende de la sesión: el enlace del correo vale con ella o sin ella.
-  if (RECOVERY_PATHS.includes(pathname) && !DEMO) {
+  if (recovering) {
     return (
       <Suspense fallback={null}>
         {pathname === '/recuperar' ? <ForgotPasswordPage /> : <ResetPasswordPage signedIn={authenticated} />}
       </Suspense>
     );
   }
+  if (stale) return null;
   const lastPage = localStorage.getItem(LS_PAGE) === 'cartera' ? 'cartera' : 'lista';
   const { data } = session;
   // Con el acceso abierto encima, debajo sigue la página de la que salió, montada tal cual.

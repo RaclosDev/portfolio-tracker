@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 // El cliente de la API mira la dirección al cargarse: sin navegador, una mínima.
 vi.stubGlobal('window', { location: { pathname: '/', origin: 'http://localhost' } });
+vi.stubGlobal('sessionStorage', { getItem: () => null });
 
 let pages: typeof import('./PasswordRecovery.tsx');
 beforeAll(async () => {

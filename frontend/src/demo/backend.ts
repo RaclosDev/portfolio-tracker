@@ -11,6 +11,7 @@ import {
   bulkBrokerSchema,
   carteraImportSchema,
   computeLedger,
+  putBackOrder,
   computeMetrics,
   computePortfolioHistory,
   withKinds,
@@ -617,12 +618,14 @@ function ensureInstrument(ticker: string, patch?: unknown) {
     instruments = instruments.map((i) => (i.ticker === ticker ? updated : i));
   }
 }
-function saveOperation(body: { operation?: unknown; instrument?: unknown }, operationId?: number) {
+function saveOperation(body: { operation?: unknown; instrument?: unknown; before?: number[] }, operationId?: number) {
   const data = operationInputSchema.parse(body.operation ?? body);
   const existing = operationId == null ? undefined : operations.find((o) => o.id === operationId);
   if (operationId != null && !existing) throw new DemoError(404, 'Operación no encontrada');
   const op: Operation = { ...data, id: existing?.id ?? id(), createdAt: existing?.createdAt ?? stamp(), updatedAt: stamp() };
-  const next = existing ? operations.map((o) => (o.id === op.id ? op : o)) : [...operations, op];
+  const order = body.before ? putBackOrder(operations, op, body.before) : new Map<number, number>();
+  const next = (existing ? operations.map((o) => (o.id === op.id ? op : o)) : [...operations, op])
+    .map((o) => (order.has(o.id) ? { ...o, dayOrder: order.get(o.id)! } : o));
   assertLedger(next);
   operations = next;
   ensureInstrument(data.ticker, body.instrument);

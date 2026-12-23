@@ -52,9 +52,9 @@ function Row({ label, children, tone }: { label: string; children: ReactNode; to
 }
 
 /** Una cifra con su dato debajo. `note`: aclaración, siempre en gris (no es una ganancia ni una pérdida). */
-function Kpi({ label, children, tone, sub, note, title }: { label: string; children: ReactNode; tone?: string; sub?: ReactNode; note?: ReactNode; title?: string }) {
+function Kpi({ box, label, children, tone, sub, note, title }: { box?: (el: HTMLElement | null) => void; label: string; children: ReactNode; tone?: string; sub?: ReactNode; note?: ReactNode; title?: string }) {
   return (
-    <div className="sheet-kpi" title={title}>
+    <div ref={box} className="sheet-kpi" title={title}>
       <dt>{label}</dt>
       <dd>
         <span className={tone ? `num delta ${tone}` : 'num'}>{children}</span>
@@ -114,6 +114,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const [dataRef, dataSize] = useSize<HTMLElement>();
   const wide = dataSize.w >= 760;
   const tiny = dataSize.w > 0 && dataSize.w < 440;
+  const [cardRef, cardSize] = useSize<HTMLElement>();
   useScrollIntoPlace(box, ticker);
   const phone = useMedia(MOBILE);
   const [fichaView, setFichaView] = useFichaView();
@@ -156,8 +157,11 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
     ? holding.dayChangeEur / (holding.valueEur - holding.dayChangeEur)
     : null;
   const brokers = brokerShares(t);
-  // En las tarjetas, sin céntimos o abreviado si no cabe; el importe exacto va entonces en el detalle.
-  const eur = (v: number | null | undefined) => phone || tiny ? shortMoney(v, { cents: holding ? 0 : 10_000 }) : shortMoney(v, { cents: 100_000 });
+  // En las tarjetas, sin céntimos o abreviado si no cabe; el importe exacto va entonces en el detalle. Lo que cabe
+  // depende del tamaño de letra: una cifra ocupa algo más de media letra (y puede entrar 4 px en el margen de la tarjeta).
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const fits = (v: number) => cardSize.w === 0 || shortMoney(v, { cents: 100_000 }).length * 0.55 * rem <= cardSize.w + 4;
+  const eur = (v: number | null | undefined) => phone || tiny ? shortMoney(v, { cents: holding ? 0 : 10_000 }) : shortMoney(v, { cents: v == null || fits(v) ? 100_000 : 0 });
   const tirKpi = (
     <Kpi
       label={st.tirAnnual ? 'TIR anual' : 'TIR'}
@@ -246,7 +250,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
     ? [['Valoración', holding.valueEur], ['Latente', holding.unrealizedEur], ['Ganancia total', totalEur]]
     : [['Resultado', closedTotal], ['Ventas', t.realizedEur], ['Cobros', income], ['Invertido', t.boughtEur], ['Recibido', st.proceedsEur]];
   const exact = figures.filter((r): r is [string, number] =>
-    r[1] != null && Math.abs(r[1]) >= (small ? 10_000 : 100_000) && (Math.abs(r[1]) < 1_000_000 ? Math.abs(r[1] - Math.round(r[1])) >= 0.005 : true))
+    r[1] != null && (Math.abs(r[1]) >= (small ? 10_000 : 100_000) || (!small && !fits(r[1]))) && (Math.abs(r[1]) < 1_000_000 ? Math.abs(r[1] - Math.round(r[1])) >= 0.005 : true))
     .map(([label, v]) => <Row key={label} label={label}>{money(v, 'EUR', 2)}</Row>);
   const isin = inst?.isin ?? t.isin;
 
@@ -317,7 +321,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
             <dl className={`sheet-kpis${holding ? '' : ' sheet-kpis--two'}`}>
               {holding ? (
                 <>
-                  <Kpi label="Valoración" note={holding.weight != null ? `${share(holding.weight, 1)} ${tiny ? 'peso' : 'cartera'}` : undefined}>
+                  <Kpi box={cardRef} label="Valoración" note={holding.weight != null ? `${share(holding.weight, 1)} ${tiny ? 'peso' : 'cartera'}` : undefined}>
                     {eur(holding.valueEur)}
                   </Kpi>
                   <Kpi label="Latente" tone={signed(holding.unrealizedEur)} sub={pct(holding.unrealizedPct)} title="Si vendieras hoy: valor − coste">
@@ -336,7 +340,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                 </>
               ) : (
                 <>
-                  <Kpi label="Resultado" tone={signed(closedTotal)} sub={pct(totalPct)} title="Ventas + cobros; % sobre todo lo invertido">
+                  <Kpi box={cardRef} label="Resultado" tone={signed(closedTotal)} sub={pct(totalPct)} title="Ventas + cobros; % sobre todo lo invertido">
                     {eur(closedTotal)}
                   </Kpi>
                   <Kpi label="Ventas" tone={signed(t.realizedEur)} note={`${st.sells} ${st.sells === 1 ? 'venta' : 'ventas'}`}>
@@ -519,7 +523,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
         {data === 'lotes' && (
           <>
             <p className="xp-tab__note muted small">Al vender salen primero los más antiguos.</p>
-            <LotsTable t={t} cur={cur} fxRate={fxRate} valueEur={valueEur} compact={!wide} tiny={tiny} />
+            <LotsTable t={t} unit={unit} cur={cur} fxRate={fxRate} valueEur={valueEur} compact={!wide} tiny={tiny} />
           </>
         )}
         {data === 'operaciones' && (
@@ -537,7 +541,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                 ))}
               </div>
             )}
-            <OperationsTable ops={shownOps} t={t} curOf={(o) => { const i = model.view.instruments.find((x) => x.ticker === o.ticker); return operationCurrency(o, i, i?.symbol ? quotes[i.symbol]?.currency : cur); }} onEdit={onEditOperation} compact={!wide} tiny={tiny} />
+            <OperationsTable ops={shownOps} t={t} unit={unit} curOf={(o) => { const i = model.view.instruments.find((x) => x.ticker === o.ticker); return operationCurrency(o, i, i?.symbol ? quotes[i.symbol]?.currency : cur); }} onEdit={onEditOperation} compact={!wide} tiny={tiny} />
           </>
         )}
         {data === 'fondo' && composition && (

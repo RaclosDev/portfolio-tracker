@@ -8,7 +8,7 @@ import { ENTERING } from './entering.ts';
 import { ScrollArrow } from './ScrollArrow.tsx';
 import { TickerWall } from './TickerWall.tsx';
 import { DemoProvider, Features, LiveApp, WatchDemo } from './LandingDemos.tsx';
-import { PASSKEY_TRIED_STATE, quickPasskeyWanted } from './passkeyDevice.ts';
+import { PASSKEY_ERROR_STATE, PASSKEY_TRIED_STATE, quickPasskeyWanted } from './passkeyDevice.ts';
 import './family.css';
 import './landing.css';
 import './landing-fam.css';
@@ -60,7 +60,7 @@ function usePasskeyOnTap(to: To, state: object) {
         sessionStorage.setItem(ENTERING, '1');
         reloadSession('/');
       } else {
-        navigate(to, { state: { ...state, [PASSKEY_TRIED_STATE]: true } });
+        navigate(to, { state: { ...state, [PASSKEY_TRIED_STATE]: true, [PASSKEY_ERROR_STATE]: result.error } });
       }
     });
   };

@@ -12,7 +12,7 @@ import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSes
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
 import { useCarteraModel } from './features/cartera/model.ts';
 import { toast, toastError } from './components/feedback.tsx';
-import { num, timeAgo } from './lib/format.ts';
+import { count, num, timeAgo } from './lib/format.ts';
 import { applyAppearance, applyColors } from './lib/theme.ts';
 import { usePrompt } from './components/usePrompt.tsx';
 import { openOnArrival } from './features/watchlist/Highlights.tsx';
@@ -357,9 +357,6 @@ function AppScreen({ route }: { route: AppRoute }) {
   // Solo divisas principales: GBp (peniques) comparte tipo con GBP y no se repite.
   const fxChips = Object.entries((onPortfolio ? pf.data?.fx : view?.fx) ?? {}).filter(([c]) => c !== base && /^[A-Z]{3}$/.test(c));
   const fxStale = new Set((onPortfolio ? pf.data?.fxStale : view?.fxStale) ?? []);
-  const anyStale = fxStale.size > 0 || (onPortfolio
-    ? Object.values(pf.data?.quotes ?? {}).some((q) => q.stale)
-    : view?.rows.some((r) => r.quote?.stale));
   // Tirar hacia abajo para actualizar (en la app instalada): lo mismo que el botón ↻ de la cabecera.
   usePullToRefresh(() => (onPortfolio ? refreshPortfolio() : listId ? refresh.mutateAsync(listId).catch(refreshError) : undefined));
   const fetching = onPortfolio ? pf.isFetching || pfRefreshing : wl.isFetching || refresh.isPending;
@@ -377,6 +374,9 @@ function AppScreen({ route }: { route: AppRoute }) {
   }, [pricesAt, noSession, qc]);
   const refetchFailed = noSession || (onPortfolio ? pf.isRefetchError : wl.isRefetchError);
   const shownQuotes = onPortfolio ? Object.values(pf.data?.quotes ?? {}) : (view?.rows.map((r) => r.quote) ?? []);
+  // Con conexión, uno o varios precios caducados no son un corte: se dice cuántos y sin rojo.
+  const staleCount = shownQuotes.filter((q) => q?.stale).length;
+  const outdated = staleCount ? `${count(staleCount, 'precio', 'precios')} sin actualizar` : fxStale.size ? 'Cambio de divisa sin actualizar' : '';
   // Solo la actualización pedida a mano: el refresco automático (cada 2 s) no cambia la cabecera.
   const manualRefreshing = onPortfolio ? pfRefreshing : refresh.isPending;
   const missingQuotes = onPortfolio
@@ -386,12 +386,12 @@ function AppScreen({ route }: { route: AppRoute }) {
   const updateLabel = manualRefreshing ? 'Actualizando…'
     : !online ? `Sin conexión · precios de ${timeAgo(generatedAt, now)}`
     : refetchFailed ? `Sin conexión con el servidor · precios de ${timeAgo(generatedAt, now)}`
-    : anyStale ? 'Sin conexión: datos guardados'
+    : outdated ? outdated
     : `Actualizado ${timeAgo(generatedAt, now)}`;
   // Lo que se anuncia al perder la conexión, sin el «hace 20 s»: dentro de la región viva, el tiempo relativo (que
   // cambia cada 10 s) hacía que el lector de pantalla repitiera el aviso entero una y otra vez.
   const offlineAnnouncement = manualRefreshing ? '' : !online ? 'Sin conexión: precios guardados' : refetchFailed ? 'Sin conexión con el servidor: precios guardados'
-    : anyStale ? 'Sin conexión: datos guardados' : '';
+    : outdated;
   // Un cambio caducado lo explica una ayuda que también se abre con el teclado o con un toque: con solo `title`, quien
   // no usa ratón no sabía por qué salía el aviso.
   const fxBadges = fxChips.map(([currency, rate]) => fxStale.has(currency) ? (
@@ -432,7 +432,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   /** Lista propia donde se añade por defecto (en «Visitados», la primera). */
   const ownListId = isVisited ? (lists[0]?.id ?? null) : (listId ?? null);
   /** En «Visitados» no hay nada que editar: se abre la ficha, con «Añadir a…». */
-  const peekRow = (row: WatchlistRow) => setPeek({ symbol: row.item.symbol, name: row.item.name, isin: row.item.isin });
+  const peekRow = (row: WatchlistRow, among?: string[]) => setPeek({ symbol: row.item.symbol, name: row.item.name, isin: row.item.isin, among });
 
   const addFromPreview = (to: number) => {
     setPrefill(peek ?? undefined);
@@ -634,13 +634,13 @@ function AppScreen({ route }: { route: AppRoute }) {
               <Icon name="search" size={20} />
             </span>
           </button>
-          {fxBadges}
+          {fxBadges.length > 0 && <div className="topbar__fx">{fxBadges}</div>}
           {/* Un corte de segundos lo dice el botón de actualizar; el texto, cuando los precios ya son viejos. */}
-          {(anyStale || !online || (refetchFailed && now - Date.parse(generatedAt ?? '') > 60_000)) && <span className="updated updated--stale">{updateLabel}</span>}
+          {(outdated || !online || (refetchFailed && now - Date.parse(generatedAt ?? '') > 60_000)) && <span className={`updated updated--${online && !refetchFailed ? 'partial' : 'stale'}`}>{updateLabel}</span>}
           <span className="sr-only" role="status">{offlineAnnouncement}</span>
           <SyncStatus
             label={updateLabel}
-            tone={anyStale || refetchFailed || !online ? 'stale' : 'ok'}
+            tone={refetchFailed || !online ? 'stale' : outdated ? 'partial' : 'ok'}
             quotes={shownQuotes}
             missing={missingQuotes}
             spinning={manualRefreshing}
@@ -808,6 +808,7 @@ function AppScreen({ route }: { route: AppRoute }) {
           <SymbolPreview
             pick={peek}
             existing={isVisited ? undefined : view?.rows.find((r) => r.item.symbol === peek.symbol.toUpperCase())}
+            saved={isVisited ? view?.rows.find((r) => r.item.symbol === peek.symbol.toUpperCase()) : undefined}
             settings={view?.settings ?? settings}
             lists={lists}
             listId={ownListId}
@@ -836,10 +837,9 @@ function AppScreen({ route }: { route: AppRoute }) {
         )}
         {showAlerts && (
           <AlertsDialog
-            itemIds={new Map((view?.rows ?? []).map((r) => [r.item.symbol, r.item.id]))}
             mine={myValues}
             onClose={() => setShowAlerts(false)}
-            onPeek={(symbol) => void openValue(symbol)}
+            onOpen={(symbol) => void openValue(symbol)}
           />
         )}
       </Suspense>

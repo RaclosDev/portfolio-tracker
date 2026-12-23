@@ -39,7 +39,7 @@ interface Props {
   /** Con el tour abierto se quitan filtros y búsqueda, para que se vea todo lo que explica. */
   touring: boolean;
   onEdit: (row: WatchlistRow | 'new') => void;
-  onPeek: (row: WatchlistRow) => void;
+  onPeek: (row: WatchlistRow, among?: string[]) => void;
   onBought: (row: WatchlistRow) => void;
   onSold: (row: WatchlistRow, holding: HoldingRow) => void;
   onIncome: (row: WatchlistRow, holding: HoldingRow) => void;
@@ -335,7 +335,8 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
             onSold={isVisited ? undefined : onSold}
             onIncome={isVisited ? undefined : onIncome}
             onTag={onTag}
-            onSaveLevel={isVisited ? onPeek : onSaveLevel}
+            onOpen={isVisited ? onPeek : undefined}
+            onSaveLevel={onSaveLevel}
             holdings={isVisited ? undefined : holdings}
             allRows={locate !== null}
             side={side}

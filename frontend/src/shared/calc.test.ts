@@ -75,6 +75,20 @@ describe('computeMetrics', () => {
     expect(m.nearestDistancePct).toBeCloseTo(-0.23138, 4);
   });
 
+  it('las criptomonedas se compran en fracciones, sin pasarse del importe', () => {
+    const btc = { ...quote(61234.56), quoteType: 'CRYPTOCURRENCY' };
+    const m = computeMetrics({ ...base, item: item({ sharesOverride: null, investAmount: 2500, buyPrices: [55000] }), quote: btc, fxRate: 1 });
+    expect(m.shares).toBe(0.04545454);
+    expect(m.netBase).toBeCloseTo(2500, 2);
+  });
+
+  it('un índice o una divisa no se compran', () => {
+    for (const quoteType of ['INDEX', 'CURRENCY']) {
+      const m = computeMetrics({ ...base, item: item({ sharesOverride: null }), quote: { ...quote(300), quoteType }, fxRate: 1 });
+      expect([m.sharesCalc, m.shares, m.netBase, m.diffBase]).toEqual([null, null, null, null]);
+    }
+  });
+
   it('sin niveles de compra no rompe', () => {
     const m = computeMetrics({
       ...base,

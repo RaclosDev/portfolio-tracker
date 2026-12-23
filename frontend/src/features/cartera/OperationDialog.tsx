@@ -11,6 +11,7 @@ import {
   OPERATION_LABELS,
   OPERATION_TYPES,
   operationInputSchema,
+  type CarteraView,
   type HoldingRow,
   type Instrument,
   type Operation,
@@ -22,7 +23,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError, isUnconfirmed } from '../../api/client.ts';
-import { useOperationMutations } from '../../api/hooks.ts';
+import { keys, useOperationMutations } from '../../api/hooks.ts';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { formError, toast } from '../../components/feedback.tsx';
@@ -35,6 +36,7 @@ import { splitRatio, understood } from '../../lib/typedNumber.ts';
 import { QuoteSymbolField } from './QuoteSymbolField.tsx';
 import { AverageAfter } from './AverageAfter.tsx';
 import { keepInCash } from './cashUndo.ts';
+import { currentIds, laterThatDay, recovered } from './putBack.ts';
 import { draftInstrument, freeTicker, proposeTicker } from './proposeTicker.ts';
 import { tradeTotal } from './tradeTotal.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
@@ -433,6 +435,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const del = async () => {
     if (!op) return;
     setError(null);
+    const later = laterThatDay(qc.getQueryData<CarteraView>(keys.portfolio)?.operations ?? [], op, instruments);
     try {
       await remove.mutateAsync({ id: op.id, version: latest.current ?? op.version });
     } catch (err) {
@@ -446,7 +449,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
         label: 'Deshacer',
         group: { key: 'operation', text: (n) => `${n} operaciones borradas.` },
         onClick: async () => {
-          const back = await api.createOperation(operationInputSchema.parse(op), undefined, undoId);
+          const back = await api.createOperation(operationInputSchema.parse(op), undefined, undoId, currentIds(later));
+          recovered(op.id, back.id);
           await keepInCash(qc, op, back.id).catch(() => undefined); // la operación ya está; solo faltaría el efectivo
           await invalidateUserData(qc, USER_DATA.operations);
           toast('Operación recuperada.');
@@ -527,7 +531,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                 <span className="muted">
                   {[
                     t,
-                    held ? `${fmtShares(held.shares)} en cartera` : known ? 'Sin acciones ahora' : 'Valor nuevo',
+                    held ? `${fmtShares(held.shares)} en cartera` : known ? `Sin ${fund ? 'participaciones' : 'acciones'} ahora` : 'Valor nuevo',
                     livePrice != null ? price(livePrice, currency) : summaryQuote.isFetching ? 'Comprobando precio…' : quoteSymbol ? 'Sin cotización' : 'Sin cotización automática',
                   ].join(' · ')}
                 </span>

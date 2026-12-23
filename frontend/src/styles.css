@@ -323,7 +323,13 @@ p, li { text-wrap: pretty; }
 .topbar :is(.brand__name, .chip) { white-space: nowrap; }
 /* Con varias divisas, la primera: las demás están en la ficha y aquí echaban al nombre de la lista. */
 @media (min-width: 701px) and (max-width: 1439px) { .topbar__right .chip ~ .chip { display: none; } }
-.topbar__right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+/* Si no cabe todo ceden antes las divisas (cada una entera, a una segunda línea que no se ve), luego el buscador y al final la lista. */
+.topbar__right { flex: 0 100000 auto; margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.topbar__right > :not(.topbar__fx) { flex: none; }
+.topbar__fx { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 10px; height: 26px; min-width: 0; overflow: hidden; }
+.topbar__fx > .chip { line-height: 20px; }
+.topbar .list-menu__open > .tab__name { min-width: 4em; }
+.list-menu__open > .tab__count { flex: none; }
 .chip {
   font-size: var(--fs-xs); padding: 3px 8px; border-radius: 99px;
   background: var(--fx-bg); color: var(--fx-fg);
@@ -1346,8 +1352,8 @@ button.alert-row:active { background: var(--surface-2); }
   .wl-table td.col-trend { grid-column: 2 / -1; align-items: flex-end !important; }
   .wl-table td.col-notes, .wl-table td.col-order { grid-column: 1 / -1; }
 
-  .topbar .chip, .topbar .updated { display: none; }
-  .topbar .updated--stale { display: block; order: 11; flex: 1 1 100%; padding: 0 8px 4px; font-size: var(--fs-xs); text-align: left; }
+  .topbar :is(.chip, .topbar__fx), .topbar .updated { display: none; }
+  .topbar :is(.updated--stale, .updated--partial) { display: block; order: 11; flex: 1 1 100%; padding: 0 8px 4px; font-size: var(--fs-xs); text-align: left; }
   .highlights-toggle {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
     width: 100%; min-height: 44px; margin-bottom: 10px; padding: 0 12px;
@@ -1536,6 +1542,10 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .xp--cartera .sheet-kpis { grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); }
   .xp--cartera .sheet-kpis--two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sell-sim__open { flex-wrap: wrap; height: auto; padding-block: 8px; white-space: normal; }
+}
+/* Tres tarjetas por línea si cabe «-41.851 €» con la letra elegida; si no, dos. */
+@media (min-width: 601px) {
+  .xp--cartera .sheet-kpis:not(.sheet-kpis--two) { grid-template-columns: repeat(auto-fit, minmax(max(5.1rem + 20px, (100% - 16px) / 3), 1fr)); }
 }
 /* Con sitio, el resumen del valor va a dos columnas. */
 .xp--cartera .xp-tab--wide .sheet { columns: 2 240px; }
@@ -2336,7 +2346,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .sheet-input[type='date'] { width: auto; }
 
 /* ---------- Buscador de la cabecera y ficha de un valor fuera de la lista ---------- */
-.topbar__search { flex: 0 1 300px; min-width: 180px; }
+.topbar__search { flex: 0 1000 300px; min-width: 180px; }
 .toolbar .search, .combo--topbar input { text-overflow: ellipsis; }
 .combo--topbar input {
   width: 100%; height: 34px; padding: 0 32px 0 34px;
@@ -2968,7 +2978,7 @@ dialog select:not([multiple]) {
 .sheet-level--unknown .sheet-level__dot { background: none; box-shadow: inset 0 0 0 1.5px var(--text-2); opacity: 0.5; }
 /* «Visitados» no tiene precios puestos: sus columnas solo enseñaban guiones. */
 .wl-table--visited :is(th, td).col-mobile-buy { display: none !important; }
-.wl-table--watchlist td.col-mobile-buy { text-align: right !important; }
+.wl-table--watchlist tr.row td.col-mobile-buy { text-align: right !important; }
 .wl-table--watchlist td.col-mobile-buy > .muted { display: block; }
 .watchlist-toolbar > .btn--icon:first-of-type:not(.watchlist-filter-trigger) { margin-left: auto; }
 
@@ -3058,7 +3068,7 @@ dialog select:not([multiple]) {
 @media (min-width: 1024px) and (max-width: 1149px) {
   .topbar .brand__name { display: none; }
   .topbar .tabs { flex: 0 1 auto; min-width: 0; }
-  .topbar .topbar__search { flex: 0 100 300px; }
+  .topbar .topbar__search { flex: 0 1000 300px; }
 }
 @media (min-width: 701px) and (pointer: coarse), (min-width: 701px) and (max-width: 1023px) {
   .cartera-toolbar .tool-btn, .watchlist-toolbar .btn--icon { width: 44px; min-height: 44px; }
@@ -3122,6 +3132,10 @@ dialog select:not([multiple]) {
   .registro-table:not(#x) .registro-desktop { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .registro-table:not(#x) .col-instrument { width: 100%; max-width: 0; }
   .registro-table:not(#x) :is(.col-type, .col-amount) { width: auto; white-space: nowrap; }
+  /* Con letra grande no caben todas y el nombre se quedaba en nada: la fecha y el bróker van debajo de él, como en el móvil. */
+  :root:is([data-font='large'], [data-font='xlarge']) .registro-table:not(#x) > :is(thead, tbody) > tr > :is(.col-date, .col-broker) { display: none; }
+  :root:is([data-font='large'], [data-font='xlarge']) .registro-table:not(#x) td .registro-mobile { display: block; white-space: nowrap; }
+  :root:is([data-font='large'], [data-font='xlarge']) .registro-table:not(#x) th .registro-mobile { display: inline; }
 }
 @media (min-width: 701px) and (max-width: 1023px) {
   /* El nombre de la lista antes que un buscador ancho o el recuento. */
@@ -3129,9 +3143,10 @@ dialog select:not([multiple]) {
   .topbar .tabs :is(.tab__count, .list-menu__count) { display: none; }
 }
 @media (min-width: 701px) and (max-width: 799px) {
-  .topbar .chip { display: none; }
+  .topbar :is(.chip, .topbar__fx) { display: none; }
   .wl-table--app:not(#x):not(.no-order) > :is(thead, tbody) > tr:not(.row-expand) > .col-trend,
   .registro-table:not(#x):not(#y) > :is(thead, tbody) > tr > .col-broker { display: none; }
+  :root[data-font='xlarge'] .registro-table .col-instrument .logo { display: none; }
 }
 
 /* Renta en el móvil: valor y fechas a la izquierda, resultado y su cuenta a la derecha. */

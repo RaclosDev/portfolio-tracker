@@ -6,6 +6,8 @@ export const DEVICE_KEY = 'cartera.llaveEnDispositivo';
 /** Cancelaciones seguidas de la llave abierta sola tras las que se deja de abrir sola. */
 const MAX_AUTO_CANCELS = 2;
 
+/** En `state` del acceso: por qué no valió la llave pedida al tocar «Entrar». */
+export const PASSKEY_ERROR_STATE = 'passkeyError';
 /** En `state` del acceso: ya se pidió la llave al tocar «Entrar», no se vuelve a pedir. */
 export const PASSKEY_TRIED_STATE = 'passkeyTried';
 
@@ -46,6 +48,15 @@ export function markDeviceHasPasskey(): void {
     localStorage.setItem(DEVICE_KEY, '1');
   } catch {
     // Sin almacenamiento, el botón sigue estando; solo no va el primero.
+  }
+}
+
+/** La llave de este dispositivo ya no vale (se ha borrado de la cuenta): no se vuelve a pedir sola. */
+export function forgetDevicePasskey(): void {
+  try {
+    localStorage.removeItem(DEVICE_KEY);
+  } catch {
+    // Sin almacenamiento no había nada apuntado.
   }
 }
 

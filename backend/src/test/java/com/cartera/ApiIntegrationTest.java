@@ -19,6 +19,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -306,6 +307,52 @@ class ApiIntegrationTest {
         mvc.perform(auth(get("/api/portfolio"), token)).andExpect(jsonPath("$.operations.length()").value(3));
         mvc.perform(auth(post("/api/operations"), token).contentType(MediaType.APPLICATION_JSON)
                 .content(template.formatted("\"clientId\":\"no-vale\","))).andExpect(status().isBadRequest());
+    }
+
+    /** Deshacer un borrado: la operación vuelve con otro número, pero a su puesto del día, y no cambia lo que gasta la venta. */
+    @Test
+    void aRecoveredOperationGoesBackToItsPlaceInTheDay() throws Exception {
+        String token = register("recuperar-" + UUID.randomUUID() + "@test.invalid");
+        String buy = "{\"date\":\"2026-03-02\",\"ticker\":\"SAN\",\"type\":\"buy\",\"shares\":10,\"amountEur\":%d,\"notes\":\"%s\"}";
+        java.util.Map<String, Long> ids = new java.util.HashMap<>();
+        for (String name : List.of("a", "b", "c", "d")) {
+            ids.put(name, createOperation(token, "{\"operation\":" + buy.formatted(100, name) + "}"));
+        }
+        // La primera: basta con numerarla a ella.
+        mvc.perform(auth(delete("/api/operations/" + ids.get("a")), token)).andExpect(status().isNoContent());
+        createOperation(token, "{\"operation\":" + buy.formatted(100, "a") + ",\"before\":[" + ids.get("b") + "," + ids.get("c") + "," + ids.get("d") + "]}");
+        assertThat(dayOf(token)).containsExactly("a:1", "b:null", "c:null", "d:null");
+        // Una de en medio: las de delante se numeran con ella; la versión de las tocadas sube.
+        mvc.perform(auth(delete("/api/operations/" + ids.get("c")), token)).andExpect(status().isNoContent());
+        createOperation(token, "{\"operation\":" + buy.formatted(100, "c") + ",\"before\":[" + ids.get("d") + "]}");
+        assertThat(dayOf(token)).containsExactly("a:1", "b:2", "c:3", "d:null");
+        // La última ya queda en su sitio: no se toca nada.
+        mvc.perform(auth(delete("/api/operations/" + ids.get("d")), token)).andExpect(status().isNoContent());
+        createOperation(token, "{\"operation\":" + buy.formatted(100, "d") + ",\"before\":[]}");
+        assertThat(dayOf(token)).containsExactly("a:1", "b:2", "c:3", "d:null");
+        // Las de otra cuenta no cuentan, y lo que no son números se rechaza.
+        String other = register("recuperar-otra-" + UUID.randomUUID() + "@test.invalid");
+        createOperation(other, "{\"operation\":" + buy.formatted(100, "x") + ",\"before\":[" + ids.get("b") + "]}");
+        assertThat(dayOf(other)).containsExactly("x:null");
+        for (String bad : List.of("7", "[\"a\"]")) {
+            mvc.perform(auth(post("/api/operations"), token).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"operation\":" + buy.formatted(100, "z") + ",\"before\":" + bad + "}")).andExpect(status().isBadRequest());
+        }
+    }
+
+    private long createOperation(String token, String content) throws Exception {
+        return body(mvc.perform(auth(post("/api/operations"), token).contentType(MediaType.APPLICATION_JSON).content(content))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+    }
+
+    /** «nota:orden» de cada operación, en el orden en que las procesa el motor (todas son compras del mismo día). */
+    private List<String> dayOf(String token) throws Exception {
+        var ops = body(mvc.perform(auth(get("/api/portfolio"), token)).andReturn().getResponse().getContentAsString()).get("operations");
+        List<tools.jackson.databind.JsonNode> list = new java.util.ArrayList<>();
+        ops.forEach(list::add);
+        list.sort(java.util.Comparator.<tools.jackson.databind.JsonNode>comparingInt(o -> o.get("dayOrder").isNull() ? Integer.MAX_VALUE : o.get("dayOrder").asInt())
+                .thenComparingLong(o -> o.get("id").asLong()));
+        return list.stream().map(o -> o.get("notes").asString() + ":" + (o.get("dayOrder").isNull() ? "null" : o.get("dayOrder").asInt())).toList();
     }
 
     /** C2 y C3: el tipo se guarda en el valor y el servidor no acepta un traspaso desde lo que no es un fondo. */

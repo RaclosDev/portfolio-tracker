@@ -330,7 +330,7 @@ export function PriceCell({ row }: { row: WatchlistRow }) {
         {mkt && <span className={`mkt ${mkt.cls}`} role="img" aria-label={mkt.label} title={`${mkt.label}${quote?.exchange ? ` · ${quote.exchange}` : ''}`} />}
         {cellPrice(quote?.price, quote?.currency)}
         {quote?.stale && (
-          <span className="stale" title={`Sin conexión: dato guardado del ${new Date(quote.fetchedAt).toLocaleString(LOCALE)}`}>
+          <span className="stale" title={`Sin actualizar: dato guardado del ${new Date(quote.fetchedAt).toLocaleString(LOCALE)}`}>
             <Icon name="alert" label="Dato sin actualizar" />
           </span>
         )}
@@ -528,7 +528,7 @@ export const columns: Column[] = [
     align: 'right',
     sort: (r) => r.metrics.shares,
     cell: ({ item, metrics }) => (
-      <div className="stack stack--right" title={metrics.sharesCalc != null && !isPrivate() ? `Calculado: ${money(metrics.investAmount)} / precio de entrada = ${num(metrics.sharesCalc, 1)}` : undefined}>
+      <div className="stack stack--right" title={metrics.sharesCalc != null && !isPrivate() ? `Calculado: ${money(metrics.investAmount)} / precio de entrada = ${Number.isInteger(metrics.shares) ? num(metrics.sharesCalc, 1) : qty(metrics.shares)}` : undefined}>
         <span className="num">{metrics.shares != null ? qty(metrics.shares) : num(metrics.shares)}</span>
         {item.sharesOverride != null && <span className="sub">a mano</span>}
       </div>
@@ -661,6 +661,8 @@ interface Props {
   extraColumns: string[];
   sparks: Record<string, number[]> | undefined;
   onEdit: (row: WatchlistRow) => void;
+  /** «Visitados»: la fila abre la ficha previa (nada que editar) en vez de desplegarse; `among`, los de la lista en su orden. */
+  onOpen?: (row: WatchlistRow, among: string[]) => void;
   /** «Lo he comprado» desde el detalle abierto; sin él (lista ajena) no sale el botón. */
   onBought?: (row: WatchlistRow) => void;
   /** «Lo he vendido» y «Cobro» de un valor que está en la cartera. */
@@ -689,6 +691,9 @@ export const COLUMN_OPTIONS = columns
 /** Una columna se ve si es normal y no está oculta, o si es opcional y se ha activado. */
 export const isColumnVisible = (c: { id: string; optional?: boolean }, hidden: string[], extra: string[]) =>
   c.optional ? extra.includes(c.id) : !hidden.includes(c.id);
+
+/** En «Visitados» no hay precios, compra prevista ni órdenes. */
+const isPlanColumn = (c: Column) => /^(level|sell)\d$/.test(c.id) || c.group === 'Compra prevista' || c.id === 'order';
 
 interface RowHandlers {
   onToggle: (row: WatchlistRow) => void;
@@ -780,7 +785,7 @@ const Row = memo(function Row({ r, open, visible, base, sparks, findHolding, h, 
 const NO_SORT: { id?: string; dir?: SortDir } = {};
 const isSavedSort = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
 const sortKey = (listId: number) => `watchlist.orden.${listId}`;
-export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumns, extraColumns, sparks, onEdit, onBought, onSold, onIncome, onTag, onSaveLevel, holdings, allRows, side = 'all' }: Props) {
+export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumns, extraColumns, sparks, onEdit, onOpen, onBought, onSold, onIncome, onTag, onSaveLevel, holdings, allRows, side = 'all' }: Props) {
   const [wrapRef, wrapWidth] = useWidth<HTMLDivElement>();
   const table = useRef<HTMLTableElement>(null);
   /** Si quedan columnas por ver a la derecha: el borde lleva sombra. */
@@ -798,9 +803,10 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
     !rows.some((r) => r.metrics.levels[2]) && 'level2',
     !rows.some((r) => r.metrics.sellLevels?.[2]) && 'sell2',
   ].filter(Boolean).join(' ');
+  const visited = !!onOpen;
   const visible = useMemo(
-    () => columns.filter((c) => isColumnVisible(c, hiddenColumns, extraColumns) && !spare.split(' ').includes(c.id)),
-    [hiddenColumns, extraColumns, spare],
+    () => columns.filter((c) => isColumnVisible(c, hiddenColumns, extraColumns) && !spare.split(' ').includes(c.id) && !(visited && isPlanColumn(c))),
+    [hiddenColumns, extraColumns, spare, visited],
   );
 
   // El orden elegido se recuerda por lista, en la cuenta.
@@ -874,7 +880,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
     });
   };
   /** Pulsar una fila: antes de cerrar la ficha abierta, lo que se esté editando en ella. */
-  const onToggle = (r: WatchlistRow) => void confirmLeave().then((ok) => { if (ok) toggleRow(r); });
+  const onToggle = (r: WatchlistRow) => (onOpen ? onOpen(r, sorted.map((x) => x.item.symbol)) : void confirmLeave().then((ok) => { if (ok) toggleRow(r); }));
   const isOpen = (r: WatchlistRow) => open.has(r.item.id);
   useEffect(() => {
     const last = [...open].pop();
@@ -939,7 +945,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
   // Lo que hacen las filas al tocarlas, siempre en su última versión: así la fila no se repinta porque cambie una función.
   const handlers = useRef<RowHandlers>({ onToggle, onEdit, onTag, onSaveLevel });
   useLayoutEffect(() => {
-    handlers.current = { onToggle, onEdit, onTag, onSaveLevel };
+    handlers.current = { onToggle, onEdit: onOpen ? onToggle : onEdit, onTag, onSaveLevel };
   });
 
   const detailOf = (r: WatchlistRow) => {
@@ -983,7 +989,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
 
   return (
     <div className="table-wrap table-wrap--watchlist" ref={wrapRef} onScroll={markMore}>
-      <table ref={table} className={`wl-table wl-table--watchlist wl-table--app view-${side}${blink ? ' wl-table--blink' : ''}${onBought ? '' : ' wl-table--visited'}${unused}`}>
+      <table ref={table} className={`wl-table wl-table--watchlist wl-table--app view-${side}${blink ? ' wl-table--blink' : ''}${visited ? ' wl-table--visited' : ''}${unused}`}>
         <colgroup data-stable />
         <thead>
           {hasGroups && (

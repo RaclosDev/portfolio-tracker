@@ -2,6 +2,8 @@
 export const AUTH_PATHS = ['/login', '/registro'];
 /** Recuperar la contraseña: se abren con sesión o sin ella (ver Gate) y tampoco son un destino tras entrar. */
 export const RECOVERY_PATHS = ['/recuperar', '/reset-password'];
+/** En sessionStorage: el correo ya escrito, si recuperar la contraseña se abre en otra pestaña. */
+export const RECOVERY_EMAIL = 'cartera.recuperar.correo';
 
 /**
  * Destino tras entrar a partir de `?next=`. Solo vale una ruta de esta misma web («/algo»); cualquier otra cosa

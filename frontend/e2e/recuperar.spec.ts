@@ -89,3 +89,22 @@ test('sin token, /reset-password no enseña el formulario', async ({ page }) => 
   await expect(page.getByRole('heading', { level: 1, name: 'Enlace no válido' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Pedir un enlace nuevo' })).toHaveAttribute('href', '/recuperar');
 });
+
+test('entrar en otra pestaña no pierde el enlace del correo', async ({ page, context }) => {
+  const calls: { url: string; body: unknown }[] = [];
+  await mockApi(page, calls);
+  await page.goto('/reset-password?token=bueno');
+  const password = page.getByLabel('Contraseña nueva');
+  await password.fill('una frase bastante larga');
+  const tab = await context.newPage();
+  await tab.goto('/condiciones.html');
+  for (const value of ['cambio:1', 'u-1']) await tab.evaluate((v) => localStorage.setItem('watchlist.auth-changed', v), value);
+  await page.waitForTimeout(500);
+  await expect(password).toHaveValue('una frase bastante larga');
+  await page.getByRole('button', { name: 'Cambiar contraseña' }).click();
+  await expect(page.getByRole('heading', { name: 'Contraseña cambiada' })).toBeVisible();
+  // Al salir sí se recarga: la cuenta de este navegador ya es otra.
+  await page.evaluate(() => { (window as unknown as { alive: boolean }).alive = true; });
+  await page.getByRole('link', { name: 'Iniciar sesión' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { alive?: boolean }).alive === true).catch(() => true)).toBe(false);
+});

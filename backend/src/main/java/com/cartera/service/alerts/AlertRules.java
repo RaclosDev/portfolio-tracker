@@ -462,35 +462,15 @@ public final class AlertRules {
     }
 
     /**
-     * Valor de una línea de tendencia en el instante {@code at}, prolongándola. Como en el gráfico, el tiempo corre por
-     * sesiones: los fines de semana no cuentan (una línea diaria sube lo mismo de viernes a lunes que de lunes a martes).
+     * Valor de una línea de tendencia en el instante {@code at}, prolongándola como el gráfico: el tiempo corre por velas
+     * (ver {@link TrendTime}).
      */
-    public static Double lineAt(com.cartera.dto.Settings.Line l, Instant at) {
-        double a = sessionTime(l.t1());
-        double b = sessionTime(l.t2());
+    public static Double lineAt(String symbol, com.cartera.dto.Settings.Line l, Instant at) {
+        TrendTime time = TrendTime.of(symbol, l);
+        double a = time.at(l.t1());
+        double b = time.at(l.t2());
         if (a == b) return null;
-        double x = sessionTime(at.toEpochMilli(), l.t1().length() == 10);
-        return l.p1() + (l.p2() - l.p1()) * (x - a) / (b - a);
-    }
-
-    private static double sessionTime(String t) {
-        boolean daily = t.length() == 10;
-        long ms = daily ? java.time.LocalDate.parse(t).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
-                : Instant.parse(t.replace("Z", ":00Z")).toEpochMilli();
-        return sessionTime(ms, daily);
-    }
-
-    /** Días de diario o horas de intradía contados sin sábados ni domingos. */
-    private static double sessionTime(long ms, boolean daily) {
-        long day = Math.floorDiv(ms, 86_400_000L);
-        // El 1-1-1970 fue jueves: se cuenta desde el lunes anterior (día −3).
-        long fromMonday = day + 3;
-        long weeks = Math.floorDiv(fromMonday, 7);
-        long dow = Math.floorMod(fromMonday, 7);
-        long weekdays = weeks * 5 + Math.min(dow, 5);
-        if (daily) return weekdays;
-        double hour = dow >= 5 ? 24 : (Math.floorMod(ms, 86_400_000L) / 3_600_000.0);
-        return weekdays * 24 + hour;
+        return l.p1() + (l.p2() - l.p1()) * (time.at(at) - a) / (b - a);
     }
 
     /** Cifra de un indicador, sin divisa: {@code 70}, {@code 0,52}. */
@@ -541,27 +521,25 @@ public final class AlertRules {
         return BigDecimal.valueOf(v).stripTrailingZeros().toPlainString();
     }
 
-    /** Importe con su divisa al estilo español ({@code 64,20 €}). Los peniques (GBp) se pasan a libras. */
+    /** Importe con su divisa al estilo español ({@code 64,20 €}). Los peniques, como en la app: {@code 80,00 p}. */
     static String money(double v, String currency) {
-        String cur = "GBp".equals(currency) ? "GBP" : currency;
-        double value = "GBp".equals(currency) ? v / 100 : v;
         DecimalFormat f = new DecimalFormat("0.00", DecimalFormatSymbols.getInstance(ES));
-        double abs = Math.abs(value);
+        double abs = Math.abs(v);
         // En precios ínfimos, los decimales que den tres cifras: «0,0000111 €», no «0,00 €».
         f.setMaximumFractionDigits(abs > 0 && abs < 0.01 ? Math.min(12, 2 - (int) Math.floor(Math.log10(abs))) : abs < 10 ? 3 : 2);
-        if (cur == null) f.setMinimumFractionDigits(0);
+        if (currency == null) f.setMinimumFractionDigits(0);
         // Como Intl en español: sin separador de miles por debajo de 10 000.
-        if (Math.abs(value) >= 10_000) {
+        if (abs >= 10_000) {
             f.setGroupingUsed(true);
             f.setGroupingSize(3);
         }
-        String n = f.format(value);
-        if (cur == null) return n;
-        String symbol = switch (cur) {
+        String n = f.format(v);
+        if (currency == null) return n;
+        String symbol = switch (currency) {
             case "EUR" -> "€";
             case "USD" -> "US$";
-            case "GBP" -> "GBP";
-            default -> cur;
+            case "GBp" -> "p";
+            default -> currency;
         };
         return n + " " + symbol; // espacio duro, como Intl
     }

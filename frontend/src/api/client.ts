@@ -40,6 +40,8 @@ import type {
 
 export const SESSION_LOST = 'watchlist:sin-sesion';
 export const AUTH_CHANGED = 'watchlist.auth-changed';
+/** Prefijo de `AUTH_CHANGED` mientras no se sabe de quién es la sesión nueva (las cuentas también son UUID). */
+export const SESSION_MOVED = 'cambio:';
 /** Última primera pantalla recibida (ver `api/bootstrap.ts`); se borra al perder la sesión. */
 export const LS_SNAPSHOT = 'watchlist.primeraPantalla';
 /** Última gráfica de Evolución (ver `api/savedHistory.ts`); se borra con la anterior. */
@@ -65,7 +67,7 @@ export function forgetSavedData() {
 }
 
 export function reloadSession(to = '/') {
-  localStorage.setItem(AUTH_CHANGED, crypto.randomUUID());
+  localStorage.setItem(AUTH_CHANGED, SESSION_MOVED + crypto.randomUUID());
   window.location.replace(to);
 }
 
@@ -318,6 +320,14 @@ async function loadSession(): Promise<Session> {
   return { ...config, authenticated: !!user, user };
 }
 
+/** Id de la cuenta que hay ahora en la cookie, sin fiarse del token en memoria (en otra pestaña puede haber entrado otra). */
+async function cookieAccount(): Promise<string | null> {
+  if (!await refreshAccessToken()) return null;
+  const id = tokenUser?.id;
+  tokenUser = null;
+  return id ?? (await request<SessionUser>('GET', '/api/users/me')).id;
+}
+
 async function startSession(url: string, body: unknown) {
   const t = await request<TokenResponse>('POST', url, body);
   setAccessToken(t.accessToken, t.user);
@@ -334,6 +344,7 @@ export const api = {
   bootstrap: (list: number | null, page: 'lista' | 'cartera') =>
     request<Bootstrap>('GET', `/api/bootstrap?page=${page}${list != null ? `&list=${list}` : ''}`, undefined, shapes.bootstrap),
   session: loadSession,
+  cookieAccount,
   login: (email: string, password: string) => startSession('/api/auth/password/login', { email, password }),
   register: (email: string, password: string) => startSession('/api/auth/password/register', { email, password }),
   loginWithGoogle: (credential: string) => startSession('/api/auth/google/login', { credential }),
@@ -439,9 +450,10 @@ export const api = {
   portfolioHistory: (from: string, to: string, tickers?: string[]) =>
     request<PortfolioHistory>('GET', `/api/portfolio/history?${new URLSearchParams({ from, to, ...(tickers ? { tickers: tickers.join(',') } : {}) })}`),
   portfolioSplits: () => request<PendingSplit[]>('GET', '/api/portfolio/splits'),
-  /** `clientId`: el mismo en cada reintento del mismo alta; el servidor devuelve la ya guardada en vez de repetirla. */
-  createOperation: (operation: OperationInput, instrument?: Partial<InstrumentInput>, clientId?: string) =>
-    request<Operation>('POST', '/api/operations', { operation, instrument, clientId }),
+  /** `clientId`: el mismo en cada reintento del mismo alta; el servidor devuelve la ya guardada en vez de repetirla.
+   *  `before`: al recuperar una borrada, las que iban detrás ese día, para que vuelva a su puesto. */
+  createOperation: (operation: OperationInput, instrument?: Partial<InstrumentInput>, clientId?: string, before?: number[]) =>
+    request<Operation>('POST', '/api/operations', { operation, instrument, clientId, before }),
   updateOperation: (id: number, operation: OperationInput, instrument?: Partial<InstrumentInput>) =>
     request<Operation>('PUT', `/api/operations/${id}`, { operation, instrument }),
   /** Con `version`, responde 409 si otro dispositivo la ha cambiado desde que se abrió aquí. */

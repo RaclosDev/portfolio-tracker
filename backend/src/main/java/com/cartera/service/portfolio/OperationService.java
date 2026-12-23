@@ -44,6 +44,8 @@ import java.util.UUID;
 public class OperationService {
 
     private static final MathContext TWELVE = new MathContext(12);
+    /** El tope de «orden en el día» ({@link OperationRequest}). */
+    private static final int MAX_DAY_ORDER = 99;
 
     private final OperationRepository operations;
     private final InstrumentRepository instruments;
@@ -55,6 +57,7 @@ public class OperationService {
      * <p>Con {@code clientId} (un UUID por formulario), repetirla devuelve la operación ya guardada sin tocar nada: el
      * cliente reintenta cuando se pierde la respuesta. Se mira con la cartera bloqueada, así que dos iguales a la vez
      * tampoco crean dos. Va junto a la operación y no dentro: no es un dato suyo ni sale en las copias.
+     * <p>Con {@code before} (las que iban detrás ese día), es una operación borrada que se recupera: vuelve a su puesto.
      */
     @Transactional
     public OperationResponse create(UUID userId, JsonNode body) {
@@ -65,6 +68,7 @@ public class OperationService {
         rejectOutOfRange(data.outOfRange());
         JsonNode instrument = instrumentPatch(body);
         UUID clientId = clientId(body);
+        Set<Long> before = beforeIds(body);
         operations.lockPortfolio(userId);
         Operation saved = clientId == null ? null : operations.findByUserIdAndClientId(userId, clientId).orElse(null);
         if (saved != null) return OperationResponse.of(saved);
@@ -74,10 +78,36 @@ public class OperationService {
         op.setClientId(clientId);
         PortfolioMapper.apply(op, data);
         operations.save(op);
+        if (!before.isEmpty()) putBack(userId, op, before);
         saveInstrument(userId, data.ticker(), instrument);
         assertWithinQuotas(userId);
         assertValid(userId);
         return OperationResponse.of(op);
+    }
+
+    /**
+     * Coloca una operación recuperada delante de las que tenía detrás ese día. Su número es nuevo y el número desempata,
+     * así que sin esto pasaría a ser la última y cambiarían los lotes, la ganancia y la Renta. Si ya queda delante, no se
+     * toca nada; si no, se numeran («orden en el día») ella y las que van antes, sin cambiar el orden de las demás.
+     */
+    private void putBack(UUID userId, Operation op, Set<Long> before) {
+        List<Operation> day = new ArrayList<>(Ledger.sorted(operations.findAllOrdered(userId)).stream()
+                .filter(o -> o.getDate().equals(op.getDate())).toList());
+        int at = 0;
+        while (at < day.size() && !before.contains(day.get(at).getId())) at++;
+        if (at == day.size() || day.indexOf(op) < at) return;
+        day.remove(op);
+        day.add(at, op);
+        int last = at;
+        for (int i = at; i < day.size(); i++) if (day.get(i).getDayOrder() != null) last = i;
+        if (last >= MAX_DAY_ORDER) return;
+        for (int i = 0; i <= last; i++) {
+            Operation o = day.get(i);
+            if (Integer.valueOf(i + 1).equals(o.getDayOrder())) continue;
+            o.setDayOrder(i + 1);
+            o.setUpdatedAt(Instant.now());
+        }
+        operations.flush();
     }
 
     /** Sin la versión con la que se leyó (cabecera, cuerpo o ninguna): como antes, sin comprobar. */
@@ -287,6 +317,18 @@ public class OperationService {
         } catch (RuntimeException e) {
             throw ApiException.badRequest("clientId: identificador no válido");
         }
+    }
+
+    private static Set<Long> beforeIds(JsonNode body) {
+        JsonNode node = body.get("before");
+        Set<Long> ids = new HashSet<>();
+        if (node == null || node.isNull()) return ids;
+        if (!node.isArray()) throw ApiException.badRequest("before: debe ser una lista");
+        for (JsonNode id : node) {
+            if (!id.isIntegralNumber()) throw ApiException.badRequest("before: identificador no válido");
+            ids.add(id.asLong());
+        }
+        return ids;
     }
 
     private static String currencyIn(JsonNode patch) {

@@ -11,9 +11,9 @@ import {
   startNativeGoogleSignIn,
   takeNativeGoogleResult,
 } from '../../lib/androidGoogleSignIn.ts';
-import { safeNext } from './safeNext.ts';
+import { RECOVERY_EMAIL, safeNext } from './safeNext.ts';
 import { continueWithEmail } from './continueWithEmail.ts';
-import { deviceHasPasskey, PASSKEY_TRIED_STATE } from './passkeyDevice.ts';
+import { deviceHasPasskey, PASSKEY_ERROR_STATE, PASSKEY_TRIED_STATE } from './passkeyDevice.ts';
 import { usePasskeyAutoSignIn, useConditionalPasskey, usePasskeyButton } from './usePasskeys.ts';
 import { passkeyButtonLabel, passkeysSupported } from './webauthn.ts';
 import { AccessShell, usePageTitle } from './AccessShell.tsx';
@@ -134,9 +134,11 @@ export function AuthDialog({ background, googleClientId, registrationEnabled, wa
  * contraseña («Continuar» entra si la cuenta existe y, si no, la crea) y llave de acceso. Si el dispositivo ya entró
  * con una llave, su botón va el primero y se abre solo donde el navegador lo permite.
  */
-export function AccessForm({ active, onDone, googleClientId, registrationEnabled, heading: Heading, titleId = 'login-title', inert }:
+export function AccessForm({ active, onDone, googleClientId, registrationEnabled, heading: Heading, titleId = 'login-title', inert, keepPage }:
 AccessProps & {
   active: boolean; onDone: () => void; heading: 'h1' | 'h2'; titleId?: string; inert?: boolean;
+  /** Debajo hay algo a medio escribir: recuperar la contraseña se abre en otra pestaña. */
+  keepPage?: boolean;
 }) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -144,20 +146,31 @@ AccessProps & {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const signingUp = registrationEnabled && location.pathname.endsWith('/registro');
-  const [error, setError] = useState<string | null>(null);
+  const entryState = location.state as Record<string, unknown> | null;
+  const [error, setError] = useState<string | null>(() => {
+    const rejected = entryState?.[PASSKEY_ERROR_STATE];
+    return typeof rejected === 'string' ? rejected : null;
+  });
   const [busy, setBusy] = useState(false);
   // App de Android: selector de cuentas nativo; si falla, el botón de Google de la web.
   const [nativeGoogle] = useState(nativeGoogleSignInAvailable);
   const [nativeFailed, setNativeFailed] = useState(false);
+  const [googleDown, setGoogleDown] = useState(false);
 
   // Llaves de acceso. Si ya se pidió al tocar «Entrar» en la portada, no se vuelve a abrir sola.
   const [withPasskeys] = useState(passkeysSupported);
   const [passkeyFirst] = useState(deviceHasPasskey);
-  const tried = (location.state as Record<string, unknown> | null)?.[PASSKEY_TRIED_STATE] === true;
+  const tried = entryState?.[PASSKEY_TRIED_STATE] === true;
+  // El aviso ya está en pantalla: fuera del historial, para que no salga otra vez al recargar.
+  const forgetRejection = useEffectEvent(() => {
+    if (entryState?.[PASSKEY_ERROR_STATE]) navigate(location, { replace: true, state: { ...entryState, [PASSKEY_ERROR_STATE]: undefined } });
+  });
+  useEffect(() => forgetRejection(), []);
   const passkeyVisible = active && withPasskeys && !busy;
-  usePasskeyAutoSignIn(active && withPasskeys && !tried, onDone);
-  const stopPasskeyAutofill = useConditionalPasskey(passkeyVisible, onDone);
+  usePasskeyAutoSignIn(active && withPasskeys && !tried, onDone, setError);
   const passkey = usePasskeyButton(passkeyVisible);
+  // El navegador solo admite una petición a la vez: al acabar la del botón, se vuelve a ofrecer en el correo.
+  const stopPasskeyAutofill = useConditionalPasskey(passkeyVisible && !passkey.busy, onDone, setError);
 
   const enterWithGoogle = async (credential: string) => {
     setBusy(true);
@@ -239,8 +252,16 @@ AccessProps & {
       <GoogleMark />
       Continuar con Google
     </button>
+  ) : googleDown ? (
+    <>
+      <button type="button" className="fam-access__btn" disabled>
+        <GoogleMark />
+        Continuar con Google
+      </button>
+      <p className="fam-access__hint" role="status">Google no está disponible ahora. Entra con tu email.</p>
+    </>
   ) : (
-    <GoogleOAuthProvider clientId={googleClientId} locale="es">
+    <GoogleOAuthProvider clientId={googleClientId} locale="es" onScriptLoadError={() => setGoogleDown(true)}>
       {/* La cara común del botón; el de Google (un iframe que no se puede retocar) va encima, casi transparente,
           y es el que recibe el clic. */}
       <div className="fam-google">
@@ -325,10 +346,18 @@ AccessProps & {
           {fieldMessage('login-pass')}
         </label>
         {/* Lleva el correo escrito, para no tener que repetirlo. */}
-        <button type="button" className="fam-access__forgot" disabled={busy}
-          onClick={() => navigate('/recuperar', { state: { email: email.trim() } })}>
-          ¿Has olvidado tu contraseña?
-        </button>
+        {keepPage ? (
+          // `opener`: la pestaña nueva recibe una copia de sessionStorage, y con ella el correo.
+          <a className="fam-access__forgot" href="/recuperar" target="_blank" rel="opener"
+            onClick={() => sessionStorage.setItem(RECOVERY_EMAIL, email.trim())}>
+            ¿Has olvidado tu contraseña?
+          </a>
+        ) : (
+          <button type="button" className="fam-access__forgot" disabled={busy}
+            onClick={() => navigate('/recuperar', { state: { email: email.trim() } })}>
+            ¿Has olvidado tu contraseña?
+          </button>
+        )}
         {error && <p className="fam-access__error" role="alert">{error}</p>}
         <button type="submit" className="fam-access__btn fam-access__btn--primary" disabled={busy}>
           {busy ? 'Un momento…' : 'Continuar'}
