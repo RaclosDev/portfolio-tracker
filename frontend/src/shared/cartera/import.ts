@@ -234,13 +234,34 @@ export function applyInstrumentChange(i: ImportInstrument, change: Partial<Impor
   return change?.isin !== undefined ? own : { ...own, name: change?.name ?? i.file.name, symbol: change?.symbol ?? null, sector: null, notes: null, kind: null };
 }
 
-export function importMappingProblems(options: ImportOptions): string[] {
+/** Compra o venta de cada fila según su signo; null si el archivo no lo dice con el signo. */
+export type SignedType = (row: Cell[]) => 'buy' | 'sell' | undefined;
+
+/**
+ * Sin columna de tipo, los extractos (DEGIRO, IBKR) distinguen la venta por el signo: cantidad negativa o, si la cantidad
+ * va sin signo, importe positivo (dinero que entra). Con todas las filas del mismo signo no dice nada: manda el tipo elegido.
+ */
+export function signedTypes(rows: Cell[][], options: ImportOptions): SignedType | null {
+  if (options.columns.type != null || (options.defaultType && options.defaultType !== 'buy' && options.defaultType !== 'sell')) return null;
+  const sign = (row: Cell[], field: ImportField) => {
+    try { return Math.sign(importNumber(getCell(row, options.columns, field), options.numberFormat) ?? 0); }
+    catch { return 0; /* El número ilegible se avisa al leer su fila. */ }
+  };
+  const mixed = (signs: number[]) => signs.includes(1) && signs.includes(-1);
+  const shares = rows.map((row) => sign(row, 'shares'));
+  const bySign = (field: ImportField, sell: number): SignedType => (row) => { const s = sign(row, field); return s === 0 ? undefined : s === sell ? 'sell' : 'buy'; };
+  if (mixed(shares)) return bySign('shares', -1);
+  if (!shares.includes(-1) && mixed(rows.filter((_, i) => shares[i]).map((row) => sign(row, 'amount')))) return bySign('amount', 1);
+  return null;
+}
+
+export function importMappingProblems(options: ImportOptions, bySign = false): string[] {
   const errors: string[] = [];
   const c = options.columns;
   if (!/^[A-Z]{3}$/.test(options.defaultCurrency)) errors.push('Indica una divisa de tres letras, como EUR o USD.');
   if (c.date == null) errors.push('Indica la columna de fecha.');
   if (c.ticker == null && c.isin == null && c.name == null) errors.push('Indica una columna de ticker, ISIN o nombre del valor.');
-  if (c.type == null && !options.defaultType) errors.push('Indica la columna de tipo de operación o un tipo para todo el archivo.');
+  if (c.type == null && !options.defaultType && !bySign) errors.push('Indica la columna de tipo de operación o un tipo para todo el archivo.');
   if (c.amount != null && !options.amountCurrency) errors.push('Indica si los importes están en euros o en la divisa del valor.');
   const selected = Object.values(c);
   if (new Set(selected).size !== selected.length) errors.push('Una columna está asignada a varios campos. Revisa la correspondencia.');
@@ -261,13 +282,15 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
     try { incomeSign += Math.sign(importNumber(getCell(row, options.columns, 'amount'), options.numberFormat) ?? 0); }
     catch { /* El número ilegible se avisa al leer su fila. */ }
   }
+  const signed = signedTypes(rows.slice(headerIndex + 1), options);
   return rows.slice(headerIndex + 1).flatMap((row, index) => {
     if (row.every((v) => v == null || text(v) === '')) return [];
     const get = (f: ImportField) => getCell(row, options.columns, f);
     const result: ImportPreviewRow = { line: headerIndex + index + 2, label: importInstrumentKey(row, options.columns), errors: [] };
-    const type = importOperationType(get('type'), options);
+    const type = signed ? signed(row) : importOperationType(get('type'), options);
     if (type === 'skip') return [{ ...result, skipped: true }];
-    if (!type) result.errors.push(`Indica qué significa el tipo «${text(get('type')) || '(vacío)'}».`);
+    if (!type && signed) result.errors.push('Falta el signo que dice si es compra o venta.');
+    else if (!type) result.errors.push(`Indica qué significa el tipo «${text(get('type')) || '(vacío)'}».`);
     const instrument = byKey.get(result.label);
     if (!instrument) result.errors.push('Falta identificar el valor.');
     else {

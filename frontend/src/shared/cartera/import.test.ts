@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyInstrumentChange, detectImportColumns, detectImportHeader, discoverImportInstruments, importDate, dateOrder, importMappingProblems,
-  importNumber, importOptionsSchema, importRatio, operationFingerprint, previewImport, type Cell, type ImportOptions,
+  importNumber, importOptionsSchema, importRatio, operationFingerprint, previewImport, signedTypes, type Cell, type ImportOptions,
 } from './import.ts';
 import { computeLedger } from './ledger.ts';
 import { instrumentInputSchema, operationInputSchema } from './schemas.ts';
@@ -273,5 +273,37 @@ describe('P2-9: cambio de divisa solo donde hace falta', () => {
     const existing = ['AMS', 'XET'].map((ticker) => instrumentInputSchema.parse({ ticker, isin }));
     const opts = options({ columns: { ticker: 0, isin: 1, type: 2 } });
     expect(discoverImportInstruments([['XET', isin, 'Compra'], ['AMS', isin, 'Compra']], opts, existing).map((i) => i.ticker)).toEqual(['XET', 'AMS']);
+  });
+});
+
+describe('sin columna de tipo, el signo dice si es compra o venta', () => {
+  const read = (head: Cell[], data: Cell[][], patch: Partial<ImportOptions> = {}) => {
+    const opts = options({ columns: detectImportColumns(head), defaultType: 'buy', ...patch });
+    return previewImport([head, ...data], 0, opts, discoverImportInstruments(data, opts, [])).map((r) => r.operation?.type ?? r.errors);
+  };
+  const shares = ['Fecha', 'Ticker', 'Cantidad', 'Precio'], amount = [...shares, 'Importe'];
+
+  it('con cantidades de los dos signos, la negativa es venta, elija lo que elija el usuario', () => {
+    const data = [['2026-01-15', 'AAA', 10, 12], ['2026-02-15', 'AAA', -4, 15]];
+    for (const defaultType of ['buy', 'sell', undefined] as const) expect(read(shares, data, { defaultType })).toEqual(['buy', 'sell']);
+    // El importe con el signo de la caja no lo cambia.
+    expect(read(amount, [['2026-01-15', 'AAA', 10, 12, -120], ['2026-02-15', 'AAA', -4, 15, 60]])).toEqual(['buy', 'sell']);
+  });
+
+  it('con la cantidad sin signo, el importe que sale es compra y el que entra es venta', () => {
+    expect(read(amount, [['2026-01-15', 'AAA', 10, 12, -120], ['2026-02-15', 'AAA', 4, 15, 60], ['2026-02-16', 'AAA', 4, 15, null]]))
+      .toEqual(['buy', 'sell', ['Falta el signo que dice si es compra o venta.']]);
+  });
+
+  it('con todas las filas del mismo signo manda el tipo elegido, y un cobro no se convierte en venta', () => {
+    expect(read(shares, [['2026-01-15', 'AAA', -10, 12], ['2026-02-15', 'AAA', -4, 15]])).toEqual(['buy', 'buy']);
+    expect(read(amount, [['2026-01-15', 'AAA', -10, 12, -120], ['2026-02-15', 'AAA', -4, 15, 60]])).toEqual(['buy', 'buy']);
+    expect(signedTypes([['2026-01-15', 'AAA', 10], ['2026-01-16', 'AAA', -10]], options({ columns: { amount: 2 }, defaultType: 'dividend' }))).toBeNull();
+  });
+
+  it('si el signo ya lo dice, no pide el tipo', () => {
+    const opts = options({ columns: { date: 0, ticker: 1, shares: 2, price: 3 } });
+    expect(importMappingProblems(opts)).toHaveLength(1);
+    expect(importMappingProblems(opts, true)).toHaveLength(0);
   });
 });
