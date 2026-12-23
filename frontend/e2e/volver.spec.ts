@@ -221,11 +221,11 @@ test('los precios que el servidor está renovando se vuelven a pedir enseguida, 
     return true;
   };
   await page.goto('/lista/1');
-  await expect(page.getByText('Banco Santander').first()).toBeVisible();
+  await expect(page.getByText('Banco Santander').filter({ visible: true }).first()).toBeVisible();
   // Con la bolsa cerrada el ritmo normal es de un minuto.
   await expect.poll(() => asked.length, { timeout: 4000 }).toBe(1);
   expect(asked[0]).not.toContain('saved');
-  await expect(page.getByText(/12,00/).first()).toBeVisible();
+  await expect(page.getByText(/12,00/).filter({ visible: true }).first()).toBeVisible();
   await expect(page.getByText('sin actualizar')).toHaveCount(0);
   await page.waitForTimeout(2500);
   expect(asked).toHaveLength(1);
