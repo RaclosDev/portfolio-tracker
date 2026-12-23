@@ -36,6 +36,7 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Nuevo
 
+- El historial de avisos lleva logos, va por días y cada fila se toca entera (#NNN).
 - Tocar una notificación abre la ficha del valor, no solo su lista; si no está en ninguna, su ficha previa (#340).
 - Al añadir un valor a Vigilar, los precios de compra se ponen en un toque: «-5 %», «-10 %» y «-15 %» (#340).
 - «Patrimonio» y «Pesos objetivo» del Resumen se activan en Ajustes → General, cada uno por separado; de serie están apagados. Lo que hubiera apuntado se conserva (#340).
