@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { mockServer } from './mockServer';
 
 /* El periodo de abajo va con el tamaño de la vela, y el botón marcado es lo que se ve. */
@@ -66,8 +66,9 @@ test('cada tamaño de vela abre con su periodo, y lo elegido a mano se recuerda 
 });
 
 test('con poca historia se marca «Todo», que es lo que se ve', async ({ page, isMobile }) => {
-  const { on } = await open(page, isMobile, {}, 30);
+  const { chart, on } = await open(page, isMobile, {}, 30);
   await expect(on).toHaveText('Todo');
+  await expect(chart.locator('.xp-candles__periods').getByRole('button', { name: '5A', exact: true })).toBeDisabled();
 });
 
 test('lo movido a mano no lo recoloca la llegada de velas, y sin marcar ningún periodo', async ({ page, isMobile }) => {
@@ -96,6 +97,7 @@ test('los periodos son los mismos con cualquier vela, y el que no se lee cambia 
   for (const title of ['1 minuto', '5 minutos', '15 minutos', '1 hora', '4 horas', 'Diario', 'Semanal', 'Mensual']) {
     await pick('', title);
     await expect(row).toHaveText(all);
+    await expect(row.filter({ hasText: /^5A$/ })).toBeEnabled(); // con más de cinco años de historia, ninguna vela lo apaga
     await expect(on).toHaveCount(1);
   }
   const step = isMobile ? chart.getByRole('button', { name: 'Intervalo', exact: true }) : chart.getByRole('group', { name: 'Intervalo' }).locator('button[aria-pressed="true"]');
@@ -124,7 +126,21 @@ test('una vela propia, los dividendos a la vista y el calendario de la app', asy
   await menu.click();
   const form = chart.getByRole('form', { name: 'Vela personalizada' });
   await expect(form.getByRole('button', { name: 'Añadir' })).toBeDisabled();
-  await form.getByLabel('Cuántos').fill('3');
+  // La casilla y el desplegable, iguales, también con el foco del teclado.
+  const look = (l: Locator) => l.evaluate((e) => {
+    const s = getComputedStyle(e);
+    return [e.getBoundingClientRect().height, s.borderRadius, s.border, s.backgroundColor, s.fontSize, s.outline, s.outlineOffset];
+  });
+  const count = form.getByLabel('Cuántos');
+  const unit = form.getByRole('button', { name: 'Unidad: Horas' });
+  await page.mouse.move(0, 0);
+  await count.focus();
+  const [countOn, unitOff] = [await look(count), await look(unit)];
+  await page.keyboard.press('Tab');
+  await expect(unit).toBeFocused();
+  expect(await look(unit)).toEqual(countOn);
+  expect(await look(count)).toEqual(unitOff);
+  await count.fill('3');
   await form.getByRole('button', { name: 'Unidad: Horas' }).click();
   await form.getByRole('menuitemradio', { name: 'Días' }).click();
   await form.getByRole('button', { name: 'Añadir' }).click();

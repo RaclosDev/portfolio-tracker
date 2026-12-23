@@ -277,7 +277,12 @@
 .xp-candles__dd--right { left: auto; right: 0; }
 .xp-candles__custom { display: flex; align-items: center; gap: 6px; padding: 6px 10px; }
 .xp-candles__custom > * { flex: none; }
-.xp-candles__custom .input { width: 58px; min-width: 0; height: 36px; box-sizing: border-box; text-align: center; }
+/* La casilla, igual que el desplegable de al lado. */
+.xp-candles__custom .input {
+  width: 58px; min-width: 0; height: 36px; box-sizing: border-box; padding: 0 8px; text-align: center;
+  border: 1px solid var(--field-edge); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit;
+}
+.xp-candles__custom .input:hover { border-color: color-mix(in oklab, var(--field-edge), var(--text) 30%); }
 .xp-candles__custom .select-menu { flex: 1; min-width: 104px; height: 36px; box-sizing: border-box; }
 .xp-candles__custom .btn { height: 36px; padding-inline: 12px; }
 .xp-candles__gotorow { display: flex; align-items: center; gap: 10px; width: 100%; }
