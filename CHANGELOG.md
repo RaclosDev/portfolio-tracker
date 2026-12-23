@@ -13,6 +13,10 @@ Arreglos de la auditoría integral del 21 de diciembre de 2026 y funciones nueva
 ### Cartera
 
 - «¿Y si vendo?» en la ficha de cada valor: ganancia, impuesto del año, lo que te queda y la regla de los dos meses, sin apuntar nada (#321).
+- Con un filtro puesto, la gráfica de Evolución es solo de esos valores: antes la línea era de toda la cartera y el último día se desplomaba (#336).
+- Los splits y contrasplits de lo que tienes se detectan, aunque la fuente no los publique, y se aplican en dos toques; tus precios de Vigilar y el ISIN se ajustan solos (#336).
+- El histórico no se hunde si la fuente no ha corregido los precios anteriores a un split, y el Excel del bróker entra con el ISIN nuevo (#336).
+- La ficha de un valor es la misma en Cartera y en Vigilar: el gráfico ocupa lo mismo y solo cambia el panel. Lo que lleva dentro un fondo va en ese panel, sin tapar el gráfico (#337).
 - Pestaña Dividendos: lo que se espera cobrar en doce meses, por mes y por valor, con calendario y las fechas ya anunciadas aparte de las estimadas (#322).
 - Resumen: patrimonio con el efectivo de cada bróker (las operaciones que apuntes lo mueven solas), pesos objetivo y cómo repartir una aportación para acercarse sin vender (#323).
 
@@ -35,6 +39,15 @@ Arreglos de la auditoría integral del 21 de diciembre de 2026 y funciones nueva
 - Cambiar un precio en la tabla de Vigilar sustituye el que había y se puede deshacer (#332).
 - Fallos de red y del servidor: volver a entrar sin perder lo escrito, buscar y «Deshacer» se pueden reintentar, y si otro dispositivo cambió una operación se elige con qué quedarse (#333).
 - La app arranca con un 11 % menos de código (#333).
+- «Deshacer» recupera todas las operaciones o valores borrados seguidos, no solo el último, y deshacer una compra cierra también la propuesta de precios (#334).
+- Sin conexión, Dividendos, Evolución, Exposición y el gráfico lo dicen y dejan reintentar en vez de quedarse cargando (#334).
+- Guardar y borrar se cierran en cuanto está hecho, aunque la red vaya lenta (#334).
+- Arranque con la forma de la pantalla que llega, tabla de Vigilar sin columnas cortadas en tableta y con letra muy grande, y menos textos (#334).
+- Un aviso de precio que no se guarda lo dice en su diálogo; antes decía que sí. Borrarlo o recuperarlo también avisa si falla (#335).
+- «Deshacer» un precio de la tabla devuelve solo ese, y los cambios de una operación también se pueden deshacer (#335).
+- Al editar una venta ya no se ofrece «Vender todas», que cambiaba las acciones y no lo cobrado (#335).
+- Al importar, las filas con errores se apartan solas y las correctas se añaden (#335).
+- Con filtros que no dan nada, «Ver todos»; en tableta, Notas y la portada completas; y la gráfica de Evolución llena su tarjeta (#335).
 
 ### Cálculos y renta
 

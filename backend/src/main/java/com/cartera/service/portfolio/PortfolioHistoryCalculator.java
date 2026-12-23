@@ -2,6 +2,7 @@ package com.cartera.service.portfolio;
 
 import com.cartera.dto.market.DailyHistoryResult;
 import com.cartera.dto.market.PricePoint;
+import com.cartera.dto.market.Split;
 import com.cartera.dto.portfolio.PortfolioDtos.HistoryPoint;
 import com.cartera.model.Instrument;
 import com.cartera.model.Operation;
@@ -29,9 +30,6 @@ public final class PortfolioHistoryCalculator {
     private static final long MAX_PRICE_AGE_DAYS = 7;
 
     private PortfolioHistoryCalculator() {
-    }
-
-    private record Split(LocalDate date, double ratio) {
     }
 
     /** Lee cierres en fechas crecientes, sin mirar al futuro. */
@@ -62,11 +60,18 @@ public final class PortfolioHistoryCalculator {
     public static List<HistoryPoint> compute(List<Operation> operations, List<Instrument> instruments,
                                              Map<String, DailyHistoryResult> prices,
                                              Map<String, List<PricePoint>> fx, LocalDate from, LocalDate to) {
+        return compute(operations, instruments, prices, fx, from, to, Set.of());
+    }
+
+    /** {@code crossing}: traspasos cuya otra mitad no está en {@code operations}; cuentan como compra o venta. */
+    public static List<HistoryPoint> compute(List<Operation> operations, List<Instrument> instruments,
+                                             Map<String, DailyHistoryResult> prices,
+                                             Map<String, List<PricePoint>> fx, LocalDate from, LocalDate to,
+                                             Set<String> crossing) {
         Map<String, Instrument> byTicker = new HashMap<>();
         instruments.forEach(i -> byTicker.put(i.getTicker(), i));
         List<Operation> ops = Ledger.sorted(operations);
         Map<Long, Double> income = Ledger.compute(ops, instruments).income();
-        Map<String, Reader> priceReaders = mapValues(prices, h -> new Reader(h.points()));
         Map<String, Reader> fxReaders = mapValues(fx, Reader::new);
         Map<String, Double> fixedFx = new HashMap<>();
         fx.forEach((currency, series) -> fixedFx.put(currency, new Reader(series).at(from)));
@@ -78,9 +83,17 @@ public final class PortfolioHistoryCalculator {
         for (Operation op : ops) {
             if (op.getType() == OperationType.SPLIT && op.getSplitRatio() != null) {
                 splits.computeIfAbsent(canonical.getOrDefault(op.getTicker(), op.getTicker()), k -> new ArrayList<>())
-                        .add(new Split(op.getDate(), op.getSplitRatio()));
+                        .add(new Split(op.getDate().toString(), op.getSplitRatio()));
             }
         }
+        Map<String, List<Split>> bySymbol = new HashMap<>();
+        splits.forEach((ticker, list) -> {
+            Instrument i = byTicker.get(ticker);
+            if (i != null && i.getSymbol() != null) bySymbol.computeIfAbsent(i.getSymbol(), k -> new ArrayList<>()).addAll(list);
+        });
+        Map<String, Reader> priceReaders = new HashMap<>();
+        prices.forEach((symbol, h) -> priceReaders.put(symbol,
+                new Reader(SplitDetector.adjusted(h.points(), bySymbol.getOrDefault(symbol, List.of())))));
         Map<String, Double> shares = new LinkedHashMap<>();
         Map<String, Double> transfers = new LinkedHashMap<>();
         List<HistoryPoint> points = new ArrayList<>();
@@ -98,12 +111,13 @@ public final class PortfolioHistoryCalculator {
                 double held = shares.getOrDefault(key, 0.0);
                 double opShares = op.getShares() == null ? 0 : op.getShares();
                 OperationType type = op.getType();
+                boolean crosses = op.getTransferRef() != null && crossing.contains(op.getTransferRef());
                 if (!op.getDate().isBefore(from)) {
-                    if (type == OperationType.BUY) purchases += op.getAmountEur();
-                    else if (type == OperationType.SELL) sales += op.getAmountEur();
+                    if (type == OperationType.BUY || (crosses && type == OperationType.TRANSFER_IN)) purchases += op.getAmountEur();
+                    else if (type == OperationType.SELL || (crosses && type == OperationType.TRANSFER_OUT)) sales += op.getAmountEur();
                     else incomeEur += income.getOrDefault(op.getId(), 0.0);
                 }
-                if (type == OperationType.TRANSFER_OUT && op.getTransferRef() != null) {
+                if (type == OperationType.TRANSFER_OUT && op.getTransferRef() != null && !crosses) {
                     transfers.put(op.getTransferRef(), op.getAmountEur());
                 }
                 if (type == OperationType.TRANSFER_IN && op.getTransferRef() != null) {
@@ -129,7 +143,7 @@ public final class PortfolioHistoryCalculator {
                 String ticker = e.getKey();
                 double held = e.getValue();
                 if (held <= 1e-6) continue;
-                for (Split s : splits.getOrDefault(ticker, List.of())) if (s.date().isAfter(date)) held *= s.ratio();
+                for (Split s : splits.getOrDefault(ticker, List.of())) if (LocalDate.parse(s.date()).isAfter(date)) held *= s.ratio();
                 Instrument instrument = byTicker.get(ticker);
                 String symbol = instrument == null ? null : instrument.getSymbol();
                 Reader reader = symbol == null ? null : priceReaders.get(symbol);

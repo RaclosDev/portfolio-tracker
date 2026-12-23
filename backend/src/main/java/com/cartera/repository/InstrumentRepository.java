@@ -36,6 +36,11 @@ public interface InstrumentRepository extends JpaRepository<Instrument, Long> {
     int fillKind(@Param("userId") UUID userId, @Param("ticker") String ticker, @Param("kind") String kind,
                  @Param("now") Instant now);
 
+    /** Cambia un ISIN por el que lo sustituye (tras un split) en todos los tickers del usuario que lo tengan. */
+    @Modifying
+    @Query("update Instrument i set i.isin = :now, i.updatedAt = :at where i.userId = :userId and i.isin = :old")
+    int renewIsin(@Param("userId") UUID userId, @Param("old") String old, @Param("now") String now, @Param("at") Instant at);
+
     @Modifying
     @Query("delete from Instrument i where i.userId = :userId")
     int deleteByUser(@Param("userId") UUID userId);

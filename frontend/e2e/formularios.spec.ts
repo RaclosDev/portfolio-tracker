@@ -109,6 +109,7 @@ test('una cifra imposible se dice en su campo y se quita al corregirla', async (
 test('borrar dos operaciones seguidas no tumba la app: el segundo aviso sale con el diálogo ya cerrado', async ({ page, isMobile }) => {
   test.skip(isMobile, 'el Registro del escritorio abre la operación tocando su fila');
   await page.goto('/demo/cartera/registro');
+  const before = await page.locator('.registro-table tbody').innerText();
   for (let i = 0; i < 2; i++) {
     await page.locator('tbody tr').first().locator('td').nth(2).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Borrar' }).click();
@@ -116,6 +117,10 @@ test('borrar dos operaciones seguidas no tumba la app: el segundo aviso sale con
   }
   await expect(page.getByText('Algo ha fallado')).toHaveCount(0);
   await expect(page.locator('tbody tr').first()).toBeVisible();
+  // Un solo aviso para las dos, y su «Deshacer» devuelve las dos.
+  await expect(page.locator('.toast')).toHaveText(['2 operaciones borradas.Deshacer']);
+  await page.locator('.toast').getByRole('button', { name: 'Deshacer' }).click();
+  await expect.poll(() => page.locator('.registro-table tbody').innerText().then((t) => t.split('\n').sort().join())).toBe(before.split('\n').sort().join());
 });
 
 test('Intro justo después de escribir en el buscador elige el valor', async ({ page, isMobile }) => {
@@ -124,4 +129,19 @@ test('Intro justo después de escribir en el buscador elige el valor', async ({ 
   await search(page).fill('rep.mc');
   await search(page).press('Enter');
   await expect(dialogOf(page).locator('.item-id')).toContainText('Repsol');
+});
+
+test('al editar una venta no se ofrece «Vender todas», y guardar los cambios se puede deshacer', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'el Registro del escritorio abre la operación tocando su fila');
+  await page.goto('/demo/cartera/registro');
+  const sale = page.locator('.registro-table tbody tr').filter({ hasText: 'Venta' }).first();
+  const before = await sale.innerText();
+  await sale.locator('td').nth(2).click();
+  const dialog = page.getByRole('dialog', { name: 'Editar operación' });
+  await expect(dialog.getByRole('button', { name: 'Vender todas' })).toHaveCount(0);
+  await dialog.locator('#op-amount').fill('999');
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await expect(sale).toContainText('999,00');
+  await page.locator('.toast').getByRole('button', { name: 'Deshacer' }).click();
+  await expect.poll(() => sale.innerText()).toBe(before);
 });

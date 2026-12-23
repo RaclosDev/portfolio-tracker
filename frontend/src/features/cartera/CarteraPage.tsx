@@ -14,6 +14,7 @@ import { tabListKeys } from '../../lib/tabs.ts';
 import { PortfolioCharts, PortfolioMix } from './PortfolioCharts.tsx';
 import { ExposureView } from './ExposureView.tsx';
 import { TargetsCard } from './TargetsCard.tsx';
+import { SplitNotice } from './SplitNotice.tsx';
 import { WealthCard } from './WealthCard.tsx';
 import { DividendsView } from './DividendsView.tsx';
 import { ClosedView, HoldingsView, type CarteraTag } from './HoldingsView.tsx';
@@ -148,7 +149,7 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
         <TargetsCard model={full} />
       </div>
       <div className="portfolio-analytics">
-        <PortfolioCharts model={model} />
+        <PortfolioCharts model={model} full={full} />
         <PortfolioMix model={model} byBroker={byBroker} />
         <section className="pcard portfolio-annual" aria-labelledby="annual-results-title">
           <div className="pcard__head">
@@ -235,6 +236,7 @@ interface Props {
   /** Ir a un valor en Vigilar o elegir en qué lista ponerlo. */
   onWatch?: (value: PreviewPick, item: Item | undefined) => void;
   /** Se ha apuntado una operación nueva (para poner al día los precios y la orden de ese valor en Vigilar). */
+  onOperationUndone?: () => void;
   onOperationSaved?: (op: OperationInput, symbol: string | null, currency: string, quoteCurrency: string | null) => void;
 }
 
@@ -252,7 +254,7 @@ const SEARCH_HINT: Partial<Record<string, string>> = {
   registro: 'Buscar ticker, nombre o nota',
 };
 
-export function CarteraPage({ model: full, isPending, error, onRetry, draft, onDraftUsed, onWatch, onOperationSaved }: Props) {
+export function CarteraPage({ model: full, isPending, error, onRetry, draft, onDraftUsed, onWatch, onOperationSaved, onOperationUndone }: Props) {
   // Filtros de tipo y divisa: valen para todas las pestañas menos Renta (se declara todo) y se recuerdan.
   const [savedFilters, setFilters] = useAccountPref<{ type: TypeFilter; currency: string }>(FILTERS_KEY, NO_FILTERS, isSavedFilters);
   const filters = useMemo(() => ({ ...NO_FILTERS, ...savedFilters }), [savedFilters]);
@@ -529,6 +531,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
             .join(' · ')}
         </div>
       )}
+      {!empty && <SplitNotice model={full} onApply={(draft) => setEditing({ op: null, draft })} />}
       {full.ledger.inTransitEur > 0 && <p className="muted">
         Hay {money(full.ledger.inTransitEur, 'EUR', 2)} en traspasos pendientes de entrada. Este importe está incluido en el valor de la cartera.
       </p>}
@@ -552,7 +555,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
           </div>
         </div>
       ) : (filtered || q) && tab !== 'renta' && model.view.operations.length === 0 ? (
-        <NoMatch search={q ? search : ''} />
+        <NoMatch search={q ? search : ''} onClear={() => { setSearch(''); setSearching(false); setFilters(NO_FILTERS); }} />
       ) : (
         <>
           {tab === 'resumen' && <ResumenView model={model} full={full} mobile={mobile} />}
@@ -587,6 +590,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
           {...operationContext(full)}
           onClose={() => setEditing(null)}
           onCreated={onOperationSaved}
+          onUndone={onOperationUndone}
         />
       )}
       {importing && (

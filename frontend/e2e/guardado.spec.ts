@@ -17,7 +17,7 @@ async function fillBuy(page: Page, price = '5') {
   await dialog.getByLabel('Ticker en tu cartera').fill('SAN');
   await dialog.getByLabel(/Guardar sin precio actualizado/).check();
   await dialog.getByLabel('Acciones', { exact: true }).fill('100');
-  await dialog.getByLabel('Precio por unidad (EUR)').fill(price);
+  await dialog.getByLabel('Precio por unidad (€)').fill(price);
   return dialog;
 }
 
@@ -39,7 +39,7 @@ test('repetir «Guardar» tras perder la respuesta no duplica, y lo corregido en
   };
   await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('no se duplicará');
-  await dialog.getByLabel('Precio por unidad (EUR)').fill('6');
+  await dialog.getByLabel('Precio por unidad (€)').fill('6');
   await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
   await expect(dialog).toBeHidden();
 
@@ -55,7 +55,7 @@ test('sin conexión, «Guardar» falla al momento y lo descartado no se envía a
   let refused = 0;
   s.intercept = async (route) => { refused++; await route.abort('internetdisconnected'); return true; };
   await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
-  await expect(dialog.getByRole('alert')).toContainText('No hay conexión a internet');
+  await expect(dialog.getByRole('alert')).toContainText('Sin conexión');
   expect(refused).toBeGreaterThan(0);
   await dialog.getByRole('button', { name: 'Cancelar' }).click();
   await page.getByRole('button', { name: 'Descartar' }).click();
@@ -134,7 +134,7 @@ test('el precio de hoy se quita al poner una fecha pasada; el escrito a mano, no
   await addOperation(page, isMobile);
   const dialog = dialogOf(page);
   await dialog.locator('.op-quick button').first().click();
-  const price = dialog.getByLabel('Precio por unidad (EUR)');
+  const price = dialog.getByLabel('Precio por unidad (€)');
   await expect(price).toHaveValue('11,15');
   const pickPast = async () => {
     await dialog.locator('#op-date').click();

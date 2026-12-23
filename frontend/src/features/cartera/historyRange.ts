@@ -2,7 +2,7 @@ export const HISTORY_PERIODS = [
   { id: '1m', label: '1M', title: '1 mes', months: 1 },
   { id: '3m', label: '3M', title: '3 meses', months: 3 },
   { id: '6m', label: '6M', title: '6 meses', months: 6 },
-  { id: 'ytd', label: 'Este año', title: 'Este año', months: 0 },
+  { id: 'ytd', label: 'Año', title: 'Este año', months: 0 },
   { id: '1y', label: '1A', title: '1 año', months: 12 },
   { id: '2y', label: '2A', title: '2 años', months: 24 },
   { id: '5y', label: '5A', title: '5 años', months: 60 },

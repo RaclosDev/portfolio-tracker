@@ -379,6 +379,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const below = (mouse: number, finger: number) => !phone && chartWidth < (touch ? finger : mouse);
   const noClock = phone || below(600, 720);
   const noScales = below(440, 600);
+  /** Las etiquetas largas de las líneas tapan las velas y la leyenda. */
+  const tightChart = phone || chartWidth < 440;
   const oneStep = below(640, 700);
   const noUndo = below(420, 0);
   /** Panel con sus botones a la vista (en el móvil van plegados). */
@@ -1710,10 +1712,10 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       price: l.price,
       color: lineColor(l, colors),
       lineWidth: 1,
-      lineStyle: l.style === 'dotted' ? LineStyle.Dotted : LineStyle.Dashed, axisLabelVisible: true, title: phone ? shortTitle(l.title) : l.title,
+      lineStyle: l.style === 'dotted' ? LineStyle.Dotted : LineStyle.Dashed, axisLabelVisible: true, title: tightChart ? shortTitle(l.title) : l.title,
     }));
   // eslint-disable-next-line react-hooks/exhaustive-deps -- las líneas cambian cuando cambia su contenido
-  }, [linesKey, hasData, kind, phone]);
+  }, [linesKey, hasData, kind, tightChart]);
 
   // «Ver todas las líneas»: precios de las líneas fijas y de las horizontales dibujadas que la escala debe abarcar.
   const fitKey = fitLines
@@ -1733,6 +1735,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     prim.multi = new Set(multi);
     prim.hidden = hidden;
     if (tool === 'cursor' || !pending.length) prim.preview = null;
+    // Con el dedo no hay cursor que enseñe la línea: el primer punto se marca en cuanto se toca.
+    else if (tool !== 'measure' && tool !== 'zoom' && matchMedia('(pointer: coarse)').matches) prim.preview = { type: tool, points: [...pending, pending.at(-1)!] };
     if (tool !== 'measure' && tool !== 'zoom') prim.measure = null;
     prim.update();
   }, [drawings, selected, multi, tool, pending, hidden, hasData, kind]);

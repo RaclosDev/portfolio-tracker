@@ -17,6 +17,6 @@ export const operationContext = (model: Model) => ({
 });
 
 /** Apuntar una compra, venta o cobro sin salir de Vigilar: al cerrar se sigue en la misma ficha. */
-export function NewOperation({ model, draft, onClose, onCreated }: { model: Model; draft: OperationDraft } & Pick<ComponentProps<typeof OperationDialog>, 'onClose' | 'onCreated'>) {
-  return <OperationDialog operation={null} draft={draft} {...operationContext(model)} onClose={onClose} onCreated={onCreated} />;
+export function NewOperation({ model, draft, onClose, onCreated, onUndone }: { model: Model; draft: OperationDraft } & Pick<ComponentProps<typeof OperationDialog>, 'onClose' | 'onCreated' | 'onUndone'>) {
+  return <OperationDialog operation={null} draft={draft} {...operationContext(model)} onClose={onClose} onCreated={onCreated} onUndone={onUndone} />;
 }

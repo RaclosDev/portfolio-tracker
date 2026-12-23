@@ -13,6 +13,7 @@ import com.cartera.exception.InvalidDataException;
 import com.cartera.service.Quotas;
 import com.cartera.model.Instrument;
 import com.cartera.model.Operation;
+import com.cartera.model.OperationType;
 import com.cartera.repository.InstrumentRepository;
 import com.cartera.repository.OperationRepository;
 import com.cartera.service.backup.BackupService;
@@ -209,6 +210,9 @@ public class OperationService {
         }
         Set<String> tickers = new HashSet<>();
         additions.forEach(op -> tickers.add(op.ticker()));
+        Set<String> hasSplit = new HashSet<>();
+        operations.findAllOrdered(userId).stream().filter(o -> o.getType() == OperationType.SPLIT)
+                .forEach(o -> hasSplit.add(o.getTicker()));
         for (InstrumentRequest i : data.instruments()) {
             if (!tickers.contains(i.ticker())) continue;
             Instrument cur = instruments.findByUserIdAndTicker(userId, i.ticker()).orElse(null);
@@ -218,8 +222,10 @@ public class OperationService {
                 instruments.save(created);
                 continue;
             }
+            // Un split estrena ISIN: el extracto puede traer el viejo o el nuevo del mismo valor.
+            boolean renewed = hasSplit.contains(i.ticker());
             if (!cur.getCurrency().equals(i.currency())
-                    || (cur.getIsin() != null && i.isin() != null && !cur.getIsin().equals(i.isin()))) {
+                    || (!renewed && cur.getIsin() != null && i.isin() != null && !cur.getIsin().equals(i.isin()))) {
                 throw ApiException.badRequest("La divisa o el ISIN de " + i.ticker() + " no coincide con el valor guardado.");
             }
             // Lo ya guardado (cotización, nombre, notas…) manda sobre lo que trae el Excel.

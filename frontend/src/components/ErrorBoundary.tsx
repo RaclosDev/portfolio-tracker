@@ -28,8 +28,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
       <main className="crash" role="alert">
         <h1>Algo ha fallado al mostrar la pantalla</h1>
         <p>
-          Tus datos están a salvo: este error solo afecta a lo que se ve. Recarga para seguir. Si vuelve a pasar,
-          envía a quien te mantiene la app el texto de abajo.
+          Tus datos están a salvo. Recarga para seguir.
         </p>
         <div className="row-actions">
           <button type="button" className="btn btn--primary" onClick={() => location.reload()}>

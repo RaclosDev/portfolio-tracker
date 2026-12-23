@@ -47,7 +47,12 @@ export function Dialog({ title, onBack, onClose, children, footer, wide, classNa
     else if (document.activeElement?.matches('.dialog__header > .icon-btn')) el.querySelector<HTMLElement>('.dialog__header > h2')?.focus();
     return () => {
       el.close();
-      requestAnimationFrame(() => { if (document.activeElement === document.body && opener?.isConnected) opener.focus({ preventScroll: true }); });
+      requestAnimationFrame(() => {
+        if (document.activeElement !== document.body) return;
+        opener?.focus({ preventScroll: true });
+        // El botón que se pulsó pudo quedar desactivado (guardando): el foco sigue en el diálogo de debajo.
+        if (document.activeElement === document.body) [...document.querySelectorAll('dialog[open]')].pop()?.querySelector<HTMLElement>('.btn--primary')?.focus({ preventScroll: true });
+      });
     };
   }, []);
 

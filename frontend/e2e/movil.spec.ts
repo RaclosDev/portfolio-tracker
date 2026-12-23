@@ -5,8 +5,8 @@ test.skip(({ isMobile }) => !isMobile, 'solo en el móvil');
 
 test('un valor con solo precios de venta los enseña, y no huecos de compra', async ({ page }) => {
   await page.goto('/demo/lista/1');
-  const only = page.locator('tr.row').filter({ has: page.locator('td.col-mobile-buy', { hasText: 'Venta 1:' }) })
-    .filter({ has: page.locator('td.col-mobile-buy', { hasText: 'Venta 2:' }) });
+  const only = page.locator('tr.row').filter({ has: page.locator('td.col-mobile-buy', { hasText: 'V1' }) })
+    .filter({ has: page.locator('td.col-mobile-buy', { hasText: 'V2' }) });
   await expect(only).toHaveCount(1);
   await expect(page.locator('th.col-mobile-buy').first()).toHaveText(/^Nivel 1/);
   await expect(only.locator('td.col-mobile-buy').first()).toBeVisible();
@@ -124,4 +124,16 @@ test('un nombre largo no pasa de dos líneas en la lista', async ({ page }) => {
   const height = (text: string) => name.evaluate((e, t) => { e.textContent = t; return e.getBoundingClientRect().height; }, text);
   const one = await height('Visa');
   expect(await height('International Business Machines Corporation of America')).toBeLessThan(one * 2.2);
+});
+
+test('la ficha abierta con el teclado se queda con el foco, sin pasar a las filas que tapa', async ({ page }) => {
+  await page.goto('/demo/lista/1');
+  await page.locator('tr.row .name-btn').first().focus();
+  await page.keyboard.press('Enter');
+  const inside = page.locator('.xp:focus, .xp :focus');
+  await expect(inside).toHaveCount(1);
+  for (let i = 0; i < 40; i++) {
+    await page.keyboard.press('Tab');
+    await expect(inside).toHaveCount(1);
+  }
 });

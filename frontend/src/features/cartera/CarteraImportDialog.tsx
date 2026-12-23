@@ -107,17 +107,17 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
     return preview.map((row) => {
       const key = row.operation && operationFingerprint(row.operation);
       const duplicate = !!key && seen.has(key);
-      const selected = !row.skipped && !excluded.has(row.line) && (!duplicate || allowDuplicates);
+      const selected = !row.skipped && !row.errors.length && !excluded.has(row.line) && (!duplicate || allowDuplicates);
       if (key && selected) seen.add(key);
       return { ...row, duplicate, selected };
     });
   }, [preview, view.operations, excluded, allowDuplicates]);
-  // Las que fallan, primero: hay que corregirlas para poder importar y podían quedar varias páginas más atrás.
+  // Las que fallan no se añaden y salen las primeras: podían quedar varias páginas más atrás.
   const shown = useMemo(() => [...reviewed].sort((a, b) => Number(b.errors.length > 0) - Number(a.errors.length > 0)), [reviewed]);
   const additions = useMemo(() => reviewed.flatMap((r) => r.selected && r.operation ? [r.operation] : []), [reviewed]);
-  const invalid = reviewed.filter((r) => r.selected && r.errors.length > 0).length;
+  const invalid = reviewed.filter((r) => r.errors.length > 0).length;
   const duplicateCount = reviewed.filter((r) => r.duplicate).length;
-  const ignored = reviewed.filter((r) => !r.selected).length;
+  const ignored = reviewed.filter((r) => !r.selected && !r.errors.length).length;
   const activeTickers = new Set(additions.map((o) => o.ticker));
   const usedInstruments = [...new Map(instruments.filter((i) => activeTickers.has(i.ticker)).map((i) => [i.ticker, i])).values()];
   const instrumentProblems = usedInstruments.flatMap((i) => {
@@ -132,7 +132,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
       withKinds([...view.instruments, ...instruments.filter((i) => !view.instruments.some((k) => k.ticker === i.ticker))], view.quotes));
   }, [view.operations, view.instruments, view.quotes, additions, instruments]);
   const issues = [...instrumentProblems, ...combined.issues.map((i) => `${i.ticker} · ${i.date}: ${i.message}`)];
-  const ready = additions.length > 0 && additions.length <= 20_000 && usedInstruments.length <= 500 && invalid === 0 && issues.length === 0 && mappingProblems.length === 0;
+  const ready = additions.length > 0 && additions.length <= 20_000 && usedInstruments.length <= 500 && issues.length === 0 && mappingProblems.length === 0;
   const busy = loading || importCartera.isPending;
   const pages = Math.max(1, Math.ceil(reviewed.length / PAGE_SIZE));
   const submit = async () => {
@@ -152,7 +152,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
 
   const status = (r: (typeof reviewed)[number]) => r.errors.length ? r.errors.map((e) => <div key={e}>{e}</div>) : r.skipped ? 'Tipo excluido' : r.duplicate ? 'Posible duplicada' : r.selected ? 'Se añadirá' : 'Excluida';
   const pick = (r: (typeof reviewed)[number]) => (
-    <input type="checkbox" aria-label={`Añadir fila ${r.line}`} checked={r.selected} disabled={busy || r.skipped || (r.duplicate && !allowDuplicates)}
+    <input type="checkbox" aria-label={`Añadir fila ${r.line}`} checked={r.selected} disabled={busy || r.skipped || r.errors.length > 0 || (r.duplicate && !allowDuplicates)}
       onChange={(e) => setExcluded((prev) => { const next = new Set(prev); if (e.target.checked) next.delete(r.line); else next.add(r.line); return next; })} />
   );
   const detail = (r: (typeof reviewed)[number]) => (
@@ -227,24 +227,23 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
         </>}
         {step === 'preview' && <>
           <h3>Operaciones</h3>
-          <p role="status">{[<strong key="ok">{additions.length} {additions.length === 1 ? 'lista' : 'listas'}</strong>, invalid > 0 && `${invalid} con errores`, ignored > 0 && `${ignored} ${ignored === 1 ? 'omitida' : 'omitidas'}`, duplicateCount > 0 && `${duplicateCount} ${duplicateCount === 1 ? 'posible duplicada' : 'posibles duplicadas'}`].filter(Boolean).map((part, i) => <Fragment key={i}>{i > 0 && ' · '}{part}</Fragment>)}</p>
-          {invalid > 0 && <button type="button" className="btn import-invalid" onClick={() => { setExcluded((prev) => new Set([...prev, ...reviewed.filter((r) => r.selected && r.errors.length > 0).map((r) => r.line)])); }}>Omitir las filas con errores</button>}
+          <p role="status">{[<strong key="ok">{additions.length} {additions.length === 1 ? 'correcta' : 'correctas'}</strong>, invalid > 0 && `${invalid} con errores`, ignored > 0 && `${ignored} ${ignored === 1 ? 'omitida' : 'omitidas'}`, duplicateCount > 0 && `${duplicateCount} ${duplicateCount === 1 ? 'posible duplicada' : 'posibles duplicadas'}`].filter(Boolean).map((part, i) => <Fragment key={i}>{i > 0 && ' · '}{part}</Fragment>)}</p>
           {duplicateCount > 0 && <label className="import-check"><input type="checkbox" checked={allowDuplicates} onChange={(e) => { setAllowDuplicates(e.target.checked); }} /> Añadir también las coincidencias: confirmo que son operaciones distintas</label>}
           {mobile ? (
             <ul className="import-list">
               {shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((r) => (
-                <li key={r.line} className={r.selected ? undefined : 'row--out'}>
+                <li key={r.line} className={r.selected || r.errors.length ? undefined : 'row--out'}>
                   {pick(r)}
                   <span className="import-list__name">{instruments.find((i) => i.ticker === r.operation?.ticker)?.name ?? r.label ?? 'Sin valor'}</span>
                   <strong className="num">{r.operation ? money(r.operation.amountEur, 'EUR', 2) : ''}</strong>
                   <span className="sub">{r.operation ? `${OPERATION_LABELS[r.operation.type]} · ${shortDate(r.operation.date)}` : `Fila ${r.line}`}</span>
-                  <div className={`import-row-result small${r.errors.length && r.selected ? ' error-text' : ''}`}>{(r.errors.length > 0 || !r.selected) && status(r)}{detail(r)}</div>
+                  <div className={`import-row-result small${r.errors.length ? ' error-text' : ''}`}>{(r.errors.length > 0 || !r.selected) && status(r)}{detail(r)}</div>
                 </li>
               ))}
             </ul>
           ) : (
             <div className="import-preview" tabIndex={0} role="region" aria-label="Vista previa de operaciones"><table className="wl-table cartera-table"><thead><tr><th>Añadir</th><th>Fila</th><th>Valor</th><th>Resultado</th><th>Fecha</th><th>Tipo</th><th>Cantidad</th><th>Precio</th><th>Importe (€)</th><th>Bróker</th></tr></thead>
-            <tbody>{shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((r) => <tr key={r.line} className={r.selected && r.errors.length ? 'row--missing' : r.selected ? undefined : 'row--out'}>
+            <tbody>{shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((r) => <tr key={r.line} className={r.errors.length ? 'row--missing' : r.selected ? undefined : 'row--out'}>
               <td>{pick(r)}</td><td>{r.line}</td><td>{r.operation?.ticker || r.label || 'Sin valor'}</td>
               <td className="import-row-result">{status(r)}
                 {detail(r)}

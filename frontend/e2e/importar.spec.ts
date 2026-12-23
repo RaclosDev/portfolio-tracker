@@ -5,7 +5,7 @@ test('importar una lista: un número con dos lecturas no se importa hasta elegir
   await page.goto('/demo');
   await page.getByRole('button', { name: 'Ajustes' }).first().click();
   await page.getByRole('button', { name: 'Copias y Excel' }).click();
-  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Importar desde Excel o CSV…' }).click()]);
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Importar desde Excel o CSV' }).click()]);
   await chooser.setFiles({ name: 'lista.csv', mimeType: 'text/csv', buffer: Buffer.from('Ticker;Compra 1;Hasta\nITX.MC;3.985;03/04/2027\nSAN.MC;5;31/02/2027') });
 
   await expect(page.getByText('«3.985» puede ser un número con decimales')).toBeVisible();
@@ -33,7 +33,7 @@ test('importar operaciones: se marca el paso en el que se está y lo que falla s
   await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
   await expect(step).toHaveText('3. Vista previa');
   await expect(dialog.locator(isMobile ? '.import-list li' : 'tbody tr').first()).toContainText('no existe');
-  await expect(dialog.getByRole('button', { name: 'Añadir 1 operación' })).toBeDisabled();
-  await dialog.getByRole('button', { name: 'Omitir las filas con errores' }).click();
+  // La fila con error no se añade; la buena, sin tener que apartar nada.
+  await expect(dialog.getByRole('status').filter({ hasText: '1 correcta · 1 con errores' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Añadir 1 operación' })).toBeEnabled();
 });

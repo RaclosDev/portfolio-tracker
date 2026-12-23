@@ -152,7 +152,8 @@ public class PortfolioService {
                 YahooProvider.ISO_MS.format(Instant.now()), market.throttledUntilIso());
     }
 
-    public PortfolioHistory history(UUID userId, LocalDate from, LocalDate to) {
+    /** {@code only}: solo esos tickers (la cartera filtrada en pantalla); null, todos. */
+    public PortfolioHistory history(UUID userId, LocalDate from, LocalDate to, Set<String> only) {
         if (from.isBefore(LocalDate.of(1900, 1, 1))) throw ApiException.badRequest("La fecha debe ser posterior a 1900");
         if (from.isAfter(to)) throw ApiException.badRequest("La fecha inicial debe ser anterior a la final");
         if (from.plusDays(100 * 366).isBefore(to)) throw ApiException.badRequest("El periodo máximo es de 100 años");
@@ -160,8 +161,11 @@ public class PortfolioService {
             throw ApiException.badRequest("El histórico no admite fechas futuras");
         }
 
-        List<Operation> ops = operations.findAllOrdered(userId);
-        List<Instrument> all = instruments.findByUserIdOrderByTicker(userId);
+        List<Operation> every = operations.findAllOrdered(userId);
+        List<Operation> ops = only == null ? every : every.stream().filter(o -> only.contains(o.getTicker())).toList();
+        List<Instrument> all = instruments.findByUserIdOrderByTicker(userId).stream()
+                .filter(i -> only == null || only.contains(i.getTicker())).toList();
+        Set<String> crossing = only == null ? Set.of() : crossingTransfers(every, only);
         Set<String> relevant = historyTickers(ops, all, from, to);
         List<Instrument> selected = all.stream().filter(i -> relevant.contains(i.getTicker())).toList();
 
@@ -183,7 +187,7 @@ public class PortfolioService {
             stale |= h.stale();
         }
 
-        List<HistoryPoint> points = PortfolioHistoryCalculator.compute(ops, all, prices, fx, from, to);
+        List<HistoryPoint> points = PortfolioHistoryCalculator.compute(ops, all, prices, fx, from, to, crossing);
 
         LocalDate earliest = from.minusDays(8);
         Set<String> excluded = new HashSet<>();
@@ -213,13 +217,24 @@ public class PortfolioService {
         if (!excludedLinked.isEmpty() && excludedLinked.size() < selected.size()) {
             List<HistoryPoint> partial = PortfolioHistoryCalculator.compute(
                     ops.stream().filter(o -> !excluded.contains(o.getTicker())).toList(),
-                    all.stream().filter(i -> !excluded.contains(i.getTicker())).toList(), prices, fx, from, to);
+                    all.stream().filter(i -> !excluded.contains(i.getTicker())).toList(), prices, fx, from, to, crossing);
             available = new AvailableHistory(partial, selected.size() - excludedLinked.size(),
                     excludedLinked.stream().map(i -> new ExcludedInstrument(i.getTicker(),
                             i.getName() == null || i.getName().isEmpty() ? i.getTicker() : i.getName())).toList());
         }
         List<String> missing = points.stream().flatMap(p -> p.missing().stream()).distinct().toList();
         return new PortfolioHistory(from.toString(), to.toString(), points, stale, missing, available);
+    }
+
+    /** Traspasos con un lado dentro de {@code only} y el otro fuera: para esa parte de la cartera, dinero que entra o sale. */
+    static Set<String> crossingTransfers(List<Operation> ops, Set<String> only) {
+        Set<String> inside = new HashSet<>();
+        Set<String> outside = new HashSet<>();
+        for (Operation o : ops) {
+            if (o.getTransferRef() != null) (only.contains(o.getTicker()) ? inside : outside).add(o.getTransferRef());
+        }
+        inside.retainAll(outside);
+        return inside;
     }
 
     /**

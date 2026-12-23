@@ -33,6 +33,7 @@ import { UpdateBanner } from './components/UpdateBanner.tsx';
 import { AndroidAppBanner } from './components/AndroidAppBanner.tsx';
 import { SymbolPicker } from './features/items/SymbolPicker.tsx';
 import { boughtDraft, incomeDraft, soldDraft } from './features/items/boughtDraft.ts';
+import { afterSplit } from './features/watchlist/afterSplit.ts';
 import { afterTrade } from './features/watchlist/afterTrade.ts';
 import type { PreviewPick } from './features/search/SymbolPreview.tsx';
 import { useRecentSymbols, useRememberSymbol } from './lib/recentSymbols.ts';
@@ -72,6 +73,9 @@ function scrollToTop() {
   const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
 }
+
+/** Sin conexión lo dice ya la cabecera. */
+const refreshError = (e: unknown) => { if (navigator.onLine !== false) toastError('No se pudieron actualizar las cotizaciones.')(e); };
 
 export function App() {
   const { pathname } = useLocation();
@@ -156,7 +160,7 @@ function AppScreen({ route }: { route: AppRoute }) {
     try {
       qc.setQueryData(keys.portfolio, await api.portfolio(true));
     } catch (e) {
-      toastError('No se pudieron actualizar las cotizaciones.')(e);
+      refreshError(e);
     } finally {
       setPfRefreshing(false);
     }
@@ -196,8 +200,28 @@ function AppScreen({ route }: { route: AppRoute }) {
       },
     });
   };
+  /** Tras apuntar un split: los precios de Vigilar que siguen en la escala de antes pasan a la de ahora. */
+  const adjustToSplit = async (symbol: string | null, ratio: number | null | undefined, date: string) => {
+    if (!symbol || !ratio) return;
+    try {
+      const items = (await qc.fetchQuery({ queryKey: keys.items, queryFn: api.items })).filter((i) => i.symbol === symbol.toUpperCase());
+      if (!items.length) return;
+      const now = (await api.quotes([symbol])).find((q) => q.symbol === symbol.toUpperCase())?.price;
+      const changes = items.flatMap((i) => { const c = now ? afterSplit(i, ratio, now, date) : null; return c ? [{ id: i.id, ...c }] : []; });
+      if (!changes.length) return;
+      for (const c of changes) await api.updateItem(c.id, c.patch);
+      await invalidateUserData(qc, USER_DATA.items);
+      toast('Tus precios de Vigilar, ajustados al split.', { action: { label: 'Deshacer', onClick: async () => {
+        for (const c of changes) await api.updateItem(c.id, c.before);
+        await invalidateUserData(qc, USER_DATA.items);
+      } } });
+    } catch (e) {
+      toastError('El split se ha guardado, pero no se pudieron ajustar tus precios de Vigilar.')(e);
+    }
+  };
   /** Tras apuntar una compra o una venta: si ha cumplido un precio o la orden de ese valor en Vigilar, se ofrece ponerlos al día. */
   const operationSaved = (op: OperationInput, symbol: string | null, currency: string, quoteCurrency: string | null) => {
+    if (op.type === 'split') return void adjustToSplit(symbol, op.splitRatio, op.date);
     // Apuntada en otra divisa que la de la cotización, su precio no se puede comparar con los tuyos.
     if (quoteCurrency == null || quoteCurrency === currency) proposeLevels(symbol, op, currency);
   };
@@ -227,6 +251,9 @@ function AppScreen({ route }: { route: AppRoute }) {
   const [ask, promptEl] = usePrompt();
 
   const view = wl.data;
+  // La lista abierta se ha borrado en otro sitio: al llegar las listas de ahora se pasa a la primera.
+  const gone = (wl.error as { status?: number } | null)?.status === 404;
+  useEffect(() => { if (gone) void qc.invalidateQueries({ queryKey: keys.lists }); }, [gone, qc]);
   // Sin datos, cada reintento volvía a «cargando»: la pantalla parpadeaba entre el error y el esqueleto.
   const wlFailed = !wl.data && wl.errorUpdateCount > 0;
   const pfFailed = !pf.data && pf.errorUpdateCount > 0;
@@ -303,7 +330,7 @@ function AppScreen({ route }: { route: AppRoute }) {
     ? Object.values(pf.data?.quotes ?? {}).some((q) => q.stale)
     : view?.rows.some((r) => r.quote?.stale));
   // Tirar hacia abajo para actualizar (en la app instalada): lo mismo que el botón ↻ de la cabecera.
-  usePullToRefresh(() => (onPortfolio ? refreshPortfolio() : listId ? refresh.mutateAsync(listId).catch(toastError('No se pudieron actualizar las cotizaciones.')) : undefined));
+  usePullToRefresh(() => (onPortfolio ? refreshPortfolio() : listId ? refresh.mutateAsync(listId).catch(refreshError) : undefined));
   const fetching = onPortfolio ? pf.isFetching || pfRefreshing : wl.isFetching || refresh.isPending;
   const generatedAt = onPortfolio ? pf.data?.generatedAt : view?.generatedAt;
   const refetchFailed = onPortfolio ? pf.isRefetchError : wl.isRefetchError;
@@ -516,7 +543,7 @@ function AppScreen({ route }: { route: AppRoute }) {
             missing={missingQuotes}
             spinning={manualRefreshing}
             disabled={onPortfolio ? pfRefreshing : !listId || refresh.isPending}
-            onRefresh={() => (onPortfolio ? void refreshPortfolio() : listId && refresh.mutate(listId, { onError: toastError('No se pudieron actualizar las cotizaciones.') }))}
+            onRefresh={() => (onPortfolio ? void refreshPortfolio() : listId && refresh.mutate(listId, { onError: refreshError }))}
           />
           {!DEMO && <TouchedOrdersButton onReview={reviewTouched} />}
           <button
@@ -590,6 +617,7 @@ function AppScreen({ route }: { route: AppRoute }) {
               draft={buyDraft}
               onDraftUsed={clearDraft}
               onOperationSaved={operationSaved}
+              onOperationUndone={() => setLevelsAfter(null)}
               onWatch={(value, item) => {
                 if (!item) return setPeek(value);
                 setLocate(item.id);
@@ -658,7 +686,7 @@ function AppScreen({ route }: { route: AppRoute }) {
           />
         )}
         {buyDraft && !onPortfolio && carteraModel && (
-          <NewOperation model={carteraModel} draft={buyDraft} onClose={clearDraft} onCreated={operationSaved} />
+          <NewOperation model={carteraModel} draft={buyDraft} onClose={clearDraft} onCreated={operationSaved} onUndone={() => setLevelsAfter(null)} />
         )}
         {levelsAfter && (
           <LevelsAfterBuy

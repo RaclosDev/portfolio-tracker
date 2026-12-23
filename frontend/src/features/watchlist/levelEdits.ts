@@ -16,10 +16,11 @@ export function createLevelSaver(
   let edits: LevelEdits = {};
   const last = new Map<number, Promise<unknown>>();
   const set = (next: LevelEdits) => onChange((edits = next));
-  return (item: Pick<Item, 'id' | 'buyPrices' | 'sellPrices'>, side: 'buy' | 'sell', index: number, value: number | null): Promise<unknown> => {
+  return (item: Pick<Item, 'id' | 'buyPrices' | 'sellPrices'>, side: 'buy' | 'sell', index: number, value: number | null | ((current: readonly number[]) => number[])): Promise<unknown> => {
     const { id } = item;
     const field = side === 'sell' ? 'sellPrices' : 'buyPrices';
-    const next = nextLevels(edits[id]?.[field] ?? item[field] ?? [], index, value);
+    const current = edits[id]?.[field] ?? item[field] ?? [];
+    const next = typeof value === 'function' ? value(current) : nextLevels(current, index, value);
     set({ ...edits, [id]: { ...edits[id], [field]: next } });
     const saved = (last.get(id) ?? Promise.resolve()).catch(() => undefined).then(() => send(id, { [field]: next }));
     last.set(id, saved);

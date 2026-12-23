@@ -1,4 +1,4 @@
-import { MOBILE } from '../../lib/useMedia.ts';
+import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { DEFAULT_STATUS_NAMES, DEFAULT_TAG_NAMES, displayTicker, isMuted, localToday, MAX_BUY_LEVELS, type HoldingRow, type LevelView, type WatchlistRow } from '@/shared';
 import { sellStatusName } from './sell.ts';
 import { DEFAULT_SORT, nearestGap, nextSort, savedSort, type SortDir } from './order.ts';
@@ -33,7 +33,6 @@ import { PerInfo } from './PerInfo.tsx';
 import { NoteCell } from './NoteCell.tsx';
 import { HoldingInfo, holdingFinder } from './HoldingInfo.tsx';
 import { Sparkline } from './Sparkline.tsx';
-import { ChartSkeleton } from '../../components/Skeleton.tsx';
 import { retryableLazy, SectionBoundary } from '../../lib/sectionBoundary.tsx';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { TickerRail, type RailItem } from './TickerRail.tsx';
@@ -286,13 +285,14 @@ function scrollToRow(id: number) {
 const cellPrice = (v: number | null | undefined, currency?: string | null) =>
   price(v != null && Math.abs(v) >= 10_000 ? Math.round(v) : v, currency).replace(/,00(?=\D*$)/, (m) => (v != null && Math.abs(v) >= 10_000 ? '' : m));
 
-export function MobileLevel({ row, index }: { row: WatchlistRow; index: number }) {
+export function MobileLevel({ row, index, mark }: { row: WatchlistRow; index: number; mark?: boolean }) {
   const level: LevelView | undefined = row.metrics.levels[index];
   if (!level) return <span className="muted">–</span>;
   return (
     <span className="stack stack--right">
       <span className="num">{cellPrice(level.price, row.quote?.currency)}</span>
       <span className={`pill pill--${level.status}`}>
+        {mark && <b className="pill__mark">C{index + 1}</b>}
         {level.status === 'reached' ? '✓ ' : ''}
         {pct(level.distancePct)}
       </span>
@@ -305,12 +305,12 @@ function ShownLevelCell({ row, column, view }: { row: WatchlistRow; column: 0 | 
   const shown = shownLevels(row, view)[column];
   if (!shown) return <span className="muted">–</span>;
   const { side, index, level } = shown;
-  if (side === 'buy') return <MobileLevel row={row} index={index} />;
+  if (side === 'buy') return <MobileLevel row={row} index={index} mark={view === 'all'} />;
   return (
     <span className="stack stack--right">
       <span className="num">{cellPrice(level.price, row.quote?.currency)}</span>
       <span className={`pill ${level.status === 'reached' ? 'pill--sell' : level.status === 'veryNear' ? 'pill--sell-near' : 'pill--sell-far'}`}>
-        <span className="sr-only">Venta {index + 1}: </span>
+        {view === 'all' ? <b className="pill__mark">V{index + 1}</b> : <span className="sr-only">Venta {index + 1}: </span>}
         {/* Al llegar basta con decirlo; hasta entonces, lo que le falta por subir. */}
         {level.status === 'reached' ? `✓ ${pct(level.distancePct)}` : pct(level.distancePct)}
       </span>
@@ -785,9 +785,17 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
   };
   // Sin dependencias: el ancho de la tabla cambia con las filas, las columnas y la letra.
   useLayoutEffect(markMore);
+  // El tercer precio que nadie usa no ocupa columna (se pone en la ficha) y, si no cabe todo, la tendencia cede ante las órdenes.
+  const bigFont = useSettings().data?.fontSize === 'xlarge';
+  const tight = useMedia(`(min-width: 1024px) and (max-width: ${bigFont ? 1699 : 1149}px)`);
+  const spare = [
+    tight && rows.some((r) => r.item.orderActive || r.item.sellOrderActive) && 'trend',
+    !rows.some((r) => r.metrics.levels[2]) && 'level2',
+    !rows.some((r) => r.metrics.sellLevels?.[2]) && 'sell2',
+  ].filter(Boolean).join(' ');
   const visible = useMemo(
-    () => columns.filter((c) => isColumnVisible(c, hiddenColumns, extraColumns)),
-    [hiddenColumns, extraColumns],
+    () => columns.filter((c) => isColumnVisible(c, hiddenColumns, extraColumns) && !spare.split(' ').includes(c.id)),
+    [hiddenColumns, extraColumns, spare],
   );
 
   // El orden elegido se recuerda por lista, en la cuenta.
@@ -921,7 +929,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
   const detailOf = (r: WatchlistRow) => {
     const h = findHolding(r.item.symbol, r.item.isin ?? r.quote?.isin);
     return (
-    <SectionBoundary label="la ficha" onReset={ValueExpanded.retry}><Suspense fallback={<ChartSkeleton height={480} />}>
+    <SectionBoundary label="la ficha" onReset={ValueExpanded.retry}><Suspense fallback={<div className="xp" aria-busy="true" />}>
     <ValueExpanded
       row={r}
       base={baseCurrency}
@@ -978,7 +986,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
                 aria-label={c.group ? fullLabel(c) : undefined}
               >
                 {c.sort ? (
-                  <button type="button" className="th-btn" onClick={() => toggle(sortId)} title={c.title}>
+                  <button type="button" className="th-btn" onClick={() => toggle(sortId)} title={c.title} aria-label={c.group ? fullLabel(c) : undefined}>
                     {/* En tableta no está la fila de grupos que dice si el «1» es de compra o de venta. */}
                     <span>{c.group?.startsWith('Precios') && <span className="th-side">{fullLabel(c).replace(c.label, '')}</span>}{c.label}</span>
                     <span className="sort-ind" aria-hidden>

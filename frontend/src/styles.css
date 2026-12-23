@@ -562,7 +562,7 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 .badge--fx { background: var(--fx-bg); color: var(--fx-fg); }
 .badge--equity { background: var(--equity-bg); color: var(--equity-fg); }
 .badge--etf { background: var(--etf-bg); color: var(--etf-fg); }
-.badge--order { background: var(--order-badge-bg); color: var(--order-fg); }
+.badge--order { width: fit-content; background: var(--order-badge-bg); color: var(--order-fg); }
 .event { font-size: var(--fs-xs); white-space: nowrap; }
 .event--soon { color: var(--near-fg); font-weight: 600; }
 .badge--danger { background: var(--expired-bg); color: var(--expired-fg); }
@@ -841,7 +841,7 @@ fieldset.form__section { min-inline-size: 0; }
 :root:is([data-font='large'], [data-font='xlarge']) .num { white-space: nowrap; }
 /* El importe no se parte (lleva espacios duros), pero lo que lo acompaña baja de línea en vez de cortarse. */
 :root:is([data-font='large'], [data-font='xlarge']) .hl-figure.num { white-space: normal; }
-@media (max-width: 350px) {
+@media (max-width: 380px) {
   :root[data-font='xlarge'] .cartera.cartera .highlights { grid-template-columns: minmax(0, 1fr); }
   :root[data-font='xlarge'] .cartera .highlights .hl-cell { flex-basis: 100%; }
 }
@@ -1056,6 +1056,9 @@ fieldset.form__section { min-inline-size: 0; }
   border: 1px solid color-mix(in oklab, var(--c-near) 45%, var(--border));
   background: var(--near-bg); color: var(--text);
 }
+
+.split-notice { display: flex; align-items: center; gap: 8px; }
+.split-notice > span { flex: 1; min-width: 0; }
 
 .notice--order { border-color: color-mix(in oklab, var(--c-reached) 45%, var(--border)); background: color-mix(in oklab, var(--c-reached) 10%, var(--surface, transparent)); }
 
@@ -1454,11 +1457,9 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .xp-rail__item { transition: none; }
 }
 
-.xp__body { display: grid; grid-template-columns: minmax(0, 1fr) clamp(260px, 22vw, 320px); gap: 14px; align-items: stretch; }
+.xp__body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 14px; align-items: stretch; }
 .xp__panel { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .xp__visual { padding: 0 18px 14px; display: flex; flex-direction: column; }
-.xp__view { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.xp__view > .xp-history { flex: 1; }
 /* Qué lleva dentro un fondo (pestaña del detalle): la tabla se desplaza dentro del panel. */
 .xp-composition { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .xp-composition .table-wrap { flex: 1; min-height: 0; overflow: auto; }
@@ -1476,7 +1477,6 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp__data .sheet__row { padding: 4px 0; }
 
 /* Pestañas del panel: subrayado bajo la activa, como en las fichas de los brókers. */
-.xp__tabbar { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; border-bottom: 1px solid var(--border); }
 .xp__tabs { display: flex; gap: 22px; min-width: 0; }
 .xp__recenter { margin-left: auto; display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 6px; color: var(--text-2); }
 .xp__recenter:hover { background: var(--surface-2); color: var(--text); }
@@ -1487,19 +1487,19 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp__tabs button:hover { color: var(--text); }
 .xp__tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
 
-/* Detalle de la cartera: la columna de datos es más ancha que en Vigilar porque lleva tablas
-   (lotes, operaciones), pero el gráfico sigue mandando. */
-@media (min-width: 1024px) { .xp--cartera .xp__body { grid-template-columns: minmax(0, 1.5fr) minmax(400px, 1fr); } }
 /* Datos del valor en el panel: nombre y notas a todo el ancho, el resto por parejas. */
 .xp-tab .form-pair { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); column-gap: 12px; }
 .xp-tab .form-pair > .field--wide { grid-column: 1 / -1; }
-.xp--cartera .xp__data > .xp__tabs {
-  position: sticky; top: 0; z-index: 1; column-gap: 18px; overflow-x: auto; scrollbar-width: none;
-  margin: 0 -14px 4px; padding: 0 14px; background: var(--surface); border-bottom: 1px solid var(--border);
+.xp__data > .xp__tabs {
+  position: sticky; top: 0; z-index: 1; column-gap: 11px; overflow-x: auto; scrollbar-width: none;
+  margin: 0 -10px 4px; padding: 0 10px; background: var(--surface); border-bottom: 1px solid var(--border);
 }
-.xp--cartera .xp__data .sheet { columns: auto; }
-.xp--cartera .xp__visual > .empty { padding: 48px 20px; }
-.xp--cartera .xp__tabs button { flex: none; white-space: nowrap; }
+.xp__visual > .empty { padding: 48px 20px; }
+.xp__tabs button { flex: none; white-space: nowrap; }
+.xp--compact .xp-tab .table-wrap { max-width: none; margin-inline: -10px; }
+.xp--compact .xp-tab .cartera-table :is(th, td) { padding-inline: 8px; }
+.xp--compact .xp-tab .cartera-table :is(th, td):first-child { padding-left: 10px; }
+.xp--compact .xp-tab .cartera-table :is(th, td):last-child { padding-right: 10px; }
 .xp-tab__note { margin: 12px 0 10px; }
 .xp-tab__actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 10px; }
 .xp-tab__filter { margin: 0 0 8px; }
@@ -1518,7 +1518,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .xp-tab .cartera-table th, .xp-tab .cartera-table td { padding: 9px 10px; }
 .xp-tab--wide .cartera-table th, .xp-tab--wide .cartera-table td { padding: 11px 12px; }
 /* La tabla llega al borde del panel (la fila resaltada también) y el texto queda alineado con las pestañas. */
-.cartera .xp-tab .table-wrap { max-width: none; margin-inline: -14px; }
+.xp-tab .table-wrap { max-width: none; margin-inline: -14px; }
 .xp-tab .cartera-table :is(th, td):first-child { padding-left: 14px; }
 .xp-tab .cartera-table :is(th, td):last-child { padding-right: 14px; }
 .xp-tab .ticker-ops td:nth-child(2) { white-space: normal; min-width: 7em; }
@@ -1923,7 +1923,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .cartera-toolbar .cartera-tabs button { flex: none; border: 0; border-radius: 999px; padding-inline: 12px; font-size: var(--fs-sm); scroll-snap-align: center; }
   .cartera-toolbar :is(.select, .select-menu, .btn) { min-height: 44px; }
   /* Secciones y filtros en una fila; el buscador debajo y los datos enseguida. */
-  .cartera-toolbar { flex-wrap: nowrap; gap: 6px; margin-bottom: 6px; }
+  .cartera-toolbar { flex-wrap: nowrap; gap: 6px; margin-bottom: 12px; }
   .cartera-toolbar .btn { flex: none; padding-inline: 10px; }
   .cartera-filters { margin-bottom: 8px; }
   .cartera-filter-dialog .select-menu { width: 100%; height: 44px; }
@@ -2032,6 +2032,10 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 /* Los nombres largos parten línea en vez de empujar «Peso» y «Tu parte» fuera del panel. */
 .fund-holdings td:first-child { white-space: normal; overflow-wrap: anywhere; }
 .fund-holdings td:not(:first-child), .fund-holdings th { white-space: nowrap; }
+@media (min-width: 1024px) {
+  .xp__data .fund-holdings .databar { min-width: 0; }
+  .xp__data .fund-holdings .sub { display: block; margin-left: 0; }
+}
 
 .databar { position: relative; display: inline-flex; justify-content: flex-end; min-width: 110px; padding: 2px 0 6px; }
 /* Peso de la fila: una raya fina bajo la cifra. */
@@ -2088,9 +2092,8 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 }
 .renta__h {
   margin: 22px 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border);
-  font-size: var(--fs-2xs); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2);
+  font-size: var(--fs-sm); font-weight: 600;
 }
-.renta__h .sub { text-transform: none; letter-spacing: 0; }
 .renta-block .table-wrap { overflow-x: auto; }
 .renta > .footnote { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; }
 .renta-summary { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
@@ -2367,7 +2370,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .sheet--tappable [data-edit]:hover { background-color: color-mix(in oklab, var(--text) 6%, transparent); box-shadow: 0 0 0 4px color-mix(in oklab, var(--text) 6%, transparent); }
 .sheet--tappable .sheet-level--order[data-edit]:hover { background-color: color-mix(in oklab, var(--text) 6%, var(--order-bg)); box-shadow: inset 2px 0 0 var(--order-edge); }
 .sheet--tappable .sheet-kpi[data-edit]:hover, .sheet--tappable .sheet__notes p[data-edit]:hover { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--text-2) 50%, var(--border)); }
-.sheet--inline .sheet-input:not(:focus):not(:hover) { border-color: transparent; background: transparent; }
+@media (pointer: fine) { .sheet--inline .sheet-input:not(:focus):not(:hover) { border-color: transparent; background: transparent; } }
 /* Paso de la entrada a la app: el logo solo mientras recarga y la app aparece con un fundido. */
 .enter-splash {
   position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; justify-items: center; gap: 18px;
@@ -2661,7 +2664,6 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 @media (pointer: coarse) and (min-width: 1024px) and (max-width: 1279px) {
   .xp--rail { display: flex; padding-left: 20px; }
   .xp--rail > .xp-rail { display: none; }
-  .xp--cartera .xp__body { grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr); }
   /* La tabla de En cartera es más ancha que la pantalla a 1024 px: la ficha se queda en lo que se ve. */
   .xp--cartera { max-width: calc(100vw - 44px); }
 }
@@ -2695,8 +2697,7 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 .xp__head--bar .xp__status { flex: none; font-size: var(--fs-sm); }
 .xp--compact { padding-top: 10px; }
 .xp--compact .xp__visual { padding-top: 10px; }
-.xp--compact .xp__tabbar { margin-bottom: 8px; }
-.xp--compact .xp__visual > .xp__head--bar { margin-bottom: 10px; }
+.xp--compact .xp--compact .xp__visual > .xp__head--bar { margin-bottom: 10px; }
 .xp__data > .xp__tools {
   position: sticky; top: 0; z-index: 2; flex-wrap: wrap; justify-content: flex-end; margin: 0 -14px; padding: 8px 10px;
   background: var(--surface); border-bottom: 1px solid var(--border);
@@ -2748,11 +2749,11 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 }
 .dividend-months button:disabled { color: var(--text-2); cursor: default; }
 .dividend-months button[aria-pressed='true'] { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--accent); }
-.dividend-months__value { font-size: 11px; text-align: center; }
+.dividend-months__value { font-size: var(--fs-2xs); text-align: center; }
 .dividend-months__bar { display: flex; flex-direction: column; justify-content: flex-end; width: min(100%, 34px); margin: 0 auto; border-bottom: 1px solid var(--border); }
 .dividend-months__bar i { display: block; background: var(--accent); }
 .dividend-months__bar .is-estimated, .dividend-legend .is-estimated { background: color-mix(in oklab, var(--accent) 38%, transparent); }
-.dividend-months__name { font-size: 11px; text-align: center; }
+.dividend-months__name { font-size: var(--fs-2xs); text-align: center; }
 .dividend-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--accent); }
 .dividend-calendar { display: grid; gap: 14px; }
 .dividend-calendar h3 { margin: 0 0 4px; font-size: var(--fs-sm); color: var(--text-2); font-weight: 600; }
@@ -2825,9 +2826,7 @@ html[data-locked] #root, html[data-locked] dialog:not(.app-lock) { visibility: h
 .app-lock-settings { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ---------- Ficha en el móvil: una sola cabecera ---------- */
-/* La fila de la tabla repetía nombre, precio y variación justo encima: al abrir la ficha se oculta, como en escritorio. */
 @media (max-width: 700px), (min-width: 501px) and (max-height: 500px) and (pointer: coarse) {
-  .wl-table tr.row.row--open:has(+ .row-expand) { display: none !important; }
   .xp .xp__head {
     display: flex; flex-wrap: nowrap; align-items: center; gap: 10px;
   }
@@ -2948,7 +2947,7 @@ dialog select:not([multiple]) {
   /* Guardar y Cancelar están abajo, al alcance del pulgar: arriba sobraban. */
   .sheet__edit-actions { display: none; }
 }
-@media (max-width: 430px) { .xp__tools .btn:not(.preview__add-more) > .icon { display: none; } }
+.xp__tools .btn:not(.preview__add-more) > .icon { display: none; }
 .sheet-level--unknown .sheet-level__dot { background: none; box-shadow: inset 0 0 0 1.5px var(--text-2); opacity: 0.5; }
 /* «Visitados» no tiene precios puestos: sus columnas solo enseñaban guiones. */
 .wl-table--visited :is(th, td).col-mobile-buy { display: none !important; }
@@ -3018,6 +3017,11 @@ dialog select:not([multiple]) {
   :root[data-font='xlarge'] .portfolio-chart-tabs { overflow-x: auto; scrollbar-width: none; }
   :root[data-font='xlarge'] .portfolio-chart-tabs button { flex: none; padding-inline: 8px; }
   .cartera-compact .name-btn { overflow-wrap: break-word; hyphens: auto; }
+  :root[data-font='xlarge'] .cartera-compact .name-btn { hyphens: manual; }
+  :root[data-font='xlarge'] .cartera-compact .col-name .logo { display: none; }
+  :root[data-font='xlarge'] .portfolio-annual .table-wrap { overflow-x: auto; }
+  :root[data-font='xlarge'] .portfolio-annual .cartera-table { font-size: 0.7rem; }
+  :root[data-font='xlarge'] .cartera-exposure .col-name :is(.name, .name-btn, strong) { white-space: normal; }
   .renta-summary th { white-space: normal; }
   .renta-summary td { white-space: nowrap; }
 }
@@ -3241,8 +3245,8 @@ dialog select:not([multiple]) {
   .dialog--preview { width: 100vw; height: 100dvh; margin: 0; border: 0; border-radius: 0; }
   .dialog--preview .xp { max-height: 100dvh; height: 100dvh; padding-inline: 14px; }
 }
-/* Con un diálogo abierto en el móvil, los avisos salen arriba: abajo tapaban los campos y los botones. */
-@media (max-width: 700px) { dialog .toasts { bottom: auto !important; top: calc(8px + env(safe-area-inset-top, 0px)); } }
+/* Con un diálogo abierto, los avisos salen arriba: abajo tapaban los campos y los botones. */
+dialog .toasts { bottom: auto !important; top: calc(8px + env(safe-area-inset-top, 0px)); }
 .op-pair + .op-pair { margin-top: 12px; }
 .sort-ind:empty { display: none; }
 .sheet-level__add { grid-column: 3 / -1; justify-self: end; }
@@ -3293,7 +3297,6 @@ dialog select:not([multiple]) {
 .op-types ~ .form__section .item-id { margin-bottom: 8px; }
 .field > .file-btn { font-size: var(--fs-md); color: var(--text); }
 .field > .file-btn.btn--primary { color: var(--accent-text); }
-@media (max-width: 700px) { .wl-table.cartera-exposure tr.row.row--open:has(+ .row-expand) { display: table-row !important; } }
 @media (max-width: 700px) { .portfolio-summary .cartera-totals .hl-figure small { display: block; } }
 .tab__name { padding-right: 1px; }
 .sync__btn[aria-disabled] { cursor: default; }
@@ -3302,3 +3305,60 @@ dialog select:not([multiple]) {
 .dialog--expired .fam-access { padding: 12px 0 0; border: 0; background: none; box-shadow: none; width: 100%; max-width: none; }
 .dialog--expired .fam-access__btn { white-space: normal; }
 .form > .error-box:last-child { margin-bottom: 12px; }
+.pill__mark { margin-right: 3px; font-weight: 500; }
+@media (max-width: 700px) {
+  .hl-strip .hl-group__label { flex-basis: 100%; }
+  .hl-strip .hl-group { row-gap: 2px; }
+  .topbar :is(.btn--icon, .sync__btn) { min-width: 44px; justify-content: center; }
+}
+
+/* ---------- Ajustes: acciones de una fila, y repaso de tableta ---------- */
+.settings-actions { display: flex; gap: 8px; }
+.sell-sim__notes:has(> :only-child) { padding-left: 0; list-style: none; }
+@media (max-width: 700px) { .settings-actions > .btn { flex: 1; min-height: 44px; } }
+@media (min-width: 701px) and (max-width: 1023px) and (pointer: fine) { .field .date-field { min-height: 0; } }
+.btn { user-select: none; -webkit-user-select: none; }
+/* El arranque ocupa lo mismo que lo que llega. */
+.topbar:has(> .skel-seg) { min-height: 65px; }
+.topbar > .skel-seg { padding: 0; border: 0; background: none; }
+.skel-chart { opacity: 0.55; }
+@media (max-width: 700px) {
+  .topbar:has(> .skel-seg) { min-height: 53px; }
+  .topbar .brand:has(+ .skel-seg), .topbar > .skel-seg > :not(:first-child) { display: none; }
+  .topbar > .skel-seg { padding-left: 8px; }
+  .hl-strip--skel :is(.hl-group:not(:first-child), .skel:not(:first-child)) { display: none; }
+  .hl-strip--skel .skel { width: 180px !important; }
+  .skel-page .skel-toolbar:first-child .skel-seg { gap: 14px; padding-inline: 4px; border: 0; background: none; }
+  .skel-page .skel-toolbar:first-child .skel-seg > :nth-child(-n + 3) { display: block; }
+  .skel-page .skel-toolbar:first-child > .skel { width: 44px !important; height: 44px !important; border-radius: 12px; }
+  :root:is([data-font='large'], [data-font='xlarge']) .highlights-toggle span:first-child { white-space: normal; }
+}
+@media (max-width: 340px) { .date-field .icon--calendar { display: none; } }
+/* La sesión caducada sale encima de la app: sus botones, no los de la portada. */
+.dialog--expired .fam-access .fam-access__btn { border-color: var(--border); font-family: inherit; font-size: var(--fs-md); font-weight: 600; letter-spacing: 0; text-transform: none; }
+.dialog--expired .fam-access .fam-access__btn--primary { border-color: transparent; background: var(--accent); color: var(--accent-text); }
+.dialog--expired .fam-access .fam-access__btn--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, black); }
+@media (min-width: 1024px) {
+  :root[data-font='xlarge'] .cartera-open .col-name .sub { flex-wrap: wrap; }
+  :root[data-font='xlarge'] .cartera-open .col-name .sub > .sub-sector { display: none; }
+}
+.table-wrap--watchlist:not(:has(tbody tr.row)) { display: none; }
+.sheet-kpi dd.delta, .cartera-table .sheet-kpi dd.delta { font-size: 1rem; }
+.cartera-table .sheet-kpi__sub.delta { font-size: var(--fs-2xs); }
+.sheet-kpis:not(.sheet-kpis--two):has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 701px) { .toasts { width: max-content; max-width: min(640px, calc(100vw - 32px)); } }
+@media (min-width: 1024px) and (max-width: 1149px) { .wl-table--app > :is(thead, tbody) > tr:not(.row-expand) > :is(th, td):not(.col-name) { padding-inline: 4px; } }
+@media (min-width: 701px) and (max-width: 1023px) {
+  .cartera-table:has(> tbody > .row-expand) > thead th { position: static; }
+  .pd-watch .wl-table--watchlist tr:not(.group-row) > .col-mobile-buy { display: table-cell !important; width: 20%; }
+  .pd-watch td.col-mobile-buy > * { margin-left: auto; }
+  .pd-watch td.col-mobile-buy .stack { align-items: flex-end; }
+  .pd-watch .wl-table--watchlist tr:not(.group-row) > .col-name { width: 36%; }
+  .pd-watch .wl-table--watchlist tr:not(.group-row) > :is(.col-mobile-price, .col-mobile-signal) { width: 22%; }
+}
+@media (max-width: 700px) {
+  .registro__count .btn { min-height: 44px; min-width: 44px; }
+  .ticker-ops .cell-link { display: block; padding-block: 12px; margin-block: -12px; }
+  .portfolio-charts h2 { white-space: nowrap; }
+}
+@media (max-width: 700px) { html:has(.toasts:popover-open) .row-expand .xp { padding-bottom: 96px; } }

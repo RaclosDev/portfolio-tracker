@@ -1069,6 +1069,22 @@ public class MarketService {
         return once(dividendsPending, symbol, () -> loadDividends(symbol));
     }
 
+    /** Splits publicados desde {@code from}, con caché de doce horas; vacía si la fuente no los tiene o no contesta. */
+    public List<Split> getSplits(String symbol, LocalDate from) {
+        String key = "splits:" + symbol;
+        Entry<List<Split>> hit = memGet(key);
+        if (hit != null && System.currentTimeMillis() - hit.fetchedAt() < DIVIDENDS_TTL_MS) return hit.value();
+        try {
+            List<Split> found = provider.getSplits(symbol, from);
+            List<Split> value = found != null ? found : List.of();
+            mem.put(key, new Entry<>(value, System.currentTimeMillis()));
+            return value;
+        } catch (RuntimeException e) {
+            onProviderError(e, "Sin splits de " + symbol);
+            return hit != null ? hit.value() : List.of();
+        }
+    }
+
     private DividendsResult loadDividends(String symbol) {
         String kind = "dividends";
         String key = kind + ":" + symbol;

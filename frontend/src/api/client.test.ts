@@ -266,7 +266,7 @@ describe('cliente de la API: escrituras', () => {
     vi.stubGlobal('navigator', { onLine: false });
     handler = () => { throw new TypeError('Failed to fetch'); };
     const error = await api.createList('x').catch((e: unknown) => e);
-    expect((error as Error).message).toContain('No hay conexión a internet');
+    expect((error as Error).message).toContain('Sin conexión');
     expect(isUnconfirmed(error)).toBe(false);
   });
 

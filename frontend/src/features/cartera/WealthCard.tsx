@@ -50,7 +50,7 @@ function CashDialog({ rows, model, cash, save, onClose }: {
     save.mutate(next, { onSuccess: () => { toast('Efectivo guardado'); onClose(); } });
   };
   return (
-    <Dialog title="Efectivo por bróker" className="plan-dialog" dirty={changed.length > 0} onClose={onClose} footer={(
+    <Dialog title="Efectivo por bróker" className="plan-dialog" dirty={changed.length > 0} busy={save.isPending} onClose={onClose} footer={(
       <>
         <button type="button" className="btn" onClick={onClose}>Cancelar</button>
         <button type="button" className="btn btn--primary" disabled={!!bad || !changed.length || save.isPending} onClick={submit}>
@@ -58,7 +58,6 @@ function CashDialog({ rows, model, cash, save, onClose }: {
         </button>
       </>
     )}>
-      <p className="muted small">Lo que tienes hoy. Tus operaciones lo irán moviendo solas.</p>
       {brokers.map((b, i) => (
         <label key={b} className="plan-field">
           <span>{b}</span>
