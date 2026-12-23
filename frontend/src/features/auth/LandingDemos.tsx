@@ -70,6 +70,24 @@ const useDemo = () => useContext(DemoContext);
  */
 export function DemoProvider({ watch, children }: { watch: RefObject<HTMLElement | null>; children: ReactNode }) {
   const [data, setData] = useState<DemoData | null>(null);
+  // Quien ha pulsado un enlace a una sección llega a ella aunque las demos de encima cambien de alto al cargar; en cuanto
+  // se mueve por su cuenta, ya no.
+  useEffect(() => {
+    let goal: string | null = null;
+    const aim = () => { goal = window.location.hash.slice(1) || null; };
+    const free = () => { goal = null; };
+    const moves = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
+    aim();
+    const grown = new ResizeObserver(() => { if (goal) document.getElementById(goal)?.scrollIntoView(); });
+    if (watch.current) grown.observe(watch.current);
+    window.addEventListener('hashchange', aim);
+    moves.forEach((e) => window.addEventListener(e, free, { passive: true }));
+    return () => {
+      grown.disconnect();
+      window.removeEventListener('hashchange', aim);
+      moves.forEach((e) => window.removeEventListener(e, free));
+    };
+  }, [watch]);
   const client = useMemo(() => new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity, gcTime: Infinity, retry: false, refetchOnMount: false, refetchOnWindowFocus: false, refetchOnReconnect: false } },
   }), []);
@@ -162,7 +180,8 @@ export function WatchDemo() {
     }
   }, [data]);
 
-  if (!data || !rows) return <Loading height={520} />;
+  // Lo que mide la demo ya cargada: si crece, el enlace a la sección de abajo se queda corto.
+  if (!data || !rows) return <Loading height={690} />;
   const statusNames = data.settings.statusNames ?? DEFAULT_STATUS_NAMES;
   const ctx: CellCtx = {
     base: data.settings.baseCurrency ?? 'EUR',

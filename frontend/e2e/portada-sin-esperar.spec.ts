@@ -62,3 +62,13 @@ test('un enlace con ancla baja a su sección', async ({ page }) => {
   await page.goto('/?x=1#funciones');
   await expect(page.locator('#funciones h2')).toBeInViewport();
 });
+
+test('pulsar un enlace a una sección nada más cargar llega a ella aunque la demo de encima crezca', async ({ page }) => {
+  await open(page, async () => ({ status: 200, json: { googleClientId: null, registrationEnabled: true } }));
+  await page.evaluate(() => { window.location.hash = 'pruebalo'; });
+  await expect(page.locator('#como-funciona .wl-table')).toBeVisible();
+  await page.waitForTimeout(1_000);
+  const top = await page.locator('#pruebalo').evaluate((e) => e.getBoundingClientRect().y);
+  const margin = await page.locator('#pruebalo').evaluate((e) => parseFloat(getComputedStyle(e).scrollMarginTop) + parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop || '0') || 0);
+  expect(Math.abs(top - margin)).toBeLessThan(4);
+});

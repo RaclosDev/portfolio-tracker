@@ -7,7 +7,11 @@ const range = (from: string, to: string, minutes: number) => {
   for (let ms = Date.parse(from); ms <= Date.parse(to); ms += minutes * 60_000) out.push(iso(ms));
   return out;
 };
-const wall = (t: string, tz: string) => new Date(t).toLocaleTimeString('es-ES', { timeZone: tz, hour: '2-digit', minute: '2-digit' });
+/** Un formateador por zona: crear uno por vela (miles) llevaba cada caso a segundos, al borde del límite de la prueba. */
+const wallClock = (tz: string) => {
+  const format = new Intl.DateTimeFormat('es-ES', { timeZone: tz, hour: '2-digit', minute: '2-digit' });
+  return (t: string) => format.format(new Date(t));
+};
 
 describe('tiempo de las velas intradía', () => {
   // Madrid el 25-oct-2026 a la 01:00Z; Nueva York el 1-nov a las 06:00Z; Lord Howe atrasa solo media hora.
@@ -22,8 +26,8 @@ describe('tiempo de las velas intradía', () => {
       it(`${tz} desde ${from}, velas de ${minutes} min: siempre hacia delante y con su hora`, () => {
         const bars = range(from, to, minutes);
         const times = bars.map((t) => chartTime(t, tz) as number);
-        times.forEach((x, i) => { if (i) expect(x).toBeGreaterThan(times[i - 1]!); });
-        bars.forEach((t, i) => expect(crosshairTime(times[i] as never).slice(-5)).toBe(wall(t, tz)));
+        expect(times.findIndex((x, i) => i > 0 && x <= times[i - 1]!)).toBe(-1);
+        expect(times.map((x) => crosshairTime(x as never).slice(-5))).toEqual(bars.map(wallClock(tz)));
       });
     }
   }
