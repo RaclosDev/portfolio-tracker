@@ -14,6 +14,25 @@ test('el efectivo por bróker suma al patrimonio y propone cuánto repartir', as
   await expect(page.getByLabel('Aportación (€)')).toHaveValue('1000');
 });
 
+test('los pesos se eligen tocando tus valores, con lo que pesan hoy', async ({ page }) => {
+  await page.goto('/demo/cartera');
+  const card = page.getByRole('region', { name: 'Pesos objetivo' });
+  await card.getByRole('button', { name: 'Editar' }).click();
+  const dialog = page.getByRole('dialog');
+  const mine = dialog.getByRole('group', { name: 'Tus valores' }).getByRole('button');
+  const rows = dialog.getByLabel(/^Objetivo de/);
+  const [chips, set] = [await mine.count(), await rows.count()];
+  const name = await mine.first().getAttribute('title');
+  await mine.first().click();
+  await expect(mine).toHaveCount(chips - 1);
+  await expect(rows).toHaveCount(set + 1);
+  await expect(dialog.getByLabel(`Objetivo de ${name} (%)`)).toHaveValue(/^\d+(,\d)?$/);
+  // No salta el teclado: se pueden tocar varios seguidos.
+  expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('INPUT');
+  await dialog.getByRole('button', { name: `Quitar ${name}` }).click();
+  await expect(mine).toHaveCount(chips);
+});
+
 test('los pesos objetivo no pasan del 100 % y reparten la aportación', async ({ page }) => {
   await page.goto('/demo/cartera');
   const card = page.getByRole('region', { name: 'Pesos objetivo' });
