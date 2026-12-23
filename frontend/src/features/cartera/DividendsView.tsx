@@ -70,7 +70,7 @@ export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: 
   const lastYearNet = income.reduce((s, i) => s + (i.date > since && i.date <= today ? i.econEur : 0), 0);
 
   /** Lo cobrado se sabe por las operaciones, haya previsión o no. */
-  const paid = lastYear > 0 && <section className="pcard"><div className="highlights"><Figure label="Cobrado en 12 meses, bruto" value={eur(lastYear)} sub={lastYear - lastYearNet > 0.005 ? `${eur(lastYearNet)} netos` : undefined} /></div></section>;
+  const paid = lastYear > 0 && <section className="pcard"><div className="highlights"><Figure label="Cobrado en 12 meses, bruto" value={eur(lastYear)} sub={lastYear - lastYearNet > 0.005 ? `${eur(lastYearNet)} tras retención en origen` : undefined} /></div></section>;
 
   if (query.isError && !query.data)
     return (
@@ -139,7 +139,7 @@ export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: 
           <Figure label="Próximos 12 meses, bruto" value={eur(f.totalEur)} sub={`≈ ${mobile ? shortMoney(f.totalEur * (1 - TAX), { cents: 0 }) : money(f.totalEur * (1 - TAX), 'EUR', 0)} tras el 19 %`} />
           <Figure label="Media al mes" value={eur(f.totalEur / 12)} />
           <Figure label="Rentabilidad de la cartera" value={share(missing.length || !valueEur ? null : f.totalEur / valueEur, 2)} />
-          <Figure label="Cobrado en 12 meses, bruto" value={eur(lastYear)} sub={lastYear - lastYearNet > 0.005 ? `${eur(lastYearNet)} netos` : undefined} />
+          <Figure label="Cobrado en 12 meses, bruto" value={eur(lastYear)} sub={lastYear - lastYearNet > 0.005 ? `${eur(lastYearNet)} tras retención en origen` : undefined} />
         </div>
         <div className="dividend-months" role="group" aria-label="Previsión por mes">
           {f.months.map((m) => {

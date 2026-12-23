@@ -83,7 +83,7 @@
 
 /* ---------- Mesa ---------- */
 :root[data-skin='paper'] { font-synthesis-weight: none; }
-:root[data-skin='paper'] body { background-image: var(--paper-grain); }
+:root[data-skin='paper'] body { min-height: 100dvh; background-image: var(--paper-grain); }
 
 /* ---------- Títulos a rotulador ---------- */
 :root[data-skin='paper'] :is(
@@ -115,6 +115,8 @@
   transition: transform 80ms ease-out, box-shadow 80ms ease-out;
 }
 :root[data-skin='paper'] .btn:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--edge); }
+@media (min-width: 701px) and (pointer: fine) { :root[data-skin='paper'] .topbar .topbar__private { width: auto; height: auto; min-width: 0; min-height: 0; } }
+:root[data-skin='paper'] .xp-candles__top .btn { border-color: transparent; box-shadow: none; }
 :root[data-skin='paper'] .btn--danger-ghost { border-color: transparent; box-shadow: none; }
 :root[data-skin='paper'] .icon-btn { border-radius: 4px; }
 :root[data-skin='paper'] :is(.list-menu, .sync__panel) { border: 1.5px solid var(--edge); border-radius: 4px; box-shadow: 3px 3px 0 var(--edge); }
@@ -128,12 +130,12 @@
 :root[data-skin='paper'] :is(.pill, .chip, .tab__count) { border-radius: 3px; }
 
 /* ---------- Hojas ---------- */
-:root[data-skin='paper'] :is(.table-wrap, .skel-table, .skel-seg, .highlights, .portfolio-summary, .portfolio-charts, .donut, .xp__panel, .login__card) {
+:root[data-skin='paper'] :is(.table-wrap, .skel-table, .skel-seg, .highlights, .portfolio-summary, .portfolio-charts, .xp__panel, .login__card) {
   border: 1.5px solid var(--edge); box-shadow: var(--sheet-shadow);
 }
 :root[data-skin='paper'] .highlights { background: var(--edge); }
 /* Dentro del resumen de cartera las cifras ya van sobre una hoja: sin marco propio. */
-:root[data-skin='paper'] .portfolio-summary .highlights { background: transparent; border: 0; box-shadow: none; }
+:root[data-skin='paper'] :is(.portfolio-summary, .cartera-breakdown) .highlights { background: transparent; border: 0; box-shadow: none; }
 :root[data-skin='paper'] .login__card { background-image: var(--paper-lines); }
 :root[data-skin='paper'] .empty { border: 1.5px dashed var(--edge); }
 :root[data-skin='paper'] .wl-table th { border-bottom: 1.5px solid var(--edge); }

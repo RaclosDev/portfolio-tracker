@@ -110,7 +110,7 @@ const sheet = (name: string, data: Row[], widths: number[]): Sheet<never> => ({
 });
 
 /** Hojas de la cartera: lo que hay, lo cerrado y el registro de operaciones. */
-function carteraSheets(v: CarteraValuation, operations: Operation[], instruments: readonly Instrument[], used: Set<string>): Sheet<never>[] {
+export function carteraSheets(v: CarteraValuation, operations: Operation[], instruments: readonly Instrument[], used: Set<string>): Sheet<never>[] {
   const open: Row[] = v.open.map((r) => [
     str(r.name),
     str(r.ticker),
@@ -128,11 +128,12 @@ function carteraSheets(v: CarteraValuation, operations: Operation[], instruments
     num(r.weight, PCT),
     date(r.ledger.cycleStart),
   ]);
-  const s = v.summary;
+  // La suma de estas filas, como el pie de «En cartera»: lo ya cerrado va en su hoja.
+  const sum = (of: (r: CarteraValuation['open'][number]) => number | null) => v.open.reduce((t, r) => t + (of(r) ?? 0), 0);
   open.push([
     str('Total', BOLD), str('', BOLD), str('', BOLD), str('', BOLD), str('', BOLD), str('', BOLD),
-    num(s.valueEur, EUR, BOLD), num(s.costEur, EUR, BOLD), num(s.unrealizedEur, EUR, BOLD), str('', BOLD),
-    num(s.realizedEur, EUR, BOLD), num(s.incomeEur, EUR, BOLD), num(s.totalEur, EUR, BOLD), str('', BOLD), str('', BOLD),
+    num(sum((r) => r.valueEur), EUR, BOLD), num(sum((r) => r.ledger.costEur), EUR, BOLD), num(sum((r) => r.unrealizedEur), EUR, BOLD), str('', BOLD),
+    num(sum((r) => r.ledger.realizedEur), EUR, BOLD), num(sum((r) => r.ledger.dividendsEur + r.ledger.otherIncomeEur), EUR, BOLD), num(sum((r) => r.historicEur), EUR, BOLD), str('', BOLD), str('', BOLD),
   ]);
   const closed: Row[] = v.closed.map((r) => [
     str(r.name),

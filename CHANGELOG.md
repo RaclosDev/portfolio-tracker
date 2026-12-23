@@ -8,6 +8,13 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Rapidez
 
+- Si un aviso no se puede guardar, la lista vuelve a como estaba, y reintentar no crea otro igual (#NNN).
+- Apuntar una operación con doble toque la guarda una sola vez (#NNN).
+- Pesos objetivo reparte acciones enteras y dice el peso al que llega de verdad (#NNN).
+- El total de la hoja «Cartera» del Excel suma lo que hay en ella (#NNN).
+- Renta cabe entera en tableta, con la columna de resultado (#NNN).
+- Al imprimir, los títulos se repiten en cada página, el total sale solo al final y no quedan páginas en blanco (#NNN).
+- El estilo Papel ya no pinta barras negras en el desglose de la ganancia (#NNN).
 - Renta: el total de retenciones de «Dividendos y primas» ya no suma la de los reembolsos de fondos (#NNN).
 - Dividendos: lo cobrado se ve aunque no haya previsión, y los meses no se montan con letra grande (#NNN).
 - Exposición respeta el tipo «Fondo» puesto a mano en un valor (#NNN).

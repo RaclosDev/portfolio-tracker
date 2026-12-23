@@ -77,6 +77,15 @@ describe('pesos objetivo', () => {
     expect(parts[2]!.shares).toBeNull();
   });
 
+  it('el peso de después es el de las acciones enteras que se compran, no el del dinero que les tocaba', () => {
+    const two = targetRows([{ ticker: 'A', name: 'A', weight: 0.5 }, { ticker: 'B', name: 'B', weight: 0.5 }], [holding('A', 500, 60), holding('B', 500, 400)], 1000);
+    const { parts } = splitContribution(two, 1000, 200);
+    // 100 € para cada uno: una acción de A (60 €) y ninguna de B.
+    expect(parts.map((p) => [p.shares, p.cost])).toEqual([[1, 60], [0, 0]]);
+    expect(parts[0]!.after).toBeCloseTo(560 / 1060);
+    expect(parts[1]!.after).toBeCloseTo(500 / 1060);
+  });
+
   it('si los objetivos no suman el 100 %, dice lo que queda sin destino', () => {
     const only = targetRows([{ ticker: 'A', name: 'A', weight: 0.1 }], [holding('A', 50, 10)], 1000);
     expect(splitContribution(only, 1000, 1000)).toMatchObject({ leftEur: 850, parts: [{ eur: 150, shares: 15, after: 0.1 }] });

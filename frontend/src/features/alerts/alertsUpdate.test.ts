@@ -1,7 +1,7 @@
 import { DEFAULT_SETTINGS, type Settings } from '@/shared';
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
-import { applyAlertsUpdate } from './alertsUpdate.ts';
+import { applyAlertsUpdate, undoAlertsUpdate } from './alertsUpdate.ts';
 
 type PriceAlert = Settings['priceAlerts'][number];
 const alert = (id: string, price: number): PriceAlert =>
@@ -28,6 +28,18 @@ describe('cambios en los avisos de precio', () => {
     expect(applyAlertsUpdate(qc, key, (cur) => [...cur, alert('b', 20)])).toEqual({ put: [alert('b', 20)], remove: [] });
     expect(applyAlertsUpdate(qc, key, (cur) => cur.filter((x) => x.id !== 'a'))).toEqual({ put: [], remove: ['a'] });
     expect(prices(qc)).toEqual([20]);
+  });
+
+  it('si no se guarda, lo tocado vuelve a como estaba y lo demás se queda como esté', () => {
+    const qc = cacheWith(alert('a', 10), alert('b', 20));
+    const before = [alert('a', 10), alert('b', 20)];
+    const made = applyAlertsUpdate(qc, key, (cur) => [...cur, alert('c', 30)]);
+    applyAlertsUpdate(qc, key, (cur) => cur.map((x) => (x.id === 'b' ? { ...x, price: 21 } : x)));
+    undoAlertsUpdate(qc, key, before, made);
+    expect(prices(qc)).toEqual([10, 21]);
+    const gone = applyAlertsUpdate(qc, key, (cur) => cur.filter((x) => x.id !== 'a'));
+    undoAlertsUpdate(qc, key, before, gone);
+    expect(prices(qc)).toEqual([10, 21]);
   });
 
   it('una lista entera sigue valiendo', () => {

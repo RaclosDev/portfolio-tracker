@@ -326,8 +326,10 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     return true;
   };
 
+  const sending = useRef(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (sending.current) return;
     setError(null);
     setFieldError(null);
     const problem = checkOperation({
@@ -366,6 +368,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     const instrument = { symbol: quoteSymbol.trim() || null, name, currency, ...(isin ? { isin } : {}) };
     const payload = JSON.stringify([data, instrument]);
     sent.current.add(payload);
+    sending.current = true;
     try {
       const saved = await save.mutateAsync({ id: op?.id, data, instrument, clientId, edited: sent.current.size > 1 });
       onClose();
@@ -400,6 +403,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       setError(isUnconfirmed(err)
         ? 'Se ha cortado la conexión y no se sabe si se ha guardado. Pulsa «Guardar» otra vez: no se duplicará.'
         : formError(err, 'No se pudo guardar la operación. Vuelve a intentarlo.'));
+    } finally {
+      sending.current = false;
     }
   };
 

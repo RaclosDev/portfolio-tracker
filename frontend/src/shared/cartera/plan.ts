@@ -109,7 +109,9 @@ export interface ContributionPart {
   eur: number;
   /** Acciones enteras que caben; null sin precio o en un fondo (admite decimales). */
   shares: number | null;
-  /** Peso después de la aportación. */
+  /** Lo que se compra de verdad: las acciones enteras o, si admite decimales, todo lo suyo. */
+  cost: number;
+  /** Peso después de comprar eso. */
   after: number;
 }
 
@@ -135,11 +137,11 @@ export function splitContribution(rows: readonly TargetRow[], totalEur: number, 
   const parts = rows.map((target, i) => {
     const r = target.row;
     const price = r?.price != null && r.fxRate ? r.price / r.fxRate : null;
-    return {
-      target, eur: eur[i]!,
-      shares: price && r?.instrument?.kind !== 'FUND' ? Math.floor(eur[i]! / price + 1e-9) : null,
-      after: after ? (target.valueEur + eur[i]!) / after : 0,
-    };
+    const shares = price && r?.instrument?.kind !== 'FUND' ? Math.floor(eur[i]! / price + 1e-9) : null;
+    return { target, eur: eur[i]!, shares, cost: shares != null ? cents(shares * price!) : eur[i]! };
   });
-  return { parts, leftEur: Math.max(0, cents(amountEur - sum(eur))) };
+  const leftEur = Math.max(0, cents(amountEur - sum(eur)));
+  // El pico que no llega a una acción no se invierte; lo que no tiene objetivo se da por invertido en otra cosa.
+  const total = totalEur + sum(parts.map((p) => p.cost)) + leftEur;
+  return { parts: parts.map((p) => ({ ...p, after: total ? (p.target.valueEur + p.cost) / total : 0 })), leftEur };
 }

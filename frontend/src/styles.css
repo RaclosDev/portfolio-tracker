@@ -2111,6 +2111,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .renta-hero { grid-template-columns: auto minmax(0, 560px); justify-content: space-between; align-items: start; }
   .renta-hero > .pcard__note { grid-column: 1 / -1; margin: 0; }
 }
+@media (min-width: 701px) and (max-width: 899px) { .renta-table :is(th, td):not(#x) { padding-inline: 5px; } .renta-table td:nth-child(3) { white-space: normal; } }
 .renta-hero__main { min-width: 0; }
 .renta-hero__main p { margin: 0; }
 .renta-hero__figure { font-size: var(--fs-4xl); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
@@ -2672,7 +2673,15 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
   .portfolio-dates, .portfolio-history__share, .twr__pick, .xp-candles, .demo-banner, [role='tablist'] { display: none !important; }
   .row--open { box-shadow: none !important; background: none !important; }
   .pcard, .table-wrap { break-inside: avoid; box-shadow: none; }
-  .wl-table thead th { position: static; }
+  /* Los títulos se repiten en cada página; el total, solo al final. */
+  .wl-table thead th { position: static !important; }
+  /* Chromium no repite los botones en las páginas siguientes; el texto suelto, sí. */
+  .wl-table thead .th-btn { display: contents; }
+  .wl-table tfoot { display: table-row-group !important; }
+  .cartera-open.cartera-open.cartera-open > :is(thead, tbody, tfoot) > :is(tr, tr.row):not(.row-expand) > .col-shares:not(#x) { display: table-cell; padding: 7px 6px; vertical-align: middle; border-bottom: 1px solid var(--border); }
+  .table-wrap { overflow: visible !important; }
+  .wl-table tr { break-inside: avoid; }
+  .pcard__head button { display: none !important; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 

@@ -572,7 +572,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
 
       {/* Solo en el PDF: qué es, de cuándo y el aviso legal. */}
       <div className="print-only print-head">
-        <strong>Portfolio Tracker · {tab === 'abiertas' ? 'Posiciones en cartera' : 'Resumen de la cartera'}</strong>
+        <strong>Portfolio Tracker · {({ abiertas: 'Posiciones en cartera', renta: 'Renta' } as Partial<Record<Tab, string>>)[tab] ?? 'Resumen de la cartera'}</strong>
         <span>{printedAt.toLocaleString(LOCALE, { dateStyle: 'long', timeStyle: 'short' })}</span>
       </div>
       <div role="tabpanel" id="cartera-panel" aria-labelledby={`cartera-tab-${tab}`}>
