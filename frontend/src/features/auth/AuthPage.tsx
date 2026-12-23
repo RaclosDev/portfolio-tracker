@@ -58,7 +58,11 @@ export function AuthPage({ googleClientId, registrationEnabled }: AccessProps) {
  * El acceso abierto encima de la portada (ver authOverlay.ts). Cerrarlo vuelve atrás en el historial, como el botón
  * «Atrás»; si se llegó sin historial (un enlace con el estado guardado), deja la portada sin el acceso.
  */
-export function AuthDialog({ background, googleClientId, registrationEnabled }: AccessProps & { background: Location }) {
+export function AuthDialog({ background, googleClientId, registrationEnabled, waiting }: AccessProps & {
+  background: Location;
+  /** El servidor aún no ha dicho cómo se entra (o no contesta). */
+  waiting?: { failed: boolean; retry: () => void };
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const navigate = useNavigate();
   const location = useLocation();
@@ -71,6 +75,12 @@ export function AuthDialog({ background, googleClientId, registrationEnabled }: 
     el.querySelector<HTMLElement>('.fam-access__title')?.focus();
     return () => el.close();
   }, []);
+
+  // Al llegar el formulario, el título en el que estaba el foco se cambia por el suyo.
+  const pending = !!waiting;
+  useEffect(() => {
+    if (!pending && document.activeElement === document.body) ref.current?.querySelector<HTMLElement>('.fam-access__title')?.focus();
+  }, [pending]);
 
   const close = () => {
     if (leaving) return;
@@ -92,8 +102,16 @@ export function AuthDialog({ background, googleClientId, registrationEnabled }: 
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2"
             strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
         </button>
-        <AccessForm active={!leaving} onDone={finish} googleClientId={googleClientId}
-          registrationEnabled={registrationEnabled} heading="h2" titleId="auth-title" />
+        {waiting ? (
+          <div className="fam-access" aria-busy={!waiting.failed}>
+            <h2 id="auth-title" tabIndex={-1} className="fam-access__title">Entra en Portfolio Tracker</h2>
+            <p className="fam-access__sub" role="status">{waiting.failed ? 'No se puede conectar con el servidor.' : 'Conectando…'}</p>
+            {waiting.failed && <button type="button" className="fam-access__btn" onClick={waiting.retry}>Reintentar</button>}
+          </div>
+        ) : (
+          <AccessForm active={!leaving} onDone={finish} googleClientId={googleClientId}
+            registrationEnabled={registrationEnabled} heading="h2" titleId="auth-title" />
+        )}
         <a className="fam-access__btn fam-access-demo" href="/demo">Probar la demo sin registrarte</a>
       </div>
       {leaving && <EnterSplash />}

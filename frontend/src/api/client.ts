@@ -106,6 +106,8 @@ export const DEMO = window.location.pathname.startsWith('/demo');
  * La marca de localStorage solo indica que hay sesión, para no pedir un refresco que va a fallar.
  */
 const SESSION_HINT = 'cartera.session';
+/** ¿Hay una sesión apuntada en este navegador? Sin ella, al arrancar solo se pide la configuración del acceso. */
+export const sessionHinted = () => localStorage.getItem(SESSION_HINT) !== null;
 let accessToken: string | null = null;
 let refreshing: Promise<boolean> | null = null;
 /** La sesión se ha perdido con la app abierta: no se pide nada más hasta volver a entrar (aquí o en otra pestaña). */
