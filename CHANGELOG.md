@@ -28,6 +28,7 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Nuevo
 
+- Tocar una notificación abre la ficha del valor, no solo su lista; si no está en ninguna, su ficha previa (#NNN).
 - Al añadir un valor a Vigilar, los precios de compra se ponen en un toque: «-5 %», «-10 %» y «-15 %» (#NNN).
 - «Patrimonio» y «Pesos objetivo» del Resumen se activan en Ajustes → General, cada uno por separado; de serie están apagados. Lo que hubiera apuntado se conserva (#NNN).
 - Al apuntar una orden, el precio sale ya puesto con el nivel que toca según la cotización (#NNN).
