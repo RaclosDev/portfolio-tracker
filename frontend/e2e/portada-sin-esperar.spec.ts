@@ -68,7 +68,6 @@ test('pulsar un enlace a una sección nada más cargar llega a ella aunque la de
   await page.evaluate(() => { window.location.hash = 'pruebalo'; });
   await expect(page.locator('#como-funciona .wl-table')).toBeVisible();
   await page.waitForTimeout(1_000);
-  const top = await page.locator('#pruebalo').evaluate((e) => e.getBoundingClientRect().y);
-  const margin = await page.locator('#pruebalo').evaluate((e) => parseFloat(getComputedStyle(e).scrollMarginTop) + parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop || '0') || 0);
-  expect(Math.abs(top - margin)).toBeLessThan(4);
+  // 72 px de cabecera fija y 16 de aire (`scroll-margin`).
+  expect(Math.abs(await page.locator('#pruebalo').evaluate((e) => e.getBoundingClientRect().y) - 88)).toBeLessThan(4);
 });

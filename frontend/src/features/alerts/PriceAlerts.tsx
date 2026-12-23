@@ -6,6 +6,8 @@ import { api, ApiError, authorizedFetch } from '../../api/client.ts';
 import { keys, useSettings } from '../../api/hooks.ts';
 import { parseBody } from '../../api/responseBody.ts';
 import { parseAlertPrice, typedPrice } from './alertPrice.ts';
+import { tickRound } from './quickPrice.ts';
+import { QuickPrices } from './QuickPrices.tsx';
 import { applyAlertsUpdate, type AlertChanges, type AlertsUpdate } from './alertsUpdate.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icon.tsx';
@@ -16,8 +18,7 @@ import { parseDecimal, price as fmtPrice } from '../../lib/format.ts';
 export type PriceAlert = Settings['priceAlerts'][number];
 
 const MAX = 100;
-/** Al tick de la bolsa: 2 decimales desde 10, 3 desde 1 y 4 por debajo. */
-export const tickRound = (v: number) => { const d = v < 1 ? 4 : v < 10 ? 3 : 2; return Math.round(v * 10 ** d) / 10 ** d; };
+const QUICK = [-0.1, -0.05, 0.05, 0.1];
 
 const ALERTS_MUTATION = ['settings', 'priceAlerts'] as const;
 
@@ -129,7 +130,6 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, pri
   const op: PriceAlert['op'] = current != null && value != null && value > current ? 'above' : 'below';
   const diff = current != null && value != null ? value / current - 1 : null;
   const mine = pa.alerts.filter((a) => a.symbol === symbol);
-  const quick = current == null ? [] : [-0.1, -0.05, 0.05, 0.1].map((p) => ({ p, v: tickRound(current * (1 + p)) }));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -168,15 +168,7 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, pri
           <input id="price-alert-price" className="input num" inputMode="decimal" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} placeholder="Precio" autoFocus={!initial} />
           {diff != null && <span className="field__help">{value != null && text.includes('.') && `= ${typedPrice(value)} · `}{diff >= 0 ? '+' : ''}{(diff * 100).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} % desde ahora</span>}
         </div>
-        {quick.length > 0 && (
-          <div className="price-alert__quick" role="group" aria-label="Cifras rápidas">
-            {quick.map(({ p, v }) => (
-              <button key={p} type="button" className="btn btn--small" onClick={() => setText(v >= 1 ? v.toFixed(2).replace('.', ',') : typedPrice(v))}>
-                {p > 0 ? '+' : '-'}{Math.abs(p * 100)} %
-              </button>
-            ))}
-          </div>
-        )}
+        {current != null && <QuickPrices current={current} steps={QUICK} onPick={setText} />}
         <div className="field">
           <label htmlFor="price-alert-note">Nota (opcional)</label>
           <input id="price-alert-note" className="input" maxLength={80} value={note} onChange={(e) => setNote(e.target.value)} placeholder="p. ej. vender la mitad" />

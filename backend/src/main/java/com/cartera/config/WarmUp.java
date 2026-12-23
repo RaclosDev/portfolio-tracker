@@ -3,8 +3,20 @@ package com.cartera.config;
 import com.cartera.controller.BootstrapController;
 import com.cartera.model.User;
 import com.cartera.repository.UserRepository;
+import com.cartera.dto.portfolio.OperationResponse;
 import com.cartera.service.market.CompanyLogoService;
 import com.cartera.service.market.DemoPayload;
+import com.cartera.service.portfolio.PortfolioService;
+import com.cartera.util.AppThreads;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -17,7 +29,8 @@ import tools.jackson.databind.json.JsonMapper;
  * Calienta la app antes de abrir el puerto. Render pasa el tráfico a la instancia nueva en cuanto el puerto acepta
  * conexiones, y con 0,1 CPU la primera visita tras desplegar pagaba la JVM fría: 30 s en cargar. Aquí se construye
  * la primera pantalla de cada cuenta (consultas, cotizaciones a la caché, JSON) mientras la versión anterior sigue
- * atendiendo, y la demo pública (precios, velas de cinco años y su JSON). El servidor web arranca en una fase
+ * atendiendo, y la demo pública (precios, velas de cinco años y su JSON). Al final, los cierres de la gráfica de
+ * Evolución: sin ellos en memoria, la primera de cada cuenta tardaba unos 4 s. El servidor web arranca en una fase
  * posterior, así que espera a que esto termine.
  */
 @Component
@@ -29,6 +42,9 @@ public class WarmUp implements SmartLifecycle {
     /** Tope de cuentas y de tiempo: un despliegue no debe quedarse colgado por una fuente de precios lenta. */
     private static final int MAX_USERS = 20;
     private static final long BUDGET_MS = 90_000;
+    /** Tope de las gráficas, de todas a la vez: tras un reinicio no hay versión anterior atendiendo y esto se espera. */
+    static final long HISTORY_BUDGET_MS = 20_000;
+    private static final ZoneId MADRID = ZoneId.of("Europe/Madrid");
 
     private final UserRepository users;
     private final BootstrapController bootstrap;
@@ -36,18 +52,22 @@ public class WarmUp implements SmartLifecycle {
     private final JsonMapper json;
     private final DemoPayload demo;
     private final CompanyLogoService logos;
+    private final PortfolioService portfolio;
     private volatile boolean running;
 
     @Override
     public void start() {
         long t0 = System.currentTimeMillis();
         int done = 0;
+        Map<UUID, List<OperationResponse>> withPortfolio = new LinkedHashMap<>();
         try {
             for (User u : users.findAll(PageRequest.of(0, MAX_USERS))) {
                 if (System.currentTimeMillis() - t0 > BUDGET_MS) break;
                 try {
                     jwt.verify(jwt.generateAccessToken(u.getId(), u.getEmail()));
-                    json.writeValueAsBytes(bootstrap.get(new CurrentUser(u.getId(), u.getEmail()), null, null));
+                    BootstrapController.Bootstrap first = bootstrap.get(new CurrentUser(u.getId(), u.getEmail()), null, null);
+                    json.writeValueAsBytes(first);
+                    if (!first.portfolio().operations().isEmpty()) withPortfolio.put(u.getId(), first.portfolio().operations());
                     done++;
                 } catch (RuntimeException e) {
                     log.warn("Calentamiento: falló la cuenta {}: {}", u.getId(), e.toString());
@@ -71,7 +91,49 @@ public class WarmUp implements SmartLifecycle {
         } catch (RuntimeException e) {
             log.warn("Calentamiento: falló la demo: {}", e.toString());
         }
+        warmHistories(withPortfolio, t0);
         running = true;
+    }
+
+    /**
+     * El histórico de un año de cada cuenta, el que abre la gráfica. En otro hilo y con la espera limitada: si los cierres
+     * guardados están pasados se piden a la fuente, y una lenta no puede retrasar la apertura del puerto (lo que falte
+     * sigue por detrás).
+     */
+    private void warmHistories(Map<UUID, List<OperationResponse>> accounts, long t0) {
+        long started = System.currentTimeMillis();
+        long budget = Math.min(HISTORY_BUDGET_MS, BUDGET_MS - (started - t0));
+        if (accounts.isEmpty() || budget <= 0) return;
+        CompletableFuture<Void> all = new CompletableFuture<>();
+        AppThreads.start("calentamiento-historico", () -> {
+            accounts.forEach((id, operations) -> {
+                if (System.currentTimeMillis() - started > budget) return;
+                try {
+                    LocalDate today = LocalDate.now(MADRID);
+                    portfolio.history(id, historyFrom(operations, today), today, null);
+                } catch (RuntimeException e) {
+                    log.warn("Calentamiento: falló el histórico de la cuenta {}: {}", id, e.toString());
+                }
+            });
+            all.complete(null);
+        });
+        try {
+            all.get(budget, TimeUnit.MILLISECONDS);
+            log.info("Calentamiento: histórico de {} cuentas en {} ms", accounts.size(), System.currentTimeMillis() - started);
+        } catch (TimeoutException e) {
+            log.info("Calentamiento: el histórico sigue por detrás tras {} ms", budget);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (java.util.concurrent.ExecutionException e) {
+            log.warn("Calentamiento: falló el histórico: {}", e.toString());
+        }
+    }
+
+    /** Desde cuándo lo pide la web al abrir la gráfica ({@code periodStart('1y')}): un año, o la primera operación. */
+    static LocalDate historyFrom(List<OperationResponse> operations, LocalDate today) {
+        LocalDate year = today.minusYears(1);
+        LocalDate first = operations.stream().map(o -> LocalDate.parse(o.date())).min(LocalDate::compareTo).orElse(year);
+        return first.isAfter(year) ? first : year;
     }
 
     @Override

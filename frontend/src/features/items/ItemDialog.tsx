@@ -14,6 +14,8 @@ import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
 import { numberProblem } from '../../lib/numberProblem.ts';
 import { understood } from '../../lib/typedNumber.ts';
+import { quickPrice } from '../alerts/quickPrice.ts';
+import { QuickPrices } from '../alerts/QuickPrices.tsx';
 import { SymbolPicker } from './SymbolPicker.tsx';
 
 interface Props {
@@ -244,6 +246,17 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
   const help = (id: string, text: ReactNode) =>
     fieldError?.id === id ? <span id={`${id}-error`} className="field__error" role="alert">{fieldError.message}</span> : <span className="field__help">{text}</span>;
 
+  // Al añadir un valor, los precios de compra en un toque: cada uno va al primer hueco, y el que ya se ha usado se quita.
+  const quickFrom = quote?.stale ? null : current;
+  const quickSteps = item || levels.every((v) => v.trim()) || (quoteQ.isFetched && quickFrom == null) ? []
+    : [-0.05, -0.1, -0.15].filter((p) => quickFrom == null || !levels.includes(quickPrice(quickFrom, p)));
+  const pickQuick = (text: string, byKeyboard: boolean) => {
+    const at = levels.findIndex((v) => !v.trim());
+    setLevels((ls) => ls.map((v, i) => (i === at ? text : v)));
+    setShownLevels((x) => ({ ...x, lvl: Math.max(x.lvl, at + 1) }));
+    if (byKeyboard) focusNext.current = `lvl${at}`;
+  };
+
   const priceRows = (id: 'lvl' | 'sell', label: string, list: string[], set: typeof setLevels) => (
     <div className="item-prices">
       {list.slice(0, shownLevels[id]).map((v, i) => {
@@ -272,6 +285,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
           </div>
         );
       })}
+      {id === 'lvl' && quickSteps.length > 0 && <QuickPrices current={quickFrom} steps={quickSteps} onPick={pickQuick} />}
     </div>
   );
 
