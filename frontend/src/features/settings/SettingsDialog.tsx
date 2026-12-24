@@ -162,6 +162,7 @@ function NumberInput({ value, onChange, suffix, label, own }: { /** Un importe t
 
 /** Copias que se ven de entrada y las que añade cada «Ver más». */
 const COPIES_PAGE = 10;
+const copyDate = (at: string) => new Date(at).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' });
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function SettingsDialog({ settings, lists, onClose, onStartTour, initialSection }: Props) {
@@ -733,6 +734,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                 <button
                   type="button"
                   className="btn btn--small"
+                  aria-label={`Renombrar «${l.name}»`}
                   onClick={async () => {
                     await ask('Renombrar lista', 'Nuevo nombre', l.name, 'Renombrar', (name) => listsM.rename.mutateAsync({ id: l.id, name }));
                   }}
@@ -742,6 +744,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                 <button
                   type="button"
                   className="btn btn--small btn--danger-ghost"
+                  aria-label={`Borrar «${l.name}»`}
                   disabled={lists.length <= 1}
                   onClick={async () => {
                     const ok = await confirmAction({
@@ -841,20 +844,21 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             {snapshots.data.slice(0, copiesShown).map((c) => (
               <li key={c.id}>
                 <span>
-                  {new Date(c.createdAt).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })}
+                  {copyDate(c.createdAt)}
                   <span className="muted small">
                     {' '}
                     · {c.reason} · {count(c.items, 'valor', 'valores')}{c.operations ? `, ${count(c.operations, 'operación', 'operaciones')} de cartera` : ''}
                   </span>
                 </span>
                 <span className="list-admin__actions">
-                  <button type="button" className="btn btn--small"
+                  <button type="button" className="btn btn--small" aria-label={`Descargar la copia del ${copyDate(c.createdAt)}`}
                     onClick={() => void downloadFile(`/api/snapshots/${c.id}`, `copia-${c.id}.json`).catch(toastError('No se pudo descargar la copia.'))}>
                     Descargar
                   </button>
                   <button
                     type="button"
                     className="btn btn--small"
+                    aria-label={`${restoring === c.id ? 'Restaurando…' : 'Restaurar'} la copia del ${copyDate(c.createdAt)}`}
                     onClick={async () => {
                       const ok = await confirmAction({
                         title: 'Restaurar copia',
@@ -952,6 +956,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             <button
               type="button"
               className="settings__account"
+              aria-current={!mobile && section === 'cuenta' ? 'page' : undefined}
               onClick={() => openSection('cuenta')}
             >
               <span className="settings__avatar" aria-hidden>{session.user.email.charAt(0).toUpperCase()}</span>
