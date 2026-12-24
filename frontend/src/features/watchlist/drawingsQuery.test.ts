@@ -277,6 +277,7 @@ describe('dibujos pendientes al cerrar la app', () => {
     browser.data.clear();
     browser.data.set('cuenta', 'ana');
     Object.assign(browser, { full: false, signedIn: true });
+    vi.stubGlobal('Storage', undefined); // Node 26 trae el suyo, y el de abajo no lo es
     vi.stubGlobal('localStorage', {
       getItem: (k: string) => browser.data.get(k) ?? null,
       setItem: (k: string, v: string) => { if (browser.full) throw new Error('lleno'); browser.data.set(k, v); },
