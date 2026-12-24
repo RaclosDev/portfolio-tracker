@@ -11,6 +11,8 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 - Importar: en el estado de cuenta de DEGIRO en inglés, «1,200 a 1.234» ya no se lee como 1,2 títulos (#355).
 - Importar: reconoce los extractos nuevos de Trading 212, XTB y eToro, el de actividad de Interactive Brokers en español y las transacciones de DEGIRO en alemán (#355).
 - Importar: eToro suma sus comisiones, Fidelity respeta la divisa de cada fila y Revolut avisa si su cambio no parece el del euro (#355).
+- Importar: si la cuenta de eToro puede ir en euros, sus operaciones quedan en duda en vez de tomarse por dólares (#355).
+- Con la app bloqueada, «Atrás» ya no toca lo que hay debajo ni abre una pregunta encima del bloqueo (#355).
 - Los dibujos del gráfico sin guardar se conservan al cerrar la app y se envían al reabrirla (#355).
 - Sin conexión, el gráfico avisa y se abre solo al volver la red, y la app ya no se recarga si falla una descarga de fondo (#355).
 - Efectivo y pesos objetivo: al guardar no se deshace lo que hayas cambiado mientras tanto en otro dispositivo (#355).
