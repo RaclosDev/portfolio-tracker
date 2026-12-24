@@ -19,8 +19,9 @@ import java.util.regex.Pattern;
  * @param open  minuto del día en que abre la bolsa, en su zona
  * @param close minuto en que cierra
  * @param step  minutos de cada vela; null, horas seguidas
+ * @param ext   con horario ampliado, velas de fuera de la sesión que pasan entre una y la siguiente
  */
-record TrendTime(ZoneId zone, int open, int close, boolean everyDay, boolean daily, Integer step) {
+record TrendTime(ZoneId zone, int open, int close, boolean everyDay, boolean daily, Integer step, int ext) {
 
     private record Hours(Pattern symbol, String zone, int open, int close) {
         Hours(String symbol, String zone, int open, int close) {
@@ -54,23 +55,39 @@ record TrendTime(ZoneId zone, int open, int close, boolean everyDay, boolean dai
             new Hours("\\.HK$|^\\^HSI$", "Asia/Hong_Kong", 570, 960),
             new Hours("\\.(NS|BO)$|^\\^(NSEI|BSESN)$", "Asia/Kolkata", 555, 930),
             new Hours("\\.AX$|^\\^AXJO$", "Australia/Sydney", 600, 970),
+            new Hours("\\.NZ$|^\\^NZ50$", "Pacific/Auckland", 600, 1005),
             new Hours("^[A-Z]+(-[A-Z]{1,2})?$|^\\^(GSPC|DJI|IXIC|NDX|RUT)$", "America/New_York", 570, 960));
 
     static TrendTime of(String symbol, Line l) {
         boolean daily = l.t1().length() == 10 && l.t2().length() == 10;
-        if (CRYPTO.matcher(symbol).find()) return new TrendTime(ZoneOffset.UTC, 0, 1440, true, daily, l.step());
-        for (Hours h : HOURS) {
-            if (h.symbol().matcher(symbol).find()) {
-                return new TrendTime(ZoneId.of(h.zone()), h.open(), h.close(), false, daily, l.step());
-            }
-        }
+        int ext = l.ext() == null ? 0 : l.ext();
+        if (CRYPTO.matcher(symbol).find()) return new TrendTime(ZoneOffset.UTC, 0, 1440, true, daily, l.step(), ext);
+        Hours h = hours(symbol);
         // Divisas, futuros y bolsas sin horario conocido: el día entero, de lunes a viernes.
-        return new TrendTime(ZoneOffset.UTC, 0, 1440, false, daily, l.step());
+        return h == null ? new TrendTime(ZoneOffset.UTC, 0, 1440, false, daily, l.step(), ext)
+                : new TrendTime(ZoneId.of(h.zone()), h.open(), h.close(), false, daily, l.step(), ext);
+    }
+
+    /** Zona en la que se cuentan los días de un valor: la de su bolsa; sin ella (criptomonedas, divisas), UTC. */
+    static ZoneId zoneOf(String symbol) {
+        Hours h = CRYPTO.matcher(symbol).find() ? null : hours(symbol);
+        return h == null ? ZoneOffset.UTC : ZoneId.of(h.zone());
+    }
+
+    private static Hours hours(String symbol) {
+        for (Hours h : HOURS) {
+            if (h.symbol().matcher(symbol).find()) return h;
+        }
+        return null;
     }
 
     double at(String t) {
         // Una fecha sin hora es, en intradía, la primera vela de ese día.
-        return t.length() == 10 ? position(LocalDate.parse(t).toEpochDay(), open) : at(Instant.parse(t.replace("Z", ":00Z")));
+        return t.length() == 10 ? at(LocalDate.parse(t)) : at(Instant.parse(t.replace("Z", ":00Z")));
+    }
+
+    double at(LocalDate day) {
+        return position(day.toEpochDay(), open);
     }
 
     double at(Instant t) {
@@ -90,8 +107,9 @@ record TrendTime(ZoneId zone, int open, int close, boolean everyDay, boolean dai
         if (step == null) {
             return (days * length + (closed ? 0 : Math.clamp(minute - open, 0, length))) / 60.0;
         }
-        // Antes de abrir y en fin de semana, la última vela es la de la sesión anterior.
+        // Antes de abrir y en fin de semana, la última vela es la de la sesión anterior. Con horario ampliado, entre una
+        // sesión y la siguiente pasan además las {@code ext} de fuera; ahí la línea espera: el precio es el de la sesión.
         int bars = Math.ceilDiv(length, step);
-        return days * (double) bars + (closed || minute < open ? -1 : Math.min((minute - open) / step, bars - 1));
+        return days * (double) (bars + ext) + (closed || minute < open ? -1 - ext : Math.min((minute - open) / step, bars - 1));
     }
 }

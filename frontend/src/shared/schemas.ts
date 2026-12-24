@@ -176,6 +176,10 @@ export const settingsSchema = z.object({
             p2: z.number().finite(),
             /** Minutos de la vela del gráfico intradía donde se dibujó: la línea avanza por velas. */
             step: z.number().int().min(1).max(1440).nullable().optional(),
+            /** Con horario ampliado, velas de fuera de la sesión que pasan entre una y la siguiente. */
+            ext: z.number().int().min(0).max(1440).nullable().optional(),
+            /** Dibujada con escala logarítmica: es recta en logaritmos. */
+            log: z.boolean().nullable().optional(),
           })
           .nullable()
           .optional(),

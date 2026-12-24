@@ -1,8 +1,7 @@
 import { invalidateUserData } from '../api/bootstrap.ts';
-import { MAX_BUY_LEVELS, displayTicker, type Item } from '@/shared';
+import { MAX_BUY_LEVELS, displayTicker, type Item, type ItemPatch } from '@/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api } from '../api/client.ts';
 import { parseDecimal, price } from '../lib/format.ts';
 import { levelDone, shiftLevels } from '../lib/levels.ts';
 import { Dialog } from './Dialog.tsx';
@@ -12,7 +11,7 @@ import { toastError } from './feedback.tsx';
  * Tras apuntar la operación de una orden tocada: arrastrar los precios (el 2 pasa a 1, el 3 a 2) o poner otros. En la
  * compra, los de compra; en la venta, los de venta (si no, el valor seguiría «en zona de venta» con lo ya vendido).
  */
-export function LevelsAfterBuy({ items, lists, bought, currency, side = 'buy', onClose }: { items: Item[]; lists?: string; bought: number; currency?: string; side?: 'buy' | 'sell'; onClose: () => void }) {
+export function LevelsAfterBuy({ items, lists, bought, currency, side = 'buy', update, onClose }: { items: Item[]; lists?: string; bought: number; currency?: string; side?: 'buy' | 'sell'; update: (item: Item, patch: ItemPatch) => Promise<unknown>; onClose: () => void }) {
   const qc = useQueryClient();
   const item = items[0]!;
   const sell = side === 'sell';
@@ -35,7 +34,7 @@ export function LevelsAfterBuy({ items, lists, bought, currency, side = 'buy', o
       const next = parsed.filter((p): p is number => p != null);
       const order = orderPrice == null || !closeOrder ? {}
         : sell ? { sellOrderActive: false, sellOrderPrice: null, sellOrderUntil: null } : { orderActive: false, orderPrice: null, orderUntil: null };
-      for (const i of items) await api.updateItem(i.id, { ...(sell ? { sellPrices: next } : { buyPrices: next }), ...order });
+      for (const i of items) await update(i, { ...(sell ? { sellPrices: next } : { buyPrices: next }), ...order });
       await invalidateUserData(qc);
       onClose();
     } catch (e) {

@@ -297,7 +297,9 @@ describe('sin columna de tipo, el signo dice si es compra o venta', () => {
 
   it('con todas las filas del mismo signo manda el tipo elegido, y un cobro no se convierte en venta', () => {
     expect(read(shares, [['2026-01-15', 'AAA', -10, 12], ['2026-02-15', 'AAA', -4, 15]])).toEqual(['buy', 'buy']);
-    expect(read(amount, [['2026-01-15', 'AAA', -10, 12, -120], ['2026-02-15', 'AAA', -4, 15, 60]])).toEqual(['buy', 'buy']);
+    expect(read(amount, [['2026-01-15', 'AAA', -10, 12, -120], ['2026-02-15', 'AAA', -4, 15, -60]])).toEqual(['buy', 'buy']);
+    // Menos títulos y dinero que entra es una venta, se elija lo que se elija (184).
+    expect(read(amount, [['2026-01-15', 'AAA', -10, 12, -120], ['2026-02-15', 'AAA', -4, 15, 60]])[1]).toEqual(['La cantidad y el importe tienen el signo de una venta. Márcala si es una compra.']);
     expect(signedTypes([['2026-01-15', 'AAA', 10], ['2026-01-16', 'AAA', -10]], options({ columns: { amount: 2 }, defaultType: 'dividend' }))).toBeNull();
   });
 
@@ -370,7 +372,7 @@ describe('un cobro o una comisión no entran como compra ni venta por el signo (
   });
 
   it('un número de movimiento no es el tipo', () => {
-    expect(read('Movimiento', [1001, '1002', 1003]).types).toEqual(['buy', 'sell', 'sell']);
+    expect(read('Movimiento', [1001, '1002', 1003]).types).toEqual(['buy', 'sell', expect.stringContaining('parece un cobro')]);
   });
 });
 

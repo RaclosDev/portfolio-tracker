@@ -26,7 +26,8 @@ export function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onCl
   useModalFocus(boxRef, onClose);
   // Avisos solo de los indicadores que vigila el servidor, sobre el cierre y no sobre otro indicador.
   const [draft, setDraft] = useState<Indicator>(ind);
-  const alertable = !!ALERT_INDICATORS[ind.kind] && !draft.on && !draft.params.src;
+  // Corrido a la izquierda no tiene cifra de hoy que vigilar.
+  const alertable = !!ALERT_INDICATORS[ind.kind] && !draft.on && !draft.params.src && (draft.params.off ?? 0) >= 0;
   /** Sube al volver a los valores de serie: las casillas ya tocadas se pintan de nuevo. */
   const [resets, setResets] = useState(0);
   const setParam = (key: string, v: number) => setDraft((d) => ({ ...d, params: { ...d.params, [key]: v } }));
@@ -75,15 +76,17 @@ export function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onCl
                       min={p.min}
                       max={p.max}
                       step={p.step}
-                      defaultValue={draft.params[p.key]}
+                      placeholder={p.auto ? 'Automático' : undefined}
+                      defaultValue={p.auto && draft.params[p.key] === p.def ? '' : draft.params[p.key]}
                       onChange={(e) => {
                         const n = Number(e.target.value);
-                        if (e.target.value !== '' && n >= p.min && n <= p.max) setParam(p.key, cleanParam(p, n));
+                        if (p.auto && e.target.value === '') setParam(p.key, p.def);
+                        else if (e.target.value !== '' && n >= p.min && n <= p.max) setParam(p.key, cleanParam(p, n));
                       }}
                       // Lo que no vale se corrige a la vista: antes seguía escrito y se aplicaba otro.
                       onBlur={(e) => {
                         const n = e.target.value === '' ? draft.params[p.key]! : cleanParam(p, Number(e.target.value));
-                        e.target.value = String(n);
+                        e.target.value = p.auto && n === p.def ? '' : String(n);
                         setParam(p.key, n);
                       }}
                     />

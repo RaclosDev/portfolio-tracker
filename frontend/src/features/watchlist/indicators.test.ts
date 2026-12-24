@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '@/shared';
 import {
-  atr, bollinger, cci, demaS, donchian, emaS, fmtVolume, hasVolume, hmaS, ichimoku, INDICATOR_DEFS, indicatorLabel, macd, normalizeIndicator, psar, roc, rsi, smaS,
+  atr, barsPerYear, bollinger, cci, computeAll, demaS, donchian, emaS, fisher, fmtVolume, hasVolume, hmaS, ichimoku, INDICATOR_DEFS, indicatorLabel, macd, normalizeIndicator, psar, roc, rsi, smaS,
   stochastic, williamsR, wmaS, awesome, stochRsi, dmi, aroon, trix, momentum, ultimate, keltner, supertrend, vwap, obv, mfi, cmf,
 } from './indicators.ts';
 
@@ -228,5 +228,50 @@ describe('catálogo', () => {
     expect(moved!.slice(0, 3)).toEqual([null, null, 1]);
     expect(indicatorLabel({ id: 'x', kind: 'ema', params: { n: 20, src: 1, off: 5 }, color: '#fff' })).toBe('EMA 20 Apertura 5');
     expect(indicatorLabel({ id: 'x', kind: 'ema', params: { n: 20, src: 0, off: 0 }, color: '#fff' })).toBe('EMA 20');
+  });
+
+  it('el desplazamiento en la última vela: los mismos números que vigila el servidor', () => {
+    // Iguales en LineIndicatorAlertTest.java.
+    const bars = Array.from({ length: 40 }, (_, i) => ({ t: `v${i}`, o: 10 + i, h: 10 + i, l: 10 + i, c: 10 + i }));
+    const last = (kind: 'sma' | 'wma' | 'bb', p: Record<string, number>, line = 'v') => INDICATOR_DEFS[kind].compute(bars, { src: 0, ...p })[line]![39] ?? null;
+    expect(last('sma', { n: 5, off: 10 })).toBe(37);
+    expect(last('wma', { n: 3, off: 1 })).toBeCloseTo(47 + 1 / 3, 9);
+    expect(last('bb', { n: 5, k: 2, off: 3 }, 'mid')).toBe(44);
+    expect(last('sma', { n: 5, off: 36 })).toBeNull();
+    expect(last('sma', { n: 5, off: 200 })).toBeNull();
+    expect(last('sma', { n: 5, off: -1 })).toBeNull();
+  });
+
+  it('la volatilidad histórica se anualiza con las velas del gráfico, salvo que se ponga otra cifra', () => {
+    const at = (day: number, hour: number) => ({ t: `2026-12-${day}T${String(hour).padStart(2, '0')}:00Z`, o: 1, h: 1, l: 1, c: 1 });
+    // El primer día y el de hoy, a medias; los enteros, nueve velas.
+    const bars = [at(14, 16), ...[15, 16, 17].flatMap((d) => Array.from({ length: 9 }, (_, i) => at(d, 8 + i))), at(18, 8), at(18, 9)];
+    expect(barsPerYear(bars, '1h', 1, false, 'Europe/Madrid')).toBe(252 * 9);
+    expect(barsPerYear(bars, '1h', 1, true)).toBe(365 * 9);
+    expect((['D', 'W', 'M'] as const).map((s) => barsPerYear([], s, 1, false))).toEqual([252, 52, 12]);
+    expect([barsPerYear([], 'D', 1, true), barsPerYear([], 'W', 2, true), barsPerYear([], 'M', 3, false)]).toEqual([365, 26, 4]);
+
+    const moved = [10, 11, 10, 12, 11].map((c, i) => ({ t: `v${i}`, o: c, h: c, l: c, c }));
+    const hv = (y: number, perYear?: number) => computeAll(moved, [{ id: 'h', kind: 'hv', params: { n: 3, y }, color: '#fff' }], undefined, perYear).get('h')!.v!.at(-1)!;
+    expect(hv(252, 52) / hv(252)).toBeCloseTo(Math.sqrt(52 / 252), 9);
+    expect(hv(100, 52)).toBe(hv(100));
+    expect(indicatorLabel({ id: 'h', kind: 'hv', params: { n: 10, y: 252 }, color: '#fff' })).toBe('HV 10');
+    expect(indicatorLabel({ id: 'h', kind: 'hv', params: { n: 10, y: 52 }, color: '#fff' })).toBe('HV 10 52');
+  });
+
+  it('Fisher: lo que pasa de ±0,99 salta a ±0,999, como en TradingView', () => {
+    const bars = Array.from({ length: 30 }, (_, i) => ({ t: `v${i}`, o: i, h: i, l: i, c: i }));
+    // En subida seguida el valor suavizado tiende a 0,33/0,33 = 1: 0,33 · (1 − 0,67^k), que pasa de 0,99 a la duodécima.
+    let [val, prev] = [0, 0];
+    const want = Array.from({ length: 26 }, () => {
+      val = 0.33 + 0.67 * val;
+      if (val > 0.99) val = 0.999;
+      return (prev = 0.5 * Math.log((1 + val) / (1 - val)) + 0.5 * prev);
+    });
+    const got = fisher(bars, 5).v.slice(4);
+    got.forEach((x, i) => expect(x).toBeCloseTo(want[i]!, 9));
+    expect(got.at(-1)).toBeCloseTo(Math.log(1.999 / 0.001), 3);
+    // Una vela con 0,9905 da 0,999, no 0,9905.
+    expect(want[11]! - 0.5 * want[10]!).toBeCloseTo(0.5 * Math.log(1.999 / 0.001), 9);
   });
 });

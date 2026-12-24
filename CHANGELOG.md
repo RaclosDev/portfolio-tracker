@@ -8,6 +8,7 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Cartera
 
+- Pesos objetivo reconoce un valor que ya tienes aunque escribas su nombre corto («Apple») (#351).
 - Dividendos: lo que tus valores ya han repartido y no has apuntado sale en el Calendario, en «Por apuntar». Al tocarlo se abre la operación con el valor, el bróker y el bruto en euros; solo faltan la fecha de cobro y las retenciones (#350).
 - Evolución tiene el periodo de una semana, «1S» (#350).
 - El PDF del Resumen ya no sale con una última hoja en blanco (#350).
@@ -24,6 +25,10 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Vigilar y ficha
 
+- En el móvil, los botones de «Orden completada» ya no salen uno encima de otro (#351).
+- «Deshacer» una compra o una venta devuelve también la orden y los precios de Vigilar que había quitado (#351).
+- Si la operación se guarda pero falla cerrar la orden o ajustar los precios tras un split, el aviso lo dice y «Reintentar» hace solo lo que falta (#351).
+- En tableta, y con la letra grande, el aviso de orden completada ya no tapa el menú de listas (#351).
 - Los avisos de línea de tendencia en días ya no saltan con la bolsa cerrada ni callan la rotura de verdad (#350).
 - Fráncfort, Stuttgart, Múnich, Hamburgo y Düsseldorf llevan su horario (8:00-22:00) en la cuenta atrás y en los avisos de línea (#350).
 - La primera ficha que abres sube a su sitio, también con pocos valores en la lista (#350).
@@ -38,6 +43,8 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Importar, exportar y copias
 
+- Importar operaciones: los cobros, las anulaciones y las órdenes rechazadas o canceladas ya no entran como compras o ventas. Quedan sin marcar, con el motivo, y puedes añadirlas (#351).
+- El tipo elegido para todas las filas ya no se recuerda de un mes a otro, DEGIRO entra con la divisa de cada valor y los importes brutos o netos se reconocen solos (#351).
 - Importar operaciones: un fondo con «Dividendo» en el nombre o una nota ya no impide importar compras y ventas ni las cambia. Las filas que parecen otra cosa salen sin marcar y se pueden añadir (#350).
 - Los cobros en euros de un valor en euros entran aunque el archivo traiga el cambio, y uno parecido a otro ya apuntado se marca como posible duplicado (#350).
 - Importar operaciones: un dividendo, una comisión o un traspaso ya no puede entrar como compra o venta por el signo; la columna de tipo se reconoce por su contenido (#349).
@@ -51,6 +58,10 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Gráfico
 
+- El aviso de una línea de tendencia vale lo mismo que la línea del gráfico también con «Horario ampliado» y con escala logarítmica, y en los fondos no avanza hasta que hay precio nuevo (#351).
+- El aviso sobre una media con desplazamiento vigila la media desplazada (#351).
+- «Volatilidad histórica» se anualiza según el intervalo del gráfico, y Fisher da los extremos de TradingView (#351).
+- La bolsa de Nueva Zelanda tiene su horario (#351).
 - Con el gráfico a pantalla completa ya se puede pulsar «Deshacer» en los avisos, y la plantilla «Tendencia» pone siempre sus dos medias (#350).
 - En el móvil, las acciones de «Objetos» salen con «···» y un toque en la fila ya no borra nada; «Aceptar» cabe en los ajustes de un indicador (#349).
 - Ocultar un indicador no cambia al que va encima; al quitarlo se van los dos, con «Deshacer». «Sobre MACD» y «Sobre PPO» usan su línea (#349).
@@ -65,6 +76,7 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Ajustes y acceso
 
+- En la demo, la ficha abierta desde el buscador trae sus datos, e importar una lista con un valor que no lleva lo dice (#351).
 - Si la app se actualiza sola en segundo plano, al volver pide la huella igualmente (#350).
 - En el iPad, Ajustes explica cómo activar las notificaciones en vez de decir que Safari no las admite (#350).
 - Salir de la demo ya no quita el bloqueo con huella ni los avisos de tu cuenta en ese navegador (#350).
@@ -82,6 +94,7 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Velocidad y móvil
 
+- Si abres la app sin conexión, al volver la red el gráfico, la composición y las cotizaciones se ponen al día solos (#351).
 - Si quitas este navegador desde otro dispositivo, o lo usó otra cuenta, la app dice que ya no recibe avisos y te deja activarlo otra vez; los dispositivos caducados desaparecen al enviar la prueba (#349).
 - Si se publica una versión nueva mientras escribes, ya no se pierde lo escrito: la app avisa y recargas cuando quieras (#349).
 - En el móvil, los avisos de arriba ocupan menos líneas, con los botones debajo (#349).

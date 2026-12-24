@@ -1,7 +1,7 @@
 import { trackKeyboardInset } from "./lib/keyboardInset.ts";
 import { trackTyping } from "./lib/rootClass.ts";
 import { EMBED } from "./demo/embed.ts"; // antes que nada: cambia el almacenamiento si va dentro de la portada
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { preload } from "react-dom";
@@ -70,6 +70,9 @@ import { preventIOSFocusZoom } from "./lib/iosNoFocusZoom.ts";
 
 // Al tocar un campo en el iPhone sale el teclado y ya está: sin el zoom de Safari.
 preventIOSFocusZoom();
+
+// Supone que hay red hasta que se corta: abierta ya sin ella, al volver no volvía a pedir nada.
+onlineManager.setOnline(navigator.onLine !== false);
 
 const queryClient = new QueryClient({
   // staleTime corto: lo que trae el arranque conjunto no se vuelve a pedir al montar (los intervalos siguen igual).

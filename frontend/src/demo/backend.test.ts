@@ -61,3 +61,10 @@ it('al cambiar un ajuste de un bloque, los demás del bloque se quedan', async (
   vi.unstubAllGlobals();
   vi.resetModules();
 });
+
+it('la ficha abierta desde el buscador lleva los mismos datos que la de la lista', async () => {
+  const demo = await loadDemo(() => undefined);
+  const { targets } = await (await demo.demoFetch('GET', '/api/market/targets/TEF.MC')).json();
+  expect(targets).toMatchObject({ analysts: expect.any(Number), trailingPE: expect.any(Number) });
+  vi.unstubAllGlobals();
+});

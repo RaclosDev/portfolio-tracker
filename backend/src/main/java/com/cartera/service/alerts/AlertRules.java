@@ -467,10 +467,40 @@ public final class AlertRules {
      */
     public static Double lineAt(String symbol, com.cartera.dto.Settings.Line l, Instant at) {
         TrendTime time = TrendTime.of(symbol, l);
+        return lineAt(time, l, time.at(at));
+    }
+
+    /**
+     * Valor de la línea en el momento del precio (sin precio nuevo no avanza); si la fuente solo da el día, en su
+     * sesión; si no da nada, ahora. La misma regla que {@code priceMoment} en la web ({@code trendLine.ts}).
+     */
+    static Double lineAt(String symbol, com.cartera.dto.Settings.Line l, com.cartera.dto.market.Quote q, Instant now) {
+        TrendTime time = TrendTime.of(symbol, l);
+        return lineAt(time, l, momentOf(time, q, now));
+    }
+
+    private static double momentOf(TrendTime time, com.cartera.dto.market.Quote q, Instant now) {
+        try {
+            if (q.priceTime() != null) return time.at(Instant.parse(q.priceTime()));
+        } catch (java.time.DateTimeException e) {
+            // Una hora ilegible es como no tenerla.
+        }
+        try {
+            if (q.asOf() != null && q.asOf().length() >= 10) return time.at(LocalDate.parse(q.asOf().substring(0, 10)));
+        } catch (java.time.DateTimeException e) {
+            // Igual con la fecha.
+        }
+        return time.at(now);
+    }
+
+    private static Double lineAt(TrendTime time, com.cartera.dto.Settings.Line l, double at) {
         double a = time.at(l.t1());
         double b = time.at(l.t2());
         if (a == b) return null;
-        return l.p1() + (l.p2() - l.p1()) * (time.at(at) - a) / (b - a);
+        double f = (at - a) / (b - a);
+        // Dibujada con escala logarítmica, la línea es recta en logaritmos.
+        if (Boolean.TRUE.equals(l.log()) && l.p1() > 0 && l.p2() > 0) return l.p1() * Math.pow(l.p2() / l.p1(), f);
+        return l.p1() + (l.p2() - l.p1()) * f;
     }
 
     /** Cifra de un indicador, sin divisa: {@code 70}, {@code 0,52}. */
