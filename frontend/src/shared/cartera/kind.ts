@@ -1,9 +1,13 @@
-/** Tipo de valor para filtrar: acción, ETF, fondo u otra cosa (índice, divisa, cripto…). */
-export const INSTRUMENT_KINDS = ['EQUITY', 'ETF', 'FUND', 'OTHER'] as const;
+/**
+ * Tipo de valor: acción, ETF, fondo u otra cosa (índice, divisa, cripto…). `GROWTH`: acción de un mercado que no es
+ * regulado (BME Growth); la fuente no la distingue, así que solo la elige la persona.
+ */
+export const INSTRUMENT_KINDS = ['EQUITY', 'GROWTH', 'ETF', 'FUND', 'OTHER'] as const;
 export type InstrumentKind = (typeof INSTRUMENT_KINDS)[number];
 
 export const INSTRUMENT_KIND_LABELS: Record<InstrumentKind, string> = {
   EQUITY: 'Acción',
+  GROWTH: 'BME Growth o similar',
   ETF: 'ETF',
   FUND: 'Fondo de inversión',
   OTHER: 'Otro',
@@ -12,6 +16,7 @@ export const INSTRUMENT_KIND_LABELS: Record<InstrumentKind, string> = {
 /** El tipo dentro de una frase («se ha tomado como acción»). */
 export const INSTRUMENT_KIND_NOUNS: Record<InstrumentKind, string> = {
   EQUITY: 'acción',
+  GROWTH: 'acción de BME Growth',
   ETF: 'ETF',
   FUND: 'fondo de inversión',
   OTHER: 'otro tipo',

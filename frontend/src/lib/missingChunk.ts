@@ -35,5 +35,7 @@ export function onMissingChunk(): void {
   const last = Number(sessionStorage.getItem('watchlist.chunkReload') ?? 0);
   if (Date.now() - last < 60_000) return;
   sessionStorage.setItem('watchlist.chunkReload', String(Date.now()));
+  // Si no queda apuntado (almacenamiento bloqueado o lleno), recargar sola podría no acabar nunca.
+  if (!(sessionStorage instanceof Storage) || Number(sessionStorage.getItem('watchlist.chunkReload') ?? 0) <= last) return offerReload();
   void reloadWhenSaved();
 }

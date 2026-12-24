@@ -4,7 +4,7 @@ import {
   normalizeImportText, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, orderRows, previewImport, rememberedOptions, sameTradeOtherFx, seenOperations, signedTypes, similarIncome, typeColumns,
   type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationType, withCurrencyColumn, withKinds, withTypeColumn, writtenAmountCurrency,
 } from '@/shared';
-import { detectImportFormat, formatColumns, formatInstruments, previewFormat, readImportFormat, type ImportFormat } from '@/shared/cartera/importFormats.ts';
+import { detectImportFormat, formatBroker, formatColumns, formatInstruments, previewFormat, readImportFormat, type ImportFormat } from '@/shared/cartera/importFormats.ts';
 import { useQueries, type UseQueryResult } from '@tanstack/react-query';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { api, isUnconfirmed } from '../../api/client.ts';
@@ -88,6 +88,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   /** El formato conocido del archivo. Con las columnas cambiadas a mano (`options.manual`) no se usa. */
   const [detectedFormat, setDetectedFormat] = useState<ImportFormat | null>(null);
   const format = options.manual ? null : detectedFormat;
+  const brokerOf = (f: ImportFormat) => formatBroker(f, view.operations.map((o) => o.broker));
   const [remember, setRemember] = useState(true);
   const [step, setStep] = useState<'columns' | 'preview'>('columns');
   const [overrides, setOverrides] = useState<Record<string, Partial<ImportInstrument>>>({});
@@ -129,6 +130,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
     // Con un formato conocido, lo recordado solo cuenta si las columnas se cambiaron a mano; si no, solo queda el bróker.
     if (known && !detected.options.manual) detected.options = importOptionsSchema.parse({ columns: formatColumns(known, sheet.data[index] ?? []), defaultBroker: detected.options.defaultBroker, numberFormat: detected.restored ? detected.options.numberFormat : 'auto' });
     else detected.options.manual &&= !!known;
+    if (known) detected.options.defaultBroker ||= brokerOf(known);
     setDetectedFormat(known);
     const direct = !!known && !detected.options.manual;
     const body = orderRows(sheet.data, index).slice(index + 1);
@@ -201,18 +203,22 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
     const dayFx = (currency: string, date: string) => rates.get(`${currency} ${date}`);
     return read ? previewFormat(read, instruments, accepted, dayFx, options.defaultBroker) : previewImport(rows, headerIndex, options, instruments, accepted, dayFx);
   }, [asRead, read, fx.data, fxDays, rows, headerIndex, options, instruments, accepted]);
+  /** El bróker que ha puesto la app y no la persona: no distingue una operación de otra ya apuntada sin él o con otro nombre. */
+  const ownBroker = detectedFormat && options.defaultBroker === brokerOf(detectedFormat) ? options.defaultBroker : null;
   const reviewed = useMemo(() => {
+    const plain = new Map(preview.flatMap((r) => [r.operation, r.proposed]).filter((o) => o != null)
+      .map((o) => [o, ownBroker != null && o.broker === ownBroker ? { ...o, broker: null } : o]));
     const seen = seenOperations(view.operations), otherFx = sameTradeOtherFx(view.operations);
     const identity = identityByTicker([...view.instruments, ...instruments.filter((i) => !view.instruments.some((k) => k.ticker === i.ticker))]);
-    const similar = similarIncome(view.operations, preview.flatMap((r) => r.operation && !r.skipped && !r.errors.length ? [r.operation] : []), (t) => identity.get(t)?.key ?? t);
+    const similar = similarIncome(view.operations, preview.flatMap((r) => r.operation && !r.skipped && !r.errors.length ? [plain.get(r.operation)!] : []), (t) => identity.get(t)?.key ?? t);
     return preview.map((row) => {
-      const read = row.operation ?? row.proposed;
+      const raw = row.operation ?? row.proposed, read = raw && plain.get(raw);
       const duplicate = !!read && (seen.has(read) || similar.has(read) || (!!row.fxFrom && otherFx(read)));
       const selected = !row.skipped && !row.errors.length && !excluded.has(rowKey(row)) && (!duplicate || allowDuplicates);
-      if (row.operation && selected) seen.add(row.operation);
+      if (row.operation && selected) seen.add(plain.get(row.operation)!);
       return { ...row, duplicate, selected };
     });
-  }, [preview, view.operations, view.instruments, instruments, excluded, allowDuplicates]);
+  }, [preview, ownBroker, view.operations, view.instruments, instruments, excluded, allowDuplicates]);
   // Las que fallan no se añaden y salen las primeras: podían quedar varias páginas más atrás. Una apartada no se mueve al marcarla.
   const shown = useMemo(() => {
     const first = (r: (typeof reviewed)[number]) => Number(r.errors.length > 0 || !!r.doubt);

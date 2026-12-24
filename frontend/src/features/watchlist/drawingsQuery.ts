@@ -196,9 +196,9 @@ export function drawingsQueue(qc: QueryClient, symbol: string): DrawingsQueue {
   if (!map) {
     const made = new Map<string, DrawingsQueue>();
     queues.set(qc, (map = made));
-    trackSaving(() => [...made.values()].some((q) => q.hasPending()));
     // Al volver la red o a la app se prueba ya, sin esperar al siguiente intento.
     const retryAll = () => { for (const q of made.values()) q.retry(); };
+    trackSaving(() => [...made.values()].some((q) => q.hasPending()), retryAll);
     globalThis.addEventListener?.('online', retryAll);
     globalThis.document?.addEventListener('visibilitychange', retryAll);
   }

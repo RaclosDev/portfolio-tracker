@@ -2,6 +2,7 @@ import { VISITED_LIST_ID, type SymbolSearchResult, type VisitedSymbol } from '@/
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client.ts';
 import { keys } from '../api/hooks.ts';
+import { beforeAsking } from '../api/userData.ts';
 
 /**
  * Valores abiertos desde el buscador de la cabecera, el último primero. Se guardan en el servidor
@@ -27,10 +28,12 @@ export function useRememberSymbol() {
         ...prev.filter((x) => x.symbol !== sym),
       ];
     });
+    // Con dos valores abiertos seguidos, la primera respuesta aún no lleva el segundo.
+    const put = beforeAsking(qc, { own: 1 });
     void api
       .visit(r)
       .then((list) => {
-        qc.setQueryData(keys.visited, list);
+        put(keys.visited, list);
         void qc.invalidateQueries({ queryKey: keys.watchlist(VISITED_LIST_ID) });
       })
       .catch(() => void qc.invalidateQueries({ queryKey: keys.visited }));

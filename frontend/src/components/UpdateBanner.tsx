@@ -2,11 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { healthQuery } from './healthQuery.ts';
 import { APP_NAME } from '../routes.ts';
-import { writesSeen } from '../api/client.ts';
+import { isWriting } from '../api/userData.ts';
 import { isSaving, reloadWhenSaved, trackSaving } from '../lib/saving.ts';
 import { hasUnsaved } from './unsaved.ts';
 
-trackSaving(() => writesSeen().active > 0);
+trackSaving(isWriting);
 
 const RECHECK_MS = 10_000;
 

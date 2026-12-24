@@ -1,0 +1,76 @@
+import { expect, test, type Page } from '@playwright/test';
+import { mockServer, portfolio, SETTINGS } from './mockServer';
+
+/* Copias: lo restaurado es lo que se ve y lo que queda, también si la respuesta no llega. */
+const LOCAL = 'watchlist.cartera.reparto';
+async function openCopies(page: Page) {
+  await page.goto('/cartera');
+  await page.getByRole('button', { name: /Ajustes/ }).first().click();
+  await page.getByRole('button', { name: 'Copias y Excel' }).click();
+}
+const load = async (page: Page, buffer: Buffer) => {
+  await page.locator('input[type=file][accept*="json"]').setInputFiles({ name: 'copia.json', mimeType: 'application/json', buffer });
+  await page.getByRole('button', { name: 'Importar y reemplazar' }).click();
+};
+
+for (const how of ['fichero', 'servidor', 'sin respuesta'] as const) {
+  test(`una preferencia que la copia no trae no vuelve a subir desde el navegador (${how})`, async ({ page }) => {
+    const s = await mockServer(page);
+    await page.addInitScript((key) => {
+      if (sessionStorage.getItem('puesta')) return;
+      sessionStorage.setItem('puesta', '1');
+      localStorage.setItem('watchlist.preferencias.cuenta', 'u-1');
+      localStorage.setItem(key, '"sector"');
+    }, LOCAL);
+    let restored = false;
+    s.intercept = async (route, path, method) => {
+      const prefs = restored ? {} : { [LOCAL]: 'sector' };
+      const list = { id: 1, name: 'Mi lista', itemCount: 0 };
+      if (path === '/api/prefs' && method === 'GET') await route.fulfill({ json: prefs });
+      else if (path === '/api/bootstrap') await route.fulfill({ json: { settings: SETTINGS, lists: [list], visited: [], touchedOrders: [], listId: 1,
+        watchlist: { list, rows: [], fx: {}, settings: SETTINGS, generatedAt: new Date().toISOString() }, portfolio: portfolio(s), prefs } });
+      else if (path === '/api/snapshots') await route.fulfill({ json: [{ id: 7, createdAt: '2026-12-21T10:00:00Z', reason: 'diaria', items: 1, operations: 2 }] });
+      else if (method === 'POST' && (path === '/api/backup' || path === '/api/snapshots/7/restore')) {
+        restored = true;
+        if (how === 'sin respuesta') await route.abort('connectionreset');
+        else await route.fulfill({ json: { lists: 1, items: 1, operations: 2, savedTo: 'la copia del 24/12/2026, 10:00:00' } });
+      } else return false;
+      return true;
+    };
+    await openCopies(page);
+    if (how === 'servidor') {
+      await page.getByRole('button', { name: /^Restaurar la copia del/ }).click();
+      await page.getByRole('button', { name: 'Restaurar', exact: true }).click();
+      await expect(page.getByText('Restaurada: 1 lista, 1 valor y 2 operaciones de cartera.')).toBeVisible();
+    } else {
+      await load(page, Buffer.from('{"version":2,"lists":[]}'));
+      if (how === 'fichero') await expect(page.getByText('Lo que había antes se ha guardado en la copia del 24/12/2026')).toBeVisible();
+    }
+    await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), LOCAL)).toBeNull();
+    s.calls.length = 0;
+    await page.reload();
+    await expect(page.getByRole('button', { name: /Ajustes/ }).first()).toBeVisible();
+    await page.waitForTimeout(1_200);
+    expect(s.calls.filter((c) => c.path === '/api/prefs' && c.method === 'PATCH')).toEqual([]);
+  });
+}
+
+test('una copia guardada en otra codificación conserva las tildes; una cortada o vacía no se manda', async ({ page }) => {
+  const s = await mockServer(page);
+  const text = JSON.stringify({ version: 2, settings: SETTINGS, lists: [{ name: 'España', items: [] }] });
+  await openCopies(page);
+  const sent = () => s.calls.filter((c) => c.path === '/api/backup' && c.method === 'POST');
+  for (const bad of ['', text.slice(0, 200)]) {
+    await load(page, Buffer.from(bad));
+    await expect(page.getByRole('alert').filter({ hasText: 'no es una copia válida' }).first()).toBeVisible();
+  }
+  await load(page, Buffer.from(text, 'utf16le'));
+  await page.waitForTimeout(300);
+  expect(sent()).toEqual([]);
+  for (const good of [Buffer.from(text, 'latin1'), Buffer.from(`\uFEFF${text}`)]) {
+    s.calls.length = 0;
+    await load(page, good);
+    await expect.poll(() => sent().length).toBe(1);
+    expect((sent()[0]!.body as unknown as { lists: { name: string }[] }).lists[0]!.name).toBe('España');
+  }
+});

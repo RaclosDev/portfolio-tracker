@@ -5,6 +5,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 // El cliente de la API mira la dirección al cargarse: sin navegador, una mínima.
 vi.stubGlobal('window', { location: { pathname: '/', origin: 'http://localhost' } });
 vi.stubGlobal('sessionStorage', { getItem: () => null });
+// Vitest no carga sin navegador un fichero de `public` incrustado.
+vi.mock('../../components/appIcon.ts', () => ({ APP_ICON: '/favicon.svg' }));
 
 let pages: typeof import('./PasswordRecovery.tsx');
 beforeAll(async () => {

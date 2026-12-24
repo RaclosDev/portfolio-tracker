@@ -1,6 +1,6 @@
 import { focusManager, type QueryClient } from '@tanstack/react-query';
 import { fetchFirstScreen } from './bootstrap.ts';
-import { DEMO, type Session, writesSeen } from './client.ts';
+import { DEMO, type Session } from './client.ts';
 
 /** Fuera menos de esto, se refresca como siempre: casi todo sigue valiendo. */
 const AWAY_MS = 60_000;
@@ -49,16 +49,12 @@ export function watchComeBack(qc: QueryClient): void {
 }
 
 async function freshen(qc: QueryClient, account: string | undefined, current: () => boolean): Promise<void> {
-  const before = writesSeen();
-  const since = Date.now();
   const [put] = await Promise.all([
-    fetchFirstScreen(),
+    fetchFirstScreen(qc),
     // La sesión, a la vez: puede haber caducado, o ser ya la de otra cuenta que ha entrado en otra pestaña.
     qc.refetchQueries({ queryKey: ['session'], exact: true }),
   ]);
   const now = qc.getQueryData<Session>(['session']);
   if (!current() || !now?.authenticated || now.user?.id !== account) return;
-  // Con algo guardado por el camino, esta respuesta puede ser de antes: no pisa nada y se pide como siempre.
-  if (before.active > 0 || writesSeen().total !== before.total) return;
-  put(qc, since);
+  put();
 }

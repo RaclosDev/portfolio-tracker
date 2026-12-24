@@ -1,7 +1,6 @@
 package com.cartera.dto.backup;
 
 import com.cartera.dto.portfolio.InstrumentResponse;
-import com.cartera.dto.portfolio.OperationRequest;
 import tools.jackson.databind.node.ObjectNode;
 
 import tools.jackson.databind.JsonNode;
@@ -26,11 +25,15 @@ public final class BackupDtos {
                          BackupPortfolio portfolio, ObjectNode prefs, Map<String, JsonNode> drawings) {
     }
 
-    /** Una lista con sus valores, sin ids: al restaurar se crean de nuevo. */
-    public record BackupList(String name, List<ObjectNode> items) {
+    /**
+     * Una lista con sus valores, sin los números de los valores: al restaurar se crean de nuevo. El de la lista va
+     * porque hay preferencias que la nombran con él (ver {@code CopiedIds}); las copias antiguas no lo traen.
+     */
+    public record BackupList(Long id, String name, List<ObjectNode> items) {
     }
 
-    public record BackupPortfolio(List<InstrumentResponse> instruments, List<OperationRequest> operations) {
+    /** {@code operations}: cada {@code OperationRequest} con su {@code id}, por lo mismo que las listas. */
+    public record BackupPortfolio(List<InstrumentResponse> instruments, List<ObjectNode> operations) {
     }
 
     public record SnapshotInfo(Long id, Instant createdAt, String reason, int items, int operations) {

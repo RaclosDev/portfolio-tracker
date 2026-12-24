@@ -35,6 +35,8 @@ const lossPart = (loss: number, take: number, left: number) => (take >= left - E
 /** Meses de la regla de recompra: dos para lo que cotiza en bolsa, doce para lo que no (fondos de inversión). */
 export const REPURCHASE_MONTHS_LISTED = 2;
 export const REPURCHASE_MONTHS_UNLISTED = 12;
+/** Plazo de recompra según el tipo: un año en los fondos y en lo que no está en un mercado regulado (art. 33.5.g). */
+export const repurchaseMonths = (kind: InstrumentKind): number => (kind === 'FUND' || kind === 'GROWTH' ? REPURCHASE_MONTHS_UNLISTED : REPURCHASE_MONTHS_LISTED);
 /** Cambio de normativa de la venta de derechos (Ley 26/2014). */
 export const RIGHTS_GAIN_FROM = '2017-01-01';
 
@@ -518,7 +520,7 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
       const kind = kindOfKey(key);
       const fund = kind.kind === 'FUND';
       states.set(key, (st = { t: newTicker(key, identity.get(op.ticker)?.isin ?? null, op.date, kind), pending: [], fund,
-        repurchaseMonths: fund ? REPURCHASE_MONTHS_UNLISTED : REPURCHASE_MONTHS_LISTED, buyDates: [], heldAfter: [] }));
+        repurchaseMonths: repurchaseMonths(kind.kind), buyDates: [], heldAfter: [] }));
     }
     const t = st.t;
     if (!t.members.includes(op.ticker)) t.members.push(op.ticker);

@@ -189,3 +189,109 @@ describe('service worker: sin conexión', () => {
     expect(await sw.request('navigate', 'POST')).toBeUndefined();
   });
 });
+
+describe('service worker: la app guardada', () => {
+  const PAGE = (entry: string) => `<script type="module" src="${entry}"></script>`;
+  /** Una caché con lo justo: guarda por ruta. */
+  function fakeCaches(full = false) {
+    const store = new Map<string, string>();
+    const path = (r: unknown) => new URL(typeof r === 'string' ? r : (r as { url: string }).url, 'https://cartera.test').pathname;
+    const cache = {
+      match: async (r: unknown) => (store.has(path(r)) ? new Response(store.get(path(r))) : undefined),
+      put: async (r: unknown, res: Response) => { if (full) throw new Error('lleno'); store.set(path(r), await res.text()); },
+      delete: async (r: unknown) => store.delete(path(r)),
+      keys: async () => [...store.keys()].map((p) => ({ url: `https://cartera.test${p}` })),
+    };
+    return { store, caches: { open: async () => cache } };
+  }
+  /** `Response` de verdad no deja decir su tipo. */
+  const reply = (body: string, type: string, more: object = {}) => Object.assign(Object.create(null) as Response, {
+    status: 200, type: 'basic', redirected: false, headers: new Headers({ 'Content-Type': type }), text: async () => body, ...more,
+  }, { clone() { return this; } });
+  async function save(sw: { message: (data: unknown) => Promise<void> }, entry: string, ...urls: string[]) {
+    await sw.message({ type: 'save-shell', entry, urls: [entry, ...urls] });
+  }
+  function load(net: (url: string) => Response | Promise<Response>, full = false) {
+    const box = fakeCaches(full);
+    const handlers: Record<string, (e: unknown) => void> = {};
+    const self = {
+      addEventListener: (type: string, h: (e: unknown) => void) => { handlers[type] = h; }, caches: box.caches,
+      registration: {}, navigator: {}, clients: {}, skipWaiting: async () => {}, location: { origin: 'https://cartera.test' },
+    };
+    new Function('self', 'indexedDB', 'URL', 'fetch', swSource)(self, indexedDB, URL, async (r: string | { url: string }) => net(typeof r === 'string' ? r : r.url));
+    return {
+      store: box.store,
+      message: async (data: unknown) => { let work: Promise<unknown> | undefined; handlers.message!({ data, waitUntil: (p: Promise<unknown>) => { work = p; } }); await work; },
+      open: async (path: string) => {
+        let answer: Promise<Response> | undefined;
+        handlers.fetch!({ request: { mode: 'navigate', method: 'GET', url: `https://cartera.test${path}` }, resultingClientId: 'c', preloadResponse: Promise.resolve(undefined), respondWith: (p: Promise<Response>) => { answer = p; } });
+        return (await answer!).text();
+      },
+      asset: async (path: string) => {
+        let answer: Promise<Response> | undefined;
+        handlers.fetch!({ clientId: 'c', request: { mode: 'cors', method: 'GET', url: `https://cartera.test${path}` }, respondWith: (p: Promise<Response>) => { answer = p; } });
+        return (await answer!).text();
+      },
+    };
+  }
+  const server = (state: { entry: string; down?: boolean; gone?: string[] }) => (url: string) => {
+    if (state.down) throw new TypeError('sin red');
+    const path = new URL(url, 'https://cartera.test').pathname;
+    if (!path.startsWith('/assets/')) return reply(PAGE(state.entry), 'text/html');
+    return state.gone?.includes(path) ? reply('', 'application/json', { status: 404 }) : reply(`fichero ${path}`, 'text/javascript');
+  };
+
+  it('con cuenta abierta y sin red, salen la página y sus ficheros; en la demo o sin cuenta, el aviso', async () => {
+    await rememberPushAccount('cuenta-1');
+    const state = { entry: '/assets/a1.js', down: false };
+    const sw = load(server(state));
+    await save(sw, '/assets/a1.js', '/assets/ficha1.js');
+    state.down = true;
+    expect(await sw.open('/cartera')).toBe(PAGE('/assets/a1.js'));
+    expect(await sw.asset('/assets/ficha1.js')).toBe('fichero /assets/ficha1.js');
+    expect(await sw.open('/demo/cartera')).toContain('Reintentar');
+    await forgetPushAccount();
+    expect(await sw.open('/cartera')).toContain('Reintentar');
+  });
+
+  it('lo abierto más tarde se añade a lo guardado de la misma versión', async () => {
+    const sw = load(server({ entry: '/assets/a1.js' }));
+    await save(sw, '/assets/a1.js');
+    await save(sw, '/assets/a1.js', '/assets/ajustes1.js');
+    expect([...sw.store.keys()].sort()).toEqual(['/', '/assets/a1.js', '/assets/ajustes1.js']);
+  });
+
+  it('versión nueva: sustituye a la anterior entera; una pestaña vieja o un trozo que ya no existe no la estropean', async () => {
+    const state = { entry: '/assets/a1.js', gone: [] as string[] };
+    const sw = load(server(state));
+    await save(sw, '/assets/a1.js', '/assets/ficha1.js');
+    state.entry = '/assets/a2.js';
+    state.gone = ['/assets/ajustes1.js', '/assets/ficha2.js'];
+    await save(sw, '/assets/a1.js', '/assets/ajustes1.js');
+    await save(sw, '/assets/a2.js', '/assets/ficha2.js');
+    expect(sw.store.get('/')).toBe(PAGE('/assets/a1.js'));
+    expect(sw.store.has('/assets/ficha1.js')).toBe(true);
+    state.gone = [];
+    await save(sw, '/assets/a2.js', '/assets/ficha2.js');
+    expect([...sw.store.keys()].sort()).toEqual(['/', '/assets/a2.js', '/assets/ficha2.js']);
+  });
+
+  it('la página de una wifi, un corte a mitad o el disco lleno no dejan una app a medias', async () => {
+    const wifi = load((url) => reply('entra en la wifi', 'text/html', { redirected: !url.includes('assets') }));
+    await save(wifi, '/assets/a1.js');
+    expect(wifi.store.size).toBe(0);
+    const cut = load((url) => { if (url === '/') throw new TypeError('corte'); return reply('x', 'text/javascript'); });
+    await save(cut, '/assets/a1.js');
+    expect(cut.store.has('/')).toBe(false);
+    const full = load(server({ entry: '/assets/a1.js' }), true);
+    await save(full, '/assets/a1.js');
+    expect(full.store.size).toBe(0);
+  });
+
+  it('no guarda ficheros de fuera de la app', async () => {
+    const sw = load(server({ entry: '/assets/a1.js' }));
+    await save(sw, '/assets/a1.js', 'https://otro.test/x.js');
+    await sw.message({ type: 'otra-cosa' });
+    expect(sw.store.size).toBe(0);
+  });
+});

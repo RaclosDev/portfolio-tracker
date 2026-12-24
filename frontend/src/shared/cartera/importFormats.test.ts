@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCsv } from '../../lib/importTable.ts';
 import { applyInstrumentChange, detectImportColumns, importOptionsSchema, sameTradeOtherFx, seenOperations, type Cell, type DayFx, type ImportInstrument, type ImportOptions } from './import.ts';
-import { detectImportFormat, formatColumns, formatInstruments, IMPORT_FORMATS, previewFormat, readImportFormat } from './importFormats.ts';
+import { detectImportFormat, formatBroker, formatColumns, formatInstruments, IMPORT_FORMATS, previewFormat, readImportFormat } from './importFormats.ts';
 import type { Instrument, OperationData } from './schemas.ts';
 
 /** Cambios por 1 € para todos los días: con ellos están hechas a mano las cuentas de abajo. */
@@ -444,4 +444,11 @@ describe('formatos conocidos, con operaciones al azar: lo que entra sin aviso es
 
 it('lo que un formato conocido usa no cambia lo que reconoce el camino general', () => {
   expect(detectImportColumns(parseCsv(DEGIRO_V2)[0]!)).toMatchObject({ date: 0, name: 2, isin: 3, shares: 6, price: 7 });
+});
+
+it('cada formato pone su bróker, escrito como ya esté en la cartera (R6-B)', () => {
+  expect(new Set(IMPORT_FORMATS.map((f) => formatBroker(f, [null, 'ING'])))).toEqual(new Set(
+    ['DEGIRO', 'Interactive Brokers', 'Trading 212', 'Trade Republic', 'Charles Schwab', 'Fidelity', 'XTB', 'eToro', 'Revolut', 'MyInvestor']));
+  const t212 = IMPORT_FORMATS.find((f) => f.id === 'trading212')!;
+  expect(formatBroker(t212, ['ING', null, 'trading212'])).toBe('trading212');
 });

@@ -160,3 +160,62 @@ test('un aviso de precio que no se guarda lo dice en su diálogo, y no que ya es
   await expect(dialog.getByLabel(/^Avisarme cuando el precio/)).toHaveValue('9');
   await expect(page.getByText(/^Te avisaremos/)).toHaveCount(0);
 });
+
+test('si se pierde la respuesta al crear una lista, sale en el menú y no hay que crearla otra vez', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'el menú de listas del móvil se prueba aparte');
+  const server = await mockServer(page);
+  const lists = [{ id: 1, name: 'Mi lista', itemCount: 0 }];
+  server.intercept = async (route, path, method) => {
+    if (path !== '/api/lists') return false;
+    if (method === 'POST') { lists.push({ id: 2, name: 'Dividendos', itemCount: 0 }); await route.abort('connectionreset'); } else await route.fulfill({ json: lists });
+    return true;
+  };
+  await page.goto('/lista/1');
+  await page.getByRole('button', { name: 'Otras listas' }).click();
+  await page.getByRole('menuitem', { name: 'Nueva lista…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nueva lista' });
+  await dialog.getByRole('textbox').fill('Dividendos');
+  await dialog.getByRole('button', { name: 'Crear lista' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('no se sabe si se ha guardado');
+  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  await page.getByRole('button', { name: 'Otras listas' }).click();
+  await expect(page.getByText('Dividendos', { exact: true })).toBeVisible();
+  expect(server.calls.filter((c) => c.path === '/api/lists' && c.method === 'POST')).toHaveLength(1);
+});
+
+for (const kind of ['bloqueado', 'lleno']) {
+  test(`con el almacenamiento del navegador ${kind}, la app abre y se usa`, async ({ page }) => {
+    await mockServer(page);
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript((blocked) => {
+      if (!blocked) {
+        Storage.prototype.setItem = () => { throw new DOMException('lleno', 'QuotaExceededError'); };
+        return;
+      }
+      for (const name of ['localStorage', 'sessionStorage']) Object.defineProperty(window, name, { configurable: true, get: () => { throw new DOMException('bloqueado', 'SecurityError'); } });
+    }, kind === 'bloqueado');
+    await page.goto('/cartera');
+    if (kind === 'bloqueado') await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
+    else {
+      await page.goto('/cartera/registro');
+      await expect(page.getByRole('button', { name: 'Añadir operación' }).first()).toBeVisible();
+      await page.goto('/lista/1');
+      await expect(page.locator('.topbar')).toBeVisible();
+    }
+    await expect(page.getByText('Algo ha fallado')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('la app abierta de un día para otro propone la fecha de hoy', async ({ page }) => {
+  await mockServer(page);
+  await page.goto('/privacidad.html');
+  await page.clock.install({ time: new Date('2026-03-10T23:58:00+01:00') });
+  await page.goto('/cartera/registro');
+  const add = page.getByRole('button', { name: 'Añadir operación' }).first();
+  await expect(add).toBeVisible();
+  await page.clock.runFor(180_000);
+  await add.click();
+  await expect(page.getByRole('dialog', { name: 'Nueva operación' }).locator('#op-date')).toHaveText(/^\D*11\D/);
+});

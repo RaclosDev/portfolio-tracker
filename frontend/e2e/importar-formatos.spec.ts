@@ -191,3 +191,32 @@ test('importar: el resultado dice dónde queda la copia para deshacerlo', async 
   await dialog.getByRole('button', { name: 'Añadir 2 operaciones' }).click();
   await expect(dialog.getByText('Se ha guardado una copia de la cartera anterior en Ajustes → Copias.')).toBeVisible();
 });
+
+test('importar, formato conocido: pone el bróker sin perder los duplicados, y se puede vaciar (R6-B)', async ({ page }) => {
+  const { dialog, load, sent } = await open(page);
+  const add = async () => {
+    await dialog.getByRole('button', { name: /^Añadir \d+ operaci/ }).click();
+    await expect(dialog.locator('.import-done')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cerrar' }).last().click();
+    await again(page);
+    await load(T212);
+  };
+  const broker = dialog.locator('#import-broker');
+  await load(T212);
+  await dialog.getByRole('button', { name: 'Volver' }).click();
+  await expect(broker).toHaveValue('Trading 212');
+  // Apuntado antes con otro nombre: sigue siendo la misma operación.
+  await broker.fill('T212');
+  await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
+  await add();
+  expect(sent[0]!.operations).toMatchObject([{ broker: 'T212' }, { broker: 'T212' }]);
+  await dialog.getByRole('button', { name: 'Volver' }).click();
+  await broker.fill('');
+  await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
+  await expect(dialog.getByRole('button', { name: 'Añadir', exact: true })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Volver' }).click();
+  await broker.fill('Trading 212');
+  await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
+  await expect(dialog.getByText(/posibles? duplicadas?/).first()).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Añadir', exact: true })).toBeDisabled();
+});

@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, DEMO } from '../../api/client.ts';
 import { useSaveItem } from '../../api/hooks.ts';
+import { beforeAsking } from '../../api/userData.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { Dialog } from '../../components/Dialog.tsx';
@@ -153,7 +154,8 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
     .join(',');
   useEffect(() => {
     if (!touchKey || DEMO || !touched.data) return;
-    api.checkTouchedOrders().then((list) => qc.setQueryData(touchedKey, list), () => undefined);
+    const put = beforeAsking(qc);
+    api.checkTouchedOrders().then((list) => put(touchedKey, list), () => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [touchKey]);
 

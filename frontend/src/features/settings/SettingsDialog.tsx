@@ -1,5 +1,5 @@
 import { understood } from '../../lib/typedNumber.ts';
-import { invalidateUserData } from '@/api/bootstrap.ts';
+import { reloadRestored } from '@/api/bootstrap.ts';
 import {
   COLOR_DEFS,
   DEFAULT_COLORS,
@@ -31,7 +31,9 @@ import { confirmAction, errorText, formError, toast, toastError } from '../../co
 import { askDiscard, hasUnsaved } from '../../components/unsaved.ts';
 import { usePrompt } from '../../components/usePrompt.tsx';
 import { exportExcel, readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
+import { decodeCsv } from '../../lib/importTable.ts';
 import { parseDecimal } from '../../lib/format.ts';
+import { savedInTime } from '../../lib/saving.ts';
 import { signOut as signOutHere } from '../../lib/signOut.ts';
 import { ImportDialog } from '../import/ImportDialog.tsx';
 import { BandsEditor } from './BandsEditor.tsx';
@@ -184,8 +186,15 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const { data: session } = useSession();
   const logout = useMutation({ mutationFn: (everywhere: boolean) => signOutHere({ everywhere }) });
   /** Antes de cerrar y una sola pregunta: con algo sin guardar (aquí o en la ficha de debajo), la de descartarlo. */
-  const confirmSignOut = (ask: { title: string; message: string; confirmLabel: string; danger?: boolean }) =>
-    hasUnsaved() ? askDiscard({ message: ask.message, confirmLabel: ask.confirmLabel }) : confirmAction(ask);
+  /** Esperando a que se guarde lo que falta antes de salir. */
+  const [settling, setSettling] = useState(false);
+  const confirmSignOut = async (ask: { title: string; message: string; confirmLabel: string; danger?: boolean }) => {
+    setSettling(true);
+    const saved = await savedInTime().finally(() => setSettling(false));
+    if (saved && !hasUnsaved()) return confirmAction(ask);
+    const lost = 'Hay cambios sin guardar que se perderán.';
+    return askDiscard({ message: ask.danger ? `${lost}\n\n${ask.message}` : lost, confirmLabel: ask.confirmLabel });
+  };
   const signOut = async () => {
     setError(null);
     if (await confirmSignOut({ title: 'Cerrar sesión', message: 'Tendrás que volver a entrar para ver tu lista y tu cartera en este dispositivo. Tus datos se quedan guardados.', confirmLabel: 'Cerrar sesión' })) logout.mutate(false);
@@ -430,7 +439,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     if (!ok) return;
     let copy: Backup;
     try {
-      copy = JSON.parse(await file.text()) as Backup;
+      // Un editor de Windows puede haberla guardado en otra codificación: leída como UTF-8, las tildes se perdían sin decirlo.
+      copy = JSON.parse(decodeCsv(await file.arrayBuffer())) as Backup;
     } catch {
       toast('El fichero no es una copia válida.', { kind: 'error' });
       return;
@@ -512,13 +522,13 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
           <a className="btn settings__logout" href="/"><Icon name="logout" size={16} />Salir de la demo</a>
         </Row>}
         {session?.authenticated && !DEMO && <Row label="Este dispositivo">
-          <button type="button" className="btn settings__logout" onClick={() => void signOut()} disabled={logout.isPending}>
+          <button type="button" className="btn settings__logout" onClick={() => void signOut()} disabled={logout.isPending || settling}>
             <Icon name="logout" size={16} />
             {logout.isPending ? 'Cerrando sesión…' : 'Cerrar sesión'}
           </button>
         </Row>}
         {session?.authenticated && !DEMO && <Row label="Todos los dispositivos">
-          <button type="button" className="btn settings__logout-all" onClick={() => void signOutEverywhere()} disabled={logout.isPending}>
+          <button type="button" className="btn settings__logout-all" onClick={() => void signOutEverywhere()} disabled={logout.isPending || settling}>
             Cerrar todas
           </button>
         </Row>}
@@ -876,13 +886,13 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                       try {
                         const r = await api.restoreSnapshot(c.id);
                         unsure.current = false;
-                        await invalidateUserData(qc);
+                        await reloadRestored(qc);
                         await loadRestored();
                         toast(`Restaurada: ${count(r.lists, 'lista', 'listas')}, ${count(r.items, 'valor', 'valores')} y ${count(r.operations, 'operación', 'operaciones')} de cartera.`, { duration: 10_000 });
                       } catch (e) {
                         toastError('No se pudo restaurar la copia.')(e);
                         unsure.current = isUnconfirmed(e);
-                        if (unsure.current) await invalidateUserData(qc);
+                        if (unsure.current) await reloadRestored(qc);
                       } finally {
                         setRestoring(null);
                         refocus(button);

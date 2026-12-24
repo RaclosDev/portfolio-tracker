@@ -2,6 +2,7 @@ import { VISITED_LIST_ID } from '@/shared';
 import { forgetPushAccount, rememberPushAccount } from '../lib/pushAccount.ts';
 import { createDrawingsVersions } from './drawingsVersion.ts';
 import { parseBody, shapes } from './responseBody.ts';
+import { noteSave } from './userData.ts';
 import type {
   TouchedOrder,
   AlertRecord,
@@ -48,6 +49,8 @@ export const LS_SNAPSHOT = 'watchlist.primeraPantalla';
 export const LS_HISTORY = 'watchlist.evolucion';
 /** La misma, con el filtro de Cartera puesto (se guarda en la cuenta, así que es la que ve al entrar quien lo usa). */
 export const LS_HISTORY_FILTERED = 'watchlist.evolucion.filtrada';
+/** Preferencias elegidas y aún sin guardar en la cuenta (ver `lib/accountPrefs.ts`); se borra con las anteriores. */
+export const LS_PENDING_PREFS = 'watchlist.preferencias.pendientes';
 /** Últimos dividendos y composición de los fondos (ver `api/lastSeen.ts`); se borra con las anteriores. */
 export const LS_SEEN = 'watchlist.visto';
 
@@ -57,6 +60,7 @@ export function forgetSavedData() {
   localStorage.removeItem(LS_HISTORY);
   localStorage.removeItem(LS_HISTORY_FILTERED);
   localStorage.removeItem(LS_SEEN);
+  localStorage.removeItem(LS_PENDING_PREFS);
   localStorage.removeItem('logo-isin');
   try {
     indexedDB.deleteDatabase('cartera-velas');
@@ -123,12 +127,22 @@ let refreshing: Promise<boolean> | null = null;
 let sessionLost = false;
 /** Usuario que llegó con el último token: así arrancar no espera a pedir `/api/users/me`. */
 let tokenUser: SessionUser | null = null;
+/**
+ * La primera cuenta de esta página. Con otra, la página se recarga (ver Gate), pero hasta entonces la cookie ya puede ser
+ * de quien ha entrado en otra pestaña: lo que se guarde aquí no puede acabar en su cuenta.
+ */
+let pageAccount: string | null = null;
+let tokenAccount: string | null = null;
 
 interface TokenResponse { accessToken: string; user?: SessionUser | null }
 
 function setAccessToken(token: string | null, user: SessionUser | null = null) {
   accessToken = token;
   tokenUser = token ? user : null;
+  if (token && user) {
+    tokenAccount = user.id;
+    pageAccount ??= user.id;
+  }
   if (token) {
     sessionLost = false;
     localStorage.setItem(SESSION_HINT, '1');
@@ -191,24 +205,8 @@ function refreshAccessToken(): Promise<boolean> {
 
 const isAuthRoute = (url: string) => url.startsWith('/api/auth/');
 
-/** Guardados enviados desde que se abrió la página, y los que aún no han contestado (ver `comeBack.ts`). */
-const writes = { total: 0, active: 0 };
-/** Lo del propio móvil (avisos, versión de la app) no cambia ninguna pantalla: la app de Android lo manda justo al volver. */
-const isDeviceRoute = (url: string) => url.startsWith('/api/push/') || url === '/api/users/me/android-app';
-export const writesSeen = () => ({ ...writes });
-
 async function send(method: string, url: string, body?: unknown, isForm = false, extra?: Record<string, string>): Promise<Response> {
-  if (method === 'GET' || isAuthRoute(url) || isDeviceRoute(url)) return sendNow(method, url, body, isForm, extra);
-  writes.total++;
-  writes.active++;
-  try {
-    return await sendNow(method, url, body, isForm, extra);
-  } finally {
-    writes.active--;
-  }
-}
-
-async function sendNow(method: string, url: string, body?: unknown, isForm = false, extra?: Record<string, string>): Promise<Response> {
+  if (method !== 'GET' && !isAuthRoute(url) && tokenAccount !== pageAccount) throw new ApiError(401, 'Has entrado con otra cuenta en otra pestaña: no se ha guardado. Recarga la página.');
   if (DEMO) return (await import('../demo/backend.ts')).demoFetch(method, url, body);
   const headers: Record<string, string> = { ...extra };
   if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
@@ -227,6 +225,16 @@ async function sendNow(method: string, url: string, body?: unknown, isForm = fal
 
 /** Petición autenticada que devuelve la respuesta tal cual (para descargas). */
 export async function authorizedFetch(method: string, url: string, body?: unknown, extra?: Record<string, string>): Promise<Response> {
+  // Desde ya, no cuando salga: antes puede tener que renovar la sesión, y lo cambiado ya está en pantalla.
+  const answered = noteSave(method, url);
+  try {
+    return await fetchSignedIn(method, url, body, extra);
+  } finally {
+    answered();
+  }
+}
+
+async function fetchSignedIn(method: string, url: string, body?: unknown, extra?: Record<string, string>): Promise<Response> {
   // Con la sesión perdida, la pantalla que sigue debajo del aviso (ver Gate) no insiste cada dos segundos.
   if (sessionLost && !isAuthRoute(url) && !localStorage.getItem(SESSION_HINT)) throw new ApiError(401, 'La sesión ha caducado. Vuelve a entrar.');
   if (!DEMO && !accessToken && !isAuthRoute(url) && localStorage.getItem(SESSION_HINT)) await refreshAccessToken();

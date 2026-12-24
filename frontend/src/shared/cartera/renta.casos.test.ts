@@ -144,6 +144,21 @@ describe('regla de los dos meses (art. 33.5.f y g)', () => {
   it('R23 fondos: el plazo es de un año, con su límite exacto', () => {
     expect([deferred('2025-01-15', '2026-01-15', FUNDS), deferred('2025-01-15', '2026-01-16', FUNDS)]).toEqual([200, 0]);
   });
+  it('BME Growth, elegido a mano: un año antes y después, y es una acción en lo demás (R6-A)', () => {
+    const growth: LedgerInstrument[] = [{ ticker: 'X', symbol: 'NBI.MC', isin: null, kind: 'GROWTH' }];
+    const listed: LedgerInstrument[] = [{ ticker: 'X', symbol: 'NBI.MC', isin: null, kind: 'EQUITY' }];
+    expect([deferred('2025-01-15', '2026-01-15', growth), deferred('2025-01-15', '2026-01-16', growth)]).toEqual([200, 0]);
+    expect([deferred('2025-01-15', '2025-03-15', listed), deferred('2025-01-15', '2025-03-16', listed)]).toEqual([200, 0]);
+    // Comprada once meses antes y vendida a medias: también cuenta.
+    const before = (kind: LedgerInstrument[]) => book([buy('2020-01-10', 100, 1000), buy('2024-03-01', 100, 900), sell('2025-02-01', 100, 800)], kind).sales[0]!.deferredLossEur;
+    expect([before(growth), before(listed)]).toEqual([200, 0]);
+    const sim = (instruments: LedgerInstrument[]) => {
+      const operations = parse([buy('2024-01-10', 100, 1000)]);
+      return simulateSale({ operations, instruments, ticker: 'X', shares: 50, proceedsEur: 400, date: '2025-02-01' });
+    };
+    expect([sim(growth)!.repurchaseUntil, sim(listed)!.repurchaseUntil]).toEqual(['2026-02-01', '2025-04-01']);
+    expect(sim(growth)!.fundWithholdingEur).toBe(0);
+  });
   it('R24 muchas recompras pequeñas: los céntimos aplazados suman justo la pérdida, ni uno más', () => {
     const l = book([buy('2020-01-10', 6, 100), sell('2025-01-15', 6, 90), ...[1, 2, 3, 4, 5, 6].map((d) => buy(`2025-02-0${d}`, 1, 15))]);
     expect([l.sales[0]!.deferredLossEur, l.sales[0]!.computableEur]).toEqual([10, 0]);

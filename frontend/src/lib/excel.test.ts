@@ -87,6 +87,47 @@ describe('watchlistSheet', () => {
   });
 });
 
+describe('casos de copias', () => {
+  /** Lo que el Excel no lleva: el número interno, y lo que solo va en la copia completa (JSON). Un campo nuevo falla aquí. */
+  const ONLY_JSON = ['listId', 'ticker', 'isin', 'mutedUntil'];
+  it('cada campo de un valor vuelve igual del .xlsx, salvo los que solo lleva la copia completa', async () => {
+    const full = {
+      listId: 1, symbol: 'KO', ticker: 'COCA', isin: 'US1912161007', name: '=1+1', buyPrices: [60.123456789, 0.30000000000000004, 1e-9], brokerTarget: 70.55,
+      brokerName: '@ING', investAmount: 1234.56, sharesOverride: 7, orderActive: true, orderPrice: 60.1, orderUntil: '2028-02-29',
+      sellPrices: [80.1, 81, 82], sellOrderActive: true, sellOrderPrice: 80.05, sellOrderUntil: '2026-10-25', notes: '+34 «ñ» 😀;\n"x"', mutedUntil: 'always',
+    };
+    expect(Object.keys(itemInputSchema.parse({ listId: 1, symbol: 'KO' })).sort()).toEqual(Object.keys(full).sort());
+    const quote = { price: 65, currency: 'USD' } as Quote;
+    const view = { settings: DEFAULT_SETTINGS, rows: [{ item: full, quote, targets: null,
+      metrics: computeMetrics({ item: full as unknown as Item, quote, targets: null, fxRate: 1, settings: DEFAULT_SETTINGS, today: '2026-12-24' }) }] } as unknown as WatchlistView;
+    const file = await writeXlsxFile([watchlistSheet(view, 'Lista')] as never).toBuffer();
+    const [row] = parseTable((await readXlsxFile(file))[0]!.data as Cell[][])!.rows;
+    expect(row).toEqual(Object.fromEntries(Object.entries(full).filter(([k]) => !ONLY_JSON.includes(k))));
+  });
+
+  it('un texto que parece una fórmula sale como texto, no como fórmula', () => {
+    const danger = ['=HYPERLINK("http://x")', '+1', '-1', '@SUM(A1)', '\t=1'];
+    const { data } = registroSheet(danger.map((notes, i) => op({ id: i + 1, date: '2024-01-02', type: 'buy', notes, broker: notes }))) as unknown as { data: { value?: unknown; type?: unknown }[][] };
+    for (const [i, text] of danger.entries()) for (const col of [11, 12]) expect(data[i + 1]![col]).toMatchObject({ value: text, type: String });
+  });
+
+  it('el mismo Registro en CSV vuelve igual, en UTF-8 y en Windows-1252', async () => {
+    const saved = [op({ id: 1, date: '2024-02-29', type: 'buy', shares: 0.123456789012345, price: 1234.5678, fees: 1.25, amountEur: 153.66, broker: 'Peña; «S.A.»', notes: 'Con "comillas"\ny otra línea' })];
+    const instruments = [instrumentInputSchema.parse({ ticker: 'SAN', symbol: 'SAN.MC', currency: 'EUR', isin: 'ES0113900J37', name: 'Compañía' })];
+    const { data } = registroSheet(saved, instruments) as unknown as { data: { value?: unknown }[][] };
+    const field = (v: unknown) => v == null ? '' : v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === 'number' ? String(v).replace('.', ',') : `"${String(v).replaceAll('"', '""')}"`;
+    const csv = data.map((r) => r.map((c) => field(c?.value)).join(';')).join('\r\n');
+    for (const bytes of [new TextEncoder().encode(csv), Uint8Array.from(csv, (c) => (c === '€' ? 0x80 : c.charCodeAt(0)))]) {
+      const rows = (await readSpreadsheet(new File([bytes], 'registro.csv')))[0]!.data;
+      const header = detectImportHeader(rows);
+      const options = importOptionsSchema.parse({ columns: detectImportColumns(rows[header]!), amountCurrency: 'EUR' });
+      const back = previewImport(rows, header, options, discoverImportInstruments(rows.slice(header + 1), options, []));
+      const { id: _id, ...expected } = saved[0]!;
+      expect(back.map((r) => [r.errors, r.operation])).toEqual([[[], expected]]);
+    }
+  });
+});
+
 describe('P2-9: el Registro exportado vuelve entero', () => {
   const instruments = [
     { ticker: 'SAN', symbol: 'SAN.MC', currency: 'EUR', isin: 'ES0113900J37', name: 'Santander' },

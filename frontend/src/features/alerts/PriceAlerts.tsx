@@ -5,6 +5,7 @@ import type { Settings } from '@/shared';
 import { api, ApiError, authorizedFetch } from '../../api/client.ts';
 import { keys, useSettings } from '../../api/hooks.ts';
 import { parseBody } from '../../api/responseBody.ts';
+import { beforeAsking } from '../../api/userData.ts';
 import { parseAlertPrice, typedPrice } from './alertPrice.ts';
 import { alertLine, priceMoment, trendValueAt, type LineChart, type PriceMoment } from './trendLine.ts';
 import { tickRound } from './quickPrice.ts';
@@ -46,14 +47,15 @@ export function usePriceAlerts() {
     mutationKey: ALERTS_MUTATION,
     scope: { id: 'price-alerts' },
     mutationFn: async ({ put, remove }: AlertChanges & { before: readonly PriceAlert[] }) => {
+      const late = beforeAsking(qc, { own: put.length + remove.length });
       let saved: Settings | undefined;
       for (const a of put) saved = await sendAlert('PUT', a.id, a);
       for (const id of remove) saved = await sendAlert('DELETE', id);
-      return saved ?? api.settings();
+      return { saved: saved ?? await api.settings(), late };
     },
     // Lo guardado manda, salvo que venga otro cambio detrás: ese ya está pintado y su respuesta llegará después.
-    onSuccess: (saved: Settings) => {
-      if (qc.isMutating({ mutationKey: ALERTS_MUTATION }) <= 1) qc.setQueryData(keys.settings, saved);
+    onSuccess: ({ saved, late }) => {
+      if (qc.isMutating({ mutationKey: ALERTS_MUTATION }) <= 1) late(keys.settings, saved);
     },
     // Lo pintado por adelantado se quita antes de volver a pedir: sin red, el aviso se quedaba en la lista sin existir.
     onError: (_e, { before, ...changes }) => {
