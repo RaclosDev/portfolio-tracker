@@ -1,7 +1,7 @@
 import type { InstrumentInput, InstrumentPatch, ItemInput, ItemPatch, OperationInput } from '@/shared';
 import { keepPreviousData, notifyManager, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
-import { invalidateUserData } from './bootstrap.ts';
+import { invalidateUserData, reloadRestored } from './bootstrap.ts';
 import { prefetchUnseen, rememberedQuery } from './lastSeen.ts';
 import { forceRefresh, USER_DATA } from './userData.ts';
 import { api, isUnconfirmed, type SettingsPatch, type Session } from './client.ts';
@@ -121,8 +121,9 @@ export function useListMutations() {
 }
 
 export function useImportBackup() {
-  const invalidate = useInvalidateAll();
-  return useMutation({ mutationFn: api.importBackup, onSuccess: invalidate, onError: ifUnconfirmed(invalidate) });
+  const qc = useQueryClient();
+  const reload = () => reloadRestored(qc);
+  return useMutation({ mutationFn: api.importBackup, onSuccess: reload, onError: ifUnconfirmed(reload) });
 }
 
 /**

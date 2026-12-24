@@ -49,7 +49,9 @@ import tools.jackson.databind.node.ObjectNode;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -106,15 +108,19 @@ public class BackupService {
                 row.remove(List.of("id", "listId", "createdAt", "updatedAt"));
                 rows.add(row);
             }
-            out.add(new BackupList(l.name(), rows));
+            out.add(new BackupList(l.id(), l.name(), rows));
         }
         BackupPortfolio portfolio = new BackupPortfolio(
                 instruments.findByUserIdOrderByTicker(userId).stream().map(InstrumentResponse::of).toList(),
-                operations.findAllOrdered(userId).stream().map(o -> OperationResponse.of(o).toRequest()).toList());
+                operations.findAllOrdered(userId).stream().map(this::row).toList());
         Map<String, JsonNode> drawn = new LinkedHashMap<>();
         for (ChartDrawings d : drawings.findByUserIdOrderBySymbol(userId)) drawn.put(d.getSymbol(), patches.readTree(d.getDrawings()));
         return new Backup(FORMAT, Instant.now().toString(), patches.tree(settings.get(userId)), out, portfolio,
                 prefs.get(userId), drawn);
+    }
+
+    private ObjectNode row(Operation o) {
+        return patches.tree(OperationResponse.of(o).toRequest()).put("id", o.getId());
     }
 
     /**
@@ -160,6 +166,7 @@ public class BackupService {
         operations.lockPortfolio(userId);
         lists.lockAllByUser(userId);
         Snapshot saved = save(userId, "antes de importar", true, false);
+        Before before = before(userId, data);
         // La copia previa ha cargado la cuenta entera (valores, operaciones, dibujos…). Si se quedara en el contexto
         // de persistencia, cada flush de después repasaría todas esas entidades buscando cambios: con una cuenta
         // grande, restaurar tardaba minutos. Se vuelca lo pendiente y se vacía; la transacción sigue siendo la misma.
@@ -169,12 +176,14 @@ public class BackupService {
         lists.deleteByUser(userId);
         lists.flush();
         if (data.settings() != null) settings.restore(userId, data.settings());
-        if (data.prefs() != null) restorePrefs(userId, data.prefs());
         if (data.drawings() != null) restoreDrawings(userId, data.drawings());
         int count = 0;
         List<ItemResponse> created = new ArrayList<>();
+        Map<Long, Long> listIds = new HashMap<>();
         for (ParsedList l : data.lists()) {
             ListResponse list = listService.create(userId, l.name());
+            Long oldId = before.list(l);
+            if (oldId != null) listIds.put(oldId, list.id());
             List<ItemRequest> requests = new ArrayList<>(l.items().size());
             for (ObjectNode row : l.items()) {
                 row.put("listId", list.id());
@@ -187,7 +196,9 @@ public class BackupService {
         fillIsinsAfterCommit(created);
         if (data.lists().isEmpty()) listService.create(userId, DEFAULT_LIST);
 
+        List<CopiedIds.Restored> restored = null;
         if (data.portfolio() != null) {
+            restored = new ArrayList<>();
             operations.deleteByUser(userId);
             instruments.deleteByUser(userId);
             Set<String> tickers = new HashSet<>();
@@ -197,19 +208,57 @@ public class BackupService {
                 instruments.save(row);
                 tickers.add(i.ticker());
             }
+            int index = 0;
             for (OperationRequest o : data.portfolio().operations()) {
                 // Toda operación es de un valor de la cartera (lo exige la base de datos desde V12). Una copia antigua
                 // o retocada a mano puede traer operaciones de un valor que no está en su lista: se crea con lo de
                 // serie, como hace el alta de una operación.
                 if (tickers.add(o.ticker())) instruments.save(new Instrument(userId, o.ticker()));
-                operations.save(toOperation(userId, o));
+                Operation row = operations.save(toOperation(userId, o));
+                restored.add(new CopiedIds.Restored(before.operation(o, data.portfolio().ids().get(index++)), row.getId(), o.date()));
             }
             Quotas.check(tickers.size(), Quotas.MAX_INSTRUMENTS, "valores de la cartera");
             PortfolioService.assertValid(operations.findAllOrdered(userId), instruments.findByUserIdOrderByTicker(userId));
         }
+        // Al final: hay preferencias que nombran listas y operaciones por su número, y ahora tienen otro.
+        ObjectNode wanted = data.prefs() != null ? data.prefs() : prefs.get(userId);
+        wanted = CopiedIds.translate(wanted, listIds, restored);
+        restorePrefs(userId, wanted);
         return new RestoreResponse(data.lists().size(), count,
                 data.portfolio() == null ? 0 : data.portfolio().operations().size(),
                 saved == null ? null : "la copia del " + SAVED_AT.format(saved.getCreatedAt()));
+    }
+
+    /**
+     * Los números que tenían las listas y las operaciones de la copia. Los dice ella misma; los de una copia antigua (o
+     * si las preferencias que quedan son las de la cuenta, no las suyas) salen de lo que hay ahora en la cuenta: la lista
+     * del mismo nombre y la operación igual.
+     */
+    private record Before(boolean trustCopy, Map<String, Long> lists, Map<String, Deque<Long>> operations) {
+
+        Long list(ParsedList l) {
+            return trustCopy && l.id() != null ? l.id() : lists.get(l.name());
+        }
+
+        Long operation(OperationRequest o, Long inCopy) {
+            if (trustCopy && inCopy != null) return inCopy;
+            Deque<Long> same = operations.get(OperationService.fingerprint(o));
+            return same == null ? null : same.poll();
+        }
+    }
+
+    private Before before(UUID userId, Parsed data) {
+        Map<String, Long> byName = new HashMap<>();
+        for (ListResponse l : lists.summaries(userId)) byName.put(l.name(), l.id());
+        Map<String, Deque<Long>> same = new HashMap<>();
+        boolean trustCopy = data.prefs() != null;
+        // La huella solo se calcula si hace falta: con 20.000 operaciones se nota.
+        if (data.portfolio() != null && (!trustCopy || data.portfolio().ids().contains(null))) {
+            for (Operation o : operations.findAllOrdered(userId)) {
+                same.computeIfAbsent(OperationService.fingerprint(OperationResponse.of(o).toRequest()), k -> new ArrayDeque<>()).add(o.getId());
+            }
+        }
+        return new Before(trustCopy, byName, same);
     }
 
     /** Guarda una copia completa en la base de datos y borra las más antiguas. Devuelve su id (o null si no hizo falta). */
@@ -314,10 +363,12 @@ public class BackupService {
         return s;
     }
 
-    private record ParsedList(String name, List<ObjectNode> items) {
+    /** {@code id}: el que tenía la lista, o null (copias antiguas). */
+    private record ParsedList(Long id, String name, List<ObjectNode> items) {
     }
 
-    private record ParsedPortfolio(List<InstrumentRequest> instruments, List<OperationRequest> operations) {
+    /** {@code ids}: el número que tenía cada operación, en el mismo orden; null si la copia no lo dice. */
+    private record ParsedPortfolio(List<InstrumentRequest> instruments, List<OperationRequest> operations, List<Long> ids) {
     }
 
     /** {@code prefs} y {@code drawings}: null si la copia no los trae (formato 1), y entonces no se tocan. */
@@ -359,16 +410,15 @@ public class BackupService {
                 patches.convert(probe, ItemRequest.class, prefix + ".items." + ii++);
                 rows.add(row);
             }
-            parsedLists.add(new ParsedList(name, rows));
+            parsedLists.add(new ParsedList(id(l), name, rows));
         }
         // Una copia que no cabe en los topes de la cuenta se rechaza entera antes de tocar nada.
         Quotas.check(parsedLists.size(), Quotas.MAX_LISTS, "listas");
         Quotas.check(parsedLists.stream().mapToInt(l -> l.items().size()).sum(), Quotas.MAX_WATCH_ITEMS, "valores vigilados");
-        JsonNode settingsNode = raw.get("settings");
-        if (settingsNode != null && !settingsNode.isObject()) settingsNode = null;
+        JsonNode settingsNode = object(raw, "settings");
         ParsedPortfolio portfolio = null;
-        JsonNode p = raw.get("portfolio");
-        if (p != null && p.isObject()) {
+        ObjectNode p = object(raw, "portfolio");
+        if (p != null) {
             List<InstrumentRequest> ins = new ArrayList<>();
             int i = 0;
             Set<String> tickers = new HashSet<>();
@@ -381,16 +431,30 @@ public class BackupService {
                 ins.add(instrument);
             }
             List<OperationRequest> ops = new ArrayList<>();
+            List<Long> ids = new ArrayList<>();
             i = 0;
             for (JsonNode n : array(p, "operations", "portfolio.operations")) {
                 ops.add(patches.convert(n, OperationRequest.class, "portfolio.operations." + i++));
+                ids.add(id(n));
             }
             Quotas.check(ins.size(), Quotas.MAX_INSTRUMENTS, "valores de la cartera");
             Quotas.check(ops.size(), Quotas.MAX_OPERATIONS, "operaciones");
-            portfolio = new ParsedPortfolio(ins, ops);
+            portfolio = new ParsedPortfolio(ins, ops, ids);
         }
-        ObjectNode prefsNode = raw.get("prefs") instanceof ObjectNode o ? o : null;
-        return new Parsed(settingsNode, parsedLists, portfolio, prefsNode, parseDrawings(raw.get("drawings")));
+        return new Parsed(settingsNode, parsedLists, portfolio, object(raw, "prefs"), parseDrawings(raw.get("drawings")));
+    }
+
+    private static Long id(JsonNode node) {
+        JsonNode id = node.path("id");
+        return id.isIntegralNumber() && id.canConvertToLong() ? id.asLong() : null;
+    }
+
+    /** El bloque {@code field}: null si la copia no lo trae. Con otra forma se rechaza: se quedaba sin restaurar sin decirlo. */
+    private static ObjectNode object(JsonNode raw, String field) {
+        JsonNode node = raw.get(field);
+        if (node == null || node.isNull()) return null;
+        if (node instanceof ObjectNode o) return o;
+        throw ApiException.badRequest(field + ": la copia no es válida");
     }
 
     /**

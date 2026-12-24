@@ -63,6 +63,25 @@ describe('preferencias del navegador al entrar en una cuenta', () => {
     expect(localStorage.getItem('watchlist.preferencias.cuenta')).toBe('luis');
   });
 
+  it('tras restaurar una copia, lo que ella no traía no vuelve a subir desde este navegador', async () => {
+    localStorage.setItem('watchlist.preferencias.cuenta', 'ana');
+    localStorage.setItem(INDICATORS, '["rsi"]');
+    localStorage.setItem('watchlist.tourSeen', '1');
+    const { dropLocalPrefs } = await import('./accountPrefs.ts');
+    dropLocalPrefs();
+    await enter('ana');
+    expect(updatePrefs).not.toHaveBeenCalled();
+    expect(localStorage.getItem('watchlist.tourSeen')).toBe('1');
+  });
+
+  it('toda preferencia de la cuenta es de las que se borran al entrar con otra', async () => {
+    const { isSyncedKey } = await import('./accountPrefs.ts');
+    const files = import.meta.glob<string>('../{features,components}/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true });
+    const used = Object.values(files).flatMap((code) => [...code.matchAll(/(?:useAccountPref|usePersisted)(?:<[^(]*>)?\(\s*['`]([^'`$]+)/g)].map((m) => m[1]!));
+    expect(used).toContain('cartera.dividendos.ocultos');
+    expect(used.filter((key) => !isSyncedKey(key))).toEqual([]);
+  });
+
   it('las tocadas en la demo no suben', async () => {
     localStorage.setItem('watchlist.preferencias.cuenta', 'demo');
     localStorage.setItem(INDICATORS, '["macd"]');

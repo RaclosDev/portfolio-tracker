@@ -1,5 +1,5 @@
 import { understood } from '../../lib/typedNumber.ts';
-import { invalidateUserData } from '@/api/bootstrap.ts';
+import { reloadRestored } from '@/api/bootstrap.ts';
 import {
   COLOR_DEFS,
   DEFAULT_COLORS,
@@ -31,6 +31,7 @@ import { confirmAction, errorText, formError, toast, toastError } from '../../co
 import { askDiscard, hasUnsaved } from '../../components/unsaved.ts';
 import { usePrompt } from '../../components/usePrompt.tsx';
 import { exportExcel, readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
+import { decodeCsv } from '../../lib/importTable.ts';
 import { parseDecimal } from '../../lib/format.ts';
 import { signOut as signOutHere } from '../../lib/signOut.ts';
 import { ImportDialog } from '../import/ImportDialog.tsx';
@@ -430,7 +431,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     if (!ok) return;
     let copy: Backup;
     try {
-      copy = JSON.parse(await file.text()) as Backup;
+      // Un editor de Windows puede haberla guardado en otra codificación: leída como UTF-8, las tildes se perdían sin decirlo.
+      copy = JSON.parse(decodeCsv(await file.arrayBuffer())) as Backup;
     } catch {
       toast('El fichero no es una copia válida.', { kind: 'error' });
       return;
@@ -876,13 +878,13 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                       try {
                         const r = await api.restoreSnapshot(c.id);
                         unsure.current = false;
-                        await invalidateUserData(qc);
+                        await reloadRestored(qc);
                         await loadRestored();
                         toast(`Restaurada: ${count(r.lists, 'lista', 'listas')}, ${count(r.items, 'valor', 'valores')} y ${count(r.operations, 'operación', 'operaciones')} de cartera.`, { duration: 10_000 });
                       } catch (e) {
                         toastError('No se pudo restaurar la copia.')(e);
                         unsure.current = isUnconfirmed(e);
-                        if (unsure.current) await invalidateUserData(qc);
+                        if (unsure.current) await reloadRestored(qc);
                       } finally {
                         setRestoring(null);
                         refocus(button);
