@@ -536,6 +536,12 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 /* En el móvil el detalle no repite el nombre: el logo tampoco. */
 .xp__logo { display: none; }
 @media (min-width: 1024px) { .xp__logo { display: block; } .xp__logo.logo--initials { display: inline-grid; } }
+/* Mientras se baja la ficha: sin su alto, la página era corta y la fila no llegaba a subir bajo la cabecera. */
+@media (min-width: 701px) { .row-expand .xp[aria-busy] { min-height: 100vh; } }
+/* Con letra grande no caben en una línea: «Sin avisos» tapaba el signo de la variación. */
+@media (min-width: 1024px) {
+  .wl-table--watchlist .col-name .sub { flex-wrap: wrap; max-width: 100%; }
+}
 .dialog--preview .xp__logo { display: block; }
 .dialog--preview .xp__logo.logo--initials { display: inline-grid; }
 .stack--right { align-items: flex-end; }

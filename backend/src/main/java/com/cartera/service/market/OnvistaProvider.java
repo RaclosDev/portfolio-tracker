@@ -227,7 +227,10 @@ public class OnvistaProvider implements MarketDataProvider, InstrumentCatalog {
         for (JsonNode i : found) {
             String isin = str(i, "isin");
             String type = quoteType(i);
-            if (isin != null && Isin.isIsin(isin) && type != null) hits.putIfAbsent(isin, new InstrumentHit(isin, str(i, "name"), type));
+            if (isin != null && Isin.isIsin(isin) && type != null) {
+                String name = str(i, "name");
+                hits.putIfAbsent(isin, new InstrumentHit(isin, name == null ? isin : name, type));
+            }
         }
         return hits.values().stream().limit(8).toList();
     }
