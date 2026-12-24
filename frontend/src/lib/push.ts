@@ -68,6 +68,24 @@ export async function currentSubscription() {
   return (await reg?.pushManager.getSubscription()) ?? null;
 }
 
+/** El dispositivo de esta cuenta que es `sub`; `null` si el servidor no lo tiene en ella, `undefined` si no se sabe. */
+async function registeredId(sub: PushSubscription): Promise<number | null | undefined> {
+  try {
+    return (await api.pushDeviceHere(sub.endpoint)).id;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * La suscripción de este navegador si recibe los avisos de esta cuenta. No basta con tenerla: se ha podido quitar desde
+ * otro dispositivo o ser de otra cuenta que usó este navegador. Si no se puede preguntar, se da por buena.
+ */
+export async function activeSubscription(): Promise<PushSubscription | null> {
+  const sub = await currentSubscription();
+  return sub && (await registeredId(sub)) !== null ? sub : null;
+}
+
 /** Nombre del dispositivo para la lista de Ajustes («Android · Chrome»). */
 export function deviceLabel() {
   const ua = navigator.userAgent;
@@ -88,8 +106,14 @@ export async function enablePush(): Promise<string | null> {
   await navigator.serviceWorker.ready;
   let sub: PushSubscription;
   try {
+    let old = await reg.pushManager.getSubscription();
+    // El servidor no la tiene: puede estar caducada o ser de otra cuenta, así que se pide una nueva.
+    if (old && (await registeredId(old)) === null) {
+      await old.unsubscribe();
+      old = null;
+    }
     sub =
-      (await reg.pushManager.getSubscription()) ??
+      old ??
       (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyToBytes(publicKey) }));
   } catch {
     // Brave trae el servicio de notificaciones desactivado de serie.
@@ -111,13 +135,22 @@ const REARM_KEY = 'watchlist.avisos.reactivar';
 export async function disablePush({ rearm = false }: { rearm?: boolean } = {}) {
   const sub = await currentSubscription();
   if (!sub) return;
-  if (rearm) {
+  // Si ya no los recibía (se quitó desde otro sitio, o la suscripción es de otra cuenta), no vuelven solos.
+  if (rearm && (await registeredId(sub)) !== null) {
     try {
       localStorage.setItem(REARM_KEY, '1');
     } catch { /* sin almacenamiento: al volver se ofrecerá activarlos con un toque */ }
   }
   await api.pushUnsubscribe(sub.endpoint).catch(() => {});
   await sub.unsubscribe();
+}
+
+/** Quita de la cuenta un dispositivo de la lista; si es este navegador, también su suscripción. */
+export async function removePushDevice(id: number): Promise<void> {
+  const sub = await currentSubscription();
+  const here = sub && (await registeredId(sub)) === id;
+  await api.removeDevice(id);
+  if (here) await sub.unsubscribe().catch(() => false);
 }
 
 /**

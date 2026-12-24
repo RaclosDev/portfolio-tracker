@@ -405,6 +405,8 @@ export const api = {
     request<{ ok: true }>('POST', '/api/push/subscribe', { subscription, label }),
   pushUnsubscribe: (endpoint: string) => request<{ ok: true }>('POST', '/api/push/unsubscribe', { endpoint }),
   pushDevices: () => request<PushDevice[]>('GET', '/api/push/devices'),
+  /** Cuál de los de la lista es este navegador; `null` si esta cuenta no lo tiene. */
+  pushDeviceHere: (endpoint: string) => request<{ id: number | null }>('POST', '/api/push/devices/here', { endpoint }),
   removeDevice: (id: number) => request<void>('DELETE', `/api/push/devices/${id}`),
   pushTest: () => request<{ sent: number; failed: number }>('POST', '/api/push/test', {}),
   checkAlerts: () => request<{ alerts: number }>('POST', '/api/alerts/check', {}),

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { api } from '../api/client.ts';
-import { currentSubscription, enablePush, needsHomeScreen, pushSupported, rearmPush } from '../lib/push.ts';
+import { activeSubscription, enablePush, needsHomeScreen, pushSupported, rearmPush } from '../lib/push.ts';
 import { ANDROID_NOTIFICATION_STEPS, isAndroidApp, openAndroidNotificationSettings } from '../lib/androidApp.ts';
 import { startNativePush } from '../lib/nativePush.ts';
 import { useNativePush } from './AndroidAppBanner.tsx';
@@ -41,7 +41,7 @@ export function PushBanner() {
       if (needsHomeScreen()) return setState('homeScreen');
       if (!pushSupported()) return setState('hidden');
       if (Notification.permission === 'denied') return setState('blocked');
-      const sub = await currentSubscription();
+      const sub = await activeSubscription();
       if (alive) setState(sub ? 'hidden' : 'off');
     })();
     return () => {

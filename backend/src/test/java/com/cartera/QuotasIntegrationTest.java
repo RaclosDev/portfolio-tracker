@@ -35,6 +35,7 @@ import java.util.Base64;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -188,6 +189,31 @@ class QuotasIntegrationTest {
         assertThat(res.getContentAsString()).contains("dispositivos");
         // Renovar un dispositivo ya registrado no cuenta como uno nuevo.
         subscribe(token, 3).andExpectCreated();
+    }
+
+    /** La web pregunta si este navegador sigue en la cuenta: el de otra se contesta igual que uno que no existe. */
+    @Test
+    void aBrowserIsOnlyFoundInTheAccountThatHasIt() throws Exception {
+        String ana = register();
+        String luis = register();
+        subscribe(ana, 1).andExpectCreated();
+        String endpoint = "https://fcm.googleapis.com/fcm/send/dispositivo-1-" + ana.hashCode();
+        int id = json.readTree(mvc.perform(auth(get("/api/push/devices"), ana)).andReturn().getResponse()
+                .getContentAsString()).get(0).get("id").asInt();
+
+        assertThat(here(ana, endpoint)).isEqualTo("{\"id\":" + id + "}");
+        assertThat(here(luis, endpoint)).isEqualTo("{\"id\":null}").isEqualTo(here(luis, endpoint + "-no-existe"));
+
+        mvc.perform(auth(delete("/api/push/devices/" + id), ana)).andExpect(status().isNoContent());
+        assertThat(here(ana, endpoint)).isEqualTo("{\"id\":null}");
+        mvc.perform(post("/api/push/devices/here").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"endpoint\":\"" + endpoint + "\"}")).andExpect(status().isUnauthorized());
+    }
+
+    private String here(String token, String endpoint) throws Exception {
+        return mvc.perform(auth(post("/api/push/devices/here"), token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"endpoint\":\"" + endpoint + "\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
     }
 
     @Test

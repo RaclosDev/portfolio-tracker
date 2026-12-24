@@ -20,7 +20,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ExtraCards } from '../cartera/extraCards.ts';
 import { useExtraCards } from '../cartera/useExtraCards.ts';
-import { api, DEMO, downloadFile, isUnconfirmed, reloadSession } from '../../api/client.ts';
+import { api, DEMO, downloadFile, isUnconfirmed } from '../../api/client.ts';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton.tsx';
 import { buildModel } from '../cartera/model.ts';
 import { keys as queryKeys, useImportBackup, useListMutations, useSession, useUpdateSettings } from '../../api/hooks.ts';
@@ -32,8 +32,7 @@ import { askDiscard } from '../../components/unsaved.ts';
 import { usePrompt } from '../../components/usePrompt.tsx';
 import { exportExcel, readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
 import { parseDecimal } from '../../lib/format.ts';
-import { disablePush } from '../../lib/push.ts';
-import { forgetNativeDevice } from '../../lib/nativePush.ts';
+import { signOut as signOutHere } from '../../lib/signOut.ts';
 import { ImportDialog } from '../import/ImportDialog.tsx';
 import { BandsEditor } from './BandsEditor.tsx';
 import { deleteListMessage } from './deleteListMessage.ts';
@@ -45,8 +44,7 @@ import { DeleteAccount } from './DeleteAccount.tsx';
 import { PasskeySettings } from './PasskeySettings.tsx';
 import { AppLockSettings } from './AppLockSettings.tsx';
 import { WidgetSettings } from './WidgetSettings.tsx';
-import { saveLock } from '../../lib/appLock.ts';
-import { androidWidgetAvailable, disconnectWidget } from '../../lib/androidApp.ts';
+import { androidWidgetAvailable } from '../../lib/androidApp.ts';
 import { applyAppearance, applyColors } from '../../lib/theme.ts';
 import { COLUMN_OPTIONS } from '../watchlist/WatchlistTable.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
@@ -184,26 +182,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   /** ID token de Google a la espera de que se confirme la contraseña para vincularlo. */
   const [googleToLink, setGoogleToLink] = useState<string | null>(null);
   const { data: session } = useSession();
-  const logout = useMutation({
-    /** `everywhere`: en todos los dispositivos. El token de aquí aún vale para quitar los avisos de este. */
-    mutationFn: async (everywhere: boolean) => {
-      if (everywhere) await api.closeAllSessions();
-      await disablePush({ rearm: true }).catch(() => {});
-      await forgetNativeDevice();
-      // Con todas cerradas ya no queda sesión que cerrar: solo falta olvidar la de este navegador.
-      await (everywhere ? api.logout().catch(() => undefined) : api.logout());
-      saveLock(null);
-      try {
-        const registration = await navigator.serviceWorker?.getRegistration('/');
-        const notifications = await registration?.getNotifications();
-        notifications?.forEach((notification) => notification.close());
-      } catch { /* La sesión ya está cerrada aunque el navegador no permita limpiar avisos. */ }
-    },
-    onSuccess: async () => {
-      await disconnectWidget();
-      reloadSession();
-    },
-  });
+  const logout = useMutation({ mutationFn: (everywhere: boolean) => signOutHere({ everywhere }) });
   const signOut = async () => {
     setError(null);
     if (await confirmAction({ title: 'Cerrar sesión', message: 'Tendrás que volver a entrar para ver tu lista y tu cartera en este dispositivo. Tus datos se quedan guardados.', confirmLabel: 'Cerrar sesión' })) logout.mutate(false);

@@ -58,6 +58,13 @@ public final class AlertDtos {
     public record Keys(@NotBlank @Size(max = 200) String p256dh, @NotBlank @Size(max = 100) String auth) {
     }
 
+    public record EndpointRequest(@NotBlank @Size(max = 1000) String endpoint) {
+    }
+
+    /** El dispositivo de la cuenta con ese endpoint; null si no está en ella (sea de otra o de ninguna). */
+    public record PushDeviceId(Long id) {
+    }
+
     public record UnsubscribeRequest(@NotNull @Size(max = 1000) String endpoint) {
     }
 
