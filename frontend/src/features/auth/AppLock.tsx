@@ -23,7 +23,8 @@ export function AppLock() {
         if (lock) setLocked((now) => now ?? lock);
       } else if (!document.documentElement.hasAttribute('data-locked')) markSeen();
     };
-    const onLeave = () => { if (!document.documentElement.hasAttribute('data-locked')) markSeen(); };
+    // Una versión nueva recarga la app estando detrás: eso no es haberla usado.
+    const onLeave = () => { if (document.visibilityState === 'visible' && !document.documentElement.hasAttribute('data-locked')) markSeen(); };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', onLeave);
     return () => {

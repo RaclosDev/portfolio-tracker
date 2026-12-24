@@ -5,9 +5,12 @@ import { clearBadge } from './pushAccount.ts';
 export const pushSupported = () =>
   typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
+/** Safari en iPad dice ser un Mac: lo distingue la pantalla táctil. */
+const onIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (/macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
 /** En iPhone/iPad solo funcionan con la web añadida a la pantalla de inicio. */
 export const needsHomeScreen = () =>
-  /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.matchMedia('(display-mode: standalone)').matches;
+  onIos() && !window.matchMedia('(display-mode: standalone)').matches;
 
 /** `open` lleva a la dirección del aviso que se toque con la app abierta (ver `openPath.ts`). */
 export function registerServiceWorker(open: (path: string) => void) {
@@ -89,7 +92,7 @@ export async function activeSubscription(): Promise<PushSubscription | null> {
 /** Nombre del dispositivo para la lista de Ajustes («Android · Chrome»). */
 export function deviceLabel() {
   const ua = navigator.userAgent;
-  const os = /android/i.test(ua) ? 'Android' : /iphone|ipad/i.test(ua) ? 'iPhone/iPad' : /windows/i.test(ua) ? 'Windows' : /mac os/i.test(ua) ? 'Mac' : 'Otro';
+  const os = /android/i.test(ua) ? 'Android' : onIos() ? 'iPhone/iPad' : /windows/i.test(ua) ? 'Windows' : /mac os/i.test(ua) ? 'Mac' : 'Otro';
   const browser = /edg\//i.test(ua) ? 'Edge' : /firefox/i.test(ua) ? 'Firefox' : /chrome|crios/i.test(ua) ? 'Chrome' : /safari/i.test(ua) ? 'Safari' : 'Navegador';
   return `${os} · ${browser}`;
 }
@@ -98,8 +101,8 @@ const keysOf = (sub: PushSubscription) => sub.toJSON() as { endpoint: string; ke
 
 /** Pide permiso, se suscribe y lo registra en el servidor. Devuelve un texto de error o null. */
 export async function enablePush(): Promise<string | null> {
-  if (!pushSupported()) return 'Este navegador no admite notificaciones.';
   if (needsHomeScreen()) return 'En iPhone o iPad, primero añade la web a la pantalla de inicio (Compartir → Añadir a pantalla de inicio) y ábrela desde ahí.';
+  if (!pushSupported()) return 'Este navegador no admite notificaciones.';
   const { publicKey, enabled } = await api.pushKey();
   if (!enabled || !publicKey) return 'El servidor aún no tiene configuradas las notificaciones.';
   const permission = await Notification.requestPermission();

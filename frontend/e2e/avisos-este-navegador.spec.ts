@@ -111,3 +111,21 @@ test('cerrar sesión desde el bloqueo quita los avisos ya recibidos', async ({ p
   await expect.poll(() => server.calls.some((c) => c.path === '/api/auth/session/logout')).toBe(true);
   await expect(async () => expect(await closed(page)).toBe('2')).toPass();
 });
+
+test('en el iPad, que dice ser un Mac, explica cómo tener los avisos', async ({ page }) => {
+  const server = await mockServer(page);
+  server.intercept = async (route, path) => {
+    if (path !== '/api/push/key' && path !== '/api/push/devices') return false;
+    await route.fulfill({ json: path.endsWith('key') ? { publicKey: 'BAAA', enabled: true, nativeEnabled: false } : [] });
+    return true;
+  };
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(window, 'PushManager');
+    Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5 });
+    Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15' });
+  });
+  await page.goto('/lista/1');
+  const dialog = await openSection(page, 'Notificaciones');
+  await expect(dialog).toContainText('Añadir a pantalla de inicio');
+  await expect(dialog).not.toContainText('no admite notificaciones');
+});

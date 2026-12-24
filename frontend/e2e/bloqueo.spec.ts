@@ -57,3 +57,20 @@ test('con el bloqueo puesto, al abrir la app no se ve nada hasta poner la huella
     expect(await page.evaluate(() => localStorage.getItem('cartera.bloqueo'))).toBeNull();
   }).toPass();
 });
+
+test('si la app se recarga sola estando detrás, al volver pide la huella', async ({ page }) => {
+  await mockServer(page);
+  await page.goto('/cartera');
+  await expect(page.getByRole('tab', { name: 'Resumen' })).toBeVisible();
+  await page.evaluate(() => {
+    localStorage.setItem('cartera.bloqueo', JSON.stringify({ credentialId: 'AAAA', minutes: 5, account: localStorage.getItem('watchlist.auth-changed') ?? '' }));
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    // Una página que ya estaba detrás no vuelve a avisar al irse; esta, que en la prueba se ve, sí.
+    window.addEventListener('visibilitychange', (e) => e.stopImmediatePropagation(), true);
+    // Hace una hora que se dejó.
+    sessionStorage.setItem('cartera.bloqueo.visto', String(Date.now() - 3_600_000));
+  });
+  await page.reload();
+  await expect(page.getByRole('dialog', { name: 'Portfolio Tracker está bloqueada' })).toBeVisible();
+});

@@ -133,7 +133,7 @@ test('salir de la demo no quita el bloqueo de la cuenta de este navegador', asyn
   const lock = JSON.stringify({ credentialId: 'llave', minutes: 0, account: 'cuenta-1' });
   await page.evaluate((v) => localStorage.setItem('cartera.bloqueo', v), lock);
   await page.getByRole('button', { name: 'Ajustes' }).click();
-  await page.locator('dialog[open]').getByRole('button', { name: 'Cuenta', exact: true }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: /cuenta$/i }).click();
   await expect(page.getByRole('button', { name: 'Cerrar sesión' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Salir de la demo' }).click();
   await expect(page).toHaveURL(/^[^/]+\/\/[^/]+\/$/);

@@ -65,6 +65,8 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Ajustes y acceso
 
+- Si la app se actualiza sola en segundo plano, al volver pide la huella igualmente (#350).
+- En el iPad, Ajustes explica cómo activar las notificaciones en vez de decir que Safari no las admite (#350).
 - Salir de la demo ya no quita el bloqueo con huella ni los avisos de tu cuenta en ese navegador (#350).
 - Con la app bloqueada, «Cerrar sesión» ya no puede dejar tu cartera a la vista. Si no se puede cerrar, este dispositivo sigue recibiendo los avisos (#350).
 - Los ajustes guardados ya no vuelven atrás si después falla la conexión, y no se pregunta por cambios que no has hecho (#350).
