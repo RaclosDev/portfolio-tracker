@@ -6,6 +6,7 @@ import { ApiError, api } from '../../api/client.ts';
 import { useItems } from '../../api/hooks.ts';
 import { useBackClose } from '../../components/backClose.ts';
 import { Icon } from '../../components/Icon.tsx';
+import { confirmLeave } from '../../components/unsaved.ts';
 import { useMenuPopover } from '../../components/useMenuPopover.ts';
 import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { neighboursOf, slideTo } from '../../lib/valueSwipe.ts';
@@ -27,6 +28,9 @@ export interface PreviewPick {
  * que no se guarda hasta pulsar «Añadir».
  */
 type ListOption = { id: number; name: string; itemCount: number };
+
+/** Con algo a medio escribir, antes se guarda o se pregunta. */
+const leaving = (then: () => void) => void confirmLeave().then((ok) => { if (ok) then(); });
 
 export function SymbolPreview({ pick, existing: inOpenList, saved, settings, lists, listId, holdings, onBought, onSold, onIncome, onAdd, onNewList, onEdit, onPick, onClose }: {
   pick: PreviewPick;
@@ -88,19 +92,20 @@ export function SymbolPreview({ pick, existing: inOpenList, saved, settings, lis
   });
 
   const preview = useMemo<WatchlistRow | null>(() => {
-    if (inOpenList || !quote) return null;
+    // Sin cotización, lo que ya está en una lista se ve igual, como en ella.
+    if (inOpenList || (!quote && !(own && quoteQ.isError))) return null;
     const item: Item = own ?? {
       ...itemInputSchema.parse({ listId: 1, symbol }),
-      name: pick.name ?? quote.name ?? null,
-      isin: pick.isin ?? quote.isin ?? null,
+      name: pick.name ?? quote?.name ?? null,
+      isin: pick.isin ?? quote?.isin ?? null,
       id: saved?.item.id ?? 0,
       createdAt: '',
       updatedAt: '',
     };
     const targets = targetsQ.data?.targets ?? saved?.targets ?? null;
     const fxRate = !cur ? null : cur === settings.baseCurrency ? 1 : (fxQ.data?.[cur] ?? saved?.metrics.fxRate ?? null);
-    return { item, quote, targets, metrics: computeMetrics({ item, quote, targets, fxRate, settings, today: localToday() }) };
-  }, [inOpenList, own, saved, quote, symbol, pick.name, pick.isin, targetsQ.data, fxQ.data, cur, settings]);
+    return { item, quote: quote ?? null, targets, metrics: computeMetrics({ item, quote: quote ?? null, targets, fxRate, settings, today: localToday() }) };
+  }, [inOpenList, own, saved, quote, quoteQ.isError, symbol, pick.name, pick.isin, targetsQ.data, fxQ.data, cur, settings]);
 
   /** La fila guardada en la lista: la que ya está en pantalla o, desde fuera de ella, la que se monta con sus precios. */
   const existing = inOpenList ?? (own && preview ? preview : undefined);
@@ -145,14 +150,14 @@ export function SymbolPreview({ pick, existing: inOpenList, saved, settings, lis
     const r = recent.find((x) => x.symbol === id);
     onPick({ symbol: id, name: r?.name ?? null, isin: r?.isin ?? null, among: pick.among });
   };
-  const near = pick.among && neighboursOf(railSymbols, railSymbols.indexOf(symbol), (to, dir) => slideTo(dir, () => flushSync(() => open(to))));
+  const near = pick.among && neighboursOf(railSymbols, railSymbols.indexOf(symbol), (to, dir) => leaving(() => slideTo(dir, () => flushSync(() => open(to)))));
   const rail =
     railItems.length > 1 ? (
       <TickerRail
         label="Buscados recientemente"
         items={railItems}
         currentId={symbol}
-        onPick={(id) => open(String(id))}
+        onPick={(id) => leaving(() => open(String(id)))}
       />
     ) : undefined;
 
@@ -161,14 +166,14 @@ export function SymbolPreview({ pick, existing: inOpenList, saved, settings, lis
   const addMenu = (
     <div {...menu.menuProps} aria-label="Añadir a la lista" className="list-menu">
       {lists.map((l) => (
-        <button key={l.id} type="button" role="menuitem" className="list-menu__item" disabled={has(l.id)} onClick={() => menu.pick(() => onAdd(l.id))}>
+        <button key={l.id} type="button" role="menuitem" className="list-menu__item" disabled={has(l.id)} onClick={() => menu.pick(() => leaving(() => onAdd(l.id)))}>
           <span className="list-menu__check">{has(l.id) && <Icon name="check" size={14} />}</span>
           <span className="list-menu__name">{l.name}</span>
           <span className="list-menu__count">{l.itemCount}</span>
         </button>
       ))}
       <hr className="list-menu__sep" />
-      <button type="button" role="menuitem" className="list-menu__item list-menu__item--new" onClick={() => menu.pick(onNewList)}>
+      <button type="button" role="menuitem" className="list-menu__item list-menu__item--new" onClick={() => menu.pick(() => leaving(onNewList))}>
         <span className="list-menu__check"><Icon name="plus" size={14} /></span>
         <span className="list-menu__name">Nueva lista…</span>
       </button>
@@ -185,7 +190,7 @@ export function SymbolPreview({ pick, existing: inOpenList, saved, settings, lis
   ) : (
     <>
       <span ref={menu.anchor} className="preview__split">
-        <button type="button" className="btn btn--primary preview__add" onClick={() => (current ? onAdd(current.id) : onNewList())}>
+        <button type="button" className="btn btn--primary preview__add" disabled={itemsQ.isLoading} onClick={() => (current ? onAdd(current.id) : onNewList())}>
           <Icon name="plus" size={16} />
           <span className="preview__add-label">{current ? `Añadir a ${current.name}` : 'Nueva lista'}</span>
         </button>
@@ -212,10 +217,10 @@ export function SymbolPreview({ pick, existing: inOpenList, saved, settings, lis
       aria-label={`Ficha de ${label}`}
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        leaving(onClose);
       }}
       onMouseDown={(e) => {
-        if (e.target === ref.current) onClose();
+        if (e.target === ref.current) leaving(onClose);
       }}
     >
       {row ? (

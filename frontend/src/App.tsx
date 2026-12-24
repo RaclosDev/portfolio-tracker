@@ -12,6 +12,7 @@ import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSes
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
 import { heldCount, useCarteraModel } from './features/cartera/model.ts';
 import { dismissToast, toast, toastError } from './components/feedback.tsx';
+import { confirmLeave } from './components/unsaved.ts';
 import { offlineHint } from './lib/errorMessage.ts';
 import { count, num, timeAgo } from './lib/format.ts';
 import { applyAppearance, applyColors } from './lib/theme.ts';
@@ -399,8 +400,13 @@ function AppScreen({ route }: { route: AppRoute }) {
     // La búsqueda de símbolos del propio gráfico abre el valor elegido.
     const onOpen = (e: Event) => {
       const r = (e as CustomEvent<SymbolSearchResult>).detail;
-      rememberSymbol(r);
-      setPeek({ symbol: r.symbol, name: r.name, isin: r.isin ?? null });
+      const show = () => {
+        rememberSymbol(r);
+        setPeek({ symbol: r.symbol, name: r.name, isin: r.isin ?? null });
+      };
+      // Sobre la ficha de otro valor, la sustituye: lo que se esté escribiendo en ella se guarda o se pregunta.
+      if (peekNow.current) void confirmLeave().then((ok) => { if (ok) show(); });
+      else show();
     };
     window.addEventListener('chart:search', onSearch);
     window.addEventListener('chart:open', onOpen);

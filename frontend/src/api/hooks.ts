@@ -41,7 +41,7 @@ export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: ap
 export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists, staleTime: ACCOUNT_STALE_MS, refetchInterval: untilLoaded });
 
 /** Los valores de todas las listas, con sus precios de compra y venta. */
-export const useItems = () => useQuery({ queryKey: keys.items, queryFn: api.items });
+export const useItems = () => useQuery({ queryKey: keys.items, queryFn: api.items, refetchInterval: untilLoaded });
 
 /** Cada cuánto se piden los precios de lo que está en pantalla (lista o cartera), como el gráfico abierto. */
 export const LIVE_REFRESH_MS = 2_000;
