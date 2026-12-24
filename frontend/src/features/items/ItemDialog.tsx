@@ -381,7 +381,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
           </div>
           <div className="field">
             <label htmlFor="bn">Bróker</label>
-            <input id="bn" value={brokerName} onChange={(e) => setBrokerName(e.target.value)} />
+            <input id="bn" maxLength={40} value={brokerName} onChange={(e) => setBrokerName(e.target.value)} />
           </div>
           {/* El consenso no se edita: se queda como referencia junto al objetivo. */}
           {row?.targets?.mean != null && (
@@ -428,7 +428,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
     { key: 'notes', filled: !!item?.notes, content: (
       <div className="field field--wide">
         <label htmlFor="notes">Notas</label>
-        <textarea id="notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <textarea id="notes" rows={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
     ) },
     { key: 'muted', filled: isMuted(item?.mutedUntil, localToday()), content: (
@@ -460,7 +460,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
       <div className="grid-3">
         <div className="field">
           <label htmlFor="item-ticker">Ticker</label>
-          <input id="item-ticker" value={ticker} onChange={(e) => setTicker(e.target.value.toUpperCase())} placeholder={tickerFromSymbol(symbol)} />
+          <input id="item-ticker" maxLength={32} value={ticker} onChange={(e) => setTicker(e.target.value.toUpperCase())} placeholder={tickerFromSymbol(symbol)} />
         </div>
         <div className="field">
           <label htmlFor="item-isin">ISIN</label>
@@ -468,7 +468,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
         </div>
         <div className="field">
           <label htmlFor="name">Nombre</label>
-          <input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder={quote?.name ?? 'El del mercado'} />
+          <input id="name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder={quote?.name ?? 'El del mercado'} />
         </div>
       </div>
     ) },

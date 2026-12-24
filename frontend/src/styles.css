@@ -248,6 +248,7 @@ p, li { text-wrap: pretty; }
 .list-menu__split.tab--active { background: var(--surface-2); color: var(--text); font-weight: 600; }
 .list-menu__open, .list-menu__toggle { display: inline-flex; align-items: center; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .list-menu__open { gap: 6px; min-width: 0; padding: 6px 4px 6px 12px; border-radius: 8px 0 0 8px; white-space: nowrap; }
+.list-menu__open:focus-visible, .list-menu__toggle:focus-visible { outline-offset: -2px; } /* las pestañas recortan lo que sale */
 .list-menu__toggle { padding: 6px 8px 6px 4px; border-radius: 0 8px 8px 0; color: var(--text-2); }
 .list-menu__open:hover, .list-menu__toggle:hover, .list-menu__toggle[aria-expanded='true'] { background: var(--surface-2); color: var(--text); }
 .list-menu__split.tab--active :is(.list-menu__open, .list-menu__toggle):hover { background: color-mix(in oklab, var(--surface-2), var(--text) 8%); }
@@ -562,7 +563,7 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 .holding-pop__list dd { margin: 0; text-align: right; }
 .holding-pop__list .delta { font-size: inherit; }
 .holding-pop__sub { margin: 6px 0 0; color: var(--text-2); font-size: var(--fs-xs); }
-.note-pop, .app-tip { position: fixed; inset: auto; margin: 0; max-width: 320px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
+.note-pop, .app-tip { position: fixed; inset: auto; margin: 0; max-width: 320px; max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
   background: var(--surface); color: var(--text); box-shadow: var(--shadow); font-size: var(--fs-sm); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
 .app-tip { max-width: 280px; padding: 6px 10px; pointer-events: none; }
 
@@ -3032,7 +3033,7 @@ dialog select:not([multiple]) {
   .row-expand .xp .xp__switch, html.topbar-hidden .row-expand .xp .xp__switch { top: 56px; }
   .row-expand .xp--show-grafico { padding-bottom: 0; }
   /* Al editar: una fila cómoda por precio; el estado ya lo dice el color del punto. */
-  .sheet--editing .sheet-level__name { white-space: nowrap; }
+  .sheet--editing .sheet-level__name:not(.sheet-check) { white-space: nowrap; }
   .sheet--editing .sheet-level__name small { display: none; }
   .sheet--editing .sheet-input:not(.sheet-input--notes) { height: 44px; margin: 0; }
   .sheet--editing .sheet-level { padding-block: 4px; }
