@@ -67,7 +67,7 @@ export interface OperationDraft {
   priceIsLive?: boolean;
   /** Vacía: la pone quien apunta, y el foco va a ella (un dividendo por apuntar solo trae su fecha ex). */
   date?: string;
-  /** Importe bruto de un cobro, en euros. */
+  /** Importe bruto de un cobro, en euros. Puede llegar con el formulario ya abierto. */
   gross?: number;
   /** Copia de otra operación: el foco va a la cantidad, ya marcada para escribir la de esta vez. */
   repeat?: boolean;
@@ -168,6 +168,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const grossDraft = draft?.gross != null ? draft.gross.toFixed(2).replace('.', ',') : '';
   const [amount, setAmount] = useState(op ? str(op.amountEur) : grossDraft);
   const [amountTouched, setAmountTouched] = useState(!!op);
+  /** Lo ha escrito la persona, aunque luego lo haya borrado. */
+  const grossTouched = useRef(false);
   const [whEs, setWhEs] = useState(str(op?.withholdingEs));
   const [whForeign, setWhForeign] = useState(str(op?.withholdingForeign));
   const [ratio, setRatio] = useState(op ? str(op.splitRatio) : (draft?.ratio ?? ''));
@@ -205,7 +207,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const fieldMessage = (id: OperationField) =>
     fieldError?.field === id ? <span id={`${id}-error`} className="field__error">{fieldError.message}</span> : null;
   // Cambios sin guardar: solo lo que escribe el usuario (el símbolo y la divisa también los rellena la búsqueda de cotización).
-  const formState = JSON.stringify([type, date, ticker, shares, autoPrice ? '' : priceRaw, fees, fx, amount, whEs, whForeign, ratio, brokerTouched && broker, notes, dayOrder, transferRef, review]);
+  const formState = JSON.stringify([type, date, ticker, shares, autoPrice ? '' : priceRaw, fees, fx, amount === grossDraft ? 'propuesto' : amount, whEs, whForeign, ratio, brokerTouched && broker, notes, dayOrder, transferRef, review]);
   const [initialForm] = useState(formState);
   const dirty = formState !== initialForm;
   const qc = useQueryClient();
@@ -213,6 +215,13 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const t = ticker.trim().toUpperCase();
   const quoteSymbol = symbol ?? (/^0P[A-Z0-9]{8}(?:\.[A-Z]{1,3})?$|^[A-Z]{2}[A-Z0-9]{9}\d$|^BORSA:2FADB\d+$|^[A-Z]+:[A-Z]{2}[A-Z0-9]{9}\d$/.test(t) ? t : '');
   const known = instruments.find((i) => i.ticker === t);
+  // El bruto que llega tarde solo rellena un campo sin tocar, y si se sigue apuntando ese mismo cobro. No mueve el foco.
+  useEffect(() => {
+    if (!grossDraft || amount || grossTouched.current || type !== draft?.type || t !== draft.ticker?.toUpperCase()) return;
+    setAmount(grossDraft);
+    setFieldError((e) => (e?.field === 'op-gross' ? null : e));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [grossDraft]);
   const foreign = currency !== 'EUR';
   const income = isIncome(type);
   const transfer = type === 'transfer_out' || type === 'transfer_in';
@@ -714,7 +723,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
             <div className="op-pair">
               <div className="field">
                 <label htmlFor="op-gross">Importe bruto</label>
-                <input id="op-gross" data-private={hidden || undefined} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} {...invalid('op-gross')} />
+                <input id="op-gross" data-private={hidden || undefined} inputMode="decimal" value={amount} onChange={(e) => { grossTouched.current = true; setAmount(e.target.value); }} {...invalid('op-gross')} />
                 {fieldMessage('op-gross')}
                 <Seen raw={amount} />
               </div>
