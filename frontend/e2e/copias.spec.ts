@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mockServer, SETTINGS } from './mockServer';
+import { mockServer, portfolio, SETTINGS } from './mockServer';
 
 /* Copias: lo restaurado es lo que se ve y lo que queda, también si la respuesta no llega. */
 const LOCAL = 'watchlist.cartera.reparto';
@@ -24,7 +24,11 @@ for (const how of ['fichero', 'servidor', 'sin respuesta'] as const) {
     }, LOCAL);
     let restored = false;
     s.intercept = async (route, path, method) => {
-      if (path === '/api/prefs' && method === 'GET') await route.fulfill({ json: restored ? {} : { [LOCAL]: 'sector' } });
+      const prefs = restored ? {} : { [LOCAL]: 'sector' };
+      const list = { id: 1, name: 'Mi lista', itemCount: 0 };
+      if (path === '/api/prefs' && method === 'GET') await route.fulfill({ json: prefs });
+      else if (path === '/api/bootstrap') await route.fulfill({ json: { settings: SETTINGS, lists: [list], visited: [], touchedOrders: [], listId: 1,
+        watchlist: { list, rows: [], fx: {}, settings: SETTINGS, generatedAt: new Date().toISOString() }, portfolio: portfolio(s), prefs } });
       else if (path === '/api/snapshots') await route.fulfill({ json: [{ id: 7, createdAt: '2026-12-21T10:00:00Z', reason: 'diaria', items: 1, operations: 2 }] });
       else if (method === 'POST' && (path === '/api/backup' || path === '/api/snapshots/7/restore')) {
         restored = true;
