@@ -875,13 +875,16 @@ function annulled(rows: Cell[][], options: ImportOptions, typeOf: (row: Cell[]) 
 }
 
 export const CUT_ROW = 'La última fila tiene menos columnas que las demás: el archivo puede estar cortado.';
-/** La última fila (desde 1) si se queda corta frente a todas las demás; 0 si no. Un pie con una sola celda no cuenta. */
+/**
+ * La última fila (desde 1) si le faltan columnas que tienen todas las demás; 0 si no. Una sola no cuenta (DEGIRO se come la
+ * última coma en algunas filas), y una línea suelta es un pie.
+ */
 export function cutLastRow(rows: Cell[][], headerIndex: number): number {
   let last = rows.length - 1;
   while (last > headerIndex && rows[last]!.every((v) => !text(v))) last--;
   const width = rows[last]?.length ?? 0;
-  if (last <= headerIndex + 1 ? width >= (rows[headerIndex]?.length ?? 0) : rows.slice(headerIndex + 1, last).some((r) => r.length <= width && r.some((v) => text(v)))) return 0;
-  return last > headerIndex && width > 1 ? last + 1 : 0;
+  if (last <= headerIndex || width < 2 || (rows[headerIndex]?.length ?? 0) < width + 2) return 0;
+  return rows.slice(headerIndex + 1, last).some((r) => r.length < width + 2 && r.some((v) => text(v))) ? 0 : last + 1;
 }
 
 /** Un ratio sacado de cantidades redondeadas («7,451195 / 29,80478»): el entero, o uno entre un entero, si está pegado. */
@@ -923,8 +926,8 @@ export function splitPairs(legs: SplitLeg[]): Map<number, { message: string; rat
   });
   return found;
 }
-/** Las columnas que llevan todas las órdenes de verdad: la comisión y el número de orden. */
-const ORDER_TITLE = /\b(?:orden|order|comision(?:es)?|costes|gastos|fees?|commissions?|venue|centro de ejecucion)\b/;
+/** Lo que llevan las órdenes de verdad: su número y, si el archivo no lo trae, la comisión. */
+const ORDER_TITLE = /\b(?:orden|order)\b/, FEE_TITLE = /\b(?:comision(?:es)?|costes|gastos|fees?|commissions?)\b/;
 
 const DERIVATIVE = /^(?:(?:equity and index |stock )?options?|opcion(?:es)?|opt|futures?|futuros?|fut|fop|cfds?|warrants?|war)$/;
 const DERIVATIVE_TICKER = /\b\d{2}[A-Z]{3}\d{2} [\d.]+ [CP]$|\d{6}[CP]\d{8}$/;
@@ -1178,9 +1181,10 @@ export function previewImport(data: Cell[][], headerIndex: number, options: Impo
 function generalPairs(body: Cell[][], header: Cell[], options: ImportOptions, typeOf: (row: Cell[]) => RowType, headerIndex: number) {
   const n = (row: Cell[], field: ImportField) => { try { return Math.abs(importNumber(getCell(row, options.columns, field), options.numberFormat) ?? 0); } catch { return 0; } };
   const trades = body.map((row) => { const { type } = typeOf(row); return type === 'buy' || type === 'sell' ? type : null; });
-  const total = trades.filter(Boolean).length, marks: number[] = [];
   if (!trades.includes('buy') || !trades.includes('sell')) return new Map<number, never>();
-  header.forEach((v, i) => { if (ORDER_TITLE.test(headerText(v)) && body.filter((row, k) => trades[k] && text(row[i])).length > total / 2) marks.push(i); });
+  const total = trades.filter(Boolean).length, filled = (i: number) => body.filter((row, k) => trades[k] && text(row[i])).length;
+  const find = (title: RegExp, least: number) => header.flatMap((v, i) => title.test(headerText(v)) && filled(i) > least ? [i] : []);
+  const orders = find(ORDER_TITLE, 0), marks = orders.length ? orders : find(FEE_TITLE, total / 2);
   return splitPairs(body.map((row, i): SplitLeg => {
     const type = trades[i], shares = type ? n(row, 'shares') : 0, price = type ? n(row, 'price') : 0;
     let date = '';

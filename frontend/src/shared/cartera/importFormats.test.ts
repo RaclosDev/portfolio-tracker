@@ -367,7 +367,7 @@ describe('formatos conocidos: lo que se sale de la muestra', () => {
   it('un archivo cortado a mitad de fila o de comillas', () => {
     const cut = (csv: string, n: number) => saved(read(csv.slice(0, csv.length - n)));
     expect(cut(DEGIRO_ES.split('\n').slice(0, 3).join('\n'), 60).at(-1)).toMatch(/^error/);
-    expect(cut(T212.split('\n').slice(0, 3).join('\n'), 22).at(-1)).toMatch(/^(error|duda)/);
+    expect(cut(T212.split('\n').slice(0, 3).join('\n'), 16).at(-1)).toMatch(/^(error|duda)/);
     expect(() => read(`${SCHWAB}\n"05/14`)).toThrow('sin cerrar');
   });
   it('desde Excel, con fechas y números de verdad', () => {
@@ -412,8 +412,8 @@ describe('formatos conocidos, con operaciones al azar: lo que entra sin aviso es
     'DEGIRO con coma': { head: DEGIRO_ES.split('\n')[0]!, line: (t) => { const v = cent(gross(t) / t.fx), s = t.sell ? 1 : -1, c = t.usd ? 'USD' : 'EUR'; return quote([`${p2(t.d)}-${p2(t.m)}-${t.y}`, '10:00', 'X', t.isin, 'A', 'B', t.sell ? -t.shares : t.shares, es(t.price, 4), c, es(s * gross(t)), c, es(s * v), 'EUR', t.usd ? es(t.fx, 4) : '', t.fee ? es(-t.fee) : '', 'EUR', es(s * v - t.fee), 'EUR', 'abcd-1234']); } },
     'DEGIRO con punto': { head: DEGIRO_EN.split('\n')[0]!, line: (t) => { const v = cent(gross(t) / t.fx), s = t.sell ? 1 : -1, c = t.usd ? 'USD' : 'EUR'; return [`${p2(t.d)}-${p2(t.m)}-${t.y}`, '10:00', 'X', t.isin, 'A', 'B', t.sell ? -t.shares : t.shares, t.price.toFixed(4), c, (s * gross(t)).toFixed(2), c, (s * v).toFixed(2), 'EUR', t.usd ? t.fx.toFixed(4) : '', t.fee ? -t.fee : '', 'EUR', (s * v - t.fee).toFixed(2), 'EUR', 'abcd-1234'].join(','); } },
     Schwab: { onlyUsd: true, head: SCHWAB.split('\n')[0]!, line: (t) => quote([`${p2(t.m)}/${p2(t.d)}/${t.y}`, t.sell ? 'Sell' : 'Buy', 'AAPL', 'APPLE', en(t.shares).slice(0, -3), `$${en(t.price)}`, t.fee ? `$${en(t.fee)}` : '', `${t.sell ? '' : '-'}$${en(gross(t) + (t.sell ? -t.fee : t.fee))}`]) },
-    'Trading 212': { head: T212.split('\n')[0]!, line: (t) => [t.sell ? 'Limit sell' : 'Market buy', `${t.y}-${p2(t.m)}-${p2(t.d)} 10:00:00`, t.isin, 'X', 'X', '', 'id', t.shares.toFixed(10), t.price.toFixed(10), t.usd ? 'USD' : 'EUR', t.fx.toFixed(8), '', '', (cent(gross(t) / t.fx) + (t.sell ? -t.fee : t.fee)).toFixed(2), 'EUR', t.fee || '', 'EUR', '', ''].join(',') },
-    'IBKR Flex': { head: FLEX.split('\n')[0]!, line: (t) => { const c = t.usd ? 'USD' : 'EUR'; return quote(['U1', c, 1 / t.fx, 'STK', 'X', 'X', t.isin, '', `${t.y}${p2(t.m)}${p2(t.d)}`, t.sell ? -t.shares : t.shares, t.price, gross(t), 0, -cent(t.fee * t.fx), c, '', t.sell ? 'SELL' : 'BUY', 'O', 'EXECUTION']); } },
+    'Trading 212': { head: T212.split('\n')[0]!, line: (t) => [t.sell ? 'Limit sell' : 'Market buy', `${t.y}-${p2(t.m)}-${p2(t.d)} 10:00:00`, t.isin, t.usd ? 'AAPL' : 'VWCE', 'X', '', 'id', t.shares.toFixed(10), t.price.toFixed(10), t.usd ? 'USD' : 'EUR', t.fx.toFixed(8), '', '', (cent(gross(t) / t.fx) + (t.sell ? -t.fee : t.fee)).toFixed(2), 'EUR', t.fee || '', 'EUR', '', ''].join(',') },
+    'IBKR Flex': { head: FLEX.split('\n')[0]!, line: (t) => { const c = t.usd ? 'USD' : 'EUR'; return quote(['U1', c, 1 / t.fx, 'STK', t.usd ? 'AAPL' : 'VWCE', 'X', t.isin, '', `${t.y}${p2(t.m)}${p2(t.d)}`, t.sell ? -t.shares : t.shares, t.price, gross(t), 0, -cent(t.fee * t.fx), c, '', t.sell ? 'SELL' : 'BUY', 'O', 'EXECUTION']); } },
   };
   it.each(Object.entries(WRITERS))('%s', (_name, { head, line, onlyUsd }) => {
     let wrong = 0, entered = 0, all = 0;
