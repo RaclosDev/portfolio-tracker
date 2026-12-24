@@ -63,6 +63,8 @@ export interface Lot {
    * null si la compra no lo permite saber (sin cambio ni precio): entonces se usa el cambio de hoy.
    */
   costNative: number | null;
+  /** Divisa de `costNative`, solo si el valor cotiza en bolsas de distinta divisa; sin ella, es la de la cotización. */
+  nativeCurrency?: string;
   taxCostEur: number;
   /** Pérdidas aplazadas por la regla de los dos meses que lleva este lote y aún no se han integrado. */
   deferredLossEur: number;
@@ -256,7 +258,7 @@ export function putBackOrder<T extends Pick<Operation, 'date' | 'type' | 'id'> &
  * Lo que el motor necesita de un valor: su ISIN para agrupar y su tipo para la recompra y los traspasos.
  * `kindSource`: de dónde sale el tipo (ver `instrumentKindInfo`); sin él, se da por guardado si hay tipo.
  */
-export type LedgerInstrument = Pick<Instrument, 'ticker' | 'symbol' | 'isin'> & { name?: string | null; kind?: InstrumentKind | null; kindSource?: KindSource };
+export type LedgerInstrument = Pick<Instrument, 'ticker' | 'symbol' | 'isin'> & { currency?: string | null; name?: string | null; kind?: InstrumentKind | null; kindSource?: KindSource };
 
 /** Valores con su tipo: el guardado; si no hay, el de la cotización; si tampoco, el que se deduce del símbolo y el nombre. */
 export function withKinds(
@@ -377,9 +379,13 @@ function costInQuoteUnit(l: Pick<Lot, 'costNative' | 'costEur'>, currency: strin
   return inMinor && Object.values(MINOR_CURRENCIES).includes(currency) ? native / 100 : native;
 }
 
+/** Libras y peniques son la misma divisa: `averageNativePrice` ya las pasa a la unidad de la cotización. */
+const majorOf = (currency: string) => MINOR_CURRENCIES[currency] ?? currency;
+
 /**
  * Precio medio de las acciones que quedan, en la divisa de la cotización y con el cambio de cada compra.
- * `fxToday` (unidades por 1 €) solo se usa para los lotes cuyo coste en divisa no se conoce.
+ * `fxToday` (unidades por 1 €) solo se usa para los lotes cuyo coste en esa divisa no se conoce (o es de
+ * otra: el mismo ISIN comprado en euros y cotizando en dólares).
  */
 export function averageNativePrice(t: Pick<TickerLedger, 'openLots'>, currency: string, fxToday: number | null): number | null {
   const shares = t.openLots.reduce((s, l) => s + l.shares, 0);
@@ -387,15 +393,12 @@ export function averageNativePrice(t: Pick<TickerLedger, 'openLots'>, currency: 
   if (currency === 'EUR') return t.openLots.reduce((s, l) => s + l.costEur, 0) / shares;
   let native = 0;
   for (const l of t.openLots) {
-    if (l.costNative != null) native += costInQuoteUnit(l, currency);
+    if (l.costNative != null && (!l.nativeCurrency || majorOf(l.nativeCurrency) === majorOf(currency))) native += costInQuoteUnit(l, currency);
     else if (fxToday) native += l.costEur * fxToday;
     else return null;
   }
   return native / shares;
 }
-
-/** Libras y peniques son la misma divisa: `averageNativePrice` ya las pasa a la unidad de la cotización. */
-const majorOf = (currency: string) => MINOR_CURRENCIES[currency] ?? currency;
 
 /**
  * El precio medio que quedaría tras una compra, con la cuenta de `averageNativePrice` y el lote que crearía el registro.
@@ -480,6 +483,16 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
     i.kind ? { kind: i.kind, source: i.kindSource ?? 'stored' as KindSource } : instrumentKindInfo(i)]));
   // El tipo de la posición es el de su ticker canónico; sin datos del valor, lo que no parece un fondo es una acción.
   const kindOfKey = (key: string) => kinds.get(key) ?? instrumentKindInfo({ ticker: key });
+  // Divisa de cada bolsa en las posiciones que las mezclan: ahí el coste en divisa de un lote puede no ser el de la cotización.
+  const listed = new Map<string, Set<string>>();
+  for (const i of instruments) if (i.currency) listed.set(keyOf(i.ticker), (listed.get(keyOf(i.ticker)) ?? new Set()).add(majorOf(i.currency)));
+  const currencyByTicker = new Map(instruments.map((i) => [i.ticker, i.currency]));
+  const lotCurrency = (op: Operation): string | undefined => {
+    const currency = currencyByTicker.get(op.ticker);
+    // Un valor en euros con cambio se apuntó en otra divisa: la de su cotización (como en `operationCurrency`).
+    if (!currency || (currency === 'EUR' && op.fxRate !== 1)) return undefined;
+    return listed.get(keyOf(op.ticker))!.size > 1 ? currency : undefined;
+  };
   const states = new Map<string, TickerState>();
   const sales: Sale[] = [];
   const income: IncomeItem[] = [];
@@ -580,7 +593,7 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
         for (const lot of transfer.lots) {
           const quantity = shares * lot.shares / total;
           t.openLots.push({ ...lot, ticker: op.ticker, broker: op.broker, shares: quantity, sharesBought: quantity,
-            costNative: op.fxRate !== 1 ? lot.costEur * op.fxRate : null });
+            costNative: op.fxRate !== 1 ? lot.costEur * op.fxRate : null, nativeCurrency: lotCurrency(op) });
         }
         t.investedEur += transfer.lots.reduce((sum, lot) => sum + lot.costEur, 0);
         // La antigüedad de los lotes traspasados decide el FIFO de futuras ventas.
@@ -604,6 +617,7 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
           shares,
           costEur: op.amountEur,
           costNative: nativeCost(op),
+          nativeCurrency: lotCurrency(op),
           taxCostEur: op.amountEur,
           deferredLossEur: 0,
           matches: [],

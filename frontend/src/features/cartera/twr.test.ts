@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PortfolioHistoryPoint } from '@/shared';
-import { timeWeighted } from './twr.ts';
+import { indexReturns, timeWeighted } from './twr.ts';
 
 const pt = (date: string, valueEur: number | null, purchasesEur = 0, salesEur = 0, incomeEur = 0, startingValueEur = 1000): PortfolioHistoryPoint => ({
   date, valueEur, constantFxEur: null, fxEffectEur: null, startingValueEur, resultEur: null, purchasesEur, salesEur, incomeEur, missing: [],
@@ -56,5 +56,26 @@ describe('rentabilidad ponderada por tiempo', () => {
 
   it('un día sin precios corta la serie', () => {
     expect(timeWeighted([pt('2026-01-01', 1000), pt('2026-01-02', null), pt('2026-01-03', 1100)])[1]).toBeNull();
+  });
+});
+
+describe('el índice en el periodo', () => {
+  // Cinco años de subida: 50 → 100. La última vela, el 31 de diciembre.
+  const candles = [{ t: '2022-01-03', c: 50 }, { t: '2026-12-30', c: 99 }, { t: '2026-12-31', c: 100 }];
+  const on = (...dates: string[]) => dates.map((date) => ({ date }));
+
+  it('sin velas dentro del periodo (1 y 2 de enero, fin de semana), no ha subido nada', () => {
+    expect(indexReturns(candles, on('2027-01-01'))).toEqual([0]);
+    expect(indexReturns(candles, on('2027-01-01', '2027-01-02'))).toEqual([0, 0]);
+  });
+
+  it('con la primera vela del año, cuenta desde el cierre del 31 de diciembre', () => {
+    const r = indexReturns([...candles, { t: '2027-01-04', c: 102 }], on('2027-01-01', '2027-01-04'));
+    expect(r).toEqual([0, expect.closeTo(0.02)]);
+  });
+
+  it('un periodo anterior a la primera vela no tiene dato hasta que la hay', () => {
+    expect(indexReturns(candles, on('2022-01-02', '2022-01-03'))).toEqual([null, 0]);
+    expect(indexReturns([], on('2027-01-01'))).toEqual([null]);
   });
 });

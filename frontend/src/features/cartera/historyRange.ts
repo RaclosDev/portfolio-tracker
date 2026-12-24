@@ -22,3 +22,21 @@ export function periodStart(period: HistoryPeriod, today: string, first: string)
   date.setUTCDate(Math.min(day, last));
   return [first, date.toISOString().slice(0, 10)].sort()[1]!;
 }
+
+export const dateLabel = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('es-ES');
+/** «del 1/1/2027 al 2/1/2027» o, si es un solo día, «el 1/1/2027». */
+export const rangeLabel = (from: string, to: string) => (from === to ? `el ${dateLabel(to)}` : `del ${dateLabel(from)} al ${dateLabel(to)}`);
+
+/**
+ * Fechas de los extremos del eje, con su sitio. Un solo día lleva una sola fecha. Si con la letra grande no caben, la
+ * primera se corre a la izquierda (`px`: tamaño de la letra; cada cifra ocupa unos 0,62 em).
+ */
+export function axisEnds(from: string, to: string, x0: number, x1: number, px: number): { x: number; anchor: 'start' | 'end'; text: string }[] {
+  const start = dateLabel(from);
+  if (from === to) return [{ x: x0, anchor: 'start', text: start }];
+  const end = dateLabel(to);
+  return [
+    { x: Math.max(0, Math.min(x0, x1 - 10 - (start.length + end.length) * px * 0.62)), anchor: 'start', text: start },
+    { x: x1, anchor: 'end', text: end },
+  ];
+}
