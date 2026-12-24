@@ -30,6 +30,8 @@ import { instrumentKindInfo, type InstrumentKind, type KindSource } from './kind
 const EPS = 1e-6;
 /** Parte de un importe del lote: entero si se toma todo, si no en céntimos (los importes se guardan con céntimos). */
 const portion = (amount: number, f: number, whole: boolean) => (whole ? amount : cents(amount * f));
+/** Pérdida que aplazan `take` de las `left` acciones que quedan por asignar: la última se lleva los céntimos que falten. */
+const lossPart = (loss: number, take: number, left: number) => (take >= left - EPS ? loss : cents((loss * take) / left));
 /** Meses de la regla de recompra: dos para lo que cotiza en bolsa, doce para lo que no (fondos de inversión). */
 export const REPURCHASE_MONTHS_LISTED = 2;
 export const REPURCHASE_MONTHS_UNLISTED = 12;
@@ -77,6 +79,8 @@ export interface SaleMatch {
   shares: number;
   costEur: number;
   taxCostEur: number;
+  /** Pérdida de este lote sujeta a la regla de recompra (≥ 0): la suya más la aplazada antes que traía. */
+  lossEur: number;
 }
 
 export interface Sale {
@@ -274,7 +278,8 @@ export function withKinds(
 interface Pending {
   saleId: number;
   until: string;
-  lossPerShare: number;
+  /** Pérdida que aplazarían entre todas las `sharesLeft`. */
+  lossLeft: number;
   sharesLeft: number;
 }
 
@@ -554,6 +559,12 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
             costBought: costEur, costEur, costNative: null,
             taxCostEur: portion(lot.taxCostEur, fraction, whole), deferredLossEur: portion(lot.deferredLossEur, fraction, whole), matches: [] };
           moved.push(part);
+          for (const count of [washUsed, scripShares]) {
+            const n = count.get(lot);
+            if (!n) continue;
+            count.set(part, n * fraction);
+            count.set(lot, n * (1 - fraction));
+          }
           lot.shares -= take;
           lot.costEur = cents(lot.costEur - part.costEur);
           if (lot.costNative != null) lot.costNative *= 1 - fraction;
@@ -592,8 +603,14 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
         const total = transfer.lots.reduce((sum, lot) => sum + lot.shares, 0);
         for (const lot of transfer.lots) {
           const quantity = shares * lot.shares / total;
-          t.openLots.push({ ...lot, ticker: op.ticker, broker: op.broker, shares: quantity, sharesBought: quantity,
-            costNative: op.fxRate !== 1 ? lot.costEur * op.fxRate : null, nativeCurrency: lotCurrency(op) });
+          const arrived: Lot = { ...lot, ticker: op.ticker, broker: op.broker, shares: quantity, sharesBought: quantity,
+            costNative: op.fxRate !== 1 ? lot.costEur * op.fxRate : null, nativeCurrency: lotCurrency(op) };
+          // Lo que ya aplazaba una pérdida la sigue aplazando en el otro fondo: no puede aplazar otra.
+          for (const count of [washUsed, scripShares]) {
+            const n = count.get(lot);
+            if (n) count.set(arrived, (n * quantity) / lot.shares);
+          }
+          t.openLots.push(arrived);
         }
         t.investedEur += transfer.lots.reduce((sum, lot) => sum + lot.costEur, 0);
         // La antigüedad de los lotes traspasados decide el FIFO de futuras ventas.
@@ -637,7 +654,8 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
           if (p.sharesLeft <= EPS || op.date > p.until) continue;
           const take = Math.min(p.sharesLeft, room);
           room -= take;
-          const amount = cents(take * p.lossPerShare);
+          const amount = lossPart(p.lossLeft, take, p.sharesLeft);
+          p.lossLeft = cents(p.lossLeft - amount);
           lot.taxCostEur += amount;
           lot.deferredLossEur += amount;
           p.sharesLeft -= take;
@@ -696,10 +714,7 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
           }
         }
         for (const k of Object.keys(t.sharesByBroker)) t.sharesByBroker[k]! *= r;
-        for (const p of st.pending) {
-          p.sharesLeft *= r;
-          p.lossPerShare /= r;
-        }
+        for (const p of st.pending) p.sharesLeft *= r;
         break;
       }
 
@@ -749,14 +764,18 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
           const taxCost = portion(lot.taxCostEur, f, whole);
           const released = portion(lot.deferredLossEur, f, whole);
           const lotResult = proceedsPerShare * take - taxCost;
-          if (lotResult < 0) {
+          // Si se vuelve a comprar, esta venta no es definitiva: la pérdida aplazada que trae el lote sigue aplazada entera,
+          // aunque el lote gane por sí mismo (esa ganancia sí se declara). Manual de Renta 2025 de la AEAT, cap. 11: se imputa
+          // al transmitir «de forma definitiva», sin nuevas compras en los dos meses anteriores o posteriores.
+          const lotLoss = released + Math.max(0, -(lotResult + released));
+          if (lotLoss > 0) {
             lossShares += take;
-            lossEur -= lotResult;
+            lossEur += lotLoss;
           }
           sale.costEur += cost;
           sale.taxCostEur += taxCost;
           sale.releasedLossEur += released;
-          sale.matches.push({ lotId: lot.id, buyDate: lot.date, shares: take, costEur: cost, taxCostEur: taxCost });
+          sale.matches.push({ lotId: lot.id, buyDate: lot.date, shares: take, costEur: cost, taxCostEur: taxCost, lossEur: lotLoss });
           lot.matches.push({ saleId: op.id, date: op.date, shares: take, costEur: cost, proceedsEur: want ? cents((op.amountEur * take) / want) : 0 });
           for (const count of [washUsed, scripShares]) {
             const n = count.get(lot);
@@ -791,7 +810,7 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
         // elige el más favorable) y, si todos los lotes pierden, da lo mismo que antes.
         lossEur = cents(lossEur);
         if (lossEur > 0.005 && lossShares > EPS) {
-          const lossPerShare = lossEur / lossShares;
+          let lossLeft = lossEur;
           let unassigned = lossShares;
           const from = addMonths(op.date, -st.repurchaseMonths);
           // Con una sola compra en el plazo y nada al empezarlo, lo que queda de ella no es recompra (ver arriba).
@@ -802,7 +821,8 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
             const take = Math.min(unassigned, washFree(lot));
             if (take <= EPS) continue;
             washUsed.set(lot, (washUsed.get(lot) ?? 0) + take);
-            const amount = cents(take * lossPerShare);
+            const amount = lossPart(lossLeft, take, unassigned);
+            lossLeft = cents(lossLeft - amount);
             lot.taxCostEur += amount;
             lot.deferredLossEur += amount;
             sale.deferredLossEur += amount;
@@ -812,7 +832,7 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
           sale.deferredLossEur = cents(sale.deferredLossEur);
           sale.computableEur = cents(sale.taxGainEur + sale.deferredLossEur);
           // …y las que se compren en el mismo plazo siguiente.
-          if (unassigned > EPS) st.pending.push({ saleId: op.id, until: addMonths(op.date, st.repurchaseMonths), lossPerShare, sharesLeft: unassigned });
+          if (unassigned > EPS) st.pending.push({ saleId: op.id, until: addMonths(op.date, st.repurchaseMonths), lossLeft, sharesLeft: unassigned });
         }
         t.realizedEur += sale.gainEur;
         t.soldShares += want;
