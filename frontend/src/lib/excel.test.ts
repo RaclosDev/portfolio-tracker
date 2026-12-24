@@ -90,7 +90,7 @@ describe('watchlistSheet', () => {
 describe('P2-9: el Registro exportado vuelve entero', () => {
   const instruments = [
     { ticker: 'SAN', symbol: 'SAN.MC', currency: 'EUR', isin: 'ES0113900J37', name: 'Santander' },
-    { ticker: 'KO', currency: 'USD', isin: 'US1912161007', name: 'Coca-Cola' },
+    { ticker: 'KO', currency: 'USD', isin: 'US1912161007', name: 'Coca-Cola', kind: 'EQUITY' },
     { ticker: 'FONA', currency: 'EUR', name: 'Fondo A', kind: 'FUND' }, { ticker: 'FONB', currency: 'EUR', name: 'Fondo B', kind: 'FUND' },
   ].map((i) => instrumentInputSchema.parse(i));
   const operations = [
@@ -128,8 +128,10 @@ describe('P2-9: el Registro exportado vuelve entero', () => {
     const { found, rows } = await roundTrip(existing as typeof instruments);
     expect(rows.map((r) => r.errors).flat()).toEqual([]);
     expect(rows.map((r) => r.operation)).toEqual(sortOperations(operations).map(({ id: _id, ...o }) => o));
-    expect(found.map((i) => [i.ticker, i.symbol, i.currency, i.isin, i.name]).sort())
-      .toEqual(instruments.map((i) => [i.ticker, i.symbol, i.currency, i.isin, i.name]).sort());
+    const data = (i: (typeof instruments)[number]) => [i.ticker, i.symbol, i.currency, i.isin, i.name, i.kind];
+    expect(found.map(data).sort()).toEqual(instruments.map(data).sort());
+    // Con el tipo del valor, los traspasos entre fondos se aceptan también en una cuenta vacía.
+    expect(computeLedger(rows.map((r, i) => ({ id: i + 1, ...r.operation! })), found).issues).toEqual([]);
   });
 
   it('y la Renta sale igual', async () => {

@@ -2,7 +2,7 @@
  * Exportar a Excel (.xlsx) con el aspecto del Excel de siempre: filas amarillas con orden puesta y
  * en azul los valores en otra divisa. Las librerías se cargan solo al usarlas.
  */
-import { IMPORT_FIELDS, localToday, OPERATION_LABELS, sortOperations, type CarteraValuation, type Instrument, type Operation, type TaxYear, type WatchlistView } from '@/shared';
+import { IMPORT_FIELDS, INSTRUMENT_KIND_LABELS, localToday, OPERATION_LABELS, sortOperations, type CarteraValuation, type Instrument, type Operation, type TaxYear, type WatchlistView } from '@/shared';
 import type { Cell, Row, Sheet } from 'write-excel-file/browser';
 import { decodeCsv, parseCsv, type Cell as InCell } from './importTable.ts';
 
@@ -196,13 +196,14 @@ export function registroSheet(operations: Operation[], instruments: readonly Ins
       str(o.needsReview ? 'Sí' : null),
       str(o.source === 'manual' ? 'Manual' : 'Excel'),
       str(instrument?.symbol),
+      str(instrument?.kind && INSTRUMENT_KIND_LABELS[instrument.kind]),
     ];
   });
   return sheet(
     name,
     [head(['Fecha', 'Ticker', 'Tipo', 'Acciones', 'Precio', 'Comisiones', 'Cambio', 'Importe €', 'Ret. España', 'Ret. origen', 'Split', 'Bróker', 'Notas', 'Referencia del traspaso',
-      'Divisa', 'ISIN', 'Nombre', IMPORT_FIELDS.dayOrder, IMPORT_FIELDS.sourceRef, IMPORT_FIELDS.lotRef, IMPORT_FIELDS.needsReview, IMPORT_FIELDS.source, IMPORT_FIELDS.symbol]), ...ops],
-    [11, 10, 22, 10, 10, 11, 9, 13, 11, 11, 7, 12, 40, 28, 7, 14, 28, 13, 21, 22, 11, 8, 18],
+      'Divisa', 'ISIN', 'Nombre', IMPORT_FIELDS.dayOrder, IMPORT_FIELDS.sourceRef, IMPORT_FIELDS.lotRef, IMPORT_FIELDS.needsReview, IMPORT_FIELDS.source, IMPORT_FIELDS.symbol, IMPORT_FIELDS.kind]), ...ops],
+    [11, 10, 22, 10, 10, 11, 9, 13, 11, 11, 7, 12, 40, 28, 7, 14, 28, 13, 21, 22, 11, 8, 18, 18],
   );
 }
 

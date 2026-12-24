@@ -308,6 +308,18 @@ describe('sin columna de tipo, el signo dice si es compra o venta', () => {
   });
 });
 
+describe('«Tipo de valor» es el del valor, no el de la operación (126)', () => {
+  it('no se toma por el tipo de operación y solo se leen los tipos conocidos', () => {
+    const head = ['Fecha', 'Tipo de valor', 'Operación', 'Ticker'];
+    expect(detectImportColumns(head)).toEqual({ date: 0, kind: 1, type: 2, ticker: 3 });
+    expect(detectImportColumns(['Tipo de valor', 'Ticker'])).toEqual({ kind: 0, ticker: 1 });
+    const kinds = (cells: Cell[], columns = detectImportColumns(head)) =>
+      discoverImportInstruments(cells.map((c, i) => ['2026-01-15', c, 'Compra', `T${i}`]), options({ columns }), []).map((i) => i.kind);
+    expect(kinds(['Acción', 'ETF', 'Fondo de inversión', 'Acciones', null])).toEqual(['EQUITY', 'ETF', 'FUND', null, null]);
+    expect(kinds(['ETF'], { date: 0, type: 2, ticker: 3 })).toEqual([null]);
+  });
+});
+
 describe('un cobro o una comisión no entran como compra ni venta por el signo (125)', () => {
   const head = ['Fecha', 'Ticker', 'Cantidad', 'Precio', 'Importe'];
   const trades: Cell[][] = [['2026-01-15', 'AAA', 10, 12, -120], ['2026-02-15', 'AAA', 4, 15, 60]];

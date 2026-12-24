@@ -1,6 +1,7 @@
 import { z } from '../zod.ts';
 import { cents } from './money.ts';
 import { MINOR_CURRENCIES, MINOR_RATE_FROM } from './ledger.ts';
+import { INSTRUMENT_KINDS, INSTRUMENT_KIND_LABELS } from './kind.ts';
 import { OPERATION_LABELS, OPERATION_TYPES, isIncome, type OperationType } from './operations.ts';
 import { instrumentInputSchema, operationInputSchema, type Instrument, type OperationData } from './schemas.ts';
 
@@ -13,11 +14,11 @@ export const IMPORT_FIELDS = {
   currency: 'Divisa del valor', fxRate: 'Cambio: divisa por 1 €', broker: 'Bróker',
   withholdingEs: 'Retención España (€)', withholdingForeign: 'Retención origen (€)', splitRatio: 'Ratio del split', notes: 'Notas',
   transferRef: 'Referencia del traspaso',
-  dayOrder: 'Orden del día', sourceRef: 'Nº de la fila de origen', lotRef: 'Scrip: Nº de su compra', needsReview: 'Por revisar', source: 'Origen', symbol: 'Cotización (Yahoo)',
+  dayOrder: 'Orden del día', sourceRef: 'Nº de la fila de origen', lotRef: 'Scrip: Nº de su compra', needsReview: 'Por revisar', source: 'Origen', symbol: 'Cotización (Yahoo)', kind: 'Tipo de valor',
 } as const;
 export type ImportField = keyof typeof IMPORT_FIELDS;
 /** Campos que solo trae el Excel del Registro de esta app: con ellos, lo exportado vuelve igual. Ningún bróker los da. */
-export const OWN_EXPORT_FIELDS: readonly ImportField[] = ['dayOrder', 'sourceRef', 'lotRef', 'needsReview', 'source', 'symbol'];
+export const OWN_EXPORT_FIELDS: readonly ImportField[] = ['dayOrder', 'sourceRef', 'lotRef', 'needsReview', 'source', 'symbol', 'kind'];
 export type ColumnMap = Partial<Record<ImportField, number>>;
 export const normalizeImportText = (v: Cell) => String(v ?? '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[_\s.-]+/g, ' ');
 const text = (v: Cell) => String(v ?? '').trim();
@@ -37,6 +38,8 @@ const aliases: Record<ImportField, string[]> = {
   dayOrder: ['orden del dia'], sourceRef: ['nº de la fila de origen'], lotRef: ['scrip: nº de su compra'], needsReview: ['por revisar'], source: ['origen'],
   // «Cotización» a secas es un precio en los extractos de los brókeres.
   symbol: ['cotizacion yahoo'],
+  // El del valor (acción, ETF, fondo), no el de la operación.
+  kind: ['tipo de valor'],
 };
 const headerText = (v: Cell) => normalizeImportText(v).replace(/[()€]/g, '').trim();
 
@@ -196,10 +199,14 @@ export interface ImportInstrument extends Instrument {
   key: string;
   problem?: string;
   /** Lo que dice el archivo, cuando su ticker ya es de otro valor de la cartera. */
-  file?: { ticker: string; isin: string; name: string | null };
+  file?: { ticker: string; isin: string; name: string | null; kind: Instrument['kind'] };
 }
 const getCell = (row: Cell[], columns: ColumnMap, field: ImportField) => columns[field] == null ? null : row[columns[field]!];
 export const importInstrumentKey = (row: Cell[], columns: ColumnMap) => text(getCell(row, columns, 'ticker') || getCell(row, columns, 'isin') || getCell(row, columns, 'name')).toUpperCase();
+
+/** El tipo del valor como lo escribe el Excel del Registro; con otras palabras (o sin la columna), sin saber. */
+const importKind = (value: Cell): Instrument['kind'] =>
+  INSTRUMENT_KINDS.find((k) => normalizeImportText(INSTRUMENT_KIND_LABELS[k]) === normalizeImportText(value)) ?? null;
 
 export function discoverImportInstruments(rows: Cell[][], options: ImportOptions, existing: Instrument[]): ImportInstrument[] {
   const found = new Map<string, ImportInstrument>();
@@ -213,6 +220,7 @@ export function discoverImportInstruments(rows: Cell[][], options: ImportOptions
     const known = existing.find((i) => i.ticker === key) ?? existing.find((i) => isin && i.isin?.toUpperCase() === isin);
     const rawCurrency = text(getCell(row, options.columns, 'currency'));
     const currency = (known?.currency === rawCurrency ? rawCurrency : importCurrency(rawCurrency).currency) || known?.currency || options.defaultCurrency;
+    const kind = importKind(getCell(row, options.columns, 'kind'));
     const previous = found.get(key);
     if (previous) {
       if (previous.currency !== currency) previous.problem = 'Este valor tiene varias divisas en el archivo. Revisa qué columna identifica la divisa del valor.';
@@ -228,8 +236,8 @@ export function discoverImportInstruments(rows: Cell[][], options: ImportOptions
       symbol: known ? known.symbol : text(getCell(row, options.columns, 'symbol')).toUpperCase() || (/^0P[A-Z0-9]{8}(?:\.[A-Z]{1,3})?$/.test(ticker) ? ticker : null),
       name: known?.name ?? (text(getCell(row, options.columns, 'name')) || null),
       sector: known?.sector ?? null, isin: known?.isin ?? (isin || null), notes: known?.notes ?? null, currency,
-      kind: known?.kind ?? null,
-      ...(identityConflict ? { problem: IDENTITY_CONFLICT, file: { ticker, isin, name: text(getCell(row, options.columns, 'name')) || null } } : {}),
+      kind: known ? known.kind : kind,
+      ...(identityConflict ? { problem: IDENTITY_CONFLICT, file: { ticker, isin, name: text(getCell(row, options.columns, 'name')) || null, kind } } : {}),
     });
   }
   return [...found.values()];
@@ -243,7 +251,7 @@ export function applyInstrumentChange(i: ImportInstrument, change: Partial<Impor
   if (!i.file || next.ticker === i.file.ticker || !next.ticker) return next;
   const own = { ...next, isin: i.file.isin, ...(next.problem === IDENTITY_CONFLICT ? { problem: undefined } : {}) };
   // Vinculado a otro de la cartera, sus datos; si es nuevo, los del archivo y no los del valor con el que chocaba.
-  return change?.isin !== undefined ? own : { ...own, name: change?.name ?? i.file.name, symbol: change?.symbol ?? null, sector: null, notes: null, kind: null };
+  return change?.isin !== undefined ? own : { ...own, name: change?.name ?? i.file.name, symbol: change?.symbol ?? null, sector: null, notes: null, kind: i.file.kind };
 }
 
 /** ¿La celda es, entera, el nombre de un tipo de operación? Los textos se repiten en miles de filas: se recuerdan. */
