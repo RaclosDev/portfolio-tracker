@@ -77,7 +77,7 @@ export interface OperationDraft {
   /** Aviso arriba del formulario (p. ej. de qué orden viene). */
   note?: string;
   /** Al guardar la operación nueva (p. ej. para cerrar la orden de la que viene). */
-  onSaved?: () => void;
+  onSaved?: (op: OperationInput) => void;
 }
 
 interface Props {
@@ -426,7 +426,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
         },
       });
       if (!op) {
-        if (draft?.onSaved) draft.onSaved();
+        if (draft?.onSaved) draft.onSaved(data);
         else onCreated?.(data, quoteSymbol.trim() || null, currency, summaryHit?.currency ?? null);
       }
     } catch (err) {

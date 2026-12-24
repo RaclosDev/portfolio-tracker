@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, localToday, type Item, type OperationInput, type TouchedOrder, type SymbolSearchResult, type WatchlistRow, type WatchlistView } from '@/shared';
+import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, localToday, type Item, type ItemPatch, type OperationInput, type TouchedOrder, type SymbolSearchResult, type WatchlistRow, type WatchlistView } from '@/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
@@ -11,7 +11,8 @@ import { APP_NAME, lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, 
 import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSession, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
 import { useCarteraModel } from './features/cartera/model.ts';
-import { toast, toastError } from './components/feedback.tsx';
+import { dismissToast, toast, toastError } from './components/feedback.tsx';
+import { offlineHint } from './lib/errorMessage.ts';
 import { count, num, timeAgo } from './lib/format.ts';
 import { applyAppearance, applyColors } from './lib/theme.ts';
 import { usePrompt } from './components/usePrompt.tsx';
@@ -39,6 +40,7 @@ import { SymbolPicker } from './features/items/SymbolPicker.tsx';
 import { boughtDraft, incomeDraft, soldDraft } from './features/items/boughtDraft.ts';
 import { afterSplit } from './features/watchlist/afterSplit.ts';
 import { afterTrade } from './features/watchlist/afterTrade.ts';
+import { undoPatches, type OperationTrace } from './features/watchlist/tradeUndo.ts';
 import type { PreviewPick } from './features/search/SymbolPreview.tsx';
 import { useRecentSymbols, useRememberSymbol } from './lib/recentSymbols.ts';
 import { preloadCandleChart } from './features/watchlist/LazyCandleChart.tsx';
@@ -179,77 +181,135 @@ function AppScreen({ route }: { route: AppRoute }) {
   const [buyDraft, setBuyDraft] = useState<OperationDraft | null>(null);
   const clearDraft = useCallback(() => setBuyDraft(null), []);
   const phone = useMedia(MOBILE);
+  /** Lo que cada operación recién apuntada ha cambiado en Vigilar, por si se deshace desde su propio aviso. */
+  const traces = useRef(new WeakMap<OperationInput, OperationTrace>());
+  const startTrace = (op: OperationInput) => {
+    const trace: OperationTrace = { undone: false, pending: [], changes: [] };
+    traces.current.set(op, trace);
+    return trace;
+  };
+  /**
+   * Un paso que va detrás de una operación ya guardada: si falla, el aviso dice que lo primero sí se guardó (el mensaje
+   * del error, «No se pudo guardar», hacía apuntarla dos veces) y «Reintentar» repite solo este paso.
+   */
+  const followUp = (trace: OperationTrace, failed: string, step: () => Promise<void>): Promise<void> => {
+    const run = step().catch(() => {
+      if (!trace.undone) trace.notice = toast(offlineHint(failed), { kind: 'error', action: { label: 'Reintentar', onClick: () => followUp(trace, failed, step) } });
+    });
+    trace.pending.push(run);
+    return run;
+  };
+  /** Cambia un valor de Vigilar dejando apuntado cómo estaba (también si la respuesta no llega: pudo guardarse). */
+  const changeItem = (trace: OperationTrace, item: Item, patch: ItemPatch): Promise<unknown> => {
+    if (trace.undone) return Promise.resolve();
+    trace.changes.push({ item, patch });
+    const sent = api.updateItem(item.id, patch);
+    trace.pending.push(sent);
+    return sent;
+  };
+  /** Compra o venta deshecha: la orden y los precios que cambió vuelven a estar como estaban. */
+  const restoreTrade = async (trace: OperationTrace) => {
+    if (!trace.changes.length) return;
+    const back = undoPatches(trace.changes, await api.items());
+    const orders = !DEMO && back.some((b) => b.patch.orderActive || b.patch.sellOrderActive);
+    // El servidor olvida la orden tocada al pedírselas con ella quitada; si no, la recordaría como ya revisada.
+    if (orders) await api.touchedOrders();
+    for (const b of back) await api.updateItem(b.id, b.patch);
+    // Y vuelve a contar como tocada si el precio sigue ahí.
+    if (orders) await api.checkTouchedOrders().catch(() => undefined);
+    await invalidateUserData(qc, USER_DATA.items);
+  };
   /** Tras apuntar la compra de una orden tocada: proponer cómo quedan los precios de compra. */
-  const [levelsAfter, setLevelsAfter] = useState<{ groups: Item[][]; named: boolean; bought: number; currency: string; side: 'buy' | 'sell' } | null>(null);
-  const proposeLevels = (symbol: string | null, op: Pick<OperationInput, 'type' | 'date' | 'price'>, currency: string) => {
+  const [levelsAfter, setLevelsAfter] = useState<{ groups: Item[][]; named: boolean; bought: number; currency: string; side: 'buy' | 'sell'; trace: OperationTrace } | null>(null);
+  const proposeLevels = (trace: OperationTrace, symbol: string | null, op: Pick<OperationInput, 'type' | 'date' | 'price'>, currency: string) => {
     if (op.type !== 'buy' && op.type !== 'sell') return;
     const side = op.type;
     void qc.fetchQuery({ queryKey: keys.items, queryFn: api.items }).then((items) => {
       const groups = afterTrade(items, symbol, op);
-      if (groups.length) setLevelsAfter({ groups, named: groups.flat().length > 1, bought: op.price!, currency, side });
+      if (groups.length && !trace.undone) setLevelsAfter({ groups, named: groups.flat().length > 1, bought: op.price!, currency, side, trace });
     }, () => undefined); // la operación ya está guardada: sin esta ayuda no pasa nada
   };
   const reviewTouched = (o: TouchedOrder) => {
     setBuyDraft({
       ...touchedDraft(o),
-      onSaved: () => {
+      onSaved: (op) => {
         // La orden ya está en la cartera: se quita de la ficha y de la lista de tocadas.
         const sell = o.side === 'sell';
-        void (async () => {
-          try {
-            await api.updateItem(o.itemId, sell
-              ? { sellOrderActive: false, sellOrderPrice: null, sellOrderUntil: null }
-              : { orderActive: false, orderPrice: null, orderUntil: null });
-            await api.dismissTouchedOrder(o.itemId, sell ? 'sell' : 'buy').catch(() => undefined);
-            await invalidateUserData(qc, USER_DATA.items);
-            // Los precios que ha cumplido, en esa lista y en las demás donde esté el valor.
-            proposeLevels(o.symbol, { type: sell ? 'sell' : 'buy', date: localToday(), price: o.orderPrice }, o.currency);
-          } catch (e) {
-            toastError(`La ${sell ? 'venta' : 'compra'} se ha guardado, pero no se pudo cerrar la orden de la ficha.`)(e);
-          }
-        })();
+        const trace = startTrace(op);
+        trace.restore = () => restoreTrade(trace);
+        void followUp(trace, `La ${sell ? 'venta' : 'compra'} se ha guardado, pero no se pudo cerrar la orden de la ficha.`, async () => {
+          const item = (await api.items()).find((i) => i.id === o.itemId);
+          if (item) await changeItem(trace, item, sell
+            ? { sellOrderActive: false, sellOrderPrice: null, sellOrderUntil: null }
+            : { orderActive: false, orderPrice: null, orderUntil: null });
+          if (trace.undone) return;
+          await api.dismissTouchedOrder(o.itemId, sell ? 'sell' : 'buy').catch(() => undefined);
+          await invalidateUserData(qc, USER_DATA.items);
+          // Los precios que ha cumplido, en esa lista y en las demás donde esté el valor.
+          proposeLevels(trace, o.symbol, { type: sell ? 'sell' : 'buy', date: localToday(), price: o.orderPrice }, o.currency);
+        });
       },
     });
   };
   /** Tras apuntar un split: los precios de Vigilar que siguen en la escala de antes pasan a la de ahora. */
-  const adjustToSplit = async (symbol: string | null, ratio: number | null | undefined, date: string): Promise<(() => Promise<void>) | undefined> => {
+  const adjustToSplit = (trace: OperationTrace, symbol: string | null, ratio: number | null | undefined, date: string) => {
     if (!symbol || !ratio) return;
-    try {
-      const items = (await qc.fetchQuery({ queryKey: keys.items, queryFn: api.items })).filter((i) => i.symbol === symbol.toUpperCase());
-      if (!items.length) return;
-      const now = (await api.quotes([symbol])).find((q) => q.symbol === symbol.toUpperCase())?.price;
-      const changes = items.flatMap((i) => { const c = now ? afterSplit(i, ratio, now, date) : null; return c ? [{ id: i.id, ...c }] : []; });
-      if (!changes.length) return;
-      for (const c of changes) await api.updateItem(c.id, c.patch);
+    type Change = { id: number } & NonNullable<ReturnType<typeof afterSplit>>;
+    // Se calculan una vez: al reintentar solo faltan los que no se guardaron.
+    let left: Change[] | undefined;
+    const sent = new Set<Change>();
+    let restored = false;
+    const restore = async () => {
+      if (restored || !sent.size) return;
+      for (const c of sent) await api.updateItem(c.id, c.before);
+      restored = true;
       await invalidateUserData(qc, USER_DATA.items);
-      let restored = false;
-      const restore = async () => {
-        if (restored) return;
-        for (const c of changes) await api.updateItem(c.id, c.before);
-        restored = true;
-        await invalidateUserData(qc, USER_DATA.items);
-      };
+    };
+    trace.restore = restore;
+    void followUp(trace, 'El split se ha guardado, pero no se pudieron ajustar tus precios de Vigilar.', async () => {
+      if (!left) {
+        const items = (await qc.fetchQuery({ queryKey: keys.items, queryFn: api.items })).filter((i) => i.symbol === symbol.toUpperCase());
+        if (!items.length) return;
+        const now = (await api.quotes([symbol])).find((q) => q.symbol === symbol.toUpperCase())?.price;
+        left = items.flatMap((i) => { const c = now ? afterSplit(i, ratio, now, date) : null; return c ? [{ id: i.id, ...c }] : []; });
+      }
+      while (left.length && !trace.undone) {
+        const c = left[0]!;
+        sent.add(c);
+        await api.updateItem(c.id, c.patch);
+        left.shift();
+      }
+      if (!sent.size || trace.undone) return;
+      await invalidateUserData(qc, USER_DATA.items);
       toast('Tus precios de Vigilar, ajustados al split.', { action: { label: 'Deshacer', onClick: restore } });
-      return restore;
-    } catch (e) {
-      toastError('El split se ha guardado, pero no se pudieron ajustar tus precios de Vigilar.')(e);
-    }
+    });
   };
-  /** Los precios que ajustó cada split, por si se deshace desde su propio aviso. */
-  const splitRestores = useRef(new Map<string, ReturnType<typeof adjustToSplit>>());
-  const splitId = (op: OperationInput) => `${op.ticker}|${op.date}|${op.splitRatio}`;
   const operationUndone = (op: OperationInput) => {
     setLevelsAfter(null);
-    if (op.type !== 'split') return;
-    const restore = splitRestores.current.get(splitId(op));
-    splitRestores.current.delete(splitId(op));
-    void restore?.then((run) => run?.()).catch(toastError('El split se ha deshecho, pero no se pudieron devolver tus precios de Vigilar.'));
+    const trace = traces.current.get(op);
+    if (!trace) return;
+    trace.undone = true;
+    if (trace.notice != null) dismissToast(trace.notice);
+    const failed = op.type === 'split'
+      ? 'El split se ha deshecho, pero no se pudieron devolver tus precios de Vigilar.'
+      : `La ${op.type === 'sell' ? 'venta' : 'compra'} se ha deshecho, pero no se pudo dejar Vigilar como estaba.`;
+    const run = async (): Promise<void> => {
+      try {
+        await Promise.allSettled(trace.pending);
+        await trace.restore?.();
+      } catch {
+        toast(offlineHint(failed), { kind: 'error', action: { label: 'Reintentar', onClick: run } });
+      }
+    };
+    void run();
   };
   /** Tras apuntar una compra o una venta: si ha cumplido un precio o la orden de ese valor en Vigilar, se ofrece ponerlos al día. */
   const operationSaved = (op: OperationInput, symbol: string | null, currency: string, quoteCurrency: string | null) => {
-    if (op.type === 'split') return void splitRestores.current.set(splitId(op), adjustToSplit(symbol, op.splitRatio, op.date));
+    const trace = startTrace(op);
+    if (op.type === 'split') return adjustToSplit(trace, symbol, op.splitRatio, op.date);
+    trace.restore = () => restoreTrade(trace);
     // Apuntada en otra divisa que la de la cotización, su precio no se puede comparar con los tuyos.
-    if (quoteCurrency == null || quoteCurrency === currency) proposeLevels(symbol, op, currency);
+    if (quoteCurrency == null || quoteCurrency === currency) proposeLevels(trace, symbol, op, currency);
   };
   /** Valor de Vigilar al que ir al abrir su lista («Ver en Vigilar» desde la cartera). */
   const [locate, setLocate] = useState<number | null>(null);
@@ -803,6 +863,7 @@ function AppScreen({ route }: { route: AppRoute }) {
             bought={levelsAfter.bought}
             currency={levelsAfter.currency}
             side={levelsAfter.side}
+            update={(item, patch) => changeItem(levelsAfter.trace, item, patch)}
             onClose={() => setLevelsAfter((l) => (l && l.groups.length > 1 ? { ...l, groups: l.groups.slice(1) } : null))}
           />
         )}
