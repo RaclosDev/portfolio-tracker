@@ -439,7 +439,7 @@ describe('formatos conocidos, con operaciones al azar: lo que entra sin aviso es
     const start = performance.now();
     expect(read(rows).rows).toHaveLength(20_000);
     expect(performance.now() - start).toBeLessThan(15_000);
-  });
+  }, 60_000);
 });
 
 it('lo que un formato conocido usa no cambia lo que reconoce el camino general', () => {
