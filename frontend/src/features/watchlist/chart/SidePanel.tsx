@@ -8,6 +8,7 @@ import {
   lineColor as indLineColor,
   indicatorLabel,
   fmtVolume,
+  listedLines,
   type Indicator,
   type Series,
 } from '../indicators.ts';
@@ -22,7 +23,8 @@ export interface SidePanelProps {
   onSelect: (id: string | null) => void;
   onCommit: (next: ChartDrawing[]) => void;
   indicators: Indicator[];
-  onIndicators: (next: Indicator[]) => void;
+  onToggleIndicator: (ind: Indicator) => void;
+  onRemoveIndicator: (ind: Indicator) => void;
   bars: Candle[];
   indData: Map<string, Record<string, Series>>;
   precision: number;
@@ -38,7 +40,7 @@ export const ALL_STEPS = STEPS.map(([s]) => s);
 export const isHiddenEverywhere = (d: ChartDrawing) => ALL_STEPS.every((s) => d.hideOn?.includes(s));
 
 /** Panel de la derecha de TradingView: árbol de objetos (dibujos e indicadores) y ventana de datos. */
-export function SidePanel({ tab, onTab, onClose, drawings, selected, onSelect, onCommit, indicators, onIndicators, bars, indData, precision, setter, step, stepLabel, tz, ink }: SidePanelProps) {
+export function SidePanel({ tab, onTab, onClose, drawings, selected, onSelect, onCommit, indicators, onToggleIndicator, onRemoveIndicator, bars, indData, precision, setter, step, stepLabel, tz, ink }: SidePanelProps) {
   const [hover, setHover] = useState<number | null>(null);
   useEffect(() => {
     setter.current = setHover;
@@ -94,8 +96,8 @@ export function SidePanel({ tab, onTab, onClose, drawings, selected, onSelect, o
             <div key={ind.id} className={`xp-side__row${ind.hidden ? ' is-off' : ''}`}>
               <span className="xp-side__name"><i style={{ background: ind.color }} />{INDICATOR_DEFS[ind.kind].name} <small className="muted">{indicatorLabel(ind)}</small></span>
               <span className="xp-side__acts">
-                {icon(ind.hidden ? 'eyeOff' : 'eye', ind.hidden ? 'Mostrar' : 'Ocultar', () => onIndicators(indicators.map((x) => (x.id === ind.id ? { ...x, hidden: !x.hidden } : x))), !ind.hidden)}
-                {icon('trash', 'Quitar', () => onIndicators(indicators.filter((x) => x.id !== ind.id)))}
+                {icon(ind.hidden ? 'eyeOff' : 'eye', ind.hidden ? 'Mostrar' : 'Ocultar', () => onToggleIndicator(ind), !ind.hidden)}
+                {icon('trash', 'Quitar', () => onRemoveIndicator(ind))}
               </span>
             </div>
           ))}
@@ -112,7 +114,7 @@ export function SidePanel({ tab, onTab, onClose, drawings, selected, onSelect, o
           {indicators.filter((ind) => !ind.hidden).map((ind) => {
             const def = INDICATOR_DEFS[ind.kind];
             const values = indData.get(ind.id);
-            return def.lines.map((l) => {
+            return listedLines(ind).map((l) => {
               const v = values?.[l.key]?.[i];
               return (
                 <Fragment key={`${ind.id}-${l.key}`}>

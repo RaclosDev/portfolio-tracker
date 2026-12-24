@@ -9,6 +9,7 @@ import {
   defaultParams,
   INDICATOR_DEFS,
   lineColor as indLineColor,
+  lineOff,
   paneOf,
   indicatorLabel,
   type Indicator,
@@ -98,10 +99,10 @@ export function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onCl
                 return (
                   <div key={l.key} className="xp-inddlg__row">
                     <label className="xp-inddlg__check">
-                      <input type="checkbox" checked={!st?.off} onChange={(e) => setLine(l.key, { off: !e.target.checked })} /> {l.label}
+                      <input type="checkbox" checked={!lineOff(draft, l)} onChange={(e) => setLine(l.key, { off: !e.target.checked })} /> {l.label}
                     </label>
                     <span className="xp-inddlg__style">
-                      <input type="color" aria-label={`Color de ${l.label}`} value={indLineColor(draft, l)} onChange={(e) => (def.lines.length === 1 && !l.color ? setDraft((d) => ({ ...d, color: e.target.value })) : setLine(l.key, { color: e.target.value }))} />
+                      <input type="color" aria-label={`Color de ${l.label}`} value={indLineColor(draft, l)} onChange={(e) => (def.lines.filter((x) => !x.off).length === 1 && !l.color ? setDraft((d) => ({ ...d, color: e.target.value })) : setLine(l.key, { color: e.target.value }))} />
                       {l.style !== 'histogram' && (
                         <select aria-label={`Grosor de ${l.label}`} value={st?.width ?? l.width ?? 1} onChange={(e) => setLine(l.key, { width: Number(e.target.value) })}>
                           {[1, 2, 3, 4].map((w) => <option key={w} value={w}>{w} px</option>)}
