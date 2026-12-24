@@ -157,3 +157,32 @@ test('importar sin formato conocido: la divisa se contesta con una columna (243)
   await dialog.locator('#column-date').selectOption({ label: '2. Trade day' });
   await expect(dialog.locator('#import-dates')).toHaveValue('mdy');
 });
+
+test('importar: archivos que no valen, y el tope de filas', async ({ page }) => {
+  const { dialog, load } = await open(page), file = dialog.locator('#cartera-file');
+  const head = 'Fecha;Ticker;Tipo;Cantidad;Precio\n';
+  const send = (name: string, buffer: Buffer) => file.setInputFiles({ name, mimeType: 'application/octet-stream', buffer });
+  await send('ops.pdf', Buffer.from('x'));
+  await expect(dialog.getByRole('alert')).toContainText('Usa un archivo .xlsx, .csv o .tsv');
+  await send('ops.xlsx', Buffer.from('esto no es un Excel'));
+  await expect(dialog.getByRole('alert')).toContainText('no es un Excel .xlsx válido');
+  await send('ops.xlsx', Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0, 0, 0, 0]));
+  await expect(dialog.getByRole('alert')).toContainText('contraseña');
+  await send('ops.csv', Buffer.from('\n;;\n'));
+  await expect(dialog.getByRole('alert')).toContainText('vacío');
+  await load(`${head}"14/03/2025;SAN`);
+  await expect(dialog.getByRole('alert')).toContainText('sin cerrar');
+  await load(head + '14/03/2025;SAN;Compra;1;5\n'.repeat(20_100));
+  await expect(dialog.getByRole('alert')).toContainText('hasta 20.000 operaciones');
+  // Tras un error, el siguiente archivo entra.
+  await load(`${head}14/03/2025;SAN;Compra;1;5`);
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Ver vista previa' })).toBeEnabled();
+});
+
+test('importar: el resultado dice dónde queda la copia para deshacerlo', async ({ page }) => {
+  const { dialog, load } = await open(page);
+  await load(XTB);
+  await dialog.getByRole('button', { name: 'Añadir 2 operaciones' }).click();
+  await expect(dialog.getByText('Se ha guardado una copia de la cartera anterior en Ajustes → Copias.')).toBeVisible();
+});

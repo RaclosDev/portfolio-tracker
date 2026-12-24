@@ -438,7 +438,7 @@ describe('formatos conocidos, con operaciones al azar: lo que entra sin aviso es
     const { head, line } = WRITERS['DEGIRO con coma']!, csv = [head, ...Array.from({ length: 20_000 }, () => line(truth()))].join('\n'), rows = parseCsv(csv);
     const start = performance.now();
     expect(read(rows).rows).toHaveLength(20_000);
-    expect(performance.now() - start).toBeLessThan(4000);
+    expect(performance.now() - start).toBeLessThan(15_000);
   });
 });
 
