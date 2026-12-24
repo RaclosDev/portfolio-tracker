@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  amountBoxes, asksCurrency, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, importOptionsSchema, importMappingProblems, orderRows, previewImport, rememberedOptions, signedTypes, typeColumns, withCurrencyColumn, withTypeColumn, writtenAmountCurrency,
-  type Cell, type ColumnMap, type ImportOptions,
+  amountBoxes, asksCurrency, asksNegativeAmount, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, importOptionsSchema, importMappingProblems, orderRows, previewImport, rememberedOptions, sameTradeOtherFx, signedTypes, typeColumns, withCurrencyColumn, withTypeColumn, writtenAmountCurrency,
+  type Cell, type ColumnMap, type DayFx, type ImportOptions,
 } from './import.ts';
 
 /**
@@ -101,7 +101,7 @@ describe('importes en euros de un valor en euros con su cambio (154)', () => {
 });
 
 /** Como el diálogo: reconoce tipo, divisa y casillas, y luego `cols`, lo que se asigna a mano (por su título o su posición). */
-function file(csv: string, { cols = {}, sep = csv.split('\n')[0]!.includes(';') ? ';' : ',', accepted, ...patch }: { accepted?: ReadonlySet<number>; cols?: Partial<Record<keyof ColumnMap, string | number>>; sep?: string } & Partial<ImportOptions> = {}) {
+function file(csv: string, { cols = {}, sep = csv.split('\n')[0]!.includes(';') ? ';' : ',', accepted, dayFx, ...patch }: { accepted?: ReadonlySet<number>; dayFx?: DayFx; cols?: Partial<Record<keyof ColumnMap, string | number>>; sep?: string } & Partial<ImportOptions> = {}) {
   const raw = csv.split('\n').map((line): Cell[] => (line.match(new RegExp(`("[^"]*"|[^${sep}]*)(${sep}|$)`, 'g')) ?? []).map((v) => v.replace(new RegExp(`${sep}$`), '').replace(/^"|"$/g, '') || null));
   const at = detectImportHeader(raw), data = orderRows(raw, at), head = data[at]!, body = data.slice(at + 1);
   const chosen = Object.fromEntries(Object.entries(cols).map(([field, c]) => [field, typeof c === 'number' ? c : head.indexOf(c)]));
@@ -110,8 +110,8 @@ function file(csv: string, { cols = {}, sep = csv.split('\n')[0]!.includes(';') 
   const base = { ...found, amountCurrency: writtenAmountCurrency(head, body, found) ?? 'EUR' as const };
   const options = importOptionsSchema.parse({ ...base, ...amountBoxes(head, body, base), ...patch });
   const instruments = discoverImportInstruments(body, options, [], head);
-  const rows = previewImport(raw, at, options, instruments, accepted);
-  const problems = importMappingProblems(options, signedTypes(body, options) != null, [], asksCurrency(head, body, options, []));
+  const rows = previewImport(raw, at, options, instruments, accepted, dayFx);
+  const problems = importMappingProblems(options, signedTypes(body, options) != null, [], asksCurrency(head, body, options, []), asksNegativeAmount(body, options) && !options.negativeAmount);
   return { rows, options, instruments, problems, types: rows.map((r) => r.skipped ? 'omitida' : r.operation?.type ?? (r.doubt ? 'duda' : 'error')).join(' ') };
 }
 
@@ -434,5 +434,65 @@ describe('dudas: con qué entran y cuáles van juntas (215, 216, 219, 220 y 217)
     expect(file('Fecha;ISIN;Precio\n14/03/2025;ES0113900J37;5').problems).toEqual(['Indica la columna de cantidad.']);
     expect(detectImportColumns(['Número', 'ISIN', 'Precio'])).toMatchObject({ shares: 0 });
     expect(detectImportColumns(['Número', 'Ticker', 'Precio']).shares).toBeUndefined();
+  });
+});
+
+describe('el cambio del día, si el archivo no lo trae', () => {
+  const rates: Record<string, number> = { '2025-03-14': 1.0885, '2025-05-14': 1.12, '2025-04-14': 1.13 };
+  const dayFx: DayFx = (currency, date) => currency === 'USD' ? rates[date] : currency === 'GBP' ? 0.84 : undefined;
+  const saved = (csv: string, patch: Parameters<typeof file>[1] = {}) => file(csv, { dayFx, ...patch }).rows.map((r) => r.operation ? [r.operation.type, r.operation.fxRate, r.operation.amountEur, r.fxFrom] : r.doubt ?? r.errors.join());
+  const schwab = `"Date","Action","Symbol","Description","Quantity","Price","Fees & Comm","Amount"
+"05/14/2025","Sell","AAPL","APPLE INC","5","$228.50","$0.03","$1,142.47"
+"03/14/2025","Buy","AAPL","APPLE INC","10","$213.49","","-$2,134.90"`;
+  it('Schwab en dólares', () => {
+    expect(file(schwab).rows.map((r) => r.missingFx)).toEqual([{ currency: 'USD', date: '2025-05-14' }, { currency: 'USD', date: '2025-03-14' }]);
+    expect(saved(schwab)).toEqual([['sell', 1.12, 1020.06, 'day'], ['buy', 1.0885, 1961.32, 'day']]);
+    // Un día sin dato: esa fila sigue con su error.
+    expect(saved(schwab.replace('05/14', '05/15'))[0]).toBe('Falta el cambio a euros de ese día.');
+  });
+  const ibkr = `Date,Account,Description,Transaction Type,Symbol,Quantity,Price,Price Currency,Gross Amount ,Commission,Net Amount
+2025-03-14,U1,APPLE INC,Buy,AAPL,10,213.49,USD,-1961.33,-0.92,-1962.25`;
+  it('IBKR historial: con el importe en euros, el cambio es el que sale del archivo', () => {
+    expect(saved(ibkr, { cols: { amount: 'Net Amount' }, numberFormat: 'dot' })).toEqual([['buy', 1.0885, 1962.25, 'amount']]);
+    // Un importe que en realidad va en dólares no pasa por euros.
+    expect(saved(ibkr.replace('-1962.25', '-2135.82'), { cols: { amount: 'Net Amount' }, numberFormat: 'dot' })[0]).toContain('dan un cambio de 1 y el de ese día es 1,0885');
+  });
+  it('el del archivo manda, y no se pide si no es lo único que falta', () => {
+    const csv = (fx: string, shares = '10') => `Fecha;Ticker;Tipo;Títulos;Precio;Divisa;Cambio\n14/03/2025;KO;Compra;${shares};70;USD;${fx}`;
+    expect(saved(csv('1,05'))).toEqual([['buy', 1.05, 666.67, undefined]]);
+    expect(file(csv('1,05')).rows[0]!.missingFx).toBeUndefined();
+    expect(file(csv('', '')).rows[0]!.missingFx).toBeUndefined();
+    expect(file(csv('').replace('USD', 'EUR')).rows[0]!.missingFx).toBeUndefined();
+    expect(saved('Fecha;Ticker;Tipo;Títulos;Precio;Divisa\n14/03/2025;VOD;Compra;100;72,5;GBX')).toEqual([['buy', 0.84, 86.31, 'day']]);
+  });
+  it('la comisión que falta en el archivo no es una duda', () => {
+    expect(saved('Fecha;Ticker;Tipo;Títulos;Precio;Divisa;Importe EUR\n14/03/2025;KO;Compra;2;70;USD;133,62')).toEqual([['buy', 1.0885, 133.62, 'day']]);
+  });
+  it('la misma compra con el cambio de otro momento es una posible duplicada', () => {
+    const [today, tomorrow] = [1.0885, 1.09].map((rate) => file(schwab, { dayFx: () => rate }).rows[1]!.operation!);
+    expect(sameTradeOtherFx([today!])(tomorrow!)).toBe(true);
+    expect(sameTradeOtherFx([today!])({ ...tomorrow!, shares: 11 })).toBe(false);
+    expect(sameTradeOtherFx([{ ...today!, broker: 'ING' }])({ ...tomorrow!, broker: 'DEGIRO' })).toBe(false);
+  });
+});
+
+describe('sin tipo, sin texto y con las cantidades sin signo, se pregunta qué es un importe negativo', () => {
+  const csv = `${TRADES}\n14/03/2025;SAN;10;5;-50\n15/03/2025;SAN;5;6;30`;
+  const asks = (text: string) => file(text).problems.some((p) => p.includes('importe negativo'));
+  it('y manda la respuesta', () => {
+    expect(asks(csv)).toBe(true);
+    expect(file(csv, { negativeAmount: 'buy' })).toMatchObject({ types: 'buy sell', problems: [] });
+    expect(file(csv, { negativeAmount: 'sell' })).toMatchObject({ types: 'sell buy', problems: [] });
+  });
+  it('no, si la cantidad lleva signo o algún texto lo dice, y entonces manda el texto', () => {
+    expect(asks(`${TRADES}\n14/03/2025;SAN;10;5;-50\n15/03/2025;SAN;-5;6;30`)).toBe(false);
+    expect(asks(`${TRADES}\n14/03/2025;SAN;10;5;50\n15/03/2025;SAN;5;6;30`)).toBe(false);
+    expect(asks(concept('Concepto', 'COMPRA VALORES', 'VENTA VALORES'))).toBe(false);
+    const inverse = `Fecha;Ticker;Concepto;Títulos;Precio;Importe EUR\n14/03/2025;SAN;COMPRA VALORES;10;5;50\n15/03/2025;SAN;VENTA VALORES;5;6;-30`;
+    expect(file(inverse)).toMatchObject({ types: 'buy sell', problems: [] });
+    // Un cobro es dinero que entra.
+    const income = `Fecha;Ticker;Detalle;Títulos;Precio;Importe EUR\n14/03/2025;SAN;;10;5;-50\n15/03/2025;SAN;;5;6;30\n16/03/2025;SAN;Dividendo SAN;10;0,5;5`;
+    expect(file(income)).toMatchObject({ types: 'buy sell duda', problems: [] });
+    expect(file(income.replace('-50', '50').replace(';30', ';-30').replace(/5$/, '-5')).types).toBe('buy sell duda');
   });
 });

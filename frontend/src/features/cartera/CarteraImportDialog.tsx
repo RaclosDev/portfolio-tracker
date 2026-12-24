@@ -1,11 +1,12 @@
 import {
-  amountBoxes, applyInstrumentChange, asksCurrency, computeLedger, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, IMPORT_FIELDS,
+  amountBoxes, applyInstrumentChange, asksCurrency, asksNegativeAmount, computeLedger, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, IMPORT_FIELDS,
   identityByTicker, importMappingProblems, importOperationType, importOptionsSchema, instrumentInputSchema,
-  normalizeImportText, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, orderRows, previewImport, rememberedOptions, seenOperations, signedTypes, similarIncome, typeColumns,
+  normalizeImportText, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, orderRows, previewImport, rememberedOptions, sameTradeOtherFx, seenOperations, signedTypes, similarIncome, typeColumns,
   type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationType, withCurrencyColumn, withKinds, withTypeColumn, writtenAmountCurrency,
 } from '@/shared';
+import { useQueries, type UseQueryResult } from '@tanstack/react-query';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import { isUnconfirmed } from '../../api/client.ts';
+import { api, isUnconfirmed } from '../../api/client.ts';
 import { useOperationMutations } from '../../api/hooks.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
@@ -49,6 +50,15 @@ function initialOptions(header: ReadSheet['data'][number]): { options: ImportOpt
   const columns = detectImportColumns(header);
   return { options: importOptionsSchema.parse({ columns, amountCurrency: columns.amount != null && /eur|€/i.test(String(header[columns.amount])) ? 'EUR' : undefined }), restored: false };
 }
+
+/** Días de cambio que admite el servidor en una petición. */
+const FX_DAYS = 400;
+const joinFx = (all: UseQueryResult<Record<string, number>>[]) => ({
+  data: all.map((q) => q.data),
+  loading: all.some((q) => q.isFetching),
+  failed: all.some((q) => q.isError && !q.isFetching),
+  retry: () => { for (const q of all) if (q.isError) void q.refetch(); },
+});
 
 export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onClose: () => void }) {
   const { importCartera } = useOperationMutations();
@@ -144,16 +154,35 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   const typeHeaders = useMemo(() => options.columns.type != null ? [] : typeColumns(rows.slice(headerIndex + 1), options.columns)
     .map((i) => String(rows[headerIndex]?.[i] ?? `columna ${i + 1}`)), [rows, headerIndex, options]);
   const currencyAsked = useMemo(() => asksCurrency(header, rows.slice(headerIndex + 1), { ...options, currencyChosen: false }, view.instruments), [rows, header, headerIndex, options, view.instruments]);
-  const mappingProblems = importMappingProblems(options, bySign, typeHeaders, currencyAsked && !options.currencyChosen);
+  const negativeAsked = useMemo(() => asksNegativeAmount(rows.slice(headerIndex + 1), options), [rows, headerIndex, options]);
+  const mappingProblems = importMappingProblems(options, bySign, typeHeaders, currencyAsked && !options.currencyChosen, negativeAsked && !options.negativeAmount);
   const unresolvedTypes = unknownTypes.filter(([key]) => !options.typeMap[key]);
-  const preview = useMemo(() => previewImport(rows, headerIndex, options, instruments, accepted), [rows, headerIndex, options, instruments, accepted]);
+  const asRead = useMemo(() => previewImport(rows, headerIndex, options, instruments, accepted), [rows, headerIndex, options, instruments, accepted]);
+  // El cambio que no trae el archivo se pide para todos sus días a la vez, por divisa.
+  const fxDays = useMemo(() => {
+    const days = new Map<string, Set<string>>();
+    for (const { missingFx: m } of asRead) if (m) days.set(m.currency, (days.get(m.currency) ?? new Set()).add(m.date));
+    return [...days].flatMap(([currency, all]) => {
+      const sorted = [...all].sort();
+      return Array.from({ length: Math.ceil(sorted.length / FX_DAYS) }, (_, i) => ({ currency, dates: sorted.slice(i * FX_DAYS, (i + 1) * FX_DAYS) }));
+    });
+  }, [asRead]);
+  const fx = useQueries({
+    queries: fxDays.map(({ currency, dates }) => ({ queryKey: ['fx', 'days', currency, dates], queryFn: () => api.fxDays(currency, dates), enabled: step === 'preview', staleTime: 60 * 60_000, retry: false, networkMode: 'always' as const })),
+    combine: joinFx,
+  });
+  const preview = useMemo(() => {
+    if (!fx.data.some(Boolean)) return asRead;
+    const rates = new Map(fxDays.flatMap(({ currency }, i) => Object.entries(fx.data[i] ?? {}).map(([date, rate]) => [`${currency} ${date}`, rate] as const)));
+    return previewImport(rows, headerIndex, options, instruments, accepted, (currency, date) => rates.get(`${currency} ${date}`));
+  }, [asRead, fx.data, fxDays, rows, headerIndex, options, instruments, accepted]);
   const reviewed = useMemo(() => {
-    const seen = seenOperations(view.operations);
+    const seen = seenOperations(view.operations), otherFx = sameTradeOtherFx(view.operations);
     const identity = identityByTicker([...view.instruments, ...instruments.filter((i) => !view.instruments.some((k) => k.ticker === i.ticker))]);
     const similar = similarIncome(view.operations, preview.flatMap((r) => r.operation && !r.skipped && !r.errors.length ? [r.operation] : []), (t) => identity.get(t)?.key ?? t);
     return preview.map((row) => {
       const read = row.operation ?? row.proposed;
-      const duplicate = !!read && (seen.has(read) || similar.has(read));
+      const duplicate = !!read && (seen.has(read) || similar.has(read) || (!!row.fxFrom && otherFx(read)));
       const selected = !row.skipped && !row.errors.length && !excluded.has(row.line) && (!duplicate || allowDuplicates);
       if (row.operation && selected) seen.add(row.operation);
       return { ...row, duplicate, selected };
@@ -195,9 +224,10 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   const issues = [...instrumentProblems, ...combined.issues.map((i) => `${i.ticker} · ${i.date}: ${privateText(i.message)}`)];
   const ready = additions.length > 0 && additions.length <= 20_000 && usedInstruments.length <= 500 && issues.length === 0 && mappingProblems.length === 0;
   const busy = loading || importCartera.isPending;
+  const canSubmit = ready && !busy && !fx.loading;
   const pages = Math.max(1, Math.ceil(reviewed.length / PAGE_SIZE));
   const submit = async () => {
-    if (!ready || busy) return;
+    if (!canSubmit) return;
     setError(null);
     try {
       const res = await importCartera.mutateAsync({ operations: additions, instruments: usedInstruments.map((i) => instrumentInputSchema.parse(i)), allowDuplicates });
@@ -229,7 +259,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
                   {r.proposed && <>
                     <strong>Operación interpretada</strong>
                     <div>Divisa: {usedInstruments.find((i) => i.ticker === r.proposed?.ticker)?.currency ?? instruments.find((i) => i.ticker === r.proposed?.ticker)?.currency}</div>
-                    <div>Cambio por 1 €: {qty(r.proposed.fxRate)}</div>
+                    <div>Cambio por 1 €: {qty(r.proposed.fxRate)}{r.fxFrom === 'day' ? ' (el de ese día)' : r.fxFrom === 'amount' ? ' (según el importe)' : ''}</div>
                     <div>Comisiones (divisa del valor): {qty(r.proposed.fees)}</div>
                     <div>Retención España: {money(r.proposed.withholdingEs ?? 0, 'EUR', 2)}</div>
                     <div>Retención origen: {money(r.proposed.withholdingForeign ?? 0, 'EUR', 2)}</div>
@@ -248,7 +278,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
         <span className="spacer" />{(step === 'columns' || done) && <button className="btn" type="button" onClick={onClose} disabled={busy}>{done ? 'Cerrar' : 'Cancelar'}</button>}
         {!done && sheets.length > 0 && (step === 'columns'
           ? <button className="btn btn--primary" type="button" disabled={busy || mappingProblems.length > 0 || unresolvedTypes.length > 0} onClick={() => { setStep('preview'); setPage(0); }}>Ver vista previa</button>
-          : <button className="btn btn--primary" type="button" disabled={!ready || busy} onClick={() => void submit()}>{importCartera.isPending ? 'Añadiendo…' : additions.length === 0 ? 'Añadir' : additions.length === 1 ? 'Añadir 1 operación' : `Añadir ${additions.length} operaciones`}</button>)}
+          : <button className="btn btn--primary" type="button" disabled={!canSubmit} onClick={() => void submit()}>{importCartera.isPending ? 'Añadiendo…' : additions.length === 0 ? 'Añadir' : additions.length === 1 ? 'Añadir 1 operación' : `Añadir ${additions.length} operaciones`}</button>)}
       </>}>
       {error && <p className="error-box" role="alert" ref={result} tabIndex={-1}>{error}</p>}
       {done ? <p className="import-done" role="status" ref={result} tabIndex={-1}><Icon name="check" size={20} />{done}</p> : <>
@@ -266,6 +296,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
               <div className="field"><label htmlFor="import-broker">Bróker si no viene en el archivo</label><input id="import-broker" maxLength={40} value={options.defaultBroker} onChange={(e) => patch({ defaultBroker: e.target.value })} placeholder="Opcional" /></div>
               {options.columns.type == null && <div className="field"><label htmlFor="import-type">Todas las filas son…</label><select id="import-type" className="select" value={bySign ? '' : options.defaultType ?? ''} onChange={(e) => patch({ defaultType: (e.target.value || undefined) as OperationType | undefined })}><option value="">{bySign ? 'Compra o venta, según el signo' : 'Elige el tipo de operación'}</option>{OPERATION_TYPES.filter((t) => !bySign || (t !== 'buy' && t !== 'sell')).map((t) => <option key={t} value={t}>{OPERATION_LABELS[t]}</option>)}</select></div>}
               {options.columns.amount != null && <div className="field"><label htmlFor="import-amount-currency">La columna de importe está en… *</label><select id="import-amount-currency" className="select" value={options.amountCurrency ?? ''} onChange={(e) => patch({ amountCurrency: (e.target.value || undefined) as ImportOptions['amountCurrency'] })}><option value="">Indica la divisa del importe</option><option value="EUR">Euros</option><option value="instrument">La divisa de cada valor</option></select></div>}
+              {negativeAsked && <div className="field"><label htmlFor="import-negative">Un importe negativo es… *</label><select id="import-negative" className="select" value={options.negativeAmount ?? ''} onChange={(e) => patch({ negativeAmount: (e.target.value || undefined) as ImportOptions['negativeAmount'] })}><option value="">Indica qué es</option><option value="buy">Una compra</option><option value="sell">Una venta</option></select></div>}
               {currencyAsked && <div className="field"><label htmlFor="import-prices-currency">Los precios están en… *</label><select id="import-prices-currency" className="select" value={options.currencyChosen ? options.defaultCurrency : ''} onChange={(e) => patch(e.target.value ? { defaultCurrency: e.target.value, currencyChosen: true } : { currencyChosen: false })}><option value="">Indica la divisa</option>{[...new Set([...CURRENCIES, ...(options.currencyChosen ? [options.defaultCurrency] : [])])].map((c) => <option key={c}>{c}</option>)}</select></div>}
             </div>
             <details className="import-columns" open={mappingOpen || mappingProblems.length > 0} onToggle={(e) => setMappingOpen(e.currentTarget.open)}><summary>{Object.keys(options.columns).length ? `${Object.keys(options.columns).length} columnas reconocidas` : 'No reconocemos las columnas: asígnalas'}</summary>
@@ -300,6 +331,8 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
         {step === 'preview' && <>
           <h3>Operaciones</h3>
           <p role="status">{[<strong key="ok">{additions.length} {additions.length === 1 ? 'correcta' : 'correctas'}</strong>, invalid > 0 && `${invalid} con errores`, ignored > 0 && `${ignored} ${ignored === 1 ? 'omitida' : 'omitidas'}`, duplicateCount > 0 && `${duplicateCount} ${duplicateCount === 1 ? 'posible duplicada' : 'posibles duplicadas'}`].filter(Boolean).map((part, i) => <Fragment key={i}>{i > 0 && ' · '}{part}</Fragment>)}</p>
+          {fx.loading && <p role="status">Buscando el cambio de cada día…</p>}
+          {fx.failed && <div className="error-box" role="alert"><p>No se ha podido consultar el cambio de cada día.</p><button type="button" className="btn" onClick={fx.retry}>Reintentar</button></div>}
           {duplicateCount > 0 && <label className="import-check"><input type="checkbox" checked={allowDuplicates} onChange={(e) => { setAllowDuplicates(e.target.checked); }} /> Añadir también las coincidencias: confirmo que son operaciones distintas</label>}
           {sameDoubts.map(([doubt, lines]) => <label key={doubt} className="import-check"><input type="checkbox" disabled={busy} checked={lines.every((l) => accepted.has(l))} onChange={(e) => accept(lines, e.target.checked)} /><span>Marcar las {lines.length} filas con el mismo aviso: {doubt}</span></label>)}
           {mobile ? (

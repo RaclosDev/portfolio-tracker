@@ -52,6 +52,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
@@ -697,6 +698,34 @@ public class MarketService {
             }
         }
         return new LinkedHashMap<>(rates);
+    }
+
+    /** Días que puede tener el último cierre para valer en una fecha: un puente largo, no una fuente parada. */
+    private static final int FX_CLOSE_DAYS = 7;
+
+    /**
+     * El cierre de {@code currency} en cada día (o el último anterior: fines de semana y festivos), con una sola
+     * consulta del histórico. El de hoy es el de ahora. Los días sin dato no vienen.
+     */
+    public Map<String, Double> getFxCloses(String base, String currency, List<LocalDate> days, LocalDate today) {
+        Map<String, Double> out = new LinkedHashMap<>();
+        LocalDate first = days.stream().min(LocalDate::compareTo).orElse(today);
+        TreeMap<LocalDate, Double> closes = new TreeMap<>();
+        if (first.isBefore(today)) {
+            for (PricePoint x : getDailyHistory(base + currency + "=X", first.minusDays(10)).points()) {
+                if (x.c() > 0) closes.put(LocalDate.parse(x.t().substring(0, 10)), x.c());
+            }
+        }
+        for (LocalDate day : days) {
+            if (!day.isBefore(today)) {
+                Double now = getFxRates(base, List.of(currency), null, null).get(currency);
+                if (now != null) out.put(day.toString(), now);
+                continue;
+            }
+            Map.Entry<LocalDate, Double> close = closes.floorEntry(day);
+            if (close != null && !close.getKey().isBefore(day.minusDays(FX_CLOSE_DAYS))) out.put(day.toString(), close.getValue());
+        }
+        return out;
     }
 
     // ---------------------------------------------------------------- búsqueda

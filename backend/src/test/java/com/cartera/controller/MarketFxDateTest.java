@@ -41,4 +41,14 @@ class MarketFxDateTest {
 
         assertThat(controller.fx(null, "USD", "2020-02-27", "EUR")).containsEntry("USD", 1.05);
     }
+
+    @Test
+    void manyDaysAreOneRequestAndFutureOnesAreLeftOut() {
+        LocalDate day = LocalDate.of(2025, 3, 14);
+        when(market.getFxCloses(eq("EUR"), eq("USD"), eq(List.of(day)), any())).thenReturn(Map.of("2025-03-14", 1.0885));
+
+        assertThat(controller.fxDays("USD", "2025-03-14,2025-03-14,2999-01-01")).containsExactly(Map.entry("2025-03-14", 1.0885));
+        assertThat(catchThrowableOfType(ApiException.class, () -> controller.fxDays("USD", "2025-02-31")).getStatus())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
 }

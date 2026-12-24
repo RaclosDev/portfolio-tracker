@@ -30,7 +30,7 @@ const aliases: Record<ImportField, string[]> = {
   shares: ['cantidad', 'quantity', 'qty', 'shares', 'units', 'unidades', 'titulos', 'participaciones', 'numero de titulos', 'nº titulos', 'nº de titulos', 'nº de participaciones', 'acciones'],
   price: ['precio', 'price', 'precio unitario', 'unit price', 'execution price'],
   amount: ['importe', 'amount', 'total', 'importe total', 'total eur', 'importe eur', 'importe total eur', 'net amount', 'neto', 'bruto', 'gross amount'],
-  fees: ['comisiones', 'comision', 'fees', 'fee', 'commission', 'gastos'],
+  fees: ['comisiones', 'comision', 'fees', 'fee', 'commission', 'gastos', 'fees & comm', 'comm/fee'],
   currency: ['divisa', 'currency', 'moneda'], fxRate: ['cambio', 'fx', 'fx rate', 'exchange rate', 'tipo de cambio', 't/c'],
   broker: ['broker', 'intermediario', 'entidad'], withholdingEs: ['ret espana', 'retencion espana', 'retencion espana eur', 'retencion es'],
   withholdingForeign: ['ret origen', 'retencion origen', 'retencion origen eur', 'foreign tax'], splitRatio: ['split', 'ratio', 'split ratio', 'relacion'], notes: ['notas', 'nota', 'notes', 'observaciones', 'comentario', 'comentarios', 'comment', 'comments'],
@@ -95,6 +95,8 @@ export const importOptionsSchema = z.object({
   defaultType: z.enum(OPERATION_TYPES).optional(),
   typeMap: z.record(z.string(), z.enum([...OPERATION_TYPES, 'skip'])).default({}),
   amountCurrency: z.enum(['EUR', 'instrument']).optional(),
+  /** Sin tipo, sin texto y con las cantidades sin signo: qué es un importe negativo. */
+  negativeAmount: z.enum(['buy', 'sell']).optional(),
   amountIncludesFees: z.boolean().default(true),
   incomeIsNet: z.boolean().default(false),
 });
@@ -672,9 +674,32 @@ function bySigns(rows: Cell[][], options: ImportOptions): SignedType | null {
   const shares = rows.map((row) => sign(row, 'shares'));
   const bySign = (field: ImportField, sell: number): SignedType => (row) => { const s = sign(row, field); return s === 0 ? undefined : s === sell ? 'sell' : 'buy'; };
   if (mixed(shares)) return bySign('shares', -1);
-  if (!shares.includes(-1) && mixed(rows.filter((_, i) => shares[i]).map((row) => sign(row, 'amount')))) return bySign('amount', 1);
+  if (signedAmounts(rows, options)) return bySign('amount', (writtenNegative(rows, options) ?? options.negativeAmount) === 'sell' ? -1 : 1);
   return null;
 }
+
+/** Cantidades sin signo e importes de los dos signos: solo el del importe distingue la compra de la venta. */
+function signedAmounts(rows: Cell[][], options: ImportOptions): boolean {
+  const sign = signIn(options), shares = rows.map((row) => sign(row, 'shares'));
+  return !shares.includes(-1) && mixed(rows.filter((_, i) => shares[i]).map((row) => sign(row, 'amount')));
+}
+
+/** Qué es un importe negativo según los textos del archivo: las compras y ventas escritas o, si no hay, los cobros, que son dinero que entra. */
+function writtenNegative(rows: Cell[][], options: ImportOptions): Trade | undefined {
+  const texts = contraryText(rows, options.columns), sign = signIn(options);
+  let trades = 0, income = 0;
+  for (const row of rows) {
+    const amount = sign(row, 'amount'), trade = amount && texts.written(row);
+    if (trade) trades += trade === 'buy' ? -amount : amount;
+    else if (amount && /\b(?:dividendos?|dividends?|dvdos?|cupon(?:es)?|intereses|interest)\b/.test(normalizeImportText(texts.contrary(row, undefined, true)?.value ?? ''))) income += amount;
+  }
+  const said = trades || income;
+  return said ? (said > 0 ? 'buy' : 'sell') : undefined;
+}
+
+/** ¿Hay que preguntar qué es un importe negativo? Nada más en el archivo dice cuáles son las compras. */
+export const asksNegativeAmount = (rows: Cell[][], options: ImportOptions): boolean =>
+  signedTypes(rows, options) != null && signedAmounts(rows, options) && !writtenNegative(rows, options);
 
 type Trade = 'buy' | 'sell';
 /** De dónde sale el tipo de una fila: escrito en ella, elegido para todas, o el signo. */
@@ -764,8 +789,8 @@ function contraryFigures({ shares, price, amount, fees, fx, fileFx, currency, am
   return (ratio > 1.5 || ratio < 1 / 1.5) && Math.abs(paid - expected) > 30 + fees / rate ? 'La cantidad por el precio no da el importe.' : undefined;
 }
 
-/** `currency`: hay que preguntar la divisa (`asksCurrency`). */
-export function importMappingProblems(options: ImportOptions, bySign = false, typeHeaders: string[] = [], currency = false): string[] {
+/** `currency` y `negative`: hay que preguntar la divisa (`asksCurrency`) o qué es un importe negativo (`asksNegativeAmount`). */
+export function importMappingProblems(options: ImportOptions, bySign = false, typeHeaders: string[] = [], currency = false, negative = false): string[] {
   const errors: string[] = [];
   const c = options.columns;
   if (!/^[A-Z]{3}$/.test(options.defaultCurrency)) errors.push('Indica una divisa de tres letras, como EUR o USD.');
@@ -777,12 +802,18 @@ export function importMappingProblems(options: ImportOptions, bySign = false, ty
   else if (c.type == null && !options.defaultType && !bySign) errors.push('Indica la columna de tipo de operación o un tipo para todo el archivo.');
   if (c.amount != null && !options.amountCurrency) errors.push('Indica si los importes están en euros o en la divisa del valor.');
   if (currency) errors.push('Indica en qué divisa están los precios.');
+  if (negative) errors.push('Indica si un importe negativo es una compra o una venta.');
   const selected = Object.values(c);
   if (new Set(selected).size !== selected.length) errors.push('Una columna está asignada a varios campos. Revisa la correspondencia.');
   return errors;
 }
 
-export interface ImportPreviewRow { line: number; label: string; operation?: OperationData; errors: string[]; skipped?: boolean; /** Algo de la fila no cuadra: se aparta y la persona decide. El motivo. */ doubt?: string; /** La operación que se añadirá si se marca. */ proposed?: OperationData }
+export interface ImportPreviewRow { line: number; label: string; operation?: OperationData; errors: string[]; skipped?: boolean; /** Algo de la fila no cuadra: se aparta y la persona decide. El motivo. */ doubt?: string; /** La operación que se añadirá si se marca. */ proposed?: OperationData;
+  /** Al archivo solo le falta el cambio de ese día. */ missingFx?: { currency: string; date: string }; /** De dónde sale el cambio, si no viene en el archivo. */ fxFrom?: 'day' | 'amount' }
+
+/** El cambio por 1 € de una divisa en un día. */
+export type DayFx = (currency: string, date: string) => number | undefined;
+const NO_FX = 'Falta el cambio a euros de ese día.';
 
 /**
  * Las filas que se anulan entre sí: mismo valor y mismas cifras, con el signo contrario.
@@ -820,8 +851,8 @@ function annulled(rows: Cell[][], options: ImportOptions, typeOf: (row: Cell[]) 
   return pairs;
 }
 
-/** `accepted`: filas en duda que la persona ha marcado. */
-export function previewImport(data: Cell[][], headerIndex: number, options: ImportOptions, instruments: ImportInstrument[], accepted?: ReadonlySet<number>): ImportPreviewRow[] {
+/** `accepted`: filas en duda que la persona ha marcado. `dayFx`: el cambio de mercado, para las filas que no lo traen. */
+export function previewImport(data: Cell[][], headerIndex: number, options: ImportOptions, instruments: ImportInstrument[], accepted?: ReadonlySet<number>, dayFx?: DayFx): ImportPreviewRow[] {
   const byKey = new Map(instruments.map((i) => [i.key, i])), rows = orderRows(data, headerIndex);
   const header = rows[headerIndex] ?? [], body = rows.slice(headerIndex + 1);
   // Signo con el que el archivo apunta los cobros. Unos extractos los traen en positivo y otros en negativo (la caja
@@ -908,7 +939,7 @@ export function previewImport(data: Cell[][], headerIndex: number, options: Impo
     const shares = number('shares'), price = major(number('price')), rawFees = Math.abs(number('fees') ?? 0), fileFees = rawFees / per;
     const amount = options.amountCurrency === 'EUR' ? number('amount') : major(number('amount'));
     const rawFx = /^(?:not available|n\/?a|-+)$/i.test(text(get('fxRate'))) ? null : number('fxRate');
-    const fx = per > 1 && rawFx != null && rawFx >= MINOR_RATE_FROM ? rawFx / per : rawFx;
+    const fileFx = per > 1 && rawFx != null && rawFx >= MINOR_RATE_FROM ? rawFx / per : rawFx;
     let splitRatio: number | null = null;
     try { splitRatio = importRatio(get('splitRatio'), options.numberFormat); }
     catch (e) { result.errors.push(`${IMPORT_FIELDS.splitRatio}: ${(e as Error).message}`); }
@@ -917,8 +948,31 @@ export function previewImport(data: Cell[][], headerIndex: number, options: Impo
     // Un valor en euros con el importe ya en euros no usa el cambio que traiga la fila (el del cobro en su divisa). Solo si
     // la fila dice EUR: con la divisa puesta de serie, ese cambio es la señal de que el valor va en otra.
     const inEuros = instrument?.currency === 'EUR' && rawCurrency.toUpperCase() === 'EUR' && options.amountCurrency === 'EUR' && amount != null;
+    let fx = fileFx, asked = false;
+    /** El de ese día, si el archivo no lo trae. De un valor en peniques, solo si la fila dice en qué unidad va el precio. */
+    const marketFx = () => {
+      if (fileFx != null || !currency || currency === 'EUR' || !date || date > latest) return null;
+      const minor = !!instrument && instrument.currency !== currency;
+      if (minor && rawCurrency !== instrument.currency && !evidence(row, 'price').length) return null;
+      asked = true;
+      const rate = dayFx?.(currency, date);
+      return rate ? Math.round(rate * (minor && rawCurrency === instrument.currency ? 100 : 1) * 10000) / 10000 : null;
+    };
+    if (fx == null && !inEuros && !noFx) {
+      fx = marketFx();
+      if (fx) result.fxFrom = 'day';
+      // Con el importe en euros y el precio en su divisa, el cambio es el que sale del archivo, como al apuntarla a mano.
+      const paid = Math.abs(amount ?? 0), gross = Math.abs((shares ?? 0) * (price ?? 0));
+      if (fx && options.amountCurrency === 'EUR' && paid && gross && (type === 'buy' || type === 'sell')) {
+        const fee = options.amountIncludesFees ? (type === 'buy' ? 1 : -1) * rawFees : 0;
+        const euros = evidence(row, 'fees').includes('EUR'), implied = euros ? gross / (paid - fee) : (gross + fee / per) / paid;
+        if (Math.abs(implied / fx - 1) <= 0.02) { fx = Math.round(implied * 10000) / 10000; result.fxFrom = 'amount'; }
+        // Sin columna de comisiones, unos euros de diferencia son la comisión.
+        else if (options.columns.fees != null || Math.abs(implied - 1) < 0.01 || Math.abs(paid - gross / fx) > 15) doubts.push(`El precio y el importe dan un cambio de ${String(Math.round(implied * 10000) / 10000).replace('.', ',')} y el de ese día es ${String(fx).replace('.', ',')}. Márcala si es correcta.`);
+      }
+    }
     const fxRate = inEuros ? 1 : fx ?? (instrument?.currency === 'EUR' || noFx ? 1 : null);
-    if (!fxRate || fxRate <= 0) result.errors.push('Falta el cambio a euros de ese día.');
+    if (!fxRate || fxRate <= 0) result.errors.push(NO_FX);
     if (instrument?.currency === 'EUR' && fxRate !== 1) result.errors.push('Para un valor en EUR, el tipo de cambio debe ser 1. Elige los importes en euros, corrige la divisa del valor o deja el cambio sin asignar.');
     // La divisa que el archivo dice de cada cifra tiene que ser la que se le va a poner.
     const differs = (field: ImportField, expected: string) => { const all = evidence(row, field); return all.length && !all.every((c) => sameCurrency(c, expected)) ? all.join(' y ').replace('$', 'dólares') : null; };
@@ -940,16 +994,18 @@ export function previewImport(data: Cell[][], headerIndex: number, options: Impo
         return value;
       }
       if (!differs(field, 'EUR')) return value;
-      if (differs(field, currency) || !fx) { result.errors.push(`${IMPORT_FIELDS[field]}: está en ${differs(field, 'EUR')}${fx ? '' : ' y falta el cambio'}.`); return null; }
-      return cents(value / fx);
+      const rate = fx ?? marketFx();
+      if (differs(field, currency)) result.errors.push(`${IMPORT_FIELDS[field]}: está en ${differs(field, 'EUR')}.`);
+      else if (!rate && !result.errors.includes(NO_FX)) result.errors.push(NO_FX);
+      return rate ? cents(value / rate) : null;
     };
     const withholdingEs = withholding('withholdingEs'), withholdingForeign = withholding('withholdingForeign');
-    if (!own && instrument && fx && currency !== 'EUR' && !noFx) {
+    if (!own && instrument && fx && !result.fxFrom && currency !== 'EUR' && !noFx) {
       const range = FX_RANGE[currency];
       if (fx === 1 || (range && (fx < range[0] || fx > range[1]))) doubts.push(`El cambio ${String(fx).replace('.', ',')} no parece el de ${currency} por 1 €. Márcala si es correcto.`);
     }
     if (!own && instrument && (type === 'buy' || type === 'sell') && fxRate && result.errors.length === 0) {
-      const wrong = contraryFigures({ shares, price, amount, fees, fx: fxRate, fileFx: fx, currency, amountCurrency: options.amountCurrency });
+      const wrong = contraryFigures({ shares, price, amount, fees, fx: fxRate, fileFx, currency, amountCurrency: options.amountCurrency });
       if (wrong) doubts.push(`${wrong} Márcala si es correcta.`);
     }
     const transfer = type === 'transfer_out' || type === 'transfer_in';
@@ -981,6 +1037,7 @@ export function previewImport(data: Cell[][], headerIndex: number, options: Impo
       if (parsed.success) result.proposed = parsed.data;
       else result.errors.push(...parsed.error.issues.map((e) => e.message));
     }
+    if (asked && result.errors.every((e) => e === NO_FX)) result.missingFx = { currency, date };
     if (doubts.length) result.doubt = doubts.join(' ');
     // Un solo aviso: marcar la fila los resuelve todos.
     if (result.doubt && !accepted?.has(result.line)) result.errors.unshift(result.doubt);
@@ -1016,6 +1073,20 @@ export function seenOperations(operations: readonly OperationData[] = []) {
   };
   operations.forEach(seen.add);
   return seen;
+}
+
+/**
+ * Compras y ventas del archivo que ya están registradas con otro cambio: el del día se pide al importar y puede variar un
+ * poco (el de hoy aún se mueve). Mismo valor, día, cantidad y precio, y un importe a menos de un 2 %.
+ */
+export function sameTradeOtherFx(registered: readonly OperationData[]) {
+  const key = (o: OperationData) => JSON.stringify([o.date, o.ticker.toUpperCase(), o.type, o.shares, o.price]);
+  const known = new Map<string, OperationData[]>();
+  for (const o of registered) known.set(key(o), [...(known.get(key(o)) ?? []), o]);
+  return (o: OperationData) => (known.get(key(o)) ?? []).some((r) => {
+    const [a, b] = [normalizeImportText(r.broker), normalizeImportText(o.broker)];
+    return (!a || !b || a === b) && Math.abs(o.amountEur - r.amountEur) <= r.amountEur * 0.02;
+  });
 }
 
 /** Lo que puede separar un cobro apuntado a mano del que trae después el archivo: días y parte del importe. */
