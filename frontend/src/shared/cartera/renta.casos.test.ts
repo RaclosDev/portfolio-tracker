@@ -359,11 +359,13 @@ describe('registro desordenado, editado o borrado, y bordes del año', () => {
     expect(figures(without)).not.toEqual(figures(ops));
     expect(figures([...without, { ...ops[1]!, id: 99 }])).toEqual(figures(ops));
   });
-  const zone = process.env.TZ;
-  afterEach(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; });
+  // La web no lleva los tipos de Node; la zona horaria solo se cambia en la prueba.
+  const { env } = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process;
+  const zone = env.TZ;
+  afterEach(() => { if (zone === undefined) delete env.TZ; else env.TZ = zone; });
   it('R65 31 de diciembre y 1 de enero caen en su año en cualquier zona horaria', () => {
     for (const tz of ['Pacific/Kiritimati', 'Pacific/Pago_Pago', 'Europe/Madrid']) {
-      process.env.TZ = tz;
+      env.TZ = tz;
       const y = [buy('2020-01-10', 2, 100), sell('2025-12-31', 1, 80), sell('2026-01-01', 1, 90)];
       expect([taxes(y, 2025).gpBalance, taxes(y, 2026).gpBalance], tz).toEqual([30, 40]);
     }
