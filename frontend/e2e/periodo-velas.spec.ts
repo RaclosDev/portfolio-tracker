@@ -235,3 +235,31 @@ for (const [name, path, row] of [['Vigilar', '/demo/lista/4', 'Inditex'], ['Cart
     await expect.poll(async () => Math.abs((await y()) - opened)).toBeLessThan(4);
   });
 }
+
+test('la barra de arriba enseña siempre el intervalo puesto y no se pisa con «Más opciones»', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'En el móvil el intervalo es un desplegable.');
+  const { chart } = await open(page, isMobile);
+  for (const size of ['', '20px']) for (const width of [768, 800, 1024, 1180]) {
+    await page.evaluate((s) => { document.documentElement.style.fontSize = s; }, size);
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => chart.evaluate((el) => {
+      const box = (s: string) => el.querySelector(s)!.getBoundingClientRect();
+      const on = box('.xp-candles__favsteps .on'), steps = box('.xp-candles__favsteps'), last = Array.from(el.querySelectorAll('.xp-candles__scroll > *')).at(-1)!.getBoundingClientRect();
+      return on.left >= steps.left - 1 && on.right <= steps.right + 1 && last.right <= box('.xp-candles__pin').left + 1;
+    }), `${width} ${size}`).toBe(true);
+  }
+});
+
+test('en el móvil, la barra de la repetición cabe en el gráfico', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Solo con el dedo.');
+  const { chart } = await open(page, isMobile);
+  await page.setViewportSize({ width: 360, height: 760 });
+  await chart.getByRole('button', { name: 'Más opciones', exact: true }).tap();
+  await page.getByText(/repetici/i).last().tap();
+  const box = (await chart.boundingBox())!;
+  await page.touchscreen.tap(box.x + box.width * 0.4, box.y + box.height * 0.5);
+  const bar = (await chart.locator('.xp-candles__replay').boundingBox())!;
+  expect(bar.x).toBeGreaterThanOrEqual(box.x);
+  expect(bar.x + bar.width).toBeLessThanOrEqual(box.x + box.width);
+  await expect(chart.getByRole('button', { name: 'Elegir otra vela' })).toBeVisible();
+});
