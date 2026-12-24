@@ -127,12 +127,22 @@ let refreshing: Promise<boolean> | null = null;
 let sessionLost = false;
 /** Usuario que llegó con el último token: así arrancar no espera a pedir `/api/users/me`. */
 let tokenUser: SessionUser | null = null;
+/**
+ * La primera cuenta de esta página. Con otra, la página se recarga (ver Gate), pero hasta entonces la cookie ya puede ser
+ * de quien ha entrado en otra pestaña: lo que se guarde aquí no puede acabar en su cuenta.
+ */
+let pageAccount: string | null = null;
+let tokenAccount: string | null = null;
 
 interface TokenResponse { accessToken: string; user?: SessionUser | null }
 
 function setAccessToken(token: string | null, user: SessionUser | null = null) {
   accessToken = token;
   tokenUser = token ? user : null;
+  if (token && user) {
+    tokenAccount = user.id;
+    pageAccount ??= user.id;
+  }
   if (token) {
     sessionLost = false;
     localStorage.setItem(SESSION_HINT, '1');
@@ -196,6 +206,7 @@ function refreshAccessToken(): Promise<boolean> {
 const isAuthRoute = (url: string) => url.startsWith('/api/auth/');
 
 async function send(method: string, url: string, body?: unknown, isForm = false, extra?: Record<string, string>): Promise<Response> {
+  if (method !== 'GET' && !isAuthRoute(url) && tokenAccount !== pageAccount) throw new ApiError(401, 'Has entrado con otra cuenta en otra pestaña: no se ha guardado. Recarga la página.');
   if (DEMO) return (await import('../demo/backend.ts')).demoFetch(method, url, body);
   const headers: Record<string, string> = { ...extra };
   if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';

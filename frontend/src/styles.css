@@ -329,6 +329,8 @@ p, li { text-wrap: pretty; }
 .topbar__right > :not(.topbar__fx) { flex: none; }
 .topbar__fx { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 10px; height: 26px; min-width: 0; overflow: hidden; }
 .topbar__fx > .chip { line-height: 20px; }
+/* Ocupa el principio de la primera línea: así la divisa que no cabe entera pasa a la segunda en vez de verse cortada. */
+.topbar__fx::before { content: ''; width: 1px; height: 26px; margin-right: -10px; }
 .topbar .list-menu__open > .tab__name { min-width: 4em; }
 .list-menu__open > .tab__count { flex: none; }
 .chip {
@@ -3242,6 +3244,13 @@ dialog select:not([multiple]) {
   .updated > span { display: none; }
   .topbar:has(.updated) > .topbar__search { min-width: 70px; }
   .updated::after { content: attr(data-short); white-space: nowrap; }
+}
+/* Algo más ancha, solo si además hay una orden completada o la letra es grande. */
+@media (min-width: 1150px) and (max-width: 1439px) {
+  :is(:root:is([data-font='large'], [data-font='xlarge']) .topbar, .topbar:has(.order-done)):has(.updated) > .topbar__search { min-width: 70px; }
+  :is(:root:is([data-font='large'], [data-font='xlarge']) .topbar, .topbar:has(.order-done)) .updated { min-width: 0; }
+  :is(:root:is([data-font='large'], [data-font='xlarge']) .topbar, .topbar:has(.order-done)) .updated > span { display: none; }
+  :is(:root:is([data-font='large'], [data-font='xlarge']) .topbar, .topbar:has(.order-done)) .updated::after { content: attr(data-short); white-space: nowrap; }
 }
 @media (min-width: 701px) and (max-width: 799px) {
   .topbar :is(.chip, .topbar__fx) { display: none; }

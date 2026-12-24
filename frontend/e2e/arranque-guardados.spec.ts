@@ -22,7 +22,7 @@ async function start(page: Page, listName = 'Mi lista') {
     if (path === '/api/bootstrap') {
       const list = { id: 1, name: listName, itemCount: 0 };
       const json = structuredClone({ settings: SETTINGS, lists: [list], visited: [], touchedOrders: account.touched, listId: 1,
-        watchlist: { list, rows: [], fx: {}, settings: SETTINGS, generatedAt: new Date().toISOString() }, portfolio: portfolio(s), prefs: account.prefs });
+        watchlist: { list, rows: [], fx: {}, settings: SETTINGS, generatedAt: new Date().toISOString() }, portfolio: { ...portfolio(s), fx: { EUR: 1, USD: 1.09, GBP: 0.85 } }, prefs: account.prefs });
       await account.hold;
       await route.fulfill({ json });
       return true;
@@ -98,7 +98,7 @@ test('lo pendiente cede ante lo que otro dispositivo haya guardado mientras la a
 });
 
 for (const fontSize of ['normal', 'xlarge']) {
-  test(`cabecera de 701 a 1100 px, letra ${fontSize}: nada se monta, con y sin conexión`, async ({ page }) => {
+  test(`cabecera de 701 a 1440 px, letra ${fontSize}: nada se monta, con y sin conexión`, async ({ page }) => {
     const before = SETTINGS.fontSize;
     (SETTINGS as { fontSize: string }).fontSize = fontSize;
     try {
@@ -107,17 +107,23 @@ for (const fontSize of ['normal', 'xlarge']) {
         account.down = !online;
         await page.context().setOffline(!online);
         await expect(page.locator('.updated')).toHaveCount(online ? 0 : 1);
-        for (const width of [701, 768, 820, 900, 1023, 1100]) {
+        for (const width of [701, 768, 820, 900, 1023, 1100, 1150, 1200, 1280, 1440]) {
           await page.setViewportSize({ width, height: 844 });
-          const { clash, name } = await page.evaluate(() => {
+          const { clash, cut, name } = await page.evaluate(() => {
             const seen = Array.from(document.querySelectorAll<HTMLElement>('.topbar :is(.list-menu__open, .list-menu__toggle, .tab, .topbar__search, .updated, .sync__btn, .order-done), .topbar__right > .btn'))
               .filter((e) => e.offsetWidth).map((e) => ({ name: e.className, box: e.getBoundingClientRect() })).sort((a, b) => a.box.left - b.box.left);
             return {
               clash: seen.filter((e, i) => i > 0 && e.box.left < seen[i - 1]!.box.right - 1).map((e) => e.name),
+              cut: Array.from(document.querySelectorAll('.topbar__fx > .chip')).filter((e) => {
+                const box = e.getBoundingClientRect();
+                const frame = e.parentElement!.getBoundingClientRect();
+                return box.width && box.top < frame.bottom - 2 && box.left < frame.left - 1;
+              }).length,
               name: document.querySelector<HTMLElement>('.list-menu__open .tab__name')!.clientWidth,
             };
           });
           expect(clash, `${width} px, ${online ? 'con' : 'sin'} conexión`).toEqual([]);
+          expect(cut, `divisa cortada a ${width} px`).toBe(0);
           expect(name).toBeGreaterThan(45);
         }
       }

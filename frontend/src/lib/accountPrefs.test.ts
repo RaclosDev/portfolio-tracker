@@ -192,6 +192,39 @@ describe('sin conexión: lo elegido no se pierde ni pisa lo demás', () => {
     expect(isSaving()).toBe(false);
   });
 
+  it.each([[0, true], [401, true], [403, false], [408, true], [413, false], [429, true]])('ante un %i, una hora después sigue pendiente: %s; sin repetirse en bucle', async (status, pending) => {
+    updatePrefs.mockRejectedValue(new ApiError(status));
+    const { isSaving } = await import('./saving.ts');
+    (await pref(account({ [INDICATORS]: ['rsi'] })))[1](['macd']);
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(isSaving()).toBe(pending);
+    expect(updatePrefs.mock.calls.length).toBeLessThanOrEqual(pending ? 63 : 1);
+  });
+
+  it('dos cambios con uno rechazado: ni se pierde el bueno ni se repite el malo al volver la red', async () => {
+    updatePrefs.mockImplementation(async (patch) => { if (INDICATORS in patch) throw new ApiError(403); return patch; });
+    const qc = account({});
+    (await pref(qc))[1](['malo']);
+    (await pref(qc, FILTERS))[1](['USD']);
+    await vi.advanceTimersByTimeAsync(5_000);
+    updatePrefs.mockClear();
+    on.online!();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(updatePrefs).not.toHaveBeenCalled();
+    expect(qc.getQueryData(['prefs'])).toMatchObject({ [FILTERS]: ['USD'] });
+  });
+
+  it('lo pendiente ilegible o a medias se ignora sin romper el arranque', async () => {
+    for (const raw of ['{', '5', 'null', JSON.stringify({ account: 'ana', values: null }), JSON.stringify({ account: 'ana', values: { [INDICATORS]: 7, 'cartera.session': { value: 'x', at: 1 } } })]) {
+      const m = await reopen();
+      localStorage.setItem('pendientes', raw);
+      const qc = account({});
+      expect(() => { m.restorePending(qc, 'ana'); m.settlePending(qc, {}); }).not.toThrow();
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(updatePrefs).not.toHaveBeenCalled();
+    }
+  });
+
   it('sin saber lo de la cuenta y con el almacenamiento lleno se ve lo elegido, y no se da por leída', async () => {
     localStorage.setItem = () => { throw new Error('lleno'); };
     const qc = new QueryClient();

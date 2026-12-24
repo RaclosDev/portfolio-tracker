@@ -1,3 +1,5 @@
+import { MemoryStorage } from '../lib/browserStorage.ts';
+
 /**
  * La portada enseña la demo dentro de un marco (`/demo?vista=…`). Ahí la app no debe tocar el localStorage
  * compartido con la app de verdad (pantalla abierta, pestaña, ordenaciones, tours…): usa una copia en memoria
@@ -27,22 +29,6 @@ export const EMBED = requested !== null && requested in VIEWS && window.parent !
 const THEMES = { oscuro: 'dark', claro: 'light' } as const;
 const theme = params?.get('tema') ?? '';
 export const EMBED_THEME = EMBED && theme in THEMES ? THEMES[theme as keyof typeof THEMES] : null;
-
-class MemoryStorage implements Storage {
-  private data = new Map<string, string>();
-  constructor(seed: Storage) {
-    for (let i = 0; i < seed.length; i++) {
-      const key = seed.key(i);
-      if (key !== null) this.data.set(key, seed.getItem(key) ?? '');
-    }
-  }
-  get length() { return this.data.size; }
-  key(i: number) { return [...this.data.keys()][i] ?? null; }
-  getItem(key: string) { return this.data.get(key) ?? null; }
-  setItem(key: string, value: string) { this.data.set(key, String(value)); }
-  removeItem(key: string) { this.data.delete(key); }
-  clear() { this.data.clear(); }
-}
 
 if (EMBED) {
   // Copia de lo guardado (tema, icono…) para que se vea como la app del visitante; lo que se escriba se queda aquí.

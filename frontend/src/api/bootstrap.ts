@@ -1,10 +1,11 @@
-import { VISITED_LIST_ID } from '@/shared';
+import { DEFAULT_SETTINGS, VISITED_LIST_ID } from '@/shared';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { touchedKey } from '../components/TouchedOrders.tsx';
 import { api, AUTH_CHANGED, LS_SNAPSHOT, type Bootstrap, type Prefs } from './client.ts';
 import { keys, prefetchForOffline } from './hooks.ts';
 import { prefetchHistory } from './savedHistory.ts';
 import { claimLocalPrefs, restorePending, settlePending, uploadLocalPrefs } from '../lib/accountPrefs.ts';
+import { shapes } from './responseBody.ts';
 import { beforeAsking, isAffected } from './userData.ts';
 import { LS_LIST, LS_PAGE } from '../routes.ts';
 
@@ -14,6 +15,9 @@ export { LS_LIST, LS_PAGE };
 const SNAPSHOT_MAX_AGE_MS = 3 * 24 * 3600_000;
 
 interface Snapshot { account: string; savedAt: number; data: Bootstrap }
+
+/** Lo mínimo que la pantalla lee sin comprobar. */
+const usable = (d: Bootstrap) => shapes.bootstrap(d) && shapes.portfolio(d.portfolio) && (d.watchlist == null || shapes.watchlist(d.watchlist));
 
 /** Lo que trae el arranque conjunto, por su clave. */
 const parts = (b: Bootstrap): [QueryKey, unknown][] => [
@@ -42,6 +46,8 @@ export function seedFromSnapshot(qc: QueryClient, account: string | null): boole
     const raw = localStorage.getItem(LS_SNAPSHOT);
     if (!raw) return false;
     const snap = JSON.parse(raw) as Snapshot;
+    // De otra versión, o a medias: sin red, pintarla rompía la app en cada apertura.
+    if (!usable(snap.data)) return false;
     const saved = Number(localStorage.getItem(LS_LIST)) || null;
     if (snap.account !== account || Date.now() - snap.savedAt > SNAPSHOT_MAX_AGE_MS) return false;
     // Se quedó en otra lista: lo demás de la copia vale igual, y la suya va con su número, así que no sale en lugar de
@@ -52,6 +58,9 @@ export function seedFromSnapshot(qc: QueryClient, account: string | null): boole
     // Lo que se estaba renovando entonces no se pide aparte: la primera pantalla de ahora ya está en camino.
     delete snap.data.portfolio?.renew;
     delete snap.data.watchlist?.renew;
+    // Un ajuste nuevo no está en la copia de una versión anterior.
+    snap.data.settings = { ...DEFAULT_SETTINGS, ...snap.data.settings };
+    if (snap.data.watchlist) snap.data.watchlist.settings = { ...DEFAULT_SETTINGS, ...snap.data.watchlist.settings };
     for (const [key, data] of parts(snap.data)) qc.setQueryData(key, data);
     keepSnapshotFresh(qc, account);
     restorePending(qc, account);
@@ -108,7 +117,8 @@ export async function seedFirstScreen(qc: QueryClient, account?: string): Promis
     // Con la copia a la vista se puede haber abierto otra lista mientras llegaba: se recuerda esa, si aún existe.
     const open = savedList();
     if (b.listId != null && open !== VISITED_LIST_ID && !(qc.getQueryData<Bootstrap['lists']>(keys.lists) ?? b.lists).some((l) => l.id === open)) localStorage.setItem(LS_LIST, String(b.listId));
-    if (account && account !== 'anonymous') {
+    // Si mientras llegaba se ha salido (aquí o en otra pestaña), lo guardado ya se ha borrado: no se vuelve a dejar.
+    if (account && account !== 'anonymous' && (localStorage.getItem(AUTH_CHANGED) ?? account) === account) {
       try {
         localStorage.setItem(LS_SNAPSHOT, JSON.stringify({ account, savedAt: Date.now(), data: current(qc, b) } satisfies Snapshot));
         if (open) keepListInSnapshot(qc, open);

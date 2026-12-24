@@ -36,6 +36,8 @@ export function registerServiceWorker(open: (path: string) => void) {
  */
 function keepShell() {
   if (DEMO) return;
+  // De serie se apuntan 250 y los precios de cada dos segundos lo llenan: lo abierto después no se guardaba.
+  performance.setResourceTimingBufferSize?.(20_000);
   const send = () => {
     const entry = document.querySelector<HTMLScriptElement>('script[type="module"][src^="/assets/"]')?.getAttribute('src');
     if (!entry || !sessionHinted() || navigator.onLine === false) return;

@@ -12,6 +12,7 @@ import { keptSearch } from '../../lib/valueParam.ts';
 import { parseRoute, rememberRoute } from '../../routes.ts';
 import { AppLock } from './AppLock.tsx';
 import { offerReload, preloadQuietly, withdrawReload } from '../../lib/missingChunk.ts';
+import { isSaving, savedInTime } from '../../lib/saving.ts';
 import { retryableLazy, SectionBoundary } from '../../lib/sectionBoundary.tsx';
 import { authBackground } from './authOverlay.ts';
 
@@ -44,8 +45,8 @@ const RETRY_MAX_MS = 30_000;
 /** Lo que se espera a saber qué cuenta ha entrado en otra pestaña; sin respuesta, se recarga. */
 const CHECK_MS = 5_000;
 
-/** ¿Hay algo que se perdería al quitar la app? Un diálogo abierto, la ficha en edición o el formulario del valor. */
-const somethingOpen = () => document.querySelector('dialog[open], .sheet--editing, .xp form.form') !== null;
+/** ¿Hay algo que se perdería al quitar la app? Un diálogo abierto, la ficha en edición, el formulario del valor o algo aún sin guardar. */
+const somethingOpen = () => isSaving() || document.querySelector('dialog[open], .sheet--editing, .xp form.form') !== null;
 
 /**
  * Muestra la app solo con la sesión iniciada. Sin sesión, la entrada es la portada (en la web, la web instalada y la
@@ -156,7 +157,11 @@ export function Gate({ children }: { children: ReactNode }) {
   /** Tras volver a entrar con el aviso puesto: la misma cuenta sigue donde estaba; con otra, se empieza de cero. */
   const resume = useCallback(async () => {
     const next = await qc.fetchQuery<Session>({ queryKey: ['session'], queryFn: loadSession, staleTime: 0, retry: 5 }).catch(() => null);
-    if (!next?.authenticated) return;
+    if (!next?.authenticated || !next.user) return;
+    // Otra pestaña sin nada a medias ha podido apuntar que ya no hay cuenta: sin esto, aquí no se guardaría lo pendiente.
+    if (localStorage.getItem(AUTH_CHANGED) !== next.user.id) localStorage.setItem(AUTH_CHANGED, next.user.id);
+    // Lo que quedó sin guardar, ya: su siguiente intento podía tardar un minuto.
+    void savedInTime();
     void invalidateUserData(qc);
     // Lo que se pidió con la sesión caducada y no son datos del usuario (velas, histórico) se quedaba en error.
     void qc.refetchQueries({ type: 'active', predicate: (query) => query.state.status === 'error' });
@@ -181,6 +186,8 @@ export function Gate({ children }: { children: ReactNode }) {
       else if (recovering) setStale(true);
       // Primero llega el aviso de que la sesión ha cambiado y luego la cuenta: si es la de aquí, no hay nada que hacer.
       else if (accountId && event.newValue === accountId) return;
+      // Caducada, y no cerrada a propósito (eso pasa antes por `SESSION_MOVED`): se sigue aquí hasta que haga falta entrar.
+      else if (accountId && event.oldValue === accountId && event.newValue === 'anonymous' && somethingOpen()) return;
       else if (accountId && event.newValue?.startsWith(SESSION_MOVED) && somethingOpen()) void checkAccount(accountId);
       else window.location.reload();
     };
