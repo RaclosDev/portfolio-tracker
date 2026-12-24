@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { lastSeen, markSeen, readLock, verifyLock } from '../../lib/appLock.ts';
 import { shouldLock, type AppLockSettings } from '../../lib/appLockRules.ts';
@@ -14,8 +14,11 @@ const due = () => {
  * Tapa la app mientras está bloqueada. Debajo sigue montada: al desbloquear, lo que se estaba escribiendo sigue ahí.
  * Solo se destapa con la huella: quitar el bloqueo guardado (al cerrar sesión, aquí o en otra pestaña) no la abre,
  * porque la página puede tardar en irse o quedarse.
+ *
+ * `children`: lo que sale encima de la app (el aviso de sesión caducada). Espera a que se desbloquee: un diálogo abierto
+ * después que este lo dejaba sin responder.
  */
-export function AppLock() {
+export function AppLock({ children }: { children?: ReactNode }) {
   const [locked, setLocked] = useState(due);
   useEffect(() => {
     const onVisibility = () => {
@@ -33,7 +36,7 @@ export function AppLock() {
       window.removeEventListener('pagehide', onLeave);
     };
   }, []);
-  return locked ? createPortal(<LockScreen lock={locked} onUnlock={() => { markSeen(); setLocked(null); }} />, document.body) : null;
+  return locked ? createPortal(<LockScreen lock={locked} onUnlock={() => { markSeen(); setLocked(null); }} />, document.body) : children;
 }
 
 function LockScreen({ lock, onUnlock }: { lock: AppLockSettings; onUnlock: () => void }) {

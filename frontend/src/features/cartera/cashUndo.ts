@@ -2,6 +2,7 @@ import { readCash, recreatedInCash, type Operation } from '@/shared';
 import type { QueryClient } from '@tanstack/react-query';
 import { api, type Prefs } from '../../api/client.ts';
 import { keys } from '../../api/hooks.ts';
+import { savePref } from '../../lib/savedPref.ts';
 
 export const CASH_KEY = 'cartera.efectivo';
 
@@ -10,6 +11,5 @@ export async function keepInCash(qc: QueryClient, deleted: Operation, newId: num
   const prefs = qc.getQueryData<Prefs>(keys.prefs) ?? await api.prefs();
   const next = recreatedInCash(readCash(prefs[CASH_KEY]), deleted, newId);
   if (!next) return;
-  await api.updatePrefs({ [CASH_KEY]: next });
-  qc.setQueryData<Prefs>(keys.prefs, (prev) => ({ ...(prev ?? {}), [CASH_KEY]: next }));
+  await savePref(qc, CASH_KEY, next);
 }
