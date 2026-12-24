@@ -15,6 +15,7 @@ import { Icon } from './Icon.tsx';
 /**
  * Alto del detalle en escritorio: lo que queda de pantalla bajo la cabecera y la fila abierta, que
  * es donde la deja el scroll automático. Así se ve solo ese valor, sin asomar la fila siguiente.
+ * Y el ancho visible de la tabla: si es más ancha que la pantalla, la ficha no crece con ella.
  */
 function useFillScreen(box: RefObject<HTMLDivElement | null>) {
   useLayoutEffect(() => {
@@ -25,9 +26,14 @@ function useFillScreen(box: RefObject<HTMLDivElement | null>) {
       const row = el.closest('tr')?.previousElementSibling?.getBoundingClientRect().height ?? 0;
       el.style.setProperty('--xp-fill', `${Math.round(window.innerHeight - header - row)}px`);
     };
+    const wrap = el.closest('tr')?.closest('.table-wrap');
+    const span = () => { if (wrap) el.style.setProperty('--xp-width', `${wrap.clientWidth}px`); };
     fit();
+    span();
+    const sized = new ResizeObserver(span);
+    if (wrap) sized.observe(wrap);
     window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
+    return () => { sized.disconnect(); window.removeEventListener('resize', fit); };
   }, [box]);
 }
 

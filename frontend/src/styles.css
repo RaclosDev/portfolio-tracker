@@ -1399,7 +1399,7 @@ button.alert-row:active { background: var(--surface-2); }
 .row-expand > td { padding: 0 !important; background: var(--bg); border-bottom: 1px solid var(--border); white-space: normal; text-align: left; }
 .xp {
   /* Ocupa el ancho visible de la tabla y se queda quieto si la tabla se desliza de lado. */
-  position: sticky; left: 0; box-sizing: border-box;
+  position: sticky; left: 0; box-sizing: border-box; width: var(--xp-width, auto);
   display: flex; flex-direction: column; gap: 12px; padding: 14px 20px 16px; cursor: auto;
   border-top: 1px solid var(--border); white-space: normal;
 }
@@ -1697,7 +1697,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .wl-table tr.row-expand, .wl-table tr.row-expand > td { display: block; }
   .wl-table tr.row-expand { grid-column: 1 / -1; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
   .row-expand > td { border-bottom: 0; }
-  .xp { position: static; width: auto !important; padding: 14px; border-top: 0; }
+  .xp { padding: 14px; border-top: 0; }
   .xp__price { font-size: var(--fs-3xl); }
   .xp__visual, .xp__data { padding-left: 14px; padding-right: 14px; }
   .wl-table tr.row--open { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -1758,7 +1758,6 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
     display: table-cell; width: auto; padding: 0 !important; border-bottom: 1px solid var(--border);
   }
   .wl-table--watchlist tr.row--open { outline: none; }
-  .wl-table--watchlist .xp { width: auto !important; }
 }
 @media (max-width: 440px) {
   .wl-table--watchlist th { padding: 8px 6px; font-size: var(--fs-2xs); }
