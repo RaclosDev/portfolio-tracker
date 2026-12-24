@@ -20,7 +20,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ExtraCards } from '../cartera/extraCards.ts';
 import { useExtraCards } from '../cartera/useExtraCards.ts';
-import { api, DEMO, downloadFile, reloadSession } from '../../api/client.ts';
+import { api, DEMO, downloadFile, isUnconfirmed, reloadSession } from '../../api/client.ts';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton.tsx';
 import { buildModel } from '../cartera/model.ts';
 import { keys as queryKeys, useImportBackup, useListMutations, useSession, useUpdateSettings } from '../../api/hooks.ts';
@@ -298,6 +298,9 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     const s = await qc.fetchQuery({ queryKey: queryKeys.settings, queryFn: api.settings, staleTime: 0 }).catch(() => null);
     // La copia ya está restaurada: sin sus ajustes, se arranca de nuevo antes que enseñar los de antes.
     if (!s) return window.location.reload();
+    showSettings(s);
+  };
+  const showSettings = (s: Settings) => {
     saved.current = s;
     const form = {
       invest: str(s.defaultInvest), baseCurrency: s.baseCurrency, refresh: String(s.refreshSeconds), bands: s.bands, names: s.statusNames,
@@ -312,9 +315,24 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     setInitialForm(JSON.stringify(Object.values(form)));
   };
 
+  /** Restaurar o importar se quedó sin respuesta: si al volver a pedirlos los ajustes son otros, se restauró y son los que valen. */
+  const unsure = useRef(false);
+  useEffect(() => {
+    if (!unsure.current || settings === saved.current) return;
+    unsure.current = false;
+    showSettings(settings);
+  });
+
   // --- Copias guardadas en el servidor
   const [restoring, setRestoring] = useState<number | null>(null);
   const snapshots = useQuery({ queryKey: ['snapshots'], queryFn: api.snapshots, enabled: section === 'copias' });
+
+  /** El botón pulsado se desactiva mientras trabaja y perdía el foco: al terminar, vuelve a él o al título si ya no está. */
+  const refocus = (button: HTMLElement | null) => requestAnimationFrame(() => {
+    if (document.activeElement !== document.body) return;
+    if (button?.isConnected) button.focus({ preventScroll: true });
+    else document.querySelector<HTMLElement>('.dialog--settings .dialog__header > h2')?.focus({ preventScroll: true });
+  });
 
   /** Campo que no deja guardar (su `aria-label`): el foco va a él cuando su apartado ya está a la vista. */
   const [focusOn, setFocusOn] = useState<{ label: string } | null>(null);
@@ -393,6 +411,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
 
   // --- Excel
   const tableRef = useRef<HTMLInputElement>(null);
+  const jsonRef = useRef<HTMLButtonElement>(null);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState<{ fileName: string; sheets: ReadSheet[] } | null>(null);
   const onExportExcel = async () => {
@@ -414,8 +433,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const onPickTable = async (file: File) => {
     try {
       setImporting({ fileName: file.name, sheets: await readSpreadsheet(file) });
-    } catch {
-      toast('No se pudo leer el fichero. Tiene que ser un Excel .xlsx o un CSV.', { kind: 'error' });
+    } catch (e) {
+      toastError('No se pudo leer el fichero. Tiene que ser un Excel .xlsx o un CSV.')(e);
     }
   };
 
@@ -436,8 +455,10 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       toast('El fichero no es una copia válida.', { kind: 'error' });
       return;
     }
+    unsure.current = true;
     try {
       const res = await importM.mutateAsync(copy);
+      unsure.current = false;
       await loadRestored();
       toast(
         `${res.lists === 1 ? 'Importada 1 lista' : `Importadas ${res.lists} listas`} con ${count(res.items, 'valor', 'valores')}.` +
@@ -445,8 +466,11 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         { duration: 10_000 },
       );
     } catch (e) {
+      unsure.current = isUnconfirmed(e);
       // El motivo de verdad (qué falla en la copia, sin conexión…): antes todo era «no es una copia válida».
       toast(formError(e, 'No se pudo importar la copia. Vuelve a intentarlo.', true), { kind: 'error', duration: 15_000 });
+    } finally {
+      refocus(jsonRef.current);
     }
   };
 
@@ -802,7 +826,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
               onClick={() => void downloadFile('/api/backup', 'cartera-backup.json').catch(toastError('No se pudo exportar la copia.'))}>
               Exportar
             </button>}
-            <button type="button" className="btn" aria-label="Importar JSON" onClick={() => fileRef.current?.click()} disabled={importM.isPending}>
+            <button ref={jsonRef} type="button" className="btn" aria-label="Importar JSON" onClick={() => fileRef.current?.click()} disabled={importM.isPending}>
               Importar
             </button>
           </span>
@@ -852,7 +876,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                   <button
                     type="button"
                     className="btn btn--small"
-                    onClick={async () => {
+                    onClick={async (e) => {
+                      const button = e.currentTarget;
                       const ok = await confirmAction({
                         title: 'Restaurar copia',
                         message: 'Restaurar esta copia REEMPLAZA las listas, valores y cartera actuales, y también los dibujos del gráfico y las preferencias si la copia los trae (las copias antiguas no los llevan). Antes se guarda una copia de lo actual.',
@@ -861,15 +886,20 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                       });
                       if (!ok) return;
                       setRestoring(c.id);
+                      unsure.current = true;
                       try {
                         const r = await api.restoreSnapshot(c.id);
+                        unsure.current = false;
                         await invalidateUserData(qc);
                         await loadRestored();
                         toast(`Restaurada: ${count(r.lists, 'lista', 'listas')}, ${count(r.items, 'valor', 'valores')} y ${count(r.operations, 'operación', 'operaciones')} de cartera.`, { duration: 10_000 });
                       } catch (e) {
                         toastError('No se pudo restaurar la copia.')(e);
+                        unsure.current = isUnconfirmed(e);
+                        if (unsure.current) await invalidateUserData(qc);
                       } finally {
                         setRestoring(null);
+                        refocus(button);
                       }
                     }}
                     disabled={restoring != null}

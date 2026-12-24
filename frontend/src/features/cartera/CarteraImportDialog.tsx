@@ -5,6 +5,7 @@ import {
   type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationType, withKinds, withTypeColumn,
 } from '@/shared';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { isUnconfirmed } from '../../api/client.ts';
 import { useOperationMutations } from '../../api/hooks.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
@@ -72,6 +73,11 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
     stepLabel.current?.focus({ preventScroll: true });
     stepLabel.current?.closest('.dialog__body')?.scrollTo(0, 0);
   }, [step]);
+  /** Al terminar o fallar desaparece o se desactiva el botón pulsado: el foco pasa al resultado. */
+  const result = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (document.activeElement === document.body || done) result.current?.focus({ preventScroll: !!done });
+  }, [done, error]);
   const rows = useMemo(() => sheets[sheetIndex]?.data ?? [], [sheets, sheetIndex]);
   const header = rows[headerIndex] ?? [];
   const patch = (next: Partial<ImportOptions>) => { setOptions((o) => ({ ...o, ...next })); };
@@ -168,7 +174,11 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
       }
       const skipped = ignored + invalid + res.skipped;
       setDone(`${res.imported === 1 ? 'Añadida 1 operación' : `Añadidas ${res.imported} operaciones`}. ${skipped} ${skipped === 1 ? 'fila omitida' : 'filas omitidas'}.${res.savedTo ? ' Se ha guardado una copia de la cartera anterior en Ajustes → Copias.' : ''}${storageNote}`);
-    } catch (err) { setError(formError(err, 'No se pudo importar.', true)); }
+    } catch (err) {
+      // Puede haberse guardado: con la casilla puesta, repetirlo lo añadía todo otra vez.
+      if (isUnconfirmed(err)) setAllowDuplicates(false);
+      setError(formError(err, 'No se pudo importar.', true));
+    }
   };
 
   const status = (r: (typeof reviewed)[number]) => r.errors.length ? r.errors.map((e) => <div key={e}>{rowError(e)}</div>) : r.skipped ? 'Tipo excluido' : r.duplicate ? 'Posible duplicada' : r.selected ? 'Se añadirá' : 'Excluida';
@@ -202,8 +212,8 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
           ? <button className="btn btn--primary" type="button" disabled={busy || mappingProblems.length > 0 || unresolvedTypes.length > 0} onClick={() => { setStep('preview'); setPage(0); }}>Ver vista previa</button>
           : <button className="btn btn--primary" type="button" disabled={!ready || busy} onClick={() => void submit()}>{importCartera.isPending ? 'Añadiendo…' : additions.length === 0 ? 'Añadir' : additions.length === 1 ? 'Añadir 1 operación' : `Añadir ${additions.length} operaciones`}</button>)}
       </>}>
-      {error && <p className="error-box" role="alert">{error}</p>}
-      {done ? <p className="import-done" role="status"><Icon name="check" size={20} />{done}</p> : <>
+      {error && <p className="error-box" role="alert" ref={result} tabIndex={-1}>{error}</p>}
+      {done ? <p className="import-done" role="status" ref={result} tabIndex={-1}><Icon name="check" size={20} />{done}</p> : <>
         <p className="small" ref={stepLabel} tabIndex={-1}>{['Archivo', 'Columnas', 'Vista previa'].map((label, i) => <Fragment key={label}>{i > 0 && ' → '}{i === stepNumber ? <strong aria-current="step">{i + 1}. {label}</strong> : `${i + 1}. ${label}`}</Fragment>)}</p>
         {step === 'columns' && <>
           <div className="field field--wide"><div className="info-head"><span className="label">Excel o CSV</span><InfoTip label="Qué archivo vale">El historial de operaciones de tu bróker, con una fila por operación ejecutada y hasta 20.000 por hoja. No valen las órdenes pendientes ni los extractos en PDF. Lo que ya tienes guardado se conserva.</InfoTip></div>

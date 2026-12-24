@@ -55,3 +55,38 @@ test('importar operaciones desde Excel: la fecha de ejemplo sale como las de la 
   await dialog.getByText('columnas reconocidas').click();
   await expect(dialog.locator('#column-date + .field__help')).toHaveText('Ej.: 28/03/26');
 });
+
+test('importar operaciones: la columna de tipo se usa aunque se titule de otra forma, y si no la hay, un dividendo da error', async ({ page }) => {
+  await page.route('**/api/**', (route) => route.abort());
+  await page.goto('/demo/cartera/registro');
+  await page.getByRole('button', { name: 'Más opciones' }).click();
+  await page.getByRole('menuitem', { name: 'Importar operaciones' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Importar operaciones' });
+  const load = (rows: string) => dialog.locator('#cartera-file').setInputFiles({ name: 'ops.csv', mimeType: 'text/csv', buffer: Buffer.from(rows) });
+  await load('Fecha;Ticker;Clase;Cantidad;Precio;Importe EUR\n28/03/2025;SAN;Compra;10;5;-50\n29/03/2025;SAN;Dividendo;10;0,5;5');
+  await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
+  await expect(dialog.getByText(/^Dividendo( ·|$)/).filter({ visible: true }).first()).toBeVisible();
+  await expect(dialog.getByText('2 correctas')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Volver' }).click();
+  await load('Fecha;Ticker;Detalle;Cantidad;Precio;Importe EUR\n28/03/2025;SAN;;10;5;-50\n29/03/2025;SAN;Dividendo SAN;10;0,5;5');
+  await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
+  await expect(dialog.getByText('«Dividendo SAN» no parece una compra ni una venta')).toBeVisible();
+});
+
+test('importar una lista: cada dato bajo su título', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.route('**/api/**', (route) => route.abort());
+  await page.goto('/demo');
+  await page.getByRole('button', { name: 'Ajustes' }).first().click();
+  await page.getByRole('button', { name: 'Copias y Excel' }).click();
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Importar desde Excel o CSV' }).click()]);
+  await chooser.setFiles({ name: 'lista.csv', mimeType: 'text/csv', buffer: Buffer.from('Ticker;Compra 1;Objetivo\nITX.MC;50,5;70') });
+  const preview = page.locator('.import-preview');
+  await expect(preview.getByText('50,50 €')).toBeVisible();
+  const ends = (cells: string) => preview.locator(cells).evaluateAll((all) => all.map((cell) => {
+    const text = document.createRange();
+    text.selectNodeContents(cell);
+    return Math.round(text.getBoundingClientRect().right);
+  }));
+  expect(await ends('tbody td.al-right')).toEqual(await ends('thead th.al-right'));
+});
