@@ -34,7 +34,7 @@ import { retryableLazy, SectionBoundary } from '../../lib/sectionBoundary.tsx';
 import { NoMatch } from './NoMatch.tsx';
 import { MoreMenu } from '../../components/MoreMenu.tsx';
 import { useMovable } from '../../lib/movable.tsx';
-import { MOBILE, useMedia } from '../../lib/useMedia.ts';
+import { MOBILE, useMedia, usePrinting } from '../../lib/useMedia.ts';
 import { bringRow, neighboursOf, slideTo } from '../../lib/valueSwipe.ts';
 import type { ExtraFilters } from './extraFilters.ts';
 import { InfoTip } from '../../components/HoverInfo.tsx';
@@ -132,11 +132,13 @@ function Totals({ model, mobile }: { model: CarteraModel; mobile: boolean }) {
 /** Las tarjetas del Resumen no tienen nada que soltar al reintentar: se vuelven a pintar. Si una falla, las demás siguen. */
 const nothing = () => {};
 
-function ResumenView({ model, full, mobile, onOpen }: { model: CarteraModel; /** Sin filtros: el patrimonio y los pesos son de la cartera entera. */ full: CarteraModel; mobile: boolean; onOpen: (ticker: string) => void }) {
+function ResumenView({ model, full, mobile: phone, onOpen }: { model: CarteraModel; /** Sin filtros: el patrimonio y los pesos son de la cartera entera. */ full: CarteraModel; mobile: boolean; onOpen: (ticker: string) => void }) {
   const eur = useEur();
   const cards = useExtraCards();
   // En una columna, las tarjetas van en el código en el orden en que se ven: el tabulador las recorre igual.
-  const narrow = useMedia('(max-width: 1050px)');
+  const printing = usePrinting();
+  const narrow = useMedia('(max-width: 1050px)') || printing;
+  const mobile = phone && !printing;
   // En dos, el reparto va en la de la izquierda si no están los pesos, que la llenan: si no, quedaba un hueco.
   const mixLeft = !narrow && !cards.targets;
   const { open } = model.valuation;

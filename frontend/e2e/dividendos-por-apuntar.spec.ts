@@ -9,8 +9,8 @@ const op = (id: number, days: number, ticker: string, type: string, extra: objec
 const buy = (id: number, ticker: string, shares: number, extra: object = {}) => op(id, 300, ticker, 'buy', { shares, price: 50, amountEur: shares * 50, ...extra });
 
 const NAMES: Record<string, string> = { KO: 'Coca-Cola', PEP: 'PepsiCo', IBE: 'Iberdrola' };
-interface Options { splits?: object[]; rate?: number | null; paid?: Record<string, number> }
-async function open(page: Page, ops: Op[], { splits = [], rate = 1.05, paid = { KO: 20 } }: Options = {}) {
+interface Options { splits?: object[]; rate?: number | null; paid?: Record<string, number>; /** Los splits no llegan hasta entonces. */ until?: Promise<void> }
+async function open(page: Page, ops: Op[], { splits = [], rate = 1.05, paid = { KO: 20 }, until }: Options = {}) {
   const s = await mockServer(page);
   s.ops.push(...ops);
   const fx: string[] = [];
@@ -29,7 +29,7 @@ async function open(page: Page, ops: Op[], { splits = [], rate = 1.05, paid = { 
     if (path === '/api/bootstrap') { await route.fulfill({ status: 500, json: {} }); return true; }
     if (path === '/api/portfolio') return json(view());
     if (path === '/api/portfolio/quotes') return json({ quotes: view().quotes, fx: view().fx, generatedAt: new Date().toISOString() });
-    if (path === '/api/portfolio/splits') return json(splits);
+    if (path === '/api/portfolio/splits') { await until; return json(splits); }
     if (path === '/api/portfolio/dividends') return json(Object.fromEntries(Object.entries(paid).map(([t, days]) => [t, { dividends: [{ date: ago(days), amount: 0.51 }], stale: false }])));
     if (path === '/api/market/quotes') return json(Object.values(view().quotes));
     if (path === '/api/market/fx') {
@@ -116,6 +116,40 @@ test('sin cambio de ese día o con un split sin apuntar, el bruto queda vacío',
   await expect(rows(page)).toHaveCount(1);
   await page.waitForLoadState('networkidle');
   await rows(page).click();
+  await expect(gross).toHaveValue('');
+});
+
+test('abierto antes de que lleguen los splits, el bruto se rellena solo, sin mover el foco; lo ya tocado se respeta', async ({ page }) => {
+  const ops = [buy(1, 'KO', 70), op(2, 200, 'KO', 'dividend', { amountEur: 30 })];
+  const dialog = page.getByRole('dialog', { name: 'Nueva operación' });
+  const gross = dialog.getByLabel('Importe bruto');
+  const start = async () => {
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    let arrive = () => {};
+    await open(page, ops, { until: new Promise((done) => { arrive = done; }) });
+    await rows(page).click();
+    await expect(dialog.locator('#op-date')).toBeFocused();
+    await expect(gross).toHaveValue('');
+    // Llegan los splits: la fila de detrás ya tiene su importe.
+    return async () => { arrive(); await expect(page.locator('[data-due]')).toContainText('34,00'); };
+  };
+  await (await start())();
+  await expect(gross).toHaveValue('34,00');
+  await expect(dialog.locator('#op-date')).toBeFocused();
+  // Rellenarlo no es un cambio de quien escribe: se cierra sin preguntar.
+  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  let arrive = await start();
+  await gross.fill('12');
+  await gross.fill('');
+  await arrive();
+  await expect(gross).toHaveValue('');
+
+  arrive = await start();
+  await dialog.getByRole('button', { name: 'Compra', exact: true }).click();
+  await arrive();
+  await dialog.getByRole('button', { name: 'Dividendo', exact: true }).click();
   await expect(gross).toHaveValue('');
 });
 

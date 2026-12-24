@@ -134,11 +134,18 @@ export const DUE_TO_DAYS = 60;
 const SPLIT_SETTLED_DAYS = 4;
 /** Un pago menor que esta parte del precio, en peniques, suele venir en libras: cien veces menos. */
 const MINOR_MIN_YIELD = 0.0005;
+/** Días que puede variar la fecha ex de un mismo pago entre dos bolsas. */
+const LISTING_DRIFT = 3;
+/** Importe apuntado entre el bruto esperado: con el cambio de hoy en vez del de aquel día, y con dos retenciones ya quitadas. */
+const GROSS_RATIO = [0.93, 1.07] as const;
+const NET_RATIO = 0.55;
 
 /** Un dividendo ya repartido que no está en el registro: uno por valor y bróker. */
 export interface DueDividend {
   /** Identifica el aviso al ocultarlo; acaba en la fecha ex (ver `keepHidden`). */
   key: string;
+  /** La suya y las del mismo pago con la fecha de otra bolsa: ocultado con una, no vuelve a salir con otra. */
+  keys: string[];
   /** Ticker de la posición y el que se usa en ese bróker (con el mismo ISIN en dos bolsas pueden ser distintos). */
   ticker: string;
   opTicker: string;
@@ -178,10 +185,56 @@ function heldBefore(operations: readonly Operation[], date: string) {
   return brokerShares({ shares: total, sharesByBroker: shares }).map(([id, n]) => ({ id, shares: n * scale, last: last.get(id)! }));
 }
 
+/** Cuánto se parece lo apuntado al bruto esperado: 0, es ese; 1, puede ser el neto o no se sabe; 2, es otra cantidad. */
+function amountGap(amount: number, expected: number | null) {
+  if (expected == null || !(amount > 0)) return 1;
+  const ratio = amount / expected;
+  if (ratio >= GROSS_RATIO[0] && ratio <= GROSS_RATIO[1]) return 0;
+  return ratio >= NET_RATIO && ratio < 1 ? 1 : 2;
+}
+
+/**
+ * Pagos que quedan sin cobro. `costs[cobro][pago]`: lo que cuesta emparejarlos, o null si no pueden ir juntos.
+ * Es el emparejamiento con más parejas y, entre esos, el de menor coste: cada vuelta añade una pareja por el camino
+ * más barato, recolocando las anteriores si hace falta.
+ */
+export function unpaired(costs: readonly (readonly (number | null)[])[], payments: number): number[] {
+  const paidBy = new Array<number>(payments).fill(-1);
+  const pays = costs.map(() => -1);
+  for (;;) {
+    const toPaid = pays.map((p) => (p < 0 ? 0 : Infinity));
+    const toDue = new Array<number>(payments).fill(Infinity);
+    const via = new Array<number>(payments).fill(-1);
+    for (let changed = true; changed;) {
+      changed = false;
+      costs.forEach((row, c) => row.forEach((cost, p) => {
+        if (cost == null || pays[c] === p || !(toPaid[c]! + cost < toDue[p]!)) return;
+        toDue[p] = toPaid[c]! + cost;
+        via[p] = c;
+        const other = paidBy[p]!;
+        if (other >= 0) toPaid[other] = toDue[p]! - costs[other]![p]!;
+        changed = true;
+      }));
+    }
+    let end = -1;
+    paidBy.forEach((c, p) => { if (c < 0 && toDue[p]! < (end < 0 ? Infinity : toDue[end]!)) end = p; });
+    if (end < 0) return paidBy.flatMap((c, p) => (c < 0 ? [p] : []));
+    while (end >= 0) {
+      const c = via[end]!;
+      const before = pays[c]!;
+      paidBy[end] = c;
+      pays[c] = end;
+      end = before;
+    }
+  }
+}
+
 /**
  * Dividendos repartidos hace entre 15 y 60 días que no están en el registro. Cada cobro tapa un solo pago del mismo
- * bróker (o de cualquiera, si en una de las dos partes no se sabe), del más antiguo al más nuevo y empezando antes de
- * la ventana: así el cobro de un pago anterior no tapa el siguiente.
+ * bróker (o de cualquiera, si en una de las dos partes no se sabe), hasta 60 días después de su fecha ex. De todas las
+ * formas de repartirlos se toma, por este orden: la que más pagos tapa, la que más respeta el bróker, la de importes más
+ * parecidos y la que deja sin tapar los más nuevos. Se empieza antes de la ventana: así el cobro de un pago anterior no
+ * tapa el siguiente.
  */
 export function dueDividends({ open, operations, data, quotes, today, stale = false }: {
   open: readonly HoldingRow[];
@@ -197,41 +250,42 @@ export function dueDividends({ open, operations, data, quotes, today, stale = fa
   const start = shiftDate(first, -DUE_TO_DAYS);
   const out: DueDividend[] = [];
   for (const row of open) {
-    // Siempre la misma bolsa, aunque la de la valoración cambie a lo largo del día: lo ocultado va por fecha.
-    const listing = row.listings.find((l) => data[l.ticker]?.dividends.length);
+    // La primera bolsa con pagos en el plazo, no la de la valoración, que cambia a lo largo del día.
+    const paysIn = (l: { ticker: string }, from: string) => (data[l.ticker]?.dividends ?? []).filter((d) => d.amount > 0 && d.date >= from && d.date <= last);
+    const listing = row.listings.find((l) => paysIn(l, first).length);
     const own = listing && data[listing.ticker];
     if (!own) continue;
-    const payments = own.dividends.filter((d) => d.amount > 0 && d.date >= start && d.date <= last).sort((a, b) => a.date.localeCompare(b.date));
-    if (!payments.some((p) => p.date >= first)) continue;
+    const payments = paysIn(listing, start).sort((a, b) => a.date.localeCompare(b.date));
+    const elsewhere = row.listings.flatMap((l) => data[l.ticker]?.dividends ?? []).map((d) => d.date).filter((d) => !own.dividends.some((o) => o.date === d));
     const ops = sortOperations(operations.filter((o) => row.ledger.members.includes(o.ticker)));
-    const free = new Set(ops.filter((o) => covers(o.type) && o.date >= start));
     const quote = listing.symbol ? quotes[listing.symbol] : undefined;
     const currency = quote?.currency ?? listing.currency;
-    for (const p of payments) {
-      const until = shiftDate(p.date, DUE_TO_DAYS);
-      let holders = heldBefore(ops, p.date);
-      // Primero los del mismo bróker, para que uno sin bróker quede para quien no tenga el suyo.
-      for (const exact of [true, false]) {
-        holders = holders.filter((h) => {
-          const found = [...free].find((o) => {
-            const b = brokerId(o.broker);
-            return o.date >= p.date && o.date <= until && (b === h.id || (!exact && (!b || !h.id)));
-          });
-          if (found) free.delete(found);
-          return !found;
-        });
-      }
-      if (p.date < first) continue;
+    const slots = payments.flatMap((p) => {
       const split = ops.findLast((o) => o.type === 'split' && o.date >= p.date);
       const scaled = !split || (!stale && !own.stale && split.date <= shiftDate(today, -SPLIT_SETTLED_DAYS));
       // Sin cotización no se sabe en qué unidad viene: el valor puede estar guardado en libras y el dividendo, en peniques.
       const unit = !!quote?.currency && !(Object.hasOwn(MINOR_CURRENCIES, currency) && !(p.amount >= (quote.price ?? Infinity) * MINOR_MIN_YIELD));
-      for (const h of holders) {
-        out.push({
-          key: `${row.ticker}:${h.id}:${p.date}`, ticker: row.ticker, opTicker: h.last.ticker, name: row.name, broker: h.last.broker?.trim() || null,
-          date: p.date, shares: h.shares, perShare: p.amount, currency, priced: scaled && unit,
-        });
-      }
+      return heldBefore(ops, p.date).map((h) => ({ ...h, date: p.date, perShare: p.amount, priced: scaled && unit }));
+    });
+    // Para comparar importes basta el cambio de hoy; sin él, o si no es el de esta bolsa, deciden las fechas.
+    const rate = currency === row.currency ? row.fxRate : null;
+    const step = slots.length ** 2 + 1;
+    const costs = ops.filter((o) => covers(o.type) && o.date >= start).map((o) => {
+      const b = brokerId(o.broker);
+      return slots.map((h, age) => {
+        if (o.date < h.date || o.date > shiftDate(h.date, DUE_TO_DAYS) || (b !== h.id && b && h.id)) return null;
+        // Cada criterio pesa más que la suma de todos los que van detrás.
+        return ((b === h.id ? 0 : 2 * slots.length + 1) + amountGap(o.amountEur, dueGross({ ...h, currency }, rate))) * step + age;
+      });
+    });
+    for (const i of unpaired(costs, slots.length)) {
+      const { id, date, shares, perShare, priced, last: held } = slots[i]!;
+      if (date < first) continue;
+      const key = (day: string) => `${row.ticker}:${id}:${day}`;
+      out.push({
+        key: key(date), keys: [date, ...new Set(elsewhere.filter((d) => gap(d, date) <= LISTING_DRIFT))].map(key), ticker: row.ticker, opTicker: held.ticker,
+        name: row.name, broker: held.broker?.trim() || null, date, shares, perShare, currency, priced,
+      });
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, 'es') || (a.broker ?? '').localeCompare(b.broker ?? '', 'es'));

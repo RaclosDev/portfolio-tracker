@@ -71,7 +71,7 @@ function useDue(model: CarteraModel, full: CarteraModel, query: ReturnType<typeo
   const all = useMemo(() => (query.data && recordsDividends(full.view.operations)
     ? dueDividends({ open: model.valuation.open, operations: model.view.operations, data: query.data, quotes: model.view.quotes, today, stale: query.isError })
     : []), [model, full.view.operations, query.data, query.isError, today]);
-  const due = useMemo(() => all.filter((d) => !hidden.includes(d.key)), [all, hidden]);
+  const due = useMemo(() => all.filter((d) => !d.keys.some((k) => hidden.includes(k))), [all, hidden]);
   // Con un split sin apuntar (o sin saber si lo hay), las acciones y el importe pueden ir en escalas distintas.
   const splits = usePortfolioSplits(due.length > 0).data;
   // El cambio del día ex, no el de hoy. La misma consulta que hace el formulario de operaciones.
@@ -149,6 +149,16 @@ export function DividendsView({ model, full, editing, onOpen, onApply }: {
     });
     return () => cancelAnimationFrame(frame);
   }, [dueKeys, allDue, editing]);
+  /** Alta abierta antes de saberse el bruto: se le pasa en cuanto llegan los splits y el cambio. */
+  const waiting = useRef<{ key: string; draft: OperationDraft } | null>(null);
+  useEffect(() => {
+    if (!editing) waiting.current = null;
+    const gross = due.find((d) => d.key === waiting.current?.key)?.gross;
+    if (!waiting.current || gross == null) return;
+    const { draft } = waiting.current;
+    waiting.current = null;
+    onApply({ ...draft, gross });
+  });
   // En bruto, como la previsión: así las dos cifras se pueden comparar.
   const income = useMemo(() => model.ledger.income.filter((i) => i.type === 'dividend' || i.type === 'attendance_premium'), [model.ledger]);
   const since = shiftDate(today, -365);
@@ -181,13 +191,15 @@ export function DividendsView({ model, full, editing, onOpen, onApply }: {
           <DueRow key={d.key} d={d} gross={d.gross} inst={instOf.get(d.ticker)} broker={manyBrokers(d)} index={i}
             onApply={() => {
               touched.current = i;
-              onApply({ type: 'dividend', ticker: d.opTicker, broker: d.broker, date: '', gross: d.gross ?? undefined });
+              const draft: OperationDraft = { type: 'dividend', ticker: d.opTicker, broker: d.broker, date: '', gross: d.gross ?? undefined };
+              waiting.current = d.gross == null ? { key: d.key, draft } : null;
+              onApply(draft);
             }}
             onHide={() => {
               touched.current = i;
-              setHidden((h) => [...keepHidden(h, today), d.key]);
+              setHidden((h) => [...keepHidden(h, today), ...d.keys]);
               toast(`Dividendo de ${d.name} oculto.`, {
-                action: { label: 'Deshacer', group: { key: 'dividend-due', text: (n) => `${n} dividendos ocultos.` }, onClick: () => setHidden((h) => h.filter((k) => k !== d.key)) },
+                action: { label: 'Deshacer', group: { key: 'dividend-due', text: (n) => `${n} dividendos ocultos.` }, onClick: () => setHidden((h) => h.filter((k) => !d.keys.includes(k))) },
               });
             }} />
         ))}
