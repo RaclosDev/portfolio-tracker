@@ -94,6 +94,8 @@ export function deviceLabel() {
   return `${os} · ${browser}`;
 }
 
+const keysOf = (sub: PushSubscription) => sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } };
+
 /** Pide permiso, se suscribe y lo registra en el servidor. Devuelve un texto de error o null. */
 export async function enablePush(): Promise<string | null> {
   if (!pushSupported()) return 'Este navegador no admite notificaciones.';
@@ -122,27 +124,45 @@ export async function enablePush(): Promise<string | null> {
       ? 'Brave tiene desactivadas las notificaciones push. Ve a brave://settings/privacy, activa «Usar los servicios de Google para la mensajería push», reinicia Brave y vuelve a pulsar.'
       : 'El navegador no ha podido registrar las notificaciones. Inténtalo de nuevo o prueba con Chrome.';
   }
-  await api.pushSubscribe(sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } }, deviceLabel());
+  await api.pushSubscribe(keysOf(sub), deviceLabel());
   return null;
 }
 
 const REARM_KEY = 'watchlist.avisos.reactivar';
 
-/**
- * Da de baja los avisos en este dispositivo. Con `rearm` (al cerrar sesión) se recuerda que los tenía,
- * para reactivarlos solos al volver a entrar: el permiso del navegador no se pierde al salir.
- */
-export async function disablePush({ rearm = false }: { rearm?: boolean } = {}) {
+/** Da de baja los avisos en este dispositivo. */
+export async function disablePush() {
   const sub = await currentSubscription();
   if (!sub) return;
+  await api.pushUnsubscribe(sub.endpoint).catch(() => {});
+  await sub.unsubscribe();
+}
+
+/**
+ * Al cerrar sesión, con ella aún abierta: el servidor deja de mandar los avisos a este navegador, y se recuerda que los
+ * tenía para reactivarlos solos al volver a entrar (el permiso del navegador no se pierde al salir). La suscripción del
+ * navegador se quita con `drop`, ya cerrada la sesión; si no se ha podido cerrar, `restore` lo deja como estaba.
+ */
+export async function pausePush() {
+  const sub = await currentSubscription();
+  if (!sub) return undefined;
+  const id = await registeredId(sub);
   // Si ya no los recibía (se quitó desde otro sitio, o la suscripción es de otra cuenta), no vuelven solos.
-  if (rearm && (await registeredId(sub)) !== null) {
+  if (id !== null) {
     try {
       localStorage.setItem(REARM_KEY, '1');
     } catch { /* sin almacenamiento: al volver se ofrecerá activarlos con un toque */ }
   }
   await api.pushUnsubscribe(sub.endpoint).catch(() => {});
-  await sub.unsubscribe();
+  return {
+    drop: async () => { await sub.unsubscribe(); },
+    restore: async () => {
+      if (id == null) return;
+      // Si tampoco se puede, queda apuntado y vuelven solos en la próxima carga.
+      await api.pushSubscribe(keysOf(sub), deviceLabel());
+      localStorage.removeItem(REARM_KEY);
+    },
+  };
 }
 
 /** Quita de la cuenta un dispositivo de la lista; si es este navegador, también su suscripción. */
