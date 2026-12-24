@@ -198,9 +198,10 @@ describe('signInWithPasskey', () => {
 
   it('un fallo de red, un 429 o un 5xx no olvidan la llave ni se cuentan si se abrió sola', async () => {
     markDeviceHasPasskey();
-    for (const failure of [new FakeApiError(429, 'x'), new FakeApiError(503, 'x'), new TypeError('red')]) {
+    // Con la huella ya puesta, se dice.
+    for (const [failure, error] of [[new FakeApiError(429, 'x'), 'x'], [new FakeApiError(503, 'x'), 'x'], [new TypeError('red'), 'No se ha podido entrar con la llave de acceso.']] as const) {
       api.loginWithPasskey.mockRejectedValue(failure);
-      expect(await signInWithPasskey({ ceremony, automatic: true })).toEqual({ ok: false });
+      expect(await signInWithPasskey({ ceremony, automatic: true })).toEqual({ ok: false, error });
     }
     api.passkeyLoginOptions.mockRejectedValue(new FakeApiError(401, 'x'));
     expect(await signInWithPasskey({ automatic: true })).toEqual({ ok: false });

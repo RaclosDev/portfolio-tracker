@@ -3,6 +3,7 @@ import { type Session } from '../../api/client.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { errorText } from '../../components/feedback.tsx';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton.tsx';
+import { useRefocus } from '../auth/useRefocus.ts';
 
 interface Props {
   session: Session;
@@ -24,6 +25,7 @@ export function ConfirmIdentityDialog({ session, title, intro, confirmLabel, bus
   const withPassword = session.user?.hasPassword !== false;
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const refocus = useRefocus(busy);
   const [error, setError] = useState<string | null>(null);
 
   const confirm = async (confirmation: { password?: string; credential?: string }) => {
@@ -34,6 +36,7 @@ export function ConfirmIdentityDialog({ session, title, intro, confirmLabel, bus
       onClose();
     } catch (err) {
       setError(errorText(err, 'No se ha podido confirmar. Vuelve a intentarlo.'));
+      refocus.current = 'confirm-identity-password';
       setBusy(false);
     }
   };

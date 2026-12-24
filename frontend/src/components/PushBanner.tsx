@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { api } from '../api/client.ts';
+import { api, type Session } from '../api/client.ts';
 import { activeSubscription, enablePush, needsHomeScreen, pushSupported, rearmPush } from '../lib/push.ts';
 import { ANDROID_NOTIFICATION_STEPS, isAndroidApp, openAndroidNotificationSettings } from '../lib/androidApp.ts';
 import { startNativePush } from '../lib/nativePush.ts';
@@ -32,7 +32,8 @@ export function PushBanner() {
     void (async () => {
       // Al volver a entrar, el dispositivo que tenía los avisos al salir los recupera solo, sin preguntar.
       const web = !native && data.enabled && pushSupported() && !needsHomeScreen();
-      if (web && (await rearmPush())) await qc.invalidateQueries({ queryKey: ['push-devices'] });
+      const account = qc.getQueryData<Session>(['session'])?.user?.id;
+      if (web && account && (await rearmPush(account))) await qc.invalidateQueries({ queryKey: ['push-devices'] });
       if (!alive) return;
       const dismissed = Number(localStorage.getItem(DISMISS_KEY) ?? 0);
       if (Date.now() < dismissed) return setState('hidden');

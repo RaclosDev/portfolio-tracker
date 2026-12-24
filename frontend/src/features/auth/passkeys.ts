@@ -42,7 +42,8 @@ export async function signInWithPasskey(
       if (automatic && !conditional && closed) notePasskeyAutoCancel();
       return { ok: false };
     }
-    if (automatic) return { ok: false };
+    // Sin huella puesta, un fallo de algo que se abre solo no es asunto de quien mira.
+    if (automatic && !signed) return { ok: false };
     return {
       ok: false,
       error: error instanceof ApiError ? error.message : 'No se ha podido entrar con la llave de acceso.',

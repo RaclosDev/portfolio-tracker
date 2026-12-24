@@ -56,4 +56,16 @@ class MarketServiceFxClosesTest {
         assertThat(service.getFxRates("EUR", List.of("CAD"), day, unknown)).doesNotContainKey("CAD");
         assertThat(unknown).containsExactly("CAD");
     }
+
+    @Test
+    void todayWithoutAnyRateCanBeRetriedAndOtherwiseTakesTheLastClose() {
+        LocalDate today = LocalDate.of(2026, 1, 2), past = LocalDate.of(2025, 12, 30);
+        assertThat(catchThrowableOfType(ApiException.class, () -> service.getFxCloses("EUR", "CAD", List.of(today), today)).getStatus())
+                .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+
+        when(provider.getDailyHistory(eq("EURCHF=X"), any())).thenReturn(new DailyHistory("CHF",
+                List.of(new PricePoint("2025-12-30", 0.93), new PricePoint("2025-12-31", 0.94))));
+        assertThat(service.getFxCloses("EUR", "CHF", List.of(past, today), today))
+                .containsEntry("2025-12-30", 0.93).containsEntry("2026-01-02", 0.94);
+    }
 }

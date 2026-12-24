@@ -8,6 +8,17 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Cartera
 
+- Importar: si no se puede consultar el cambio de hoy se usa el último cierre o, si no hay, sale «Reintentar» (#356).
+- Al entrar con la huella, si el servidor o la red fallan, ahora se dice (#356).
+- «Cerrar sesión» desde la app bloqueada avisa antes de perder lo que estabas escribiendo (#356).
+- Cambiar la contraseña con el enlace del correo confirma el cambio también con la sesión abierta (#356).
+- Gráfico: en tabletas y pantallas estrechas el intervalo puesto se ve siempre, y «Rehacer» ya no queda tapado por «Más opciones» (#356).
+- Gráfico: en el móvil, la barra de la repetición cabe entera y sus botones son más fáciles de tocar (#356).
+- Los avisos que se reactivan al volver a entrar son solo los de tu cuenta, y si los quitas no vuelven (#356).
+- Pesos objetivo reconoce «Coca-Cola» aunque tengas otro valor con ese nombre dentro (#356).
+- Al apuntar una operación, «Vender todas» y los demás atajos quitan el error que corrigen (#356).
+- El aviso flotante ya no sale en el PDF (#356).
+- Si no se puede cerrar la sesión desde la app bloqueada, se dice (#356).
 - Importar: en el estado de cuenta de DEGIRO en inglés, «1,200 a 1.234» ya no se lee como 1,2 títulos (#355).
 - Importar: reconoce los extractos nuevos de Trading 212, XTB y eToro, el de actividad de Interactive Brokers en español y las transacciones de DEGIRO en alemán (#355).
 - Importar: eToro suma sus comisiones, Fidelity respeta la divisa de cada fila y Revolut avisa si su cambio no parece el del euro (#355).

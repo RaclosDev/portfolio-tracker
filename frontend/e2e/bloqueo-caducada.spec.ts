@@ -101,6 +101,9 @@ test('bloqueada, caducada y con algo a medias, «Cerrar sesión» responde', asy
   await lose(page);
   await page.waitForTimeout(800);
   await lockOf(page).getByRole('button', { name: 'Cerrar sesión' }).click({ timeout: 5_000 });
+  await expect(lockOf(page).getByRole('status')).toHaveText('Hay cambios sin guardar que se perderán.');
+  expect(s.calls.some((c) => c.path === '/api/auth/session/logout')).toBe(false);
+  await lockOf(page).getByRole('button', { name: 'Cerrar sesión sin guardar' }).click();
   await expect.poll(() => s.calls.some((c) => c.path === '/api/auth/session/logout')).toBe(true);
 });
 

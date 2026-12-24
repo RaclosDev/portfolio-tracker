@@ -50,6 +50,8 @@ test('bloqueada y con algo a medias, cerrar sesión no destapa la app en ningún
   const wait = new Promise<void>((done) => { release = done; });
   await page.route((url) => url.pathname === '/', async (route) => { await wait; await route.fallback(); });
   await lock.getByRole('button', { name: 'Cerrar sesión' }).click();
+  // Con algo a medias avisa antes.
+  await lock.getByRole('button', { name: 'Cerrar sesión sin guardar' }).click();
   await expect.poll(() => did(s, 'POST', '/api/auth/session/logout')).toBe(1);
   await page.waitForTimeout(800);
   s.intercept = async (route, path) => {

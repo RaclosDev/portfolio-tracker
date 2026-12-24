@@ -743,8 +743,14 @@ public class MarketService {
         for (LocalDate day : days) {
             if (!day.isBefore(today)) {
                 Double now = getFxRates(base, List.of(currency), null, null).get(currency);
-                if (now != null) out.put(day.toString(), now);
-                continue;
+                if (now != null) {
+                    out.put(day.toString(), now);
+                    continue;
+                }
+                // Sin cambio de hoy ni guardado: vale el último cierre y, si tampoco hay, se puede reintentar.
+                if (closes == null || closes.closes().floorEntry(day) == null) {
+                    throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "No se ha podido consultar el cambio de hoy.");
+                }
             }
             Map.Entry<LocalDate, Double> close = closes.closes().floorEntry(day);
             if (close != null && !close.getKey().isBefore(day.minusDays(FX_CLOSE_DAYS))) out.put(day.toString(), close.getValue());

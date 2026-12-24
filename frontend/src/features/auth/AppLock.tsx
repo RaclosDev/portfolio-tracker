@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackClose } from '../../components/backClose.ts';
+import { hasUnsaved } from '../../components/unsaved.ts';
 import { lastSeen, markSeen, readLock, verifyLock } from '../../lib/appLock.ts';
 import { shouldLock, type AppLockSettings } from '../../lib/appLockRules.ts';
 import { savedInTime } from '../../lib/saving.ts';
@@ -42,7 +43,7 @@ export function AppLock({ children }: { children?: ReactNode }) {
 
 function LockScreen({ lock, onUnlock }: { lock: AppLockSettings; onUnlock: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [state, setState] = useState<'idle' | 'asking' | 'failed' | 'leaving' | 'unsaved'>('idle');
+  const [state, setState] = useState<'idle' | 'asking' | 'failed' | 'leaving' | 'unsaved' | 'stuck'>('idle');
   const asking = useRef<AbortController | null>(null);
   // «Atrás» no llega a lo que hay debajo: cerraba un diálogo sin verlo, o preguntaba encima del bloqueo.
   useBackClose(() => undefined);
@@ -62,12 +63,12 @@ function LockScreen({ lock, onUnlock }: { lock: AppLockSettings; onUnlock: () =>
   const leave = async () => {
     const warned = state === 'unsaved';
     setState('leaving');
-    if (!warned && !await savedInTime()) return setState('unsaved');
+    if (!warned && (!await savedInTime() || hasUnsaved())) return setState('unsaved');
     // Sin red la sesión sigue abierta en el servidor: no se quita el bloqueo, que dejaría la cartera a la vista.
     try {
       await signOut();
     } catch {
-      setState('failed');
+      setState('stuck');
     }
   };
 
@@ -97,7 +98,7 @@ function LockScreen({ lock, onUnlock }: { lock: AppLockSettings; onUnlock: () =>
       <button type="button" className="btn btn--primary" disabled={state === 'leaving'} onClick={() => void unlock()}>
         {state === 'asking' ? 'Esperando al dispositivo…' : 'Desbloquear'}
       </button>
-      <p role="status" className="muted small">{state === 'failed' ? 'No se ha podido desbloquear. Vuelve a intentarlo o cierra la sesión y entra de nuevo.' : state === 'unsaved' ? 'Hay cambios sin guardar que se perderán.' : ''}</p>
+      <p role="status" className="muted small">{state === 'failed' ? 'No se ha podido desbloquear. Vuelve a intentarlo o cierra la sesión y entra de nuevo.' : state === 'stuck' ? 'No se ha podido cerrar la sesión. Vuelve a intentarlo.' : state === 'unsaved' ? 'Hay cambios sin guardar que se perderán.' : ''}</p>
       <button type="button" className="btn btn--ghost" disabled={state === 'leaving'} onClick={() => void leave()}>
         {state === 'leaving' ? 'Cerrando sesión…' : state === 'unsaved' ? 'Cerrar sesión sin guardar' : 'Cerrar sesión'}
       </button>

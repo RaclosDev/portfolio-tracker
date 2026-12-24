@@ -444,8 +444,23 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
   const noScales = below(440, 600);
   /** Las etiquetas largas de las líneas tapan las velas y la leyenda. */
   const tightChart = phone || chartWidth < 440;
-  const oneStep = below(640, 700);
-  const noUndo = below(420, 0);
+  /** Lo que aun así no cabe de verdad en la barra (letra grande, símbolo largo), medido a este ancho. */
+  const [tight, setTight] = useState({ at: '', undo: false });
+  const tightKey = `${chartWidth} ${symbol}`;
+  const oneStep = below(640, 700) || (!phone && tight.at === tightKey);
+  const noUndo = below(420, 0) || (!phone && tight.at === tightKey && tight.undo);
+  useLayoutEffect(() => {
+    const steps = topBarRef.current?.querySelector('.xp-candles__favsteps'), bar = steps?.closest('.xp-candles__scroll');
+    if (phone || !steps || !bar) return;
+    const over = (el: Element) => el.scrollWidth > el.clientWidth + 1;
+    // Con sitio para unos cuantos, los intervalos favoritos se deslizan; con menos, solo el puesto.
+    if (!oneStep && over(steps) && steps.clientWidth < 136) setTight({ at: tightKey, undo: false });
+    else if (oneStep && !noUndo && over(bar)) setTight({ at: tightKey, undo: true });
+    else if (!oneStep && over(steps)) {
+      const on = steps.querySelector<HTMLElement>('.on'), left = on ? on.getBoundingClientRect().left - steps.getBoundingClientRect().left : 0;
+      if (on && (left < 0 || left + on.offsetWidth > steps.clientWidth)) steps.scrollLeft += left - (steps.clientWidth - on.offsetWidth) / 2;
+    }
+  }, [phone, oneStep, noUndo, tightKey, step, mult, favSteps]);
   /** Panel con sus botones a la vista (en el móvil van plegados). */
   const [paneMenu, setPaneMenu] = useState<string | null>(null);
   /** En el móvil, también girado, el intervalo es un desplegable en vez de nueve botones. */
@@ -3075,7 +3090,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
                 {[0.5, 1, 3, 10].map((v) => <option key={v} value={v}>{v.toLocaleString('es-ES')}x</option>)}
               </select>
               <span className="num">{bars.length > 0 && crosshairTime(chartTime(bars.at(-1)!.t, tz)).replace(/ +/g, ' ')}</span>
-              <button type="button" title="Elegir otra vela" onClick={() => { setReplay(null); setReplayPick(true); }}>Otra vela</button>
+              <button type="button" title="Elegir otra vela" aria-label="Elegir otra vela" onClick={() => { setReplay(null); setReplayPick(true); }}>{phone ? <ChartIcon name="calendar" /> : 'Otra vela'}</button>
               <button type="button" title="Salir de la repetición" aria-label="Salir de la repetición" onClick={() => setReplay(null)}><ChartIcon name="close" /></button>
             </div>
           )}

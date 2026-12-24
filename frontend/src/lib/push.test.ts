@@ -8,7 +8,7 @@ vi.mock('../api/client.ts', () => ({
     pushDeviceHere: vi.fn(async (): Promise<{ id: number | null }> => ({ id: 1 })),
     removeDevice: vi.fn(async () => undefined),
   },
-  DEMO: false, sessionHinted: () => true,
+  AUTH_CHANGED: 'cuenta', DEMO: false, sessionHinted: () => true,
 }));
 
 import { api } from '../api/client.ts';
@@ -72,10 +72,10 @@ describe('avisos al cerrar sesión y volver a entrar', () => {
     expect(api.pushUnsubscribe).toHaveBeenCalledWith('https://push.example/viejo');
     expect(current).toBeNull();
 
-    expect(await rearmPush()).toBe(true);
+    expect(await rearmPush('ana')).toBe(true);
     expect(api.pushSubscribe).toHaveBeenCalledTimes(1);
     // Solo una vez: la marca se consume.
-    expect(await rearmPush()).toBe(false);
+    expect(await rearmPush('ana')).toBe(false);
   });
 
   it('si la sesión no se cierra, sigue recibiéndolos con la misma suscripción', async () => {
@@ -85,19 +85,37 @@ describe('avisos al cerrar sesión y volver a entrar', () => {
     expect(current?.endpoint).toBe('https://push.example/viejo');
     expect(vi.mocked(api.pushSubscribe).mock.lastCall![0].endpoint).toBe('https://push.example/viejo');
     // No queda apuntado para reactivarse: si luego los quita a mano, no vuelven.
-    expect(await rearmPush()).toBe(false);
+    expect(await rearmPush('ana')).toBe(false);
+  });
+
+  it('solo vuelven en la cuenta que los tenía, y no si se quitan tras un cierre de sesión fallido', async () => {
+    installBrowser('granted');
+    localStorage.setItem('cuenta', 'ana');
+    current = sub('https://push.example/viejo');
+    await signedOut();
+    expect(await rearmPush('luis')).toBe(false);
+    expect(await rearmPush('ana')).toBe(false);
+
+    for (const off of [disablePush, () => removePushDevice(1)]) {
+      current = sub('https://push.example/viejo');
+      vi.mocked(api.pushSubscribe).mockRejectedValueOnce(new Error('sin red'));
+      await (await pausePush())!.restore().catch(() => undefined);
+      await off();
+      expect(await rearmPush('ana')).toBe(false);
+    }
+    expect(current).toBeNull();
   });
 
   it('no se reactivan si se quitaron a mano o el permiso ya no está concedido', async () => {
     installBrowser('granted');
     current = sub('https://push.example/viejo');
     await disablePush();
-    expect(await rearmPush()).toBe(false);
+    expect(await rearmPush('ana')).toBe(false);
 
     installBrowser('default');
     current = sub('https://push.example/otro');
     await signedOut();
-    expect(await rearmPush()).toBe(false);
+    expect(await rearmPush('ana')).toBe(false);
     expect(api.pushSubscribe).not.toHaveBeenCalled();
   });
 });
@@ -129,7 +147,7 @@ describe('el servidor ya no tiene este navegador en la cuenta', () => {
   it('al salir no se apunta para volver solo', async () => {
     vi.mocked(api.pushDeviceHere).mockResolvedValueOnce({ id: null });
     await signedOut();
-    expect(await rearmPush()).toBe(false);
+    expect(await rearmPush('ana')).toBe(false);
   });
 
   it('quitarlo de la lista da de baja el navegador solo si es este', async () => {
