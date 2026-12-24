@@ -50,3 +50,14 @@ describe('demo: velas bajo demanda', () => {
     ]);
   });
 });
+
+it('al cambiar un ajuste de un bloque, los demás del bloque se quedan', async () => {
+  const demo = await loadDemo(() => undefined);
+  await demo.demoFetch('PATCH', '/api/settings', { notifications: { near: false }, colors: { up: '#111111' }, hiddenColumns: ['per'] });
+  await demo.demoFetch('PATCH', '/api/settings', { notifications: { orders: false }, colors: { down: '#222222' }, hiddenColumns: [] });
+  expect(await (await demo.demoFetch('GET', '/api/settings')).json()).toMatchObject({
+    notifications: { near: false, orders: false, reached: true }, colors: { up: '#111111', down: '#222222' }, hiddenColumns: [],
+  });
+  vi.unstubAllGlobals();
+  vi.resetModules();
+});

@@ -25,7 +25,6 @@ import {
   seenOperations,
   operationInputSchema,
   portfolioHistoryQuerySchema,
-  settingsPatchSchema,
   settingsSchema,
   shiftDate,
   type AlertRecord,
@@ -270,6 +269,9 @@ let prefs: Record<string, unknown> = {
     { ticker: 'SAN.MC', name: 'Banco Santander', weight: 0.1 }, { ticker: 'IBE.MC', name: 'Iberdrola', weight: 0.1 },
   ],
 };
+/** Como el servidor: dentro de un bloque (avisos, colores, nombres…) solo cambian las claves que llegan. */
+const mergeSettings = (patch: Partial<Settings>) => settingsSchema.parse(Object.fromEntries(Object.entries({ ...settings, ...patch })
+  .map(([k, v]) => [k, v && typeof v === 'object' && !Array.isArray(v) ? { ...settings[k as 'colors'], ...v } : v])));
 let settings: Settings = { ...DEFAULT_SETTINGS, ...(EMBED_THEME ? { theme: EMBED_THEME } : {}) };
 // «Mi vigilancia» va primera y mezcla bolsa española y estadounidense: es la que abre la portada.
 let lists = [{ id: 4, name: 'Mi vigilancia' }, { id: 1, name: 'Bolsa española' }, { id: 2, name: 'S&P 500' }, { id: 3, name: 'ETF' }];
@@ -651,7 +653,7 @@ function handle(method: string, url: URL, body: unknown): unknown {
     case 'POST /api/auth/session/refresh': return { accessToken: 'demo' };
     case 'POST /api/auth/session/logout': return undefined;
     case 'GET /api/settings': return settings;
-    case 'PATCH /api/settings': return (settings = settingsSchema.parse({ ...settings, ...settingsPatchSchema.parse(body) }));
+    case 'PATCH /api/settings': return (settings = mergeSettings(body as Partial<Settings>));
     case 'GET /api/prefs': return prefs;
     case 'PATCH /api/prefs': {
       const next = { ...prefs };

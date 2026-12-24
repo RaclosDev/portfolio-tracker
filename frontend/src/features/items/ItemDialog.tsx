@@ -126,8 +126,8 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
   // Si la divisa no está aún en la lista (p. ej. el primer valor en libras), se pide su tipo de cambio.
   const needsFx = !!currency && currency !== settings.baseCurrency && fx[currency] == null;
   const fxQ = useQuery({
-    queryKey: ['fx', currency],
-    queryFn: () => api.fx([currency!]),
+    queryKey: ['fx', settings.baseCurrency, currency],
+    queryFn: () => api.fx([currency!], undefined, settings.baseCurrency),
     enabled: needsFx,
     staleTime: 5 * 60_000,
   });

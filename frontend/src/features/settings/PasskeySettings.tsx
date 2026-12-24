@@ -64,6 +64,7 @@ export function PasskeySettings({ session }: { session: Session }) {
                 </span>
               </span>
               <button type="button" className="btn btn--danger-ghost" disabled={remove.isPending}
+                aria-label={`Borrar la llave «${passkey.name}», añadida el ${day.format(new Date(passkey.createdAt))}`}
                 onClick={async () => {
                   if (await confirmAction({
                     title: 'Borrar la llave de acceso',

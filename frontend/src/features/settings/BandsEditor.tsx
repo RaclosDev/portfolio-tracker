@@ -159,12 +159,12 @@ export function BandsEditor({ bands, names, onBands, onNames, colors, onColor }:
       case 'reached':
         return <span className="bands__range-text">El precio ya ha llegado al tuyo</span>;
       case 'veryFar':
-        return <span className="bands__range-text">Le falta más de un {fmt(bands.far)} %</span>;
+        return <span className="bands__range-text">Le falta más de un {fmt(bands.far)}{'\u00a0'}%</span>;
       default: {
         const from = key === 'veryNear' ? 0 : key === 'near' ? bands.veryNear : bands.near;
         return (
           <>
-            <span className="bands__range-text">Le falta de {fmt(from)} % a</span>
+            <span className="bands__range-text">Le falta de {fmt(from)}{'\u00a0'}%{'\u00a0'}a</span>
             <PctField label={`Hasta qué % es «${name(key)}»`} value={bands[key]} onChange={(v) => type(key, v)} />
           </>
         );

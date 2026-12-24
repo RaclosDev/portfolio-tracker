@@ -69,8 +69,8 @@ export function SymbolPreview({ pick, existing, saved, settings, lists, listId, 
   });
   const cur = quote?.currency;
   const fxQ = useQuery({
-    queryKey: ['fx', cur],
-    queryFn: () => api.fx([cur!]),
+    queryKey: ['fx', settings.baseCurrency, cur],
+    queryFn: () => api.fx([cur!], undefined, settings.baseCurrency),
     enabled: !existing && !!cur && cur !== settings.baseCurrency,
     staleTime: 5 * 60_000,
   });

@@ -292,7 +292,8 @@ function AppScreen({ route }: { route: AppRoute }) {
   const [lastError, setLastError] = useState<Error | null>(null);
   const failure = onPortfolio ? pf.error : wl.error;
   useEffect(() => { if (failure) setLastError(failure); }, [failure]);
-  const base = view?.settings.baseCurrency ?? settings.baseCurrency;
+  // La cartera va siempre en euros, sea cual sea la divisa de Vigilar.
+  const base = onPortfolio ? 'EUR' : view?.settings.baseCurrency ?? settings.baseCurrency;
 
   // Móvil: el buscador de la cabecera se despliega sobre ella al pulsar la lupa.
   const [searching, setSearching] = useState(false);

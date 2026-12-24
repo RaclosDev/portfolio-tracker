@@ -338,6 +338,11 @@ export interface PasskeyCeremony { requestId: string; options: { publicKey: Reco
 /** Llave de acceso de la cuenta, tal como se ve en Ajustes. */
 export interface PasskeySummary { id: number; name: string; createdAt: string; lastUsedAt: string | null }
 
+/** Un cambio de ajustes: de cada bloque basta con mandar las claves que cambian (las listas van enteras). */
+export type SettingsPatch = {
+  [K in keyof Settings]?: Settings[K] extends unknown[] ? Settings[K] : Settings[K] extends object ? Partial<Settings[K]> : Settings[K];
+};
+
 export const api = {
   health: () => request<{ ok: boolean; version: string }>('GET', '/api/health'),
   /** La primera pantalla en una sola petición (ver `api/bootstrap.ts`). */
@@ -413,7 +418,7 @@ export const api = {
     request<{ lists: number; items: number; operations: number; savedTo: string | null }>('POST', `/api/snapshots/${id}/restore`, {}),
 
   settings: () => request<Settings>('GET', '/api/settings'),
-  updateSettings: (patch: Partial<Settings>) => request<Settings>('PATCH', '/api/settings', patch),
+  updateSettings: (patch: SettingsPatch) => request<Settings>('PATCH', '/api/settings', patch),
   prefs: () => request<Prefs>('GET', '/api/prefs'),
   /** Solo las claves que cambian; `null` borra la clave. */
   updatePrefs: (patch: Prefs) => request<Prefs>('PATCH', '/api/prefs', patch),

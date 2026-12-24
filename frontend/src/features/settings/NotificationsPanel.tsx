@@ -183,6 +183,7 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
                 <button
                   type="button"
                   className="btn btn--small btn--danger-ghost"
+                  aria-label={`Quitar «${d.label ?? d.endpointHost}», desde el ${new Date(d.createdAt).toLocaleDateString('es-ES')}`}
                   onClick={run(async () => {
                     await api.removeDevice(d.id);
                     if (native && accountId) await noteDeviceRemoved(accountId).catch(() => false);
