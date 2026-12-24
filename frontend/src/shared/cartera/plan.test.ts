@@ -79,6 +79,7 @@ describe('pesos objetivo', () => {
     const find = (text: string, open: HoldingRow[]) => targetRows([{ ticker: text, name: text, weight: 0.1 }], open, 100)[0]!.row?.ticker;
     expect(find('apple', [named('AAPL', 'Apple Inc.'), named('MSFT', 'Microsoft Corp.')])).toBe('AAPL');
     expect(find('Acme', [named('ACM', 'Acme, S.A.'), named('ACN', 'Acme NV')])).toBeUndefined();
+    expect(find('Coca-Cola', [named('KO', 'The Coca-Cola Company'), named('CCEP', 'Coca-Cola Europacific Partners plc')])).toBe('KO');
   });
 
   it('vale una palabra del nombre si solo hay una posición con ella, y no cuenta la misma dos veces', () => {

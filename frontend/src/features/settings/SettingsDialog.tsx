@@ -815,12 +815,12 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             }}
           />
         </Row>
-        <Row stacked label="Copia completa (JSON)">
+        {!DEMO && <Row stacked label="Copia completa (JSON)">
           <span className="settings-actions">
-            {!DEMO && <button type="button" className="btn" aria-label="Exportar JSON"
+            <button type="button" className="btn" aria-label="Exportar JSON"
               onClick={() => void downloadFile('/api/backup', 'cartera-backup.json').catch(toastError('No se pudo exportar la copia.'))}>
               Exportar
-            </button>}
+            </button>
             <button ref={jsonRef} type="button" className="btn" aria-label="Importar JSON" onClick={() => fileRef.current?.click()} disabled={importM.isPending}>
               Importar
             </button>
@@ -836,7 +836,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
               e.target.value = '';
             }}
           />
-        </Row>
+        </Row>}
         <div className="info-head">
           <h4 className="settings-sub">Copias en el servidor</h4>
           <InfoTip label="Cuándo se hacen las copias">
@@ -851,7 +851,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             <button type="button" className="btn btn--small" onClick={() => void snapshots.refetch()}>Reintentar</button>
           </div>
         )}
-        {snapshots.data?.length === 0 && <p className="muted small">Aún no hay copias: la primera se hace hoy.</p>}
+        {snapshots.data?.length === 0 && <p className="muted small">{DEMO ? 'Disponibles con tu cuenta.' : 'Aún no hay copias: la primera se hace hoy.'}</p>}
         {snapshots.data && snapshots.data.length > 0 && (
           <ul className="list-admin snapshot-list">
             {snapshots.data.slice(0, copiesShown).map((c) => (

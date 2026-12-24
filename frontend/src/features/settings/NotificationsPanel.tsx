@@ -2,7 +2,7 @@ import type { NotificationSettings } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSession } from '../../api/hooks.ts';
-import { api } from '../../api/client.ts';
+import { api, DEMO } from '../../api/client.ts';
 import { errorText } from '../../components/feedback.tsx';
 import { useNativePush } from '../../components/AndroidAppBanner.tsx';
 import { openAndroidNotificationSettings } from '../../lib/androidApp.ts';
@@ -145,7 +145,7 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
           </div>
         </>
       ) : key.data && !key.data.enabled ? (
-        <p className="notice">Las notificaciones no están disponibles.</p>
+        <p className="notice">{DEMO ? 'Disponibles con tu cuenta.' : 'Las notificaciones no están disponibles.'}</p>
       ) : !pushSupported() ? (
         !needsHomeScreen() && <p className="muted small">Este navegador no admite notificaciones. Prueba con Chrome, Edge o Safari actualizados.</p>
       ) : (

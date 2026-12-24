@@ -3090,7 +3090,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
                 {[0.5, 1, 3, 10].map((v) => <option key={v} value={v}>{v.toLocaleString('es-ES')}x</option>)}
               </select>
               <span className="num">{bars.length > 0 && crosshairTime(chartTime(bars.at(-1)!.t, tz)).replace(/ +/g, ' ')}</span>
-              <button type="button" title="Elegir otra vela" aria-label="Elegir otra vela" onClick={() => { setReplay(null); setReplayPick(true); }}>{phone ? <ChartIcon name="cursor" /> : 'Otra vela'}</button>
+              <button type="button" title="Elegir otra vela" aria-label="Elegir otra vela" onClick={() => { setReplay(null); setReplayPick(true); }}>{phone ? <ChartIcon name="calendar" /> : 'Otra vela'}</button>
               <button type="button" title="Salir de la repetición" aria-label="Salir de la repetición" onClick={() => setReplay(null)}><ChartIcon name="close" /></button>
             </div>
           )}

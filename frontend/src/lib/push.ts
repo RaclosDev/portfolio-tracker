@@ -1,5 +1,5 @@
 /** Notificaciones del navegador (Web Push): activar o desactivar en ESTE dispositivo. */
-import { api, DEMO, sessionHinted } from '../api/client.ts';
+import { api, AUTH_CHANGED, DEMO, sessionHinted } from '../api/client.ts';
 import { clearBadge } from './pushAccount.ts';
 
 export const pushSupported = () =>
@@ -133,10 +133,13 @@ export async function enablePush(): Promise<string | null> {
   return null;
 }
 
+/** La cuenta que tenía los avisos en este navegador al cerrar sesión. */
 const REARM_KEY = 'watchlist.avisos.reactivar';
+const forgetRearm = () => { try { localStorage.removeItem(REARM_KEY); } catch { /* sin almacenamiento, tampoco se apuntó */ } };
 
 /** Da de baja los avisos en este dispositivo. */
 export async function disablePush() {
+  forgetRearm();
   const sub = await currentSubscription();
   if (!sub) return;
   await api.pushUnsubscribe(sub.endpoint).catch(() => {});
@@ -155,7 +158,7 @@ export async function pausePush() {
   // Si ya no los recibía (se quitó desde otro sitio, o la suscripción es de otra cuenta), no vuelven solos.
   if (id !== null) {
     try {
-      localStorage.setItem(REARM_KEY, '1');
+      localStorage.setItem(REARM_KEY, localStorage.getItem(AUTH_CHANGED) ?? '1');
     } catch { /* sin almacenamiento: al volver se ofrecerá activarlos con un toque */ }
   }
   await api.pushUnsubscribe(sub.endpoint).catch(() => {});
@@ -175,17 +178,21 @@ export async function removePushDevice(id: number): Promise<void> {
   const sub = await currentSubscription();
   const here = sub && (await registeredId(sub)) === id;
   await api.removeDevice(id);
-  if (here) await sub.unsubscribe().catch(() => false);
+  if (here) {
+    forgetRearm();
+    await sub.unsubscribe().catch(() => false);
+  }
 }
 
 /**
  * Tras volver a entrar: si este dispositivo recibía los avisos al cerrar sesión y el permiso del
- * navegador sigue concedido, se vuelve a suscribir sin preguntar nada. Devuelve si quedó activado.
+ * navegador sigue concedido, y ha entrado la misma cuenta, se vuelve a suscribir sin preguntar nada. Devuelve si quedó activado.
  */
-export async function rearmPush(): Promise<boolean> {
+export async function rearmPush(account: string): Promise<boolean> {
   let pending: boolean;
   try {
-    pending = localStorage.getItem(REARM_KEY) === '1';
+    // «1», de antes: no se sabía de quién era.
+    pending = ['1', account].includes(localStorage.getItem(REARM_KEY) ?? '');
     localStorage.removeItem(REARM_KEY);
   } catch {
     return false;

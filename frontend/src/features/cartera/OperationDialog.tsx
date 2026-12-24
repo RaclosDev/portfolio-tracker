@@ -523,7 +523,9 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
         </>
       }
     >
-      <form id="op-form" className="form" onSubmit={submit} onInput={() => fieldError && setFieldError(null)} noValidate>
+      <form id="op-form" className="form" onSubmit={submit} onInput={() => fieldError && setFieldError(null)}
+        // «Vender todas», «Usar el actual»… también corrigen lo escrito.
+        onClick={(e) => { if (fieldError && (e.target as Element).closest('button.link')) setFieldError(null); }} noValidate>
         {!op && draft?.note && <p className="notice notice--order">{draft.note}</p>}
         <div className="op-types" role="group" aria-label="Tipo de operación">
           {MAIN_TYPES.map((k) => (

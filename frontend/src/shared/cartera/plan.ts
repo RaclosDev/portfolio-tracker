@@ -119,6 +119,8 @@ export interface TargetRow extends Target {
 /** Un nombre o ticker escrito a mano, sin tildes, mayúsculas ni espacios de más. */
 export const plain = (s: string) => s.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
+/** El nombre corto, sin el «The» ni el «Company» de «The Coca-Cola Company». */
+const brief = (s: string) => plain(shortCompany(s)).replace(/^the | (company|co\.?)$/g, '');
 const words = (s: string) => plain(shortCompany(s)).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 const only = <T,>(found: T[]): T | null => (found.length === 1 ? found[0]! : null);
 
@@ -126,7 +128,7 @@ const only = <T,>(found: T[]): T | null => (found.length === 1 ? found[0]! : nul
 function namedPosition(text: string, open: readonly HoldingRow[]): HoldingRow | null {
   return open.find((r) => r.ticker === text || r.ledger.members.includes(text))
     ?? open.find((r) => [r.ticker, r.instrument?.symbol, r.name].some((x) => x && plain(x) === plain(text)))
-    ?? only(open.filter((r) => plain(shortCompany(r.name)) === plain(shortCompany(text))));
+    ?? only(open.filter((r) => brief(r.name) === brief(text)));
 }
 
 /** La única posición con todas las palabras de `text` en su nombre («Santander» en «Banco Santander»); con dos o más no se adivina. */
