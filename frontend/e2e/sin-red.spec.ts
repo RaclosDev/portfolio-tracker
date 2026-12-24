@@ -55,6 +55,38 @@ test('sin conexión se abre con los últimos datos, también tras cambiar de lis
   await expect(other.getByText('Apunta a qué precio quieres comprar o vender')).toBeVisible();
 });
 
+test('elegir sin conexión una lista que no se había abierto no deja la app sin abrir después', async ({ page, context }) => {
+  await visit(page);
+  await leave(page);
+  await cutNetwork(page, context);
+  const other = await context.newPage();
+  await other.route('**/api/**', (route) => route.abort('internetdisconnected'));
+  await other.goto('/lista/2');
+  await expect(other).toHaveTitle(/Bancos/);
+  await expect(other.getByText('No se pudo cargar la lista.')).toBeVisible();
+  await other.goto('/cartera');
+  await expect(other).toHaveTitle(/Cartera/);
+  await expect(other.getByText('No se puede conectar con el servidor')).toHaveCount(0);
+});
+
+test('con red, abrir otra lista no enseña antes la de la copia', async ({ page }) => {
+  const s = await visit(page);
+  const answer = s.intercept!;
+  s.intercept = async (route, path, method) => {
+    if (/bootstrap|watchlist$/.test(path)) await new Promise((go) => { setTimeout(go, 800); });
+    return answer(route, path, method);
+  };
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    Object.assign(window, { titulos: seen });
+    new MutationObserver(() => { if (seen.at(-1) !== document.title) seen.push(document.title); }).observe(document, { subtree: true, childList: true, characterData: true });
+  });
+  await page.goto('/lista/2');
+  await expect(page.getByText('Apunta a qué precio quieres comprar o vender')).toBeVisible();
+  await expect(page).toHaveTitle(/Bancos/);
+  expect((await page.evaluate(() => (window as unknown as { titulos: string[] }).titulos)).join()).not.toContain('Mi lista');
+});
+
 test('sin cuenta abierta, sin conexión sale el aviso de siempre', async ({ page, context }) => {
   await visit(page);
   await leave(page);

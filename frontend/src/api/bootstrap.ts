@@ -1,3 +1,4 @@
+import { VISITED_LIST_ID } from '@/shared';
 import type { QueryClient } from '@tanstack/react-query';
 import { touchedKey } from '../components/TouchedOrders.tsx';
 import { api, AUTH_CHANGED, LS_SNAPSHOT, type Bootstrap } from './client.ts';
@@ -36,7 +37,10 @@ export function seedFromSnapshot(qc: QueryClient, account: string | null): boole
     const snap = JSON.parse(raw) as Snapshot;
     const saved = Number(localStorage.getItem(LS_LIST)) || null;
     if (snap.account !== account || Date.now() - snap.savedAt > SNAPSHOT_MAX_AGE_MS) return false;
-    if (saved != null && snap.data.listId !== saved) return false;
+    // Se quedó en otra lista: lo demás de la copia vale igual, y la suya va con su número, así que no sale en lugar de
+    // esa. Si ni la conoce, con red se espera a lo de ahora: la app la daría por borrada y abriría la primera.
+    const known = saved == null || saved === snap.data.listId || saved === VISITED_LIST_ID || snap.data.lists.some((l) => l.id === saved);
+    if (!known && navigator.onLine !== false) return false;
     claimLocalPrefs(account);
     // Lo que se estaba renovando entonces no se pide aparte: la primera pantalla de ahora ya está en camino.
     delete snap.data.portfolio?.renew;
@@ -87,7 +91,9 @@ export async function seedFirstScreen(qc: QueryClient, account?: string): Promis
       if (now.operations.length) prefetchForOffline(qc);
     }, 4000);
     if (b.prefs && account && account !== 'anonymous') uploadLocalPrefs(qc, b.prefs);
-    if (b.listId != null) localStorage.setItem(LS_LIST, String(b.listId));
+    // Con la copia a la vista se puede haber abierto otra lista mientras llegaba: se recuerda esa, si aún existe.
+    const open = savedList();
+    if (b.listId != null && open !== VISITED_LIST_ID && !b.lists.some((l) => l.id === open)) localStorage.setItem(LS_LIST, String(b.listId));
     if (account && account !== 'anonymous') {
       try {
         localStorage.setItem(LS_SNAPSHOT, JSON.stringify({ account, savedAt: Date.now(), data: b } satisfies Snapshot));
@@ -116,7 +122,7 @@ export async function invalidateUserData(qc: QueryClient, only?: readonly string
   await (settled ? fresh : Promise.race([fresh, new Promise((done) => setTimeout(done, 1000))]));
 }
 
-/** Al cambiar de lista, la copia pasa a llevar esa: con la anterior se descartaba entera y se arrancaba en blanco. */
+/** Al cambiar de lista, la copia pasa a llevar esa: con la anterior, sin conexión, esa lista no se veía al volver. */
 export function keepListInSnapshot(qc: QueryClient, listId: number) {
   try {
     const snap = JSON.parse(localStorage.getItem(LS_SNAPSHOT) ?? 'null') as Snapshot | null;

@@ -2,6 +2,7 @@ import type { ChartDrawing } from '@/shared';
 import type { QueryClient } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import { api } from '../../api/client.ts';
+import { trackSaving } from '../../lib/saving.ts';
 import { applyChange, isNoop, type DrawingsChange } from './drawingsChange.ts';
 
 /** Los dibujos de un valor en la caché de consultas (lo que se ve: lo del servidor con lo pendiente encima). */
@@ -78,6 +79,7 @@ class DrawingsQueue {
     return () => { this.listeners.delete(listener); };
   };
   readonly getState = () => this.save;
+  readonly hasPending = () => this.pending.length > 0;
   private setState(next: SaveState) {
     if (next === this.save) return;
     this.save = next;
@@ -194,6 +196,7 @@ export function drawingsQueue(qc: QueryClient, symbol: string): DrawingsQueue {
   if (!map) {
     const made = new Map<string, DrawingsQueue>();
     queues.set(qc, (map = made));
+    trackSaving(() => [...made.values()].some((q) => q.hasPending()));
     // Al volver la red o a la app se prueba ya, sin esperar al siguiente intento.
     const retryAll = () => { for (const q of made.values()) q.retry(); };
     globalThis.addEventListener?.('online', retryAll);

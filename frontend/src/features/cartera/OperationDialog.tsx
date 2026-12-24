@@ -287,10 +287,11 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     staleTime: 60_000,
     retry: false,
   });
+  const quoteChecked = summaryQuote.data !== undefined;
   const summaryHit = summaryQuote.data?.find((q) => q.symbol === checkSymbol);
   useEffect(() => {
-    if (!changing && summaryQuote.isSuccess) acceptQuote(summaryHit?.price != null ? summaryHit : null);
-  }, [changing, summaryQuote.isSuccess, summaryHit, acceptQuote]);
+    if (!changing && quoteChecked) acceptQuote(summaryHit?.price != null ? summaryHit : null);
+  }, [changing, quoteChecked, summaryHit, acceptQuote]);
 
   const brokerOptions = [...new Set([...brokers, ...KNOWN_BROKERS])];
   const held = holdings.find((h) => h.ticker === t || h.members.includes(t));
