@@ -1,20 +1,33 @@
-import { forecastDividends, localToday, shiftDate, type DividendHolding, type ExpectedDividend, type Instrument } from '@/shared';
-import { useMemo, useState } from 'react';
-import { usePortfolioDividends } from '../../api/hooks.ts';
+import {
+  dueDividends, dueGross, forecastDividends, keepHidden, localToday, recordsDividends, shiftDate,
+  type DividendHolding, type DueDividend, type ExpectedDividend, type Instrument,
+} from '@/shared';
+import { useQueries } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '../../api/client.ts';
+import { usePortfolioDividends, usePortfolioSplits } from '../../api/hooks.ts';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
+import { toast } from '../../components/feedback.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
+import { Icon } from '../../components/Icon.tsx';
 import { TableSkeleton } from '../../components/Skeleton.tsx';
+import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { money, qty, share, shortMoney } from '../../lib/format.ts';
 import { LOCALE } from '../../lib/locale.ts';
 import { isPrivate } from '../../lib/privacy.ts';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { useEur } from './useEur.ts';
 import type { CarteraModel } from './model.ts';
+import type { OperationDraft } from './OperationDialog.tsx';
 import { DataBar, SortTable, type Column } from './SortTable.tsx';
 
 const TAX = 0.19;
 /** Meses del calendario a la vista; el resto, con un botón. */
 const SHOWN_MONTHS = 4;
+/** Dividendos por apuntar a la vista; el resto, con un botón. */
+const SHOWN_DUE = 3;
+const NOTHING: string[] = [];
+const isList = (v: unknown) => Array.isArray(v) && v.every((k) => typeof k === 'string');
 const monthName = (month: string, format: 'short' | 'long') =>
   new Date(`${month}-15T12:00:00`).toLocaleDateString(LOCALE, { month: format }).replace('.', '').replace(/^sept$/, 'sep');
 const monthTitle = (month: string) => `${monthName(month, 'long')} de ${month.slice(0, 4)}`;
@@ -52,8 +65,63 @@ function Payment({ e, inst, onOpen }: { e: ExpectedDividend; inst?: Instrument |
   );
 }
 
+/** Dividendos ya repartidos que faltan en el registro, sin los que se han ocultado y con su bruto en euros. */
+function useDue(model: CarteraModel, full: CarteraModel, query: ReturnType<typeof usePortfolioDividends>, today: string) {
+  const [hidden, setHidden] = useAccountPref<string[]>('cartera.dividendos.ocultos', NOTHING, isList);
+  const all = useMemo(() => (query.data && recordsDividends(full.view.operations)
+    ? dueDividends({ open: model.valuation.open, operations: model.view.operations, data: query.data, quotes: model.view.quotes, today, stale: query.isError })
+    : []), [model, full.view.operations, query.data, query.isError, today]);
+  const due = useMemo(() => all.filter((d) => !hidden.includes(d.key)), [all, hidden]);
+  // Con un split sin apuntar (o sin saber si lo hay), las acciones y el importe pueden ir en escalas distintas.
+  const splits = usePortfolioSplits(due.length > 0).data;
+  // El cambio del día ex, no el de hoy. La misma consulta que hace el formulario de operaciones.
+  const days = [...new Set(due.filter((d) => d.priced && d.currency !== 'EUR').map((d) => `${d.currency} ${d.date}`))].map((k) => k.split(' ') as [string, string]);
+  const rates = useQueries({
+    queries: days.map(([currency, date]) => ({ queryKey: ['fx', 'EUR', currency, date], queryFn: () => api.fx([currency], date, 'EUR'), staleTime: 60 * 60_000 })),
+  });
+  const rows = due.map((d) => {
+    const rate = rates[days.findIndex(([c, date]) => c === d.currency && date === d.date)]?.data?.[d.currency];
+    const members = model.ledger.byTicker.get(d.ticker)?.members ?? [d.ticker];
+    return { ...d, gross: splits && !splits.some((s) => members.includes(s.ticker)) ? dueGross(d, rate) : null };
+  });
+  return { rows, setHidden };
+}
+
+function DueRow({ d, gross, inst, broker, index, onApply, onHide }: { d: DueDividend; gross: number | null; inst?: Instrument | null; /** El valor está en varios brókers: hay que decir cuál. */ broker: boolean; index: number; onApply: () => void; onHide: () => void }) {
+  const eur = useEur();
+  const what = `dividendo de ${d.name}, ${dayLabel(d.date)}${broker ? `, ${d.broker ?? 'sin bróker'}` : ''}`;
+  return (
+    <li className="dividend-due">
+      <button type="button" className="dividend-row" data-due={index} aria-label={`Apuntar ${what}`} onClick={onApply}>
+        <span className="dividend-row__date num">≈ {dayLabel(d.date)}</span>
+        <span className="with-logo">
+          <CompanyLogo isin={inst?.isin} symbol={inst?.symbol} name={d.name} />
+          <span className="stack">
+            <span className="name">{d.name}</span>
+            <span className="sub">{qty(d.shares)} × {money(d.perShare, d.currency, 4)}{broker && ` · ${d.broker ?? 'Sin bróker'}`}</span>
+          </span>
+        </span>
+        <span className="stack stack--right">
+          <span className="num">{eur(gross)}</span>
+          <span className="sub dividend-row__do">Apuntar</span>
+        </span>
+      </button>
+      <button type="button" className="icon-btn" aria-label={`Ocultar ${what}`} title="Ocultar" onClick={onHide}><Icon name="close" size={16} /></button>
+    </li>
+  );
+}
+
 /** Lo que se espera cobrar en los próximos doce meses, por mes y por valor. */
-export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: (ticker: string) => void }) {
+export function DividendsView({ model, full, editing, onOpen, onApply }: {
+  model: CarteraModel;
+  /** Sin filtros: si se apuntan dividendos o no se mira en toda la cartera. */
+  full: CarteraModel;
+  /** El formulario de operaciones está abierto. */
+  editing: boolean;
+  onOpen: (ticker: string) => void;
+  /** Abre el alta de un dividendo ya relleno. */
+  onApply: (draft: OperationDraft) => void;
+}) {
   const eur = useEur();
   const mobile = useMedia(MOBILE);
   const query = usePortfolioDividends();
@@ -62,6 +130,25 @@ export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: 
   const instOf = useMemo(() => new Map(model.valuation.open.map((r) => [r.ticker, r.instrument])), [model.valuation.open]);
   const [picked, setPicked] = useState<string | null>(null);
   const [all, setAll] = useState(false);
+  const { rows: due, setHidden } = useDue(model, full, query, today);
+  const [allDue, setAllDue] = useState(false);
+  const dueKeys = due.map((d) => d.key).join();
+  /** Fila tocada: al apuntarla u ocultarla desaparece, y el foco pasa a la que queda en su sitio o al título. */
+  const touched = useRef<number | null>(null);
+  useEffect(() => {
+    if (touched.current == null || editing) return;
+    // Dos fotogramas: al cerrarse, el formulario intenta antes devolver el foco a su fila.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        const at = touched.current;
+        if (at == null || document.activeElement !== document.body) return;
+        touched.current = null;
+        const list = [...document.querySelectorAll<HTMLElement>('[data-due]')];
+        (list[Math.min(at, list.length - 1)] ?? document.getElementById('dividends-calendar') ?? document.getElementById('cartera-tab-dividendos'))?.focus({ preventScroll: true });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [dueKeys, allDue, editing]);
   // En bruto, como la previsión: así las dos cifras se pueden comparar.
   const income = useMemo(() => model.ledger.income.filter((i) => i.type === 'dividend' || i.type === 'attendance_premium'), [model.ledger]);
   const since = shiftDate(today, -365);
@@ -83,10 +170,41 @@ export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: 
       </div>
     );
   if (query.isPending) return <TableSkeleton />;
+  const manyBrokers = (d: DueDividend) => due.some((o) => o.ticker === d.ticker && o.broker !== d.broker)
+    || Object.values(model.ledger.byTicker.get(d.ticker)?.sharesByBroker ?? {}).filter((n) => n > 1e-6).length > 1;
+  /** Primer grupo del calendario: lo ya repartido que falta por apuntar. Sin nada pendiente, no hay grupo. */
+  const dueGroup = due.length > 0 && (
+    <div>
+      <h3>Por apuntar</h3>
+      <ul>
+        {(allDue ? due : due.slice(0, SHOWN_DUE)).map((d, i) => (
+          <DueRow key={d.key} d={d} gross={d.gross} inst={instOf.get(d.ticker)} broker={manyBrokers(d)} index={i}
+            onApply={() => {
+              touched.current = i;
+              onApply({ type: 'dividend', ticker: d.opTicker, broker: d.broker, date: '', gross: d.gross ?? undefined });
+            }}
+            onHide={() => {
+              touched.current = i;
+              setHidden((h) => [...keepHidden(h, today), d.key]);
+              toast(`Dividendo de ${d.name} oculto.`, {
+                action: { label: 'Deshacer', group: { key: 'dividend-due', text: (n) => `${n} dividendos ocultos.` }, onClick: () => setHidden((h) => h.filter((k) => k !== d.key)) },
+              });
+            }} />
+        ))}
+      </ul>
+      {!allDue && due.length > SHOWN_DUE && <button type="button" className="btn dividend-more" onClick={() => { touched.current = SHOWN_DUE; setAllDue(true); }}>Ver más</button>}
+    </div>
+  );
   const stale = query.isError || Object.values(query.data).some((d) => d.stale);
   if (!f.expected.length)
     return (
       <div className="dividends">
+        {dueGroup && (
+          <section className="pcard" aria-labelledby="dividends-calendar">
+            <div className="pcard__head"><h2 id="dividends-calendar" tabIndex={-1}>Calendario</h2></div>
+            <div className="dividend-calendar">{dueGroup}</div>
+          </section>
+        )}
         <p className="empty">{stale ? 'Ahora mismo no se pueden consultar los dividendos. Prueba dentro de un rato.' : paid ? 'No hay dividendos previstos.' : 'Ninguno de los valores que tienes ha repartido dividendo en el último año.'}</p>
         {paid}
       </div>
@@ -165,10 +283,11 @@ export function DividendsView({ model, onOpen }: { model: CarteraModel; onOpen: 
 
       <section className="pcard" aria-labelledby="dividends-calendar">
         <div className="pcard__head">
-          <h2 id="dividends-calendar">Calendario</h2>
+          <h2 id="dividends-calendar" tabIndex={-1}>Calendario</h2>
           {month && <button type="button" className="btn btn--ghost btn--small" onClick={() => setPicked(null)}>Ver todos los meses</button>}
         </div>
         <div className="dividend-calendar">
+          {!month && dueGroup}
           {(all ? groups : groups.slice(0, SHOWN_MONTHS)).map((g) => (
             <div key={g}>
               <h3>{monthTitle(g)}</h3>

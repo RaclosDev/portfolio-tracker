@@ -65,7 +65,10 @@ export interface OperationDraft {
   fees?: number;
   /** `price` es la cotización del momento (no un precio decidido): solo vale para una operación de hoy. */
   priceIsLive?: boolean;
+  /** Vacía: la pone quien apunta, y el foco va a ella (un dividendo por apuntar solo trae su fecha ex). */
   date?: string;
+  /** Importe bruto de un cobro, en euros. */
+  gross?: number;
   /** Copia de otra operación: el foco va a la cantidad, ya marcada para escribir la de esta vez. */
   repeat?: boolean;
   /** Proporción de un split, como se escribe («1:10»). */
@@ -152,6 +155,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const [autoPrice, setAutoPrice] = useState(!op && !!draft?.priceIsLive);
   const setPrice = (v: string, auto = false) => { setPriceRaw(v); setAutoPrice(auto); };
   const changeDate = (next: string) => {
+    if (fieldError?.field === 'op-date') setFieldError(null);
     setDate(next);
     if (autoPrice && next !== localToday()) setPrice('', true);
     else if (autoPrice && !priceRaw && livePrice != null && trade) setPrice(priceStr(livePrice), true);
@@ -161,7 +165,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const [fx, setFxRaw] = useState(str(op?.fxRate));
   const [fxTouched, setFxTouched] = useState(!!op);
   const setFx = (v: string) => { setFxRaw(v); setFxTouched(v !== ''); };
-  const [amount, setAmount] = useState(str(op?.amountEur));
+  const grossDraft = draft?.gross != null ? draft.gross.toFixed(2).replace('.', ',') : '';
+  const [amount, setAmount] = useState(op ? str(op.amountEur) : grossDraft);
   const [amountTouched, setAmountTouched] = useState(!!op);
   const [whEs, setWhEs] = useState(str(op?.withholdingEs));
   const [whForeign, setWhForeign] = useState(str(op?.withholdingForeign));
@@ -294,8 +299,9 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [held?.ticker]);
 
-  /** El precio que puso la app era del valor de antes: con otro, se vuelve a rellenar con su cotización. */
+  /** El precio que puso la app era del valor de antes: con otro, se vuelve a rellenar con su cotización. El bruto, vacío. */
   const forgetPrice = () => {
+    if (grossDraft && amount === grossDraft) setAmount('');
     if (!autoPrice) return;
     setPrice('', true);
     priceEmpty.current = true;
@@ -356,6 +362,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     setError(null);
     setFieldError(null);
     const problem = checkOperation({
+      date,
       type, ticker: t, shares, price: priceRaw, fees, ratio, currency, quoteVerified, withoutQuote, needsQuote, fx: fxN, dayOrder,
       amounts: income ? [['op-gross', amount], ['op-wh-es', whEs], ['op-wh-f', whForeign]] : trade ? [['op-amount', amountShown], ...(fundSale ? [['op-wh-sale', whEs] as [OperationField, string]] : [])] : [],
     });
@@ -473,6 +480,12 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     });
     return () => cancelAnimationFrame(frame);
   }, [draft?.repeat]);
+  const askDate = !op && draft?.date === '';
+  useEffect(() => {
+    if (!askDate) return;
+    const frame = requestAnimationFrame(() => document.getElementById('op-date')?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [askDate]);
 
   return (
     <Dialog
@@ -577,7 +590,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
           <div className="op-pair">
             <div className="field">
               <label htmlFor="op-date">Fecha</label>
-              <DateField id="op-date" value={date} max={localToday()} onChange={changeDate} />
+              <DateField id="op-date" value={date} max={localToday()} onChange={changeDate} errorId={fieldError?.field === 'op-date' ? 'op-date-error' : undefined} />
+              {fieldMessage('op-date')}
             </div>
             <div className="field">
               <label htmlFor="op-broker">Bróker</label>

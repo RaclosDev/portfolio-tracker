@@ -463,3 +463,40 @@ export function seenOperations(operations: readonly OperationData[] = []) {
   operations.forEach(seen.add);
   return seen;
 }
+
+/** Lo que puede separar un cobro apuntado a mano del que trae después el archivo: días y parte del importe. */
+const SAME_INCOME_DAYS = 10;
+const SAME_INCOME_RATIO = 0.05;
+
+/**
+ * Cobros del archivo que parecen uno ya registrado aunque no sean idénticos (otra fecha de valor, otro cambio): mismo
+ * valor, mismo bróker o sin él en una parte, y fecha e importe parecidos. Cada registrado vale para uno solo, y el que
+ * ya tiene su copia exacta en el archivo no cuenta. `valueOf`: el ticker de la posición, para casar dos bolsas.
+ */
+export function similarIncome(registered: readonly OperationData[], incoming: readonly OperationData[], valueOf: (ticker: string) => string = (t) => t): Set<OperationData> {
+  const exact = seenOperations(registered), inFile = seenOperations(incoming);
+  const free = new Map<string, Set<OperationData>>();
+  for (const o of registered) {
+    if (!isIncome(o.type) || inFile.has(o)) continue;
+    const value = valueOf(o.ticker.toUpperCase());
+    free.set(value, (free.get(value) ?? new Set()).add(o));
+  }
+  const days = (a: OperationData, b: OperationData) => Math.abs(Date.parse(a.date) - Date.parse(b.date)) / 86_400_000;
+  const found = new Set<OperationData>();
+  for (const o of incoming) {
+    const candidates = isIncome(o.type) ? free.get(valueOf(o.ticker.toUpperCase())) : undefined;
+    if (!candidates || exact.has(o)) continue;
+    const broker = normalizeImportText(o.broker);
+    let best: OperationData | undefined;
+    for (const r of candidates) {
+      const other = normalizeImportText(r.broker);
+      if (broker && other && broker !== other) continue;
+      if (days(o, r) > SAME_INCOME_DAYS || Math.abs(cents(o.amountEur - r.amountEur)) > r.amountEur * SAME_INCOME_RATIO + 1e-9) continue;
+      if (!best || days(o, r) < days(o, best)) best = r;
+    }
+    if (!best) continue;
+    candidates.delete(best);
+    found.add(o);
+  }
+  return found;
+}

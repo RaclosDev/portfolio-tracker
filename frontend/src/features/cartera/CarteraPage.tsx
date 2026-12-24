@@ -610,7 +610,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
           {tab === 'resumen' && <ResumenView model={model} full={full} mobile={mobile} onOpen={openFicha} />}
           {tab === 'abiertas' && <HoldingsView model={model} onOpen={toggleOpen} onTag={onTag} expanded={expand} />}
           {tab === 'exposicion' && <ExposureView model={model} onOpen={openFicha} mobile={mobile} search={typed} filterSlot={filterSlot} onFilters={setExtra} />}
-          {tab === 'dividendos' && <DividendsView model={model} onOpen={openFicha} />}
+          {tab === 'dividendos' && <DividendsView model={model} full={full} editing={!!editing} onOpen={openFicha} onApply={(draft) => setEditing({ op: null, draft })} />}
           {tab === 'cerradas' && <ClosedView model={model} onOpen={toggleOpen} onTag={onTag} expanded={expand} />}
           {tab === 'registro' && <RegistroView model={model} search={typed} filterSlot={filterSlot} menuSlot={menuSlot} mobile={mobile} onFilters={setExtra} onImport={() => setImporting(true)} onEdit={(op) => setEditing({ op })} />}
           {tab === 'renta' && <RentaView model={full} onOpen={openFicha} />}

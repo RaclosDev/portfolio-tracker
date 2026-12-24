@@ -314,6 +314,11 @@ function seedLists() {
     visitedAt: new Date(Date.now() - (i + 1) * 3_600_000).toISOString(),
   }));
 }
+/** Lo que sigue en la cartera de ejemplo: valor y acciones. */
+const HELD: [string, number][] = [
+  ['IBE.MC', 320], ['SAN.MC', 900], ['ITX.MC', 85], ['REP.MC', 260], ['AAPL', 22], ['MSFT', 14],
+  ['NVDA', 40], ['GOOGL', 30], ['JPM', 18], ['KO', 70], ['VWCE.DE', 62], ['SXR8.DE', 12],
+];
 /**
  * Cartera de ejemplo: compras, ventas y dividendos a los cierres reales de cada día si han llegado las velas. Además
  * de lo que sigue en cartera hay dos valores ya vendidos del todo (dos compras y una venta de todo, por FIFO), para
@@ -321,10 +326,6 @@ function seedLists() {
  */
 function seedPortfolio() {
   const BROKERS = ['ING', 'MyInvestor', 'Interactive Brokers'];
-  const HELD: [string, number][] = [
-    ['IBE.MC', 320], ['SAN.MC', 900], ['ITX.MC', 85], ['REP.MC', 260], ['AAPL', 22], ['MSFT', 14],
-    ['NVDA', 40], ['GOOGL', 30], ['JPM', 18], ['KO', 70], ['VWCE.DE', 62], ['SXR8.DE', 12],
-  ];
   /** Vendidas del todo: compras [hace días, acciones], día de la venta y bróker. */
   const CLOSED: { ticker: string; buys: [days: number, shares: number][]; sold: number; broker: string }[] = [
     { ticker: 'TEF.MC', buys: [[780, 600], [610, 400]], sold: 420, broker: 'ING' },
@@ -389,7 +390,8 @@ function seedPortfolio() {
     trade('buy', 520 - index * 17, first, 'compra1');
     trade('buy', 210 - index * 9, shares - first, 'compra2');
     if (index % 4 === 2) trade('sell', 48 + index, Math.round(shares * 0.25), 'venta');
-    dividends(s, shares, broker, [300 - index * 6, 118 - index * 4, 27 + index]);
+    // El último de Coca-Cola queda sin apuntar: es el que sale en «Por apuntar».
+    dividends(s, shares, broker, [300 - index * 6, 118 - index * 4, ...(ticker === 'KO' ? [] : [27 + index])]);
   });
   for (const { ticker, buys, sold, broker } of CLOSED) {
     const s = seedInstrument(ticker);
@@ -477,9 +479,12 @@ function portfolioDividends() {
   const held = instruments.filter((i) => i.symbol && CATALOG.has(i.symbol));
   return Object.fromEntries(held.map((i, n) => {
     const amount = round(CATALOG.get(i.symbol!)!.price * 0.008, 4);
-    const first = 20 + ((n * 17) % 60);
+    // La fecha ex, unos días antes de cada cobro del registro: si no, saldrían todos como pendientes de apuntar.
+    const index = HELD.findIndex(([ticker]) => ticker === i.symbol);
+    const paid = index < 0 ? [20 + ((n * 17) % 60)] : [310 - index * 6, 219 - index * 5, 128 - index * 4, 37 + index];
+    const first = paid.at(-1)!;
     return [i.ticker, {
-      dividends: NO_DIVIDEND.has(i.symbol!) ? [] : [3, 2, 1, 0].map((q) => ({ date: daysAgo(first + q * 91), amount })),
+      dividends: NO_DIVIDEND.has(i.symbol!) ? [] : (index < 0 ? [3, 2, 1, 0].map((q) => first + q * 91) : paid).map((day) => ({ date: daysAgo(day), amount })),
       exDividend: n % 3 === 0 && !NO_DIVIDEND.has(i.symbol!) ? daysAgo(first - 91) : null, stale: false,
     }];
   }));

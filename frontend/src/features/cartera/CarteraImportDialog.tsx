@@ -1,7 +1,7 @@
 import {
   applyInstrumentChange, computeLedger, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, IMPORT_FIELDS,
-  importMappingProblems, importOperationType, importOptionsSchema, instrumentInputSchema,
-  normalizeImportText, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, previewImport, seenOperations, signedTypes, typeColumns,
+  identityByTicker, importMappingProblems, importOperationType, importOptionsSchema, instrumentInputSchema,
+  normalizeImportText, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, previewImport, seenOperations, signedTypes, similarIncome, typeColumns,
   type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationType, withKinds, withTypeColumn,
 } from '@/shared';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
@@ -132,13 +132,15 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   const preview = useMemo(() => previewImport(rows, headerIndex, options, instruments), [rows, headerIndex, options, instruments]);
   const reviewed = useMemo(() => {
     const seen = seenOperations(view.operations);
+    const identity = identityByTicker([...view.instruments, ...instruments.filter((i) => !view.instruments.some((k) => k.ticker === i.ticker))]);
+    const similar = similarIncome(view.operations, preview.flatMap((r) => r.operation && !r.skipped && !r.errors.length ? [r.operation] : []), (t) => identity.get(t)?.key ?? t);
     return preview.map((row) => {
-      const duplicate = !!row.operation && seen.has(row.operation);
+      const duplicate = !!row.operation && (seen.has(row.operation) || similar.has(row.operation));
       const selected = !row.skipped && !row.errors.length && !excluded.has(row.line) && (!duplicate || allowDuplicates);
       if (row.operation && selected) seen.add(row.operation);
       return { ...row, duplicate, selected };
     });
-  }, [preview, view.operations, excluded, allowDuplicates]);
+  }, [preview, view.operations, view.instruments, instruments, excluded, allowDuplicates]);
   // Las que fallan no se añaden y salen las primeras: podían quedar varias páginas más atrás.
   const shown = useMemo(() => [...reviewed].sort((a, b) => Number(b.errors.length > 0) - Number(a.errors.length > 0)), [reviewed]);
   const additions = useMemo(() => reviewed.flatMap((r) => r.selected && r.operation ? [r.operation] : []), [reviewed]);

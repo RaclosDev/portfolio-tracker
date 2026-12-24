@@ -28,6 +28,7 @@ export function DateField({
   className = '',
   trigger,
   disabled,
+  errorId,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -43,6 +44,8 @@ export function DateField({
   /** Texto o icono del botón que abre el calendario, para elegir una fecha y ya está (sin enseñar la de ahora). */
   trigger?: ReactNode;
   disabled?: boolean;
+  /** Id del mensaje de error, si la fecha no vale. */
+  errorId?: string;
 }) {
   const popId = useId();
   const btn = useRef<HTMLButtonElement>(null);
@@ -117,6 +120,8 @@ export function DateField({
         disabled={disabled}
         popoverTarget={popId}
         aria-haspopup="dialog"
+        aria-invalid={errorId ? true : undefined}
+        aria-describedby={errorId}
         aria-label={trigger ? label : label ? `${label}: ${value ? LONG.format(new Date(value)) : 'sin fecha'}` : undefined}
       >
         {trigger ?? <>
