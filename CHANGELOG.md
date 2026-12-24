@@ -8,6 +8,7 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Cartera
 
+- Importar: si no se puede consultar el cambio de hoy se usa el último cierre o, si no hay, sale «Reintentar» (#356).
 - Al entrar con la huella, si el servidor o la red fallan, ahora se dice (#356).
 - «Cerrar sesión» desde la app bloqueada avisa antes de perder lo que estabas escribiendo (#356).
 - Cambiar la contraseña con el enlace del correo confirma el cambio también con la sesión abierta (#356).
