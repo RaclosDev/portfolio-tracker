@@ -316,12 +316,7 @@ function soleEarlierPurchase(st: TickerState, saleDate: string): boolean {
   const purchases = st.buyDates.filter((d) => d >= from && d <= saleDate).length;
   if (purchases !== 1) return false;
   // Acciones al inicio del plazo: las que quedaban tras la última operación anterior a ese día.
-  let atStart = 0;
-  for (const h of st.heldAfter) {
-    if (h.date >= from) break;
-    atStart = h.shares;
-  }
-  return atStart <= EPS;
+  return (st.heldAfter.findLast((h) => h.date < from)?.shares ?? 0) <= EPS;
 }
 
 function newTicker(ticker: string, isin: string | null, date: string, kind: { kind: InstrumentKind; source: KindSource }): TickerLedger {
@@ -649,9 +644,10 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
         //    que no; no se cambia sin una fuente oficial. Ojo: un lote recibido por traspaso lleva la fecha de la
         //    compra original, y por ella sí puede contar como compra «anterior» a una venta (más abajo, en `sell`).
         let room = lot.shares;
+        // Lo caducado o ya repartido no vuelve a contar: con miles de operaciones, repasarlo en cada compra se notaba.
+        st.pending = st.pending.filter((p) => p.sharesLeft > EPS && op.date <= p.until);
         for (const p of st.pending) {
           if (room <= EPS) break;
-          if (p.sharesLeft <= EPS || op.date > p.until) continue;
           const take = Math.min(p.sharesLeft, room);
           room -= take;
           const amount = lossPart(p.lossLeft, take, p.sharesLeft);
@@ -767,7 +763,9 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
           // Si se vuelve a comprar, esta venta no es definitiva: la pérdida aplazada que trae el lote sigue aplazada entera,
           // aunque el lote gane por sí mismo (esa ganancia sí se declara). Manual de Renta 2025 de la AEAT, cap. 11: se imputa
           // al transmitir «de forma definitiva», sin nuevas compras en los dos meses anteriores o posteriores.
-          const lotLoss = released + Math.max(0, -(lotResult + released));
+          // Un céntimo es el redondeo del coste de un lote vendido al precio de compra: no pierde y no cuenta sus acciones.
+          const lost = cents(released + Math.max(0, -(lotResult + released)));
+          const lotLoss = lost > 0.01 ? lost : 0;
           if (lotLoss > 0) {
             lossShares += take;
             lossEur += lotLoss;

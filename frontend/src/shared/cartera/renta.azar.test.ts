@@ -148,7 +148,7 @@ function reference(ops: readonly Operation[]): Reference {
         const mine = gone.filter((p) => p.lot === id);
         const own = total(mine, (p) => p.size * each - (p.tax - p.late));
         const lost = total(mine, (p) => p.late) + Math.max(0, -own);
-        if (lost > 1e-7) { size += total(mine, (p) => p.size); loss += lost; }
+        if (lost > 0.01) { size += total(mine, (p) => p.size); loss += lost; }
       }
       if (loss > 0.005) {
         sale.per = loss / size;
