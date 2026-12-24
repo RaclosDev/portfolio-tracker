@@ -90,3 +90,21 @@ test('importar una lista: cada dato bajo su título', async ({ page }) => {
   }));
   expect(await ends('tbody td.al-right')).toEqual(await ends('thead th.al-right'));
 });
+
+test('importar operaciones: un fondo con «Dividendo» en el nombre entra, y la fila apartada por su texto se puede marcar', async ({ page }) => {
+  await page.route('**/api/**', (route) => route.abort());
+  await page.goto('/demo/cartera/registro');
+  await page.getByRole('button', { name: 'Más opciones' }).click();
+  await page.getByRole('menuitem', { name: 'Importar operaciones' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Importar operaciones' });
+  await dialog.locator('#cartera-file').setInputFiles({ name: 'ops.csv', mimeType: 'text/csv', buffer: Buffer.from(
+    'Fecha;ISIN;Denominación;Cantidad;Precio;Importe EUR;Notas\n14/03/2025;ES0138534054;SANTANDER DIVIDENDO EUROPA FI;10;5;-50;sin comisión\n14/04/2025;ES0138534054;SANTANDER DIVIDENDO EUROPA FI;-2;5;10;compra\n15/04/2025;ES0138534054;SANTANDER DIVIDENDO EUROPA FI;4;5;-20;compra') });
+  await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
+  await expect(dialog.getByText('2 correctas · 1 con errores')).toBeVisible();
+  await expect(dialog.getByText('«compra» no cuadra con «Venta». Márcala si lo es, o elige «Notas» como tipo de operación.')).toBeVisible();
+  const row = dialog.getByRole('checkbox', { name: 'Añadir fila 3' });
+  await row.check();
+  await expect(dialog.getByRole('button', { name: 'Añadir 3 operaciones' })).toBeEnabled();
+  await row.uncheck();
+  await expect(dialog.getByRole('button', { name: 'Añadir 2 operaciones' })).toBeEnabled();
+});
