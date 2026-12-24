@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react';
 import { money, pct } from '../../lib/format.ts';
 
 /** Porciones con color propio (--chart-1…9 en styles.css, por orden de peso). El resto se agrupa en «Otros». */
@@ -7,10 +8,12 @@ const sliceColor = (label: string, i: number) => (label === 'Otros' ? 'var(--cha
 export interface Slice {
   label: string;
   value: number;
+  /** La porción es un valor: al tocarla se abre su ficha. */
+  ticker?: string;
 }
 
 /** Anillo con el total en el centro y leyenda en columnas (nombre, importe y peso): reparto de la cartera. */
-export function Donut({ title, slices }: { title: string; slices: Slice[] }) {
+export function Donut({ title, slices, onOpen }: { title: string; slices: Slice[]; onOpen?: (ticker: string) => void }) {
   const sorted = slices.filter((s) => s.value > 0).sort((a, b) => b.value - a.value);
   const shown = sorted.slice(0, MAX_SLICES);
   const rest = sorted.slice(MAX_SLICES).reduce((s, x) => s + x.value, 0);
@@ -55,20 +58,33 @@ export function Donut({ title, slices }: { title: string; slices: Slice[] }) {
       <table className="donut__legend">
         <caption className="sr-only">{title}</caption>
         <tbody>
-          {shown.map((s, i) => (
-            <tr key={s.label}>
-              <th scope="row">
-                <span className="donut__name">
-                  <i style={{ background: sliceColor(s.label, i) }} aria-hidden />
-                  <span className="donut__label" title={s.label}>
-                    {s.label === 'Otros' ? `Otros ${sorted.length - MAX_SLICES}` : s.label}
-                  </span>
+          {shown.map((s, i) => {
+            const { ticker } = s;
+            const open = ticker && onOpen
+              ? (e: MouseEvent<HTMLTableRowElement>) => {
+                // También al tocar las cifras, y en Safari, que no enfoca los botones al pulsarlos: al cerrar la ficha se vuelve aquí.
+                e.currentTarget.querySelector('button')?.focus({ preventScroll: true });
+                onOpen(ticker);
+              }
+              : undefined;
+            const name = (
+              <>
+                <i style={{ background: sliceColor(s.label, i) }} aria-hidden />
+                <span className="donut__label" title={s.label}>
+                  {s.label === 'Otros' ? `Otros ${sorted.length - MAX_SLICES}` : s.label}
                 </span>
-              </th>
-              <td className="num">{money(s.value, 'EUR', 0)}</td>
-              <td className="num donut__pct">{share(s.value)}</td>
-            </tr>
-          ))}
+              </>
+            );
+            return (
+              <tr key={s.label} className={open && 'row--click donut__open'} onClick={open}>
+                <th scope="row">
+                  {open ? <button type="button" className="name-btn donut__name">{name}</button> : <span className="donut__name">{name}</span>}
+                </th>
+                <td className="num">{money(s.value, 'EUR', 0)}</td>
+                <td className="num donut__pct">{share(s.value)}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </figure>

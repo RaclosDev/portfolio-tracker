@@ -1,7 +1,7 @@
 import { localToday, type PortfolioHistory, type PortfolioHistoryPoint } from '@/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import { api } from '../../api/client.ts';
+import { api, AUTH_CHANGED } from '../../api/client.ts';
 import { historyKey, registryKey, savedHistory, saveHistory } from '../../api/savedHistory.ts';
 import { Donut, type Slice } from './Donut.tsx';
 import { DateField } from '../../components/DateField.tsx';
@@ -22,6 +22,19 @@ const VIEWS: { label: string; title: string; mode: HistoryMode | 'twr' }[] = [
   { label: 'Divisas', title: 'Valor y efecto divisa', mode: 'fx' },
   { label: 'vs índice', title: 'Rentabilidad frente a un índice', mode: 'twr' },
 ];
+type ViewMode = (typeof VIEWS)[number]['mode'];
+const VIEW_KEY = 'watchlist.cartera.evolucion';
+/** «vs índice» no se guarda: necesita las velas del índice y, al arrancar, saldría más tarde que las demás. */
+const isSavedView = (v: unknown) => v !== 'twr' && VIEWS.some((view) => view.mode === v);
+
+/** Lo que solo se recuerda mientras la app está abierta, y de quién es: el periodo (sin las fechas a mano) y «vs índice». */
+let visit: { account: string | null; period: HistoryPeriod; twr: boolean } | null = null;
+function thisVisit() {
+  const account = localStorage.getItem(AUTH_CHANGED);
+  if (visit?.account !== account) visit = { account, period: '1y', twr: false };
+  return visit!;
+}
+
 const MIXES = [
   { id: 'valor', title: 'Por valor' },
   { id: 'sector', title: 'Por sector' },
@@ -129,7 +142,14 @@ function chartNote(mode: HistoryMode | 'twr'): string {
  * histórico se pide solo de esos valores: con el de toda la cartera, el último punto (el valor filtrado) se desplomaba.
  */
 export function PortfolioCharts({ model, full }: { model: CarteraModel; full: CarteraModel }) {
-  const [view, setView] = useState(0);
+  const [savedView, saveView] = useAccountPref<ViewMode>(VIEW_KEY, 'result', isSavedView);
+  const [twr, setTwr] = useState(() => thisVisit().twr);
+  const view = VIEWS.find((v) => v.mode === (twr ? 'twr' : savedView)) ?? VIEWS[0]!;
+  const choose = (mode: ViewMode) => {
+    thisVisit().twr = mode === 'twr';
+    setTwr(mode === 'twr');
+    if (mode !== 'twr') saveView(mode);
+  };
   const [updating, setUpdating] = useState(false);
   const [shareSlot, setShareSlot] = useState<HTMLElement | null>(null);
   const first = model.view.operations.reduce((d, o) => o.date < d ? o.date : d, localToday());
@@ -137,31 +157,35 @@ export function PortfolioCharts({ model, full }: { model: CarteraModel; full: Ca
   const { operations, instruments } = full.view;
   const registry = useMemo(() => registryKey({ operations, instruments }), [operations, instruments]);
   const [selection, setSelection] = useState<HistorySelection>(() => ({
-    period: '1y', custom: { from: periodStart('1y', localToday(), first), to: localToday() },
+    period: thisVisit().period, custom: { from: periodStart('1y', localToday(), first), to: localToday() },
   }));
+  const select = (next: HistorySelection) => {
+    if (next.period !== 'custom') thisVisit().period = next.period;
+    setSelection(next);
+  };
   return <section className="pcard portfolio-charts" aria-labelledby="portfolio-chart-title">
     <div className="pcard__head">
-      <h2 id="portfolio-chart-title">Evolución <span className="pcard__sub">· {updating ? 'actualizando…' : VIEWS[view]!.title.toLowerCase()}</span></h2>
-      <InfoTip label={`Cómo se calcula: ${VIEWS[view]!.title.toLowerCase()}`}>{chartNote(VIEWS[view]!.mode)}</InfoTip>
+      <h2 id="portfolio-chart-title">Evolución <span className="pcard__sub">· {updating ? 'actualizando…' : view.title.toLowerCase()}</span></h2>
+      <InfoTip label={`Cómo se calcula: ${view.title.toLowerCase()}`}>{chartNote(view.mode)}</InfoTip>
       <span className="portfolio-charts__share" ref={setShareSlot} />
     </div>
     <div className="portfolio-chart-tabs" role="group" aria-label="Elegir gráfica">
-      {VIEWS.map(({ label, title }, i) => <button type="button" key={label} title={title} aria-pressed={view === i} onClick={() => setView(i)}>{label}</button>)}
+      {VIEWS.map(({ label, title, mode }) => <button type="button" key={label} title={title} aria-pressed={view.mode === mode} onClick={() => choose(mode)}>{label}</button>)}
     </div>
-    <History first={first} mode={VIEWS[view]!.mode} selection={selection} onSelection={setSelection} shareSlot={shareSlot} onUpdating={setUpdating}
+    <History first={first} mode={view.mode} selection={selection} onSelection={select} shareSlot={shareSlot} onUpdating={setUpdating}
       tickers={tickers} registry={registry} liveValue={model.valuation.summary.missing.length ? null : model.valuation.summary.valueEur} />
   </section>;
 }
 
 /** Reparto del valor actual: un solo gráfico que cambia entre valor, sector y bróker con las flechas. */
-export function PortfolioMix({ model, byBroker }: { model: CarteraModel; byBroker: Slice[] }) {
+export function PortfolioMix({ model, byBroker, onOpen }: { model: CarteraModel; byBroker: Slice[]; onOpen: (ticker: string) => void }) {
   const [mixId, setMixId] = useAccountPref<string>(MIX_KEY, MIXES[0]!.id, isMixId);
   const i = Math.max(0, MIXES.findIndex((m) => m.id === mixId));
   const go = (step: number) => setMixId(MIXES[(i + step + MIXES.length) % MIXES.length]!.id);
   const mix = MIXES[i]!;
   const prev = MIXES[(i + MIXES.length - 1) % MIXES.length]!;
   const next = MIXES[(i + 1) % MIXES.length]!;
-  const slices = mix.id === 'valor' ? model.valuation.open.map((r) => ({ label: r.name, value: r.valueEur ?? 0 }))
+  const slices = mix.id === 'valor' ? model.valuation.open.map((r) => ({ label: r.name, value: r.valueEur ?? 0, ticker: r.ticker }))
     : mix.id === 'sector' ? model.valuation.bySector.map((s) => ({ label: s.sector, value: s.valueEur }))
     : mix.id === 'divisa' ? mixByCurrency(model.valuation.open) : byBroker;
   return <section className="pcard portfolio-mix" aria-labelledby="portfolio-mix-title">
@@ -179,7 +203,7 @@ export function PortfolioMix({ model, byBroker }: { model: CarteraModel; byBroke
         </button>
       </div>
     </div>
-    <Donut title={`Reparto ${mix.title.toLowerCase()}`} slices={slices} />
+    <Donut title={`Reparto ${mix.title.toLowerCase()}`} slices={slices} onOpen={onOpen} />
     {mix.id === 'divisa' && <p className="pcard__note">La divisa en la que cotiza cada valor: un fondo en euros puede invertir en dólares.</p>}
     {model.valuation.summary.missing.length > 0 && <p className="pcard__note">Reparto parcial: faltan precios de {model.valuation.summary.missing.join(', ')}.</p>}
   </section>;

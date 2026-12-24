@@ -131,7 +131,7 @@ function Totals({ model, mobile }: { model: CarteraModel; mobile: boolean }) {
 /** Las tarjetas del Resumen no tienen nada que soltar al reintentar: se vuelven a pintar. Si una falla, las demás siguen. */
 const nothing = () => {};
 
-function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin filtros: el patrimonio y los pesos son de la cartera entera. */ full: CarteraModel; mobile: boolean }) {
+function ResumenView({ model, full, mobile, onOpen }: { model: CarteraModel; /** Sin filtros: el patrimonio y los pesos son de la cartera entera. */ full: CarteraModel; mobile: boolean; onOpen: (ticker: string) => void }) {
   const eur = useEur();
   const cards = useExtraCards();
   // En una columna, las tarjetas van en el código en el orden en que se ven: el tabulador las recorre igual.
@@ -153,7 +153,7 @@ function ResumenView({ model, full, mobile }: { model: CarteraModel; /** Sin fil
   const others = years.some((y) => Math.abs(y.otherEur) >= 0.005);
   const max = Math.max(1, ...years.map((y) => Math.abs(y.totalEur)));
   const s = model.valuation.summary;
-  const mix = useMovable(<SectionBoundary label="el reparto" onReset={nothing}><PortfolioMix model={model} byBroker={byBroker} /></SectionBoundary>);
+  const mix = useMovable(<SectionBoundary label="el reparto" onReset={nothing}><PortfolioMix model={model} byBroker={byBroker} onOpen={onOpen} /></SectionBoundary>);
   const charts = useMovable(<SectionBoundary label="la evolución" onReset={nothing}><PortfolioCharts model={model} full={full} /></SectionBoundary>);
 
   return (
@@ -360,13 +360,31 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
     const at = document.activeElement;
     if (at === document.body || !at?.isConnected || at.closest('tr')) document.querySelector<HTMLElement>(to)?.focus({ preventScroll: true });
   });
-  /** La misma ficha desde Dividendos y Exposición: encima en el móvil; en escritorio, en su fila de «En cartera». */
+  /** Desde dónde se ha abierto la ficha de otra pestaña: al cerrarla en el móvil, el foco vuelve ahí. */
+  const opener = useRef<Element | null>(null);
+  /** La misma ficha desde Reparto, Dividendos, Exposición y Renta: encima en el móvil; en escritorio, en su fila de «En cartera». */
   const openFicha = (t: string) => {
+    opener.current = document.activeElement;
     if (mobile) return setTicker(t);
     setSearch('');
-    setFilters(NO_FILTERS);
+    // Un filtro que ya deja ver ese valor se queda puesto.
+    if (![...(model?.valuation.open ?? []), ...(model?.valuation.closed ?? [])].some((r) => r.ticker === t)) setFilters(NO_FILTERS);
     setOpenTicker(t);
     navigate(carteraPath(full?.valuation.open.some((r) => r.ticker === t) ? 'abiertas' : 'cerradas'));
+  };
+  // El foco entra en ella en cuanto está puesta, también si para eso se ha cambiado de pestaña.
+  useEffect(() => {
+    if (!opener.current || !(ticker || openTicker)) return;
+    const ficha = document.querySelector<HTMLElement>('.xp--cartera');
+    if (!ficha) return;
+    ficha.focus({ preventScroll: true });
+    if (!ticker) opener.current = null;
+  }, [ticker, openTicker, tab]);
+  const closeFicha = () => {
+    const from = opener.current;
+    opener.current = null;
+    setTicker(null);
+    requestAnimationFrame(() => { if (from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true }); });
   };
   const closeOpen = (t: string) => { setOpenTicker(null); followFocus(`[data-row-key="${CSS.escape(t)}"] .name-btn`); };
   const [editing, setEditing] = useState<{ op: Operation | null; draft?: OperationDraft } | null>(null);
@@ -588,7 +606,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
         <NoMatch search={q ? search : ''} onClear={() => { setSearch(''); setSearching(false); setFilters(NO_FILTERS); }} />
       ) : (
         <>
-          {tab === 'resumen' && <ResumenView model={model} full={full} mobile={mobile} />}
+          {tab === 'resumen' && <ResumenView model={model} full={full} mobile={mobile} onOpen={openFicha} />}
           {tab === 'abiertas' && <HoldingsView model={model} onOpen={toggleOpen} onTag={onTag} expanded={expand} />}
           {tab === 'exposicion' && <ExposureView model={model} onOpen={openFicha} mobile={mobile} search={typed} filterSlot={filterSlot} onFilters={setExtra} />}
           {tab === 'dividendos' && <DividendsView model={model} onOpen={openFicha} />}
@@ -609,7 +627,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
 
       {ticker && mobile && (
         <div className="row-expand">
-          <HoldingExpanded model={full} ticker={ticker} onClose={() => setTicker(null)} onWatch={onWatch}
+          <HoldingExpanded model={full} ticker={ticker} onClose={closeFicha} onWatch={onWatch}
             onEditOperation={(op) => setEditing({ op })} onAddOperation={(draft) => setEditing({ op: null, draft })} />
         </div>
       )}
