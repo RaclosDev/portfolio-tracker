@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Locator, type Page, type Route } from '@playwright/test';
 import { mockServer } from './mockServer';
 
 /* Dibujos, marcas y teclado del gráfico de la ficha, contra un servidor simulado que guarda lo dibujado. */
@@ -41,9 +41,12 @@ async function open(page: Page, { dividends = [] as string[], drawings = [] as D
     return false;
   };
   await page.goto('/?valor=SAN.MC');
+  // En el móvil la ficha se abre por los datos, y el gráfico no lleva la línea de precios.
+  const phone = test.info().project.name === 'movil';
+  if (phone) await page.locator('.xp__switch').getByText('Gráfico').tap();
   const chart = page.locator('.xp-candles').first();
   await expect(chart.locator('canvas').first()).toBeVisible();
-  await expect(chart.locator('.xp-candles__ohlc')).toBeVisible();
+  if (!phone) await expect(chart.locator('.xp-candles__ohlc')).toBeVisible();
   await expect(chart.locator('.xp-candles__drawnote')).toHaveCount(0);
   const box = (await chart.locator('.xp-candles__chart').boundingBox())!;
   const at = (x: number, y: number) => [box.x + x, box.y + y] as const;
@@ -60,7 +63,7 @@ async function open(page: Page, { dividends = [] as string[], drawings = [] as D
   return { chart, saved, at, more, line };
 }
 
-test.beforeEach(({ isMobile }) => { test.skip(!!isMobile, 'con ratón y teclado; el código es el mismo con el dedo'); });
+test.beforeEach(({ isMobile }, info) => { test.skip(!!isMobile && !info.tags.includes('@movil'), 'con ratón y teclado; el código es el mismo con el dedo'); });
 
 test('arrastrar un texto recién escrito, sin pulsar Intro, no lo pierde', async ({ page }) => {
   const { chart, saved, at, more } = await open(page);
@@ -275,5 +278,69 @@ test.describe('con el dedo', () => {
     for (const [x, y] of [[200, 300], [260, 200], [320, 270], [328, 273]] as const) await tap(x, y, 0);
     await expect.poll(() => saved.drawings.length).toBe(2);
     expect(saved.drawings[1]!.points).toHaveLength(3);
+  });
+});
+
+const PENDING = 'watchlist.dibujos.pendientes';
+const pending = (page: Page) => page.evaluate((key) => localStorage.getItem(key), PENDING);
+
+/** Cierra la app sin red y la reabre con ella: lo dibujado tiene que llegar solo. */
+async function closeAndReopen(page: Page, context: BrowserContext, chart: Locator, saved: { drawings: Drawing[] }, draw: () => Promise<void>) {
+  const down = (route: Route) => route.abort('internetdisconnected');
+  await page.route('**/api/**', down);
+  await context.setOffline(true);
+  await draw();
+  await expect(chart.locator('.xp-candles__unsaved')).toContainText('Se reintenta solo, también al reabrir.');
+  expect(saved.drawings).toHaveLength(0);
+  await context.setOffline(false);
+  await page.goto('/privacidad.html');
+  await page.unroute('**/api/**', down);
+  expect(saved.drawings).toHaveLength(0);
+  await page.goto('/cartera');
+  await expect.poll(() => saved.drawings.length, { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => pending(page)).toMatch(/^\{"account":"u-1","record":"[^"]+","symbols":\{\}\}$/);
+}
+
+test('lo dibujado sin red sobrevive a cerrar la app: se envía al reabrirla, sin abrir el gráfico', async ({ page, context }) => {
+  const { chart, saved, at } = await open(page);
+  await closeAndReopen(page, context, chart, saved, async () => {
+    await chart.getByRole('button', { name: /^Línea de tendencia/ }).first().click();
+    await page.mouse.click(...at(200, 250));
+    await page.mouse.click(...at(330, 200));
+  });
+});
+
+test('cerrar sesión borra del navegador los dibujos pendientes', async ({ page }) => {
+  const { chart, saved, at } = await open(page);
+  await page.route('**/api/drawings/**', (route) => (route.request().method() === 'GET' ? route.fallback() : route.fulfill({ status: 503, json: { error: 'Ahora no' } })));
+  await chart.getByRole('button', { name: /^Línea de tendencia/ }).first().click();
+  await page.mouse.click(...at(200, 250));
+  await page.mouse.click(...at(330, 200));
+  await expect(chart.locator('.xp-candles__unsaved')).toBeVisible();
+  expect(await pending(page)).toContain('"SAN.MC"');
+  await page.getByRole('button', { name: 'Cerrar el detalle' }).first().click();
+  await page.getByRole('button', { name: 'Ajustes' }).first().click();
+  const settings = page.locator('.dialog--settings');
+  await settings.getByRole('button', { name: /cuenta$/i }).click();
+  await settings.getByRole('button', { name: 'Cerrar sesión', exact: true }).click();
+  const ask = page.getByRole('dialog', { name: '¿Descartar los cambios?' });
+  await expect(ask).toContainText('Hay cambios sin guardar que se perderán.', { timeout: 10_000 });
+  await ask.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await expect.poll(() => pending(page).catch(() => 'cargando'), { timeout: 10_000 }).toBeNull();
+  await page.waitForLoadState();
+  await page.waitForTimeout(1000);
+  expect(await pending(page)).toBeNull();
+  expect(saved.drawings).toHaveLength(0);
+});
+
+test('en el móvil, lo dibujado con el dedo sin red también llega al reabrir', { tag: '@movil' }, async ({ page, context, isMobile }) => {
+  test.skip(!isMobile, 'con ratón lo cubre la anterior');
+  const { chart, saved, more } = await open(page);
+  await closeAndReopen(page, context, chart, saved, async () => {
+    await chart.getByRole('button', { name: 'Herramientas de dibujo' }).first().tap();
+    await more('Líneas', 'Línea de tendencia');
+    const box = (await chart.locator('.xp-candles__chart').boundingBox())!;
+    await page.touchscreen.tap(box.x + 80, box.y + 160);
+    await page.touchscreen.tap(box.x + 200, box.y + 110);
   });
 });

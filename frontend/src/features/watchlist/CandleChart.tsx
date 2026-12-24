@@ -3476,7 +3476,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
         <p className="xp-candles__unsaved small" role="status">
           <span>
             {navigator.onLine ? 'No se ha podido guardar' : 'Sin conexión'}: tus dibujos están pendientes de guardar. Se
-            reintenta solo; no cierres la aplicación.
+            reintenta solo{save.kept ? ', también al reabrir.' : '; no cierres la aplicación.'}
           </span>
           <button type="button" className="btn btn--small" onClick={queue.retry}>Reintentar</button>
         </p>

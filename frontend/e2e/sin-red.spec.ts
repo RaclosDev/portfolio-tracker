@@ -136,3 +136,77 @@ test('sin conexión, cada pantalla se abre y se reabre, con su icono', async ({ 
   expect(icon).toEqual({ ok: true, inside: true });
   expect(errors).toEqual([]);
 });
+
+/** Con un valor en la lista. */
+async function visitWithValue(page: Page) {
+  const s = await visit(page);
+  const answer = s.intercept!;
+  const item = {
+    id: 1, listId: 1, symbol: 'SAN.MC', name: 'Banco Santander', isin: null, buyPrices: [10], sellPrices: [], investAmount: null, notes: null, position: 0,
+    orderActive: false, orderPrice: null, orderUntil: null, sellOrderActive: false, sellOrderPrice: null, sellOrderUntil: null, brokerTarget: null, brokerName: null,
+  };
+  const row = {
+    item, targets: null, quote: { symbol: 'SAN.MC', name: 'Banco Santander', price: 11.15, currency: 'EUR', changePct: 0.01, quoteType: 'EQUITY' },
+    metrics: { levels: [{ price: 10, distancePct: -0.1, status: 'near' }], sellLevels: [], status: 'near', sellStatus: 'unknown', nearestDistancePct: -0.1, fxRate: 1, shares: null, netBase: null, diffBase: null },
+  };
+  const watchlist = { list: { ...lists[0], itemCount: 1 }, rows: [row], fx: {}, settings: SETTINGS, generatedAt: new Date().toISOString() };
+  s.intercept = async (route, path, method) => {
+    if (path === '/api/lists/1/watchlist') { await route.fulfill({ json: watchlist }); return true; }
+    if (path !== '/api/bootstrap') return answer(route, path, method);
+    await route.fulfill({ json: { settings: SETTINGS, lists, visited: [], touchedOrders: [], listId: 1, watchlist, portfolio: portfolio(s), prefs: {} } });
+    return true;
+  };
+}
+
+test('sin conexión, Ajustes y la ficha que no se habían abierto lo dicen y dejan reintentar', async ({ page, context, isMobile }) => {
+  await visitWithValue(page);
+  // Sus trozos no han llegado a bajarse nunca.
+  const missing = /\/assets\/(ValueExpanded|SettingsDialog)-[^/]*\.js/;
+  await context.route(missing, (route) => route.abort('internetdisconnected'));
+  const early = page.waitForEvent('requestfailed', (r) => missing.test(r.url()));
+  await page.reload();
+  const value = page.getByRole('button', { name: 'Banco Santander' }).first();
+  await expect(value).toBeVisible();
+  // Que falle lo que se baja por adelantado no recarga la app.
+  await page.evaluate(() => Object.assign(window, { viva: true }));
+  await early;
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => 'viva' in window)).toBe(true);
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Ajustes' }).first().click();
+  await expect(page.getByText('No se pudo abrir esta ventana. No hay conexión a internet.')).toBeVisible();
+  await value.click();
+  const failed = page.getByText('No se pudo abrir la ficha. No hay conexión a internet.');
+  await expect(failed).toBeVisible();
+  await failed.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(failed).toBeVisible();
+  await context.unroute(missing);
+  await context.setOffline(false);
+  await expect(failed).toHaveCount(0);
+  await expect(page.locator('.xp').first()).toBeVisible();
+  // En el móvil la ficha ocupa la pantalla: Ajustes queda detrás.
+  if (isMobile) await page.getByRole('button', { name: 'Cerrar el detalle' }).click();
+  await page.getByRole('button', { name: 'Ajustes' }).first().click();
+  await expect(page.locator('.dialog--settings')).toBeVisible();
+});
+
+test('sin conexión, el gráfico que no se había abierto lo dice, y sale solo al volver la red', async ({ page, context, isMobile }) => {
+  await visitWithValue(page);
+  const missing = /\/assets\/ChartGrid-[^/]*\.js/;
+  await context.route(missing, (route) => route.abort('internetdisconnected'));
+  const early = page.waitForEvent('requestfailed', (r) => missing.test(r.url()));
+  await page.reload();
+  const value = page.getByRole('button', { name: 'Banco Santander' }).first();
+  await expect(value).toBeVisible();
+  await early;
+  await context.setOffline(true);
+  await value.click();
+  if (isMobile) await page.locator('.xp__switch').getByText('Gráfico').click();
+  const failed = page.getByText('No se pudo abrir el gráfico. No hay conexión a internet.');
+  await expect(failed).toBeVisible();
+  await expect(page.locator('.xp').first()).toBeVisible();
+  await context.unroute(missing);
+  await context.setOffline(false);
+  await expect(failed).toHaveCount(0);
+  await expect(page.locator('.xp-candles').first()).toBeVisible();
+});

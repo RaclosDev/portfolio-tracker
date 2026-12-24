@@ -51,6 +51,8 @@ export const LS_HISTORY = 'watchlist.evolucion';
 export const LS_HISTORY_FILTERED = 'watchlist.evolucion.filtrada';
 /** Preferencias elegidas y aún sin guardar en la cuenta (ver `lib/accountPrefs.ts`); se borra con las anteriores. */
 export const LS_PENDING_PREFS = 'watchlist.preferencias.pendientes';
+/** Dibujos del gráfico aún sin guardar en la cuenta (ver `features/watchlist/drawingsPending.ts`); se borra con las anteriores. */
+export const LS_PENDING_DRAWINGS = 'watchlist.dibujos.pendientes';
 /** Últimos dividendos y composición de los fondos (ver `api/lastSeen.ts`); se borra con las anteriores. */
 export const LS_SEEN = 'watchlist.visto';
 
@@ -61,6 +63,7 @@ export function forgetSavedData() {
   localStorage.removeItem(LS_HISTORY_FILTERED);
   localStorage.removeItem(LS_SEEN);
   localStorage.removeItem(LS_PENDING_PREFS);
+  localStorage.removeItem(LS_PENDING_DRAWINGS);
   localStorage.removeItem('logo-isin');
   try {
     indexedDB.deleteDatabase('cartera-velas');
