@@ -8,6 +8,7 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Cartera
 
+- Valores de BME Growth y similares: en «Tipo» puedes elegir «BME Growth o similar» para que la Renta use el plazo de recompra de un año (#354).
 - Renta: si vendes lo recomprado y vuelves a comprar dentro del plazo, la pérdida aplazada sigue aplazada, como indica la Agencia Tributaria (#353).
 - Renta: la pérdida aplazada ya no sale de menos cuando la venta incluye acciones vendidas al precio de compra (#353).
 - Renta: las cifras cuadran al céntimo, también con primas de emisión que tributan en parte (#353).
@@ -35,6 +36,7 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Vigilar y ficha
 
+- En el móvil, la ficha enseña el nombre completo también cuando hay precio de fuera de la sesión (#354).
 - Al abrir desde «Visitados» o el buscador un valor que ya vigilas, la ficha enseña tus precios y deja editarlos; «Otra lista» marca las listas que ya lo tienen (#353).
 - Una orden tocada justo durante una actualización del servidor sale en «Orden completada» enseguida (#353).
 - La ficha que abre el buscador ofrece lo mismo que la de su fila: apuntar una compra, una venta o un dividendo de lo que tienes, sin salir de ella (#352).
@@ -59,6 +61,10 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Importar, exportar y copias
 
+- Restaurar una copia ya no descuadra el efectivo por bróker, y cada lista conserva su orden y sus filtros (#354).
+- Las preferencias quedan como en la copia restaurada: lo que no traía ya no vuelve desde el navegador (#354).
+- Una copia guardada con otra codificación conserva las tildes, y una con partes mal formadas se rechaza sin tocar nada (#354).
+- Al importar un extracto conocido, el bróker ya sale puesto. Se puede cambiar o quitar (#354).
 - Importar operaciones reconoce los extractos de DEGIRO, Interactive Brokers, Trading 212, Trade Republic, Schwab, Fidelity, XTB, eToro, Revolut y MyInvestor sin tener que asignar columnas. Los splits ya no entran como una venta y una compra, las posiciones cerradas dan sus dos operaciones, y lo que el archivo no aclara queda en duda (#353).
 - Si la fuente de precios falla al buscar el cambio de un día, al importar sale «Reintentar» en vez de dar las filas por erróneas (#353).
 - Importar operaciones: la divisa se reconoce por su columna, por el símbolo del precio o por el título, y si el archivo no la deja clara se pregunta en vez de suponer euros (#352).
@@ -105,6 +111,9 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Ajustes y acceso
 
+- Si la sesión caduca con cambios sin guardar, vuelves a entrar sin salir de la pantalla y se guardan (#354).
+- Al cerrar sesión, también desde el bloqueo, se guarda lo pendiente y, si no se puede, se avisa (#354).
+- Con dos cuentas en el mismo navegador, un cambio no puede acabar en la otra, ni pasan a ella los dividendos y splits ocultados (#354).
 - En la demo, la ficha abierta desde el buscador trae sus datos, e importar una lista con un valor que no lleva lo dice (#351).
 - Si la app se actualiza sola en segundo plano, al volver pide la huella igualmente (#350).
 - En el iPad, Ajustes explica cómo activar las notificaciones en vez de decir que Safari no las admite (#350).
@@ -123,6 +132,11 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Velocidad y móvil
 
+- Lo que guardas mientras la app termina de cargar ya no se deshace en pantalla (#354).
+- El orden, los filtros y los indicadores elegidos sin conexión se conservan al cerrar la app y se guardan al volver la red (#354).
+- La app abre aunque el almacenamiento del navegador esté lleno o bloqueado, y sin conexión tras una versión nueva (#354).
+- Si se corta la conexión al crear una lista, aparece sin tener que repetirla (#354).
+- En tableta, sin conexión, la cabecera ya no monta textos ni corta la divisa, y el icono de la app se ve (#354).
 - Sin conexión, el orden, los filtros y los indicadores que cambias ya no se deshacen: se guardan solos al volver la red. La app se abre sin conexión aunque la última lista elegida no se hubiera cargado, y no se actualiza sola mientras quede algo por guardar (#352).
 - Si abres la app sin conexión, al volver la red el gráfico, la composición y las cotizaciones se ponen al día solos (#351).
 - Si quitas este navegador desde otro dispositivo, o lo usó otra cuenta, la app dice que ya no recibe avisos y te deja activarlo otra vez; los dispositivos caducados desaparecen al enviar la prueba (#349).
