@@ -27,7 +27,7 @@ const aliases: Record<ImportField, string[]> = {
   ticker: ['ticker', 'symbol', 'simbolo', 'codigo valor', 'simbolo yahoo'], isin: ['isin', 'codigo isin'],
   name: ['nombre', 'name', 'instrument', 'instrumento', 'producto', 'product', 'security', 'valor', 'denominacion', 'fondo', 'nombre del fondo'],
   type: ['tipo', 'type', 'operation', 'operacion', 'transaction type', 'tipo de operacion', 'tipo operacion', 'tipo de movimiento', 'tipo movimiento', 'movimiento', 'side', 'buy/sell', 'c/v', 'compra/venta', 'accion'],
-  shares: ['cantidad', 'quantity', 'qty', 'shares', 'units', 'unidades', 'titulos', 'participaciones', 'numero de titulos', 'acciones'],
+  shares: ['cantidad', 'quantity', 'qty', 'shares', 'units', 'unidades', 'titulos', 'participaciones', 'numero de titulos', 'nº titulos', 'nº de titulos', 'nº de participaciones', 'acciones'],
   price: ['precio', 'price', 'precio unitario', 'unit price', 'execution price'],
   amount: ['importe', 'amount', 'total', 'importe total', 'total eur', 'importe eur', 'importe total eur', 'net amount', 'neto', 'bruto', 'gross amount'],
   fees: ['comisiones', 'comision', 'fees', 'fee', 'commission', 'gastos'],
@@ -43,12 +43,21 @@ const aliases: Record<ImportField, string[]> = {
 };
 const headerText = (v: Cell) => normalizeImportText(v).replace(/[()€]/g, '').trim();
 
+const TITLE_CODE = /[£$]|\b(?:eur|usd|gbp|chf|jpy|cad|aud|sek|nok|dkk|pln|hkd)\b/g;
 export function detectImportColumns(header: Cell[]): ColumnMap {
   const result: ColumnMap = {};
   for (const field of Object.keys(IMPORT_FIELDS) as ImportField[]) {
-    const matches = header.flatMap((v, i) => aliases[field].includes(headerText(v)) ? [i] : []);
+    const find = (title: (v: Cell) => string) => header.flatMap((v, i) => aliases[field].includes(title(v)) ? [i] : []);
+    const exact = find(headerText);
+    // «Precio USD» o «Fee (EUR)»: la divisa del título no cambia de qué es la columna.
+    const matches = exact.length || !(field === 'price' || field === 'amount' || field === 'fees') ? exact : find((v) => headerText(v).replace(TITLE_CODE, ' ').trim());
     // Dos fechas o dos importes no se resuelven por el orden de las columnas.
     if (matches.length === 1) result[field] = matches[0]!;
+  }
+  // El «Número» de DEGIRO son los títulos: solo junto a un ISIN y un precio, que en otros archivos es el de la orden.
+  if (result.shares == null && result.isin != null && result.price != null) {
+    const numbers = header.flatMap((v, i) => headerText(v) === 'numero' ? [i] : []);
+    if (numbers.length === 1) result.shares = numbers[0]!;
   }
   return result;
 }
@@ -62,11 +71,25 @@ export function detectImportHeader(rows: Cell[][]): number {
   return best;
 }
 
+/**
+ * Los extractos de IBKR repiten cada orden en sus ejecuciones, en los lotes que cierra y en los subtotales, y lo dicen en
+ * una columna: solo cuentan las órdenes. Las demás filas quedan vacías, para no mover los números de fila.
+ */
+export function orderRows(rows: Cell[][], headerIndex: number): Cell[][] {
+  const column = (rows[headerIndex] ?? []).findIndex((v) => /^(?:data ?discriminator|level ?of ?detail)$/.test(normalizeImportText(v)));
+  if (column < 0) return rows;
+  const level = (row: Cell[]) => normalizeImportText(row[column]);
+  const kept = ['order', 'trade', 'execution'].find((name) => rows.some((row, i) => i > headerIndex && level(row) === name));
+  return rows.map((row, i) => i <= headerIndex || level(row) === kept ? row : []);
+}
+
 const fieldNames = Object.keys(IMPORT_FIELDS) as [ImportField, ...ImportField[]];
 export const importOptionsSchema = z.object({
   columns: z.partialRecord(z.enum(fieldNames), z.number().int().nonnegative()),
   dateFormat: z.enum(['auto', 'dmy', 'mdy']).default('auto'),
   numberFormat: z.enum(['auto', 'comma', 'dot']).default('auto'),
+  /** La de los valores cuya divisa no dice el archivo; `currencyChosen`, si la ha elegido la persona. */
+  currencyChosen: z.boolean().default(false),
   defaultCurrency: z.string().regex(/^[A-Z]{3}$/).default('EUR'),
   defaultBroker: z.string().max(40).default(''),
   defaultType: z.enum(OPERATION_TYPES).optional(),
@@ -99,10 +122,11 @@ const typeOfText = (v: Cell): OperationType | undefined => {
  * registro va en libras, y 520 peniques leídos como 520 £ multiplicaban la compra por cien.
  */
 export function importCurrency(value: Cell): { currency: string; per: number } {
-  const raw = text(value);
-  const major = Object.hasOwn(MINOR_CURRENCIES, raw) ? MINOR_CURRENCIES[raw]! : null;
-  return major ? { currency: major, per: 100 } : { currency: raw.toUpperCase(), per: 1 };
+  const raw = text(value), upper = raw.toUpperCase();
+  const minor = [raw, upper].find((v) => Object.hasOwn(MINOR_CURRENCIES, v));
+  return minor ? { currency: MINOR_CURRENCIES[minor]!, per: 100 } : { currency: SIGNS[raw] ?? (/^EUROS?$/.test(upper) ? 'EUR' : upper), per: 1 };
 }
+const SIGNS: Record<string, string> = { '€': 'EUR', '£': 'GBP', $: 'USD' };
 export function importOperationType(value: Cell, options: ImportOptions): OperationType | 'skip' | undefined {
   const key = normalizeImportText(value);
   return options.typeMap[key] ?? typeOfText(value) ?? (options.columns.type == null ? options.defaultType : undefined);
@@ -110,7 +134,20 @@ export function importOperationType(value: Cell, options: ImportOptions): Operat
 
 /** «5,00 EUR» o «USD 12.50». Los peniques («GBp», «GBX») no están: quitarlos multiplicaría el precio por cien. */
 const CURRENCY_CODE = 'EUR|USD|GBP|CHF|JPY|CAD|AUD|SEK|NOK|DKK|PLN|HKD';
+const CODE = new RegExp(`^(?:${CURRENCY_CODE})$`);
 const CURRENCY_AROUND = new RegExp(`^(?:${CURRENCY_CODE})(?=[-+(\\d])|(?<=[\\d)])(?:${CURRENCY_CODE})$`, 'g');
+
+const WRITTEN_CODE = new RegExp(`(?<![A-Z])(?:${CURRENCY_CODE})(?![A-Z])`, 'g');
+/** Las divisas escritas en un texto, por su código o su símbolo; «$» a secas, el de cualquier dólar. */
+function writtenCurrencies(value: Cell): string[] {
+  if (typeof value !== 'string') return [];
+  const codes = value.toUpperCase().match(WRITTEN_CODE) ?? [];
+  const signs = [...value].flatMap((c) => c === '$' && !codes.length ? ['$'] : c === '€' || c === '£' ? [SIGNS[c]!] : []);
+  return [...new Set([...codes, ...signs])];
+}
+const DOLLARS = new Set(['USD', 'CAD', 'AUD', 'HKD', 'NZD', 'SGD', 'MXN']);
+const sameCurrency = (written: string, currency: string) =>
+  written === '$' ? DOLLARS.has(currency) : written === importCurrency(currency).currency;
 
 export function importNumber(value: Cell, format: ImportOptions['numberFormat']): number | null {
   if (value == null || value === '') return null;
@@ -123,6 +160,8 @@ export function importNumber(value: Cell, format: ImportOptions['numberFormat'])
   let decimal = format;
   if (decimal === 'auto') {
     if (s.includes(',') && s.includes('.')) decimal = s.lastIndexOf(',') > s.lastIndexOf('.') ? 'comma' : 'dot';
+    // «0,125» no son miles.
+    else if (/^-?0[.,]\d+$/.test(s)) decimal = s.includes(',') ? 'comma' : 'dot';
     // Con el mismo signo varias veces son miles seguro: 1.234.567.
     else if (/^-?\d{1,3}([.,]\d{3}){2,}$/.test(s)) decimal = s.includes('.') ? 'comma' : 'dot';
     else if (/^-?\d{1,3}[.,]\d{3}$/.test(s)) throw new Error(`«${text(value)}» es ambiguo: elige el separador decimal.`);
@@ -152,8 +191,11 @@ export function importRatio(value: Cell, format: ImportOptions['numberFormat']):
 // Uno para todas las filas del archivo: crear el formateador cuesta mucho más que usarlo.
 const MADRID_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' });
 
-/** El orden de las fechas de una columna: lo dice cualquiera que pase de 12; si ninguna lo dice, día/mes, como en España. */
-export function dateOrder(values: readonly unknown[]): 'auto' | 'dmy' | 'mdy' {
+/**
+ * El orden de las fechas de una columna: lo dice cualquiera que pase de 12. Si ninguna lo dice, día/mes, como en España,
+ * salvo que la columna se titule en inglés: ahí 03/04 puede ser de marzo o de abril, y se pregunta.
+ */
+export function dateOrder(values: readonly unknown[], title?: Cell): 'auto' | 'dmy' | 'mdy' {
   let local = false, dmy = false, mdy = false;
   for (const v of values) {
     const m = typeof v === 'string' && v.trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-](?:\d{4}|\d{2})(?!\d)/);
@@ -162,12 +204,13 @@ export function dateOrder(values: readonly unknown[]): 'auto' | 'dmy' | 'mdy' {
     if (+m[1]! > 12) dmy = true;
     if (+m[2]! > 12) mdy = true;
   }
-  return !local || (dmy && mdy) ? 'auto' : mdy ? 'mdy' : 'dmy';
+  if (!local || (dmy && mdy)) return 'auto';
+  return mdy ? 'mdy' : dmy || !/\b(?:date|time|timestamp)\b/.test(normalizeImportText(title as Cell)) ? 'dmy' : 'auto';
 }
 
 /** Hora detrás de la fecha: «9:05», «09:05:30.120» y, solo en las fechas AAAA-MM-DD, con zona. */
 const TIME = '\\d{1,2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?';
-const ISO_DATE = new RegExp(`^(\\d{4})([-/.])(\\d{1,2})\\2(\\d{1,2})(?:(?:,? +|T)(${TIME})(Z|[+-]\\d{2}:?\\d{2})?)?$`);
+const ISO_DATE = new RegExp(`^(\\d{4})([-/.])(\\d{1,2})\\2(\\d{1,2})(?:(?:,? +|T)(${TIME}) ?(Z|UTC|GMT|[+-]\\d{2}:?\\d{2})?)?$`);
 const LOCAL_DATE = new RegExp(`^(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{4}|\\d{2})(?:,? +${TIME})?$`);
 
 export function importDate(value: Cell, format: ImportOptions['dateFormat']): string {
@@ -181,7 +224,7 @@ export function importDate(value: Cell, format: ImportOptions['dateFormat']): st
     const local = s.match(LOCAL_DATE);
     if (iso?.[6]) {
       // Con zona horaria (23:30 UTC del 31/12 ya es el 1/1 en Madrid): el día fiscal es el de Madrid.
-      const instant = new Date(`${iso[1]}-${iso[3]!.padStart(2, '0')}-${iso[4]!.padStart(2, '0')}T${iso[5]!.replace(/^\d:/, '0$&')}${iso[6].replace(/^([+-]\d{2})(\d{2})$/, '$1:$2')}`);
+      const instant = new Date(`${iso[1]}-${iso[3]!.padStart(2, '0')}-${iso[4]!.padStart(2, '0')}T${iso[5]!.replace(/^\d:/, '0$&')}${/^[+-]/.test(iso[6]) ? iso[6].replace(/^([+-]\d{2})(\d{2})$/, '$1:$2') : 'Z'}`);
       if (Number.isNaN(instant.getTime())) throw new Error('Fecha no reconocida. Usa AAAA-MM-DD o indica el orden de día y mes.');
       const parts = MADRID_DAY.formatToParts(instant);
       const part = (type: string) => +parts.find((p) => p.type === type)!.value;
@@ -213,8 +256,107 @@ export const importInstrumentKey = (row: Cell[], columns: ColumnMap) => text(get
 const importKind = (value: Cell): Instrument['kind'] =>
   INSTRUMENT_KINDS.find((k) => normalizeImportText(INSTRUMENT_KIND_LABELS[k]) === normalizeImportText(value)) ?? null;
 
-export function discoverImportInstruments(rows: Cell[][], options: ImportOptions, existing: Instrument[]): ImportInstrument[] {
-  const found = new Map<string, ImportInstrument>();
+const isCurrency = (v: Cell) => { const { currency, per } = importCurrency(v); return per > 1 || CODE.test(currency); };
+/** Columnas que solo traen divisas. */
+function currencyColumns(header: Cell[], rows: Cell[][]): number[] {
+  const width = Math.max(header.length, ...rows.slice(0, 50).map((row) => row.length));
+  return Array.from({ length: width }, (_, i) => i).filter((i) => {
+    const values = [...new Set(rows.map((row) => text(row[i])).filter(Boolean))];
+    return values.length > 0 && values.every((v) => /^[A-Z]{3}$/i.test(v) || isCurrency(v)) && values.some(isCurrency);
+  });
+}
+const CURRENCY_WORD = /\b(?:divisas?|monedas?|currency|ccy)\b/;
+/** De qué es la divisa de esa columna: «Currency (Price / share)» o «Divisa del precio». Vacío si no lo dice; null si no es de divisa. */
+const currencyOf = (title: Cell) => {
+  const s = headerText(title);
+  return CURRENCY_WORD.test(s) ? s.replace(CURRENCY_WORD, ' ').replace(/\b(?:de|del|la|el|los|las|of|the)\b/g, ' ').replace(/\s+/g, ' ').trim() : null;
+};
+
+/**
+ * Las divisas que el archivo dice para una cifra: en la celda, en la columna de divisa que la acompaña (la de al lado sin
+ * título, o la que la nombra) o en el título. Vacío si no dice ninguna.
+ */
+type Evidence = (row: Cell[], field: ImportField) => string[];
+function currencyEvidence(header: Cell[], rows: Cell[][], columns: ColumnMap): Evidence {
+  const codes = currencyColumns(header, rows);
+  const beside = new Map<ImportField, number | undefined>();
+  const companion = (field: ImportField) => {
+    if (!beside.has(field)) {
+      const i = columns[field]!, title = headerText(header[i]);
+      const named = codes.filter((c) => { const of = currencyOf(header[c]); return !!of && !!title && (title === of || title.startsWith(`${of} `) || of.startsWith(`${title} `)); });
+      beside.set(field, codes.includes(i + 1) && !text(header[i + 1]) ? i + 1 : named.length === 1 ? named[0] : undefined);
+    }
+    return beside.get(field);
+  };
+  return (row, field) => {
+    const i = columns[field];
+    if (i == null || row[i] == null || row[i] === '') return [];
+    const own = writtenCurrencies(row[i]);
+    if (own.length) return own;
+    const next = companion(field), code = next == null ? '' : text(row[next]);
+    if (code) return [importCurrency(code).currency];
+    const title = writtenCurrencies(header[i]);
+    return title.length === 1 ? title : [];
+  };
+}
+
+/** La divisa del valor según su fila: la de su columna, la del precio o, si los importes no van en euros, la del importe. */
+function rowCurrency(row: Cell[], options: ImportOptions, evidence: Evidence, known?: Instrument): string | undefined {
+  const raw = text(getCell(row, options.columns, 'currency'));
+  if (raw) return known?.currency === raw ? raw : importCurrency(raw).currency;
+  const price = evidence(row, 'price')[0], amount = options.amountCurrency === 'EUR' ? undefined : evidence(row, 'amount')[0];
+  const written = price ?? amount;
+  if (!written) return undefined;
+  if (known && sameCurrency(written, known.currency)) return known.currency;
+  return written === '$' ? (DOLLARS.has(options.defaultCurrency) ? options.defaultCurrency : 'USD') : written;
+}
+
+/** En qué están los importes, si el archivo lo dice de todos. */
+export function writtenAmountCurrency(header: Cell[], rows: Cell[][], options: ImportOptions): ImportOptions['amountCurrency'] {
+  if (options.columns.amount == null) return undefined;
+  const evidence = currencyEvidence(header, rows, options.columns);
+  let euros = true, own = true, any = false;
+  for (const row of rows) {
+    if (!text(getCell(row, options.columns, 'amount'))) continue;
+    const written = evidence(row, 'amount')[0];
+    if (!written) return undefined;
+    any = true;
+    if (written !== 'EUR') euros = false;
+    const currency = rowCurrency(row, { ...options, amountCurrency: 'instrument' }, evidence);
+    if (!currency || !sameCurrency(written, currency)) own = false;
+  }
+  return !any ? undefined : euros ? 'EUR' : own ? 'instrument' : undefined;
+}
+
+/** País del ISIN sin euro. Los códigos XS y EU son de emisiones internacionales. */
+const EURO_ISIN = /^(?:AT|BE|BG|CY|DE|EE|ES|EU|FI|FR|GR|HR|IE|IT|LT|LU|LV|MT|NL|PT|SI|SK|XS)/;
+/**
+ * ¿Hay que preguntar la divisa? El archivo no la dice y algo apunta a otra: un valor de fuera de la zona euro o una columna
+ * con otras divisas. No si el importe en euros es la cantidad por el precio: el bróker lo apunta todo en euros.
+ */
+export function asksCurrency(header: Cell[], rows: Cell[][], options: ImportOptions, existing: Instrument[]): boolean {
+  if (options.currencyChosen || options.columns.currency != null) return false;
+  const evidence = currencyEvidence(header, rows, options.columns), taken = new Set(Object.values(options.columns));
+  const others = currencyColumns(header, rows).filter((i) => !taken.has(i));
+  return rows.some((row) => {
+    const isin = text(getCell(row, options.columns, 'isin')).toUpperCase(), key = importInstrumentKey(row, options.columns);
+    if (!key || existing.some((i) => i.ticker === key || (isin && i.isin?.toUpperCase() === isin)) || rowCurrency(row, options, evidence)) return false;
+    if (importOperationType(getCell(row, options.columns, 'type'), options) === 'skip') return false;
+    if (!(/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(isin) && !EURO_ISIN.test(isin)) && !others.some((i) => isCurrency(row[i]) && importCurrency(row[i]).currency !== 'EUR')) return false;
+    if (options.amountCurrency !== 'EUR') return true;
+    try {
+      const [shares, price, amount, fees] = (['shares', 'price', 'amount', 'fees'] as const).map((f) => Math.abs(importNumber(getCell(row, options.columns, f), options.numberFormat) ?? 0)) as [number, number, number, number];
+      if (!price || !amount) return !!price;
+      return Math.abs(amount - shares * price) > amount * 0.01 + fees + (options.columns.fees == null ? 2 : 0.02);
+    } catch { return false; /* El número ilegible se avisa al leer su fila. */ }
+  });
+}
+
+/** `header`: los títulos, que también pueden decir la divisa («Precio USD»). */
+export function discoverImportInstruments(rows: Cell[][], options: ImportOptions, existing: Instrument[], header: Cell[] = []): ImportInstrument[] {
+  const found = new Map<string, ImportInstrument>(), unstated = new Set<ImportInstrument>();
+  const evidence = currencyEvidence(header, rows, options.columns);
+  const foreign = options.columns.currency != null && rows.some((row) => { const v = text(getCell(row, options.columns, 'currency')); return v && importCurrency(v).currency !== 'EUR'; });
   for (const row of rows) {
     if (importOperationType(getCell(row, options.columns, 'type'), options) === 'skip') continue;
     const key = importInstrumentKey(row, options.columns);
@@ -223,12 +365,14 @@ export function discoverImportInstruments(rows: Cell[][], options: ImportOptions
     const ticker = text(getCell(row, options.columns, 'ticker')).toUpperCase();
     // Primero por ticker: dos tickers de la cartera pueden compartir ISIN (un ETF en dos bolsas) y cada uno es el suyo.
     const known = existing.find((i) => i.ticker === key) ?? existing.find((i) => isin && i.isin?.toUpperCase() === isin);
-    const rawCurrency = text(getCell(row, options.columns, 'currency'));
-    const currency = (known?.currency === rawCurrency ? rawCurrency : importCurrency(rawCurrency).currency) || known?.currency || options.defaultCurrency;
+    const written = rowCurrency(row, options, evidence, known);
+    const currency = written ?? known?.currency ?? options.defaultCurrency;
     const kind = importKind(getCell(row, options.columns, 'kind'));
     const previous = found.get(key);
     if (previous) {
-      if (previous.currency !== currency) previous.problem = 'Este valor tiene varias divisas en el archivo. Revisa qué columna identifica la divisa del valor.';
+      // La fila que no dice la divisa lleva la de las demás filas de su valor.
+      if (written && unstated.delete(previous)) previous.currency = currency;
+      else if (written && previous.currency !== currency) previous.problem = 'Este valor tiene varias divisas en el archivo. Revisa qué columna identifica la divisa del valor.';
       // Con el ticker en conflicto cuenta el ISIN del archivo: dos filas de empresas distintas no se resuelven cambiando el identificador.
       const seen = previous.file?.isin ?? previous.isin;
       if (isin && seen && seen !== isin) previous.problem = 'El mismo identificador tiene varios ISIN en el archivo. Revisa la columna que identifica cada valor.';
@@ -236,23 +380,28 @@ export function discoverImportInstruments(rows: Cell[][], options: ImportOptions
       continue;
     }
     const identityConflict = known && ticker && isin && known.isin && known.isin.toUpperCase() !== isin;
-    found.set(key, {
+    const instrument: ImportInstrument = {
       key, ticker: known?.ticker ?? (ticker || isin || key),
       symbol: known ? known.symbol : text(getCell(row, options.columns, 'symbol')).toUpperCase() || (/^0P[A-Z0-9]{8}(?:\.[A-Z]{1,3})?$/.test(ticker) ? ticker : null),
       name: known?.name ?? (text(getCell(row, options.columns, 'name')) || null),
       sector: known?.sector ?? null, isin: known?.isin ?? (isin || null), notes: known?.notes ?? null, currency,
       kind: known ? known.kind : kind,
       ...(identityConflict ? { problem: IDENTITY_CONFLICT, file: { ticker, isin, name: text(getCell(row, options.columns, 'name')) || null, kind } } : {}),
-    });
+    };
+    found.set(key, instrument);
+    if (!written) unstated.add(instrument);
   }
+  // Con la columna de divisa vacía en todas sus filas y otras divisas en el archivo, no se supone que sean euros.
+  if (foreign && !options.currencyChosen) for (const i of unstated) if (!existing.some((k) => k.ticker === i.ticker)) i.problem ??= NO_CURRENCY;
   return [...found.values()];
 }
 
+const NO_CURRENCY = 'El archivo no dice la divisa de este valor. Escríbela en «Divisa del valor».';
 const IDENTITY_CONFLICT = 'Este ticker ya es de otro valor de tu cartera (el ISIN no coincide). Cámbiale el identificador; si es el mismo valor tras un split, deja la columna ISIN sin asignar.';
 
 /** Los cambios hechos a mano sobre un valor del archivo. Con otro identificador, el choque de ticker e ISIN queda resuelto y manda lo del archivo. */
 export function applyInstrumentChange(i: ImportInstrument, change: Partial<ImportInstrument> | undefined): ImportInstrument {
-  const next = { ...i, ...change };
+  const next = { ...i, ...change, ...(i.problem === NO_CURRENCY && change?.currency ? { problem: undefined } : {}) };
   if (!i.file || next.ticker === i.file.ticker || !next.ticker) return next;
   const own = { ...next, isin: i.file.isin, ...(next.problem === IDENTITY_CONFLICT ? { problem: undefined } : {}) };
   // Vinculado a otro de la cartera, sus datos; si es nuevo, los del archivo y no los del valor con el que chocaba.
@@ -298,23 +447,26 @@ export function typeColumns(rows: Cell[][], columns: ColumnMap): number[] {
 }
 
 /** Lo que vale para el archivo del mes que viene: el tipo dado a todas las filas, o a las que lo traen vacío, era de este. */
-export function rememberedOptions({ defaultType: _, ...options }: ImportOptions): ImportOptions {
+export function rememberedOptions({ defaultType: _, currencyChosen: ___, ...options }: ImportOptions): ImportOptions {
   const { '': __, ...typeMap } = options.typeMap;
-  return { ...options, typeMap };
+  return { ...options, currencyChosen: false, typeMap };
 }
 
-const CODE = new RegExp(`^(?:${CURRENCY_CODE})$`);
-/** DEGIRO no titula la columna de la divisa: es la que sigue al precio o, si no, la única sin título que solo trae códigos. */
+/** Lo que nombra una divisa que no es la del valor: la del importe, la de la cuenta o la de antes del cambio. */
+const OTHER_CURRENCY = /\b(?:importes?|total|amount|result|resultado|efectivo|liquidacion|settlement|cuenta|account|base|original|origen|tax|impuestos?|retencion(?:es)?|withholding|comision(?:es)?|fees?|commission|costes?|gastos|saldo|balance|cambio|conversion)\b/;
+/**
+ * La columna de la divisa del valor, por lo que contiene: la que sigue al precio sin título (DEGIRO), la que nombra el precio
+ * o el valor, la que solo dice «divisa» o, si no, la única sin título. Las que hablan del importe o de la cuenta no son.
+ */
 export function withCurrencyColumn(header: Cell[], rows: Cell[][], columns: ColumnMap): ColumnMap {
   if (columns.currency != null) return columns;
-  const assigned = new Set(Object.values(columns)), width = Math.max(header.length, ...rows.slice(0, 50).map((row) => row.length));
-  const found = Array.from({ length: width }, (_, i) => i).filter((i) => {
-    if (assigned.has(i) || text(header[i])) return false;
-    const values = [...new Set(rows.map((row) => text(row[i])).filter(Boolean))];
-    return values.every((v) => /^[A-Z]{3}$/.test(v) || Object.hasOwn(MINOR_CURRENCIES, v)) && values.some((v) => CODE.test(v) || Object.hasOwn(MINOR_CURRENCIES, v));
-  });
-  const next = columns.price == null ? undefined : found.find((i) => i === columns.price! + 1);
-  const currency = next ?? (found.length === 1 ? found[0] : undefined);
+  const assigned = new Set(Object.values(columns)), found = currencyColumns(header, rows).filter((i) => !assigned.has(i));
+  const untitled = found.filter((i) => !text(header[i]));
+  const about = found.flatMap((i) => { const of = currencyOf(header[i]); return of != null && !OTHER_CURRENCY.test(of) ? [{ i, of }] : []; });
+  const only = (list: number[]) => list.length === 1 ? list[0] : undefined;
+  const currency = (columns.price == null ? undefined : untitled.find((i) => i === columns.price! + 1))
+    ?? only(about.filter(({ of }) => /\b(?:precio|price|cotizacion)\b/.test(of)).map(({ i }) => i))
+    ?? only(about.filter(({ of }) => of).map(({ i }) => i)) ?? only(about.filter(({ of }) => !of).map(({ i }) => i)) ?? only(untitled);
   return currency == null ? columns : { ...columns, currency };
 }
 
@@ -391,13 +543,13 @@ function notExecuted(header: Cell[], rows: Cell[][], columns: ColumnMap) {
   /** De cada columna, qué celdas son de una orden sin hacer. */
   const checks = new Map<number, (s: string) => boolean>();
   for (let i = 0; i < Math.max(0, ...rows.slice(0, 50).map((row) => row.length), header.length); i++) {
-    if (assigned.has(i)) continue;
+    if (assigned.has(i) && i !== columns.notes) continue;
     const count = new Map<string, number>();
     for (const row of filled) { const s = clean(row[i]); count.set(s, (count.get(s) ?? 0) + 1); }
     const values = [...count.keys()].filter(Boolean);
     const states = values.filter((s) => words(s) <= 4 && (isDone(s) || isNot(s)));
     const titled = STATUS_TITLE.test(headerText(header[i])), rest = values.filter((s) => !states.includes(s));
-    const column = titled || (states.length > 0 && !count.has('') && rest.every((s) => words(s) <= 3) && rest.length <= states.length);
+    const column = i !== columns.notes && (titled || (states.length > 0 && !count.has('') && rest.every((s) => words(s) <= 3) && rest.length <= states.length));
     if (!column) {
       // Una celda que es entera «Rechazada» no es una nota.
       if (states.some((s) => isNot(s) && words(s) <= 2)) checks.set(i, (s) => isNot(s) && words(s) <= 2);
@@ -451,8 +603,18 @@ function contraryText(rows: Cell[][], columns: ColumnMap) {
     // «Dividendo X» junto a «X» es un cobro de X.
     return c.names && (!id || c.byId.get(id)!.size === 1) && ![...c.all].some((t) => t && t !== s && s.endsWith(` ${t}`));
   };
+  /** La compra o la venta que dice la columna del concepto de esa fila. */
+  const written = (row: Cell[]): Trade | undefined => {
+    const said = new Set<Trade>();
+    for (let i = 0; i < width; i++) {
+      if (fields.has(i) || typeof row[i] !== 'string') continue;
+      const s = normalizeImportText(row[i]), type = BUY_TEXT.test(s) ? 'buy' : SELL_TEXT.test(s) && !NOT_TRADE.test(s) ? 'sell' : undefined;
+      if (type && column(i).concept) said.add(type);
+    }
+    return said.size === 1 ? [...said][0] : undefined;
+  };
   /** `proven`: el signo de la cantidad ya dice qué es, y una celda vacía no lo pone en duda. */
-  return (row: Cell[], type: OperationType | undefined, proven: boolean): { value: string; index: number; trade: boolean } | undefined => {
+  const contrary = (row: Cell[], type: OperationType | undefined, proven: boolean): { value: string; index: number; trade: boolean } | undefined => {
     const trade = !type || type === 'buy' || type === 'sell';
     for (let i = 0; i < width; i++) {
       const v = row[i], field = fields.get(i);
@@ -481,6 +643,7 @@ function contraryText(rows: Cell[][], columns: ColumnMap) {
     }
     return undefined;
   };
+  return { written, contrary };
 }
 
 /** Compra o venta de cada fila según su signo; null si el archivo no lo dice con el signo. */
@@ -520,20 +683,21 @@ interface RowType { type: OperationType | 'skip' | undefined; from: 'text' | 'ch
 /**
  * Los signos o el precio que no cuadran con ser la compra o la venta que se va a apuntar. Con el tipo escrito o elegido, el
  * signo que se sale del de las demás de su tipo es su anulación; todas en negativo es la forma de escribir de ese archivo.
+ * `foreign`: las filas que su texto ya deja en duda no cuentan para saber cuál es la forma del archivo.
  */
-function contrarySign(rows: Cell[][], options: ImportOptions, typeOf: (row: Cell[]) => RowType) {
+function contrarySign(rows: Cell[][], options: ImportOptions, typeOf: (row: Cell[]) => RowType, foreign: (row: Cell[]) => boolean) {
   const sign = signIn(options);
   const signs: Record<Trade, Record<'shares' | 'amount', number[]>> = { buy: { shares: [], amount: [] }, sell: { shares: [], amount: [] } };
   const pairs = new Set<string>(), prices = new Map<string, number>();
   const unit = (row: Cell[]) => {
     try {
       const n = (f: ImportField) => Math.abs(importNumber(getCell(row, options.columns, f), options.numberFormat) ?? 0);
-      return n('price') || (options.columns.price == null && n('shares') ? n('amount') / n('shares') : 0);
+      return n('price') || (n('shares') ? n('amount') / n('shares') : 0);
     } catch { return 0; }
   };
   for (const row of rows) {
     const { type } = typeOf(row);
-    if (type !== 'buy' && type !== 'sell') continue;
+    if ((type !== 'buy' && type !== 'sell') || foreign(row)) continue;
     const shares = sign(row, 'shares'), amount = sign(row, 'amount');
     signs[type].shares.push(shares); signs[type].amount.push(amount);
     pairs.add(`${shares}/${amount}`);
@@ -565,6 +729,8 @@ function contrarySign(rows: Cell[][], options: ImportOptions, typeOf: (row: Cell
       // Sin signo en la cantidad, un cobro entra igual que una venta: lo delata que su «precio» sea una fracción del de compra.
       const bought = prices.get(importInstrumentKey(row, options.columns)), price = unit(row);
       if (type === 'sell' && shares > 0 && bought && price && price < bought / 10) return `El precio es mucho menor que el de compra: parece un cobro. ${mark}`;
+      // Sin compra con la que comparar, tampoco hay prueba si el precio falta o es de céntimos.
+      if (type === 'sell' && shares > 0 && options.columns.price != null && (!sign(row, 'price') || (!bought && price < 1))) return `El precio falta o es muy bajo: puede ser un cobro. ${mark}`;
       return undefined;
     }
     if (type === 'buy' ? shares < 0 && amount > 0 : from === 'chosen' && shares > 0 && amount < 0) return `La cantidad y el importe tienen el signo de una ${other}. ${mark}`;
@@ -574,25 +740,89 @@ function contrarySign(rows: Cell[][], options: ImportOptions, typeOf: (row: Cell
   };
 }
 
-export function importMappingProblems(options: ImportOptions, bySign = false, typeHeaders: string[] = []): string[] {
+/** «ANULACION COMPRA», «Compra anulada», «Cancelled sell». */
+const UNDONE = /\b(?:anulacion|anulad[ao]|cancelacion|cancelad[ao]|cancell?ed|reversal|reversed|retrocesion|rectificacion)\b/;
+/** Unidades por 1 € que ha valido cada divisa: fuera de ahí, el cambio está al revés o es de otra. */
+const FX_RANGE: Record<string, [number, number]> = { USD: [0.9, 1.7], GBP: [0.5, 1], CHF: [0.85, 1.7], JPY: [80, 200], CAD: [1.2, 1.8], AUD: [1.2, 2.2], SEK: [7.5, 13], NOK: [7, 14], DKK: [7.3, 7.6], PLN: [3, 5.2], HKD: [6, 13.5] };
+
+/** Lo que las cifras de una compra o una venta desmienten: la divisa del precio o del importe, el sentido del cambio o la cantidad. */
+function contraryFigures({ shares, price, amount, fees, fx, fileFx, currency, amountCurrency }: {
+  shares: number | null; price: number | null; amount: number | null; fees: number; fx: number; fileFx: number | null; currency: string; amountCurrency: ImportOptions['amountCurrency'];
+}): string | undefined {
+  if (!shares || !price || !amount) return undefined;
+  const total = Math.abs(shares * price), paid = Math.abs(amount);
+  const near = (v: number, fee: number) => Math.abs(paid - v) <= v * 0.005 + fee * 1.1 + 0.02;
+  const euros = amountCurrency === 'EUR', rate = euros ? fx : 1;
+  if (near(total / rate, fees / rate)) return undefined;
+  if (currency === 'EUR') {
+    if (fileFx && fileFx !== 1 && near(total / fileFx, fees)) return 'El precio no está en euros: no cuadra con el importe.';
+  } else if (euros) {
+    if (near(total * fx, fees * fx)) return 'El cambio está al revés: tiene que ser la divisa por 1 €.';
+    if (near(total, fees)) return `El importe parece estar en ${currency}, no en euros.`;
+  }
+  const expected = total / rate, ratio = paid / expected;
+  return (ratio > 1.5 || ratio < 1 / 1.5) && Math.abs(paid - expected) > 30 + fees / rate ? 'La cantidad por el precio no da el importe.' : undefined;
+}
+
+/** `currency`: hay que preguntar la divisa (`asksCurrency`). */
+export function importMappingProblems(options: ImportOptions, bySign = false, typeHeaders: string[] = [], currency = false): string[] {
   const errors: string[] = [];
   const c = options.columns;
   if (!/^[A-Z]{3}$/.test(options.defaultCurrency)) errors.push('Indica una divisa de tres letras, como EUR o USD.');
   if (c.date == null) errors.push('Indica la columna de fecha.');
   if (c.ticker == null && c.isin == null && c.name == null) errors.push('Indica una columna de ticker, ISIN o nombre del valor.');
-  if (c.type == null && typeHeaders.length) errors.push(`Indica la columna de tipo de operación: puede ser ${typeHeaders.map((h) => `«${h}»`).join(' o ')}.`);
+  // Sin la cantidad no se sabe si el signo dice el tipo: pedirlo antes llevaba a elegir «Compra» para todo.
+  if (c.shares == null && c.type == null && (!options.defaultType || options.defaultType === 'buy' || options.defaultType === 'sell')) errors.push('Indica la columna de cantidad.');
+  else if (c.type == null && typeHeaders.length) errors.push(`Indica la columna de tipo de operación: puede ser ${typeHeaders.map((h) => `«${h}»`).join(' o ')}.`);
   else if (c.type == null && !options.defaultType && !bySign) errors.push('Indica la columna de tipo de operación o un tipo para todo el archivo.');
   if (c.amount != null && !options.amountCurrency) errors.push('Indica si los importes están en euros o en la divisa del valor.');
+  if (currency) errors.push('Indica en qué divisa están los precios.');
   const selected = Object.values(c);
   if (new Set(selected).size !== selected.length) errors.push('Una columna está asignada a varios campos. Revisa la correspondencia.');
   return errors;
 }
 
-export interface ImportPreviewRow { line: number; label: string; operation?: OperationData; errors: string[]; skipped?: boolean; /** Algo de la fila no cuadra con el tipo que le toca: se aparta y la persona decide. */ doubt?: boolean }
+export interface ImportPreviewRow { line: number; label: string; operation?: OperationData; errors: string[]; skipped?: boolean; /** Algo de la fila no cuadra: se aparta y la persona decide. El motivo. */ doubt?: string; /** La operación que se añadirá si se marca. */ proposed?: OperationData }
+
+/**
+ * Las filas que se anulan entre sí: mismo valor y mismas cifras, con el signo contrario.
+ * Una compra y su venta también son así: solo cuenta si una de las dos es una anulación por su signo o su texto, o si son del
+ * mismo día y ningún texto dice qué son.
+ */
+function annulled(rows: Cell[][], options: ImportOptions, typeOf: (row: Cell[]) => RowType, undoes: (row: Cell[]) => OperationType | undefined): Set<Cell[]> {
+  const n = (row: Cell[], field: ImportField) => { try { return importNumber(getCell(row, options.columns, field), options.numberFormat) ?? 0; } catch { return NaN; } };
+  /** La cantidad, el importe o los dos con el signo cambiado, y ninguno sin cambiar salvo el que no lleva signo. */
+  const opposite = (a: string, b: string) => { const [x, y] = [a.split('/').map(Number), b.split('/').map(Number)]; return a !== b && x.some((v, i) => v * y[i]! < 0); };
+  const groups = new Map<string, { row: Cell[]; index: number; sign: string; day: string }[]>(), pairs = new Set<Cell[]>();
+  rows.forEach((row, index) => {
+    const { type } = typeOf(row), key = importInstrumentKey(row, options.columns);
+    if (!key || !type || type === 'skip') return;
+    const [shares, price, amount] = [n(row, 'shares'), n(row, 'price'), n(row, 'amount')];
+    // El signo de la fila entera: la cantidad y el importe tienen que ser, los dos, los contrarios de los de la otra.
+    const income = isIncome(type), sign = income || !shares ? `${Math.sign(amount)}` : `${Math.sign(shares)}/${Math.sign(amount)}`;
+    if ( Number.isNaN(shares + price + amount) || (type !== 'buy' && type !== 'sell' && !income)) return;
+    let day: string;
+    try { day = importDate(getCell(row, options.columns, 'date'), options.dateFormat); } catch { return; }
+    const id = [key, income ? type : 'trade', ...[shares, price, amount].map(Math.abs)].join('|');
+    groups.set(id, [...(groups.get(id) ?? []), { row, index, sign, day }]);
+  });
+  for (const group of groups.values()) {
+    if (group.every((g) => g.sign === group[0]!.sign)) continue;
+    for (const b of group) {
+      if (pairs.has(b.row)) continue;
+      const kind = typeOf(b.row), income = !!kind.type && kind.type !== 'skip' && isIncome(kind.type), undone = income ? undefined : undoes(b.row);
+      const candidates = group.filter((a) => a !== b && !pairs.has(a.row) && opposite(a.sign, b.sign) && (income || (undone ? typeOf(a.row).type === undone && !undoes(a.row) && a.day <= b.day : a.day === b.day && kind.from === 'sign' && typeOf(a.row).from === 'sign' && typeOf(a.row).type !== kind.type)));
+      const gap = (a: { day: string; index: number }) => Math.abs(Date.parse(a.day) - Date.parse(b.day)) + Math.abs(a.index - b.index) / 1e6;
+      const twin = candidates.reduce<(typeof group)[number] | undefined>((best, a) => !best || gap(a) < gap(best) ? a : best, undefined);
+      if (twin) pairs.add(b.row).add(twin.row);
+    }
+  }
+  return pairs;
+}
 
 /** `accepted`: filas en duda que la persona ha marcado. */
-export function previewImport(rows: Cell[][], headerIndex: number, options: ImportOptions, instruments: ImportInstrument[], accepted?: ReadonlySet<number>): ImportPreviewRow[] {
-  const byKey = new Map(instruments.map((i) => [i.key, i]));
+export function previewImport(data: Cell[][], headerIndex: number, options: ImportOptions, instruments: ImportInstrument[], accepted?: ReadonlySet<number>): ImportPreviewRow[] {
+  const byKey = new Map(instruments.map((i) => [i.key, i])), rows = orderRows(data, headerIndex);
   const header = rows[headerIndex] ?? [], body = rows.slice(headerIndex + 1);
   // Signo con el que el archivo apunta los cobros. Unos extractos los traen en positivo y otros en negativo (la caja
   // vista desde la inversión, como el Excel propio), y por eso el importe se toma sin signo. Pero un cobro con el
@@ -607,15 +837,29 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
   const signed = signedTypes(body, options);
   // Una respuesta para todas las filas con el tipo vacío no puede hacer compras de las ventas: si el archivo lleva signo, manda.
   const unwritten = options.columns.type != null ? bySigns(body, options) : null;
-  const contrary = options.columns.type == null ? contraryText(body, options.columns) : null;
+  const texts = options.columns.type == null ? contraryText(body, options.columns) : null;
   const typeOf = (row: Cell[]): RowType => {
+    // Lo escrito en la fila manda sobre el tipo dado a todas y sobre el signo, que si lo desmiente la deja en duda.
+    const written = texts && (signed || options.defaultType === 'buy' || options.defaultType === 'sell') ? texts.written(row) : undefined;
+    if (written) return { type: written, from: 'text' };
     if (signed) return { type: signed(row), from: 'sign' };
     const cell = getCell(row, options.columns, 'type'), type = importOperationType(cell, options);
     if (text(cell)) return { type, from: 'text' };
     const own = (type === 'buy' || type === 'sell') && unwritten?.(row);
     return own ? { type: own, from: 'sign' } : { type, from: 'chosen' };
   };
-  const oddSign = contrarySign(body, options, typeOf), unexecuted = notExecuted(header, body, options.columns), signOf = signIn(options);
+  const oddSign = contrarySign(body, options, typeOf, (row) => typeOf(row).from === 'sign' && !!texts?.contrary(row, undefined, true)), unexecuted = notExecuted(header, body, options.columns), signOf = signIn(options);
+  const evidence = currencyEvidence(header, body, options.columns), twins = annulled(body, options, typeOf, (row) => {
+    const kind = typeOf(row), type = kind.type === 'skip' ? undefined : kind.type;
+    if (kind.from !== 'sign' && oddSign(row, kind)) return type;
+    const said = normalizeImportText(texts?.contrary(row, type, true)?.value ?? '');
+    if (!UNDONE.test(said) || NOT_TRADE.test(said.replace(UNDONE, '').trim())) return undefined;
+    return /\b(?:venta|sell|sale)\b/.test(said) ? 'sell' : 'buy';
+  });
+  // Si el signo lleva la contraria a todas las compras y ventas escritas, es la forma del archivo y no una duda.
+  const paid = mixed(body.map((row) => signOf(row, 'amount')));
+  const agrees = !!signed && body.some((row) => { const { type, from } = typeOf(row); return from === 'text' && type === signed(row); });
+  const own = options.columns.source != null, latest = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
   const sharesTell = !!signed && mixed(body.map((row) => signOf(row, 'shares')));
   return body.flatMap((row, index) => {
     if (row.every((v) => v == null || text(v) === '')) return [];
@@ -624,22 +868,23 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
     const rowType = typeOf(row), { type } = rowType;
     if (type === 'skip') return [{ ...result, skipped: true }];
     const doubts: string[] = [];
-    const other = contrary?.(row, type, sharesTell && !!type);
+    const other = texts?.contrary(row, type, sharesTell && !!type);
     if (other) {
       const title = text(header[other.index]) || `columna ${other.index + 1}`;
       doubts.push(`«${other.value}» ${other.trade && type ? `no cuadra con «${OPERATION_LABELS[type]}»` : 'no parece una compra ni una venta'}. Márcala si lo es${other.index === options.columns.name ? '' : `, o elige «${title}» como tipo de operación`}.`);
     }
-    const odd = oddSign(row, rowType), pending = unexecuted(row);
+    const income = !!type && isIncome(type), bySign = signed?.(row);
+    // La anulación de un cobro ya lleva su error.
+    const undoes = income && signOf(row, 'amount') * (incomeSign < 0 ? -1 : 1) < 0;
+    const odd = twins.has(row) && !undoes ? `Hay otra fila igual con el signo contrario: parece una anulación. Márcala si es ${income ? 'un cobro' : type === 'sell' ? 'una venta' : 'una compra'}.`
+      : oddSign(row, rowType) ?? (rowType.from === 'text' && bySign && bySign !== type && agrees && !(paid && signOf(row, 'amount') === (type === 'buy' ? -1 : 1)) ? `La cantidad y el importe no tienen el signo de una ${type === 'buy' ? 'compra' : 'venta'}. Márcala si lo es.` : undefined);
+    const pending = unexecuted(row);
     if (odd && !other) doubts.push(odd);
     if (pending && !(other && pending.startsWith(`«${other.value}»`))) doubts.push(pending);
-    if (doubts.length) {
-      result.doubt = true;
-      // Un solo aviso: marcar la fila los resuelve todos.
-      if (!accepted?.has(result.line)) result.errors.push(doubts.join(' '));
-    }
+    if (/^[A-Z]{3}[./][A-Z]{3}$/.test(result.label) && result.label.split(/[./]/).every((c) => CODE.test(c))) doubts.push(`«${result.label}» es un cambio de divisa. Márcala si es un valor.`);
     if (!type && signed) result.errors.push('Falta el signo que dice si es compra o venta.');
     else if (!type) result.errors.push(`Indica qué significa el tipo «${text(get('type')) || '(vacío)'}».`);
-    const instrument = byKey.get(result.label);
+    const instrument = byKey.get(result.label), currency = importCurrency(instrument?.currency).currency;
     if (!instrument) result.errors.push('Falta identificar el valor.');
     else {
       const valid = instrumentInputSchema.safeParse(instrument);
@@ -649,6 +894,7 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
     }
     let date = '';
     try { date = importDate(get('date'), options.dateFormat); } catch (e) { result.errors.push((e as Error).message); }
+    if (date > latest) doubts.push('La fecha es futura. Márcala si es correcta.');
     /** Los que ya tienen su error: decir además que faltan sería repetirlo. */
     const unread = new Set<ImportField>();
     const number = (field: ImportField) => {
@@ -659,27 +905,59 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
     const rawCurrency = text(get('currency'));
     const per = instrument?.currency === rawCurrency ? 1 : importCurrency(rawCurrency).per;
     const major = (v: number | null) => (v == null ? null : v / per);
-    const shares = number('shares'), price = major(number('price')), fees = Math.abs(major(number('fees')) ?? 0);
-    const amount = options.amountCurrency === 'EUR' ? number('amount') : major(number('amount')), rawFx = number('fxRate');
+    const shares = number('shares'), price = major(number('price')), rawFees = Math.abs(number('fees') ?? 0), fileFees = rawFees / per;
+    const amount = options.amountCurrency === 'EUR' ? number('amount') : major(number('amount'));
+    const rawFx = /^(?:not available|n\/?a|-+)$/i.test(text(get('fxRate'))) ? null : number('fxRate');
     const fx = per > 1 && rawFx != null && rawFx >= MINOR_RATE_FROM ? rawFx / per : rawFx;
-    const withholdingEs = number('withholdingEs'), withholdingForeign = number('withholdingForeign');
     let splitRatio: number | null = null;
     try { splitRatio = importRatio(get('splitRatio'), options.numberFormat); }
     catch (e) { result.errors.push(`${IMPORT_FIELDS.splitRatio}: ${(e as Error).message}`); }
     // Un scrip y un split no llevan importes, y un cobro apuntado en euros sin comisiones no usa el cambio.
-    const noFx = type === 'scrip' || type === 'split' || (!!type && isIncome(type) && options.amountCurrency === 'EUR' && !fees);
+    const noFx = type === 'scrip' || type === 'split' || (income && options.amountCurrency === 'EUR' && !fileFees);
     // Un valor en euros con el importe ya en euros no usa el cambio que traiga la fila (el del cobro en su divisa). Solo si
     // la fila dice EUR: con la divisa puesta de serie, ese cambio es la señal de que el valor va en otra.
     const inEuros = instrument?.currency === 'EUR' && rawCurrency.toUpperCase() === 'EUR' && options.amountCurrency === 'EUR' && amount != null;
     const fxRate = inEuros ? 1 : fx ?? (instrument?.currency === 'EUR' || noFx ? 1 : null);
     if (!fxRate || fxRate <= 0) result.errors.push('Falta el cambio a euros de ese día.');
     if (instrument?.currency === 'EUR' && fxRate !== 1) result.errors.push('Para un valor en EUR, el tipo de cambio debe ser 1. Elige los importes en euros, corrige la divisa del valor o deja el cambio sin asignar.');
+    // La divisa que el archivo dice de cada cifra tiene que ser la que se le va a poner.
+    const differs = (field: ImportField, expected: string) => { const all = evidence(row, field); return all.length && !all.every((c) => sameCurrency(c, expected)) ? all.join(' y ').replace('$', 'dólares') : null; };
+    if (evidence(row, 'shares').some(() => writtenCurrencies(get('shares')).length)) result.errors.push('La cantidad lleva una divisa: parece un importe.');
+    const priceIn = currency && differs('price', currency), amountIn = currency && differs('amount', options.amountCurrency === 'EUR' ? 'EUR' : currency);
+    if (priceIn) result.errors.push(`El precio está en ${priceIn} y el valor, en ${currency}. Corrige la divisa del valor.`);
+    if (amountIn) result.errors.push(`El importe está en ${amountIn}, no en ${options.amountCurrency === 'EUR' ? 'euros' : currency}. Revisa en qué divisa está la columna de importe.`);
+    // La comisión va en la divisa del valor y las retenciones, en euros: lo que el archivo dice en la otra se cambia.
+    let fees = fileFees;
+    if (fileFees && currency && differs('fees', currency)) {
+      if (differs('fees', 'EUR')) result.errors.push(`La comisión está en ${differs('fees', currency)} y el valor, en ${currency}.`);
+      else fees = cents(rawFees * (fxRate ?? 1));
+    }
+    const withholding = (field: 'withholdingEs' | 'withholdingForeign') => {
+      const value = number(field);
+      if (!value || currency === 'EUR' && !differs(field, 'EUR')) return value;
+      if (!evidence(row, field).length) {
+        if (!own && options.amountCurrency !== 'EUR') doubts.push('El archivo no dice si la retención está en euros. Márcala si lo está.');
+        return value;
+      }
+      if (!differs(field, 'EUR')) return value;
+      if (differs(field, currency) || !fx) { result.errors.push(`${IMPORT_FIELDS[field]}: está en ${differs(field, 'EUR')}${fx ? '' : ' y falta el cambio'}.`); return null; }
+      return cents(value / fx);
+    };
+    const withholdingEs = withholding('withholdingEs'), withholdingForeign = withholding('withholdingForeign');
+    if (!own && instrument && fx && currency !== 'EUR' && !noFx) {
+      const range = FX_RANGE[currency];
+      if (fx === 1 || (range && (fx < range[0] || fx > range[1]))) doubts.push(`El cambio ${String(fx).replace('.', ',')} no parece el de ${currency} por 1 €. Márcala si es correcto.`);
+    }
+    if (!own && instrument && (type === 'buy' || type === 'sell') && fxRate && result.errors.length === 0) {
+      const wrong = contraryFigures({ shares, price, amount, fees, fx: fxRate, fileFx: fx, currency, amountCurrency: options.amountCurrency });
+      if (wrong) doubts.push(`${wrong} Márcala si es correcta.`);
+    }
     const transfer = type === 'transfer_out' || type === 'transfer_in';
     if (type === 'buy' || type === 'sell' || transfer) {
       if (!shares && !unread.has('shares')) result.errors.push('Falta la cantidad de títulos o participaciones.');
       if (amount == null && price == null && !unread.has('amount') && !unread.has('price')) result.errors.push('Falta el importe o el precio de la operación.');
     } else if (type && type !== 'scrip' && type !== 'split' && amount == null && !unread.has('amount')) result.errors.push('Falta el importe del cobro.');
-    if (type && isIncome(type) && amount != null && amount * (incomeSign < 0 ? -1 : 1) < 0)
+    if (undoes)
       result.errors.push('El importe lleva el signo contrario al de los demás cobros del archivo: parece la anulación de un cobro. Excluye esta fila y la del cobro anulado, o corrige ese cobro a mano.');
     let amountEur = amount == null ? 0 : Math.abs(amount) / (options.amountCurrency === 'EUR' ? 1 : (fxRate ?? 1));
     if (type === 'buy' || type === 'sell') {
@@ -700,9 +978,13 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
         transferRef: text(get('transferRef')) || null, dayOrder: number('dayOrder'), sourceRef: number('sourceRef'), lotRef: number('lotRef'),
         needsReview: normalizeImportText(get('needsReview')) === 'si', source: normalizeImportText(get('source')) === 'manual' ? 'manual' : 'excel',
       });
-      if (parsed.success) result.operation = parsed.data;
+      if (parsed.success) result.proposed = parsed.data;
       else result.errors.push(...parsed.error.issues.map((e) => e.message));
     }
+    if (doubts.length) result.doubt = doubts.join(' ');
+    // Un solo aviso: marcar la fila los resuelve todos.
+    if (result.doubt && !accepted?.has(result.line)) result.errors.unshift(result.doubt);
+    else if (result.proposed) result.operation = result.proposed;
     return [result];
   });
 }
@@ -720,7 +1002,8 @@ export function operationFingerprint(o: OperationData): string {
 /** Operaciones ya vistas, para avisar de «Posible duplicada». Sin bróker en una de las dos, coincide con cualquiera: se pudo asignar después. */
 export function seenOperations(operations: readonly OperationData[] = []) {
   const brokers = new Map<string, Set<string>>();
-  const movement = (o: OperationData) => operationFingerprint({ ...o, broker: null });
+  // Sin la comisión: lo importado antes pudo guardarla en euros, y ahora va en la divisa del valor.
+  const movement = (o: OperationData) => operationFingerprint({ ...o, broker: null, fees: 0 });
   const seen = {
     has(o: OperationData): boolean {
       const known = brokers.get(movement(o)), broker = normalizeImportText(o.broker);

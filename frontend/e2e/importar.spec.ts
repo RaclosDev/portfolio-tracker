@@ -162,3 +162,55 @@ test('importar operaciones: una orden rechazada queda sin marcar, y se puede añ
   await rejected.check();
   await expect(dialog.getByRole('button', { name: 'Añadir 2 operaciones' })).toBeEnabled();
 });
+
+test('importar operaciones: la divisa del archivo no se pierde, y si algo apunta a otra se pregunta (213)', async ({ page }) => {
+  const { dialog, load } = await openImport(page);
+  const preview = dialog.getByRole('button', { name: 'Ver vista previa' });
+  await load('Fecha;Ticker;Tipo;Títulos;Precio;Cambio;Moneda valor\n14/03/2025;ZZZ;Compra;10;108,85;1,0885;USD');
+  await preview.click();
+  await expect(dialog.getByText('1 correcta')).toBeVisible();
+  await expect(dialog.getByText('1000,00 €').or(dialog.getByText('1.000,00 €')).filter({ visible: true }).first()).toBeVisible();
+  await dialog.getByRole('button', { name: 'Volver' }).click();
+  // Sin columna: el símbolo del precio, y falta el cambio.
+  await load('Fecha;Ticker;Tipo;Títulos;Precio\n14/03/2025;ZZZ;Compra;10;$213,49');
+  await preview.click();
+  await expect(dialog.getByText('Falta el cambio a euros de ese día.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Volver' }).click();
+  // Un valor de EE. UU. y nada que diga la divisa.
+  await load('Fecha;ISIN;Tipo;Títulos;Precio\n14/03/2025;US9999999991;Compra;10;200');
+  await expect(preview).toBeDisabled();
+  await dialog.getByLabel('Los precios están en…').selectOption('EUR');
+  await preview.click();
+  await expect(dialog.getByText('1 correcta')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Volver' }).click();
+  // El archivo corriente en euros entra sin preguntar nada.
+  await load('Fecha;ISIN;Tipo;Títulos;Precio\n14/03/2025;ES0113900J37;Compra;10;5');
+  await expect(dialog.getByLabel('Los precios están en…')).toHaveCount(0);
+  await expect(preview).toBeEnabled();
+});
+
+test('importar operaciones: la duda enseña con qué entraría, y las iguales se marcan de una vez (215 y 221)', async ({ page, isMobile }) => {
+  const { dialog, load } = await openImport(page);
+  await load('Fecha;Ticker;Concepto;Títulos;Precio;Importe EUR;Estado\n14/03/2025;ZZZ;COMPRA VALORES;100;5;500;Ejecutada\n15/03/2025;ZZZ;VENTA VALORES;30;6;180;Contabilizada\n16/03/2025;ZZZ;VENTA VALORES;20;6;120;Contabilizada');
+  await dialog.getByLabel('Todas las filas son…').selectOption('buy');
+  await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
+  await expect(dialog.getByText('1 correcta · 2 con errores')).toBeVisible();
+  const row = dialog.locator(isMobile ? '.import-list li' : 'tbody tr').first();
+  for (const text of ['Venta', '30', '180,00 €']) await expect(row).toContainText(text);
+  await dialog.getByLabel(/^Marcar las 2 filas con el mismo aviso/).check();
+  await expect(dialog.getByRole('checkbox', { name: 'Añadir fila 3' })).toBeChecked();
+  await expect(dialog.getByRole('button', { name: 'Añadir 3 operaciones' })).toBeEnabled();
+});
+
+test('importar operaciones: una duda que además es duplicada se puede marcar tras confirmar las coincidencias (222)', async ({ page }) => {
+  const { dialog, load } = await openImport(page);
+  await load('Fecha;Ticker;Tipo;Títulos;Precio;Estado\n14/03/2025;ZZZ;Compra;10;5;Ejecutada\n14/03/2025;ZZZ;Compra;10;5;Contabilizada');
+  await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
+  const doubt = dialog.getByRole('checkbox', { name: 'Añadir fila 3' });
+  await expect(dialog.getByText('Posible duplicada', { exact: true })).toBeVisible();
+  await expect(doubt).toBeDisabled();
+  await dialog.getByLabel(/Añadir también las coincidencias/).check();
+  await doubt.check();
+  await expect(doubt).toBeChecked();
+  await expect(dialog.getByRole('button', { name: 'Añadir 2 operaciones' })).toBeEnabled();
+});
