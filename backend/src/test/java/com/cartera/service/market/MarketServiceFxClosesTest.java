@@ -2,15 +2,20 @@ package com.cartera.service.market;
 
 import com.cartera.dto.market.DailyHistory;
 import com.cartera.dto.market.PricePoint;
+import com.cartera.exception.ApiException;
 import com.cartera.repository.MarketCacheRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.http.HttpStatus;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -38,5 +43,17 @@ class MarketServiceFxClosesTest {
         assertThat(closes).containsOnlyKeys("2025-03-16", "2025-03-13", "2025-05-14")
                 .containsEntry("2025-03-16", 1.0885).containsEntry("2025-03-13", 1.08);
         verify(provider, times(1)).getDailyHistory(eq("EURUSD=X"), any());
+    }
+
+    @Test
+    void aFailingSourceIsNotTheSameAsADayWithoutData() {
+        when(provider.getDailyHistory(eq("EURCAD=X"), any())).thenThrow(new IllegalStateException("caída"));
+        LocalDate day = LocalDate.of(2025, 3, 14), today = LocalDate.of(2026, 1, 1);
+
+        assertThat(catchThrowableOfType(ApiException.class, () -> service.getFxCloses("EUR", "CAD", List.of(day), today)).getStatus())
+                .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        Set<String> unknown = new HashSet<>();
+        assertThat(service.getFxRates("EUR", List.of("CAD"), day, unknown)).doesNotContainKey("CAD");
+        assertThat(unknown).containsExactly("CAD");
     }
 }

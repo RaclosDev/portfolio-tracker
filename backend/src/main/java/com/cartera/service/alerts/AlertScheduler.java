@@ -50,6 +50,8 @@ public class AlertScheduler {
 
     /** {@link #BUDGET}; los tests lo acortan. */
     Duration budget = BUDGET;
+    /** Acaba de tomar el relevo: la anterior ya ha terminado su última vuelta cuando llega la siguiente de esta. */
+    private boolean relieving;
     private final Set<UUID> inFlight = ConcurrentHashMap.newKeySet();
     private final Semaphore slots = new Semaphore(MAX_AT_ONCE);
     /** Los hilos se reutilizan de una vuelta a otra; {@link #slots} les pone tope. */
@@ -62,7 +64,14 @@ public class AlertScheduler {
         // Recién arrancada, esta instancia se queda el relevo del vigilante (durante un despliegue la anterior sigue
         // unos segundos en marcha, ver AlertLease) y deja pasar esta vuelta: así la anterior termina la suya y guarda
         // lo que ya ha avisado antes de que esta empiece a mirar. Si no se puede escribir, se vigila igual.
-        if (!lease.claimed() && lease.claim()) return;
+        if (!lease.claimed() && lease.claim()) {
+            relieving = true;
+            return;
+        }
+        if (relieving) {
+            relieving = false;
+            alerts.forgetPrevious();
+        }
         // Los precios pueden tener como mucho lo que dura una vuelta: así cada vuelta trae precios nuevos.
         long maxAgeMs = Math.max(1, intervalSeconds) * 1000 - 500;
         long start = System.nanoTime();

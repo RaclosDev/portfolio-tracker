@@ -1,5 +1,6 @@
 package com.cartera.service.market;
 
+import com.cartera.exception.ApiException;
 import com.cartera.util.AppThreads;
 import com.cartera.dto.market.AnalystTargets;
 import com.cartera.dto.market.Candle;
@@ -29,6 +30,7 @@ import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.type.TypeReference;
@@ -650,7 +652,8 @@ public class MarketService {
 
     /**
      * Tipos de cambio: unidades de cada divisa por 1 de {@code base}. Las divisas en centésimas (GBp) llevan el
-     * factor ×100. {@code date} pide el cierre de ese día; {@code staleOut} recoge las que salen de lo guardado.
+     * factor ×100. {@code date} pide el cierre de ese día; {@code staleOut} recoge las que salen de lo guardado (con
+     * {@code date}, las que la fuente no ha podido dar).
      */
     public Map<String, Double> getFxRates(String base, List<String> currencies, LocalDate date, Set<String> staleOut) {
         return fxRates(base, currencies, date, staleOut, null);
@@ -672,13 +675,14 @@ public class MarketService {
         majors.remove(base);
         if (date != null) {
             // Cierre de ese día (o el último anterior: fines de semana y festivos).
-            String day = date.toString();
+            Set<String> unknown = ConcurrentHashMap.newKeySet();
             forEach(new ArrayList<>(majors), majors.size(), c -> {
-                List<PricePoint> points = getDailyHistory(base + c + "=X", date.minusDays(10)).points();
-                Double p = null;
-                for (PricePoint x : points) if (x.t().substring(0, 10).compareTo(day) <= 0) p = x.c();
-                if (p != null && p > 0) rates.put(c, p);
+                FxCloses closes = fxCloses(base, c, date.minusDays(10));
+                Double p = closes.on(date);
+                if (p != null) rates.put(c, p);
+                if (closes.unknown(date)) unknown.add(c);
             });
+            if (staleOut != null) staleOut.addAll(unknown);
         } else {
             List<String> pairs = majors.stream().map(c -> base + c + "=X").toList();
             Map<String, Quote> quotes = renew != null ? getLastQuotes(pairs, quoteTtlMs, renew) : getQuotes(pairs);
@@ -703,18 +707,38 @@ public class MarketService {
     /** Días que puede tener el último cierre para valer en una fecha: un puente largo, no una fuente parada. */
     private static final int FX_CLOSE_DAYS = 7;
 
+    /** Cierres de un cambio. {@code stale}: la fuente ha fallado y son los que había guardados, si había. */
+    private record FxCloses(TreeMap<LocalDate, Double> closes, boolean stale) {
+        /** El de ese día o el último anterior (fines de semana y festivos). */
+        Double on(LocalDate day) {
+            Map.Entry<LocalDate, Double> close = closes.floorEntry(day);
+            return close == null ? null : close.getValue();
+        }
+
+        /** Con la fuente caída no se sabe si ese día hay dato: lo guardado no llega hasta él. */
+        boolean unknown(LocalDate day) {
+            return stale && (closes.isEmpty() || closes.lastKey().isBefore(day));
+        }
+    }
+
+    private FxCloses fxCloses(String base, String currency, LocalDate from) {
+        DailyHistoryResult history = getDailyHistory(base + currency + "=X", from);
+        TreeMap<LocalDate, Double> closes = new TreeMap<>();
+        for (PricePoint x : history.points()) if (x.c() > 0) closes.put(LocalDate.parse(x.t().substring(0, 10)), x.c());
+        return new FxCloses(closes, history.stale());
+    }
+
     /**
      * El cierre de {@code currency} en cada día (o el último anterior: fines de semana y festivos), con una sola
-     * consulta del histórico. El de hoy es el de ahora. Los días sin dato no vienen.
+     * consulta del histórico. El de hoy es el de ahora. Los días sin dato no vienen; si no vienen porque la fuente ha
+     * fallado, es un 503: se puede reintentar.
      */
     public Map<String, Double> getFxCloses(String base, String currency, List<LocalDate> days, LocalDate today) {
         Map<String, Double> out = new LinkedHashMap<>();
         LocalDate first = days.stream().min(LocalDate::compareTo).orElse(today);
-        TreeMap<LocalDate, Double> closes = new TreeMap<>();
-        if (first.isBefore(today)) {
-            for (PricePoint x : getDailyHistory(base + currency + "=X", first.minusDays(10)).points()) {
-                if (x.c() > 0) closes.put(LocalDate.parse(x.t().substring(0, 10)), x.c());
-            }
+        FxCloses closes = first.isBefore(today) ? fxCloses(base, currency, first.minusDays(10)) : null;
+        if (closes != null && days.stream().anyMatch(d -> d.isBefore(today) && closes.unknown(d))) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "No se ha podido consultar el cambio de esos días.");
         }
         for (LocalDate day : days) {
             if (!day.isBefore(today)) {
@@ -722,7 +746,7 @@ public class MarketService {
                 if (now != null) out.put(day.toString(), now);
                 continue;
             }
-            Map.Entry<LocalDate, Double> close = closes.floorEntry(day);
+            Map.Entry<LocalDate, Double> close = closes.closes().floorEntry(day);
             if (close != null && !close.getKey().isBefore(day.minusDays(FX_CLOSE_DAYS))) out.put(day.toString(), close.getValue());
         }
         return out;

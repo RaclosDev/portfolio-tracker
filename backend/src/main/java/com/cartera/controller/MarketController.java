@@ -21,6 +21,7 @@ import com.cartera.util.MarketSymbols;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,6 +35,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -129,8 +131,14 @@ public class MarketController {
         LocalDate day = date != null ? parseDay(date) : null;
         LocalDate today = LocalDate.now(MADRID);
         String baseCurrency = base != null ? base : settings.get(user.id()).baseCurrency();
-        return market.getFxRates(baseCurrency, Arrays.asList(currencies.split(",")),
-                day != null && day.isBefore(today) ? day : null, null);
+        boolean past = day != null && day.isBefore(today);
+        Set<String> unknown = new HashSet<>();
+        Map<String, Double> rates = market.getFxRates(baseCurrency, Arrays.asList(currencies.split(",")), past ? day : null, unknown);
+        // Con la fuente caída, faltar no es «no hay dato»: la app lo daría por bueno una hora.
+        if (past && !unknown.isEmpty()) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "No se ha podido consultar el cambio de ese día.");
+        }
+        return rates;
     }
 
     /**

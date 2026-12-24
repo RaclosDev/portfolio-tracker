@@ -140,6 +140,16 @@ public class AlertService {
         forget(event.userId());
     }
 
+    /**
+     * Lo leído al arrancar se olvida: mientras esta instancia se preparaba, la anterior ha podido apuntar órdenes y
+     * avisos, y con lo de entonces no se verían hasta que el usuario guardara algo.
+     */
+    void forgetPrevious() {
+        touchedCache.clear();
+        pendingCache.clear();
+        historyCache.clear();
+    }
+
     private void forget(UUID userId) {
         // Si el último estado no llegó a la base de datos, el de memoria es el bueno: releerlo repetiría avisos.
         if (!unsaved.contains(userId)) stateCache.remove(userId);
