@@ -21,7 +21,10 @@ export type ImportField = keyof typeof IMPORT_FIELDS;
 export const OWN_EXPORT_FIELDS: readonly ImportField[] = ['dayOrder', 'sourceRef', 'lotRef', 'needsReview', 'source', 'symbol', 'kind'];
 export type ColumnMap = Partial<Record<ImportField, number>>;
 export const normalizeImportText = (v: Cell) => String(v ?? '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[_\s.-]+/g, ' ');
-const text = (v: Cell) => String(v ?? '').trim();
+/** «-», «--» y «n/a» son la celda vacía de muchos extractos. */
+const BLANK = /^(?:[-\u2013\u2014]+|n\/a|not available)$/i;
+const text = (v: Cell) => { const s = String(v ?? '').trim(); return BLANK.test(s) ? '' : s; };
+export const cellTextOf = text;
 const aliases: Record<ImportField, string[]> = {
   date: ['fecha', 'date', 'trade date', 'transaction date', 'fecha operacion', 'fecha de operacion'],
   ticker: ['ticker', 'symbol', 'simbolo', 'codigo valor', 'simbolo yahoo'], isin: ['isin', 'codigo isin'],
@@ -29,11 +32,11 @@ const aliases: Record<ImportField, string[]> = {
   type: ['tipo', 'type', 'operation', 'operacion', 'transaction type', 'tipo de operacion', 'tipo operacion', 'tipo de movimiento', 'tipo movimiento', 'movimiento', 'side', 'buy/sell', 'c/v', 'compra/venta', 'accion'],
   shares: ['cantidad', 'quantity', 'qty', 'shares', 'units', 'unidades', 'titulos', 'participaciones', 'numero de titulos', 'nº titulos', 'nº de titulos', 'nº de participaciones', 'acciones'],
   price: ['precio', 'price', 'precio unitario', 'unit price', 'execution price'],
-  amount: ['importe', 'amount', 'total', 'importe total', 'total eur', 'importe eur', 'importe total eur', 'net amount', 'neto', 'bruto', 'gross amount'],
+  amount: ['importe', 'amount', 'total', 'importe total', 'total eur', 'importe eur', 'importe total eur', 'net amount', 'neto', 'bruto', 'gross amount', 'proceeds'],
   fees: ['comisiones', 'comision', 'fees', 'fee', 'commission', 'gastos', 'fees & comm', 'comm/fee'],
   currency: ['divisa', 'currency', 'moneda'], fxRate: ['cambio', 'fx', 'fx rate', 'exchange rate', 'tipo de cambio', 't/c'],
   broker: ['broker', 'intermediario', 'entidad'], withholdingEs: ['ret espana', 'retencion espana', 'retencion espana eur', 'retencion es'],
-  withholdingForeign: ['ret origen', 'retencion origen', 'retencion origen eur', 'foreign tax'], splitRatio: ['split', 'ratio', 'split ratio', 'relacion'], notes: ['notas', 'nota', 'notes', 'observaciones', 'comentario', 'comentarios', 'comment', 'comments'],
+  withholdingForeign: ['ret origen', 'retencion origen', 'retencion origen eur', 'foreign tax', 'withholding tax'], splitRatio: ['split', 'ratio', 'split ratio', 'relacion'], notes: ['notas', 'nota', 'notes', 'observaciones', 'comentario', 'comentarios', 'comment', 'comments'],
   transferRef: ['referencia del traspaso', 'referencia traspaso', 'transfer ref', 'transferref'],
   dayOrder: ['orden del dia'], sourceRef: ['nº de la fila de origen'], lotRef: ['scrip: nº de su compra'], needsReview: ['por revisar'], source: ['origen'],
   // «Cotización» a secas es un precio en los extractos de los brókeres.
@@ -99,6 +102,8 @@ export const importOptionsSchema = z.object({
   negativeAmount: z.enum(['buy', 'sell']).optional(),
   amountIncludesFees: z.boolean().default(true),
   incomeIsNet: z.boolean().default(false),
+  /** Las columnas se cambiaron a mano: el formato conocido del archivo no se usa. */
+  manual: z.boolean().default(false),
 });
 export type ImportOptions = z.output<typeof importOptionsSchema>;
 
@@ -152,7 +157,7 @@ const sameCurrency = (written: string, currency: string) =>
   written === '$' ? DOLLARS.has(currency) : written === importCurrency(currency).currency;
 
 export function importNumber(value: Cell, format: ImportOptions['numberFormat']): number | null {
-  if (value == null || value === '') return null;
+  if (value == null || value === '' || (typeof value === 'string' && !text(value))) return null;
   if (typeof value === 'number') {
     if (Number.isFinite(value)) return value;
     throw new Error('Número no válido.');
@@ -213,7 +218,16 @@ export function dateOrder(values: readonly unknown[], title?: Cell): 'auto' | 'd
 /** Hora detrás de la fecha: «9:05», «09:05:30.120» y, solo en las fechas AAAA-MM-DD, con zona. */
 const TIME = '\\d{1,2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?';
 const ISO_DATE = new RegExp(`^(\\d{4})([-/.])(\\d{1,2})\\2(\\d{1,2})(?:(?:,? +|T)(${TIME}) ?(Z|UTC|GMT|[+-]\\d{2}:?\\d{2})?)?$`);
-const LOCAL_DATE = new RegExp(`^(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{4}|\\d{2})(?:,? +${TIME})?$`);
+const LOCAL_DATE = new RegExp(`^(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{4}|\\d{2})(?:,? +${TIME}(?: ?[AP]M)?)?$`, 'i');
+/** «May 5, 2020, 10:10:57 PM» y «02-Apr-2025». */
+const MONTHS = ['jan|ene', 'feb', 'mar', 'apr|abr', 'may', 'jun', 'jul', 'aug|ago', 'sep', 'oct', 'nov', 'dec|dic'].map((m) => new RegExp(`^(?:${m})[a-z]*$`, 'i'));
+const NAMED_DATE = new RegExp(`^(?:([a-z]{3,10})\\.? (\\d{1,2}),? (\\d{4})|(\\d{1,2})[- /]([a-z]{3,10})\\.?[- /](\\d{4}|\\d{2}))(?:,? +${TIME}(?: ?[AP]M)?)?$`, 'i');
+const namedDate = (s: string) => {
+  const m = s.match(NAMED_DATE), month = m ? MONTHS.findIndex((name) => name.test(m[1] ?? m[5]!)) + 1 : 0;
+  if (!m || !month) return s;
+  const year = m[3] ?? (m[6]!.length === 4 ? m[6]! : `${+m[6]! < 70 ? 20 : 19}${m[6]}`);
+  return `${year}-${month}-${m[2] ?? m[4]}`;
+};
 
 export function importDate(value: Cell, format: ImportOptions['dateFormat']): string {
   let y: number, m: number, d: number;
@@ -221,7 +235,7 @@ export function importDate(value: Cell, format: ImportOptions['dateFormat']): st
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     y = value.getUTCFullYear(); m = value.getUTCMonth() + 1; d = value.getUTCDate();
   } else {
-    const s = text(value).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+    const s = namedDate(text(value).replace(/^(\d{4})(\d{2})(\d{2})(?:[;, ]\d{6})?$/, '$1-$2-$3'));
     const iso = s.match(ISO_DATE);
     const local = s.match(LOCAL_DATE);
     if (iso?.[6]) {
@@ -278,19 +292,22 @@ const currencyOf = (title: Cell) => {
  * Las divisas que el archivo dice para una cifra: en la celda, en la columna de divisa que la acompaña (la de al lado sin
  * título, o la que la nombra) o en el título. Vacío si no dice ninguna.
  */
-type Evidence = (row: Cell[], field: ImportField) => string[];
+type Evidence = ((row: Cell[], field: ImportField) => string[]) & { /** La columna que acompaña a la cifra. */ companion: (field: ImportField) => number | undefined };
 function currencyEvidence(header: Cell[], rows: Cell[][], columns: ColumnMap): Evidence {
   const codes = currencyColumns(header, rows);
   const beside = new Map<ImportField, number | undefined>();
   const companion = (field: ImportField) => {
+    if (columns[field] == null) return undefined;
     if (!beside.has(field)) {
       const i = columns[field]!, title = headerText(header[i]);
       const named = codes.filter((c) => { const of = currencyOf(header[c]); return !!of && !!title && (title === of || title.startsWith(`${of} `) || of.startsWith(`${title} `)); });
-      beside.set(field, codes.includes(i + 1) && !text(header[i + 1]) ? i + 1 : named.length === 1 ? named[0] : undefined);
+      beside.set(field, codes.includes(i + 1) && !text(header[i + 1]) ? i + 1 : named.length === 1 ? named[0]
+        // El estado de cuenta de DEGIRO: «Variación» lleva la divisa y la cifra va detrás, sin título.
+        : !title && codes.includes(i - 1) ? i - 1 : undefined);
     }
     return beside.get(field);
   };
-  return (row, field) => {
+  return Object.assign((row: Cell[], field: ImportField) => {
     const i = columns[field];
     if (i == null || row[i] == null || row[i] === '') return [];
     const own = writtenCurrencies(row[i]);
@@ -299,8 +316,14 @@ function currencyEvidence(header: Cell[], rows: Cell[][], columns: ColumnMap): E
     if (code) return [importCurrency(code).currency];
     const title = writtenCurrencies(header[i]);
     return title.length === 1 ? title : [];
-  };
+  }, { companion });
 }
+
+/** Las columnas de divisa que nadie ha usado: también pueden ser la respuesta a en qué divisa está cada valor. */
+export const freeCurrencyColumns = (header: Cell[], rows: Cell[][], columns: ColumnMap): number[] => {
+  const taken = new Set(Object.values(columns));
+  return currencyColumns(header, rows).filter((i) => !taken.has(i));
+};
 
 /** La divisa del valor según su fila: la de su columna, la del precio o, si los importes no van en euros, la del importe. */
 function rowCurrency(row: Cell[], options: ImportOptions, evidence: Evidence, known?: Instrument): string | undefined {
@@ -398,7 +421,7 @@ export function discoverImportInstruments(rows: Cell[][], options: ImportOptions
   return [...found.values()];
 }
 
-const NO_CURRENCY = 'El archivo no dice la divisa de este valor. Escríbela en «Divisa del valor».';
+export const NO_CURRENCY = 'El archivo no dice la divisa de este valor. Escríbela en «Divisa del valor».';
 const IDENTITY_CONFLICT = 'Este ticker ya es de otro valor de tu cartera (el ISIN no coincide). Cámbiale el identificador; si es el mismo valor tras un split, deja la columna ISIN sin asignar.';
 
 /** Los cambios hechos a mano sobre un valor del archivo. Con otro identificador, el choque de ticker e ISIN queda resuelto y manda lo del archivo. */
@@ -768,10 +791,10 @@ function contrarySign(rows: Cell[][], options: ImportOptions, typeOf: (row: Cell
 /** «ANULACION COMPRA», «Compra anulada», «Cancelled sell». */
 const UNDONE = /\b(?:anulacion|anulad[ao]|cancelacion|cancelad[ao]|cancell?ed|reversal|reversed|retrocesion|rectificacion)\b/;
 /** Unidades por 1 € que ha valido cada divisa: fuera de ahí, el cambio está al revés o es de otra. */
-const FX_RANGE: Record<string, [number, number]> = { USD: [0.9, 1.7], GBP: [0.5, 1], CHF: [0.85, 1.7], JPY: [80, 200], CAD: [1.2, 1.8], AUD: [1.2, 2.2], SEK: [7.5, 13], NOK: [7, 14], DKK: [7.3, 7.6], PLN: [3, 5.2], HKD: [6, 13.5] };
+export const FX_RANGE: Record<string, [number, number]> = { USD: [0.9, 1.7], GBP: [0.5, 1], CHF: [0.85, 1.7], JPY: [80, 200], CAD: [1.2, 1.8], AUD: [1.2, 2.2], SEK: [7.5, 13], NOK: [7, 14], DKK: [7.3, 7.6], PLN: [3, 5.2], HKD: [6, 13.5] };
 
 /** Lo que las cifras de una compra o una venta desmienten: la divisa del precio o del importe, el sentido del cambio o la cantidad. */
-function contraryFigures({ shares, price, amount, fees, fx, fileFx, currency, amountCurrency }: {
+export function contraryFigures({ shares, price, amount, fees, fx, fileFx, currency, amountCurrency }: {
   shares: number | null; price: number | null; amount: number | null; fees: number; fx: number; fileFx: number | null; currency: string; amountCurrency: ImportOptions['amountCurrency'];
 }): string | undefined {
   if (!shares || !price || !amount) return undefined;
@@ -808,12 +831,12 @@ export function importMappingProblems(options: ImportOptions, bySign = false, ty
   return errors;
 }
 
-export interface ImportPreviewRow { line: number; label: string; operation?: OperationData; errors: string[]; skipped?: boolean; /** Algo de la fila no cuadra: se aparta y la persona decide. El motivo. */ doubt?: string; /** La operación que se añadirá si se marca. */ proposed?: OperationData;
-  /** Al archivo solo le falta el cambio de ese día. */ missingFx?: { currency: string; date: string }; /** De dónde sale el cambio, si no viene en el archivo. */ fxFrom?: 'day' | 'amount' }
+export interface ImportPreviewRow { line: number; /** La que distingue dos operaciones de la misma fila. */ key?: number; /** Fila de sus títulos, si no es la del archivo. */ header?: number; label: string; operation?: OperationData; errors: string[]; skipped?: boolean; /** Algo de la fila no cuadra: se aparta y la persona decide. El motivo. */ doubt?: string; /** La operación que se añadirá si se marca. */ proposed?: OperationData;
+  /** Al archivo solo le falta el cambio de ese día. */ missingFx?: { currency: string; date: string }; /** Los demás cambios que faltan, si la fila lleva varias divisas. */ moreFx?: { currency: string; date: string }[]; /** De dónde sale el cambio, si no viene en el archivo. */ fxFrom?: 'day' | 'amount' }
 
 /** El cambio por 1 € de una divisa en un día. */
 export type DayFx = (currency: string, date: string) => number | undefined;
-const NO_FX = 'Falta el cambio a euros de ese día.';
+export const NO_FX = 'Falta el cambio a euros de ese día.';
 
 /**
  * Las filas que se anulan entre sí: mismo valor y mismas cifras, con el signo contrario.
@@ -849,6 +872,91 @@ function annulled(rows: Cell[][], options: ImportOptions, typeOf: (row: Cell[]) 
     }
   }
   return pairs;
+}
+
+/** Un ratio sacado de cantidades redondeadas («7,451195 / 29,80478»): el entero, o uno entre un entero, si está pegado. */
+export const simpleRatio = (r: number): number => {
+  const whole = Math.round(r), part = Math.round(1 / r);
+  return whole > 0 && Math.abs(r / whole - 1) < 0.002 ? whole : part > 0 && Math.abs(r * part - 1) < 0.002 ? 1 / part : r;
+};
+/** Un movimiento para `splitPairs`: la cantidad en negativo si sale, y el importe sin signo. `bare`: sin orden ni comisión. */
+export interface SplitLeg { line: number; id: string; date: string; shares: number; amount: number; bare: boolean }
+/**
+ * Un split apuntado como una venta y una compra del mismo valor, el mismo día y por lo mismo; con dos valores y sin orden ni
+ * comisión, un cambio de ISIN. Por posición en la lista: el split que se propone, su otra mitad o solo la duda.
+ */
+export function splitPairs(legs: SplitLeg[]): Map<number, { message: string; ratio?: number; half?: boolean }> {
+  const found = new Map<number, { message: string; ratio?: number; half?: boolean }>(), into = new Map<string, number[]>();
+  const step = (amount: number) => Math.floor(Math.log(amount) / 0.01);
+  const usable = (l: SplitLeg) => l.amount > 0 && l.id && l.date;
+  const add = (key: string, i: number) => { const all = into.get(key); if (all) all.push(i); else into.set(key, [i]); };
+  legs.forEach((l, i) => { if (usable(l) && l.shares > 0) { add(`${l.date}|${l.id}|${step(l.amount)}`, i); if (l.bare) add(`${l.date}||${step(l.amount)}`, i); } });
+  if (!into.size) return found;
+  legs.forEach((out, i) => {
+    if (!usable(out) || out.shares >= 0) return;
+    const near = (id: string, ok: (l: SplitLeg) => boolean) => {
+      for (const s of [0, -1, 1]) for (const j of into.get(`${out.date}|${id}|${step(out.amount) + s}`) ?? []) if (!found.has(j) && Math.abs(legs[j]!.amount - out.amount) <= out.amount * 0.01 && ok(legs[j]!)) return j;
+      return undefined;
+    };
+    const split = near(out.id, (l) => l.shares / -out.shares >= 1.2 || l.shares / -out.shares <= 1 / 1.2);
+    if (split != null) {
+      const ratio = simpleRatio(legs[split]!.shares / -out.shares);
+      const says = ratio >= 1 ? `${Math.round(ratio * 1000) / 1000} por 1` : `1 por ${Math.round(1000 / ratio) / 1000}`;
+      found.set(split, { ratio, message: `Parece un split de ${says.replace(/\./g, ',')}, no una venta y una compra.` });
+      found.set(i, { half: true, message: `Va con el split de la fila ${legs[split]!.line}.` });
+      return;
+    }
+    const other = out.bare ? near('', () => true) : undefined;
+    if (other == null) return;
+    const message = legs[other]!.id === out.id ? 'Venta y compra iguales, sin orden ni comisión: se anulan entre sí.' : 'Sin orden ni comisión y por lo mismo que otra fila: parece un cambio de ISIN, y daría una ganancia que no existe.';
+    found.set(i, { message }).set(other, { message });
+  });
+  return found;
+}
+/** Las columnas que llevan todas las órdenes de verdad: la comisión y el número de orden. */
+const ORDER_TITLE = /\b(?:orden|order|comision(?:es)?|costes|gastos|fees?|commissions?|venue|centro de ejecucion)\b/;
+
+const DERIVATIVE = /^(?:(?:equity and index |stock )?options?|opcion(?:es)?|opt|futures?|futuros?|fut|fop|cfds?|warrants?|war)$/;
+const DERIVATIVE_TICKER = /\b\d{2}[A-Z]{3}\d{2} [\d.]+ [CP]$|\d{6}[CP]\d{8}$/;
+const HELD_TITLE = /\b(?:retencion(?:es)?|retenido|withholding|withheld|irpf)\b|^(?:taxes|tax|impuestos?)$/;
+const OPENED = /\b(?:open|opened|opening|apertura|entrada|entry)\b/, CLOSED = /\b(?:close|closed|closing|cierre|salida|exit)\b/;
+/** Lo que una columna sin usar dice en contra de lo que se va a guardar. */
+function unusedColumns(header: Cell[], rows: Cell[][], options: ImportOptions, evidence: Evidence) {
+  const { columns } = options, taken = new Set(Object.values(columns)), titles = Array.from(header, headerText);
+  const free = titles.flatMap((title, i) => taken.has(i) ? [] : [{ i, title }]), name = (i: number) => text(header[i]) || `columna ${i + 1}`;
+  const held = free.filter(({ title }) => HELD_TITLE.test(title) && !CURRENCY_WORD.test(title));
+  const multiplier = free.find(({ title }) => /^(?:mult|multiplier|multiplicador)$/.test(title));
+  const pick = (is: RegExp, what: RegExp) => titles.findIndex((t) => is.test(t) && what.test(t));
+  const DATED = /\b(?:date|time|fecha|hora)\b/, PRICED = /\b(?:price|rate|precio|cotizacion)\b/;
+  const ends = [[OPENED, DATED], [CLOSED, DATED], [OPENED, PRICED], [CLOSED, PRICED]].map(([a, b]) => pick(a!, b!));
+  const companions = new Set((['price', 'amount', 'fees', 'withholdingEs', 'withholdingForeign'] as const).map((f) => evidence.companion(f)));
+  const currencies = freeCurrencyColumns(header, rows, columns).filter((i) => !companions.has(i) && !OTHER_CURRENCY.test(currencyOf(header[i]) ?? ''));
+  const number = (v: Cell) => { try { return importNumber(v, options.numberFormat) ?? 0; } catch { return NaN; } };
+  const kinds = new Map<string, boolean>();
+  const derivative = (v: Cell) => {
+    if (typeof v !== 'string' || v.length > 32) return false;
+    let is = kinds.get(v);
+    if (is === undefined) { if (kinds.size > 5000) kinds.clear(); kinds.set(v, (is = DERIVATIVE.test(normalizeImportText(v).trim()))); }
+    return is;
+  };
+  return (row: Cell[], type: OperationType | undefined, currency: string): string[] => {
+    const found: string[] = [], trade = type === 'buy' || type === 'sell';
+    const contract = free.find(({ i }) => derivative(row[i]))?.i;
+    if (trade && (contract != null || (multiplier && ![0, 1].includes(number(row[multiplier.i]))) || DERIVATIVE_TICKER.test(text(getCell(row, columns, 'ticker')).toUpperCase())))
+      found.push('Parece una opción, un futuro o un CFD, que no se llevan aquí.');
+    if (type && (isIncome(type) || (type === 'sell' && columns.amount == null))) {
+      const lost = held.find(({ i }) => number(row[i]) !== 0);
+      if (lost) found.push(`«${name(lost.i)}» trae una retención que no se usa: asigna esa columna.`);
+    }
+    if (trade && ends.every((i) => i >= 0 && text(row[i])) && new Set(ends).size === 4) found.push('La fila lleva apertura y cierre: son dos operaciones y solo se añade una.');
+    const other = !currency || columns.currency != null || rowCurrency(row, options, evidence) ? undefined : currencies.find((i) => text(row[i]) && importCurrency(row[i]).currency !== currency);
+    if (other != null) {
+      const [shares, price, amount] = (['shares', 'price', 'amount'] as const).map((f) => Math.abs(number(getCell(row, columns, f)))) as [number, number, number];
+      // El bróker que lo apunta todo en euros cuadra sin ningún cambio.
+      if (!(options.amountCurrency === 'EUR' && currency === 'EUR' && price && amount && Math.abs(amount - shares * price) <= amount * 0.01 + 2)) found.push(`«${name(other)}» dice ${text(row[other])} y se guardaría en ${currency}.`);
+    }
+    return found;
+  };
 }
 
 /** `accepted`: filas en duda que la persona ha marcado. `dayFx`: el cambio de mercado, para las filas que no lo traen. */
@@ -892,6 +1000,7 @@ export function previewImport(data: Cell[][], headerIndex: number, options: Impo
   const agrees = !!signed && body.some((row) => { const { type, from } = typeOf(row); return from === 'text' && type === signed(row); });
   const own = options.columns.source != null, latest = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
   const sharesTell = !!signed && mixed(body.map((row) => signOf(row, 'shares')));
+  const unused = own ? null : unusedColumns(header, body, options, evidence), pairs = own ? null : generalPairs(body, header, options, typeOf, headerIndex);
   return body.flatMap((row, index) => {
     if (row.every((v) => v == null || text(v) === '')) return [];
     const get = (f: ImportField) => getCell(row, options.columns, f);
@@ -1038,12 +1147,35 @@ export function previewImport(data: Cell[][], headerIndex: number, options: Impo
       else result.errors.push(...parsed.error.issues.map((e) => e.message));
     }
     if (asked && result.errors.every((e) => e === NO_FX)) result.missingFx = { currency, date };
+    if (unused && instrument) doubts.push(...unused(row, type, currency).map((d) => `${d} Márcala si es correcta.`));
+    if (withholdingForeign && !own && instrument?.isin?.startsWith('ES')) doubts.push('Es un valor español: su retención es de España, no de origen. Márcala si es correcta.');
+    const pair = pairs?.get(index);
+    if (pair) {
+      doubts.splice(0, Infinity, `${pair.message} Márcala si es correcta.`);
+      if (pair.half) { delete result.proposed; return [{ ...result, errors: [pair.message] }]; }
+      if (pair.ratio && result.proposed) result.proposed = { ...result.proposed, type: 'split', shares: null, price: null, fees: 0, fxRate: 1, amountEur: 0, withholdingEs: null, withholdingForeign: null, splitRatio: pair.ratio };
+    }
     if (doubts.length) result.doubt = doubts.join(' ');
     // Un solo aviso: marcar la fila los resuelve todos.
     if (result.doubt && !accepted?.has(result.line)) result.errors.unshift(result.doubt);
     else if (result.proposed) result.operation = result.proposed;
     return [result];
   });
+}
+
+/** Los splits y cambios de ISIN de un archivo sin formato conocido. */
+function generalPairs(body: Cell[][], header: Cell[], options: ImportOptions, typeOf: (row: Cell[]) => RowType, headerIndex: number) {
+  const n = (row: Cell[], field: ImportField) => { try { return Math.abs(importNumber(getCell(row, options.columns, field), options.numberFormat) ?? 0); } catch { return 0; } };
+  const trades = body.map((row) => { const { type } = typeOf(row); return type === 'buy' || type === 'sell' ? type : null; });
+  const total = trades.filter(Boolean).length, marks: number[] = [];
+  if (!trades.includes('buy') || !trades.includes('sell')) return new Map<number, never>();
+  header.forEach((v, i) => { if (ORDER_TITLE.test(headerText(v)) && body.filter((row, k) => trades[k] && text(row[i])).length > total / 2) marks.push(i); });
+  return splitPairs(body.map((row, i): SplitLeg => {
+    const type = trades[i], shares = type ? n(row, 'shares') : 0, price = type ? n(row, 'price') : 0;
+    let date = '';
+    if (type) try { date = importDate(getCell(row, options.columns, 'date'), options.dateFormat); } catch { /* Se avisa al leer su fila. */ }
+    return { line: headerIndex + i + 2, id: text(getCell(row, options.columns, 'isin')) || importInstrumentKey(row, options.columns), date, shares: type === 'sell' ? -shares : shares, amount: price ? shares * price : n(row, 'amount'), bare: marks.length > 0 && marks.every((m) => !text(row[m])) };
+  }));
 }
 
 /**
