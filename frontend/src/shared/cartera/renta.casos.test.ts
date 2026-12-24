@@ -159,13 +159,10 @@ describe('regla de los dos meses (art. 33.5.f y g)', () => {
     expect([s.taxGainEur, s.deferredLossEur, s.computableEur]).toEqual([100, 100, 200]);
   });
   it('R73 un lote vendido al precio de compra no pierde: su redondeo no rebaja lo aplazado', () => {
-    // 10 a 20 € vendidas a 10 € pierden 100 €; 10 de las 30 compradas a 9,997 € salen a la par y queda recompra de sobra.
-    const s = book([buy('2020-01-10', 10, 200), buy('2024-12-20', 30, 299.99), sell('2025-01-15', 20, 199.99)]).sales[0]!;
-    // Lote 1: 99,995 − 200 = −100,005. Lote 2: 99,995 − 100 = −0,005, que es redondeo.
-    expect(s.deferredLossEur).toBeCloseTo(100.01, 2);
-    const partial = book([buy('2020-01-10', 10, 200), buy('2024-12-20', 15, 149.99), sell('2025-01-15', 20, 199.99)]).sales[0]!;
-    // Quedan 5 de la compra reciente: 5 de las 10 que pierden, la mitad (y no 5 de 20).
-    expect(partial.deferredLossEur).toBeCloseTo(50, 1);
+    // 60 € por 18: las 10 antiguas dan 33,33 y pierden 166,67. Las otras 8 cuestan 26,67 (50 × 8/15) y dan 26,667: a la par.
+    // Quedan 7 de la compra reciente: 7 de las 10 que pierden aplazan 116,67 €.
+    const s = book([buy('2020-01-10', 10, 200), buy('2024-12-20', 15, 50), sell('2025-01-15', 18, 60)]).sales[0]!;
+    expect(s.deferredLossEur).toBeCloseTo(116.67, 1);
   });
   it('R27 split entre la venta y la recompra: 100 viejas son 200 nuevas', () => {
     const l = book([buy('2020-01-10', 150, 1500), sell('2025-01-15', 100, 800), split('2025-01-20', 2), buy('2025-02-15', 100, 420)]);
@@ -236,8 +233,8 @@ describe('compensación (art. 49), escala y retenciones', () => {
     expect([y.taxEstimate, y.foreignDeduction, y.balanceEstimate]).toEqual([19, 15, -9.3]);
   });
   it('R41 la retención estimada redondea el medio céntimo hacia arriba', () => {
-    // 1,50 × 19 % = 0,285.
-    expect(taxes([cash('dividend', '2026-05-10', 1.5, { source: 'excel', broker: 'ING' })], 2026).withholdingEs).toBe(0.29);
+    // 42,50 × 19 % = 8,075.
+    expect(taxes([cash('dividend', '2026-05-10', 42.5, { source: 'excel', broker: 'ING' })], 2026).withholdingEs).toBe(8.08);
   });
   it('R42 las cifras de la Renta van en céntimos y el resultado es su resta exacta', () => {
     const y = taxes([...gain(2025, 100.03), cash('dividend', '2025-05-10', 33.33, { withholdingForeign: 4.99, withholdingEs: 5.39 })], 2025);

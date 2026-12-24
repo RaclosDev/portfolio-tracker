@@ -48,6 +48,26 @@ class WidgetCalculatorTest {
     }
 
     @Test
+    void whatIsLeftIsTheLastThingBought() {
+        // Dos compras de hoy, a 10 y a 12, y una venta de diez: quedan las de 12 (FIFO), que valen 13. Antes salía +30.
+        WidgetSummary s = compute(List.of(op("2026-12-22", "SAN", OperationType.BUY, 10, 100), op("2026-12-22", "SAN", OperationType.BUY, 10, 120),
+                op("2026-12-22", "SAN", OperationType.SELL, 10, 125)), Map.of("SAN", quote("EUR", 13, 9.5, "2026-12-22T12:00:00Z")));
+        assertThat(s.changeEur()).isEqualTo(10);
+    }
+
+    @Test
+    void aSplitAfterThePurchaseScalesItsShares() {
+        // Con «orden del día» la compra va antes que el split: diez a 20 € son veinte a 10 €. A 11 € son +20 €.
+        Operation buy = op("2026-12-22", "SAN", OperationType.BUY, 10, 200);
+        buy.setDayOrder(1);
+        Operation split = op("2026-12-22", "SAN", OperationType.SPLIT, 0, 0);
+        split.setDayOrder(2);
+        split.setSplitRatio(2.0);
+        WidgetSummary s = compute(List.of(buy, split), Map.of("SAN", quote("EUR", 11, 9.5, "2026-12-22T12:00:00Z")));
+        assertThat(s.changeEur()).isEqualTo(20);
+    }
+
+    @Test
     void withoutAPriceThereIsNoPartialTotal() {
         WidgetSummary s = compute(List.of(op("2025-01-10", "SAN", OperationType.BUY, 100, 500), op("2025-01-10", "KO", OperationType.BUY, 10, 400)),
                 Map.of("SAN", quote("EUR", 10, 9.5, null)));
