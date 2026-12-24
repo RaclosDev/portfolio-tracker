@@ -469,7 +469,9 @@ export const api = {
     request<Operation>('PUT', `/api/operations/${id}`, { operation, instrument }),
   /** Con `version`, responde 409 si otro dispositivo la ha cambiado desde que se abrió aquí. */
   deleteOperation: async (id: number, version?: number) => {
-    await requestWithHeaders<void>('DELETE', `/api/operations/${id}`, undefined, version == null ? undefined : { 'If-Match': `"${version}"` });
+    await requestWithHeaders<void>('DELETE', `/api/operations/${id}`, undefined, version == null ? undefined : { 'If-Match': `"${version}"` })
+      // Ya no está: se borró antes y se perdió la respuesta. Es lo que se pedía.
+      .catch((e: unknown) => { if (!(e instanceof ApiError && e.status === 404)) throw e; });
   },
   setBroker: (ids: number[], broker: string | null, needsReview = false) =>
     request<{ updated: number }>('POST', '/api/operations/broker', { ids, broker, needsReview }),
