@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackClose } from '../../components/backClose.ts';
 import { lastSeen, markSeen, readLock, verifyLock } from '../../lib/appLock.ts';
 import { shouldLock, type AppLockSettings } from '../../lib/appLockRules.ts';
 import { savedInTime } from '../../lib/saving.ts';
@@ -43,6 +44,8 @@ function LockScreen({ lock, onUnlock }: { lock: AppLockSettings; onUnlock: () =>
   const ref = useRef<HTMLDialogElement>(null);
   const [state, setState] = useState<'idle' | 'asking' | 'failed' | 'leaving' | 'unsaved'>('idle');
   const asking = useRef<AbortController | null>(null);
+  // «Atrás» no llega a lo que hay debajo: cerraba un diálogo sin verlo, o preguntaba encima del bloqueo.
+  useBackClose(() => undefined);
 
   const unlock = useCallback(async () => {
     asking.current?.abort();

@@ -511,6 +511,17 @@ describe('formatos conocidos: lo que se sale de la muestra', () => {
       expect(read(csv, { options: { numberFormat: 'comma' } }).rows[0]!.operation).toMatchObject({ shares: 1.2, price: 1250 });
     });
   });
+  it('eToro con la cuenta en euros (305): en duda; un ingreso en euros cambiado a dólares, no', () => {
+    const file = (deposit: string, amount: string) => ['Date,Type,Details,Amount,Units,Realized Equity Change,Realized Equity,Balance,Position ID,Asset type,NWA',
+      `02/01/2025 09:00:00,Deposit,${deposit},"${amount}",-,"1,000.00","1,000.00","1,000.00",-,,0.00`,
+      '03/01/2025 15:37:16,Open Position,ACME/USD,200.00,2,0.00,"1,000.00",800.00,2000000001,Stocks,0.00'].join('\n');
+    const doubt = (deposit: string, amount = '1,000.00') => read(file(deposit, amount)).rows[1]!.doubt;
+    expect(doubt('EUR')).toContain('dólares');
+    expect(doubt('"1,000.00 EUR SEPA"')).toContain('dólares');
+    expect(doubt('"920.00 EUR SEPA"')).toBeUndefined();
+    expect(doubt('"1,000.00 USD BankTransfer"')).toBeUndefined();
+    expect(doubt('USD')).toBeUndefined();
+  });
   it('Revolut con la cuenta en libras (296): el cambio no es el del día y queda en duda; sin poder compararlo, también', () => {
     const csv = REVOLUT.split('\n').slice(0, 3).join('\n');
     expect(read(csv.replace('1.0665', '1.2751')).rows[1]).toMatchObject({ errors: [expect.any(String)], doubt: expect.stringContaining('puede no ser por 1 €') as string });
