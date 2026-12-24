@@ -684,7 +684,7 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 .field select { width: 100%; min-width: 0; }
 .field__help { font-size: var(--fs-xs); color: var(--text-2); min-height: 16px; }
 .field__error { font-size: var(--fs-xs); font-weight: 600; color: var(--danger); }
-.field :is(input, textarea)[aria-invalid='true'] { border-color: var(--danger); }
+.field :is(input, textarea, .date-field)[aria-invalid='true'] { border-color: var(--danger); }
 .field__value { height: 34px; display: flex; align-items: center; font-weight: 600; }
 .check { display: inline-flex; gap: 8px; align-items: center; margin-bottom: 8px; cursor: pointer; }
 
@@ -2871,6 +2871,11 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 .dividend-row__date { white-space: nowrap; }
 .dividend-row .stack--right { align-items: flex-end; }
 .dividend-row__ok { color: var(--accent); }
+/* Por apuntar: la fila entera abre el alta y la ✕ va aparte, sin pisarse. */
+.dividend-due { display: flex; align-items: center; border-top: 1px solid var(--border); }
+.dividend-due .dividend-row { flex: 1; min-width: 0; border-top: 0; }
+.dividend-due .icon-btn { flex: none; width: 44px; height: 44px; margin-right: -14px; }
+.dividend-row__do { color: var(--accent); font-weight: 600; }
 @media (min-width: 1024px) {
   .dividend-calendar { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
 }
@@ -3341,6 +3346,8 @@ dialog .toasts { bottom: auto !important; top: calc(8px + env(safe-area-inset-to
   :root[data-font='xlarge'] .portfolio-chart-tabs button { padding-inline: 4px; }
   :root[data-font='xlarge'] .pcard__head h2 { min-width: 0; white-space: normal; }
   :root[data-font='xlarge'] .watchlist-toolbar .side-filter button { padding-inline: min(8px, 2.2vw - 3px); font-size: min(var(--fs-sm), 4.6vw); }
+  :root[data-font='xlarge'] .dividend-due .dividend-row { grid-template-columns: minmax(0, 1fr) auto; }
+  :root[data-font='xlarge'] .dividend-due .dividend-row__date { grid-column: 1 / -1; }
   :root[data-font='xlarge'] .dividend-calendar .logo, :root:is([data-font='large'], [data-font='xlarge']) .dividend-months__name i { display: none; }
   :root:is([data-font='large'], [data-font='xlarge']) button[aria-pressed='false'] > .dividend-months__value { visibility: hidden; }
 }

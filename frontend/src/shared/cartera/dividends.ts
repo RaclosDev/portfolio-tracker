@@ -1,6 +1,10 @@
 /** Previsión de dividendos: lo que se espera cobrar en los próximos doce meses con las acciones que se tienen hoy. */
+import type { Quote } from '../types.ts';
 import { shiftDate } from './history.ts';
+import { brokerShares, MINOR_CURRENCIES, sortOperations } from './ledger.ts';
 import { cents } from './money.ts';
+import { isIncome, type OperationType } from './operations.ts';
+import type { Operation } from './schemas.ts';
 import type { HoldingRow } from './view.ts';
 
 /** Dividendos por acción de un valor, en la divisa en la que cotiza y por fecha ex. */
@@ -122,3 +126,125 @@ export function forecastDividends(open: readonly HoldingRow[], data: Record<stri
     totalEur: cents(expected.reduce((s, e) => s + (e.eur ?? 0), 0)),
   };
 }
+
+/** Días desde la fecha ex: antes del primero el dinero no suele haber llegado; pasado el segundo, ya no se propone. */
+export const DUE_FROM_DAYS = 15;
+export const DUE_TO_DAYS = 60;
+/** Con un split tan reciente, el importe por acción guardado puede ser aún el de antes. */
+const SPLIT_SETTLED_DAYS = 4;
+/** Un pago menor que esta parte del precio, en peniques, suele venir en libras: cien veces menos. */
+const MINOR_MIN_YIELD = 0.0005;
+
+/** Un dividendo ya repartido que no está en el registro: uno por valor y bróker. */
+export interface DueDividend {
+  /** Identifica el aviso al ocultarlo; acaba en la fecha ex (ver `keepHidden`). */
+  key: string;
+  /** Ticker de la posición y el que se usa en ese bróker (con el mismo ISIN en dos bolsas pueden ser distintos). */
+  ticker: string;
+  opTicker: string;
+  name: string;
+  broker: string | null;
+  /** Fecha ex, no la de cobro. */
+  date: string;
+  /** Las que había el día antes de la fecha ex, en acciones de hoy: el importe por acción ya viene tras los splits. */
+  shares: number;
+  perShare: number;
+  currency: string;
+  /** El importe en euros se puede calcular; si no (divisa o escala dudosas), lo escribe la persona. */
+  priced: boolean;
+}
+
+/** Lo que cuenta como dividendo ya apuntado: cualquier cobro y las acciones liberadas. */
+const covers = (type: OperationType) => isIncome(type) || type === 'scrip';
+const brokerId = (broker: string | null | undefined) => (broker ?? '').trim().toLowerCase();
+
+/** Acciones de cada bróker antes de `date`, en la escala de hoy. `operations`, ya en orden. */
+function heldBefore(operations: readonly Operation[], date: string) {
+  const shares: Record<string, number> = {};
+  const last = new Map<string, Operation>();
+  for (const o of operations) {
+    if (o.date >= date) break;
+    if (o.type === 'split') for (const b of Object.keys(shares)) shares[b]! *= o.splitRatio ?? 1;
+    const sign = o.type === 'buy' || o.type === 'transfer_in' || o.type === 'scrip' ? 1 : o.type === 'sell' || o.type === 'transfer_out' ? -1 : 0;
+    if (!sign) continue;
+    const b = brokerId(o.broker);
+    shares[b] = (shares[b] ?? 0) + sign * (o.shares ?? 0);
+    last.set(b, o);
+  }
+  // Los splits de después no cambian lo que había, pero sí la escala en la que se cuenta.
+  const scale = operations.reduce((r, o) => (o.type === 'split' && o.date >= date ? r * (o.splitRatio ?? 1) : r), 1);
+  const total = Object.values(shares).reduce((s, n) => s + n, 0);
+  if (!(total > 1e-6)) return [];
+  return brokerShares({ shares: total, sharesByBroker: shares }).map(([id, n]) => ({ id, shares: n * scale, last: last.get(id)! }));
+}
+
+/**
+ * Dividendos repartidos hace entre 15 y 60 días que no están en el registro. Cada cobro tapa un solo pago del mismo
+ * bróker (o de cualquiera, si en una de las dos partes no se sabe), del más antiguo al más nuevo y empezando antes de
+ * la ventana: así el cobro de un pago anterior no tapa el siguiente.
+ */
+export function dueDividends({ open, operations, data, quotes, today, stale = false }: {
+  open: readonly HoldingRow[];
+  operations: readonly Operation[];
+  data: Record<string, HoldingDividends>;
+  quotes: Record<string, Pick<Quote, 'currency' | 'price'> | undefined>;
+  today: string;
+  /** Los dividendos son los últimos que llegaron, no los de ahora. */
+  stale?: boolean;
+}): DueDividend[] {
+  const first = shiftDate(today, -DUE_TO_DAYS);
+  const last = shiftDate(today, -DUE_FROM_DAYS);
+  const start = shiftDate(first, -DUE_TO_DAYS);
+  const out: DueDividend[] = [];
+  for (const row of open) {
+    // Siempre la misma bolsa, aunque la de la valoración cambie a lo largo del día: lo ocultado va por fecha.
+    const listing = row.listings.find((l) => data[l.ticker]?.dividends.length);
+    const own = listing && data[listing.ticker];
+    if (!own) continue;
+    const payments = own.dividends.filter((d) => d.amount > 0 && d.date >= start && d.date <= last).sort((a, b) => a.date.localeCompare(b.date));
+    if (!payments.some((p) => p.date >= first)) continue;
+    const ops = sortOperations(operations.filter((o) => row.ledger.members.includes(o.ticker)));
+    const free = new Set(ops.filter((o) => covers(o.type) && o.date >= start));
+    const quote = listing.symbol ? quotes[listing.symbol] : undefined;
+    const currency = quote?.currency ?? listing.currency;
+    for (const p of payments) {
+      const until = shiftDate(p.date, DUE_TO_DAYS);
+      let holders = heldBefore(ops, p.date);
+      // Primero los del mismo bróker, para que uno sin bróker quede para quien no tenga el suyo.
+      for (const exact of [true, false]) {
+        holders = holders.filter((h) => {
+          const found = [...free].find((o) => {
+            const b = brokerId(o.broker);
+            return o.date >= p.date && o.date <= until && (b === h.id || (!exact && (!b || !h.id)));
+          });
+          if (found) free.delete(found);
+          return !found;
+        });
+      }
+      if (p.date < first) continue;
+      const split = ops.findLast((o) => o.type === 'split' && o.date >= p.date);
+      const scaled = !split || (!stale && !own.stale && split.date <= shiftDate(today, -SPLIT_SETTLED_DAYS));
+      // Sin cotización no se sabe en qué unidad viene: el valor puede estar guardado en libras y el dividendo, en peniques.
+      const unit = !!quote?.currency && !(Object.hasOwn(MINOR_CURRENCIES, currency) && !(p.amount >= (quote.price ?? Infinity) * MINOR_MIN_YIELD));
+      for (const h of holders) {
+        out.push({
+          key: `${row.ticker}:${h.id}:${p.date}`, ticker: row.ticker, opTicker: h.last.ticker, name: row.name, broker: h.last.broker?.trim() || null,
+          date: p.date, shares: h.shares, perShare: p.amount, currency, priced: scaled && unit,
+        });
+      }
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, 'es') || (a.broker ?? '').localeCompare(b.broker ?? '', 'es'));
+}
+
+/** Hay algún cobro en el registro. Quien no los apunta no quiere que se los recuerden. */
+export const recordsDividends = (operations: readonly Pick<Operation, 'type'>[]) => operations.some((o) => covers(o.type));
+
+/** Bruto en euros. `rate`: unidades de la divisa por 1 € el día ex; sin él no se calcula (el de hoy daría otra cifra). */
+export function dueGross(d: Pick<DueDividend, 'shares' | 'perShare' | 'currency' | 'priced'>, rate: number | null | undefined): number | null {
+  const r = d.currency === 'EUR' ? 1 : rate;
+  return d.priced && r != null && r > 0 ? cents((d.shares * d.perShare) / r) : null;
+}
+
+/** Lo ocultado que aún puede salir: lo que ya ha dejado la ventana se quita. */
+export const keepHidden = (keys: readonly string[], today: string) => keys.filter((k) => k.slice(-10) >= shiftDate(today, -DUE_TO_DAYS));

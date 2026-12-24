@@ -7,7 +7,8 @@ test('la previsión de dividendos sale por mes, y un mes enseña solo sus pagos'
   const months = page.getByRole('group', { name: 'Previsión por mes' }).getByRole('button');
   await expect(months).toHaveCount(13);
   const calendar = page.getByRole('region', { name: 'Calendario' });
-  await expect(calendar.getByRole('heading', { level: 3 })).toHaveCount(4);
+  // Los meses: «Por apuntar», que va delante, no es uno.
+  await expect(calendar.getByRole('heading', { level: 3, name: / de \d{4}$/ })).toHaveCount(4);
   await calendar.getByRole('button', { name: 'Ver los 12 meses' }).click();
   expect(await calendar.getByRole('heading', { level: 3 }).count()).toBeGreaterThan(4);
 
