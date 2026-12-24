@@ -165,7 +165,7 @@ function pick<T>(server: Prefs | undefined, local: unknown, key: string, fallbac
 /** Lo que se guarda en la cuenta (el resto de claves del navegador son de cada dispositivo). */
 const SYNCED_PREFIXES = ['watchlist.velas.', 'watchlist.orden.', 'watchlist.filtros.', 'watchlist.cartera.orden.'];
 const SYNCED_KEYS = new Set([
-  'cartera.filtros', 'watchlist.ficha.movil', 'watchlist.evolucion.indice', 'watchlist.detalle.vista',
+  'cartera.filtros', 'cartera.dividendos.ocultos', 'cartera.splits.ocultos', 'watchlist.ficha.movil', 'watchlist.evolucion.indice', 'watchlist.detalle.vista',
   'watchlist.cartera.reparto', 'watchlist.cartera.evolucion', 'watchlist.cartera.detalle.pestana', 'watchlist.cartera.detalle.resumen',
   'watchlist.cartera.columnaMovil', 'watchlist.cartera.etiquetas',
 ]);
@@ -176,6 +176,23 @@ export const LOCAL_OWNER = 'watchlist.preferencias.cuenta';
 const DEMO_OWNER = 'demo';
 
 /**
+ * Fuera las copias locales. También al restaurar una copia de seguridad: mandan las preferencias que trae, y lo que ella
+ * no tenía volvía a subir desde este navegador.
+ */
+export function dropLocalPrefs() {
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && isSyncedKey(key)) keys.push(key);
+    }
+    keys.forEach((key) => localStorage.removeItem(key));
+  } catch {
+    /* sin almacenamiento: no hay copias */
+  }
+}
+
+/**
  * Antes de usar las copias locales con una cuenta. Si son de otra cuenta (quien entró antes en este navegador) o de
  * la demo, se tiran: si no, al entrar subían a la cuenta nueva como si fueran suyas. Si son de la misma, se quedan y
  * suben como siempre (así el móvil ve los indicadores del ordenador). Las que se guardaron antes de anotar de quién
@@ -184,14 +201,7 @@ const DEMO_OWNER = 'demo';
 export function claimLocalPrefs(account: string) {
   try {
     const owner = localStorage.getItem(LOCAL_OWNER);
-    if (owner !== null && owner !== account) {
-      const keys: string[] = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && isSyncedKey(key)) keys.push(key);
-      }
-      keys.forEach((key) => localStorage.removeItem(key));
-    }
+    if (owner !== null && owner !== account) dropLocalPrefs();
     localStorage.setItem(LOCAL_OWNER, account);
   } catch {
     /* sin almacenamiento: no hay copias */
