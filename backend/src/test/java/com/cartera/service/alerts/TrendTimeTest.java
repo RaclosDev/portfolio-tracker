@@ -84,4 +84,45 @@ class TrendTimeTest {
             assertThat(AlertRules.lineAt("NVDA", line, bars.get(i))).as(bars.get(i).toString()).isCloseTo(100 + 0.1 * (i - first), within(1e-6));
         }
     }
+
+    record Caso(String name, String symbol, Line line, List<List<Object>> values) {
+    }
+
+    /** Las velas de verdad de {@code trendLineReal.test.ts}: bolsas fuera de la tabla, pausa de mediodía, futuros y huecos. */
+    static Stream<Arguments> velasReales() throws java.io.IOException {
+        try (var in = TrendTimeTest.class.getResourceAsStream("/lineas-velas-reales.json")) {
+            return Stream.of(JSON.readValue(in, Caso[].class)).map(c -> Arguments.of(c.name(), c));
+        }
+    }
+
+    private static final tools.jackson.databind.json.JsonMapper JSON = tools.jackson.databind.json.JsonMapper.builder().build();
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("velasReales")
+    void conLasVelasDeVerdadValeLoMismoQueEnLaWeb(String name, Caso caso) throws Exception {
+        // Guardado y vuelto a leer (ajustes, copia de seguridad), sigue siendo el mismo.
+        Line line = JSON.readValue(JSON.writeValueAsString(caso.line()), Line.class);
+        assertThat(line).isEqualTo(caso.line());
+        for (List<Object> v : caso.values()) {
+            double expected = ((Number) v.get(1)).doubleValue();
+            assertThat(AlertRules.lineAt(caso.symbol(), line, Instant.parse((String) v.get(0)))).as((String) v.get(0)).isCloseTo(expected, within(1e-4));
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    void enSemanasAvanzaAlEmpezarLaSemana() {
+        Line line = new Line("2026-12-07", 100, "2026-12-14", 101, null, null, null, null, 5);
+        assertThat(AlertRules.lineAt("SAN.MC", line, Instant.parse("2026-12-18T12:00:00Z"))).isEqualTo(101);
+        assertThat(AlertRules.lineAt("SAN.MC", line, Instant.parse("2026-12-20T12:00:00Z"))).isEqualTo(101);
+        assertThat(AlertRules.lineAt("SAN.MC", line, Instant.parse("2026-12-21T12:00:00Z"))).isEqualTo(102);
+        assertThat(AlertRules.lineAt("SAN.MC", line, Instant.parse("2026-12-24T12:00:00Z"))).isEqualTo(102);
+    }
+
+    @org.junit.jupiter.api.Test
+    void unasVelasQueNoSeEntiendenNoValen() {
+        assertThat(new com.cartera.dto.Settings.Grid("Asia/Seoul", List.of(540, 6)).isUsable()).isTrue();
+        assertThat(new com.cartera.dto.Settings.Grid("Asia/Nada", List.of(540, 6)).isUsable()).isFalse();
+        assertThat(new com.cartera.dto.Settings.Grid("Asia/Seoul", List.of(540, 6, 600)).isUsable()).isFalse();
+        assertThat(new com.cartera.dto.Settings.Grid("Asia/Seoul", List.of(540, 0)).isUsable()).isFalse();
+    }
 }

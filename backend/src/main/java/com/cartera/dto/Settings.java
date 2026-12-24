@@ -87,7 +87,9 @@ public record Settings(
      * Línea de tendencia: dos puntos (fecha o fecha y hora UTC, y precio); se prolonga en el tiempo. {@code step}: minutos
      * de cada vela del gráfico intradía donde se dibujó (null en las diarias y en los avisos anteriores a este dato).
      * {@code ext}: con horario ampliado, velas de fuera de la sesión que pasan entre una y la siguiente (null, ninguna).
-     * {@code log}: dibujada con escala logarítmica, es recta en logaritmos.
+     * {@code log}: dibujada con escala logarítmica, es recta en logaritmos. {@code grid}: las velas que tiene de verdad cada
+     * sesión del gráfico (null, las del horario de su bolsa y las {@code ext}). {@code every}: en velas de varios días o
+     * semanas, las sesiones de cada una; la línea avanza al empezar la vela, contando desde {@code t2}.
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Line(
@@ -97,14 +99,44 @@ public record Settings(
             double p2,
             @Min(1) @Max(1440) Integer step,
             @JsonInclude(JsonInclude.Include.NON_NULL) @Min(0) @Max(1440) Integer ext,
-            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean log) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean log,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Valid Grid grid,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Min(2) @Max(1000) Integer every) {
 
         public Line(String t1, double p1, String t2, double p2) {
-            this(t1, p1, t2, p2, null, null, null);
+            this(t1, p1, t2, p2, null, null, null, null, null);
         }
 
         public Line(String t1, double p1, String t2, double p2, Integer step) {
-            this(t1, p1, t2, p2, step, null, null);
+            this(t1, p1, t2, p2, step, null, null, null, null);
+        }
+
+        public Line(String t1, double p1, String t2, double p2, Integer step, Integer ext, Boolean log) {
+            this(t1, p1, t2, p2, step, ext, log, null, null);
+        }
+    }
+
+    /**
+     * Las velas de cada sesión en un gráfico intradía: por tramos seguidos, el minuto del día en que empieza cada uno (en la
+     * zona {@code tz}) y cuántas velas son.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record Grid(@NotNull @Size(max = 40) String tz, @NotNull @Size(min = 2, max = 1440) List<@NotNull @Min(0) @Max(1440) Integer> slots) {
+
+        @com.fasterxml.jackson.annotation.JsonIgnore
+        @jakarta.validation.constraints.AssertTrue(message = "velas de la línea no válidas")
+        public boolean isUsable() {
+            if (tz == null || slots == null || slots.isEmpty() || slots.size() % 2 != 0) return false;
+            for (int i = 0; i < slots.size(); i += 2) {
+                if (slots.get(i) == null || slots.get(i + 1) == null || slots.get(i + 1) < 1) return false;
+                if (i > 0 && slots.get(i) <= slots.get(i - 2)) return false;
+            }
+            try {
+                java.time.ZoneId.of(tz);
+                return true;
+            } catch (java.time.DateTimeException e) {
+                return false;
+            }
         }
     }
 

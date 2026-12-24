@@ -178,6 +178,13 @@ export const settingsSchema = z.object({
             step: z.number().int().min(1).max(1440).nullable().optional(),
             /** Con horario ampliado, velas de fuera de la sesión que pasan entre una y la siguiente. */
             ext: z.number().int().min(0).max(1440).nullable().optional(),
+            /** Las velas de cada sesión en su gráfico: por tramos seguidos, el minuto en que empieza cada uno (en `tz`) y cuántas son. */
+            grid: z
+              .object({ tz: z.string().max(40), slots: z.array(z.number().int().min(0).max(1440)).min(2).max(1440) })
+              .nullable()
+              .optional(),
+            /** En velas de varios días o semanas, las sesiones de cada una: la línea avanza al empezar la vela, contando desde `t2`. */
+            every: z.number().int().min(2).max(1000).nullable().optional(),
             /** Dibujada con escala logarítmica: es recta en logaritmos. */
             log: z.boolean().nullable().optional(),
           })
