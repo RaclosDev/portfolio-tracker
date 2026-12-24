@@ -94,6 +94,7 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Velocidad y móvil
 
+- Si abres la app sin conexión, al volver la red el gráfico, la composición y las cotizaciones se ponen al día solos (#351).
 - Si quitas este navegador desde otro dispositivo, o lo usó otra cuenta, la app dice que ya no recibe avisos y te deja activarlo otra vez; los dispositivos caducados desaparecen al enviar la prueba (#349).
 - Si se publica una versión nueva mientras escribes, ya no se pierde lo escrito: la app avisa y recargas cuando quieras (#349).
 - En el móvil, los avisos de arriba ocupan menos líneas, con los botones debajo (#349).
