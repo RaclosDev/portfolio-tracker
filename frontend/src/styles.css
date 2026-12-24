@@ -935,7 +935,7 @@ fieldset.form__section { min-inline-size: 0; }
 .settings__panel .list-admin__actions { flex: none; }
 .settings__reset { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); margin-bottom: 14px; }
 .settings__reset:hover:not(:disabled) { color: var(--text); }
-.settings__logout { display: inline-flex; align-items: center; gap: 8px; }
+.settings__logout { display: inline-flex; align-items: center; gap: 8px; color: inherit; }
 .setting-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .setting-row:has(select) { grid-template-columns: minmax(0, 1fr) fit-content(68%); }
 .setting-row:has(select) > * { min-width: 0; }
