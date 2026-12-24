@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { isSaving, reloadWhenSaved, trackSaving, whileSaving } from './saving.ts';
+import { isSaving, reloadWhenSaved, savedInTime, trackSaving, whileSaving } from './saving.ts';
 
 const reload = vi.fn();
 const listen = vi.fn();
@@ -45,6 +45,22 @@ it('si no se puede guardar, recarga igual, con la pregunta del navegador; sin re
   expect(listen).toHaveBeenCalledWith('beforeunload', expect.any(Function), { once: true });
   vi.stubGlobal('navigator', { onLine: false });
   void reloadWhenSaved();
+  await vi.advanceTimersByTimeAsync(0);
   expect(reload).toHaveBeenCalledTimes(2);
+  stop();
+});
+
+it('antes de salir prueba a guardar ya lo que esperaba a otro intento, y dice si algo se perdería', async () => {
+  let left = true;
+  const retry = vi.fn(() => { setTimeout(() => { left = false; }, 500); });
+  const stop = trackSaving(() => left, retry);
+  const saved = savedInTime();
+  await vi.advanceTimersByTimeAsync(600);
+  await expect(saved).resolves.toBe(true);
+  expect(retry).toHaveBeenCalledTimes(1);
+  left = true;
+  vi.stubGlobal('navigator', { onLine: false });
+  await expect(savedInTime()).resolves.toBe(false);
+  expect(retry).toHaveBeenCalledTimes(1);
   stop();
 });

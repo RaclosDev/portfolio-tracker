@@ -36,6 +36,7 @@ beforeEach(() => {
   events = [];
   storage = new MemoryStorage();
   vi.stubGlobal('localStorage', storage);
+  vi.stubGlobal('document', { visibilityState: 'visible' });
   vi.stubGlobal('window', {
     location: { pathname: '/', replace: vi.fn() },
     dispatchEvent: (e: Event) => { events.push(e.type); return true; },
@@ -321,14 +322,88 @@ describe('cliente de la API: escrituras', () => {
   });
 });
 
+describe('cada guardado ante cada respuesta', () => {
+  type Api = Awaited<ReturnType<typeof load>>['api'];
+  const SAVES: [string, 'alta' | 'cambio', (api: Api) => Promise<unknown>][] = [
+    ['operación nueva', 'alta', (api) => api.createOperation({} as never, undefined, 'id-1')],
+    ['operación cambiada', 'cambio', (api) => api.updateOperation(1, {} as never)],
+    ['operación borrada', 'cambio', (api) => api.deleteOperation(1, 2)],
+    ['bróker de varias', 'alta', (api) => api.setBroker([1], 'ING')],
+    ['datos de un valor', 'cambio', (api) => api.updateInstrument('A', {})],
+    ['importar operaciones', 'alta', (api) => api.importCartera({} as never)],
+    ['valor vigilado nuevo', 'alta', (api) => api.createItem({} as never)],
+    ['valor vigilado cambiado', 'cambio', (api) => api.updateItem(1, {})],
+    ['valor vigilado borrado', 'cambio', (api) => api.deleteItem(1)],
+    ['lista nueva', 'alta', (api) => api.createList('x')],
+    ['lista renombrada', 'cambio', (api) => api.renameList(1, 'x')],
+    ['lista borrada', 'cambio', (api) => api.deleteList(1)],
+    ['importar una lista', 'alta', (api) => api.importRows(1, [])],
+    ['ajustes', 'cambio', (api) => api.updateSettings({})],
+    ['preferencias y efectivo', 'cambio', (api) => api.updatePrefs({})],
+    ['orden descartada', 'cambio', (api) => api.dismissTouchedOrder(1)],
+    ['valor visitado', 'alta', (api) => api.visit({ symbol: 'A' } as never)],
+    ['visitado quitado', 'cambio', (api) => api.unvisit('A')],
+    ['dibujos', 'cambio', (api) => api.saveDrawings('A', [])],
+    ['copia importada', 'alta', (api) => api.importBackup({} as never)],
+    ['copia restaurada', 'alta', (api) => api.restoreSnapshot(1)],
+  ];
+  /** Una sola carga: volver a cargarlo en cada caso era lo que tardaba. */
+  let m: Awaited<ReturnType<typeof load>>;
+  beforeEach(async () => { m ??= await load(); });
+  const run = async (save: (api: Api) => Promise<unknown>, answer: Handler) => {
+    handler = (url, init) => (url === '/api/auth/password/login' || url === '/api/auth/session/refresh' ? json(200, { accessToken: 't', user: USER }) : answer(url, init));
+    await m.api.login('a', 'b');
+    calls.length = 0;
+    const error = (await save(m.api).then(() => null, (e: unknown) => e)) as InstanceType<typeof m.ApiError>;
+    return { error, unconfirmed: m.isUnconfirmed(error), sent: calls.filter((c) => c.url !== '/api/auth/session/refresh').length };
+  };
+
+  it.each(SAVES)('%s: 403, 409, 429, 500 y 503 llegan con su motivo y no se repiten solos', async (_, __, save) => {
+    for (const status of [403, 409, 429, 500, 503]) {
+      const { error, unconfirmed, sent } = await run(save, () => json(status, { error: 'motivo' }));
+      expect([error.status, error.message, unconfirmed, sent]).toEqual([status, 'motivo', false, 1]);
+    }
+  });
+
+  it.each(SAVES)('%s: sin respuesta, un 502 de por medio o la red cortada: solo un alta queda en duda', async (_, kind, save) => {
+    for (const answer of [() => { throw new TypeError('Failed to fetch'); }, () => new Response('<html>', { status: 502 })]) {
+      const { error, unconfirmed, sent } = await run(save, answer);
+      expect([error.status, unconfirmed, sent]).toEqual([0, kind === 'alta', 1]);
+    }
+  });
+
+  it.each(SAVES)('%s: con el token caducado se renueva y se repite una sola vez', async (_, __, save) => {
+    let first = true;
+    const ok = await run(save, () => { if (first) { first = false; return json(401, {}); } return json(200, []); });
+    expect([ok.error, ok.sent]).toEqual([null, 2]);
+    const lost = await run(save, () => json(401, { error: 'no' }));
+    expect([lost.error.status, lost.sent]).toEqual([401, 2]);
+  });
+
+  it('si en otra pestaña ha entrado otra cuenta, nada se guarda en la suya', async () => {
+    for (const [name, , save] of SAVES) {
+      handler = () => json(200, { accessToken: 'ana', user: USER });
+      await m.api.login('a', 'b');
+      handler = (url, init) => (url === '/api/auth/session/refresh' ? json(200, { accessToken: 'luis', user: { ...USER, id: 'u-2' } })
+        : (init.headers as Record<string, string>).Authorization === 'Bearer luis' ? json(200, []) : json(401, {}));
+      // Al renovar el token caducado, y después, con el nuevo ya puesto.
+      await expect(save(m.api), name).rejects.toMatchObject({ status: 401 });
+      await expect(save(m.api), name).rejects.toThrow('otra cuenta');
+    }
+    expect(calls.filter((c) => c.auth === 'Bearer luis')).toEqual([]);
+  });
+});
+
 describe('guardados que cambian la pantalla', () => {
-  it('lo del propio móvil no cuenta; una preferencia, sí', async () => {
-    const { api, writesSeen } = await load();
-    handler = () => json(200, {});
+  it('lo del propio móvil no cuenta; crear una lista, sí, mientras no contesta', async () => {
+    const { api } = await load();
+    const { isWriting } = await import('./userData.ts');
+    const during: boolean[] = [];
+    handler = () => { during.push(isWriting()); return json(200, {}); };
     await api.nativeProbe('t').catch(() => undefined);
     await api.androidAppVersion(4).catch(() => undefined);
-    expect(writesSeen().total).toBe(0);
     await api.createList('Bancos').catch(() => undefined);
-    expect(writesSeen().total).toBe(1);
+    expect(during).toEqual([false, false, true]);
+    expect(isWriting()).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
-import { forceRefresh, isAffected, noteSave, USER_DATA } from './userData.ts';
+import { beforeAsking, forceRefresh, isAffected, isWriting, noteSave, USER_DATA } from './userData.ts';
 
 describe('qué se vuelve a pedir tras guardar', () => {
   it('guardar un valor refresca las listas, no la cartera ni los dibujos del gráfico', () => {
@@ -36,12 +36,79 @@ describe('«Actualizar» con un guardado a mitad', () => {
   };
 
   it('no pisa lo guardado con una respuesta de antes: se vuelve a pedir', async () => {
-    expect(await run(() => noteSave(USER_DATA.operations))).toEqual(['nuevo', true]);
-    expect(await run(() => noteSave())).toEqual(['nuevo', true]);
+    expect(await run(() => noteSave('POST', '/api/operations')())).toEqual(['nuevo', true]);
+    expect(await run(() => noteSave('POST', '/api/backup')())).toEqual(['nuevo', true]);
   });
 
   it('sin guardados, o de otra pantalla, vale', async () => {
     expect(await run()).toEqual(['viejo', false]);
-    expect(await run(() => noteSave(USER_DATA.items))).toEqual(['viejo', false]);
+    expect(await run(() => noteSave('PATCH', '/api/items/3')())).toEqual(['viejo', false]);
+  });
+});
+
+describe('una respuesta que llega tarde', () => {
+  const KEYS = [['settings'], ['lists'], ['visited'], ['portfolio'], ['touchedOrders'], ['prefs'], ['watchlist', 4]];
+  const shown = () => {
+    const qc = new QueryClient();
+    for (const key of KEYS) qc.setQueryData(key, 'aquí', { updatedAt: Date.now() - 1000 });
+    return qc;
+  };
+  const kept = (qc: QueryClient) => KEYS.filter((key) => qc.getQueryData(key) === 'aquí').map(([key]) => key);
+  const answer = (qc: QueryClient, put: ReturnType<typeof beforeAsking>) => { for (const key of KEYS) put(key, 'tarde'); return kept(qc); };
+
+  it.each([
+    ['PATCH', '/api/prefs', ['prefs']],
+    ['DELETE', '/api/orders/touched/1?side=sell', ['touchedOrders']],
+    ['POST', '/api/visited', ['visited', 'watchlist']],
+    ['DELETE', '/api/operations/7', ['portfolio']],
+    ['PATCH', '/api/items/7', ['lists', 'touchedOrders', 'watchlist']],
+    ['PUT', '/api/settings/price-alerts/a', ['settings']],
+    ['PATCH', '/api/settings', KEYS.map(([key]) => key)],
+    ['POST', '/api/orders/touched/check', []],
+    ['GET', '/api/portfolio', []],
+  ])('%s %s: solo se queda lo que toca, y se vuelve a pedir', (method, url, keep) => {
+    const qc = shown();
+    const put = beforeAsking(qc);
+    noteSave(method, url)();
+    expect(answer(qc, put)).toEqual(keep);
+    expect(KEYS.filter((key) => qc.getQueryState(key)!.isInvalidated).map(([key]) => key)).toEqual(keep);
+  });
+
+  it('uno que ya viajaba al pedirla también cuenta; uno ya contestado, no', () => {
+    const qc = shown();
+    const done = noteSave('PATCH', '/api/prefs');
+    expect(isWriting()).toBe(true);
+    const during = beforeAsking(qc);
+    done();
+    expect(isWriting()).toBe(false);
+    const after = beforeAsking(qc);
+    expect(during(['prefs'], 'tarde').put).toBe(false);
+    expect(after(['prefs'], 'ahora').put).toBe(true);
+  });
+
+  it('la respuesta de un guardado vale, salvo que haya otro detrás', () => {
+    const qc = shown();
+    const first = beforeAsking(qc, { own: 1 });
+    noteSave('POST', '/api/visited')();
+    expect(first(['visited'], 'uno').put).toBe(true);
+    const again = beforeAsking(qc, { own: 1 });
+    noteSave('POST', '/api/visited')();
+    noteSave('POST', '/api/visited')();
+    expect(again(['visited'], 'uno sin el dos').put).toBe(false);
+  });
+
+  it('con `newest`, lo que ha llegado después de pedirla se queda y no se pide otra vez', () => {
+    const qc = shown();
+    const put = beforeAsking(qc, { newest: true });
+    qc.setQueryData(['portfolio'], 'aquí', { updatedAt: Date.now() + 5 });
+    expect(answer(qc, put)).toEqual(['portfolio']);
+    expect(qc.getQueryState(['portfolio'])!.isInvalidated).toBe(false);
+  });
+
+  it('sin nada en pantalla se pone aunque haya habido un guardado', () => {
+    const qc = new QueryClient();
+    const put = beforeAsking(qc);
+    noteSave('PATCH', '/api/prefs')();
+    expect(put(['prefs'], 'x').put).toBe(true);
   });
 });

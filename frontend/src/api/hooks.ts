@@ -3,7 +3,7 @@ import { keepPreviousData, notifyManager, useMutation, useQuery, useQueryClient,
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { invalidateUserData, reloadRestored } from './bootstrap.ts';
 import { prefetchUnseen, rememberedQuery } from './lastSeen.ts';
-import { forceRefresh, USER_DATA } from './userData.ts';
+import { beforeAsking, forceRefresh, USER_DATA } from './userData.ts';
 import { api, isUnconfirmed, type SettingsPatch, type Session } from './client.ts';
 import { pollInterval, renewing } from './marketPoll.ts';
 
@@ -86,6 +86,7 @@ export function useSaveItem(settled?: boolean) {
     mutationFn: ({ id, data }: { id?: number; data: ItemInput | ItemPatch }) =>
       id ? api.updateItem(id, data) : api.createItem(data as ItemInput),
     onSuccess: invalidate,
+    onError: ifUnconfirmed(invalidate),
   });
 }
 
@@ -98,20 +99,22 @@ export function useUpdateSettings() {
   const qc = useQueryClient();
   const invalidate = useInvalidateAll();
   return useMutation({
-    mutationFn: (p: SettingsPatch) => api.updateSettings(p),
-    // Lo guardado, ya: si la petición siguiente fallaba o tardaba, la app volvía a los ajustes de antes.
-    onSuccess: async (saved) => {
+    mutationFn: async (p: SettingsPatch) => {
+      const put = beforeAsking(qc, { own: 1 });
+      const saved = await api.updateSettings(p);
+      // Lo guardado, ya: si la petición siguiente fallaba o tardaba, la app volvía a los ajustes de antes.
       await qc.cancelQueries({ queryKey: keys.settings });
-      qc.setQueryData(keys.settings, saved);
-      await invalidate();
+      put(keys.settings, saved);
+      return saved;
     },
+    onSuccess: invalidate,
   });
 }
 
 export function useListMutations() {
   const invalidate = useInvalidateAll(USER_DATA.lists);
   return {
-    create: useMutation({ mutationFn: api.createList, onSuccess: invalidate }),
+    create: useMutation({ mutationFn: api.createList, onSuccess: invalidate, onError: ifUnconfirmed(invalidate) }),
     rename: useMutation({
       mutationFn: ({ id, name }: { id: number; name: string }) => api.renameList(id, name),
       onSuccess: invalidate,
@@ -169,12 +172,14 @@ export function useOperationMutations() {
         return edited ? api.updateOperation(saved.id, { ...data, version: saved.version }, instrument) : saved;
       },
       onSuccess: invalidate,
+      onError: ifUnconfirmed(invalidate),
     }),
     remove: useMutation({ mutationFn: ({ id, version }: { id: number; version?: number }) => api.deleteOperation(id, version), onSuccess: invalidate }),
     setBroker: useMutation({
       mutationFn: ({ ids, broker, needsReview }: { ids: number[]; broker: string | null; needsReview?: boolean }) =>
         api.setBroker(ids, broker, needsReview),
       onSuccess: invalidate,
+      onError: ifUnconfirmed(invalidate),
     }),
     updateInstrument: useMutation({
       mutationFn: ({ ticker, patch }: { ticker: string; patch: InstrumentPatch }) => api.updateInstrument(ticker, patch),

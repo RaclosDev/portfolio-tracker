@@ -111,3 +111,28 @@ test('la página de una wifi que pide entrar no se guarda como si fuera la app',
   await page.waitForTimeout(1500);
   expect(await page.evaluate(async () => (await (await caches.open('app-sin-conexion')).match('/'))?.text() ?? '')).not.toContain('wifi');
 });
+
+test('sin conexión, cada pantalla se abre y se reabre, con su icono', async ({ page, context }) => {
+  test.slow();
+  await visit(page);
+  await page.goto('/cartera');
+  await expect(page).toHaveTitle(/Cartera/);
+  await leave(page);
+  await cutNetwork(page, context);
+  const other = await context.newPage();
+  const errors: string[] = [];
+  other.on('pageerror', (e) => errors.push(e.message));
+  await other.route('**/api/**', (route) => route.abort('internetdisconnected'));
+  for (const path of ['/lista/1', '/lista/visitados', '/cartera', '/cartera/abiertas', '/cartera/exposicion', '/cartera/dividendos', '/cartera/cerradas', '/cartera/registro', '/cartera/renta']) {
+    for (const again of [false, true]) {
+      if (again) await other.reload(); else await other.goto(path);
+      await expect(other.locator('.topbar'), path).toBeVisible();
+      await expect(other.getByText('Sin conexión').first(), path).toBeAttached();
+      await expect(other.getByText('Algo ha fallado'), path).toHaveCount(0);
+      expect(new URL(other.url()).pathname).toBe(path);
+    }
+  }
+  const icon = await other.locator('.topbar .brand img').evaluate((img: HTMLImageElement) => ({ ok: img.complete && img.naturalWidth > 0, inside: img.src.startsWith('data:') }));
+  expect(icon).toEqual({ ok: true, inside: true });
+  expect(errors).toEqual([]);
+});

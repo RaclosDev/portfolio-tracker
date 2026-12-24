@@ -2,15 +2,15 @@
  * Lo que aún se está guardando sin que haya un formulario abierto que lo diga: dibujos y preferencias pendientes, y los
  * pasos que van detrás de una operación. Recargar entonces lo perdería.
  */
-const saving = new Set<() => boolean>();
+const saving = new Map<() => boolean, (() => void) | undefined>();
 
-/** Apunta cómo saber si queda algo por guardar. Devuelve cómo quitarlo. */
-export function trackSaving(check: () => boolean): () => void {
-  saving.add(check);
+/** Apunta cómo saber si queda algo por guardar y, si espera a otro intento, cómo probar ya. Devuelve cómo quitarlo. */
+export function trackSaving(check: () => boolean, retry?: () => void): () => void {
+  saving.set(check, retry);
   return () => { saving.delete(check); };
 }
 
-export const isSaving = () => [...saving].some((check) => check());
+export const isSaving = () => [...saving.keys()].some((check) => check());
 
 /** Cuenta como guardado en curso hasta que `work` termine, también entre una petición y la siguiente. */
 export function whileSaving<T>(work: Promise<T>): Promise<T> {
@@ -20,10 +20,16 @@ export function whileSaving<T>(work: Promise<T>): Promise<T> {
 /** Lo más que se espera a que termine de guardarse. */
 const RELOAD_WAIT_MS = 3_000;
 
-/** Recarga pedida por el usuario: espera un momento a lo que se está guardando y, si no llega, el navegador pregunta. */
-export async function reloadWhenSaved(): Promise<void> {
+/** Prueba a guardar ya lo que falta y espera un momento. Falso si algo se perdería al dejar la página. */
+export async function savedInTime(): Promise<boolean> {
+  if (isSaving() && navigator.onLine !== false) for (const retry of saving.values()) retry?.();
   const until = Date.now() + RELOAD_WAIT_MS;
   while (isSaving() && navigator.onLine !== false && Date.now() < until) await new Promise((done) => setTimeout(done, 100));
-  if (isSaving()) window.addEventListener('beforeunload', (e) => e.preventDefault(), { once: true });
+  return !isSaving();
+}
+
+/** Recarga pedida por el usuario: espera un momento a lo que se está guardando y, si no llega, el navegador pregunta. */
+export async function reloadWhenSaved(): Promise<void> {
+  if (!await savedInTime()) window.addEventListener('beforeunload', (e) => e.preventDefault(), { once: true });
   location.reload();
 }

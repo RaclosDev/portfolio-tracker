@@ -19,6 +19,7 @@ import { usePrompt } from './components/usePrompt.tsx';
 import { openOnArrival } from './features/watchlist/Highlights.tsx';
 import { justPlaced, switchSection } from './lib/sectionScroll.ts';
 import { WatchlistPage } from './features/watchlist/WatchlistPage.tsx';
+import { APP_ICON } from './components/appIcon.ts';
 import { Icon } from './components/Icon.tsx';
 import { HoverInfo } from './components/HoverInfo.tsx';
 import { useOnline } from './lib/useOnline.ts';
@@ -465,6 +466,8 @@ function AppScreen({ route }: { route: AppRoute }) {
     : refetchFailed ? `Sin conexión con el servidor · precios de ${timeAgo(generatedAt, now)}`
     : outdated ? outdated
     : `Actualizado ${timeAgo(generatedAt, now)}`;
+  /** Con la cabecera estrecha: lo demás lo dice el botón de actualizar. */
+  const shortLabel = manualRefreshing ? updateLabel : !online || refetchFailed ? 'Sin conexión' : 'Sin actualizar';
   // Lo que se anuncia al perder la conexión, sin el «hace 20 s»: dentro de la región viva, el tiempo relativo (que
   // cambia cada 10 s) hacía que el lector de pantalla repitiera el aviso entero una y otra vez.
   const offlineAnnouncement = manualRefreshing ? '' : !online ? 'Sin conexión: precios guardados' : refetchFailed ? 'Sin conexión con el servidor: precios guardados'
@@ -651,7 +654,7 @@ function AppScreen({ route }: { route: AppRoute }) {
       )}
       <header className={`topbar${searching ? ' topbar--searching' : ''}`} onKeyDown={(e) => e.key === 'Escape' && searching && closeSearch()}>
         <div className="brand">
-          <img src="/favicon.svg" alt="" width={24} height={24} />
+          <img src={APP_ICON} alt="" width={24} height={24} />
           <span className="brand__name">{APP_NAME}</span>
         </div>
 
@@ -712,7 +715,7 @@ function AppScreen({ route }: { route: AppRoute }) {
           </button>
           {fxBadges.length > 0 && <div className="topbar__fx">{fxBadges}</div>}
           {/* Un corte de segundos lo dice el botón de actualizar; el texto, cuando los precios ya son viejos. */}
-          {(outdated || !online || (refetchFailed && now - Date.parse(generatedAt ?? '') > 60_000)) && <span className={`updated updated--${online && !refetchFailed ? 'partial' : 'stale'}`}>{updateLabel}</span>}
+          {(outdated || !online || (refetchFailed && now - Date.parse(generatedAt ?? '') > 60_000)) && <span className={`updated updated--${online && !refetchFailed ? 'partial' : 'stale'}`} data-short={shortLabel}><span>{updateLabel}</span></span>}
           <span className="sr-only" role="status">{offlineAnnouncement}</span>
           <SyncStatus
             label={updateLabel}

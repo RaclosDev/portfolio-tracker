@@ -95,6 +95,21 @@ for (const width of [360, 390, 700, 768, 1440]) {
   });
 }
 
+test('a 360 px con la letra muy grande, los botones de «Orden completada» caben enteros', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await touchedServer(page, 'buy', 'xlarge');
+  await pill(page).click();
+  const dialog = page.getByRole('dialog', { name: 'Orden completada' });
+  const frame = (await dialog.boundingBox())!;
+  for (const name of ['No se ejecutó', 'Revisar y apuntar']) {
+    const button = dialog.getByRole('button', { name });
+    const box = (await button.boundingBox())!;
+    expect(box.x + box.width, name).toBeLessThanOrEqual(frame.x + frame.width);
+    expect(await button.evaluate((e) => e.scrollWidth <= e.clientWidth), name).toBe(true);
+  }
+  expect(await dialog.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+});
+
 for (const width of [820, 1200]) {
   test(`con letra muy grande y una orden tocada, el menú de listas se abre (${width} px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 });
