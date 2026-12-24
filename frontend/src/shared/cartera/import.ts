@@ -975,7 +975,7 @@ export function previewImport(data: Cell[][], headerIndex: number, options: Impo
     if (!fxRate || fxRate <= 0) result.errors.push(NO_FX);
     if (instrument?.currency === 'EUR' && fxRate !== 1) result.errors.push('Para un valor en EUR, el tipo de cambio debe ser 1. Elige los importes en euros, corrige la divisa del valor o deja el cambio sin asignar.');
     // La divisa que el archivo dice de cada cifra tiene que ser la que se le va a poner.
-    const differs = (field: ImportField, expected: string) => { const all = evidence(row, field); return all.length && !all.every((c) => sameCurrency(c, expected)) ? all.join(' y ').replace('$', 'dólares') : null; };
+    const differs = (field: ImportField, expected: string) => { const all = evidence(row, field); return all.length && !all.every((c) => sameCurrency(c, expected)) ? all.map((c) => (c === '$' ? 'dólares' : c)).join(' y ') : null; };
     if (evidence(row, 'shares').some(() => writtenCurrencies(get('shares')).length)) result.errors.push('La cantidad lleva una divisa: parece un importe.');
     const priceIn = currency && differs('price', currency), amountIn = currency && differs('amount', options.amountCurrency === 'EUR' ? 'EUR' : currency);
     if (priceIn) result.errors.push(`El precio está en ${priceIn} y el valor, en ${currency}. Corrige la divisa del valor.`);
