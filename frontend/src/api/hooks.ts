@@ -4,7 +4,7 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { invalidateUserData } from './bootstrap.ts';
 import { prefetchUnseen, rememberedQuery } from './lastSeen.ts';
 import { USER_DATA } from './userData.ts';
-import { api, type Session } from './client.ts';
+import { api, isUnconfirmed, type Session } from './client.ts';
 import { pollInterval, renewing } from './marketPoll.ts';
 
 export const keys = {
@@ -69,6 +69,9 @@ function useInvalidateAll(only?: readonly string[], settled?: boolean) {
   return () => invalidateUserData(qc, only, settled);
 }
 
+/** Sin respuesta puede haberse guardado: se vuelve a pedir, o se seguía viendo (y se podía repetir) lo de antes. */
+const ifUnconfirmed = (invalidate: () => Promise<void>) => (error: unknown) => isUnconfirmed(error) ? invalidate() : undefined;
+
 export function useForceRefresh() {
   const qc = useQueryClient();
   return useMutation({
@@ -111,7 +114,7 @@ export function useListMutations() {
 
 export function useImportBackup() {
   const invalidate = useInvalidateAll();
-  return useMutation({ mutationFn: api.importBackup, onSuccess: invalidate });
+  return useMutation({ mutationFn: api.importBackup, onSuccess: invalidate, onError: ifUnconfirmed(invalidate) });
 }
 
 /**
@@ -168,7 +171,7 @@ export function useOperationMutations() {
       mutationFn: ({ ticker, patch }: { ticker: string; patch: InstrumentPatch }) => api.updateInstrument(ticker, patch),
       onSuccess: invalidate,
     }),
-    importCartera: useMutation({ mutationFn: api.importCartera, onSuccess: invalidate }),
+    importCartera: useMutation({ mutationFn: api.importCartera, onSuccess: invalidate, onError: ifUnconfirmed(invalidate) }),
   };
 }
 
