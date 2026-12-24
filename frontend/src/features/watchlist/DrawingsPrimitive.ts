@@ -10,6 +10,7 @@ import type {
   Time,
 } from 'lightweight-charts';
 import { esFixed } from './chart/constants.ts';
+import type { BarGrid } from '../../lib/barGrid.ts';
 import { channelOffset, DEFAULT_DRAWING_COLOR, FIB_EXT_LEVELS, FIB_LEVELS, FIB_TIME, GANN_RATIOS, regression, round7, toLogical, type Step } from './chartDrawing.ts';
 
 export type XY = [number, number];
@@ -110,6 +111,8 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
   step: Step = 'D';
   /** Velas juntadas en cada una («25D»). */
   mult = 1;
+  /** Las velas de cada sesión del valor, para lo que cae fuera de las que hay. */
+  grid: BarGrid | undefined;
   precision = 2;
   colors = { text: '#5b6372', up: '#16a34a', down: '#dc2626' };
   width = 0;
@@ -163,11 +166,11 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     return this.param?.chart.timeScale().logicalToCoordinate(l as Logical) ?? null;
   }
   private log(t: string) {
-    return toLogical(this.dates, t, this.step, this.mult);
+    return toLogical(this.dates, t, this.step, this.mult, this.grid);
   }
 
   x(t: string): number | null {
-    return this.param?.chart.timeScale().logicalToCoordinate(toLogical(this.dates, t, this.step, this.mult) as Logical) ?? null;
+    return this.param?.chart.timeScale().logicalToCoordinate(toLogical(this.dates, t, this.step, this.mult, this.grid) as Logical) ?? null;
   }
   y(p: number): number | null {
     return this.param?.series.priceToCoordinate(p) ?? null;
@@ -415,7 +418,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       }
       case 'fibchannel': {
         if (!c) return { lines: [[...a, ...b]], areas: [], handles: [a, b] };
-        const off = channelOffset(this.dates, [p0, p1!, p2!], this.step, this.mult);
+        const off = channelOffset(this.dates, [p0, p1!, p2!], this.step, this.mult, this.grid);
         const levels = d.levels ?? FIB_CHANNEL_LEVELS;
         const lines: Seg[] = [];
         for (const l of levels) {
@@ -442,7 +445,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       }
       case 'channel': {
         if (!p2) return { lines: [[...a, ...b]], areas: [], handles: [a, b] };
-        const off = channelOffset(this.dates, [p0, p1!, p2], this.step, this.mult);
+        const off = channelOffset(this.dates, [p0, p1!, p2], this.step, this.mult, this.grid);
         const qa = this.xy({ t: p0.t, p: p0.p + off });
         const qb = this.xy({ t: p1!.t, p: p1!.p + off });
         if (!qa || !qb) return { lines: [[...a, ...b]], areas: [], handles: [a, b, this.xy(p2)] };

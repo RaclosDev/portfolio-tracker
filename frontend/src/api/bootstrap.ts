@@ -4,7 +4,7 @@ import { api, AUTH_CHANGED, LS_SNAPSHOT, type Bootstrap } from './client.ts';
 import { keys, prefetchForOffline } from './hooks.ts';
 import { prefetchHistory } from './savedHistory.ts';
 import { claimLocalPrefs, uploadLocalPrefs } from '../lib/accountPrefs.ts';
-import { isAffected } from './userData.ts';
+import { isAffected, noteSave } from './userData.ts';
 import { LS_LIST, LS_PAGE } from '../routes.ts';
 
 export { LS_LIST, LS_PAGE };
@@ -111,6 +111,7 @@ export async function seedFirstScreen(qc: QueryClient, account?: string): Promis
  * (con `settled` sí: quien pinta el cambio por su cuenta no lo suelta hasta tener los datos nuevos).
  */
 export async function invalidateUserData(qc: QueryClient, only?: readonly string[], settled = false): Promise<void> {
+  noteSave(only);
   const fresh = qc.invalidateQueries({ predicate: (query) => isAffected(query.queryKey[0], only) }).then(() => refreshSnapshot(qc));
   await (settled ? fresh : Promise.race([fresh, new Promise((done) => setTimeout(done, 1000))]));
 }

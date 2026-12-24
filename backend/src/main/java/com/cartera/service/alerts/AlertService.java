@@ -443,8 +443,7 @@ public class AlertService {
         Instant next = silentUntil.get(userId);
         if (next != null && now.isBefore(next)) return;
         LocalDate today = now.atZone(MADRID).toLocalDate();
-        List<Row> orders = rows(data, watchlist.quotes(data.lists().stream().flatMap(l -> l.items().stream())
-                .filter(i -> hasOrder(i, today)).map(ItemResponse::symbol).distinct().toList(), maxAgeMs), today);
+        List<Row> orders = rows(data, orderQuotes(data, today, maxAgeMs), today);
         recordTouched(userId, orders, now);
         if (allClosed(orders)) silentUntil.put(userId, now.plus(SLOW_INTERVAL));
         else silentUntil.remove(userId);
@@ -505,7 +504,7 @@ public class AlertService {
                     Double at = AlertRules.lineAt(pa.symbol(), pa.line(), q, now);
                     if (at != null) out.put(pa.id(), new double[] {price, at});
                 } else if ("indicator".equals(pa.kindOrPrice()) && pa.ind() != null) {
-                    double[] c = closes.computeIfAbsent(pa.symbol(), sym -> dailyCloses(sym, price, "REGULAR".equalsIgnoreCase(q.marketState()), now));
+                    double[] c = closes.computeIfAbsent(pa.symbol(), sym -> dailyCloses(sym, q, now));
                     Double v = IndicatorMath.last(pa.ind().kind(), pa.ind().params(), pa.ind().line(), c);
                     if (v == null) continue;
                     if ("line".equals(pa.ind().target())) {
@@ -524,19 +523,26 @@ public class AlertService {
     }
 
     /**
-     * Cierres diarios con la última sesión al precio en directo: con la bolsa abierta y sin la vela de hoy, se añade;
-     * si no, el precio de ahora es el de la última vela.
+     * Cierres diarios con el precio de ahora en su sesión: si es de un día posterior a la última vela (la fuente aún no
+     * la ha dado), se añade; si no, el precio es el de la última vela.
      */
-    private double[] dailyCloses(String symbol, double live, boolean open, Instant now) {
+    private double[] dailyCloses(String symbol, Quote q, Instant now) {
         var res = market.getCandles(symbol, null);
         List<com.cartera.dto.market.Candle> cs = res == null || res.candles() == null ? List.of() : res.candles();
         if (cs.isEmpty()) return new double[0];
-        String today = now.atZone(TrendTime.zoneOf(symbol)).toLocalDate().toString();
-        boolean hasToday = !open || cs.get(cs.size() - 1).t().startsWith(today);
-        double[] out = new double[cs.size() + (hasToday ? 0 : 1)];
+        String day = AlertRules.priceDay(symbol, q, now);
+        String last = cs.get(cs.size() - 1).t();
+        boolean missing = day != null && day.compareTo(last.substring(0, Math.min(10, last.length()))) > 0;
+        double[] out = new double[cs.size() + (missing ? 1 : 0)];
         for (int i = 0; i < cs.size(); i++) out[i] = cs.get(i).c();
-        out[out.length - 1] = live;
+        out[out.length - 1] = q.price();
         return out;
+    }
+
+    /** Cotizaciones de los valores con una orden en vigor ese día. */
+    private Map<String, Quote> orderQuotes(AlertWorkset.UserData data, LocalDate day, Long maxAgeMs) {
+        return watchlist.quotes(data.lists().stream().flatMap(l -> l.items().stream())
+                .filter(i -> hasOrder(i, day)).map(ItemResponse::symbol).distinct().toList(), maxAgeMs);
     }
 
     /** {@code withOrderOn}: solo los valores con una orden en vigor ese día (lo único que se mira en horas de silencio); null, todos. */
@@ -645,7 +651,11 @@ public class AlertService {
     /** Comprueba ahora las órdenes de todas las listas y devuelve las pendientes. */
     public List<TouchedOrderResponse> checkTouched(UUID userId) {
         AlertWorkset.UserData data = workset.get(userId);
-        if (data != null) recordTouched(userId, rows(data, null, null), Instant.now());
+        if (data != null) {
+            Instant now = Instant.now();
+            LocalDate today = now.atZone(MADRID).toLocalDate();
+            recordTouched(userId, rows(data, orderQuotes(data, today, null), today), now);
+        }
         return touchedOrders(userId);
     }
 

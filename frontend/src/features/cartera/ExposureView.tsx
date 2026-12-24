@@ -54,8 +54,8 @@ export function ExposureView({ model, onOpen, mobile, search, filterSlot, onFilt
   const [open, setOpen] = useState<string | null>(null);
   const eur = (v: number) => <span className="num">{v ? euros(v) : '–'}</span>;
   const compositions = usePortfolioComposition(model.valuation.open.length > 0);
-  const exposure = useMemo(() => computeExposure(model.valuation.open, compositions.data ?? {}), [model.valuation.open, compositions.data]);
-  const instOf = useMemo(() => new Map(model.valuation.open.map((r) => [r.ticker, r.instrument])), [model.valuation.open]);
+  const exposure = useMemo(() => computeExposure(model.valuation.open, compositions.data ?? {}, model.valuation.transit), [model.valuation.open, model.valuation.transit, compositions.data]);
+  const instOf = useMemo(() => new Map([...model.valuation.open, ...model.valuation.transit].map((r) => [r.ticker, r.instrument])), [model.valuation.open, model.valuation.transit]);
   const [filter, setFilter] = useState<ExposureFilter>(NO_FILTER);
   const sources = useMemo(() => exposureSources(exposure.rows), [exposure.rows]);
   const shown = useMemo(() => filterExposure(exposure.rows, exposure.totalEur, { ...filter, q: search }), [exposure, filter, search]);
@@ -201,7 +201,7 @@ export function ExposureView({ model, onOpen, mobile, search, filterSlot, onFilt
               </thead>
               <tbody>
                 {rest.map((p) => (
-                  <tr key={p.ticker} className="row row--click" onClick={() => onOpen(p.ticker)}>
+                  <tr key={`${p.ticker}${p.inTransit ? '|camino' : ''}`} className="row row--click" onClick={() => onOpen(p.ticker)}>
                     <td>
                       <span className="with-logo">
                         <CompanyLogo isin={instOf.get(p.ticker)?.isin} symbol={instOf.get(p.ticker)?.symbol} name={p.name} />
@@ -212,7 +212,7 @@ export function ExposureView({ model, onOpen, mobile, search, filterSlot, onFilt
                             onOpen(p.ticker);
                           }}>{p.name}</button>
                           <span className="sub">
-                            {p.weight == null
+                            {p.inTransit ? 'Traspaso en camino' : p.weight == null
                               ? compositions.isLoading ? 'Cargando su composición…' : 'Sin composición conocida'
                               : `${share(p.weight)} del fondo · ${origin(compositions.data?.[p.ticker])}`}
                             </span>

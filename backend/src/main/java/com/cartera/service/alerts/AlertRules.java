@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
@@ -477,6 +478,22 @@ public final class AlertRules {
     static Double lineAt(String symbol, com.cartera.dto.Settings.Line l, com.cartera.dto.market.Quote q, Instant now) {
         TrendTime time = TrendTime.of(symbol, l);
         return lineAt(time, l, momentOf(time, q, now));
+    }
+
+    /** Día de la sesión del precio en su bolsa; sin hora ni fecha, hoy con la bolsa abierta y null si está cerrada. */
+    static String priceDay(String symbol, com.cartera.dto.market.Quote q, Instant now) {
+        ZoneId zone = TrendTime.zoneOf(symbol);
+        try {
+            if (q.priceTime() != null) return Instant.parse(q.priceTime()).atZone(zone).toLocalDate().toString();
+        } catch (java.time.DateTimeException e) {
+            // Una hora ilegible es como no tenerla.
+        }
+        try {
+            if (q.asOf() != null && q.asOf().length() >= 10) return LocalDate.parse(q.asOf().substring(0, 10)).toString();
+        } catch (java.time.DateTimeException e) {
+            // Igual con la fecha.
+        }
+        return "REGULAR".equalsIgnoreCase(q.marketState()) ? now.atZone(zone).toLocalDate().toString() : null;
     }
 
     private static double momentOf(TrendTime time, com.cartera.dto.market.Quote q, Instant now) {

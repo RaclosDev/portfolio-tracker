@@ -60,12 +60,13 @@ class AlertServiceTest {
     private final AlertWorkset workset = mock(AlertWorkset.class);
     private final TouchedOrderRepository touched = mock(TouchedOrderRepository.class);
     private final MarketService market = mock(MarketService.class);
+    private final TransactionTemplate tx = mock(TransactionTemplate.class);
     /** Sin vigilante en marcha en esta instancia: el relevo no pregunta nada y siempre deja avisar. */
     private final AlertService service = service(new AlertLease(null, null));
 
     private AlertService service(AlertLease lease) {
         return new AlertService(mock(AlertRecordRepository.class), states, touched, mock(WatchItemRepository.class),
-                watchlist, backup, push, JsonMapper.builder().build(), mock(TransactionTemplate.class), workset,
+                watchlist, backup, push, JsonMapper.builder().build(), tx, workset,
                 market, lease);
     }
 
@@ -76,7 +77,10 @@ class AlertServiceTest {
         when(states.findById(user)).thenReturn(Optional.empty());
         when(states.save(any(AlertState.class))).thenAnswer(i -> i.getArgument(0));
         when(watchlist.build(any(), any(), any(), any()))
-                .thenAnswer(i -> new WatchlistView(null, Settings.DEFAULTS, rows, Map.of(), List.of(), "", null));
+                .thenAnswer(i -> {
+                    java.util.Objects.requireNonNull(i.getArgument(3), "cotizaciones"); // la vista de verdad las necesita
+                    return new WatchlistView(null, Settings.DEFAULTS, rows, Map.of(), List.of(), "", null);
+                });
         use(settings(true, false));
     }
 
@@ -484,6 +488,18 @@ class AlertServiceTest {
         assertThat(onlyPush()).startsWith("Santander: en zona de compra").contains("Ha bajado un 50 % de golpe");
     }
 
+    /** Lo que pide la app al abrir la lista o al deshacer: sin esperar a la siguiente vuelta del vigilante. */
+    @Test
+    void checkingNowRecordsATouchedOrder() {
+        use(settings(true, false), WITH_ORDER);
+        rows = List.of(orderRow("REGULAR"));
+        when(watchlist.quotes(List.of("SAN.MC"), null)).thenReturn(Map.of("SAN.MC", row("REGULAR").quote()));
+        when(tx.execute(any())).thenReturn(List.of());
+        assertThat(service.checkTouched(user)).isEmpty();
+        verify(watchlist).quotes(List.of("SAN.MC"), null);
+        verify(touched, times(1)).saveAndFlush(any());
+    }
+
     @Test
     void anOrderFromBeforeASplitIsNotTouchedByIt() {
         use(settings(true, false), WITH_ORDER);
@@ -634,6 +650,27 @@ class AlertServiceTest {
         assertThat(measured(alert, "2026-11-25", "REGULAR")).isEqualTo((20 + 10) / 2d);
         assertThat(measured(alert, "2026-11-26", "REGULAR")).isEqualTo((8 + 10) / 2d);
         assertThat(measured(alert, "2026-11-25", "CLOSED")).isEqualTo((8 + 10) / 2d);
+    }
+
+    @Test
+    void aCandleTheSourceHasNotGivenYetDoesNotReplaceThePreviousClose() {
+        // Precio del jueves y velas hasta el miércoles, con la bolsa ya cerrada (Londres lo da así por la mañana).
+        assertThat(lastTwo("2026-11-25", "2026-11-26T16:35:00.000Z", null, "CLOSED")).isEqualTo((20 + 10) / 2d);
+        assertThat(lastTwo("2026-11-25", null, "2026-11-26", null)).isEqualTo((20 + 10) / 2d);
+        // El precio es el de la última vela: la sustituye, también recién abierta la bolsa y aún sin precio de hoy.
+        assertThat(lastTwo("2026-11-26", "2026-11-26T16:35:00.000Z", null, "CLOSED")).isEqualTo((8 + 10) / 2d);
+        assertThat(lastTwo("2026-11-25", "2026-11-25T16:35:00.000Z", null, "REGULAR")).isEqualTo((8 + 10) / 2d);
+        assertThat(lastTwo("2026-11-25", "basura", "tampoco es fecha", "CLOSED")).isEqualTo((8 + 10) / 2d);
+    }
+
+    private double lastTwo(String lastCandle, String priceTime, String asOf, String marketState) {
+        when(market.getCandles("SAN.MC", null)).thenReturn(new CandlesResult(List.of(
+                new Candle("2026-11-24", 8, 8, 8, 8, null), new Candle(lastCandle, 20, 20, 20, 20, null)), false));
+        Quote quote = new Quote("SAN.MC", "Santander", "EUR", 10d, 0d, 10d, null, null, null, null, marketState, null,
+                null, null, asOf, priceTime, null, false, false);
+        Settings.PriceAlert alert = new Settings.PriceAlert("i1", "SAN.MC", null, "above", 0, null, null, "indicator", null,
+                new Settings.Ind("sma", Map.of("n", 2d), "v", "price", "SMA 2"));
+        return service.measure(List.of(alert), Map.of("SAN.MC", quote), NOON).get("i1")[1];
     }
 
     @Test

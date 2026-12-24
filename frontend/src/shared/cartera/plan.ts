@@ -2,7 +2,7 @@
 import { shortCompany } from '../../lib/companyName.ts';
 import { brokerShares, NO_BROKER, type Ledger } from './ledger.ts';
 import { instrumentKind } from './kind.ts';
-import { cents } from './money.ts';
+import { cents, splitCents } from './money.ts';
 import type { Operation } from './schemas.ts';
 import type { HoldingRow } from './view.ts';
 
@@ -52,6 +52,18 @@ export interface BrokerWealth {
   since: string | null;
 }
 
+/** Valor de las posiciones en cada bróker, en céntimos que suman justo el de todas. */
+export function valueByBroker(open: readonly HoldingRow[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of open) {
+    if (r.valueEur == null || r.ledger.shares <= 0) continue;
+    const brokers = brokerShares(r.ledger);
+    const parts = splitCents(r.valueEur, brokers.map(([, n]) => n / r.ledger.shares));
+    brokers.forEach(([b], i) => out.set(b, cents((out.get(b) ?? 0) + parts[i]!)));
+  }
+  return out;
+}
+
 /**
  * Patrimonio por bróker. Al saldo escrito se le suman las ventas y los cobros netos y se le restan las compras que se
  * apunten después, si no son de una fecha anterior: importar el historial antiguo no debe mover el saldo de hoy.
@@ -66,10 +78,7 @@ export function wealthByBroker(args: {
     if (!w) out.set(broker, (w = { broker, stocksEur: 0, cashEur: null, movedEur: 0, since: null }));
     return w;
   };
-  for (const r of open) {
-    if (r.valueEur == null || r.ledger.shares <= 0) continue;
-    for (const [b, n] of brokerShares(r.ledger)) get(b).stocksEur += (n * r.valueEur) / r.ledger.shares;
-  }
+  for (const [b, eur] of valueByBroker(open)) get(b).stocksEur = eur;
   const income = new Map(ledger.income.map((i) => [i.id, i.econEur - (i.withholdingEs ?? 0)]));
   for (const [broker, balance] of Object.entries(cash)) {
     const w = get(broker);
@@ -81,7 +90,7 @@ export function wealthByBroker(args: {
     w.movedEur = cents(w.movedEur);
     w.cashEur = cents(balance.eur + w.movedEur);
   }
-  return [...out.values()].map((w) => ({ ...w, stocksEur: cents(w.stocksEur) }))
+  return [...out.values()]
     .sort((a, b) => b.stocksEur + (b.cashEur ?? 0) - a.stocksEur - (a.cashEur ?? 0));
 }
 
@@ -110,15 +119,39 @@ export interface TargetRow extends Target {
 /** Un nombre o ticker escrito a mano, sin tildes, mayúsculas ni espacios de más. */
 export const plain = (s: string) => s.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-/** Cada objetivo junto a lo que se tiene; el escrito antes de comprar se une a la posición por su ticker o su nombre, también el corto si no hay otra igual. */
+const words = (s: string) => plain(shortCompany(s)).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const only = <T,>(found: T[]): T | null => (found.length === 1 ? found[0]! : null);
+
+/** La posición de un objetivo por su ticker, su símbolo o su nombre, también el corto si no hay otra igual. */
+function namedPosition(text: string, open: readonly HoldingRow[]): HoldingRow | null {
+  return open.find((r) => r.ticker === text || r.ledger.members.includes(text))
+    ?? open.find((r) => [r.ticker, r.instrument?.symbol, r.name].some((x) => x && plain(x) === plain(text)))
+    ?? only(open.filter((r) => plain(shortCompany(r.name)) === plain(shortCompany(text))));
+}
+
+/** La única posición con todas las palabras de `text` en su nombre («Santander» en «Banco Santander»); con dos o más no se adivina. */
+function wordsPosition(text: string, open: readonly HoldingRow[]): HoldingRow | null {
+  const wanted = words(text);
+  if (!wanted.some((w) => w.length > 2)) return null;
+  return only(open.filter((r) => {
+    // Sin nombre propio (sale su ticker) no hay palabras que comparar: «SAN» no es «SAN.PA».
+    if ([r.ticker, r.instrument?.symbol].some((x) => x && plain(x) === plain(r.name))) return false;
+    const own = words(r.name);
+    return wanted.every((w) => own.includes(w));
+  }));
+}
+
+/** Cada objetivo junto a lo que se tiene; el escrito antes de comprar se une a la posición al tenerla. */
 export function targetRows(targets: readonly Target[], open: readonly HoldingRow[], totalEur: number): TargetRow[] {
-  const byShortName = (text: string) => {
-    const found = open.filter((r) => plain(shortCompany(r.name)) === plain(shortCompany(text)));
-    return found.length === 1 ? found[0]! : null;
-  };
-  return targets.map((t) => {
-    const row = open.find((r) => r.ticker === t.ticker || r.ledger.members.includes(t.ticker))
-      ?? open.find((r) => [r.ticker, r.instrument?.symbol, r.name].some((x) => x && plain(x) === plain(t.ticker))) ?? byShortName(t.ticker);
+  const named = targets.map((t) => namedPosition(t.ticker, open));
+  // Por palabras, solo lo escrito a mano (el ticker de un valor vendido no es un nombre) y si la posición no es ya de otro objetivo.
+  const taken = new Set(named);
+  return targets.map((t, i) => {
+    let row = named[i]!;
+    if (!row && plain(t.ticker) === plain(t.name)) {
+      const found = wordsPosition(t.ticker, open);
+      if (found && !taken.has(found)) taken.add(row = found);
+    }
     const valueEur = row?.valueEur ?? 0;
     return { ...t, row, valueEur, actual: totalEur ? valueEur / totalEur : 0, gapEur: cents(valueEur - t.weight * totalEur) };
   });

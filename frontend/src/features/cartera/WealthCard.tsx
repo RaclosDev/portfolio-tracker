@@ -102,6 +102,9 @@ export function WealthCard({ model }: { model: CarteraModel }) {
                   <td className="num">{r.cashEur == null ? <span className="muted">{ready ? 'Sin apuntar' : '–'}</span> : eur(r.cashEur)}</td>
                 </tr>
               ))}
+              {model.ledger.inTransitEur > 0 && (
+                <tr><th scope="row">Traspaso en camino</th><td className="num">{eur(model.ledger.inTransitEur)}</td><td className="num"><span className="muted">–</span></td></tr>
+              )}
             </tbody>
           </table>
           {rows.some((r) => (r.cashEur ?? 0) < 0) && <p className="muted small">Un saldo en negativo suele ser un ingreso sin apuntar: edita el efectivo.</p>}

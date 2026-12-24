@@ -35,6 +35,8 @@ export interface HoldingRow extends CarteraRowBase {
   /** `historicEur` sobre todo lo invertido en el valor (`investedEur`): con ventas por medio, el coste de hoy no sirve de base. */
   historicPct: number | null;
   weight: number | null;
+  /** Lo que ha salido de este fondo por traspaso y no ha entrado en el otro: vale su importe y no tiene precio. */
+  inTransit?: boolean;
 }
 
 export interface ClosedRow extends CarteraRowBase {
@@ -68,6 +70,11 @@ export interface CarteraSummary {
 
 export interface CarteraValuation {
   open: HoldingRow[];
+  /**
+   * Traspasos en camino, uno por fondo de origen. Si el fondo salió entero, su fila lleva también sus ventas y cobros y
+   * no está en `closed` hasta que el traspaso entre; si queda parte, eso sigue en `open` y aquí solo va lo que viaja.
+   */
+  transit: HoldingRow[];
   closed: ClosedRow[];
   summary: CarteraSummary;
   bySector: { sector: string; valueEur: number }[];
@@ -202,6 +209,32 @@ export function valueCartera(args: {
     };
   };
 
+  const moving = new Map<TickerLedger, { amountEur: number; costEur: number }>();
+  for (const x of ledger.inTransit) {
+    const t = ledger.byTicker.get(x.ticker);
+    if (!t) continue;
+    const m = moving.get(t);
+    moving.set(t, { amountEur: (m?.amountEur ?? 0) + x.amountEur, costEur: (m?.costEur ?? 0) + x.costEur });
+  }
+  const transit = [...moving].map(([t, m]): HoldingRow => {
+    const costEur = cents(m.costEur);
+    const left = { ...t, shares: 0, costEur, openLots: [], sharesByBroker: {}, cycleStart: null };
+    const own: TickerLedger = t.shares > 0
+      ? { ...left, realizedEur: 0, dividendsEur: 0, otherIncomeEur: 0, incomeSinceOpenEur: 0, boughtEur: 0, investedEur: costEur }
+      : { ...left, investedEur: cents(t.investedEur + costEur) };
+    const valueEur = cents(m.amountEur);
+    const unrealizedEur = cents(valueEur - costEur);
+    const historicEur = cents(unrealizedEur + own.realizedEur + own.dividendsEur + own.otherIncomeEur);
+    return {
+      ...base(t), ledger: own, price: null, changePct: null, valueNative: null, valueEur, dayChangeEur: null, unrealizedEur,
+      unrealizedPct: costEur > 0 ? unrealizedEur / costEur : null,
+      historicEur,
+      historicPct: own.investedEur > 0 ? historicEur / own.investedEur : null,
+      weight: null,
+      inTransit: true,
+    };
+  });
+
   const open: HoldingRow[] = [];
   const closed: ClosedRow[] = [];
   for (const t of ledger.tickers) {
@@ -235,16 +268,16 @@ export function valueCartera(args: {
         historicPct: historicEur != null && t.investedEur > 0 ? historicEur / t.investedEur : null,
         weight: null,
       });
-    } else {
+    } else if (!moving.has(t)) {
       const totalEur = cents(t.realizedEur + t.dividendsEur + t.otherIncomeEur);
       closed.push({ ...b, totalEur, totalPct: t.investedEur > 0 ? totalEur / t.investedEur : null });
     }
   }
 
-  const valueEur = cents(open.reduce((s, r) => s + (r.valueEur ?? 0), ledger.inTransitEur));
-  for (const r of open) r.weight = r.valueEur != null && valueEur ? r.valueEur / valueEur : null;
+  const valueEur = cents([...open, ...transit].reduce((s, r) => s + (r.valueEur ?? 0), 0));
+  for (const r of [...open, ...transit]) r.weight = r.valueEur != null && valueEur ? r.valueEur / valueEur : null;
   const priced = open.filter((r) => r.valueEur != null);
-  const costEur = cents(priced.reduce((s, r) => s + r.ledger.costEur, ledger.inTransitCostEur));
+  const costEur = cents([...priced, ...transit].reduce((s, r) => s + r.ledger.costEur, 0));
   const dayChangeEur = cents(open.reduce((s, r) => s + (r.dayChangeEur ?? 0), 0));
   // Base del % del día: valor de ayer solo de lo que tiene variación (sin traspasos en curso ni
   // valores sin cierre anterior, que si no rebajan el porcentaje).
@@ -267,6 +300,7 @@ export function valueCartera(args: {
 
   return {
     open,
+    transit,
     closed,
     summary: {
       valueEur,

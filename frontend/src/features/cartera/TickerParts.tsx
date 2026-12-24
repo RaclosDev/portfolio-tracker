@@ -7,6 +7,8 @@ import {
   instrumentKindInfo,
   positionOperations,
   sortOperations,
+  type ClosedRow,
+  type HoldingRow,
   type InstrumentKind,
   type Operation,
   type Quote,
@@ -29,10 +31,15 @@ import { QuoteSymbolField } from './QuoteSymbolField.tsx';
 /** Posiciones del fondo que se ven sin desplegar la lista entera. */
 const HOLDINGS_SHOWN = 25;
 
+const closedLike = ({ ticker, instrument, listings, quote, ledger, name, sector, currency, price, changePct, fxRate, historicEur, historicPct }: HoldingRow): ClosedRow =>
+  ({ ticker, instrument, listings, quote, ledger, name, sector, currency, price, changePct, fxRate, totalEur: historicEur ?? 0, totalPct: historicPct });
+
 /** Todo lo que la ficha de un valor necesita de la cartera. */
 export function useTicker(model: CarteraModel, ticker: string) {
-  const t = model.ledger.byTicker.get(ticker);
-  const row = [...model.valuation.open, ...model.valuation.closed].find((r) => r.ticker === ticker);
+  // Salió entero en un traspaso que no ha llegado: no queda nada que vender, y el resultado es el de su fila en «En cartera».
+  const gone = model.valuation.open.some((r) => r.ticker === ticker) ? undefined : model.valuation.transit.find((r) => r.ticker === ticker);
+  const t = gone?.ledger ?? model.ledger.byTicker.get(ticker);
+  const row = gone ? closedLike(gone) : [...model.valuation.open, ...model.valuation.closed].find((r) => r.ticker === ticker);
   const inst = model.view.instruments.find((i) => i.ticker === ticker);
   const composition = usePortfolioComposition(t ? t.shares > 0 : false).data?.[ticker];
   // Las de toda la posición: con el mismo ISIN en dos bolsas, también las del otro ticker.
@@ -42,6 +49,7 @@ export function useTicker(model: CarteraModel, ticker: string) {
   return {
     t,
     row,
+    gone: !!gone,
     inst,
     composition,
     ops,
