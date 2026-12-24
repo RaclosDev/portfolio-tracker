@@ -9,6 +9,7 @@
  * Es una ayuda para preparar la declaración, no un cálculo oficial.
  */
 import { addMonths, type IncomeItem, type Ledger, type Sale } from './ledger.ts';
+import { cents } from './money.ts';
 
 /** Retención española general sobre dividendos y demás RCM. */
 export const ES_WITHHOLDING_RATE = 0.19;
@@ -175,6 +176,8 @@ export function savingsTax(base: number, year = 2025): number {
 
 export interface IncomeLine {
   item: IncomeItem;
+  /** Ingreso íntegro que se declara: el bruto; en una prima de emisión, solo lo que pasa del coste de las acciones. */
+  grossEur: number;
   /** Retención española que se usa (la apuntada o la estimada). */
   withholdingEs: number;
   estimated: boolean;
@@ -233,8 +236,6 @@ export interface TaxYear {
   balanceEstimate: number;
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
-
 /**
  * Cobros sobre los que se estima la retención española. La base es «la contraprestación íntegra exigible o satisfecha»
  * (art. 93.1 RIRPF): el bruto, sin restar las comisiones. La prima de emisión queda fuera aunque una parte tribute como
@@ -246,25 +247,26 @@ const WITHHELD_TYPES: readonly IncomeItem['type'][] = ['dividend', 'attendance_p
 function withholdingFor(item: IncomeItem): { value: number; estimated: boolean } {
   if (item.withholdingEs != null) return { value: item.withholdingEs, estimated: false };
   if (item.source === 'excel' && item.year >= ESTIMATE_WITHHOLDING_FROM && WITHHELD_TYPES.includes(item.type) && item.grossEur > 0 && brokerWithholdsInSpain(item.broker))
-    return { value: round2(item.grossEur * ES_WITHHOLDING_RATE), estimated: true };
+    return { value: cents(item.grossEur * ES_WITHHOLDING_RATE), estimated: true };
   return { value: 0, estimated: false };
 }
 
 /**
  * Parte de lo declarable de una venta que corresponde a lotes con un año o menos de antigüedad (para la base
  * general en 2013 y 2014). El resultado de cada tramo es lo cobrado en proporción a sus acciones menos su coste
- * fiscal; la pérdida aplazada se reparte por acciones.
+ * fiscal; la pérdida aplazada se reparte entre los lotes que pierden, según lo que pierde cada uno.
  */
 export function shortTermPart(sale: Sale): number {
   const total = sale.matches.reduce((s, m) => s + m.shares, 0);
   if (total <= 0) return 0;
+  const loss = sale.matches.reduce((s, m) => s + m.lossEur, 0);
   let part = 0;
   for (const m of sale.matches) {
     if (sale.date > addMonths(m.buyDate, 12)) continue;
     const share = m.shares / total;
-    part += sale.proceedsEur * share - m.taxCostEur + sale.deferredLossEur * share;
+    part += sale.proceedsEur * share - m.taxCostEur + (loss > 0 ? (sale.deferredLossEur * m.lossEur) / loss : 0);
   }
-  return round2(part);
+  return cents(part);
 }
 
 /** Un informe por año, desde el primer año con operaciones hasta `lastYear`. */
@@ -282,17 +284,17 @@ export function computeTaxYears(ledger: Ledger, lastYear = new Date().getFullYea
     const rcmItems = ledger.income.filter((i) => i.year === year && Math.abs(i.rcmEur) > 0.005);
     const rcmLines = rcmItems.map((item) => {
       const w = withholdingFor(item);
-      return { item, withholdingEs: w.value, estimated: w.estimated };
+      return { item, grossEur: item.type === 'issue_premium' ? cents(item.rcmEur + item.feesEur) : item.grossEur, withholdingEs: w.value, estimated: w.estimated };
     });
 
     // En 2013 y 2014 el resultado de lo vendido con un año o menos va a la base general, no a la del ahorro.
     const shortParts = shortTermGoesToGeneralBase(year) ? sales.map(shortTermPart) : sales.map(() => 0);
-    const shortTermBalance = round2(shortParts.reduce((a, b) => a + b, 0));
+    const shortTermBalance = cents(shortParts.reduce((a, b) => a + b, 0));
     const gpValues = [...sales.map((s, i) => s.computableEur - shortParts[i]!), ...rights.map((r) => r.gainEur)];
     const gains = gpValues.filter((v) => v > 0).reduce((a, b) => a + b, 0);
     const losses = gpValues.filter((v) => v < 0).reduce((a, b) => a + b, 0);
     const gpBalance = gains + losses;
-    const rcmGross = rcmItems.reduce((s, i) => s + i.grossEur, 0);
+    const rcmGross = rcmLines.reduce((s, l) => s + l.grossEur, 0);
     const rcmFees = rcmItems.reduce((s, i) => s + i.feesEur, 0);
     const rcmBalance = rcmItems.reduce((s, i) => s + i.rcmEur, 0);
 
@@ -301,8 +303,8 @@ export function computeTaxYears(ledger: Ledger, lastYear = new Date().getFullYea
     let gp = gpBalance;
     let rcm = rcmBalance;
     let crossCompensation = 0;
-    let rcmCap = Math.max(0, rcm) * pctCross;
-    let gpCap = Math.max(0, gp) * pctCross;
+    let rcmCap = cents(Math.max(0, rcm) * pctCross);
+    let gpCap = cents(Math.max(0, gp) * pctCross);
     if (gp < 0 && rcm > 0) {
       crossCompensation = Math.min(-gp, rcmCap);
       gp += crossCompensation;
@@ -344,8 +346,8 @@ export function computeTaxYears(ledger: Ledger, lastYear = new Date().getFullYea
     if (gp > 0 && gpCap > 0) gp -= consume(pendingRcm, Math.min(gpCap, gp));
     if (rcm > 0 && rcmCap > 0) rcm -= consume(pending, Math.min(rcmCap, rcm));
     const carriedUsed: CarryLoss[] = [];
-    for (const p of pending) if ((used.get(p) ?? 0) > 0.005) carriedUsed.push({ year: p.year, amount: round2(used.get(p)!) });
-    for (const p of pendingRcm) if ((used.get(p) ?? 0) > 0.005) carriedUsed.push({ year: p.year, amount: round2(used.get(p)!), kind: 'rcm' });
+    for (const p of pending) if ((used.get(p) ?? 0) > 0.005) carriedUsed.push({ year: p.year, amount: cents(used.get(p)!) });
+    for (const p of pendingRcm) if ((used.get(p) ?? 0) > 0.005) carriedUsed.push({ year: p.year, amount: cents(used.get(p)!), kind: 'rcm' });
     if (gp < -0.005) {
       pending.push({ year, amount: -gp });
       gp = 0;
@@ -361,18 +363,19 @@ export function computeTaxYears(ledger: Ledger, lastYear = new Date().getFullYea
     // que solo baja el coste); solo la apuntada, sin estimar.
     const otherWithholding = ledger.income.filter((i) => i.year === year && !rcmItems.includes(i)).reduce((s, i) => s + (i.withholdingEs ?? 0), 0);
     // Y la de los reembolsos de fondos: sin ella, con 950 € ya retenidos la Renta salía «a pagar 950 €».
-    const salesWithholdingEs = round2(sales.reduce((s, x) => s + x.withholdingEs, 0));
+    const salesWithholdingEs = cents(sales.reduce((s, x) => s + x.withholdingEs, 0));
     const withholdingEs = rcmLines.reduce((s, l) => s + l.withholdingEs, 0) + otherWithholding + salesWithholdingEs;
     const withholdingEsEstimated = rcmLines.filter((l) => l.estimated).reduce((s, l) => s + l.withholdingEs, 0);
     const withholdingForeign = rcmItems.reduce((s, i) => s + (i.withholdingForeign ?? 0), 0);
     const gpBase = Math.max(0, gp);
     const rcmBase = Math.max(0, rcm);
     const taxBase = gpBase + rcmBase;
-    const taxEstimate = savingsTax(taxBase, year);
+    // En céntimos, como cada casilla: el resultado es la resta exacta de las cifras que se ven.
+    const taxEstimate = cents(savingsTax(taxBase, year));
     // Doble imposición: lo retenido fuera hasta el tipo del convenio y hasta el impuesto español de esa renta
     // (al tipo medio); y la suma, sin pasar de la cuota.
     const averageRate = taxBase > 0 ? taxEstimate / taxBase : 0;
-    const foreignDeduction = Math.min(
+    const foreignDeduction = cents(Math.min(
       taxEstimate,
       rcmItems.reduce(
         (s, i) =>
@@ -384,7 +387,7 @@ export function computeTaxYears(ledger: Ledger, lastYear = new Date().getFullYea
           ),
         0,
       ),
-    );
+    ));
     out.push({
       year,
       sales,
@@ -408,14 +411,14 @@ export function computeTaxYears(ledger: Ledger, lastYear = new Date().getFullYea
       carriedUsed,
       carriedPending: [
         // Se compensan en los cuatro años siguientes: las de hace cuatro caducan con este ejercicio.
-        ...pending.filter((p) => p.year > year - 4).map((p) => ({ year: p.year, amount: round2(p.amount) })),
-        ...pendingRcm.filter((p) => p.year > year - 4).map((p) => ({ year: p.year, amount: round2(p.amount), kind: 'rcm' as const })),
+        ...pending.filter((p) => p.year > year - 4).map((p) => ({ year: p.year, amount: cents(p.amount) })),
+        ...pendingRcm.filter((p) => p.year > year - 4).map((p) => ({ year: p.year, amount: cents(p.amount), kind: 'rcm' as const })),
       ],
       gpBase,
       rcmBase,
       taxBase,
       taxEstimate,
-      balanceEstimate: taxEstimate - foreignDeduction - withholdingEs,
+      balanceEstimate: cents(taxEstimate - foreignDeduction - withholdingEs),
     });
   }
   return out;

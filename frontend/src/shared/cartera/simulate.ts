@@ -3,7 +3,7 @@
  * al registro (en memoria) y vuelve a pasar el mismo libro FIFO y la misma Renta, así que cuenta con todo lo que ya
  * cuentan ellos (tramos del ahorro, pérdidas pendientes, compensación con dividendos, regla de recompra).
  */
-import { REPURCHASE_MONTHS_LISTED, REPURCHASE_MONTHS_UNLISTED, addMonths, computeLedger, type LedgerInstrument, type Sale } from './ledger.ts';
+import { REPURCHASE_MONTHS_LISTED, REPURCHASE_MONTHS_UNLISTED, addMonths, computeLedger, sortOperations, type LedgerInstrument, type Sale } from './ledger.ts';
 import { cents } from './money.ts';
 import type { Operation } from './schemas.ts';
 import { ES_WITHHOLDING_RATE, computeTaxYears, type TaxYear } from './tax.ts';
@@ -50,9 +50,13 @@ export function simulateSale(args: {
     fxRate: 1, amountEur: proceedsEur, withholdingEs: null, withholdingForeign: null, splitRatio: null, broker: null,
     notes: null, needsReview: false, source: 'manual', sourceRef: null, lotRef: null, dayOrder: null,
   };
-  const after = computeLedger([...operations, op], instruments);
+  // La venta va la última de su día: sin orden, un traspaso recibido hoy iría detrás y sus participaciones faltarían.
+  const day = new Map(sortOperations(operations.filter((o) => o.date === date)).map((o, i) => [o.id, i + 1]));
+  const after = computeLedger([...operations.map((o) => (day.has(o.id) ? { ...o, dayOrder: day.get(o.id)! } : o)), op], instruments);
   const sale = after.sales.find((s) => s.id === op.id);
   if (!sale) return null;
+  // Con operaciones apuntadas a futuro hoy puede haber menos: sin todas las acciones, el coste saldría de menos.
+  if (sale.matches.reduce((s, m) => s + m.shares, 0) < shares - 1e-6) return null;
   const of = (ledger: typeof after) => computeTaxYears(ledger, year).find((y) => y.year === year);
   const was = of(before);
   const now = of(after);
@@ -64,7 +68,7 @@ export function simulateSale(args: {
     netEur: cents(proceedsEur - taxEur),
     offsetEur: cents(Math.max(0, sale.computableEur) - Math.max(0, (now?.taxBase ?? 0) - (was?.taxBase ?? 0))),
     pendingLossEur: cents(Math.max(0, pendingLoss(now) - pendingLoss(was))),
-    repurchaseUntil: sale.taxGainEur < -0.005 ? addMonths(date, months) : null,
+    repurchaseUntil: sale.matches.some((m) => m.lossEur > 0.005) ? addMonths(date, months) : null,
     fundWithholdingEur: position.kind === 'FUND' ? cents(Math.max(0, sale.taxGainEur) * ES_WITHHOLDING_RATE) : 0,
     sharesLeft: after.byTicker.get(ticker)?.shares ?? 0,
   };

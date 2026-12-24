@@ -270,12 +270,12 @@ export async function exportRenta(y: TaxYear, names: Map<string, string>) {
   ];
   const rcm: Row[] = [
     head(['Valor', 'Ticker', 'Fecha', 'Tipo', 'Bruto', 'Comisiones', 'Ret. España', 'Estimada', 'Ret. origen', 'Rendimiento']),
-    ...y.rcmLines.map(({ item: i, withholdingEs, estimated }) => [
+    ...y.rcmLines.map(({ item: i, grossEur, withholdingEs, estimated }) => [
       str(nm(i.ticker)),
       str(i.ticker),
       date(i.date),
       str(OPERATION_LABELS[i.type]),
-      num(i.grossEur, EUR),
+      num(grossEur, EUR),
       num(i.feesEur || null, EUR),
       num(withholdingEs, EUR),
       str(estimated ? 'Sí' : ''),
