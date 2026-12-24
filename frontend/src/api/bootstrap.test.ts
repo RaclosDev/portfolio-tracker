@@ -3,16 +3,21 @@ import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const bootstrap = vi.hoisted(() => vi.fn());
-vi.mock('./client.ts', () => ({ api: { bootstrap }, AUTH_CHANGED: 'watchlist.auth-changed', LS_SNAPSHOT: 'copia' }));
+vi.mock('./client.ts', () => ({ api: { bootstrap }, AUTH_CHANGED: 'watchlist.auth-changed', LS_PENDING_DRAWINGS: 'dibujos', LS_SNAPSHOT: 'copia' }));
 vi.mock('./hooks.ts', () => ({
   keys: { settings: ['settings'], prefs: ['prefs'], lists: ['lists'], visited: ['visited'], portfolio: ['portfolio'], watchlist: (id: number) => ['watchlist', id] },
   prefetchForOffline: vi.fn(),
 }));
 vi.mock('./savedHistory.ts', () => ({ prefetchHistory: vi.fn() }));
 vi.mock('../components/TouchedOrders.tsx', () => ({ touchedKey: ['touchedOrders'] }));
-vi.mock('../lib/accountPrefs.ts', () => ({ claimLocalPrefs: vi.fn(), uploadLocalPrefs: vi.fn(), restorePending: vi.fn(), settlePending: vi.fn() }));
+vi.mock('../lib/accountPrefs.ts', () => ({ claimLocalPrefs: vi.fn(), discardPending: vi.fn(), dropLocalPrefs: vi.fn(), uploadLocalPrefs: vi.fn(), restorePending: vi.fn(), settlePending: vi.fn() }));
 
-const { fetchFirstScreen, keepListInSnapshot, seedFirstScreen, seedFromSnapshot } = await import('./bootstrap.ts');
+const restoreDrawings = vi.hoisted(() => vi.fn());
+vi.mock('../features/watchlist/drawingsQuery.ts', () => ({ restoreDrawings }));
+vi.mock('../lib/missingChunk.ts', () => ({ preloadQuietly: (load: () => Promise<unknown>) => load() }));
+
+const { fetchFirstScreen, keepListInSnapshot, reloadRestored, seedFirstScreen, seedFromSnapshot } = await import('./bootstrap.ts');
+const { onDiscard } = await import('../lib/saving.ts');
 const { noteSave } = await import('./userData.ts');
 const { LS_LIST } = await import('../routes.ts');
 
@@ -37,6 +42,22 @@ describe('copia de la primera pantalla con otra lista abierta', () => {
     expect(qc.getQueryData(['portfolio'])).toEqual(empty);
     expect(qc.getQueryData(['watchlist', 1])).toBeUndefined();
     expect(qc.getQueryData(['watchlist', 4])).toMatchObject({ de: 4 });
+  });
+
+  it('los dibujos sin enviar se recuperan al abrir; al restaurar una copia se descartan', async () => {
+    const qc = new QueryClient();
+    const change = { id: 'x', before: [], after: [{ id: 'b' }] };
+    seedFromSnapshot(qc, 'ana');
+    await vi.dynamicImportSettled();
+    expect(restoreDrawings).not.toHaveBeenCalled();
+    storage.set('dibujos', JSON.stringify({ account: 'ana', symbols: { SAN: [change] } }));
+    seedFromSnapshot(qc, 'ana');
+    await vi.waitFor(() => expect(restoreDrawings).toHaveBeenCalledExactlyOnceWith(qc, 'ana'));
+    const discard = vi.fn();
+    onDiscard(discard);
+    await reloadRestored(qc);
+    expect(discard).toHaveBeenCalledOnce();
+    expect(JSON.parse(storage.get('dibujos')!)).toEqual({ account: 'ana', symbols: {} });
   });
 
   it('una lista que la copia no conoce: con red se espera; sin red se abre igual', () => {

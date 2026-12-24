@@ -1,4 +1,4 @@
-import { LS_HISTORY, LS_HISTORY_FILTERED, LS_PENDING_PREFS, LS_SEEN, LS_SNAPSHOT } from '../api/client.ts';
+import { LS_HISTORY, LS_HISTORY_FILTERED, LS_PENDING_DRAWINGS, LS_PENDING_PREFS, LS_SEEN, LS_SNAPSHOT } from '../api/client.ts';
 
 /**
  * El almacenamiento del navegador bloqueado (cookies prohibidas) o lleno no puede dejar la app en blanco. Va antes que nada:
@@ -45,7 +45,7 @@ export function protectStorage(target: Window & typeof globalThis = window) {
         set.call(this, key, value);
       } catch {
         // Sin sitio ni así: se sigue sin recordarlo. Lo pendiente de enviar sí tiene que saber que no se ha guardado.
-        if (key === LS_PENDING_PREFS) throw error;
+        if (key === LS_PENDING_PREFS || key === LS_PENDING_DRAWINGS) throw error;
       }
     }
   };

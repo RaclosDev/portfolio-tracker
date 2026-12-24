@@ -2,8 +2,9 @@ import type { ChartDrawing } from '@/shared';
 import type { QueryClient } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
 import { api } from '../../api/client.ts';
-import { trackSaving } from '../../lib/saving.ts';
-import { applyChange, isNoop, type DrawingsChange } from './drawingsChange.ts';
+import { onDiscard, trackSaving } from '../../lib/saving.ts';
+import { applyChange, isNoop, slim, type DrawingsChange } from './drawingsChange.ts';
+import { editStored, storedChanges, storedSymbols, type PendingChange } from './drawingsPending.ts';
 
 /** Los dibujos de un valor en la caché de consultas (lo que se ve: lo del servidor con lo pendiente encima). */
 export const drawingsKey = (symbol: string) => ['drawings', symbol] as const;
@@ -17,12 +18,16 @@ export const drawingsQuery = (qc: QueryClient, symbol: string) => ({
 /** El servidor sustituye TODOS los dibujos del valor en cada guardado. */
 export const NOT_LOADED = 'Los dibujos de este valor aún no se han cargado: no se guarda nada para no borrar los anteriores.';
 
-/** Cómo va el guardado: `pending` es que no se ha podido y se reintentará; `rejected`, que el servidor no lo admite. */
-export type SaveState = { state: 'saved' | 'saving' | 'pending' } | { state: 'rejected'; message: string };
+/**
+ * Cómo va el guardado: `pending` es que no se ha podido y se reintentará (`kept`: también si se cierra la app);
+ * `rejected`, que el servidor no lo admite.
+ */
+export type SaveState = { state: 'saved' | 'saving' } | { state: 'pending'; kept: boolean } | { state: 'rejected'; message: string };
 
 const SAVED: SaveState = { state: 'saved' };
 const SAVING: SaveState = { state: 'saving' };
-const PENDING: SaveState = { state: 'pending' };
+const PENDING: SaveState = { state: 'pending', kept: false };
+const PENDING_KEPT: SaveState = { state: 'pending', kept: true };
 
 /** Lo que se espera a un guardado: con mala cobertura la petición puede no terminar nunca, y nadie se enteraría. */
 const SAVE_TIMEOUT_MS = 20_000;
@@ -43,6 +48,20 @@ const withTimeout = <T,>(work: Promise<T>) => {
   ]).finally(() => clearTimeout(timer));
 };
 
+/** Una pestaña cada vez: al volver la red lo intentan todas. Lanza si la otra no acaba a tiempo. */
+async function oneTab(symbol: string, work: () => Promise<void>): Promise<void> {
+  const locks = globalThis.navigator?.locks;
+  if (!locks) return work();
+  const signal = AbortSignal.timeout(SAVE_TIMEOUT_MS);
+  let entered = false;
+  try {
+    await locks.request(`cartera.dibujos.${symbol}`, { signal }, () => { entered = true; return work(); });
+  } catch (error) {
+    if (entered || signal.aborted) throw error;
+    await work(); // el navegador no lo permite
+  }
+}
+
 /**
  * Guardado de los dibujos de un valor. Lo dibujado se ve al momento y queda apuntado como cambio pendiente hasta que
  * el servidor lo confirma:
@@ -50,13 +69,19 @@ const withTimeout = <T,>(work: Promise<T>) => {
  * - Si otro dispositivo ha guardado antes (409), se lee su lista y los cambios pendientes se vuelven a aplicar encima:
  *   no se pierde lo de ninguno. Antes se reenviaba la lista de aquí y desaparecía lo del otro.
  * - Sin conexión el cambio no se pierde ni se da por guardado: se avisa y se reintenta al volver la red.
+ * - Mientras tanto está también en el navegador (ver `drawingsPending.ts`): si se cierra la app, se envía al reabrirla,
+ *   con la misma regla que ante un 409.
  *
  * Vive fuera de los componentes: cerrar el gráfico no cancela lo que falte por guardar.
  */
 class DrawingsQueue {
-  private pending: DrawingsChange[] = [];
+  private pending: PendingChange[] = [];
+  /** Los que están también en el navegador: si luego no están, los ha enviado (o descartado) otra pestaña. */
+  private kept = new Set<string>();
   /** Última lista que se sabe que tiene el servidor (solo vale mientras hay algo pendiente). */
   private server: ChartDrawing[] = [];
+  /** `server` se ha leído: lo recuperado de otra visita llega antes. */
+  private known = false;
   /** Sube al empezar y al acabar cada guardado: una lectura que se cruza con uno puede traer la lista de antes. */
   private epoch = 0;
   private running = false;
@@ -93,6 +118,7 @@ class DrawingsQueue {
       const list = await api.drawings(this.symbol);
       if (at !== this.epoch) continue;
       this.server = list;
+      this.known = true;
       return this.screen();
     }
   }
@@ -106,15 +132,65 @@ class DrawingsQueue {
     if (isNoop(change)) return;
     if (!this.pending.length) {
       this.server = this.shown() ?? [];
+      this.known = true;
       this.owner = this.session()?.user?.id;
     }
-    this.pending.push(change);
+    this.pending.push({ ...slim(change), id: crypto.randomUUID() });
+    this.keep();
     this.epoch++;
     // Una lectura en vuelo (tras guardar otra cosa se vuelven a pedir) traería la lista de antes de este dibujo y, al
     // llegar, lo borraría de la pantalla.
     await this.qc.cancelQueries({ queryKey: drawingsKey(this.symbol) });
     this.paint();
     await this.flush();
+  }
+
+  /** Lo que quedó sin enviar en este navegador, si es de esta cuenta. */
+  restore(account: string) {
+    if (this.running || this.pending.length || !storedChanges(account, this.symbol)?.length) return;
+    this.owner = account;
+    this.server = this.shown() ?? [];
+    this.known = this.shown() !== undefined;
+    this.followOtherTabs();
+    this.epoch++;
+    this.paint();
+    void this.flush();
+  }
+
+  /** Al restaurar una copia de seguridad: lo dibujado antes y aún sin enviar la pisaría. */
+  discard() {
+    clearTimeout(this.timer);
+    this.pending = [];
+    this.kept.clear();
+    this.epoch++;
+    if (this.known) this.paint();
+    if (!this.running) this.setState(SAVED);
+  }
+
+  /** Apunta en el navegador lo pendiente de aquí; devuelve si está todo. */
+  private keep(): boolean {
+    const ok = editStored(this.owner, this.symbol, (list) => {
+      const there = new Set(list.map((c) => c.id));
+      return [...list, ...this.pending.filter((c) => !there.has(c.id))];
+    });
+    // Si se ha borrado al caducar la sesión, que falte no quiere decir que se haya enviado.
+    this.kept = new Set(ok ? this.pending.map((c) => c.id) : []);
+    return ok;
+  }
+  private forget(sent: readonly PendingChange[]) {
+    const ids = new Set(sent.map((c) => c.id));
+    this.pending = this.pending.filter((c) => !ids.has(c.id));
+    for (const id of ids) this.kept.delete(id);
+    editStored(this.owner, this.symbol, (list) => list.filter((c) => !ids.has(c.id)));
+  }
+  /** Vale lo apuntado en el navegador: lo que falta ya lo ha enviado otra pestaña, y lo que sobra lo ha dibujado ella. */
+  private followOtherTabs() {
+    const stored = storedChanges(this.owner, this.symbol);
+    if (!stored) return;
+    const there = new Set(stored.map((c) => c.id));
+    if (this.pending.some((c) => this.kept.has(c.id) && !there.has(c.id))) this.known = false;
+    this.pending = [...stored, ...this.pending.filter((c) => !this.kept.has(c.id) && !there.has(c.id))];
+    this.kept = there;
   }
 
   /** Reintenta ya lo pendiente. */
@@ -135,7 +211,7 @@ class DrawingsQueue {
   }
 
   private later() {
-    this.setState(PENDING);
+    this.setState(this.keep() ? PENDING_KEPT : PENDING);
     clearTimeout(this.timer);
     this.timer = setTimeout(this.retry, RETRY_MS[Math.min(this.failures++, RETRY_MS.length - 1)]);
   }
@@ -147,13 +223,32 @@ class DrawingsQueue {
     if (session?.authenticated === false) return this.later();
     if (session?.user && this.owner && session.user.id !== this.owner) {
       this.pending = [];
+      this.kept.clear();
       return this.setState(SAVED);
     }
+    // Recuperado de otra visita y aún sin saber quién ha entrado.
+    if (this.owner && !session?.user) return this.later();
     this.running = true;
+    try {
+      await oneTab(this.symbol, () => this.send());
+    } catch {
+      this.running = false;
+      this.later();
+    }
+  }
+
+  private async send(): Promise<void> {
     let conflicts = 0;
     let batch = Infinity;
     let rejected: SaveState | null = null;
     try {
+      this.followOtherTabs();
+      if (!this.known) {
+        this.server = await api.drawings(this.symbol);
+        this.known = true;
+        this.epoch++;
+        this.paint();
+      }
       while (this.pending.length) {
         if (this.save.state !== 'pending') this.setState(SAVING);
         const sent = this.pending.slice(0, batch);
@@ -163,7 +258,7 @@ class DrawingsQueue {
           const saved = await withTimeout(api.saveDrawings(this.symbol, next));
           // Lo que ha quedado en el servidor manda.
           this.server = Array.isArray(saved) ? saved : next;
-          this.pending = this.pending.slice(sent.length);
+          this.forget(sent);
           this.failures = 0;
           conflicts = 0;
         } catch (error) {
@@ -172,7 +267,7 @@ class DrawingsQueue {
           } else if (isFinal(error)) {
             // Si iban varios juntos, de uno en uno: solo se descarta el que el servidor no admite.
             if (sent.length > 1) { batch = 1; continue; }
-            this.pending = this.pending.slice(1);
+            this.forget(sent);
             rejected = { state: 'rejected', message: (error as Error).message };
           } else throw error;
         } finally {
@@ -182,7 +277,8 @@ class DrawingsQueue {
       }
       this.setState(rejected ?? SAVED);
     } catch {
-      this.later();
+      if (this.pending.length) this.later();
+      else this.setState(SAVED); // descartado mientras viajaba
     } finally {
       this.running = false;
     }
@@ -199,12 +295,22 @@ export function drawingsQueue(qc: QueryClient, symbol: string): DrawingsQueue {
     // Al volver la red o a la app se prueba ya, sin esperar al siguiente intento.
     const retryAll = () => { for (const q of made.values()) q.retry(); };
     trackSaving(() => [...made.values()].some((q) => q.hasPending()), retryAll);
+    onDiscard(() => { for (const q of made.values()) q.discard(); });
     globalThis.addEventListener?.('online', retryAll);
     globalThis.document?.addEventListener('visibilitychange', retryAll);
   }
   let queue = map.get(symbol);
-  if (!queue) map.set(symbol, (queue = new DrawingsQueue(qc, symbol)));
+  if (!queue) {
+    map.set(symbol, (queue = new DrawingsQueue(qc, symbol)));
+    const account = qc.getQueryData<{ user?: { id: string } | null }>(['session'])?.user?.id;
+    if (account) queue.restore(account);
+  }
   return queue;
+}
+
+/** Al abrir la app: los dibujos que quedaron sin enviar en este navegador, si son de esta cuenta. */
+export function restoreDrawings(qc: QueryClient, account: string) {
+  for (const symbol of storedSymbols(account)) drawingsQueue(qc, symbol).restore(account);
 }
 
 /** Estado del guardado de un valor, para avisar en su gráfico. */

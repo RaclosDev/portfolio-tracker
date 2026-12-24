@@ -8,10 +8,11 @@ vi.mock('../api/client.ts', () => ({
     pushDeviceHere: vi.fn(async (): Promise<{ id: number | null }> => ({ id: 1 })),
     removeDevice: vi.fn(async () => undefined),
   },
+  DEMO: false, sessionHinted: () => true,
 }));
 
 import { api } from '../api/client.ts';
-import { activeSubscription, disablePush, enablePush, notificationPath, pausePush, rearmPush, removePushDevice } from './push.ts';
+import { activeSubscription, disablePush, enablePush, notificationPath, pausePush, rearmPush, registerServiceWorker, removePushDevice } from './push.ts';
 
 // Sin DOM en las pruebas: almacenamiento, ventana y navegador mínimos.
 const store = new Map<string, string>();
@@ -150,4 +151,28 @@ describe('aviso pulsado con la app abierta', () => {
     expect(notificationPath({ type: 'notification-open', url: 'https://otro.example/x' }, origin)).toBeNull();
     expect(notificationPath(null, origin)).toBeNull();
   });
+});
+
+it('lo abierto tras más de 250 peticiones también se guarda para sin conexión', () => {
+  // El navegador deja de apuntar al llenarse la lista, que de serie es de 250.
+  let room = 250;
+  const seen: { name: string }[] = [];
+  const load = (path: string) => { if (seen.length < room) seen.push({ name: `https://app.test${path}` }); };
+  const sent = vi.fn();
+  const listeners: (() => void)[] = [];
+  const worker = { addEventListener: vi.fn(), startMessages: vi.fn(), register: vi.fn(async () => undefined), ready: { then: (done: (reg: unknown) => void) => done({ active: { postMessage: sent } }) } };
+  vi.stubGlobal('performance', { setResourceTimingBufferSize: (n: number) => { room = n; }, getEntriesByType: () => seen });
+  vi.stubGlobal('location', { origin: 'https://app.test' });
+  vi.stubGlobal('document', {
+    visibilityState: 'hidden', querySelector: () => ({ getAttribute: () => '/assets/index.js' }),
+    addEventListener: (_: string, listener: () => void) => listeners.push(listener),
+  });
+  vi.stubGlobal('navigator', { onLine: true, serviceWorker: worker });
+  vi.useFakeTimers();
+  registerServiceWorker(() => {});
+  for (let i = 0; i < 400; i++) load('/api/portfolio/quotes');
+  load('/assets/CarteraPage.js');
+  listeners.forEach((listener) => listener());
+  vi.useRealTimers();
+  expect(sent).toHaveBeenCalledWith({ type: 'save-shell', entry: '/assets/index.js', urls: ['/assets/index.js', '/assets/CarteraPage.js'] });
 });

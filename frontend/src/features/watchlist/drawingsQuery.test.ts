@@ -2,7 +2,8 @@ import type { ChartDrawing } from '@/shared';
 import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inverse } from './drawingsChange.ts';
-import { drawingsKey, drawingsQuery, drawingsQueue, NOT_LOADED } from './drawingsQuery.ts';
+import { discardAll } from '../../lib/saving.ts';
+import { drawingsKey, drawingsQuery, drawingsQueue, NOT_LOADED, restoreDrawings } from './drawingsQuery.ts';
 
 // El cliente real toca `window` al cargarse: en su lugar, un servidor con la versión de cada guardado (ETag).
 const server = vi.hoisted(() => {
@@ -13,7 +14,11 @@ const server = vi.hoisted(() => {
   };
   return s;
 });
-vi.mock('../../api/client.ts', () => ({ api: { saveDrawings: server.saveDrawings, drawings: server.drawings } }));
+const browser = vi.hoisted(() => ({ data: new Map<string, string>(), full: false, signedIn: true }));
+vi.mock('../../api/client.ts', () => ({
+  api: { saveDrawings: server.saveDrawings, drawings: server.drawings },
+  AUTH_CHANGED: 'cuenta', DEMO: false, LS_PENDING_DRAWINGS: 'dibujos', sessionHinted: () => browser.signedIn,
+}));
 
 const SYMBOL = 'SAN.MC';
 const KEY = drawingsKey(SYMBOL);
@@ -232,5 +237,215 @@ describe('guardado de los dibujos del gráfico', () => {
     qc.setQueryData(['session'], { authenticated: true });
     await vi.advanceTimersByTimeAsync(60_000);
     expect(server.list).toEqual([a, b]);
+  });
+});
+
+describe('dibujos pendientes al cerrar la app', () => {
+  /** Una pestaña (o la app reabierta): su propia caché, y el navegador y el servidor de todas. */
+  const tab = (id = 'ana') => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(['session'], { authenticated: true, user: { id } });
+    const shown = () => qc.getQueryData<ChartDrawing[]>(KEY);
+    return {
+      qc, shown, queue: () => drawingsQueue(qc, SYMBOL), open: () => qc.fetchQuery(drawingsQuery(qc, SYMBOL)),
+      draw: (next: ChartDrawing[]) => drawingsQueue(qc, SYMBOL).change({ before: shown() ?? [], after: next }),
+    };
+  };
+  const reopen = (id = 'ana') => {
+    browser.data.set('cuenta', id);
+    const t = tab(id);
+    restoreDrawings(t.qc, id);
+    return t;
+  };
+  const stored = () => browser.data.get('dibujos') ?? '';
+  const offline = () => { server.fail = () => httpError(0); };
+  const settle = () => vi.advanceTimersByTimeAsync(100);
+  /** Dibuja `b` sin red y cierra la app: la página deja de existir y no vuelve a intentarlo. */
+  const drawAndClose = async () => {
+    const t = tab();
+    await t.open();
+    offline();
+    await t.draw([a, b]);
+    vi.clearAllTimers();
+    server.fail = null;
+    server.saveDrawings.mockClear();
+    return t;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    browser.data.clear();
+    browser.data.set('cuenta', 'ana');
+    Object.assign(browser, { full: false, signedIn: true });
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => browser.data.get(k) ?? null,
+      setItem: (k: string, v: string) => { if (browser.full) throw new Error('lleno'); browser.data.set(k, v); },
+      removeItem: (k: string) => browser.data.delete(k),
+    });
+    Object.assign(server, { list: [a], version: 1, seen: 1, fail: null });
+    server.drawings.mockReset().mockImplementation(async () => {
+      if (server.fail) throw server.fail();
+      server.seen = server.version;
+      return server.list;
+    });
+    server.saveDrawings.mockReset().mockImplementation(async (_symbol: string, list: ChartDrawing[]) => {
+      if (server.fail) throw server.fail();
+      if (server.seen !== server.version) throw httpError(409);
+      server.list = list;
+      server.seen = ++server.version;
+      return list;
+    });
+  });
+  afterEach(() => {
+    discardAll();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('al reabrir se envían solos, sin abrir el gráfico, y una sola vez', async () => {
+    const t = await drawAndClose();
+    expect(t.queue().getState()).toEqual({ state: 'pending', kept: true });
+    reopen();
+    await settle();
+    expect(server.list).toEqual([a, b]);
+    expect(stored()).not.toContain('"b"');
+    reopen();
+    await settle();
+    expect(server.saveDrawings).toHaveBeenCalledTimes(1);
+  });
+
+  it('si otro dispositivo ha cambiado los de ese valor, se juntan: no se borra lo suyo', async () => {
+    await drawAndClose();
+    server.list = [{ ...a, color: '#f00' } as ChartDrawing, other];
+    server.version++;
+    const t = reopen();
+    expect(await t.open()).toEqual([{ ...a, color: '#f00' }, other, b]);
+    await settle();
+    expect(server.list).toEqual([{ ...a, color: '#f00' }, other, b]);
+    expect(t.shown()).toEqual(server.list);
+  });
+
+  it('reabierta también sin red, espera y los envía al volver', async () => {
+    await drawAndClose();
+    offline();
+    const t = reopen();
+    await settle();
+    expect(t.queue().getState()).toEqual({ state: 'pending', kept: true });
+    expect(server.saveDrawings).not.toHaveBeenCalled();
+    server.fail = null;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.list).toEqual([a, b]);
+  });
+
+  it('sin saber aún quién ha entrado no se envía nada', async () => {
+    await drawAndClose();
+    const t = tab();
+    t.qc.removeQueries({ queryKey: ['session'] });
+    restoreDrawings(t.qc, 'ana');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.saveDrawings).not.toHaveBeenCalled();
+    t.qc.setQueryData(['session'], { authenticated: true, user: { id: 'ana' } });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.list).toEqual([a, b]);
+  });
+
+  it('a otra cuenta ni se le enseñan ni se le envían, y se borran', async () => {
+    await drawAndClose();
+    const t = reopen('luis');
+    expect(await t.open()).toEqual([a]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.saveDrawings).not.toHaveBeenCalled();
+    expect(stored()).toBe('');
+  });
+
+  it('con la sesión cerrada, o de otra cuenta en otra pestaña, no se vuelven a dejar', async () => {
+    const t = tab();
+    await t.open();
+    offline();
+    browser.signedIn = false;
+    await t.draw([a, b]);
+    expect(t.queue().getState()).toEqual({ state: 'pending', kept: false });
+    browser.signedIn = true;
+    browser.data.set('cuenta', 'luis');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(stored()).toBe('');
+  });
+
+  it('almacenamiento lleno: se avisa de no cerrar y se guarda igual al volver la red', async () => {
+    const t = tab();
+    await t.open();
+    offline();
+    browser.full = true;
+    await t.draw([a, b]);
+    expect(t.queue().getState()).toEqual({ state: 'pending', kept: false });
+    server.fail = null;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.list).toEqual([a, b]);
+  });
+
+  it.each(['{', '5', 'null', '{"account":"ana"}', '{"account":"ana","symbols":{"SAN.MC":[{"id":"x"},null]}}', '{"account":"ana","symbols":{"SAN.MC":7}}'])('lo ilegible (%s) se ignora', async (raw) => {
+    browser.data.set('dibujos', raw);
+    const t = reopen();
+    expect(await t.open()).toEqual([a]);
+    await t.draw([a, b]);
+    expect(server.list).toEqual([a, b]);
+  });
+
+  it('dos pestañas: al volver la red lo envía una, y la otra lo ve', async () => {
+    const one = tab();
+    await one.open();
+    offline();
+    await one.draw([a, b]);
+    const two = tab();
+    await two.open().catch(() => {});
+    server.saveDrawings.mockClear();
+    server.fail = null;
+    one.queue().retry();
+    two.queue().retry();
+    await settle();
+    expect(server.saveDrawings).toHaveBeenCalledTimes(1);
+    expect(server.list).toEqual([a, b]);
+    // Lo que otro dispositivo quite después no vuelve.
+    server.list = [a];
+    server.version++;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(server.list).toEqual([a]);
+    expect([one, two].map((t) => t.queue().getState().state)).toEqual(['saved', 'saved']);
+  });
+
+  it('tras restaurar una copia no se envía nada, tampoco desde otra pestaña', async () => {
+    const one = tab();
+    await one.open();
+    offline();
+    await one.draw([a, b]);
+    // Lo que deja `reloadRestored` en otra pestaña.
+    browser.data.set('dibujos', JSON.stringify({ account: 'ana', symbols: {} }));
+    server.fail = null;
+    server.list = [other];
+    server.version++;
+    server.saveDrawings.mockClear();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.saveDrawings).not.toHaveBeenCalled();
+    expect(one.shown()).toEqual([other]);
+
+    const two = tab();
+    await two.open();
+    offline();
+    await two.draw([other, c]);
+    server.saveDrawings.mockClear();
+    server.fail = null;
+    discardAll();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.saveDrawings).not.toHaveBeenCalled();
+    expect(two.shown()).toEqual([other]);
+  });
+
+  it('se apunta antes de que salga la petición, y solo lo que cambia', async () => {
+    const t = tab();
+    await t.open();
+    server.saveDrawings.mockImplementationOnce(() => new Promise(() => {}));
+    void t.draw([a, b]);
+    expect(stored()).toContain('"b"');
+    expect(stored()).not.toContain('"id":"a"');
   });
 });

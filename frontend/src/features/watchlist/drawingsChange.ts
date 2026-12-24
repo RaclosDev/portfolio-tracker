@@ -28,6 +28,20 @@ function patch(current: ChartDrawing, from: ChartDrawing, to: ChartDrawing): Cha
 
 export const isNoop = ({ before, after }: DrawingsChange) => same(before, after);
 
+/**
+ * El mismo cambio sin los dibujos que no toca: es lo que se guarda en el navegador mientras espera. Si cambia el orden,
+ * hacen falta todos.
+ */
+export function slim({ before, after }: DrawingsChange): DrawingsChange {
+  const was = byId(before);
+  const will = byId(after);
+  const firstNew = after.findIndex((d) => !was.has(d.id));
+  const newInside = firstNew >= 0 && after.slice(firstNew).some((d) => was.has(d.id));
+  if (newInside || !same(after.filter((d) => was.has(d.id)).map((d) => d.id), before.filter((d) => will.has(d.id)).map((d) => d.id))) return { before, after };
+  const touched = (d: ChartDrawing) => !same(was.get(d.id), will.get(d.id));
+  return { before: before.filter(touched), after: after.filter(touched) };
+}
+
 /** El cambio contrario, para deshacer. */
 export const inverse = ({ before, after }: DrawingsChange): DrawingsChange => ({ before: after, after: before });
 

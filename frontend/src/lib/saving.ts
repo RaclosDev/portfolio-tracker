@@ -10,6 +10,11 @@ export function trackSaving(check: () => boolean, retry?: () => void): () => voi
   return () => { saving.delete(check); };
 }
 
+const discards = new Set<() => void>();
+/** Qué hacer con lo pendiente cuando ya no debe enviarse (al restaurar una copia de seguridad). */
+export const onDiscard = (discard: () => void) => { discards.add(discard); };
+export const discardAll = () => discards.forEach((discard) => discard());
+
 export const isSaving = () => [...saving.keys()].some((check) => check());
 
 /** Cuenta como guardado en curso hasta que `work` termine, también entre una petición y la siguiente. */

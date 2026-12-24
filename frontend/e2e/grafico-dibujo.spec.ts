@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import { mockServer } from './mockServer';
 
 /* Dibujos, marcas y teclado del gráfico de la ficha, contra un servidor simulado que guarda lo dibujado. */
@@ -276,4 +276,24 @@ test.describe('con el dedo', () => {
     await expect.poll(() => saved.drawings.length).toBe(2);
     expect(saved.drawings[1]!.points).toHaveLength(3);
   });
+});
+
+test('lo dibujado sin red sobrevive a cerrar la app: se envía al reabrirla, sin abrir el gráfico', async ({ page, context }) => {
+  const { chart, saved, at } = await open(page);
+  const down = (route: Route) => route.abort('internetdisconnected');
+  await page.route('**/api/**', down);
+  await context.setOffline(true);
+  await chart.getByRole('button', { name: /^Línea de tendencia/ }).first().click();
+  await page.mouse.click(...at(200, 250));
+  await page.mouse.click(...at(330, 200));
+  const notice = chart.locator('.xp-candles__unsaved');
+  await expect(notice).toContainText('Se reintenta solo, también al reabrir.');
+  expect(saved.drawings).toHaveLength(0);
+  await context.setOffline(false);
+  await page.goto('/privacidad.html');
+  await page.unroute('**/api/**', down);
+  expect(saved.drawings).toHaveLength(0);
+  await page.goto('/cartera');
+  await expect.poll(() => saved.drawings.length, { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('watchlist.dibujos.pendientes'))).toBe('{"account":"u-1","symbols":{}}');
 });

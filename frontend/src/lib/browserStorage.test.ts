@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../api/client.ts', () => ({
-  LS_HISTORY: 'evolucion', LS_HISTORY_FILTERED: 'filtrada', LS_PENDING_PREFS: 'pendientes', LS_SEEN: 'visto', LS_SNAPSHOT: 'copia',
+  LS_HISTORY: 'evolucion', LS_HISTORY_FILTERED: 'filtrada', LS_PENDING_DRAWINGS: 'dibujos', LS_PENDING_PREFS: 'pendientes', LS_SEEN: 'visto', LS_SNAPSHOT: 'copia',
 }));
 const { protectStorage } = await import('./browserStorage.ts');
 
@@ -47,6 +47,7 @@ describe('almacenamiento del navegador', () => {
     expect(() => local.setItem('watchlist.pagina', 'cartera')).not.toThrow();
     expect(() => session.setItem('x', '12345')).not.toThrow();
     expect(() => local.setItem('pendientes', '12')).toThrow();
+    expect(() => local.setItem('dibujos', '12')).toThrow();
     expect(() => local.setItem('copia', '12')).toThrow();
     expect(local.getItem('otra')).toBe('1234');
   });
