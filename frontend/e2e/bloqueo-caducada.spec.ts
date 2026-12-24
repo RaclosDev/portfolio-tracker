@@ -75,6 +75,24 @@ for (const order of ['antes', 'después']) test(`caduca ${order} de bloquearse c
   expect(await page.evaluate(() => 'destapada' in window)).toBe(false);
 });
 
+test('bloqueada con un formulario a medias, «Atrás» no pregunta encima ni lo cierra', async ({ page }) => {
+  await start(page);
+  await write(page);
+  await lockIt(page);
+  await expect(lockOf(page).getByRole('status')).toContainText('No se ha podido desbloquear');
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(() => window.history.back());
+    await page.waitForTimeout(400);
+    expect(await page.locator('dialog[open]').count()).toBe(2);
+  }
+  await page.evaluate(() => Object.assign(window, { huella: true }));
+  await lockOf(page).getByRole('button', { name: 'Desbloquear' }).click({ timeout: 5_000 });
+  await expect(lockOf(page)).toHaveCount(0);
+  await expect(page.locator('dialog[open]').getByLabel('Acciones', { exact: true })).toHaveValue('123');
+  await page.evaluate(() => window.history.back());
+  await expect(page.getByText('¿Descartar los cambios?')).toBeVisible();
+});
+
 test('bloqueada, caducada y con algo a medias, «Cerrar sesión» responde', async ({ page }) => {
   const { s, expire } = await start(page);
   await write(page);

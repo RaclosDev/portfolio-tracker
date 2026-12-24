@@ -691,6 +691,11 @@ const ETORO: ImportFormat = {
         // La comisión de abrir o cerrar va en otra fila, con el número de su posición y su hora.
         const minute = (row: Cell[]) => { const v = row[date]; return v instanceof Date ? v.getTime() / 60_000 : Date.parse(`${t.d(row, date)}T${t.s(row, date).match(/\d{1,2}:\d{2}(?::\d{2})?/)?.[0].padStart(5, '0') ?? '00:00'}Z`) / 60_000; };
         const sideOf = (row: Cell[]) => { const type = title(row[kind]); return type === 'open position' ? 'on open' : type === 'position closed' ? 'on close' : type === 'commission' ? title(row[details]) : ''; };
+        // La divisa de la cuenta solo se ve en los ingresos: «EUR» o «200.00 EUR …» por ese mismo importe. Si es otro, se cambió a dólares.
+        const foreign = file.rows.slice(at + 1, to).some((row) => {
+          const m = title(row[kind]) === 'deposit' && t.s(row, details).match(/^(?:([\d.,]+)\s*)?([A-Z]{3})\b/);
+          return m && m[2] !== 'USD' && (!m[1] || m[1].replace(/\D/g, '') === t.s(row, amount).replace(/\D/g, ''));
+        });
         const costs = new Map<number, Figure[]>(), joined = new Set<number>(), trades = new Map<string, number[]>(), charges: number[] = [];
         const keyOf = (row: Cell[]) => `${t.s(row, position)}|${sideOf(row)}`;
         for (let i = at + 1; i < to; i++) {
@@ -716,7 +721,7 @@ const ETORO: ImportFormat = {
           const ticker = m[1]!.toUpperCase(), quoted = m[2]!.toUpperCase();
           if (what === 'cfd') return problem(PROBLEM.options, ticker);
           const paid = Math.abs(t.n(row, amount) ?? 0), base = { ticker, isin: '', name: '', date: t.d(row, date), currency: quoted };
-          const doubt = asset < 0 ? { doubt: 'El archivo no dice si es un CFD.' } : {};
+          const doubt = asset < 0 ? { doubt: 'El archivo no dice si es un CFD.' } : foreign ? { doubt: 'La cuenta puede no ir en dólares: revisa el importe.' } : {};
           if (type === 'dividend') return { op: { ...base, type: 'dividend', amount: fig(t.n(row, amount), 'USD'), doubt: NET } };
           const sell = type === 'position closed';
           if (!sell && type !== 'open position') return problem(PROBLEM.corporate(t.s(row, kind)), ticker);
