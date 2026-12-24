@@ -2167,6 +2167,12 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .import-preview table.wl-table tbody { display: table-row-group; }
 .import-preview table.wl-table tbody tr { display: table-row; }
 .import-preview table.wl-table tbody td { display: table-cell; }
+@media (max-width: 1023px) {
+  .import-preview table.wl-table tbody tr.row td { padding: 8px 10px; }
+  .import-preview table.wl-table tbody tr.row td:nth-child(2) { min-width: 9em; }
+  .import-preview table.wl-table tbody tr.row td:first-child { padding: 0; }
+  .import-preview table.wl-table tbody tr.row td.al-right { text-align: right !important; }
+}
 .import-preview td:first-child { padding: 0; }
 .import-preview td input[type='checkbox'] { width: 18px; height: 18px; margin: 13px; }
 .ticker-hl { margin-top: 10px; }
