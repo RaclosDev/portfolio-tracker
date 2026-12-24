@@ -3,7 +3,7 @@ import { keepPreviousData, notifyManager, useMutation, useQuery, useQueryClient,
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { invalidateUserData } from './bootstrap.ts';
 import { prefetchUnseen, rememberedQuery } from './lastSeen.ts';
-import { USER_DATA } from './userData.ts';
+import { forceRefresh, USER_DATA } from './userData.ts';
 import { api, isUnconfirmed, type SettingsPatch, type Session } from './client.ts';
 import { pollInterval, renewing } from './marketPoll.ts';
 
@@ -75,8 +75,7 @@ const ifUnconfirmed = (invalidate: () => Promise<void>) => (error: unknown) => i
 export function useForceRefresh() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (listId: number) => api.watchlist(listId, true),
-    onSuccess: (data, listId) => qc.setQueryData(keys.watchlist(listId), data),
+    mutationFn: (listId: number) => forceRefresh(qc, keys.watchlist(listId), () => api.watchlist(listId, true)),
   });
 }
 

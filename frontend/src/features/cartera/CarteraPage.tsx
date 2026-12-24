@@ -573,7 +573,8 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
         </div>
       )}
       {!empty && <SplitNotice model={full} onApply={(draft) => setEditing({ op: null, draft })} />}
-      {full.ledger.inTransitEur > 0 && <p className="muted">
+      {/* En «En cartera» ya tiene su fila. */}
+      {full.ledger.inTransitEur > 0 && tab !== 'abiertas' && <p className="muted">
         Hay {money(full.ledger.inTransitEur, 'EUR', 2)} en traspasos pendientes de entrada. Este importe está incluido en el valor de la cartera.
       </p>}
 

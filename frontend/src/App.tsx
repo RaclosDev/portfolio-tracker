@@ -6,7 +6,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, DEMO, sessionHinted } from './api/client.ts';
 import { EMBED } from './demo/embed.ts';
 import { invalidateUserData, keepListInSnapshot, LS_LIST, LS_PAGE } from './api/bootstrap.ts';
-import { USER_DATA } from './api/userData.ts';
+import { forceRefresh, USER_DATA } from './api/userData.ts';
 import { APP_NAME, lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
 import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSession, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
@@ -171,7 +171,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   const refreshPortfolio = async () => {
     setPfRefreshing(true);
     try {
-      qc.setQueryData(keys.portfolio, await api.portfolio(true));
+      await forceRefresh(qc, keys.portfolio, () => api.portfolio(true));
     } catch (e) {
       refreshError(e);
     } finally {
