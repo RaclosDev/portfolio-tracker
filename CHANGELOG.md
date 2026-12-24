@@ -8,6 +8,10 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Cartera
 
+- Con un traspaso entre fondos en camino, la ganancia y el valor cuadran en toda la Cartera: sale como «Traspaso en camino» en En cartera, Reparto, Patrimonio y Exposición, y el fondo no aparece como cerrado hasta que llega (#352).
+- Pesos objetivo: basta con escribir «Santander» para que reconozca Banco Santander, si no hay otro valor con ese nombre (#352).
+- Pesos objetivo: al quitar un valor con el teclado, el foco sigue en la lista (#352).
+- «Actualizar» ya no vuelve a enseñar por unos segundos lo que acabas de borrar o cambiar mientras estaba en marcha (#352).
 - Pesos objetivo reconoce un valor que ya tienes aunque escribas su nombre corto («Apple») (#351).
 - Dividendos: lo que tus valores ya han repartido y no has apuntado sale en el Calendario, en «Por apuntar». Al tocarlo se abre la operación con el valor, el bróker y el bruto en euros; solo faltan la fecha de cobro y las retenciones (#350).
 - Evolución tiene el periodo de una semana, «1S» (#350).
@@ -25,6 +29,10 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Vigilar y ficha
 
+- La ficha que abre el buscador ofrece lo mismo que la de su fila: apuntar una compra, una venta o un dividendo de lo que tienes, sin salir de ella (#352).
+- Si se corta la conexión al deshacer una compra o una venta, «Reintentar» termina de devolver la orden y los precios de Vigilar (#352).
+- «Orden completada» sale nada más abrir la lista o al deshacer una operación, sin esperar un minuto (#352).
+- Los avisos de indicador ya no saltan sin que haya cruce cuando falta la vela del último día (#352).
 - En el móvil, los botones de «Orden completada» ya no salen uno encima de otro (#351).
 - «Deshacer» una compra o una venta devuelve también la orden y los precios de Vigilar que había quitado (#351).
 - Si la operación se guarda pero falla cerrar la orden o ajustar los precios tras un split, el aviso lo dice y «Reintentar» hace solo lo que falta (#351).
@@ -43,6 +51,10 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Importar, exportar y copias
 
+- Importar operaciones: la divisa se reconoce por su columna, por el símbolo del precio o por el título, y si el archivo no la deja clara se pregunta en vez de suponer euros (#352).
+- Importar operaciones: las cifras que no cuadran, las órdenes anuladas y los lotes cerrados de Interactive Brokers ya no entran solos. Las filas dudosas enseñan con qué datos se añadirían, y las que llevan el mismo aviso se marcan de una vez (#352).
+- Importar operaciones: si el archivo no trae el cambio de divisa (Interactive Brokers, Schwab), se usa el del día de cada operación, y se ve en el detalle de la fila (#352).
+- Importar operaciones: si solo el signo del importe distingue compras de ventas, se pregunta qué es un importe negativo en vez de suponerlo (#352).
 - Importar operaciones: los cobros, las anulaciones y las órdenes rechazadas o canceladas ya no entran como compras o ventas. Quedan sin marcar, con el motivo, y puedes añadirlas (#351).
 - El tipo elegido para todas las filas ya no se recuerda de un mes a otro, DEGIRO entra con la divisa de cada valor y los importes brutos o netos se reconocen solos (#351).
 - Importar operaciones: un fondo con «Dividendo» en el nombre o una nota ya no impide importar compras y ventas ni las cambia. Las filas que parecen otra cosa salen sin marcar y se pueden añadir (#350).
@@ -58,6 +70,8 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Gráfico
 
+- El aviso de una línea de tendencia usa siempre el precio que se ve en el gráfico: también con puntos a la derecha de la última vela, al comparar en % con escala logarítmica y con líneas dibujadas en diario y vistas en intradía (#352).
+- Una línea dibujada hacia el futuro ya no cambia de inclinación al empezar la sesión siguiente (#352).
 - El aviso de una línea de tendencia vale lo mismo que la línea del gráfico también con «Horario ampliado» y con escala logarítmica, y en los fondos no avanza hasta que hay precio nuevo (#351).
 - El aviso sobre una media con desplazamiento vigila la media desplazada (#351).
 - «Volatilidad histórica» se anualiza según el intervalo del gráfico, y Fisher da los extremos de TradingView (#351).
@@ -94,6 +108,7 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Velocidad y móvil
 
+- Sin conexión, el orden, los filtros y los indicadores que cambias ya no se deshacen: se guardan solos al volver la red. La app se abre sin conexión aunque la última lista elegida no se hubiera cargado, y no se actualiza sola mientras quede algo por guardar (#352).
 - Si abres la app sin conexión, al volver la red el gráfico, la composición y las cotizaciones se ponen al día solos (#351).
 - Si quitas este navegador desde otro dispositivo, o lo usó otra cuenta, la app dice que ya no recibe avisos y te deja activarlo otra vez; los dispositivos caducados desaparecen al enviar la prueba (#349).
 - Si se publica una versión nueva mientras escribes, ya no se pierde lo escrito: la app avisa y recargas cuando quieras (#349).
