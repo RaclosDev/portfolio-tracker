@@ -3,7 +3,8 @@ import type { DrawingsChange } from './drawingsChange.ts';
 
 /** Un cambio aún sin guardar. `id`: el mismo en todas las pestañas, para que solo lo envíe una. */
 export interface PendingChange extends DrawingsChange { id: string }
-interface Stored { account: string; symbols: Record<string, PendingChange[]> }
+/** `record`: si se borra (sesión caducada) y se empieza otro, que falte un cambio no quiere decir que se haya enviado. */
+interface Stored { account: string; record?: string; symbols: Record<string, PendingChange[]> }
 
 const isChange = (c: PendingChange | null) =>
   typeof c?.id === 'string' && [c.before, c.after].every((list) => Array.isArray(list) && list.every((d) => typeof d?.id === 'string'));
@@ -28,6 +29,9 @@ export function storedChanges(account: string | undefined, symbol: string): Pend
   return stored && changes(stored, symbol);
 }
 
+/** De qué apunte es lo que hay ahora en el navegador. */
+export const storedRecord = (account: string | undefined) => read(account)?.record;
+
 /** Valores con algo pendiente de esta cuenta. Lo que dejó otra se borra, como sus demás copias. */
 export function storedSymbols(account: string): string[] {
   if (DEMO) return [];
@@ -43,7 +47,7 @@ export function storedSymbols(account: string): string[] {
 export function editStored(account: string | undefined, symbol: string, edit: (list: PendingChange[]) => PendingChange[]): boolean {
   try {
     if (DEMO || !account || localStorage.getItem(AUTH_CHANGED) !== account || !sessionHinted()) return false;
-    const stored = read(account) ?? { account, symbols: {} };
+    const stored = read(account) ?? { account, record: crypto.randomUUID(), symbols: {} };
     const list = edit(changes(stored, symbol));
     if (list.length) stored.symbols[symbol] = list;
     else delete stored.symbols[symbol];

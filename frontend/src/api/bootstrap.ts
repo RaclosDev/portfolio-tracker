@@ -1,7 +1,7 @@
 import { DEFAULT_SETTINGS, VISITED_LIST_ID } from '@/shared';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { touchedKey } from '../components/TouchedOrders.tsx';
-import { api, AUTH_CHANGED, LS_PENDING_DRAWINGS, LS_SNAPSHOT, type Bootstrap, type Prefs } from './client.ts';
+import { api, AUTH_CHANGED, DEMO, LS_PENDING_DRAWINGS, LS_SNAPSHOT, type Bootstrap, type Prefs } from './client.ts';
 import { keys, prefetchForOffline } from './hooks.ts';
 import { prefetchHistory } from './savedHistory.ts';
 import { claimLocalPrefs, discardPending, dropLocalPrefs, restorePending, settlePending, uploadLocalPrefs } from '../lib/accountPrefs.ts';
@@ -26,12 +26,12 @@ function restoreDrawings(qc: QueryClient, account: string) {
   }));
 }
 
-/** Se deja vacío en vez de quitarlo: así las demás pestañas tampoco lo envían. */
+/** Se deja vacío en vez de quitarlo: así las demás pestañas tampoco lo envían. En la demo, lo apuntado es de la cuenta. */
 function discardDrawings() {
-  const stored = localStorage.getItem(LS_PENDING_DRAWINGS);
+  const stored = DEMO ? null : localStorage.getItem(LS_PENDING_DRAWINGS);
   if (stored) {
     try {
-      localStorage.setItem(LS_PENDING_DRAWINGS, JSON.stringify({ account: (JSON.parse(stored) as Snapshot).account, symbols: {} }));
+      localStorage.setItem(LS_PENDING_DRAWINGS, JSON.stringify({ ...(JSON.parse(stored) as object), symbols: {} }));
     } catch {
       localStorage.removeItem(LS_PENDING_DRAWINGS);
     }

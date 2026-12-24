@@ -3,7 +3,8 @@ import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const bootstrap = vi.hoisted(() => vi.fn());
-vi.mock('./client.ts', () => ({ api: { bootstrap }, AUTH_CHANGED: 'watchlist.auth-changed', LS_PENDING_DRAWINGS: 'dibujos', LS_SNAPSHOT: 'copia' }));
+const mode = vi.hoisted(() => ({ demo: false }));
+vi.mock('./client.ts', () => ({ api: { bootstrap }, get DEMO() { return mode.demo; }, AUTH_CHANGED: 'watchlist.auth-changed', LS_PENDING_DRAWINGS: 'dibujos', LS_SNAPSHOT: 'copia' }));
 vi.mock('./hooks.ts', () => ({
   keys: { settings: ['settings'], prefs: ['prefs'], lists: ['lists'], visited: ['visited'], portfolio: ['portfolio'], watchlist: (id: number) => ['watchlist', id] },
   prefetchForOffline: vi.fn(),
@@ -50,14 +51,18 @@ describe('copia de la primera pantalla con otra lista abierta', () => {
     seedFromSnapshot(qc, 'ana');
     await vi.dynamicImportSettled();
     expect(restoreDrawings).not.toHaveBeenCalled();
-    storage.set('dibujos', JSON.stringify({ account: 'ana', symbols: { SAN: [change] } }));
+    storage.set('dibujos', JSON.stringify({ account: 'ana', record: 'r', symbols: { SAN: [change] } }));
     seedFromSnapshot(qc, 'ana');
     await vi.waitFor(() => expect(restoreDrawings).toHaveBeenCalledExactlyOnceWith(qc, 'ana'));
+    mode.demo = true;
+    await reloadRestored(qc);
+    mode.demo = false;
+    expect(storage.get('dibujos')).toContain('"SAN"'); // en la demo no se tocan los de la cuenta
     const discard = vi.fn();
     onDiscard(discard);
     await reloadRestored(qc);
     expect(discard).toHaveBeenCalledOnce();
-    expect(JSON.parse(storage.get('dibujos')!)).toEqual({ account: 'ana', symbols: {} });
+    expect(JSON.parse(storage.get('dibujos')!)).toEqual({ account: 'ana', record: 'r', symbols: {} });
   });
 
   it('una lista que la copia no conoce: con red se espera; sin red se abre igual', () => {

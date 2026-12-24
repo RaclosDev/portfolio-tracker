@@ -419,7 +419,7 @@ describe('dibujos pendientes al cerrar la app', () => {
     offline();
     await one.draw([a, b]);
     // Lo que deja `reloadRestored` en otra pestaña.
-    browser.data.set('dibujos', JSON.stringify({ account: 'ana', symbols: {} }));
+    browser.data.set('dibujos', JSON.stringify({ ...JSON.parse(stored()), symbols: {} }));
     server.fail = null;
     server.list = [other];
     server.version++;
@@ -438,6 +438,54 @@ describe('dibujos pendientes al cerrar la app', () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(server.saveDrawings).not.toHaveBeenCalled();
     expect(two.shown()).toEqual([other]);
+  });
+
+  it('una copia restaurada en otra pestaña mientras viajaba el guardado no se pisa', async () => {
+    const t = tab();
+    await t.open();
+    server.saveDrawings.mockImplementationOnce(async () => {
+      browser.data.set('dibujos', JSON.stringify({ ...JSON.parse(stored()), symbols: {} }));
+      server.list = [other];
+      server.version++;
+      throw httpError(409);
+    });
+    await t.draw([a, b]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.list).toEqual([other]);
+    expect(t.shown()).toEqual([other]);
+    expect(t.queue().getState().state).toBe('saved');
+  });
+
+  it('borrado al caducar la sesión y vuelto a empezar por otro valor, lo de este no se da por enviado', async () => {
+    const t = tab();
+    await t.open();
+    offline();
+    await t.draw([a, b]);
+    // Se ha borrado, se ha vuelto a entrar en otra pestaña y allí se ha dibujado en otro valor.
+    browser.data.set('dibujos', JSON.stringify({ account: 'ana', record: 'otro', symbols: { 'BBVA.MC': [] } }));
+    server.fail = null;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(server.list).toEqual([a, b]);
+  });
+
+  it('dibujar no reenvía lo que ya envió otra pestaña: lo que ella cambió después se queda', async () => {
+    const one = tab();
+    await one.open();
+    offline();
+    await one.draw([a, b]);
+    const two = tab();
+    await two.open().catch(() => {});
+    vi.clearAllTimers();
+    server.fail = null;
+    two.queue().retry();
+    await settle();
+    await two.open();
+    await two.draw([a]); // y lo borra
+    expect(server.list).toEqual([a]);
+    server.seen = 0; // cada pestaña tiene su versión: la de esta es de antes
+    await one.draw([a, b, c]);
+    await settle();
+    expect(server.list).toEqual([a, c]);
   });
 
   it('se apunta antes de que salga la petición, y solo lo que cambia', async () => {

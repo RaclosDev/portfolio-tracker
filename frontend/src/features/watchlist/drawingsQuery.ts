@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { api } from '../../api/client.ts';
 import { onDiscard, trackSaving } from '../../lib/saving.ts';
 import { applyChange, isNoop, slim, type DrawingsChange } from './drawingsChange.ts';
-import { editStored, storedChanges, storedSymbols, type PendingChange } from './drawingsPending.ts';
+import { editStored, storedChanges, storedRecord, storedSymbols, type PendingChange } from './drawingsPending.ts';
 
 /** Los dibujos de un valor en la caché de consultas (lo que se ve: lo del servidor con lo pendiente encima). */
 export const drawingsKey = (symbol: string) => ['drawings', symbol] as const;
@@ -78,6 +78,8 @@ class DrawingsQueue {
   private pending: PendingChange[] = [];
   /** Los que están también en el navegador: si luego no están, los ha enviado (o descartado) otra pestaña. */
   private kept = new Set<string>();
+  /** Apunte del navegador al que se refiere `kept`. */
+  private record: string | undefined;
   /** Última lista que se sabe que tiene el servidor (solo vale mientras hay algo pendiente). */
   private server: ChartDrawing[] = [];
   /** `server` se ha leído: lo recuperado de otra visita llega antes. */
@@ -130,6 +132,8 @@ class DrawingsQueue {
   async change(change: DrawingsChange): Promise<void> {
     if (this.shown() === undefined) throw new Error(NOT_LOADED);
     if (isNoop(change)) return;
+    // Lo que otra pestaña ya ha enviado no se vuelve a apuntar: desharía lo que ella haya cambiado después.
+    this.followOtherTabs();
     if (!this.pending.length) {
       this.server = this.shown() ?? [];
       this.known = true;
@@ -175,6 +179,7 @@ class DrawingsQueue {
     });
     // Si se ha borrado al caducar la sesión, que falte no quiere decir que se haya enviado.
     this.kept = new Set(ok ? this.pending.map((c) => c.id) : []);
+    this.record = storedRecord(this.owner);
     return ok;
   }
   private forget(sent: readonly PendingChange[]) {
@@ -188,6 +193,9 @@ class DrawingsQueue {
     const stored = storedChanges(this.owner, this.symbol);
     if (!stored) return;
     const there = new Set(stored.map((c) => c.id));
+    const record = storedRecord(this.owner);
+    if (record !== this.record) this.kept.clear();
+    this.record = record;
     if (this.pending.some((c) => this.kept.has(c.id) && !there.has(c.id))) this.known = false;
     this.pending = [...stored, ...this.pending.filter((c) => !this.kept.has(c.id) && !there.has(c.id))];
     this.kept = there;
@@ -263,7 +271,10 @@ class DrawingsQueue {
           conflicts = 0;
         } catch (error) {
           if (statusOf(error) === 409 && conflicts++ < 3) {
+            // Puede ser una copia restaurada en otra pestaña, que descarta lo pendiente.
+            this.followOtherTabs();
             this.server = await api.drawings(this.symbol);
+            this.known = true;
           } else if (isFinal(error)) {
             // Si iban varios juntos, de uno en uno: solo se descarta el que el servidor no admite.
             if (sent.length > 1) { batch = 1; continue; }

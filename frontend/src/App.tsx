@@ -48,6 +48,7 @@ import { useRecentSymbols, useRememberSymbol } from './lib/recentSymbols.ts';
 import { preloadCandleChart } from './features/watchlist/LazyCandleChart.tsx';
 import { preloadValue } from './features/watchlist/WatchlistTable.tsx';
 import { slowConnection } from './lib/connection.ts';
+import { preloadQuietly } from './lib/missingChunk.ts';
 import { retryableLazy, SectionBoundary } from './lib/sectionBoundary.tsx';
 
 // Lo que no hace falta para pintar la lista va en trozos aparte, que se descargan al usarlos. Si una descarga falla
@@ -158,7 +159,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   // La cartera es el destino más probable: su trozo se descarga solo, poco después de arrancar.
   useEffect(() => {
     if (slowConnection()) return;
-    const id = window.setTimeout(() => void loadCartera(), 2000);
+    const id = window.setTimeout(() => void preloadQuietly(loadCartera), 2000);
     return () => window.clearTimeout(id);
   }, []);
 

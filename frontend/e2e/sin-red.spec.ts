@@ -137,7 +137,8 @@ test('sin conexión, cada pantalla se abre y se reabre, con su icono', async ({ 
   expect(errors).toEqual([]);
 });
 
-test('sin conexión, Ajustes y la ficha que no se habían abierto lo dicen y dejan reintentar', async ({ page, context }) => {
+/** Con un valor en la lista. */
+async function visitWithValue(page: Page) {
   const s = await visit(page);
   const answer = s.intercept!;
   const item = {
@@ -155,12 +156,22 @@ test('sin conexión, Ajustes y la ficha que no se habían abierto lo dicen y dej
     await route.fulfill({ json: { settings: SETTINGS, lists, visited: [], touchedOrders: [], listId: 1, watchlist, portfolio: portfolio(s), prefs: {} } });
     return true;
   };
+}
+
+test('sin conexión, Ajustes y la ficha que no se habían abierto lo dicen y dejan reintentar', async ({ page, context, isMobile }) => {
+  await visitWithValue(page);
   // Sus trozos no han llegado a bajarse nunca.
   const missing = /\/assets\/(ValueExpanded|SettingsDialog)-[^/]*\.js/;
   await context.route(missing, (route) => route.abort('internetdisconnected'));
+  const early = page.waitForEvent('requestfailed', (r) => missing.test(r.url()));
   await page.reload();
   const value = page.getByRole('button', { name: 'Banco Santander' }).first();
   await expect(value).toBeVisible();
+  // Que falle lo que se baja por adelantado no recarga la app.
+  await page.evaluate(() => Object.assign(window, { viva: true }));
+  await early;
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => 'viva' in window)).toBe(true);
   await context.setOffline(true);
   await page.getByRole('button', { name: 'Ajustes' }).first().click();
   await expect(page.getByText('No se pudo abrir esta ventana. No hay conexión a internet.')).toBeVisible();
@@ -173,6 +184,29 @@ test('sin conexión, Ajustes y la ficha que no se habían abierto lo dicen y dej
   await context.setOffline(false);
   await expect(failed).toHaveCount(0);
   await expect(page.locator('.xp').first()).toBeVisible();
+  // En el móvil la ficha ocupa la pantalla: Ajustes queda detrás.
+  if (isMobile) await page.getByRole('button', { name: 'Cerrar el detalle' }).click();
   await page.getByRole('button', { name: 'Ajustes' }).first().click();
   await expect(page.locator('.dialog--settings')).toBeVisible();
+});
+
+test('sin conexión, el gráfico que no se había abierto lo dice, y sale solo al volver la red', async ({ page, context, isMobile }) => {
+  await visitWithValue(page);
+  const missing = /\/assets\/ChartGrid-[^/]*\.js/;
+  await context.route(missing, (route) => route.abort('internetdisconnected'));
+  const early = page.waitForEvent('requestfailed', (r) => missing.test(r.url()));
+  await page.reload();
+  const value = page.getByRole('button', { name: 'Banco Santander' }).first();
+  await expect(value).toBeVisible();
+  await early;
+  await context.setOffline(true);
+  await value.click();
+  if (isMobile) await page.locator('.xp__switch').getByText('Gráfico').click();
+  const failed = page.getByText('No se pudo abrir el gráfico. No hay conexión a internet.');
+  await expect(failed).toBeVisible();
+  await expect(page.locator('.xp').first()).toBeVisible();
+  await context.unroute(missing);
+  await context.setOffline(false);
+  await expect(failed).toHaveCount(0);
+  await expect(page.locator('.xp-candles').first()).toBeVisible();
 });
