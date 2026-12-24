@@ -96,8 +96,17 @@ export function useDeleteItem() {
 }
 
 export function useUpdateSettings() {
+  const qc = useQueryClient();
   const invalidate = useInvalidateAll();
-  return useMutation({ mutationFn: (p: SettingsPatch) => api.updateSettings(p), onSuccess: invalidate });
+  return useMutation({
+    mutationFn: (p: SettingsPatch) => api.updateSettings(p),
+    // Lo guardado, ya: si la petición siguiente fallaba o tardaba, la app volvía a los ajustes de antes.
+    onSuccess: async (saved) => {
+      await qc.cancelQueries({ queryKey: keys.settings });
+      qc.setQueryData(keys.settings, saved);
+      await invalidate();
+    },
+  });
 }
 
 export function useListMutations() {

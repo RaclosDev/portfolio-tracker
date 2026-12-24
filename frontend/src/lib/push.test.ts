@@ -11,7 +11,7 @@ vi.mock('../api/client.ts', () => ({
 }));
 
 import { api } from '../api/client.ts';
-import { activeSubscription, disablePush, enablePush, notificationPath, rearmPush, removePushDevice } from './push.ts';
+import { activeSubscription, disablePush, enablePush, notificationPath, pausePush, rearmPush, removePushDevice } from './push.ts';
 
 // Sin DOM en las pruebas: almacenamiento, ventana y navegador mínimos.
 const store = new Map<string, string>();
@@ -54,6 +54,9 @@ const sub = (endpoint: string) => ({
   toJSON: () => ({ endpoint, keys: { p256dh: 'p', auth: 'a' } }),
 });
 
+/** Lo que hace `signOut` cuando la sesión se cierra bien. */
+const signedOut = async () => (await pausePush())?.drop();
+
 describe('avisos al cerrar sesión y volver a entrar', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -64,13 +67,23 @@ describe('avisos al cerrar sesión y volver a entrar', () => {
   it('el dispositivo que tenía los avisos los recupera solo al volver a entrar', async () => {
     installBrowser('granted');
     current = sub('https://push.example/viejo');
-    await disablePush({ rearm: true });
+    await signedOut();
     expect(api.pushUnsubscribe).toHaveBeenCalledWith('https://push.example/viejo');
     expect(current).toBeNull();
 
     expect(await rearmPush()).toBe(true);
     expect(api.pushSubscribe).toHaveBeenCalledTimes(1);
     // Solo una vez: la marca se consume.
+    expect(await rearmPush()).toBe(false);
+  });
+
+  it('si la sesión no se cierra, sigue recibiéndolos con la misma suscripción', async () => {
+    installBrowser('granted');
+    current = sub('https://push.example/viejo');
+    await (await pausePush())!.restore();
+    expect(current?.endpoint).toBe('https://push.example/viejo');
+    expect(vi.mocked(api.pushSubscribe).mock.lastCall![0].endpoint).toBe('https://push.example/viejo');
+    // No queda apuntado para reactivarse: si luego los quita a mano, no vuelven.
     expect(await rearmPush()).toBe(false);
   });
 
@@ -82,7 +95,7 @@ describe('avisos al cerrar sesión y volver a entrar', () => {
 
     installBrowser('default');
     current = sub('https://push.example/otro');
-    await disablePush({ rearm: true });
+    await signedOut();
     expect(await rearmPush()).toBe(false);
     expect(api.pushSubscribe).not.toHaveBeenCalled();
   });
@@ -114,7 +127,7 @@ describe('el servidor ya no tiene este navegador en la cuenta', () => {
 
   it('al salir no se apunta para volver solo', async () => {
     vi.mocked(api.pushDeviceHere).mockResolvedValueOnce({ id: null });
-    await disablePush({ rearm: true });
+    await signedOut();
     expect(await rearmPush()).toBe(false);
   });
 
