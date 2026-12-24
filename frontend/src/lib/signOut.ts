@@ -1,5 +1,5 @@
 /** Salir de la cuenta en este dispositivo: lo mismo desde Ajustes, desde la pantalla de bloqueo y al borrar la cuenta. */
-import { api, reloadSession } from '../api/client.ts';
+import { api, DEMO, reloadSession } from '../api/client.ts';
 import { stopUnloadGuard } from '../components/unsaved.ts';
 import { disconnectWidget } from './androidApp.ts';
 import { saveLock } from './appLock.ts';
@@ -17,6 +17,8 @@ async function closeNotifications(): Promise<void> {
 
 /** Con la sesión ya cerrada (o la cuenta borrada): quita de aquí lo que queda de ella y vuelve a la entrada. */
 export async function leaveAccount(): Promise<void> {
+  // La demo no tiene cuenta: el bloqueo, los avisos y la copia guardada de este navegador son de la de verdad.
+  if (DEMO) return;
   await closeNotifications();
   stopUnloadGuard();
   await disconnectWidget();
@@ -31,6 +33,7 @@ export async function leaveAccount(): Promise<void> {
  * Lanza si el servidor no la cierra: sigue abierta, con el bloqueo puesto y los avisos de este dispositivo como estaban.
  */
 export async function signOut({ everywhere = false } = {}): Promise<void> {
+  if (DEMO) return;
   if (everywhere) await api.closeAllSessions();
   const push = await pausePush().catch(() => undefined);
   const restoreNative = await forgetNativeDevice();

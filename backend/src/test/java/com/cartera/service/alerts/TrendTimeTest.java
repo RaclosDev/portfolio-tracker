@@ -17,7 +17,10 @@ class TrendTimeTest {
     static Stream<Arguments> lineas() {
         return Stream.of(
                 Arguments.of("acción diaria", "SAN.MC", new Line("2026-11-30", 10, "2026-12-01", 11, null), "2026-12-07T12:00:00Z", 15d),
-                Arguments.of("acción diaria en domingo", "SAN.MC", new Line("2026-11-30", 10, "2026-12-01", 11, null), "2026-12-06T12:00:00Z", 15d),
+                Arguments.of("acción diaria en domingo", "SAN.MC", new Line("2026-11-30", 10, "2026-12-01", 11, null), "2026-12-06T12:00:00Z", 14d),
+                Arguments.of("acción diaria, lunes antes de abrir: aún la del viernes", "SAN.MC", new Line("2026-11-30", 10, "2026-12-01", 11, null), "2026-12-07T07:30:00Z", 14d),
+                Arguments.of("Nueva York diaria, de madrugada en Madrid: la sesión que acaba de cerrar", "NVDA", new Line("2026-11-30", 10, "2026-12-01", 11, null), "2026-12-08T01:00:00Z", 15d),
+                Arguments.of("Sídney diaria, antes de medianoche UTC: ya la sesión nueva", "CBA.AX", new Line("2026-11-30", 10, "2026-12-01", 11, null), "2026-12-07T23:30:00Z", 16d),
                 Arguments.of("cripto diaria", "BTC-EUR", new Line("2026-12-01", 60000, "2026-12-11", 61000, null), "2026-12-23T12:00:00Z", 62200d),
                 Arguments.of("Madrid 1 h", "SAN.MC", new Line("2026-12-21T09:00Z", 10, "2026-12-21T15:00Z", 10.6, 60), "2026-12-23T10:00:00Z", 11.9d),
                 Arguments.of("Madrid 1 h, sábado: la última vela del viernes", "SAN.MC", new Line("2026-12-17T08:00Z", 10, "2026-12-17T16:00Z", 10.8, 60), "2026-12-19T12:00:00Z", 11.7d),

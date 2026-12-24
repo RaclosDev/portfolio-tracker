@@ -508,7 +508,10 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             />
           )}
         </Row>}
-        {session?.authenticated && <Row label="Este dispositivo">
+        {DEMO && <Row label="Modo demo">
+          <a className="btn settings__logout" href="/"><Icon name="logout" size={16} />Salir de la demo</a>
+        </Row>}
+        {session?.authenticated && !DEMO && <Row label="Este dispositivo">
           <button type="button" className="btn settings__logout" onClick={() => void signOut()} disabled={logout.isPending}>
             <Icon name="logout" size={16} />
             {logout.isPending ? 'Cerrando sesión…' : 'Cerrar sesión'}

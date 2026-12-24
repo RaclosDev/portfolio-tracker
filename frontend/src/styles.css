@@ -1977,7 +1977,8 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .portfolio-chart-tabs button { flex: 1 1 auto; min-width: 0; padding-inline: 2px; white-space: nowrap; }
   /* Ocho periodos en una fila: se reparten el ancho en vez de saltar a una segunda línea. */
   .portfolio-periods { flex-wrap: nowrap; gap: 0; overflow-x: auto; scrollbar-width: none; }
-  .portfolio-periods button { flex: 1 0 auto; padding-inline: 4px; white-space: nowrap; }
+  .portfolio-periods button { flex: 1 0 auto; min-width: 28px; padding-inline: 4px; white-space: nowrap; }
+  .portfolio-periods .portfolio-periods__dates { position: sticky; right: 0; background: var(--surface); }
   /* Ventas y cobros por año: las cinco columnas caben en un móvil. Si aun así no caben,
      una sombra en el borde avisa de que la tabla se desliza. */
   .portfolio-annual .cartera-table { font-size: var(--fs-xs); }

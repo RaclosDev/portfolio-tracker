@@ -8,6 +8,9 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Cartera
 
+- Dividendos: lo que tus valores ya han repartido y no has apuntado sale en el Calendario, en «Por apuntar». Al tocarlo se abre la operación con el valor, el bróker y el bruto en euros; solo faltan la fecha de cobro y las retenciones (#350).
+- Evolución tiene el periodo de una semana, «1S» (#350).
+- El PDF del Resumen ya no sale con una última hoja en blanco (#350).
 - «vs índice» ya no da al índice la subida de todos sus años cuando el periodo empieza después de su último cierre (#349).
 - Evolución ya no dice «histórico parcial» si el mismo valor está en dos bolsas y solo falta el histórico de la que no se usa (#349).
 - El precio medio de un valor comprado en dos bolsas de distinta divisa sale en la divisa correcta (#349).
@@ -21,6 +24,10 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Vigilar y ficha
 
+- Los avisos de línea de tendencia en días ya no saltan con la bolsa cerrada ni callan la rotura de verdad (#350).
+- Fráncfort, Stuttgart, Múnich, Hamburgo y Düsseldorf llevan su horario (8:00-22:00) en la cuenta atrás y en los avisos de línea (#350).
+- La primera ficha que abres sube a su sitio, también con pocos valores en la lista (#350).
+- Con letra grande, «Sin avisos» ya no tapa la variación del día, y un resultado del buscador sin nombre ya no bloquea la app (#350).
 - La ficha de un valor ya no se sale de la pantalla con la letra grande en tableta y portátil, en Vigilar y en Cartera (#349).
 - «Deshacer» un precio ya no borra otro cambio hecho después, aunque hayas cambiado de lista (#349).
 - Al borrar avisos de precio se dice de qué valor eran, y varios seguidos se recuperan de una vez; uno nuevo empieza con el cursor en el precio (#349).
@@ -31,6 +38,8 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Importar, exportar y copias
 
+- Importar operaciones: un fondo con «Dividendo» en el nombre o una nota ya no impide importar compras y ventas ni las cambia. Las filas que parecen otra cosa salen sin marcar y se pueden añadir (#350).
+- Los cobros en euros de un valor en euros entran aunque el archivo traiga el cambio, y uno parecido a otro ya apuntado se marca como posible duplicado (#350).
 - Importar operaciones: un dividendo, una comisión o un traspaso ya no puede entrar como compra o venta por el signo; la columna de tipo se reconoce por su contenido (#349).
 - El Excel del Registro incluye el tipo de valor, y los traspasos entre fondos vuelven a entrar en una cuenta vacía (#349).
 - Si se corta la conexión al importar o restaurar, se vuelven a pedir los datos y repetir no duplica (#349).
@@ -42,6 +51,7 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Gráfico
 
+- Con el gráfico a pantalla completa ya se puede pulsar «Deshacer» en los avisos, y la plantilla «Tendencia» pone siempre sus dos medias (#350).
 - En el móvil, las acciones de «Objetos» salen con «···» y un toque en la fila ya no borra nada; «Aceptar» cabe en los ajustes de un indicador (#349).
 - Ocultar un indicador no cambia al que va encima; al quitarlo se van los dos, con «Deshacer». «Sobre MACD» y «Sobre PPO» usan su línea (#349).
 - Cuenta atrás y zona correctas en nueve bolsas más, en cripto y en velas de varios días, semanas o meses (#349).
@@ -55,6 +65,11 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Ajustes y acceso
 
+- Salir de la demo ya no quita el bloqueo con huella ni los avisos de tu cuenta en ese navegador (#350).
+- Con la app bloqueada, «Cerrar sesión» ya no puede dejar tu cartera a la vista. Si no se puede cerrar, este dispositivo sigue recibiendo los avisos (#350).
+- Los ajustes guardados ya no vuelven atrás si después falla la conexión, y no se pregunta por cambios que no has hecho (#350).
+- En tableta y con letra grande, las llaves de acceso y los umbrales se leen sin apretarse (#350).
+- En la demo, buscar un valor que no lleva lo dice, en vez de «Sin resultados» (#350).
 - Guardar Ajustes ya no deshace lo que hayas cambiado en otro dispositivo, y al abrirlos se ven los de ahora (#349).
 - El modo privado se aplica a la vez en todas las pestañas abiertas y tapa también los importes al editar valores y operaciones, el efectivo y los archivos que importas (#349).
 - Si falta una hora o el importe es 0, Ajustes te lleva al campo y lo dice claro; «Ver la guía» pregunta antes de perder cambios (#349).

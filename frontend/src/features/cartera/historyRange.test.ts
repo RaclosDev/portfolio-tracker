@@ -11,6 +11,13 @@ it('selecciona meses y años naturales ajustando finales de mes, bisiestos y pri
   expect(periodStart('ytd', '2026-11-11', '2026-06-01')).toBe('2026-06-01');
 });
 
+it('una semana son siete días naturales, cinco sesiones, sin pasar de la primera operación', () => {
+  expect(periodStart('1w', '2026-12-21', '2020-01-01')).toBe('2026-12-15');
+  expect(periodStart('1w', '2026-12-20', '2020-01-01')).toBe('2026-12-14');
+  expect(periodStart('1w', '2027-01-03', '2020-01-01')).toBe('2026-12-28');
+  expect(periodStart('1w', '2026-12-24', '2026-12-21')).toBe('2026-12-21');
+});
+
 it('un solo día es una fecha, en el texto y en el eje', () => {
   expect(rangeLabel('2027-01-01', '2027-01-01')).toBe('el 1/1/2027');
   expect(rangeLabel('2027-01-01', '2027-01-02')).toBe('del 1/1/2027 al 2/1/2027');

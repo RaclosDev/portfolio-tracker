@@ -8,7 +8,10 @@ const at = (iso: string) => Date.parse(iso);
 /* Los mismos números que `TrendTimeTest.java`: la web y el servidor tienen que dar lo mismo. */
 const CASES: [string, string, TrendLine, string, number][] = [
   ['acción diaria', 'SAN.MC', { t1: '2026-11-30', p1: 10, t2: '2026-12-01', p2: 11 }, '2026-12-07T12:00:00Z', 15],
-  ['acción diaria en domingo', 'SAN.MC', { t1: '2026-11-30', p1: 10, t2: '2026-12-01', p2: 11 }, '2026-12-06T12:00:00Z', 15],
+  ['acción diaria en domingo', 'SAN.MC', { t1: '2026-11-30', p1: 10, t2: '2026-12-01', p2: 11 }, '2026-12-06T12:00:00Z', 14],
+  ['acción diaria, lunes antes de abrir: aún la del viernes', 'SAN.MC', { t1: '2026-11-30', p1: 10, t2: '2026-12-01', p2: 11 }, '2026-12-07T07:30:00Z', 14],
+  ['Nueva York diaria, de madrugada en Madrid: la sesión que acaba de cerrar', 'NVDA', { t1: '2026-11-30', p1: 10, t2: '2026-12-01', p2: 11 }, '2026-12-08T01:00:00Z', 15],
+  ['Sídney diaria, antes de medianoche UTC: ya la sesión nueva', 'CBA.AX', { t1: '2026-11-30', p1: 10, t2: '2026-12-01', p2: 11 }, '2026-12-07T23:30:00Z', 16],
   ['cripto diaria', 'BTC-EUR', { t1: '2026-12-01', p1: 60000, t2: '2026-12-11', p2: 61000 }, '2026-12-23T12:00:00Z', 62200],
   ['Madrid 1 h', 'SAN.MC', { t1: '2026-12-21T09:00Z', p1: 10, t2: '2026-12-21T15:00Z', p2: 10.6, step: 60 }, '2026-12-23T10:00:00Z', 11.9],
   ['Madrid 1 h, sábado: la última vela del viernes', 'SAN.MC', { t1: '2026-12-17T08:00Z', p1: 10, t2: '2026-12-17T16:00Z', p2: 10.8, step: 60 }, '2026-12-19T12:00:00Z', 11.7],
