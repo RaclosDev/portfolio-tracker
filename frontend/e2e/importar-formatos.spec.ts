@@ -24,6 +24,11 @@ async function open(page: Page) {
   const step = dialog.locator('[aria-current="step"]');
   return { dialog, load, sent, step, rows: dialog.locator('.import-list li, .import-preview tbody tr') };
 }
+/** Con operaciones, el botón está en el menú del Registro. */
+const again = async (page: Page) => {
+  await page.getByRole('button', { name: 'Más opciones' }).click();
+  await page.getByRole('menuitem', { name: 'Importar operaciones' }).click();
+};
 const shot = async (page: Page, name: string) => { if (process.env.PT_OUT) await page.screenshot({ path: `${process.env.PT_OUT}${name}-${page.viewportSize()!.width}.png` }); };
 
 const DEGIRO = `Fecha,Hora,Producto,ISIN,Bolsa de referencia,Centro de ejecución,Número,Precio,,Valor local,,Valor EUR,Tipo de cambio,Comisión AutoFX,Costes de transacción y/o externos EUR,Total EUR,ID Orden,
@@ -65,7 +70,7 @@ for (const [name, csv, expected, currency] of [
     expect(sent[0]!.instruments[0]!.currency).toBe(currency);
     // El mes siguiente, el mismo archivo con lo mismo dentro.
     await dialog.getByRole('button', { name: 'Cerrar' }).last().click();
-    await page.getByRole('button', { name: 'Importar operaciones' }).click();
+    await again(page);
     await load(csv);
     await expect(step).toHaveText('3. Vista previa');
     await expect(dialog.getByText(/posibles? duplicadas?/).first()).toBeVisible();
@@ -111,7 +116,7 @@ test('importar, formato conocido: las columnas se pueden cambiar a mano, se recu
   await dialog.getByRole('button', { name: 'Añadir 1 operación' }).click();
   await expect(dialog.locator('.import-done')).toBeVisible();
   await dialog.getByRole('button', { name: 'Cerrar' }).last().click();
-  await page.getByRole('button', { name: 'Importar operaciones' }).click();
+  await again(page);
   await load(DEGIRO);
   await expect(step).toHaveText('2. Columnas');
   await expect(dialog.getByText('Formato de la última vez')).toBeVisible();
