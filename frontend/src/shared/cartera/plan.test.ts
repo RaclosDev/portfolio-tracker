@@ -74,6 +74,13 @@ describe('pesos objetivo', () => {
     expect(targetRows([{ ticker: 'san', name: 'x', weight: 0.1 }], [holding('SAN.PA', 100)], 100)[0]!.row).toBeNull();
   });
 
+  it('vale el nombre corto, el que enseñan los botones, si solo hay uno', () => {
+    const named = (ticker: string, name: string) => ({ ...holding(ticker, 100), name });
+    const find = (text: string, open: HoldingRow[]) => targetRows([{ ticker: text, name: text, weight: 0.1 }], open, 100)[0]!.row?.ticker;
+    expect(find('apple', [named('AAPL', 'Apple Inc.'), named('MSFT', 'Microsoft Corp.')])).toBe('AAPL');
+    expect(find('Acme', [named('ACM', 'Acme, S.A.'), named('ACN', 'Acme NV')])).toBeUndefined();
+  });
+
   it('con dinero de sobra para todos llega justo a los objetivos', () => {
     const { parts, leftEur } = splitContribution(rows(500, 300), 800, 200);
     expect(parts.map((p) => p.eur)).toEqual([0, 0, 200]);

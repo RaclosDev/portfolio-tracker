@@ -1,4 +1,5 @@
 /** Efectivo por bróker, pesos objetivo y reparto de una aportación. */
+import { shortCompany } from '../../lib/companyName.ts';
 import { brokerShares, NO_BROKER, type Ledger } from './ledger.ts';
 import { instrumentKind } from './kind.ts';
 import { cents } from './money.ts';
@@ -109,11 +110,15 @@ export interface TargetRow extends Target {
 /** Un nombre o ticker escrito a mano, sin tildes, mayúsculas ni espacios de más. */
 export const plain = (s: string) => s.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-/** Cada objetivo junto a lo que se tiene; el escrito antes de comprar se une a la posición por su ticker o su nombre. */
+/** Cada objetivo junto a lo que se tiene; el escrito antes de comprar se une a la posición por su ticker o su nombre, también el corto si no hay otra igual. */
 export function targetRows(targets: readonly Target[], open: readonly HoldingRow[], totalEur: number): TargetRow[] {
+  const byShortName = (text: string) => {
+    const found = open.filter((r) => plain(shortCompany(r.name)) === plain(shortCompany(text)));
+    return found.length === 1 ? found[0]! : null;
+  };
   return targets.map((t) => {
     const row = open.find((r) => r.ticker === t.ticker || r.ledger.members.includes(t.ticker))
-      ?? open.find((r) => [r.ticker, r.instrument?.symbol, r.name].some((x) => x && plain(x) === plain(t.ticker))) ?? null;
+      ?? open.find((r) => [r.ticker, r.instrument?.symbol, r.name].some((x) => x && plain(x) === plain(t.ticker))) ?? byShortName(t.ticker);
     const valueEur = row?.valueEur ?? 0;
     return { ...t, row, valueEur, actual: totalEur ? valueEur / totalEur : 0, gapEur: cents(valueEur - t.weight * totalEur) };
   });
