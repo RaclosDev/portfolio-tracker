@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
-import { api, reloadSession, type Session } from '../../api/client.ts';
+import { api, type Session } from '../../api/client.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { errorText } from '../../components/feedback.tsx';
-import { disconnectWidget } from '../../lib/androidApp.ts';
 import { currentSubscription } from '../../lib/push.ts';
+import { leaveAccount } from '../../lib/signOut.ts';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton.tsx';
 
 /**
@@ -36,8 +36,7 @@ function DeleteAccountDialog({ session, onClose }: { session: Session; onClose: 
       // Después y no antes: con la contraseña mal escrita, la cuenta seguía pero sin avisos aquí. Los dispositivos
       // guardados se han borrado con la cuenta: solo falta la suscripción de este navegador.
       await currentSubscription().then((s) => s?.unsubscribe()).catch(() => undefined);
-      await disconnectWidget(); // si no, seguía enseñando el valor hasta su siguiente refresco
-      reloadSession('/');
+      await leaveAccount();
     } catch (err) {
       setError(errorText(err, 'No se pudo borrar la cuenta. Vuelve a intentarlo.'));
       setBusy(false);

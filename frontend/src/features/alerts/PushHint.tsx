@@ -4,7 +4,7 @@ import { api } from '../../api/client.ts';
 import { useNativePush } from '../../components/AndroidAppBanner.tsx';
 import { toast } from '../../components/feedback.tsx';
 import { startNativePush } from '../../lib/nativePush.ts';
-import { currentSubscription, enablePush } from '../../lib/push.ts';
+import { activeSubscription, enablePush } from '../../lib/push.ts';
 
 const SUBSCRIBED = ['push-subscribed'];
 
@@ -15,7 +15,7 @@ export function PushHint() {
   const key = useQuery({ queryKey: ['push-key'], queryFn: api.pushKey, staleTime: Infinity });
   const subscribed = useQuery({
     queryKey: SUBSCRIBED,
-    queryFn: async () => Notification.permission === 'granted' && !!(await currentSubscription()),
+    queryFn: async () => Notification.permission === 'granted' && !!(await activeSubscription()),
     enabled: native === null && 'Notification' in window,
     staleTime: 0,
   });

@@ -5,11 +5,13 @@ vi.mock('../api/client.ts', () => ({
     pushKey: vi.fn(async () => ({ publicKey: 'BBBB', enabled: true })),
     pushSubscribe: vi.fn(async () => ({ ok: true })),
     pushUnsubscribe: vi.fn(async () => ({ ok: true })),
+    pushDeviceHere: vi.fn(async (): Promise<{ id: number | null }> => ({ id: 1 })),
+    removeDevice: vi.fn(async () => undefined),
   },
 }));
 
 import { api } from '../api/client.ts';
-import { disablePush, notificationPath, rearmPush } from './push.ts';
+import { activeSubscription, disablePush, enablePush, notificationPath, rearmPush, removePushDevice } from './push.ts';
 
 // Sin DOM en las pruebas: almacenamiento, ventana y navegador mínimos.
 const store = new Map<string, string>();
@@ -83,6 +85,45 @@ describe('avisos al cerrar sesión y volver a entrar', () => {
     await disablePush({ rearm: true });
     expect(await rearmPush()).toBe(false);
     expect(api.pushSubscribe).not.toHaveBeenCalled();
+  });
+});
+
+describe('el servidor ya no tiene este navegador en la cuenta', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.clearAllMocks();
+    installBrowser('granted');
+    current = sub('https://push.example/viejo');
+  });
+
+  it('no cuenta como activo, y sin poder preguntar se queda como estaba', async () => {
+    expect((await activeSubscription())?.endpoint).toBe('https://push.example/viejo');
+    vi.mocked(api.pushDeviceHere).mockResolvedValueOnce({ id: null });
+    expect(await activeSubscription()).toBeNull();
+    vi.mocked(api.pushDeviceHere).mockRejectedValueOnce(new Error('sin red'));
+    expect((await activeSubscription())?.endpoint).toBe('https://push.example/viejo');
+  });
+
+  it('activar pide una suscripción nueva, y si seguía apuntado aprovecha la que hay', async () => {
+    expect(await enablePush()).toBeNull();
+    expect(vi.mocked(api.pushSubscribe).mock.lastCall![0].endpoint).toBe('https://push.example/viejo');
+    vi.mocked(api.pushDeviceHere).mockResolvedValueOnce({ id: null });
+    expect(await enablePush()).toBeNull();
+    expect(vi.mocked(api.pushSubscribe).mock.lastCall![0].endpoint).toBe('https://push.example/nuevo');
+  });
+
+  it('al salir no se apunta para volver solo', async () => {
+    vi.mocked(api.pushDeviceHere).mockResolvedValueOnce({ id: null });
+    await disablePush({ rearm: true });
+    expect(await rearmPush()).toBe(false);
+  });
+
+  it('quitarlo de la lista da de baja el navegador solo si es este', async () => {
+    await removePushDevice(2);
+    expect(current).not.toBeNull();
+    await removePushDevice(1);
+    expect(current).toBeNull();
+    expect(api.removeDevice).toHaveBeenCalledTimes(2);
   });
 });
 

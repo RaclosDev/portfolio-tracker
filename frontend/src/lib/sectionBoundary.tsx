@@ -1,5 +1,6 @@
 import { Component, lazy, type ComponentProps, type ComponentType, type ErrorInfo, type ReactNode } from 'react';
 import { toast } from '../components/feedback.tsx';
+import { hasUnsaved } from '../components/unsaved.ts';
 import { reportClientError } from './errorReporting.ts';
 
 /**
@@ -19,6 +20,9 @@ export function retryableLazy<T extends ComponentType<any>>(load: () => Promise<
     },
   });
 }
+
+/** Un trozo que no se ha podido bajar (Chrome, Firefox y Safari lo dicen cada uno a su manera). */
+const missingChunk = (error: Error) => /dynamically imported module|importing a module script failed|unable to preload css/i.test(error.message);
 
 const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
@@ -47,7 +51,8 @@ export class SectionBoundary extends Component<Props, { error: Error | null }> {
   componentDidCatch(error: Error, info: ErrorInfo) {
     reportClientError('render', error, info.componentStack ?? undefined);
     if (this.props.asToast) {
-      toast(`No se pudo abrir ${this.props.label}. ${offline() ? 'No hay conexión a internet.' : 'Vuelve a intentarlo.'}`, { kind: 'error' });
+      // Con algo a medias ya lo ha dicho, con «Recargar», `onMissingChunk`.
+      if (offline() || !missingChunk(error) || !hasUnsaved()) toast(`No se pudo abrir ${this.props.label}. ${offline() ? 'No hay conexión a internet.' : 'Vuelve a intentarlo.'}`, { kind: 'error' });
       this.reset();
     }
   }

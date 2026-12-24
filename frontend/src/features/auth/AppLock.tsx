@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { api, reloadSession } from '../../api/client.ts';
-import { lastSeen, LOCK_CHANGED, markSeen, readLock, saveLock, verifyLock } from '../../lib/appLock.ts';
+import { lastSeen, LOCK_CHANGED, markSeen, readLock, verifyLock } from '../../lib/appLock.ts';
 import { shouldLock } from '../../lib/appLockRules.ts';
-import { disconnectWidget } from '../../lib/androidApp.ts';
-import { forgetNativeDevice } from '../../lib/nativePush.ts';
-import { disablePush } from '../../lib/push.ts';
+import { signOut } from '../../lib/signOut.ts';
 
 const due = () => {
   const lock = readLock();
@@ -54,20 +51,14 @@ function LockScreen({ onUnlock }: { onUnlock: () => void }) {
     }
   }, [onUnlock]);
 
-  const signOut = async () => {
+  const leave = async () => {
     setState('leaving');
-    await disablePush({ rearm: true }).catch(() => undefined);
-    await forgetNativeDevice().catch(() => undefined);
     // Sin red la sesión sigue abierta en el servidor: no se quita el bloqueo, que dejaría la cartera a la vista.
     try {
-      await api.logout();
+      await signOut();
     } catch {
       setState('failed');
-      return;
     }
-    saveLock(null);
-    await disconnectWidget();
-    reloadSession();
   };
 
   useLayoutEffect(() => {
@@ -97,7 +88,7 @@ function LockScreen({ onUnlock }: { onUnlock: () => void }) {
         {state === 'asking' ? 'Esperando al dispositivo…' : 'Desbloquear'}
       </button>
       <p role="status" className="muted small">{state === 'failed' ? 'No se ha podido desbloquear. Vuelve a intentarlo o cierra la sesión y entra de nuevo.' : ''}</p>
-      <button type="button" className="btn btn--ghost" disabled={state === 'leaving'} onClick={() => void signOut()}>
+      <button type="button" className="btn btn--ghost" disabled={state === 'leaving'} onClick={() => void leave()}>
         {state === 'leaving' ? 'Cerrando sesión…' : 'Cerrar sesión'}
       </button>
     </dialog>

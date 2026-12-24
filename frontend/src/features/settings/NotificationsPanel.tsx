@@ -6,7 +6,7 @@ import { api } from '../../api/client.ts';
 import { errorText } from '../../components/feedback.tsx';
 import { useNativePush } from '../../components/AndroidAppBanner.tsx';
 import { openAndroidNotificationSettings } from '../../lib/androidApp.ts';
-import { currentSubscription, disablePush, enablePush, needsHomeScreen, pushSupported } from '../../lib/push.ts';
+import { activeSubscription, currentSubscription, disablePush, enablePush, needsHomeScreen, pushSupported, removePushDevice } from '../../lib/push.ts';
 import { nativeRemoved, noteDeviceRemoved, restoreNativeDevice, startNativePush } from '../../lib/nativePush.ts';
 
 interface Props {
@@ -57,9 +57,13 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
     }
   };
 
-  useEffect(() => {
-    void currentSubscription().then((s) => setHere(s?.endpoint ?? null));
-  }, []);
+  /** Primero lo que dice el navegador, sin esperar; lo corrige el servidor si ya no tiene este dispositivo. */
+  const checkHere = async () => {
+    const endpoint = (await currentSubscription())?.endpoint ?? null;
+    setHere((shown) => (shown === undefined ? endpoint : shown));
+    if (endpoint && !(await activeSubscription())) setHere((shown) => (shown === endpoint ? null : shown));
+  };
+  useEffect(() => { void checkHere(); }, []);
 
   /** Un fallo se dice donde los demás resultados: antes el botón no hacía nada visible. */
   const run = (action: () => Promise<string | null>, fallback: string, show = setMsg) => async () => {
@@ -72,6 +76,9 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
   };
   const sendTest = run(async () => {
     const r = await api.pushTest();
+    // Los caducados los borra el servidor al enviar.
+    void qc.invalidateQueries({ queryKey: ['push-devices'] });
+    void checkHere();
     return r.sent ? `Enviada a ${r.sent} dispositivo(s).` : 'No se pudo enviar a ningún dispositivo.';
   }, 'No se pudo enviar la prueba. Vuelve a intentarlo.');
 
@@ -184,10 +191,10 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
                   type="button"
                   className="btn btn--small btn--danger-ghost"
                   onClick={run(async () => {
-                    await api.removeDevice(d.id);
+                    await removePushDevice(d.id);
                     if (native && accountId) await noteDeviceRemoved(accountId).catch(() => false);
                     await qc.invalidateQueries({ queryKey: ['push-devices'] });
-                    setHere((await currentSubscription())?.endpoint ?? null);
+                    setHere((await activeSubscription())?.endpoint ?? null);
                     return null;
                   }, 'No se pudo quitar el dispositivo. Vuelve a intentarlo.')}
                 >

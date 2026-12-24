@@ -1070,7 +1070,9 @@ fieldset.form__section { min-inline-size: 0; }
   background: color-mix(in oklab, var(--accent) 12%, var(--surface)); font-size: var(--fs-sm);
 }
 .update-banner span { flex: 1; }
-.push-banner { flex-wrap: wrap; }
+/* Si el texto no tiene sitio junto a los botones, a todo el ancho y ellos debajo. */
+.update-banner { flex-wrap: wrap; row-gap: 8px; }
+.update-banner > span:first-child { flex: 1 1 22rem; }
 .update-banner .push-banner__actions { flex: 0 0 auto; display: flex; gap: 8px; }
 .update-banner .push-banner__error { flex: none; color: var(--expired-fg); }
 

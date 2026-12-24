@@ -32,13 +32,18 @@ export function trackUnsaved(leave: Leave = askDiscard): () => void {
   return () => { pending.delete(leave); };
 }
 
+let guarded = 0;
+/** ¿Hay algo escrito sin guardar, en un diálogo o en una ficha? */
+export const hasUnsaved = () => guarded > 0;
+
 /** Recargar o cerrar la pestaña con algo a medias: que lo pregunte el navegador. */
 export function useUnloadGuard(dirty: boolean): void {
   useEffect(() => {
     if (!dirty) return;
     const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    guarded++;
     window.addEventListener('beforeunload', ask);
-    return () => window.removeEventListener('beforeunload', ask);
+    return () => { guarded--; window.removeEventListener('beforeunload', ask); };
   }, [dirty]);
 }
 

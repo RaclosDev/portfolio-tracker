@@ -1,12 +1,14 @@
 package com.cartera.controller;
 
 import com.cartera.config.CurrentUser;
+import com.cartera.dto.alerts.AlertDtos.EndpointRequest;
 import com.cartera.dto.alerts.AlertDtos.NativeDeviceRequest;
 import com.cartera.dto.alerts.AlertDtos.NativeProbeResponse;
 import com.cartera.dto.alerts.AlertDtos.NativeStateAnswer;
 import com.cartera.dto.alerts.AlertDtos.NativeStateResponse;
 import com.cartera.dto.alerts.AlertDtos.OkResponse;
 import com.cartera.dto.alerts.AlertDtos.PushDevice;
+import com.cartera.dto.alerts.AlertDtos.PushDeviceId;
 import com.cartera.dto.alerts.AlertDtos.PushKey;
 import com.cartera.dto.alerts.AlertDtos.PushPayload;
 import com.cartera.dto.alerts.AlertDtos.SendResult;
@@ -47,6 +49,12 @@ public class PushController {
     @GetMapping("/devices")
     public List<PushDevice> devices(@AuthenticationPrincipal CurrentUser user) {
         return push.devices(user.id());
+    }
+
+    /** Cuál de los dispositivos de la cuenta es este navegador. El endpoint va en el cuerpo: en la URL acabaría en los registros. */
+    @PostMapping("/devices/here")
+    public PushDeviceId here(@AuthenticationPrincipal CurrentUser user, @Valid @RequestBody EndpointRequest body) {
+        return push.deviceId(user.id(), body.endpoint());
     }
 
     @PostMapping("/subscribe")
