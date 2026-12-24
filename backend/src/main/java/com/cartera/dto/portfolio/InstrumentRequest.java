@@ -20,7 +20,7 @@ public record InstrumentRequest(
         @Size(max = 12) @Pattern(regexp = Isin.FIELD, message = Isin.FIELD_MESSAGE) String isin,
         @Size(max = 1000) String notes,
         /** Acción, ETF, fondo u otro (ver {@code Instrument.kind}); null = sin saber. */
-        @Pattern(regexp = "EQUITY|ETF|FUND|OTHER", message = "El tipo debe ser EQUITY, ETF, FUND u OTHER") String kind) {
+        @Pattern(regexp = "EQUITY|GROWTH|ETF|FUND|OTHER", message = "El tipo debe ser EQUITY, GROWTH, ETF, FUND u OTHER") String kind) {
 
     public InstrumentRequest {
         ticker = ticker == null ? null : ticker.trim().toUpperCase();

@@ -48,8 +48,9 @@ public class Instrument {
     private String notes;
 
     /**
-     * Tipo de valor: {@code EQUITY} (acción), {@code ETF}, {@code FUND} (fondo de inversión no cotizado) u
-     * {@code OTHER}. Decide la regla de recompra (dos meses para lo que cotiza, un año para los fondos; art. 33.5.f y g
+     * Tipo de valor: {@code EQUITY} (acción), {@code GROWTH} (acción de BME Growth o similar), {@code ETF}, {@code FUND} (fondo de
+     * inversión no cotizado) u {@code OTHER}. Decide la regla de recompra (dos meses; un año en los fondos y en lo que
+     * no está en un mercado regulado, que elige el usuario; art. 33.5.f y g
      * LIRPF) y si se puede traspasar con diferimiento (solo entre fondos; art. 94.1.a). Null: sin saber; el navegador
      * lo deduce entonces de la cotización o del símbolo y el nombre, y el servidor no rechaza nada por él.
      * <p>Se guarda porque deducirlo hacía depender la Renta de que la fuente de cotizaciones respondiera ese día. Lo
@@ -70,8 +71,8 @@ public class Instrument {
     }
 
     public static final String FUND = "FUND";
-    /** Los tipos que admite {@link #kind} (el CHECK de la migración V13 tiene los mismos). */
-    public static final Set<String> KINDS = Set.of("EQUITY", "ETF", FUND, "OTHER");
+    /** Los tipos que admite {@link #kind} (el CHECK de la migración V18 tiene los mismos). */
+    public static final Set<String> KINDS = Set.of("EQUITY", "GROWTH", "ETF", FUND, "OTHER");
 
     /**
      * Tipo según el tipo de cotización de la fuente, solo cuando no deja dudas: acción, ETF o fondo. Lo demás

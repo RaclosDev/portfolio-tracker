@@ -160,7 +160,7 @@ export function RentaView({ model, onOpen }: { model: CarteraModel; onOpen: (tic
           <p className="pcard__note">
             Regla de recompra:{' '}
             {[
-              y.deferred > 0 && `${eur(y.deferred)} de pérdidas no cuentan este año porque recompraste dentro del plazo (dos meses; un año en los fondos) y contarán al vender lo recomprado`,
+              y.deferred > 0 && `${eur(y.deferred)} de pérdidas no cuentan este año porque recompraste dentro del plazo (dos meses o un año, según el tipo) y contarán al vender lo recomprado`,
               y.released > 0 && `${eur(y.released)} de pérdidas aplazadas antes cuentan ya en las ventas de este año`,
             ]
               .filter(Boolean)
@@ -171,8 +171,8 @@ export function RentaView({ model, onOpen }: { model: CarteraModel; onOpen: (tic
         {guessedKinds.length > 0 && (
           <p className="pcard__note">
             Revisa el tipo de {guessedKinds.map((t) => `${name(t.ticker)} (tomado como ${INSTRUMENT_KIND_NOUNS[t.kind]})`).join(', ')}: no
-            tiene cotización ni tipo guardado y se ha deducido del nombre. La regla de recompra es de dos meses para lo que cotiza y de un año
-            para los fondos. Puedes fijarlo en la ficha del valor, en «Tipo».
+            tiene cotización ni tipo guardado y se ha deducido del nombre. La regla de recompra es de dos meses o de un año,
+            según el tipo. Puedes fijarlo en la ficha del valor, en «Tipo».
           </p>
         )}
         {y.salesWithholdingEs > 0 && (
@@ -346,7 +346,7 @@ export function RentaView({ model, onOpen }: { model: CarteraModel; onOpen: (tic
       <p className="footnote renta__note">
         Estimación, no es un cálculo oficial
         <InfoTip label="Cómo se calcula la Renta">
-          FIFO por valor (todos los brókers juntos), regla de recompra (dos meses; un año en los fondos), compensación del 25 % y arrastre
+          FIFO por valor (todos los brókers juntos), regla de recompra (dos meses o un año, según el tipo), compensación del 25 % y arrastre
           de pérdidas cuatro años. La cuota usa la escala del ahorro estatal + autonómica general de ese año. Compruébalo con los datos
           fiscales de la Agencia Tributaria.
         </InfoTip>

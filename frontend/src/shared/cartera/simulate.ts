@@ -3,7 +3,7 @@
  * al registro (en memoria) y vuelve a pasar el mismo libro FIFO y la misma Renta, así que cuenta con todo lo que ya
  * cuentan ellos (tramos del ahorro, pérdidas pendientes, compensación con dividendos, regla de recompra).
  */
-import { REPURCHASE_MONTHS_LISTED, REPURCHASE_MONTHS_UNLISTED, addMonths, computeLedger, sortOperations, type LedgerInstrument, type Sale } from './ledger.ts';
+import { addMonths, computeLedger, repurchaseMonths, sortOperations, type LedgerInstrument, type Sale } from './ledger.ts';
 import { cents } from './money.ts';
 import type { Operation } from './schemas.ts';
 import { ES_WITHHOLDING_RATE, computeTaxYears, type TaxYear } from './tax.ts';
@@ -61,7 +61,7 @@ export function simulateSale(args: {
   const was = of(before);
   const now = of(after);
   const taxEur = cents(due(now) - due(was));
-  const months = position.kind === 'FUND' ? REPURCHASE_MONTHS_UNLISTED : REPURCHASE_MONTHS_LISTED;
+  const months = repurchaseMonths(position.kind);
   return {
     sale,
     taxEur,

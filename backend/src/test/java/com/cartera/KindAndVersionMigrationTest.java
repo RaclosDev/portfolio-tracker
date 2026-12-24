@@ -114,7 +114,10 @@ class KindAndVersionMigrationTest {
                     + "', DATE '2026-02-01', 'SAN', 'dividend', 10)");
             assertThat(count(st, "SELECT max(version) FROM operations")).isZero();
 
-            // El tipo solo admite los cuatro valores (o NULL).
+            // El tipo solo admite los suyos (o NULL); el de BME Growth, desde la V18, que no cambia ninguna fila.
+            assertThat(count(st, "SELECT count(*) FROM instruments WHERE kind = 'GROWTH'")).isZero();
+            st.execute("UPDATE instruments SET kind = 'GROWTH' WHERE ticker = 'APPLE'");
+            st.execute("UPDATE instruments SET kind = NULL WHERE ticker = 'APPLE'");
             assertThatThrownBy(() -> st.execute("UPDATE instruments SET kind = 'BOND' WHERE ticker = 'SAN'"))
                     .hasMessageContaining("instruments_kind_check");
             st.execute("UPDATE instruments SET kind = 'OTHER' WHERE ticker = 'BTC'");
