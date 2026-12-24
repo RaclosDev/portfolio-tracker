@@ -1,32 +1,10 @@
 import type { Settings } from '@/shared';
+import { sessionOf, type Session } from '../../lib/marketHours.ts';
 
 export type TrendLine = NonNullable<Settings['priceAlerts'][number]['line']>;
 
-interface Session { tz: string; open: number; close: number; everyDay?: boolean }
-
-/** Horario por el sufijo del símbolo de Yahoo (minutos del día en la zona de la bolsa); sin sufijo, Estados Unidos. */
-const HOURS: [RegExp, string, number, number][] = [
-  [/\.MC$|^\^IBEX$/, 'Europe/Madrid', 540, 1050],
-  [/\.(DE|F)$|^\^(GDAXI|STOXX50E)$/, 'Europe/Berlin', 540, 1050],
-  [/\.PA$|^\^FCHI$/, 'Europe/Paris', 540, 1050],
-  [/\.AS$/, 'Europe/Amsterdam', 540, 1050],
-  [/\.MI$/, 'Europe/Rome', 540, 1050],
-  [/\.BR$/, 'Europe/Brussels', 540, 1050],
-  [/\.LS$/, 'Europe/Lisbon', 480, 990],
-  [/\.L$|^\^FTSE$/, 'Europe/London', 480, 990],
-  [/\.SW$/, 'Europe/Zurich', 540, 1050],
-  [/\.TO$/, 'America/Toronto', 570, 960],
-  [/\.T$/, 'Asia/Tokyo', 540, 930],
-  [/\.HK$/, 'Asia/Hong_Kong', 570, 960],
-  [/^[A-Z]+(-[A-Z]{1,2})?$|^\^(GSPC|DJI|IXIC|NDX|RUT)$/, 'America/New_York', 570, 960],
-];
-
-function sessionOf(symbol: string): Session {
-  if (/-[A-Z]{3,}$/.test(symbol)) return { tz: 'UTC', open: 0, close: 1440, everyDay: true };
-  const hit = HOURS.find(([re]) => re.test(symbol));
-  // Divisas, futuros y bolsas sin horario conocido: el día entero, de lunes a viernes.
-  return hit ? { tz: hit[1], open: hit[2], close: hit[3] } : { tz: 'UTC', open: 0, close: 1440 };
-}
+// Divisas, futuros y bolsas sin horario conocido: el día entero, de lunes a viernes.
+const ALL_DAY: Session = { tz: 'UTC', open: 0, close: 1440 };
 
 const DAY = 86_400_000;
 
@@ -44,7 +22,7 @@ function localTime(ms: number, tz: string): [number, number] {
  * también el fin de semana. Lo único que no sabe son los festivos.
  */
 export function trendValueNow(symbol: string, { t1, p1, t2, p2, step }: TrendLine, now = Date.now()): number | null {
-  const { tz, open, close, everyDay } = sessionOf(symbol);
+  const { tz, open, close, everyDay } = sessionOf(symbol) ?? ALL_DAY;
   const daily = t1.length === 10 && t2.length === 10;
   const position = (day: number, minute: number) => {
     // El 1-1-1970 fue jueves: se cuenta desde el lunes anterior (día −3).

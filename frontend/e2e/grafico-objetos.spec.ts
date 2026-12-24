@@ -1,0 +1,141 @@
+/// <reference lib="dom" />
+import { expect, test, type Page } from '@playwright/test';
+import { mockServer } from './mockServer';
+
+/* Panel «Objetos», ajustes de un indicador e indicadores sobre otro, con ratón y con el dedo. */
+const days: string[] = [];
+for (let d = Date.now() - 86_400_000; days.length < 300; d -= 86_400_000) if (new Date(d).getUTCDay() % 6) days.unshift(new Date(d).toISOString().slice(0, 10));
+const candles = days.map((t, i) => {
+  const p = 10 + Math.sin(i / 9);
+  return { t, o: p, h: p + 0.1, l: p - 0.1, c: p + 0.05, v: 1_000_000 };
+});
+const INDICATORS = [
+  { id: 'v', kind: 'volume', params: { n: 20 }, color: '#2962FF' },
+  { id: 'r', kind: 'rsi', params: { n: 14, ma: 14, src: 0 }, color: '#7E57C2' },
+  { id: 's', kind: 'sma', params: { n: 5, src: 0, off: 0 }, color: '#e040fb', on: 'r', pane: 'r' },
+];
+
+async function open(page: Page) {
+  const s = await mockServer(page);
+  const prefs: Record<string, unknown> = { 'watchlist.velas.indicadores': INDICATORS, 'watchlist.velas.volumenPuesto': true, 'watchlist.ficha.movil': 'grafico' };
+  const saved = { drawings: ['a', 'b', 'c'].map((id, i) => ({ id, type: 'text', text: `Un texto muy largo que no cabe en el panel ${id}`, points: [{ t: days.at(-9 * (i + 1))!, p: 10 }] })) as Record<string, unknown>[] };
+  s.intercept = async (route, path, method) => {
+    const json = async (data: unknown) => { await route.fulfill({ json: data }); return true; };
+    if (path === '/api/prefs') {
+      if (method !== 'GET') Object.assign(prefs, route.request().postDataJSON());
+      return json(prefs);
+    }
+    if (path.startsWith('/api/market/candles/')) return json({ candles, stale: false });
+    if (path.startsWith('/api/market/dividends/')) return json({ dividends: [], stale: false });
+    if (path.includes('/drawings')) {
+      if (method !== 'GET') {
+        const body = route.request().postDataJSON() as typeof saved.drawings | typeof saved;
+        saved.drawings = Array.isArray(body) ? body : body.drawings;
+      }
+      return json(saved.drawings);
+    }
+    return false;
+  };
+  await page.goto('/?valor=SAN.MC');
+  const chart = page.locator('.xp-candles').first();
+  const tab = page.getByRole('tab', { name: 'Gráfico' }).or(page.getByRole('button', { name: 'Gráfico', exact: true })).first();
+  await expect(chart.locator('canvas').first().or(tab).first()).toBeVisible();
+  if (!(await chart.isVisible())) await tab.click();
+  await expect(chart.getByRole('button', { name: 'RSI 14 14: acciones' })).toBeVisible();
+  return { chart, saved, ids: () => saved.drawings.map((d) => d.id).join('') };
+}
+
+async function objects(page: Page, chart: ReturnType<Page['locator']>) {
+  await chart.getByRole('button', { name: 'Más opciones', exact: true }).click();
+  await page.getByText('Objetos', { exact: true }).first().click();
+  return chart.locator('.xp-side__row').nth(1);
+}
+
+test('«Objetos»: las cinco acciones del dibujo, y ningún toque hace algo que no se ve', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 360, height: 780 });
+  const { chart, saved, ids } = await open(page);
+  const row = await objects(page, chart);
+  if (isMobile) {
+    const box = (await row.boundingBox())!;
+    for (let x = 60; x < box.width - 52; x += 20) await page.touchscreen.tap(box.x + x, box.y + box.height / 2);
+    await page.waitForTimeout(300);
+    expect(ids()).toBe('abc');
+    expect(saved.drawings.every((d) => !d.locked && !d.hideOn)).toBe(true);
+    await row.getByRole('button', { name: /^Acciones de/ }).tap();
+  } else await row.hover();
+  await expect(row.locator('.xp-side__acts button')).toHaveCount(5);
+  for (const b of await row.locator('.xp-side__acts button').all()) await expect(b).toBeInViewport({ ratio: 1 });
+  await row.getByRole('button', { name: 'Bloquear' }).click();
+  await expect.poll(() => saved.drawings[1]!.locked).toBe(true);
+  await row.getByRole('button', { name: 'Ocultar' }).click();
+  await expect.poll(() => !!saved.drawings[1]!.hideOn).toBe(true);
+  await row.getByRole('button', { name: /^Bajar/ }).click();
+  await expect.poll(ids).toBe('bac');
+});
+
+test('ordenador con pantalla táctil: un toque en el hueco de la fila no borra el dibujo', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'el móvil, en la prueba de arriba');
+  const { chart, ids } = await open(page);
+  const row = await objects(page, chart);
+  const trash = (await row.getByRole('button', { name: 'Eliminar' }).boundingBox())!;
+  await page.mouse.move(5, 5);
+  const cdp = await page.context().newCDPSession(page);
+  const tap = async () => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: trash.x + trash.width / 2, y: trash.y + trash.height / 2 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+  await tap();
+  await page.waitForTimeout(300);
+  expect(ids()).toBe('abc');
+  // Ya a la vista, el siguiente sí.
+  await expect(row.locator('.xp-side__acts')).toHaveCSS('opacity', '1');
+  await tap();
+  await expect.poll(ids).toBe('ac');
+});
+
+test('«Objetos» con el teclado: las acciones se alcanzan con Tab y se ven', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'con teclado');
+  const { chart, ids } = await open(page);
+  const row = await objects(page, chart);
+  await row.locator('.xp-side__name').focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Tab');
+  await expect(row.getByRole('button', { name: 'Eliminar' })).toBeFocused();
+  await expect(row.locator('.xp-side__acts')).toHaveCSS('opacity', '1');
+  await page.keyboard.press('Enter');
+  await expect.poll(ids).toBe('ac');
+});
+
+test('«Aceptar» cabe en los ajustes de un indicador, también a 360 px', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 360, height: 780 });
+  const { chart } = await open(page);
+  const name = chart.getByRole('button', { name: 'RSI 14 14: acciones' });
+  await (isMobile ? name.click() : name.hover());
+  await chart.getByRole('button', { name: 'Ajustes de RSI 14 14' }).click();
+  const box = (await page.locator('.xp-inddlg').boundingBox())!;
+  const ok = (await page.getByRole('button', { name: 'Aceptar' }).boundingBox())!;
+  const cancel = (await page.getByRole('button', { name: 'Cancelar' }).boundingBox())!;
+  expect(ok.x + ok.width).toBeLessThanOrEqual(box.x + box.width);
+  expect(ok.y).toBe(cancel.y);
+});
+
+test('ocultar la base no cambia las cifras del de encima, y al quitarla se van los dos y se deshace', async ({ page, isMobile }) => {
+  const { chart } = await open(page);
+  const rsi = chart.getByRole('button', { name: 'RSI 14 14: acciones' });
+  const sma = chart.locator('.xp-candles__legend-ind').filter({ hasText: 'SMA 5' });
+  const act = async (what: string) => {
+    if (!isMobile) await rsi.hover();
+    else if ((await rsi.getAttribute('aria-expanded')) !== 'true') await rsi.click();
+    await chart.getByRole('button', { name: `${what} RSI 14 14` }).click();
+    await page.mouse.move(2, 2);
+  };
+  await page.mouse.move(2, 2);
+  const before = await sma.locator('b').innerText();
+  await act('Ocultar');
+  await expect(chart.getByRole('button', { name: 'Mostrar RSI 14 14' })).toHaveCount(1);
+  await expect(sma.locator('b')).toHaveText(before);
+  await act('Quitar');
+  await expect(sma).toHaveCount(0);
+  await page.getByRole('button', { name: 'Deshacer' }).last().click();
+  await expect(rsi).toBeVisible();
+  await expect(sma.locator('b')).toHaveText(before);
+});

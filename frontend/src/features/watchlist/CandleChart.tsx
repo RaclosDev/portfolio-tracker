@@ -81,7 +81,8 @@ import { ChartIcon, type IconName } from './chartIcons.tsx';
 import { SymbolSearchModal } from './SymbolSearchModal.tsx';
 import { DEFAULT_TEXT, DrawingsPrimitive } from './DrawingsPrimitive.ts';
 import { BandFillPrimitive } from './BandFillPrimitive.ts';
-import { CountdownPrimitive, msToBarClose, msToClose, sessionClose, sessionZone } from './CountdownPrimitive.ts';
+import { sessionOf } from '../../lib/marketHours.ts';
+import { CountdownPrimitive, msToBarClose, msToPeriodClose, sessionZone } from './CountdownPrimitive.ts';
 import { SessionBreaksPrimitive } from './SessionBreaksPrimitive.ts';
 import { VolumeProfilePrimitive } from './VolumeProfilePrimitive.ts';
 import { adjustForDividends } from './dividendAdjust.ts';
@@ -106,7 +107,11 @@ import {
   moveToPane,
   paneOf,
   paneOrder,
-  removePane,
+  lineOff,
+  listedLines,
+  restoreIndicators,
+  withBases,
+  withDependents,
   indicatorLabel,
   normalizeIndicator,
   TEMPLATES,
@@ -235,7 +240,7 @@ function useEveryMinute(refetch: () => unknown, on: boolean) {
 export function CandleChart(props: Props) {
   // La zona horaria cambia todas las fechas del eje: el gráfico se vuelve a montar con ella.
   const [zone] = useAccountPref<string>('watchlist.velas.zonaHoraria', 'local', validZone);
-  const tz = zone === 'local' ? undefined : zone === 'exchange' ? sessionClose(props.symbol).tz : zone;
+  const tz = zone === 'local' ? undefined : zone === 'exchange' ? sessionOf(props.symbol)?.tz : zone;
   return <ChartView key={tz ?? 'local'} {...props} tz={tz} />;
 }
 
@@ -518,10 +523,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const stepText = intervalLabel(shown, effMult);
   const chosen = periods[stepText];
   const period = chosen && PERIODS.some(([id]) => id === chosen) && (flat || periodFits(chosen, shown, effMult)) ? chosen : defaultPeriod(shown, effMult);
-  const allBars = useMemo(
-    () => groupBars(intraday ? intradayBars : aggregate(adjCandles, shown), effMult, intraday),
-    [adjCandles, intradayBars, intraday, shown, effMult],
-  );
+  const unitBars = useMemo(() => (intraday ? intradayBars : aggregate(adjCandles, shown)), [adjCandles, intradayBars, intraday, shown]);
+  const allBars = useMemo(() => groupBars(unitBars, effMult, intraday), [unitBars, effMult, intraday]);
   /**
    * Repetición de barras de TradingView: se elige una vela y el gráfico vuelve a ella; luego las siguientes van
    * saliendo una a una (con el botón o solas, a la velocidad elegida). Se guarda la fecha de la última vela a la vista y no
@@ -577,15 +580,15 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   );
   /** Cifras de cada indicador visible, por línea y alineadas con las velas. */
   const indData = useMemo(
-    () => computeAll(bars, visibleInd, sessionZone(symbol)),
-    [bars, visibleInd, symbol],
+    () => computeAll(bars, withBases(visibleInd, indicators), sessionZone(symbol)),
+    [bars, visibleInd, indicators, symbol],
   );
   /** Barras que algún indicador visible pinta más allá de la última vela (la nube de Ichimoku, 25). */
   const ahead = useMemo(() => {
     let most = 0;
-    for (const values of indData.values()) for (const line of Object.values(values)) most = Math.max(most, line.length - bars.length);
+    for (const { id } of visibleInd) for (const line of Object.values(indData.get(id) ?? {})) most = Math.max(most, line.length - bars.length);
     return most;
-  }, [indData, bars.length]);
+  }, [indData, visibleInd, bars.length]);
   const aheadRef = useRef(ahead);
   aheadRef.current = ahead;
   // Las series y los paneles se rehacen solo si cambia qué se ve o su color; los parámetros solo cambian datos.
@@ -609,28 +612,19 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const seriesRef = useRef<ISeriesApi<SeriesType> | null>(null);
   const primRef = useRef(new DrawingsPrimitive());
   // Cuenta atrás hasta el cierre de la vela (con la sesión abierta), bajo la etiqueta del último precio.
-  const cdLive = useRef<{ on: boolean; open: boolean; step: Step; symbol: string; mult: number; bars: readonly Candle[] }>({ on: true, open: false, step: 'D', symbol: '', mult: 1, bars: NO_CANDLES });
-  cdLive.current = { on: countdown, open: liveQuote?.marketState === 'REGULAR', step: shown, symbol, mult: effMult, bars };
+  const cdLive = useRef<{ on: boolean; open: boolean; step: Step; symbol: string; mult: number; bars: readonly Candle[]; units: readonly Candle[] }>({ on: true, open: false, step: 'D', symbol: '', mult: 1, bars: NO_CANDLES, units: NO_CANDLES });
+  cdLive.current = { on: countdown, open: liveQuote?.marketState === 'REGULAR', step: shown, symbol, mult: effMult, bars, units: unitBars };
   const countdownRef = useRef<CountdownPrimitive | null>(null);
   const breaksRef = useRef(new SessionBreaksPrimitive());
   const extRef = useRef(new ExtendedHoursPrimitive());
   const profileRef = useRef(new VolumeProfilePrimitive());
   countdownRef.current ??= new CountdownPrimitive(() => {
-    const { on, open, step: st, symbol: sym, mult: n, bars: all } = cdLive.current;
+    const { on, open, step: st, symbol: sym, mult: n, bars: all, units } = cdLive.current;
     if (!on || !open) return null;
     const now = new Date();
     const mins = INTRADAY_MINUTES[st];
     if (mins) return msToBarClose(now, all, mins, n, sym);
-    const { tz, h, m } = sessionClose(sym);
-    const left = msToClose(now, tz, h, m);
-    if (left <= 0) return null;
-    if (st === 'D') return left;
-    const wd = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(now);
-    const day = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].indexOf(wd);
-    if (st === 'W') return day < 0 ? null : left + (4 - day) * 86_400_000;
-    const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(now).split('-').map(Number);
-    const last = new Date(Date.UTC(ymd[0]!, ymd[1]!, 0)).getUTCDate();
-    return left + (last - ymd[2]!) * 86_400_000;
+    return msToPeriodClose(now, sym, st as 'D' | 'W' | 'M', n, units);
   });
   // Sube cada vez que se crea la serie: lo que se pinta sobre ella (las marcas) se vuelve a poner.
   const [seriesGen, bumpSeries] = useReducer((n: number) => n + 1, 0);
@@ -1538,13 +1532,17 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       const key = paneOf(ind);
       const pane = order.indexOf(key);
       // Sobre otro indicador va en la escala de aquel (una media del RSI, de 0 a 100), no en la del precio.
-      const baseDef = ind.on ? INDICATOR_DEFS[visibleInd.find((o) => o.id === ind.on)?.kind ?? ind.kind] : def;
+      const base = ind.on ? indicators.find((o) => o.id === ind.on) : undefined;
+      const baseDef = base ? INDICATOR_DEFS[base.kind] : def;
+      // Con la base oculta en su mismo panel, se queda con la escala que ella dejaría.
+      const alone = !!base && !scaleOf.has(base.id) && paneOf(base) === key;
       const fam = family(baseDef);
       if (!owner.has(key)) owner.set(key, fam);
       const overlay = key === MAIN_PANE && !!def.overlay;
-      const own = overlay || owner.get(key) !== fam ? `ov-${ind.id}` : undefined;
+      const low = overlay || (key === MAIN_PANE && !!baseDef.overlay);
+      const own = low || owner.get(key) !== fam ? `ov-${ind.id}` : undefined;
       // Encima de su indicador de base, en su misma escala (si este la tiene propia).
-      const scaleId = ind.on && scaleOf.has(ind.on) && paneOf(visibleInd.find((o) => o.id === ind.on)!) === key ? scaleOf.get(ind.on) : own;
+      const scaleId = base && scaleOf.has(base.id) && paneOf(base) === key ? scaleOf.get(base.id) : own;
       scaleOf.set(ind.id, scaleId);
       const digits = def.precision ?? precision;
       const common = {
@@ -1559,23 +1557,24 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       for (const l of def.lines) {
         const color = indLineColor(ind, l);
         const own = ind.style?.[l.key];
+        const visible = !lineOff(ind, l);
         lines.set(
           l.key,
           l.style === 'histogram'
-            ? chart.addSeries(HistogramSeries, { ...common, color, visible: !own?.off }, pane)
+            ? chart.addSeries(HistogramSeries, { ...common, color, visible }, pane)
             : chart.addSeries(LineSeries, {
-                ...common, color, visible: !own?.off, lineWidth: (own?.width ?? l.width ?? 1) as 1 | 2 | 3 | 4,
+                ...common, color, visible, lineWidth: (own?.width ?? l.width ?? 1) as 1 | 2 | 3 | 4,
                 lineStyle: l.style === 'dashed' ? LineStyle.Dashed : LineStyle.Solid,
                 lineVisible: l.style !== 'dots', pointMarkersVisible: l.style === 'dots', pointMarkersRadius: 1.6,
               }, pane),
         );
       }
-      if (overlay) lines.values().next().value?.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+      if (low) lines.values().next().value?.priceScale().applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
       else if (scaleId) lines.values().next().value?.priceScale().applyOptions({ scaleMargins: { top: 0.1, bottom: 0.1 } });
       // Los niveles y la escala van en la primera línea; si solo hay histograma (AO), en el histograma.
       const first = lines.get((def.lines.find((l) => l.style !== 'histogram') ?? def.lines[0]!).key)!;
       for (const v of def.levels ?? []) first.createPriceLine({ price: v, color: LEVEL_COLOR, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: '' });
-      const range = def.range;
+      const range = def.range ?? (alone ? baseDef.range : undefined);
       if (range) {
         first.applyOptions({ autoscaleInfoProvider: () => ({ priceRange: { minValue: range[0], maxValue: range[1] } }) });
         // Escala fija de verdad (0 a 100 en el RSI): sin el margen de la librería, que la estiraba hasta 120.
@@ -2125,7 +2124,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
       const d = def.precision ?? precision;
       const values = indData.get(ind.id);
       const row = [{ text: indicatorLabel(ind), color: ind.color }];
-      for (const l of def.lines) {
+      for (const l of listedLines(ind)) {
         const v = values?.[l.key]?.[i];
         if (v == null) continue;
         row.push({ text: def.format === 'volume' ? fmtVolume(v) : esFixed(v, d), color: indLineColor(ind, l) });
@@ -2367,6 +2366,16 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const [indDialog, setIndDialog] = useState<string | null>(null);
   const updateIndicator = (id: string, patch: Partial<Indicator>) =>
     setIndicators(indicators.map((i) => (i.id === id ? { ...i, ...patch } : i)));
+  /** Quita indicadores y los que van sobre ellos; si se lleva alguno que no se ha pedido, lo dice y se puede deshacer. */
+  const removeIndicators = (ids: string[]) => {
+    const gone = withDependents(indicators, ids);
+    const before = indicators;
+    setIndicators(indicators.filter((i) => !gone.includes(i)));
+    if (gone.length <= ids.length) return;
+    toast(`Quitados: ${gone.map((i) => indicatorLabel(i).trim()).join(', ')}`, {
+      action: { label: 'Deshacer', onClick: () => setIndicators((now) => restoreIndicators(now, before, gone)) },
+    });
+  };
   // El color de TradingView para el primero de cada tipo; si ya hay uno igual, el de la paleta para distinguirlos.
   const newIndicator = (kind: IndKind, n: number, params?: Record<string, number>, color?: string): Indicator => ({
     id: newDrawingId(), kind, params: { ...defaultParams(kind), ...params },
@@ -3124,7 +3133,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
                 {i > 0 && btn('down', 'Bajar el panel', () => setIndicators(movePane(indicators, p.key, 1)), i === paneBoxes.length - 1)}
                 {btn(isMax ? 'restore' : 'maximize', isMax ? 'Restaurar el panel' : 'Maximizar el panel', () => setMaxPane(isMax ? null : p.key))}
                 {i > 0 && btn(isMin ? 'maximize' : 'minimize', isMin ? 'Desplegar el panel' : 'Plegar el panel', () => setCollapsed(isMin ? collapsed.filter((k) => k !== p.key) : [...collapsed, p.key]))}
-                {i > 0 && btn('close', 'Quitar el panel', () => setIndicators(removePane(indicators, p.key)))}
+                {i > 0 && btn('close', 'Quitar el panel', () => removeIndicators(indicators.filter((i) => paneOf(i) === p.key).map((i) => i.id)))}
                 </>}
               </div>
             );
@@ -3153,7 +3162,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
               setter={legendRef}
               onToggle={(ind) => updateIndicator(ind.id, { hidden: !ind.hidden })}
               onSettings={(ind) => setIndDialog(ind.id)}
-              onRemove={(ind) => setIndicators(indicators.filter((i) => i.id !== ind.id))}
+              onRemove={(ind) => removeIndicators([ind.id])}
               subPanes={subPanes}
               paneGen={paneGen}
               moves={indMoves}
@@ -3413,7 +3422,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
             onTemplate={applyTemplate}
             onSettings={(id) => setIndDialog(id)}
             onToggle={(ind) => updateIndicator(ind.id, { hidden: !ind.hidden })}
-            onRemove={(id) => setIndicators(indicators.filter((i) => i.id !== id))}
+            onRemove={(id) => removeIndicators([id])}
             onRemoveAll={() => setIndicators([])}
             onClose={() => { setIndOpen(false); rootRef.current?.focus({ preventScroll: true }); }}
           />
@@ -3428,7 +3437,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
             onSelect={(id) => setSelected(id)}
             onCommit={commit}
             indicators={indicators}
-            onIndicators={setIndicators}
+            onToggleIndicator={(ind) => updateIndicator(ind.id, { hidden: !ind.hidden })}
+            onRemoveIndicator={(ind) => removeIndicators([ind.id])}
             bars={kind === 'heikin' ? haBars : bars}
             indData={indData}
             precision={precision}

@@ -44,7 +44,7 @@ describe('indicadores de volumen en casos raros (P3-15)', () => {
   });
 
   it('zona de la sesión: la de la bolsa si se conoce; si no, el día UTC', () => {
-    expect(['SAN.MC', 'BRK-B', 'BTC-USD', 'RELIANCE.NS', '^N225', 'EURUSD=X'].map(sessionZone))
-      .toEqual(['Europe/Madrid', 'America/New_York', undefined, undefined, undefined, undefined]);
+    expect(['SAN.MC', 'BRK-B', 'BTC-USD', 'RELIANCE.NS', '^N225', 'EURUSD=X', '005930.KS'].map(sessionZone))
+      .toEqual(['Europe/Madrid', 'America/New_York', undefined, 'Asia/Kolkata', 'Asia/Tokyo', undefined, undefined]);
   });
 });
