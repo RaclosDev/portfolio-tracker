@@ -1,6 +1,7 @@
 import { displayTicker, type TouchedOrder } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '../api/client.ts';
 import { price, timeAgo } from '../lib/format.ts';
 import { Dialog } from './Dialog.tsx';
@@ -48,12 +49,13 @@ export function TouchedOrdersButton({ onReview }: { onReview: (o: TouchedOrder) 
   const label = data.length === 1 ? 'Orden completada' : `${data.length} órdenes completadas`;
   return (
     <>
-      <button type="button" className="order-done" title="Revisa la operación y apúntala en la cartera" onClick={() => setOpen(true)}>
+      <button type="button" className="order-done" aria-label={label} title="Revisa la operación y apúntala en la cartera" onClick={() => setOpen(true)}>
         <Icon name="check" size={16} />
         <span className="order-done__label">{label}</span>
         <span className="order-done__count" aria-hidden="true">{data.length}</span>
       </button>
-      {open && (
+      {/* Fuera de la cabecera: sus reglas para los botones con icono encogían los de este diálogo en el móvil. */}
+      {open && createPortal(
         <Dialog title={label} onClose={() => setOpen(false)}>
           <p className="muted">El precio ha llegado a {data.length === 1 ? 'esta orden' : 'estas órdenes'}. Revisa la operación con los datos reales del banco y apúntala en la cartera.</p>
           <ul className="touched-list">
@@ -81,7 +83,8 @@ export function TouchedOrdersButton({ onReview }: { onReview: (o: TouchedOrder) 
               </li>
             ))}
           </ul>
-        </Dialog>
+        </Dialog>,
+        document.body,
       )}
     </>
   );
