@@ -802,7 +802,8 @@ fieldset.form__section { min-inline-size: 0; }
 .tour__progress span { flex: 1; height: 3px; border-radius: 2px; background: var(--border); }
 .tour__progress span.done { background: color-mix(in srgb, var(--accent) 45%, var(--border)); }
 .tour__progress span.on { background: var(--accent); }
-.tour__footer { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.tour__footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+.tour__footer > .muted { white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   .tour__spot, .tour__pop { transition: none; }
 }
@@ -1793,6 +1794,22 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist tr.row--tiny > :is(.col-mobile-price, .col-mobile-buy) .num:not(#x) { font-size: min(var(--fs-2xs), 2.6vw); letter-spacing: -0.02em; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .col-mobile-buy .pill { font-size: var(--fs-2xs); padding: 1px 4px; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .th-btn { min-width: 0; }
+}
+
+/* Muy estrecho (y la demo dentro de la portada): «C1 ✓ +0,2 %» tapaba el «%» de hoy. */
+@media (max-width: 355px) {
+  table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-name { width: 31%; padding-left: 6px; }
+  table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-buy { width: 24%; }
+  table.wl-table.wl-table--watchlist.wl-table--watchlist .col-name .with-logo { gap: 4px; }
+  table.wl-table.wl-table--watchlist.wl-table--watchlist .col-name .logo { width: 24px; height: 24px; }
+  table.wl-table.wl-table--watchlist.wl-table--watchlist .col-mobile-buy .pill { padding-inline: 3px; letter-spacing: -0.04em; }
+  table.wl-table.wl-table--watchlist.wl-table--watchlist .col-mobile-buy .pill__mark { margin-right: 1px; }
+}
+/* La demo de la portada en un móvil de 320: sin el logo, como con la letra grande. */
+@media (max-width: 300px) {
+  table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-name { width: 26%; }
+  table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-buy { width: 26.5%; }
+  table.wl-table.wl-table--watchlist.wl-table--watchlist .col-name .logo { display: none; }
 }
 
 /* ---------- Cartera (registro de operaciones) ---------- */
@@ -3370,7 +3387,13 @@ dialog .toasts { bottom: auto !important; top: calc(8px + env(safe-area-inset-to
 /* La cabecera del diálogo ya lo dice, y las condiciones se aceptaron al crear la cuenta. */
 .dialog--expired :is(.fam-access__title, .fam-access__sub, .fam-access__legal) { display: none; }
 .dialog--expired .fam-access { padding: 12px 0 0; border: 0; background: none; box-shadow: none; width: 100%; max-width: none; }
-.dialog--expired .fam-access__btn { white-space: normal; }
+/* Sus medidas van en px: aquí, en las de la app, que siguen a Ajustes → Tamaño de letra. */
+.dialog--expired :is(.dialog__body, .fam-access) { font-size: var(--fs-lg); }
+.dialog--expired .fam-access .fam-access__btn { white-space: normal; line-height: 1.2; }
+.dialog--expired .fam-access :is(.fam-access__divider, .fam-access__field, .fam-access__forgot, .fam-access__error) { font-size: var(--fs-md); }
+.dialog--expired .fam-access .fam-access__btn:not(.fam-access__btn--primary):not(.fam-access__toggle) { font-size: var(--fs-md); }
+.dialog--expired .fam-access .fam-access__hint { font-size: var(--fs-sm); }
+.dialog--expired .fam-access .fam-access__input { font-size: max(16px, var(--fs-lg)); }
 .form > .error-box:last-child { margin-bottom: 12px; }
 .pill__mark { margin-right: 3px; font-weight: 500; }
 @media (max-width: 700px) {

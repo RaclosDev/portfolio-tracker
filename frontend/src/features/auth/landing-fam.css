@@ -68,6 +68,10 @@ html:has(.pt-page) {
 .pt-page .fam-h2 {
   line-height: 1.02;
 }
+/* «Mira cuánto falta»: la tilde de la «Á» tocaba la línea de arriba. */
+.pt-page .pt-how__head .fam-h2 {
+  line-height: 1.18;
+}
 
 /* ---------- Héroe: el titular sobre el muro de valores ---------- */
 .pt-hero {

@@ -25,7 +25,9 @@ test('marca tu precio: la tabla de la app, y subir una compra hasta la cotizaci�
   await expect(table.locator('tbody tr').first()).toBeVisible({ timeout: 15_000 });
   await expect(table.locator('tbody tr')).toHaveCount(7);
   // Una fila que aún no está en zona: su compra 1 se sube por encima de la cotización.
-  const row = table.locator('tbody tr').filter({ hasNot: page.locator('.pill--reached') }).first();
+  // La última, con la parte de arriba de la tabla ya fuera de la pantalla.
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 500 });
+  const row = table.locator('tbody tr').filter({ hasNot: page.locator('.pill--reached') }).last();
   const name = (await row.locator('.name').first().textContent())!.trim();
   // En escritorio es la columna «1»; en el móvil, «Compra 1».
   await row.locator('td.col-level0 button, td.col-mobile-buy button').locator('visible=true').first().click();
@@ -33,6 +35,7 @@ test('marca tu precio: la tabla de la app, y subir una compra hasta la cotizaci�
   await input.fill('999999');
   await input.press('Enter');
   await expect(page.locator('.pd-push.is-on')).toContainText(`${name}: en zona de compra`);
+  await expect(page.locator('.pd-push.is-on')).toBeInViewport({ ratio: 1 });
 });
 
 test('las pestañas de «Pruébalo» abren la demo de verdad', async ({ page }) => {
