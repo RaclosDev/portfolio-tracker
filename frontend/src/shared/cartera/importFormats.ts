@@ -51,6 +51,12 @@ export interface ImportFormat {
   read: (file: File) => Draft[];
 }
 
+/** El bróker del extracto, escrito como ya esté en la cartera («Trading212»). */
+export function formatBroker(format: ImportFormat, known: readonly (string | null | undefined)[]): string {
+  const name = format.name.split(',')[0]!, bare = (v: string) => normalizeImportText(v).replace(/[^a-z0-9]/g, '');
+  return known.find((b) => b && bare(b) === bare(name)) ?? name;
+}
+
 type Title = string | RegExp;
 interface File { rows: Cell[][]; at: number; options: ImportOptions; dates: ImportOptions['dateFormat']; number: (row: Cell[], i: number) => number | null }
 
