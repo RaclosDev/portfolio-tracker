@@ -8,6 +8,9 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Cartera
 
+- Al entrar con la huella, si el servidor o la red fallan, ahora se dice (#356).
+- «Cerrar sesión» desde la app bloqueada avisa antes de perder lo que estabas escribiendo (#356).
+- Cambiar la contraseña con el enlace del correo confirma el cambio también con la sesión abierta (#356).
 - Importar: en el estado de cuenta de DEGIRO en inglés, «1,200 a 1.234» ya no se lee como 1,2 títulos (#355).
 - Importar: reconoce los extractos nuevos de Trading 212, XTB y eToro, el de actividad de Interactive Brokers en español y las transacciones de DEGIRO en alemán (#355).
 - Importar: eToro suma sus comisiones, Fidelity respeta la divisa de cada fila y Revolut avisa si su cambio no parece el del euro (#355).
