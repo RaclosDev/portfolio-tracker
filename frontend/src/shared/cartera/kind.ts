@@ -22,6 +22,9 @@ export const INSTRUMENT_KIND_NOUNS: Record<InstrumentKind, string> = {
   OTHER: 'otro tipo',
 };
 
+/** «Acciones» en los filtros: las de cualquier mercado. */
+export const matchesKind = (kind: InstrumentKind, filter: string): boolean => kind === filter || (kind === 'GROWTH' && filter === 'EQUITY');
+
 const ISIN = '[A-Z]{2}[A-Z0-9]{9}[0-9]';
 /**
  * Símbolos de cotización que solo usan los fondos: el código de Morningstar (0P…) y el de la ficha de fondos de FT

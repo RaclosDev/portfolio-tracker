@@ -58,9 +58,11 @@ function Group({ label, tone, items, max = 4 }: { label: ReactNode; tone?: strin
  * (según las bandas del usuario), órdenes a punto de caducar y resultados de la semana (días en que el
  * precio suele moverse mucho). Si no hay nada, no ocupa sitio: lo demás ya está en la tabla.
  */
-export function Highlights({ rows, base, onLocate, quoteInfo }: {
+export function Highlights({ rows, base, near: nearName = 'Muy cerca', onLocate, quoteInfo }: {
   rows: WatchlistRow[];
   base: string;
+  /** El nombre que tiene el estado «Muy cerca» en Ajustes. */
+  near?: string;
   onLocate: (id: number) => void;
   quoteInfo: ReactNode;
 }) {
@@ -176,9 +178,9 @@ export function Highlights({ rows, base, onLocate, quoteInfo }: {
       </button>
       <section id="watchlist-highlights" className={`hl-strip${expanded ? ' highlights--open' : ''}${empty ? ' hl-strip--empty' : ''}`} aria-label="Resumen">
         <Group label={`En zona de compra · ${reached.length}`} tone="reached" items={reachedItems} />
-        <Group label="Muy cerca" items={nearItems} />
+        <Group label={nearName} items={nearItems} />
         <Group label={`En zona de venta · ${sellReached.length}`} tone="sell" items={sellItems} />
-        <Group label="Muy cerca de venta" items={sellNearItems} />
+        <Group label={`${nearName} de venta`} items={sellNearItems} />
         <Group
           label={<>Órdenes <span className="num" title={`${live.length} de compra (${money(committed, base)}) · ${liveSells.length} de venta`}>({live.length + liveSells.length})</span></>}
           items={orderItems}

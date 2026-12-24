@@ -1,4 +1,4 @@
-import { DEFAULT_TAG_NAMES, instrumentKind, yearTotals, type CarteraRowBase, type Item, type Operation, type OperationInput } from '@/shared';
+import { DEFAULT_TAG_NAMES, instrumentKind, matchesKind, yearTotals, type CarteraRowBase, type Item, type Operation, type OperationInput } from '@/shared';
 import type { PreviewPick } from '../search/SymbolPreview.tsx';
 import { LOCALE } from '../../lib/locale.ts';
 import { fold } from '../../lib/fold.ts';
@@ -332,7 +332,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
     // Una posición puede juntar dos bolsas: basta con que una pase, y sale entera.
     return filterModel(full, (p) => p.members.some((m) => {
       const t = byTicker.get(m);
-      return t && (filters.type === 'all' || t.kind === filters.type) && (filters.currency === 'all' || t.currency === filters.currency)
+      return t && (filters.type === 'all' || matchesKind(t.kind, filters.type)) && (filters.currency === 'all' || t.currency === filters.currency)
         && (!q || t.text.includes(q));
     }));
   }, [full, filtered, filters, tagged, q]);

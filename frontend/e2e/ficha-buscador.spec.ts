@@ -72,3 +72,28 @@ test('desde «Visitados», lo que ya vigilas se edita en su lista y el menú mar
   await expect(dialog.locator('.sheet__save')).toHaveCount(0);
   await expect(dialog.locator('.xp')).toContainText('12,34');
 });
+
+test('lo que se edita en la ficha de «Visitados» no se pierde al cambiar de valor ni al pulsar fuera (297)', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'el carril y el margen de la ventana son del escritorio');
+  await page.goto('/demo/lista/visitados');
+  await page.locator('.name-btn').first().click();
+  const dialog = page.locator('.dialog--preview');
+  await expect(dialog.locator('.preview__in-list')).toBeVisible();
+  await dialog.locator('.sheet__edit').first().click();
+  const first = dialog.locator('form input:visible').first();
+  await first.fill('12,34');
+  await dialog.locator('.xp-rail button').nth(1).click();
+  await expect(page.getByText('¿Descartar los cambios?')).toBeVisible();
+  await page.getByRole('button', { name: 'Seguir editando' }).click();
+  await expect(first).toHaveValue('12,34');
+  await dialog.getByRole('button', { name: 'Cancelar' }).first().click();
+  await expect(dialog.locator('.sheet__save')).toHaveCount(0);
+
+  // Un solo dato: salir de la ficha lo guarda.
+  await dialog.locator('[data-edit="l0"]').first().click();
+  await dialog.locator('form input:visible').first().fill('11,11');
+  await page.mouse.click(3, 3);
+  await expect(dialog).toHaveCount(0);
+  await page.locator('.name-btn').first().click();
+  await expect(dialog).toContainText('11,11');
+});

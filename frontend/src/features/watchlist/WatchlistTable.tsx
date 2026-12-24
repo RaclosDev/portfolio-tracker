@@ -32,6 +32,7 @@ import {
 } from '../../lib/format.ts';
 import { KEY_DATE_LABEL, upcoming } from '../../lib/keyDates.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
+import { preloadQuietly } from '../../lib/missingChunk.ts';
 import { PerInfo } from './PerInfo.tsx';
 import { NoteCell } from './NoteCell.tsx';
 import { HoldingInfo, holdingFinder } from './HoldingInfo.tsx';
@@ -45,7 +46,8 @@ import { useWidth } from '../../lib/useWidth.ts';
 // La ficha, con su gráfico y sus datos, no hace falta para pintar la lista: se baja justo después.
 const loadValue = () => import('./ValueExpanded.tsx').then((m) => ({ default: m.ValueExpanded }));
 const ValueExpanded = retryableLazy(loadValue);
-export const preloadValue = () => void loadValue().catch(() => undefined);
+/** Es solo por adelantar: si no baja, la app no se recarga. */
+export const preloadValue = () => void preloadQuietly(loadValue);
 
 /** Lo que necesitan las celdas además de la fila (exportado: la portada pinta filas con estas mismas celdas). */
 export interface CellCtx {

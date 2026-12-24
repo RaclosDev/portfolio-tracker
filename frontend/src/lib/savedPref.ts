@@ -1,7 +1,17 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, type Prefs } from '../api/client.ts';
 import { keys } from '../api/hooks.ts';
-import { usePrefs } from './accountPrefs.ts';
+import { beforeAsking } from '../api/userData.ts';
+import { unsentAll, usePrefs } from './accountPrefs.ts';
+
+/** Guarda una preferencia y deja en la caché la respuesta entera: el arranque que llegue después ya no la pisa, y lo cambiado en otro dispositivo se quedaba sin ver. */
+export async function savePref(qc: QueryClient, key: string, value: unknown) {
+  const put = beforeAsking(qc, { own: 1 });
+  const saved = await api.updatePrefs({ [key]: value });
+  await qc.cancelQueries({ queryKey: keys.prefs });
+  // Con otro guardado cruzado, lo demás de la respuesta puede ser de antes: solo lo de aquí.
+  if (!put(keys.prefs, { ...saved, ...unsentAll() }).put) qc.setQueryData<Prefs>(keys.prefs, (prev) => ({ ...prev, [key]: value }));
+}
 
 /**
  * Datos que escribe el usuario (efectivo, pesos objetivo) guardados con las preferencias de la cuenta. A diferencia de
@@ -11,12 +21,6 @@ import { usePrefs } from './accountPrefs.ts';
 export function useSavedPref(key: string) {
   const qc = useQueryClient();
   const prefs = usePrefs();
-  const save = useMutation({
-    mutationFn: (value: unknown) => api.updatePrefs({ [key]: value }),
-    onSuccess: async (_saved, value) => {
-      await qc.cancelQueries({ queryKey: keys.prefs });
-      qc.setQueryData<Prefs>(keys.prefs, (prev) => ({ ...(prev ?? {}), [key]: value }));
-    },
-  });
+  const save = useMutation({ mutationFn: (value: unknown) => savePref(qc, key, value) });
   return { value: prefs.data?.[key], ready: prefs.data !== undefined, save };
 }

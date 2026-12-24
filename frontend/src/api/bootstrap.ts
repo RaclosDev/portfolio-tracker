@@ -1,10 +1,12 @@
 import { DEFAULT_SETTINGS, VISITED_LIST_ID } from '@/shared';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { touchedKey } from '../components/TouchedOrders.tsx';
-import { api, AUTH_CHANGED, LS_SNAPSHOT, type Bootstrap, type Prefs } from './client.ts';
+import { api, AUTH_CHANGED, DEMO, LS_PENDING_DRAWINGS, LS_SNAPSHOT, type Bootstrap, type Prefs } from './client.ts';
 import { keys, prefetchForOffline } from './hooks.ts';
 import { prefetchHistory } from './savedHistory.ts';
 import { claimLocalPrefs, discardPending, dropLocalPrefs, restorePending, settlePending, uploadLocalPrefs } from '../lib/accountPrefs.ts';
+import { preloadQuietly } from '../lib/missingChunk.ts';
+import { discardAll } from '../lib/saving.ts';
 import { shapes } from './responseBody.ts';
 import { beforeAsking, isAffected } from './userData.ts';
 import { LS_LIST, LS_PAGE } from '../routes.ts';
@@ -15,6 +17,27 @@ export { LS_LIST, LS_PAGE };
 const SNAPSHOT_MAX_AGE_MS = 3 * 24 * 3600_000;
 
 interface Snapshot { account: string; savedAt: number; data: Bootstrap }
+
+/** Los dibujos que quedaron sin enviar en este navegador. Su código va con el gráfico: solo se baja si hay alguno. */
+function restoreDrawings(qc: QueryClient, account: string) {
+  if (!localStorage.getItem(LS_PENDING_DRAWINGS)?.includes('[{')) return;
+  void preloadQuietly(() => import('../features/watchlist/drawingsQuery.ts').then((m) => m.restoreDrawings(qc, account), () => {
+    window.addEventListener('online', () => restoreDrawings(qc, account), { once: true });
+  }));
+}
+
+/** Se deja vacío en vez de quitarlo: así las demás pestañas tampoco lo envían. En la demo, lo apuntado es de la cuenta. */
+function discardDrawings() {
+  const stored = DEMO ? null : localStorage.getItem(LS_PENDING_DRAWINGS);
+  if (stored) {
+    try {
+      localStorage.setItem(LS_PENDING_DRAWINGS, JSON.stringify({ ...(JSON.parse(stored) as object), symbols: {} }));
+    } catch {
+      localStorage.removeItem(LS_PENDING_DRAWINGS);
+    }
+  }
+  discardAll();
+}
 
 /** Lo mínimo que la pantalla lee sin comprobar. */
 const usable = (d: Bootstrap) => shapes.bootstrap(d) && shapes.portfolio(d.portfolio) && (d.watchlist == null || shapes.watchlist(d.watchlist));
@@ -64,6 +87,7 @@ export function seedFromSnapshot(qc: QueryClient, account: string | null): boole
     for (const [key, data] of parts(snap.data)) qc.setQueryData(key, data);
     keepSnapshotFresh(qc, account);
     restorePending(qc, account);
+    restoreDrawings(qc, account);
     return true;
   } catch {
     return false;
@@ -96,6 +120,7 @@ export async function seedFirstScreen(qc: QueryClient, account?: string): Promis
     claimLocalPrefs(account);
     keepSnapshotFresh(qc, account);
     restorePending(qc, account);
+    restoreDrawings(qc, account);
   }
   // Con la copia ya a la vista se puede haber borrado una operación o cambiado un orden antes de que llegue.
   const put = beforeAsking(qc, { newest: true });
@@ -149,6 +174,7 @@ export async function invalidateUserData(qc: QueryClient, only?: readonly string
 /** Tras restaurar una copia de seguridad (o si puede haberse restaurado): todo se vuelve a pedir y nada de aquí la pisa. */
 export async function reloadRestored(qc: QueryClient): Promise<void> {
   discardPending();
+  discardDrawings();
   dropLocalPrefs();
   await invalidateUserData(qc);
 }

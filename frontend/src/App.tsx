@@ -12,6 +12,7 @@ import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSes
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
 import { heldCount, useCarteraModel } from './features/cartera/model.ts';
 import { dismissToast, toast, toastError } from './components/feedback.tsx';
+import { confirmLeave } from './components/unsaved.ts';
 import { offlineHint } from './lib/errorMessage.ts';
 import { count, num, timeAgo } from './lib/format.ts';
 import { applyAppearance, applyColors } from './lib/theme.ts';
@@ -48,6 +49,7 @@ import { useRecentSymbols, useRememberSymbol } from './lib/recentSymbols.ts';
 import { preloadCandleChart } from './features/watchlist/LazyCandleChart.tsx';
 import { preloadValue } from './features/watchlist/WatchlistTable.tsx';
 import { slowConnection } from './lib/connection.ts';
+import { preloadQuietly } from './lib/missingChunk.ts';
 import { retryableLazy, SectionBoundary } from './lib/sectionBoundary.tsx';
 
 // Lo que no hace falta para pintar la lista va en trozos aparte, que se descargan al usarlos. Si una descarga falla
@@ -158,7 +160,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   // La cartera es el destino más probable: su trozo se descarga solo, poco después de arrancar.
   useEffect(() => {
     if (slowConnection()) return;
-    const id = window.setTimeout(() => void loadCartera(), 2000);
+    const id = window.setTimeout(() => void preloadQuietly(loadCartera), 2000);
     return () => window.clearTimeout(id);
   }, []);
 
@@ -399,8 +401,13 @@ function AppScreen({ route }: { route: AppRoute }) {
     // La búsqueda de símbolos del propio gráfico abre el valor elegido.
     const onOpen = (e: Event) => {
       const r = (e as CustomEvent<SymbolSearchResult>).detail;
-      rememberSymbol(r);
-      setPeek({ symbol: r.symbol, name: r.name, isin: r.isin ?? null });
+      const show = () => {
+        rememberSymbol(r);
+        setPeek({ symbol: r.symbol, name: r.name, isin: r.isin ?? null });
+      };
+      // Sobre la ficha de otro valor, la sustituye: lo que se esté escribiendo en ella se guarda o se pregunta.
+      if (peekNow.current) void confirmLeave().then((ok) => { if (ok) show(); });
+      else show();
     };
     window.addEventListener('chart:search', onSearch);
     window.addEventListener('chart:open', onOpen);

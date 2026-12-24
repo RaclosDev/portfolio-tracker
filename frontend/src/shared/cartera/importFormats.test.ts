@@ -193,6 +193,71 @@ const MYINVESTOR = `Fecha de la orden;ISIN;Importe estimado;Nº de participacion
 08/06/2025;IE00B03HCZ61;500 EUR;10,52;Rechazada
 07/06/2025;IE00B03HCZ61;500 EUR;10,52;Finalizada`;
 
+// Ronda 7: la forma de cada archivo es la de una muestra de `r7-z4/fuentes` o `a-r7-importar/fuentes`; las cifras, inventadas.
+const DEGIRO_EN_SHORT = `Date,Time,Product,ISIN,Reference,Venue,Quantity,Price,,Local value,,Value,,Exchange rate,Transaction and/or third,,Total,,Order ID
+13-08-2021,15:30,ACME INC,US0000000001,NDQ,XNAS,8,150.0000,USD,-1200.00,USD,-1000.00,EUR,1.2000,-0.50,EUR,-1000.50,EUR,a1a1
+12-08-2021,14:07,WORLD ETF,IE0000000002,XET,XETA,720,6.2500,EUR,-4500.00,EUR,-4500.00,EUR,,,,-4500.00,EUR,b2b2`;
+const DEGIRO_DE = `Datum,Uhrzeit,Produkt,ISIN,Referenzbörse,Ausführungsort,Anzahl,Kurs,,Wert in Lokalwährung,,Wert,,Wechselkurs,Transaktionsgebühren,,Gesamt,,Order-ID
+17-03-2025,11:20,ACME NV,NL0000000001,EAM,XAMS,3,"650,20",EUR,"-1950,60",EUR,"-1950,60",EUR,,"-4,90",EUR,"-1955,50",EUR,a1a1
+15-03-2025,15:31,BETA INC,US0000000002,NDQ,XNAS,-10,"210,50",USD,"2105,00",USD,"1932,61",EUR,"1,0892","-2,00",EUR,"1930,61",EUR,b2b2`;
+const DEGIRO_DE_OLD = `Datum,Uhrzeit,Produkt,ISIN,Referenzbörse,Anzahl,,Kurs,,Wert in Lokalwährun,,Wert,Wechselkurs,,Transaktionskost,,Gesamt,Order-ID
+20-12-2020,16:18,ACME SE,DE0000000001,XET,-30,EUR,106.0800,EUR,3182.40,EUR,3182.40,,EUR,-2.60,EUR,3179.80,a1a1`;
+const T212_UTC = `Action,Time (UTC),ISIN,Ticker,Name,Notes,ID,No. of shares,Price / share,Currency (Price / share),Exchange rate,Result,Currency (Result),Total,Currency (Total),Withholding tax,Currency (Withholding tax),Stamp duty reserve tax,Currency (Stamp duty reserve tax),Currency conversion fee,Currency (Currency conversion fee)
+Deposit,2024-01-10 09:00:02+00:00,,,,Initial deposit,D1,,,,,,,1000.00,GBP,,,,,,
+Market buy,2024-01-15 08:30:11+00:00,GB0000000001,RR,Acme Holdings,,B1,100.0000000000,840.0000000000,GBX,1.00000000,,,844.20,GBP,,,4.20,GBP,,
+Market buy,2024-02-01 14:05:09+00:00,US0000000002,BETA,Beta Inc.,,B2,10.0000000000,108.8500000000,USD,1.29583333,,,842.00,GBP,,,,,2.00,GBP
+Dividend (Dividend),2024-03-15 08:00:00+00:00,US0000000002,BETA,Beta Inc.,,V1,10.0000000000,0.2400000000,USD,,,,1.68,GBP,0.36,USD,,,,`;
+const IBKR_SPANISH = `Statement,Header,Nombre del campo,Valor del campo
+Información sobre la cuenta,Data,Divisa base,EUR
+Posiciones abiertas,Header,DataDiscriminator,Categoría de activo,Divisa,Símbolo,Cantidad,Mult.,Precio de coste,Base de coste,Precio de cierre,Valor,PyG no realizadas,Código
+Posiciones abiertas,Data,Summary,Acciones,EUR,ACME,45,1,80,3600,81,3645,45,
+Operaciones,Header,DataDiscriminator,Categoría de activo,Divisa,Cuenta,Símbolo,Fecha/Hora,Cantidad,Precio trans.,Precio de cier.,Productos,Tarifa/com.,Básico,PyG realizadas,MTM P/G,Código
+Operaciones,Data,Order,Warrants,USD,CUENTA1,ACMEW,"2021-04-01, 09:30:00","3,100",1.12,1.18,-3472,-15.5,3487.5,0,186,O
+Operaciones,Data,Order,Acciones,EUR,CUENTA1,ACME,"2021-04-13, 17:59:58","1,424",3.91,3.96,-5567.84,-6,5573.84,0,71.2,O;P
+Operaciones,SubTotal,,Acciones,EUR,ACME,,,1424,,,-5567.84,-6,5573.84,0,71.2,
+Operaciones,Data,Order,Acciones,USD,CUENTA1,BETA,"2021-05-12, 13:54:17","-1,000",7.329,7.18,7329,-2.2,-7000,300,64.2,C;P
+Operaciones,Total,,Acciones,EUR,,,,,,,-5567.84,-6,5573.84,0,71.2,
+Operaciones,Header,DataDiscriminator,Categoría de activo,Divisa,Cuenta,Símbolo,Fecha/Hora,Cantidad,Precio trans.,,Productos,Com. entrante EUR,,,MTM in EUR,Código
+Operaciones,Data,Order,Fórex,USD,CUENTA1,EUR.USD,"2021-05-13, 03:45:14","-2,700",1.2,,3240,-1.6383,,,0.719647,
+Acciones corporativas,Header,Categoría de activo,Divisa,Cuenta,Fecha del informe,Fecha/Hora,Descripción,Cantidad,Productos,Valor,PyG realizadas,Código
+Acciones corporativas,Data,Acciones,EUR,CUENTA1,2021-10-28,"2021-10-27, 20:25:00","ACME(NL0000000001) Emisión de derechos de dividendos  1 para 1 (ACME.RTS, ACME NV - RIGHTS, NL0000000009)",45,0,0,0,
+Dividendos,Header,Divisa,Cuenta,Fecha,Descripción,Cantidad
+Dividendos,Data,EUR,CUENTA1,2021-11-23,ACME.RTS(NL0000000009) Dividendo en efectivo EUR 0.14 por acción (Retorno del capital),6.3
+Dividendos,Data,USD,CUENTA1,2021-12-03,BETA(US0000000002) Dividendo en efectivo USD 0.25 por acción (Dividendo ordinario),25
+Dividendos,Data,Total en EUR,,,,28.27
+Retención de impuestos,Header,Divisa,Cuenta,Fecha,Descripción,Cantidad,Código
+Retención de impuestos,Data,USD,CUENTA1,2021-12-03,BETA(US0000000002) Dividendo en efectivo USD 0.25 por acción - US Impuestos,-3.75,
+Información de instrumento financiero,Header,Categoría de activo,Símbolo,Descripción,Conid,Id. de seguridad,Underlying,Merc. de cotización,Multiplicador,Tipo,Código
+Información de instrumento financiero,Data,Acciones,ACME,ACME NV,1,NL0000000001,,AEB,1,COMMON,
+Información de instrumento financiero,Data,Acciones,BETA,BETA INC,2,US0000000002,,NYSE,1,COMMON,`;
+const ETORO_CONTRACTS = `Date;Type;Details;Amount;Units / Contracts;Realized Equity Change;Realized Equity;Balance;Position ID;Asset type;NWA
+02/01/2025 10:00:00;Open Position;ACME/USD;2000;20;0;10000;7998;101;Stocks;0
+02/01/2025 10:00:01;Commission;On Open;-10;-;-10;9990;7988;101;Stocks;0
+04/01/2025 09:30:00;Open Position;BETA/USD;1000;3;0;9960;3958;103;CFD;0
+04/01/2025 09:30:01;Commission;On Open;-5;-;-5;9955;3953;103;CFD;0
+08/01/2025 15:00:01;Commission;On Close;-10;-;-10;10436.5;5434.5;101;Stocks;0
+08/01/2025 15:00:00;Position closed;ACME/USD;1600;10;600;11636.5;8634.5;101;Stocks;0
+20/01/2025 15:00:01;Commission;On Close;-7;-;-7;10436.5;5434.5;101;Stocks;0
+20/01/2025 15:00:00;Position closed;ACME/USD;1700;10;700;11636.5;8634.5;101;Stocks;0
+21/01/2025 15:00:00;Commission;On Close;-3;-;-3;10436.5;5434.5;999;Stocks;0`;
+const XTB_NEW = `Account number;00000000;;;;;;
+Cash Operations;;;;;;;
+Date from (UTC);2025-01-01 00:00:00;;;;;;
+Date to (UTC);2025-06-30 23:59:59;;;;;;
+Type;Ticker;Instrument;Time;Amount;ID;Comment;Product
+Deposit;;;2025-01-02 09:00:00;2000;1;Deposit;My Trades
+Stock purchase;ACME.DE;Acme Corp;2025-01-03 10:00:00;-1.250,00;2;OPEN BUY 25 @ 50.00;My Trades
+Stock purchase;ACME.DE;Acme Corp;2025-01-03 10:00:01;-200,00;3;OPEN BUY ACME.DE 2/5 @ 100.00;My Trades
+Tax IFTT;ACME.DE;Acme Corp;2025-01-03 10:00:01;-0,60;4;Financial transaction tax;My Trades
+Stock sell;ACME.DE;Acme Corp;2025-02-10 11:00:00;330,00;5;CLOSE BUY 6/12 @ 55.00;My Trades
+Dividend;BETA.US;Beta Inc;2025-03-14 11:00:00;2,30;6;BETA.US USD 0.5000/ SHR;My Trades
+Withholding tax;BETA.US;Beta Inc;2025-03-14 11:00:00;-0,35;7;BETA.US USD WHT 15%;My Trades
+Swap;US500;US500;2025-04-10 17:00:00;-0,40;8;Swap of position #500;My Trades
+Total;;;;1009,11;;;`;
+const FIDELITY_CURRENCY = `Run Date,Account,Account Number,Action,Symbol,Description,Type,Exchange Quantity,Exchange Currency,Currency,Price,Quantity,Exchange Rate,Commission,Fees,Accrued Interest,Amount,Settlement Date
+01/08/2026,Mine,Z1,DIVIDEND RECEIVED ACME (ACME) (Cash),ACME,Acme,Cash,0,,USD,,0,0,,,,5.00,
+01/05/2026,Mine,Z1,YOU BOUGHT BETA (BETA) (Cash),BETA,Beta,Cash,0,,CHF,15.00,3,0,1.00,0.25,,-46.25,01/06/2026`;
+
 const CASES: [name: string, id: string, csv: string, expected: Expected[], read?: Read][] = [
   ['DEGIRO transacciones, clásico', 'degiro', DEGIRO_ES, [
     ['buy', 'XX0000000001', 1, 22.2, 'USD', 1.0702, 20.74, 0, null, null, '2024-11-08'],
@@ -294,6 +359,36 @@ const CASES: [name: string, id: string, csv: string, expected: Expected[], read?
   ['MyInvestor, órdenes', 'myinvestor', MYINVESTOR, [
     ['buy', 'FR0000447823', 9.139, null, 'EUR', 1, 1325, 0, null, null, '2025-07-06'], 'omitida',
     ['buy', 'IE00B03HCZ61', 10.52, null, 'EUR', 1, 500, 0, null, null, '2025-06-07']], { options: { defaultType: 'buy' } }],
+  ['DEGIRO transacciones, en inglés, con «Reference»', 'degiro', DEGIRO_EN_SHORT, [
+    ['buy', 'US0000000001', 8, 150, 'USD', 1.2, 1000.5, 0.6, null, null, '2021-08-13'],
+    ['buy', 'IE0000000002', 720, 6.25, 'EUR', 1, 4500, 0, null, null, '2021-08-12']]],
+  ['DEGIRO transacciones, en alemán', 'degiro', DEGIRO_DE, [
+    ['buy', 'NL0000000001', 3, 650.2, 'EUR', 1, 1955.5, 4.9, null, null, '2025-03-17'],
+    ['sell', 'US0000000002', 10, 210.5, 'USD', 1.0892, 1930.61, 2.18, null, null, '2025-03-15']]],
+  ['DEGIRO transacciones, en alemán, con la divisa delante', 'degiro', DEGIRO_DE_OLD, [
+    ['sell', 'DE0000000001', 30, 106.08, 'EUR', 1, 3179.8, 2.6, null, null, '2020-12-20']]],
+  // Cuenta en libras: el cambio del archivo es contra la libra, y vale el del día. 844,20 £ / 0,84.
+  ['Trading 212, con «Time (UTC)» y la cuenta en libras (294)', 'trading212', T212_UTC, [
+    'omitida', ['buy', 'RR', 100, 8.4, 'GBP', 0.84, 1005, 4.2, null, null, '2024-01-15'],
+    ['buy', 'BETA', 10, 108.85, 'USD', 1.0885, 1002.38, 2.59, null, null, '2024-02-01'],
+    ['dividend', 'BETA', null, null, 'USD', 1.0885, 2.33, 0, 0.33, null, '2024-03-15']]],
+  ['IBKR, extracto de actividad en español (295)', 'ibkr', IBKR_SPANISH, [
+    'error: Opciones', ['buy', 'ACME', 1424, 3.91, 'EUR', 1, 5573.84, 6, null, null, '2021-04-13'],
+    ['sell', 'BETA', 1000, 7.329, 'USD', 1.0885, 6731.1, 2.2, null, null, '2021-05-12'], 'omitida', 'error: Emisión de derechos',
+    'duda: devolución de capital', ['dividend', 'BETA', null, null, 'USD', 1.0885, 22.97, 0, 3.45, null, '2021-12-03'], 'omitida']],
+  // Cada comisión va con la operación de su posición y su hora: (2000 + 10) / 1,0885.
+  ['eToro, movimientos con «Units / Contracts» y comisiones', 'etoro', ETORO_CONTRACTS, [
+    ['buy', 'ACME', 20, 100, 'USD', 1.0885, 1846.58, 10, null, null, '2025-01-02'], 'omitida', 'error: Opciones', 'omitida', 'omitida',
+    ['sell', 'ACME', 10, 160, 'USD', 1.0885, 1460.73, 10, null, null, '2025-01-08'], 'omitida',
+    ['sell', 'ACME', 10, 170, 'USD', 1.0885, 1555.35, 7, null, null, '2025-01-20'], 'error: Comisión sin su operación']],
+  ['XTB, operaciones de efectivo, extracto nuevo', 'xtb', XTB_NEW, [
+    'omitida', ['buy', 'ACME.DE', 25, 50, 'EUR', 1, 1250, 0, null, null, '2025-01-03'],
+    ['buy', 'ACME.DE', 2, 100, 'EUR', 1, 200, 0, null, null, '2025-01-03'], 'error: Tax IFTT',
+    ['sell', 'ACME.DE', 6, 55, 'EUR', 1, 330, 0, null, null, '2025-02-10'],
+    ['dividend', 'BETA.US', null, null, 'USD', 1, 2.3, 0, 0.35, null, '2025-03-14'], 'omitida', 'omitida', 'omitida']],
+  ['Fidelity, con la divisa en su columna', 'fidelity', FIDELITY_CURRENCY, [
+    ['dividend', 'ACME', null, null, 'USD', 1.0885, 4.59, 0, null, null, '2026-01-08'],
+    ['buy', 'BETA', 3, 15, 'CHF', 0.95, 48.68, 1.25, null, null, '2026-01-05']]],
 ];
 
 describe('formatos conocidos: cada muestra, campo por campo', () => {
@@ -393,6 +488,50 @@ describe('formatos conocidos: lo que se sale de la muestra', () => {
     const existing: Instrument[] = [{ ticker: 'AAPL', symbol: 'AAPL', name: 'Apple', sector: null, currency: 'USD', isin: 'US0378331005', notes: null, kind: 'EQUITY' }];
     expect(read(DEGIRO_EN, { existing }).rows[0]!.operation?.ticker).toBe('AAPL');
   });
+  describe('DEGIRO, estado de cuenta: «1,200 … @1.234» (293)', () => {
+    const HEAD = DEGIRO_ACCOUNT_EN.split('\n')[0]!;
+    const line = (what: string, amount: string, balance = '0.00') => `14-03-2025,15:35,14-03-2025,ACME,ES0113900J37,"${what} EUR (ES0113900J37)",,EUR,"${amount}",EUR,"${balance}",a1b2`;
+    const first = (...lines: string[]) => read([HEAD, ...lines].join('\n')).rows[0]!;
+    it('con los importes con punto, 1.200 títulos a 1,234', () => {
+      expect(first(line('Buy 1,200 Acme@1.234', '-1480.80')).operation).toMatchObject({ shares: 1200, price: 1.234, amountEur: 1480.8 });
+    });
+    it('con los importes con coma, 1,2 títulos a 1.234; y al revés, 1.200 a 1,234', () => {
+      expect(first(line('Buy 1,200 Acme@1.234', '-1480,80', '0,00')).operation).toMatchObject({ shares: 1.2, price: 1234 });
+      expect(first(line('Compra 1.200 Acme@1,234', '-1480,80', '0,00')).operation).toMatchObject({ shares: 1200, price: 1.234 });
+    });
+    it('manda lo que digan las demás órdenes, aunque los importes vayan de otra forma', () => {
+      expect(first(line('Compra 1.200 Acme@1,234', '-1480.80'), line('Compra 10 Acme@33,9', '-339.00')).operation).toMatchObject({ shares: 1200, price: 1.234 });
+    });
+    it('si nada lo dice, duda', () => {
+      expect(first(line('Buy 1,200 Acme@1.250', '-1500', '0'))).toMatchObject({ errors: [expect.any(String)], doubt: expect.stringContaining('dos formas') as string });
+    });
+    it('lo elegido a mano manda', () => {
+      const csv = [HEAD, line('Buy 1,200 Acme@1.250', '-1500', '0')].join('\n');
+      expect(read(csv, { options: { numberFormat: 'dot' } }).rows[0]!.operation).toMatchObject({ shares: 1200, price: 1.25 });
+      expect(read(csv, { options: { numberFormat: 'comma' } }).rows[0]!.operation).toMatchObject({ shares: 1.2, price: 1250 });
+    });
+  });
+  it('eToro con la cuenta en euros (305): en duda; un ingreso en euros cambiado a dólares, no', () => {
+    const file = (deposit: string, amount: string) => ['Date,Type,Details,Amount,Units,Realized Equity Change,Realized Equity,Balance,Position ID,Asset type,NWA',
+      `02/01/2025 09:00:00,Deposit,${deposit},"${amount}",-,"1,000.00","1,000.00","1,000.00",-,,0.00`,
+      '03/01/2025 15:37:16,Open Position,ACME/USD,200.00,2,0.00,"1,000.00",800.00,2000000001,Stocks,0.00'].join('\n');
+    const doubt = (deposit: string, amount = '1,000.00') => read(file(deposit, amount)).rows[1]!.doubt;
+    expect(doubt('EUR')).toContain('dólares');
+    expect(doubt('"1,000.00 EUR SEPA"')).toContain('dólares');
+    expect(doubt('"920.00 EUR SEPA"')).toBeUndefined();
+    expect(doubt('"1,000.00 USD BankTransfer"')).toBeUndefined();
+    expect(doubt('USD')).toBeUndefined();
+  });
+  it('Revolut con la cuenta en libras (296): el cambio no es el del día y queda en duda; sin poder compararlo, también', () => {
+    const csv = REVOLUT.split('\n').slice(0, 3).join('\n');
+    expect(read(csv.replace('1.0665', '1.2751')).rows[1]).toMatchObject({ errors: [expect.any(String)], doubt: expect.stringContaining('puede no ser por 1 €') as string });
+    expect(read(csv, { fx: () => undefined }).rows[1]).toMatchObject({ errors: [expect.any(String)], missingFx: { currency: 'USD', date: '2023-09-22' }, doubt: expect.stringContaining('No se ha podido comparar') as string });
+    expect(read(csv).rows[1]!.doubt).toBeUndefined();
+  });
+  it('XTB nuevo: con las diez columnas se lee igual', () => {
+    const ten = XTB_NEW.split('\n').map((l) => { const [type, ticker, name, time, ...rest] = l.split(';'); return [type, name, ticker, type === 'Type' ? 'Category' : '', time, ...rest, type === 'Type' ? 'Position ID' : ''].join(';'); }).join('\n');
+    expect(saved(read(ten))).toEqual(saved(read(XTB_NEW)));
+  });
   it('MyInvestor no dice si es compra o venta: sin elegirlo, nada entra', () => {
     expect(read(MYINVESTOR).rows.some((r) => r.operation)).toBe(false);
   });
@@ -432,6 +571,16 @@ describe('formatos conocidos, con operaciones al azar: lo que entra sin aviso es
     }
     expect(wrong).toBe(0);
     // Y sin dudas de más: el formato es conocido.
+    expect(entered / all).toBeGreaterThan(0.97);
+  });
+  it.each([['punto', en], ['coma', es]] as const)('DEGIRO, estado de cuenta con %s y miles', (_name, write) => {
+    let wrong = 0, entered = 0, all = 0;
+    for (let k = 0; k < 60; k++) {
+      const list = Array.from({ length: int(1, 6) }, truth).map((t) => ({ ...t, price: pick([t.price, int(1000, 9999) / 1000]) }));
+      const csv = [DEGIRO_ACCOUNT_EN.split('\n')[0]!, ...list.map((t, i) => quote([`${p2(t.d)}-${p2(t.m)}-${t.y}`, '10:00', '', 'X', 'IE00BK5BQT80', `${t.sell ? 'Sell' : 'Buy'} ${write(t.shares).slice(0, -3)} Acme@${write(t.price, 3)} EUR (IE00BK5BQT80)`, '', 'EUR', write((t.sell ? 1 : -1) * gross(t)), 'EUR', write(0), `order${i}`]))].join('\n');
+      read(csv).rows.forEach((r, i) => { all++; const o = r.operation; if (o) { entered++; if (o.shares !== list[i]!.shares || o.price !== list[i]!.price) wrong++; } });
+    }
+    expect(wrong).toBe(0);
     expect(entered / all).toBeGreaterThan(0.97);
   });
   it('20.000 filas en un tiempo razonable', () => {

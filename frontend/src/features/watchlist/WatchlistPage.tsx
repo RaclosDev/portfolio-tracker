@@ -238,7 +238,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
 
   return (
     <>
-      {view ? <Highlights rows={view.rows} base={base} onLocate={locateRow} quoteInfo={quoteInfo} />
+      {view ? <Highlights rows={view.rows} base={base} near={settings.statusNames.veryNear} onLocate={locateRow} quoteInfo={quoteInfo} />
         : loading ? <HighlightsSkeleton /> : null}
 
       {/* Sin valores no hay nada que buscar ni filtrar: el botón de añadir está en el propio hueco. */}

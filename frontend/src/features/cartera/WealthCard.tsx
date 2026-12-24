@@ -1,11 +1,12 @@
 import { localToday, type BrokerWealth, type CashBalances } from '@/shared';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { formError, toast } from '../../components/feedback.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { parseDecimal, shortDate } from '../../lib/format.ts';
 import { usePrivate } from '../../lib/privacy.ts';
 import type { useSavedPref } from '../../lib/savedPref.ts';
+import { cashAfter } from './applyEdits.ts';
 import { useEur } from './useEur.ts';
 import type { CarteraModel } from './model.ts';
 import { useWealth } from './useWealth.ts';
@@ -18,7 +19,9 @@ function CashDialog({ rows, model, cash, save, onClose }: {
   rows: BrokerWealth[]; model: CarteraModel; cash: CashBalances; save: ReturnType<typeof useSavedPref>['save']; onClose: () => void;
 }) {
   const [brokers, setBrokers] = useState(() => [...new Set([...rows.map((r) => r.broker), ...model.brokers])]);
-  const before = useMemo(() => new Map(rows.map((r) => [r.broker, typed(r.cashEur)])), [rows]);
+  // Como estaba al abrir: lo que llegue después (otro dispositivo, una operación) no cuenta como tocado aquí.
+  const [before] = useState(() => new Map(rows.map((r) => [r.broker, typed(r.cashEur)])));
+  const [lastOpId] = useState(() => Math.max(0, ...model.view.operations.map((o) => o.id)));
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(before));
   const [added, setAdded] = useState('');
   const hidden = usePrivate();
@@ -31,13 +34,7 @@ function CashDialog({ rows, model, cash, save, onClose }: {
   };
   const submit = () => {
     // Solo cambia lo que se ha tocado: el resto sigue contando desde el día en que se puso.
-    const next: CashBalances = { ...cash };
-    const lastOpId = Math.max(0, ...model.view.operations.map((o) => o.id));
-    for (const b of changed) {
-      const v = amount(values[b] ?? '');
-      if (v == null) delete next[b];
-      else next[b] = { eur: v, date: localToday(), lastOpId };
-    }
+    const next = cashAfter(cash, new Map(changed.map((b) => [b, amount(values[b] ?? '')])), localToday(), lastOpId);
     save.mutate(next, { onSuccess: () => { toast('Efectivo guardado'); onClose(); } });
   };
   return (

@@ -14,6 +14,12 @@ class Storage {
   getItem(k: string) { return this.data.get(k) ?? null; }
   setItem(k: string, v: string) { if (this.works) this.data.set(k, v); }
 }
+/** Como Vite: primero avisa y luego lanza el mismo error. */
+const fail = () => {
+  const payload = new Error('Failed to fetch dynamically imported module');
+  onMissingChunk(Object.assign(new Event('vite:preloadError'), { payload }));
+  throw payload;
+};
 let session: Storage;
 beforeEach(() => {
   vi.useFakeTimers();
@@ -40,12 +46,20 @@ it('sin red, o al bajarlo por adelantado, no hace nada; con algo a medias, lo of
   vi.stubGlobal('navigator', { onLine: false });
   onMissingChunk();
   vi.stubGlobal('navigator', { onLine: true });
-  await preloadQuietly(async () => onMissingChunk());
+  await preloadQuietly(async () => fail());
+  vi.runAllTimers();
   expect(toast).not.toHaveBeenCalled();
   unsaved.on = true;
   onMissingChunk();
   expect(toast).toHaveBeenCalledTimes(1);
   expect(reload).not.toHaveBeenCalled();
+});
+
+it('si falla lo que se ha pedido mientras otra cosa baja por adelantado, sí recarga', () => {
+  void preloadQuietly(() => new Promise(() => undefined));
+  expect(fail).toThrow();
+  vi.runAllTimers();
+  expect(reload).toHaveBeenCalledTimes(1);
 });
 
 it('si no puede apuntar que ha recargado, lo ofrece en vez de recargar sin fin', () => {

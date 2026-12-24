@@ -27,7 +27,7 @@ export interface FormatOp {
   convert?: boolean;
   fees?: Figure[]; withheld?: Figure[]; /** La retención es la española. */ spain?: boolean;
   /** Unidades de la divisa del precio por 1 €. */
-  fx?: number | null; splitRatio?: number; notes?: string; doubt?: string;
+  fx?: number | null; /** El archivo no dice de qué cuenta es ese cambio: se compara con el del día. */ checkFx?: boolean; splitRatio?: number; notes?: string; doubt?: string;
 }
 export interface FormatRow {
   /** Fila del archivo, contando desde 1, y la de sus títulos (desde 0). */
@@ -77,23 +77,24 @@ function decimalStyle(v: Cell): 'comma' | 'dot' | null {
   if (!m || /[a-z]{4}|:/i.test(v) || m[2] === m[3] || (m[1] && m[4]!.length === 3 && m[1] !== '0')) return null;
   return m[3] === ',' ? 'comma' : 'dot';
 }
+/** La que comparten todas las celdas que lo dejan claro; null si ninguna lo dice o se contradicen. */
+function sharedStyle(cells: Iterable<Cell[]>): 'comma' | 'dot' | null {
+  let found: 'comma' | 'dot' | null = null;
+  for (const row of cells) for (const v of row) {
+    const s = decimalStyle(v);
+    if (s && found && s !== found) return null;
+    found ??= s;
+  }
+  return found;
+}
 function numberReader(rows: Cell[][], options: ImportOptions, fixed?: 'comma' | 'dot') {
   let file: 'comma' | 'dot' | null | undefined;
-  const style = (cells: Iterable<Cell[]>) => {
-    let found: 'comma' | 'dot' | null = null;
-    for (const row of cells) for (const v of row) {
-      const s = decimalStyle(v);
-      if (s && found && s !== found) return null;
-      found ??= s;
-    }
-    return found;
-  };
   return (row: Cell[], i: number): number | null => {
     const v = i < 0 ? null : row[i];
     if (options.numberFormat !== 'auto') return importNumber(v, options.numberFormat);
     try { return importNumber(v, 'auto'); } catch (e) {
       // «1.200»: lo aclaran las demás cifras de la fila o, si no, las del archivo.
-      const known = fixed ?? style([row]) ?? (file === undefined ? (file = style(rows)) : file);
+      const known = fixed ?? sharedStyle([row]) ?? (file === undefined ? (file = sharedStyle(rows)) : file);
       if (!known) throw e;
       return importNumber(v, known);
     }
@@ -193,15 +194,17 @@ function joinSplits(rows: Draft[], bare: (r: Draft) => boolean): Draft[] {
 }
 
 // ——— DEGIRO ———
+const DEGIRO_TOTAL = /^(?:total|gesamt)/, DEGIRO_COSTS = /^(?:costes|transaction|transaccion|transaktion)/;
 const DEGIRO_TRADES: ImportFormat = {
   id: 'degiro', name: 'DEGIRO, transacciones', dates: 'dmy',
-  match: (t) => has(t, /^(?:fecha|date)$/, /^(?:hora|time)$/, /^(?:producto|product)$/, 'isin', /^(?:bolsa de|reference exchange)/, /^(?:numero|quantity)$/, /^(?:precio|price)$/, /^(?:valor local|local value)$/, /^total/),
-  columns: { date: ['fecha', 'date'], isin: ['isin'], name: ['producto', 'product'], shares: ['numero', 'quantity'], price: ['precio', 'price'], amount: [/^total/], fees: [/^(?:costes|transaction|transaccion)/], fxRate: ['tipo de cambio', 'exchange rate'] },
+  match: (t) => has(t, /^(?:fecha|date|datum)$/, /^(?:hora|time|uhrzeit)$/, /^(?:producto|product|produkt)$/, 'isin', /^(?:bolsa de|reference(?: exchange|$)|referenzborse)/, /^(?:numero|quantity|anzahl)$/, /^(?:precio|price|kurs)$/, /^(?:valor local|local value|wert in lokalwahrung?)$/, DEGIRO_TOTAL),
+  columns: { date: ['fecha', 'date', 'datum'], isin: ['isin'], name: ['producto', 'product', 'produkt'], shares: ['numero', 'quantity', 'anzahl'], price: ['precio', 'price', 'kurs'], amount: [DEGIRO_TOTAL], fees: [DEGIRO_COSTS], fxRate: ['tipo de cambio', 'exchange rate', 'wechselkurs'] },
   read(file) {
     const t = table(file, file.at), c = (...n: Title[]) => t.col(...n);
-    const [date, name, isin, shares, price, total, costs, auto, fx] = [c('fecha', 'date'), c('producto', 'product'), c('isin'), c('numero', 'quantity'), c('precio', 'price'), c(/^total/), c(/^(?:costes|transaction)/), c(/autofx/), c('tipo de cambio', 'exchange rate')];
-    /** La divisa va en el título («Total EUR») o en la columna sin título de su derecha. */
-    const money = (row: Cell[], i: number) => i < 0 ? null : fig(t.n(row, i), t.titles[i]!.match(/\b(eur|usd|gbp|chf|sek|nok|dkk|pln|czk|huf)$/)?.[1]?.toUpperCase() ?? (t.titles[i + 1] ? '' : t.s(row, i + 1)));
+    const [date, name, isin, shares, price, total, costs, auto, fx] = [c('fecha', 'date', 'datum'), c('producto', 'product', 'produkt'), c('isin'), c('numero', 'quantity', 'anzahl'), c('precio', 'price', 'kurs'), c(DEGIRO_TOTAL), c(DEGIRO_COSTS), c(/autofx/), c('tipo de cambio', 'exchange rate', 'wechselkurs')];
+    /** La divisa va en el título («Total EUR») o en la columna sin título de su derecha; en unos extractos alemanes, de su izquierda. */
+    const beside = (row: Cell[], i: number) => !t.titles[i + 1] ? t.s(row, i + 1) : t.titles[i - 1] ? '' : t.s(row, i - 1);
+    const money = (row: Cell[], i: number) => i < 0 ? null : fig(t.n(row, i), t.titles[i]!.match(/\b(eur|usd|gbp|chf|sek|nok|dkk|pln|czk|huf)$/)?.[1]?.toUpperCase() ?? beside(row, i));
     const bare = new Set<number>();
     const rows = each(file, file.at, file.rows.length, (row, index) => {
       const n = t.n(row, shares), id = t.s(row, isin), label = id || t.s(row, name), paid = money(row, total);
@@ -225,7 +228,7 @@ const DEGIRO_ACCOUNT: ImportFormat = {
   columns: { date: ['fecha', 'date', 'datum'], isin: ['isin'], name: ['producto', 'product'], type: ['descripcion', 'description', 'omschrijving'], currency: ['variacion', 'change', 'mutatie'] },
   read(file) {
     const t = table(file, file.at), c = (...n: Title[]) => t.col(...n);
-    const [date, name, isin, what, fxAt, change, order] = [c('fecha', 'date', 'datum'), c('producto', 'product'), c('isin'), c('descripcion', 'description', 'omschrijving'), c('tipo', 'fx'), c('variacion', 'change', 'mutatie'), c('id orden', 'order id')];
+    const [date, name, isin, what, fxAt, change, saldo, order] = [c('fecha', 'date', 'datum'), c('producto', 'product'), c('isin'), c('descripcion', 'description', 'omschrijving'), c('tipo', 'fx'), c('variacion', 'change', 'mutatie'), c('saldo', 'balance'), c('id orden', 'order id')];
     const orders = new Map<string, { fees: Figure[]; fx: number | null }>(), orderOf = new Map<number, string>();
     const day = (row: Cell[]) => { try { return t.d(row, date); } catch { return ''; } };
     let last = -1;
@@ -250,6 +253,13 @@ const DEGIRO_ACCOUNT: ImportFormat = {
         else if (isLevy(k)) { const key = `${t.s(row, isin)}|${day(row)}`; taxOf.set(key, [...(taxOf.get(key) ?? []), ...list(fig(t.n(row, change + 1), t.s(row, change)))]); }
       } catch { /* El número ilegible se avisa al leer su fila. */ }
     });
+    /** El separador de una orden («1,200 … @1.234»): el de las demás descripciones y, si no lo dicen, el de los importes. */
+    let decimals: 'comma' | 'dot' | null | undefined;
+    const decimalsOf = () => {
+      if (decimals !== undefined) return decimals;
+      const body = file.rows.slice(file.at + 1), orders = body.map((row) => t.s(row, what).match(DEGIRO_TRADE)?.slice(2, 4) ?? []);
+      return decimals = sharedStyle(orders) ?? sharedStyle(body.map((row) => [row[change + 1]!, row[saldo + 1]!]));
+    };
     const rows = each(file, file.at, file.rows.length, (row, index) => {
       const k = kind(row), id = t.s(row, isin), label = id || t.s(row, name);
       if (!t.s(row, date)) return null;
@@ -258,15 +268,21 @@ const DEGIRO_ACCOUNT: ImportFormat = {
       if (trade) {
         const sell = /^(?:v|sell)/i.test(trade[1]!), amount = fig(t.n(row, change + 1), base.currency), currency = trade[4]!.toUpperCase();
         if (!amount) return problem('Falta el importe de la operación.', label);
-        // «1.200 … @1.234»: vale la lectura cuyo producto da el importe.
-        const read = (s: string) => (['comma', 'dot'] as const).flatMap((f) => { try { return [importNumber(s, f)!]; } catch { return []; } });
-        const found = read(trade[2]!).flatMap((n) => read(trade[3]!).map((p) => [n, p] as const)).find(([n, p]) => Math.abs(n * p - Math.abs(amount.value)) <= Math.abs(amount.value) * 0.005 + 0.02);
+        // Cantidad y precio llevan el mismo separador: vale la lectura cuyo producto da el importe.
+        const fits = (file.options.numberFormat === 'auto' ? ['comma', 'dot'] as const : [file.options.numberFormat]).flatMap((style) => {
+          try {
+            const n = importNumber(trade[2]!, style)!, p = importNumber(trade[3]!, style)!;
+            return Math.abs(n * p - Math.abs(amount.value)) <= Math.abs(amount.value) * 0.005 + 0.02 ? [{ style, n, p }] : [];
+          } catch { return []; }
+        });
+        // «1,200 @1.234» da lo mismo de las dos formas: 1,2 a 1.234 o 1.200 a 1,234.
+        const unsure = fits.length > 1 && fits[0]!.n !== fits[1]!.n, known = unsure ? decimalsOf() : null, found = fits.find((f) => f.style === known) ?? fits[0];
         if (!found) return problem('La cantidad por el precio no da el importe.', label);
         const at = orderOf.get(index), linked = at ? orders.get(at) : undefined, own = t.d(row, date), levy = `${id}|${own}`;
         const extra = !sell && !used.has(levy) ? taxOf.get(levy) ?? [] : [];
         if (extra.length) used.add(levy);
-        return { op: { ...base, type: sell ? 'sell' : 'buy', date: own, currency, shares: found[0], price: found[1], amount: { ...amount, value: Math.abs(amount.value) }, grossAmount: true, fees: [...(linked?.fees ?? []), ...extra], fx: currency === 'EUR' ? null : linked?.fx ?? null,
-          ...(at ? {} : { doubt: 'Sin número de orden no se sabe su comisión.' }) } };
+        return { op: { ...base, type: sell ? 'sell' : 'buy', date: own, currency, shares: found.n, price: found.p, amount: { ...amount, value: Math.abs(amount.value) }, grossAmount: true, fees: [...(linked?.fees ?? []), ...extra], fx: currency === 'EUR' ? null : linked?.fx ?? null,
+          ...(unsure && !known ? { doubt: `«${trade[2]}» y «${trade[3]}» se pueden leer de dos formas: elige el separador decimal.` } : at ? {} : { doubt: 'Sin número de orden no se sabe su comisión.' }) } };
       }
       if (/^(?:dividendo?s?|dividend)$/.test(k)) return { op: { ...base, type: 'dividend', date: t.d(row, date), amount: fig(t.n(row, change + 1), base.currency) } };
       if (/^(?:retencion del dividendo|dividend tax|dividendbelasting)$/.test(k)) return { label, tax: { id, date: t.d(row, date), figure: { value: t.n(row, change + 1) ?? 0, currency: base.currency } } };
@@ -281,19 +297,36 @@ const DEGIRO_ACCOUNT: ImportFormat = {
 };
 
 // ——— Interactive Brokers ———
-const IBKR_NOT_STOCK = /^(?:opt|fut|fop|fsfop|war|iopt|cfd|bill|bond|cmdty|crypto)$|option|future|warrant|structured|cfd|bond|bill/;
+const IBKR_NOT_STOCK = /^(?:opt|fut|fop|fsfop|war|iopt|cfd|bill|bond|cmdty|crypto)$|option|future|warrant|structured|cfd|bond|bill|opcion|futuro|estructurad|bono|letra/;
 const OPTION_CODE = /\d{2}[A-Z]{3}\d{2} |\d{6}[CP]\d{5,8}|^-[A-Z]|\d{2}\/\d{2}\/\d{4} /;
 /** «AAPL(US0378331005) Cash Dividend…». */
 const ibkrText = (s: string) => { const m = s.match(/^([A-Z\d. ]{1,20})\s?\(([A-Z]{2}[A-Z\d]{9}\d)?/); return { ticker: m?.[1]?.trim() ?? '', isin: m?.[2] ?? '' }; };
-const RETURNED = /return of capital|devolucion de capital/i;
+const RETURNED = /return of capital|(?:devolucion|retorno) del? capital/i;
 const capital = 'Es una devolución de capital, no un dividendo.';
 const ibkrDividend = (what: string, base: Omit<FormatOp, 'type' | 'name'>): Read => ({ op: { ...base, name: '', type: 'dividend', ...(RETURNED.test(what) ? { doubt: capital } : {}) } });
 
+/** El extracto en español: secciones, columnas y clases de activo con su nombre en inglés. */
+const IBKR_ES: Record<string, string> = {
+  operaciones: 'trades', dividendos: 'dividends', 'retencion de impuestos': 'withholding tax', 'acciones corporativas': 'corporate actions', transferencias: 'transfers', 'informacion de instrumento financiero': 'financial instrument information',
+  'categoria de activo': 'asset category', divisa: 'currency', simbolo: 'symbol', 'fecha/hora': 'date/time', fecha: 'date', 'fecha del informe': 'report date', 'precio trans': 't price', productos: 'proceeds', 'tarifa/com': 'comm/fee',
+  descripcion: 'description', codigo: 'code', 'id de seguridad': 'security id', acciones: 'stocks',
+};
+const ibkrTitle = (v: string, section: string) => v === 'cantidad' ? (/^(?:operaciones|acciones corporativas|transferencias)$/.test(section) ? 'quantity' : 'amount') : IBKR_ES[v] ?? v;
 const IBKR_ACTIVITY: ImportFormat = {
   id: 'ibkr', name: 'Interactive Brokers, extracto de actividad', dates: 'auto', decimals: 'dot',
-  match: (t) => t[1] === 'header' && ((t[0] === 'trades' && has(t, 'symbol', 'date/time', 't price')) || (t[0] === 'dividends' && has(t, 'date', 'amount'))),
-  columns: { ticker: ['symbol'], date: ['date/time', 'date'], shares: ['quantity'], price: ['t price'], amount: ['proceeds', 'amount'], fees: ['comm/fee'], currency: ['currency'] },
-  read(file) {
+  match: (raw) => {
+    if (raw[1] !== 'header') return false;
+    const t = raw.map((v) => ibkrTitle(v, raw[0]!));
+    return (t[0] === 'trades' && has(t, 'symbol', 'date/time', 't price')) || (t[0] === 'dividends' && has(t, 'date', 'amount'));
+  },
+  columns: { ticker: ['symbol', 'simbolo'], date: ['date/time', 'date', 'fecha/hora', 'fecha'], shares: ['quantity', 'cantidad'], price: ['t price', 'precio trans'], amount: ['proceeds', 'amount', 'productos'], fees: ['comm/fee', 'tarifa/com'], currency: ['currency', 'divisa'] },
+  read(source) {
+    const file: File = { ...source, rows: source.rows.map((row) => {
+      const section = title(row[0]);
+      if (!IBKR_ES[section]) return row;
+      const head = title(row[1]) === 'header', at = section === 'operaciones' ? 3 : 2;
+      return row.map((v, i) => i === 0 ? IBKR_ES[section]! : head ? ibkrTitle(title(v), section) : i === at && title(v) === 'acciones' ? 'stocks' : v);
+    }) };
     const isins = new Map<string, { isin: string; name: string }>(), out: Draft[] = [];
     const first = file.rows.findIndex((r) => title(r[1]) === 'header');
     const sections: { name: string; at: number; to: number }[] = [];
@@ -336,7 +369,7 @@ const IBKR_ACTIVITY: ImportFormat = {
         for (const row of file.rows.slice(s.at + 1, s.to)) seen.set(says(row), (seen.get(says(row)) ?? 0) + 1);
         data((row) => {
           if (!/^stocks/.test(title(row[kind]))) return null;
-          const m = t.s(row, what).match(/ split (\d+(?:\.\d+)?) for (\d+(?:\.\d+)?)/i), who = ibkrText(t.s(row, what));
+          const m = t.s(row, what).match(/ split (\d+(?:\.\d+)?) (?:for|para) (\d+(?:\.\d+)?)/i), who = ibkrText(t.s(row, what));
           if (!m || seen.get(says(row)) !== 1) return problem(PROBLEM.corporate(t.s(row, what).slice(0, 80)), who.ticker);
           return { op: { ...known(who.ticker, who.isin), type: 'split', date: t.d(row, date), currency: t.s(row, cur), splitRatio: +m[1]! / +m[2]! } };
         });
@@ -427,12 +460,13 @@ const IBKR_HISTORY: ImportFormat = {
 };
 
 // ——— Trading 212 ———
+const T212_TIME = /^time(?: \(utc\))?$/;
 const TRADING_212: ImportFormat = {
   id: 'trading212', name: 'Trading 212', dates: 'auto', decimals: 'dot',
-  match: (t) => has(t, 'action', 'time', 'isin', 'ticker', 'no of shares', 'price / share', /^total(?: \([a-z]{3}\))?$/),
-  columns: { ticker: ['ticker'], isin: ['isin'], name: ['name'], date: ['time'], type: ['action'], shares: ['no of shares'], price: ['price / share'], amount: [/^total/], currency: ['currency (price / share)'], fxRate: ['exchange rate'], withholdingForeign: ['withholding tax'] },
+  match: (t) => has(t, 'action', T212_TIME, 'isin', 'ticker', 'no of shares', 'price / share', /^total(?: \([a-z]{3}\))?$/),
+  columns: { ticker: ['ticker'], isin: ['isin'], name: ['name'], date: [T212_TIME], type: ['action'], shares: ['no of shares'], price: ['price / share'], amount: [/^total/], currency: ['currency (price / share)'], fxRate: ['exchange rate'], withholdingForeign: ['withholding tax'] },
   read(file) {
-    const t = table(file, file.at), c = t.col, [action, time, isin, ticker, name, shares, price, cur, fx, total, held] = [c('action'), c('time'), c('isin'), c('ticker'), c('name'), c('no of shares'), c('price / share'), c('currency (price / share)'), c('exchange rate'), c(/^total/), c(/^withholding tax/)];
+    const t = table(file, file.at), c = t.col, [action, time, isin, ticker, name, shares, price, cur, fx, total, held] = [c('action'), c(T212_TIME), c('isin'), c('ticker'), c('name'), c('no of shares'), c('price / share'), c('currency (price / share)'), c('exchange rate'), c(/^total/), c(/^withholding tax/)];
     /** «Total» con «Currency (Total)», o «Total (EUR)» en los antiguos. */
     const curOf = (i: number) => { const own = t.titles[i]?.match(/\(([a-z]{3})\)$/)?.[1]?.toUpperCase(), beside = c(`currency (${t.titles[i] ?? ''})`); return (row: Cell[]) => own ?? t.s(row, beside); };
     const totalCur = curOf(total), heldCur = curOf(held);
@@ -446,12 +480,13 @@ const TRADING_212: ImportFormat = {
       const amount = fig(t.n(row, total), totalCur(row)), date = t.d(row, time), n = t.n(row, shares), rate = t.n(row, fx);
       const trade = type.match(/^(?:market|limit|stop|stop limit) (buy|sell)$/)?.[1] as 'buy' | 'sell' | undefined;
       if (amount && !amount.currency) return problem('El total no dice su divisa.', label);
-      if (trade) return { op: { ...base, type: trade, date, shares: n, price: t.n(row, price), amount: amount && { ...amount, value: Math.abs(amount.value) }, fees: list(...costs.map((k) => fig(t.n(row, k.i), k.cur(row)))), fx: base.currency === 'EUR' ? null : rate } };
+      if (trade) return { op: { ...base, type: trade, date, shares: n, price: t.n(row, price), amount: amount && { ...amount, value: Math.abs(amount.value) }, fees: list(...costs.map((k) => fig(t.n(row, k.i), k.cur(row)))), // Con la cuenta en otra divisa, el cambio es contra ella y no contra el euro.
+        fx: base.currency === 'EUR' || (amount && amount.currency !== 'EUR') ? null : rate } };
       if (/^dividend.*tax\)$/.test(type) && !/exempt/.test(type)) return { label, tax: { id, date, figure: { value: amount?.value ?? 0, currency: amount?.currency ?? '' } } };
       if (type.startsWith('dividend')) {
         const withheld = held < 0 ? [] : list(fig(t.n(row, held), heldCur(row)));
         // El total es neto: la retención de la fila se le suma. En los extractos nuevos va en su propia fila.
-        return { op: { ...base, type: 'dividend', date, shares: null, price: null, amount, net: withheld.length > 0, withheld, fx: base.currency === amount?.currency ? rate : null,
+        return { op: { ...base, type: 'dividend', date, shares: null, price: null, amount, net: withheld.length > 0, withheld, fx: base.currency === amount?.currency ? rate : null, checkFx: true,
           ...(RETURNED.test(type) ? { doubt: capital } : withheld.length || taxRows || held >= 0 ? {} : { doubt: 'El archivo no dice la retención: el cobro puede ser neto.' }) } };
       }
       if (type === 'stock split close') return skip;
@@ -537,7 +572,7 @@ const FIDELITY: ImportFormat = {
   match: (t) => has(t, 'run date', 'action', 'symbol', 'quantity', /^price/, /^commission/, /^fees/, /^amount/),
   columns: { ticker: ['symbol'], name: ['description'], date: ['run date'], type: ['action'], shares: ['quantity'], price: [/^price/], amount: [/^amount/], fees: [/^commission/] },
   read(file) {
-    const t = table(file, file.at), c = t.col, [date, action, symbol, name, shares, price, commission, fee, amount, foreign] = [c('run date'), c('action'), c('symbol'), c('description', 'security description'), c('quantity'), c(/^price/), c(/^commission/), c(/^fees/), c(/^amount/), c('exchange currency')];
+    const t = table(file, file.at), c = t.col, [date, action, symbol, name, shares, price, commission, fee, amount, foreign, cur] = [c('run date'), c('action'), c('symbol'), c('description', 'security description'), c('quantity'), c(/^price/), c(/^commission/), c(/^fees/), c(/^amount/), c('exchange currency'), c('currency')];
     return joinTaxes(each(file, file.at, file.rows.length, (row) => {
       const says = title(row[action]), ticker = t.s(row, symbol);
       if (!says) return null;
@@ -547,10 +582,10 @@ const FIDELITY: ImportFormat = {
       if (!buy && !sell && !income && !tax) return !ticker || /^(?:interest|fee|transfer|redemption from core|purchase into core)/.test(says) ? { ...skip, label: ticker } : problem(PROBLEM.corporate(t.s(row, action).slice(0, 60)), ticker);
       if (!ticker) return problem('Falta identificar el valor.');
       if (foreign >= 0 && t.s(row, foreign) && t.s(row, foreign) !== 'USD') return problem(`El precio está en ${t.s(row, foreign)}.`, ticker);
-      const day = t.d(row, date), paid = t.n(row, amount), base = { ticker, isin: '', name: t.s(row, name), currency: 'USD', date: day };
-      if (tax) return { label: ticker, tax: { id: ticker, date: day, figure: { value: paid ?? 0, currency: 'USD' } } };
-      if (income) return { op: { ...base, type: 'dividend', amount: fig(paid, 'USD'), ...(says.startsWith('return') ? { doubt: capital } : {}) } };
-      return { op: { ...base, type: buy ? 'buy' : 'sell', shares: Math.abs(t.n(row, shares) ?? 0), price: t.n(row, price), amount: list(fig(paid, 'USD'))[0], fees: list(fig(t.n(row, commission), 'USD'), fig(t.n(row, fee), 'USD')) } };
+      const currency = t.s(row, cur) || 'USD', day = t.d(row, date), paid = t.n(row, amount), base = { ticker, isin: '', name: t.s(row, name), currency, date: day };
+      if (tax) return { label: ticker, tax: { id: ticker, date: day, figure: { value: paid ?? 0, currency } } };
+      if (income) return { op: { ...base, type: 'dividend', amount: fig(paid, currency), ...(says.startsWith('return') ? { doubt: capital } : {}) } };
+      return { op: { ...base, type: buy ? 'buy' : 'sell', shares: Math.abs(t.n(row, shares) ?? 0), price: t.n(row, price), amount: list(fig(paid, currency))[0], fees: list(fig(t.n(row, commission), currency), fig(t.n(row, fee), currency)) } };
     }));
   },
 };
@@ -565,13 +600,13 @@ function xtbAccount(trades: { ticker: string; total: number; paid: number }[]): 
   return found.size === 1 ? [...found][0]! : '';
 }
 const NO_ACCOUNT = 'El archivo no dice la divisa de la cuenta.';
-const XTB_CASH_TRADE = /^(OPEN|CLOSE) (BUY|SELL) ([\d.]+)(?:\/[\d.]+)? @ ([\d.]+)/;
+const XTB_CASH_TRADE = /^(OPEN|CLOSE) (BUY|SELL) (?:[A-Z\d.]*[A-Z][A-Z\d.]*(?:_\d+)? )?([\d.]+)(?:\/[\d.]+)? @ ([\d.]+)/;
 const XTB_CASH: ImportFormat = {
   id: 'xtb', name: 'XTB, operaciones de efectivo', dates: 'dmy',
-  match: (t) => has(t, 'id', /^(?:type|tipo)$/, /^(?:time|hora|tiempo|fecha)$/, /^(?:symbol|simbolo)$/, /^(?:comment|comentario)$/, /^(?:amount|importe|cantidad)$/) && t.length <= 8,
-  columns: { ticker: ['symbol', 'simbolo'], date: ['time', 'hora', 'tiempo', 'fecha'], type: ['type', 'tipo'], amount: ['amount', 'importe', 'cantidad'] },
+  match: (t) => has(t, 'id', /^(?:type|tipo)$/, /^(?:time|hora|tiempo|fecha)$/, /^(?:symbol|simbolo|ticker)$/, /^(?:comment|comentario)$/, /^(?:amount|importe|cantidad)$/) && t.length <= 10,
+  columns: { ticker: ['symbol', 'simbolo', 'ticker'], name: ['instrument'], date: ['time', 'hora', 'tiempo', 'fecha'], type: ['type', 'tipo'], amount: ['amount', 'importe', 'cantidad'] },
   read(file) {
-    const t = table(file, file.at), c = t.col, [kind, time, symbol, comment, amount] = [c('type', 'tipo'), c('time', 'hora', 'tiempo', 'fecha'), c('symbol', 'simbolo'), c('comment', 'comentario'), c('amount', 'importe', 'cantidad')];
+    const t = table(file, file.at), c = t.col, [kind, time, symbol, named, comment, amount] = [c('type', 'tipo'), c('time', 'hora', 'tiempo', 'fecha'), c('symbol', 'simbolo', 'ticker'), c('instrument'), c('comment', 'comentario'), c('amount', 'importe', 'cantidad')];
     const account = xtbAccount(file.rows.slice(file.at + 1).flatMap((row) => {
       const m = t.s(row, comment).match(XTB_CASH_TRADE);
       try { return m ? [{ ticker: t.s(row, symbol), total: +m[3]! * +m[4]!, paid: Math.abs(t.n(row, amount) ?? 0) }] : []; } catch { return []; }
@@ -585,11 +620,11 @@ const XTB_CASH: ImportFormat = {
         if (m[2] === 'SELL') return problem(PROBLEM.short, ticker);
         const shares = +m[3]!, price = +m[4]!, sell = m[1] === 'CLOSE', plain = Math.abs(shares * price - Math.abs(paid)) <= 0.02 + Math.abs(paid) * 0.0005;
         if (sell ? paid < 0 : paid > 0) return problem(`El importe no tiene el signo de una ${sell ? 'venta' : 'compra'}.`, ticker);
-        return { op: { ticker, isin: '', name: '', type: sell ? 'sell' : 'buy', date, currency: XTB_MARKET[market] ?? (plain ? account : ''), shares, price, amount: { ...money, value: Math.abs(paid) }, ...doubt } };
+        return { op: { ticker, isin: '', name: t.s(row, named), type: sell ? 'sell' : 'buy', date, currency: XTB_MARKET[market] ?? (plain ? account : ''), shares, price, amount: { ...money, value: Math.abs(paid) }, ...doubt } };
       }
       const says2 = `${type} ${says}`;
       if (/withholding tax|\bwht\b|retencion/i.test(says2)) return { label: ticker, tax: { id: ticker, date, figure: money } };
-      if (/^divid/i.test(type)) return { op: { ticker, isin: '', name: '', type: 'dividend', date, currency: XTB_MARKET[market] ?? '', amount: money, spain: market === 'ES', ...doubt } };
+      if (/^divid/i.test(type)) return { op: { ticker, isin: '', name: t.s(row, named), type: 'dividend', date, currency: XTB_MARKET[market] ?? '', amount: money, spain: market === 'ES', ...doubt } };
       return problem(PROBLEM.corporate(t.s(row, kind)), ticker);
     }));
   },
@@ -617,19 +652,20 @@ const XTB_CLOSED: ImportFormat = {
 };
 
 // ——— eToro ———
-const ETORO_CLOSED: Title[] = ['action', 'units', 'open date', 'close date', 'open rate', 'close rate'];
-const ETORO_ACTIVITY: Title[] = ['date', 'type', 'details', 'amount', 'units', 'realized equity change'];
+const ETORO_UNITS = /^units(?: \/ contracts)?$/;
+const ETORO_CLOSED: Title[] = ['action', ETORO_UNITS, 'open date', 'close date', 'open rate', 'close rate'];
+const ETORO_ACTIVITY: Title[] = ['date', 'type', 'details', 'amount', ETORO_UNITS, 'realized equity change'];
 const ETORO_DIVIDENDS: Title[] = [/^date of payment/, 'instrument name', /^net dividend received/];
 const ETORO: ImportFormat = {
   id: 'etoro', name: 'eToro', dates: 'dmy',
   match: (t) => has(t, ...ETORO_CLOSED) || has(t, ...ETORO_ACTIVITY) || has(t, ...ETORO_DIVIDENDS),
-  columns: { name: ['action', 'details', 'instrument name'], isin: ['isin'], date: ['open date', 'date', /^date of payment/], shares: ['units'], price: ['open rate'], amount: ['amount', /^net dividend received/] },
+  columns: { name: ['action', 'details', 'instrument name'], isin: ['isin'], date: ['open date', 'date', /^date of payment/], shares: [ETORO_UNITS], price: ['open rate'], amount: ['amount', /^net dividend received/] },
   read(file) {
     const starts = file.rows.flatMap((row, i) => { const t = i < file.at ? [] : row.map(title); return t.length && ETORO.match(t) ? [i] : []; }), out: Draft[] = [];
     starts.forEach((at, k) => {
       const t = table(file, at), c = t.col, to = starts[k + 1] ?? file.rows.length;
       if (has(t.titles, ...ETORO_CLOSED)) {
-        const [action, amount, units, open, close, openRate, closeRate, profit, kind, leverage, isin] = [c('action'), c('amount'), c('units'), c('open date'), c('close date'), c('open rate'), c('close rate'), c(/^profit/), c('type'), c('leverage'), c('isin')];
+        const [action, amount, units, open, close, openRate, closeRate, profit, kind, leverage, isin] = [c('action'), c('amount'), c(ETORO_UNITS), c('open date'), c('close date'), c('open rate'), c('close rate'), c(/^profit/), c('type'), c('leverage'), c('isin')];
         out.push(...each(file, at, to, (row) => {
           const says = t.s(row, action), name = says.replace(/^(?:buy|sell) /i, ''), id = t.s(row, isin), label = id || name;
           if (!t.s(row, units)) return null;
@@ -651,20 +687,47 @@ const ETORO: ImportFormat = {
           return { op: { ticker: '', isin: id, name: t.s(row, name), type: 'dividend', date: t.d(row, date), currency: 'USD', amount: fig(t.n(row, net), 'USD'), net: true, withheld: list(fig(t.n(row, held), 'USD')), ...(held < 0 ? { doubt: NET } : {}) } };
         }));
       } else {
-        const [date, kind, details, amount, units, asset] = [c('date'), c('type'), c('details'), c('amount'), c('units'), c('asset type')];
-        out.push(...each(file, at, to, (row) => {
+        const [date, kind, details, amount, units, asset, position] = [c('date'), c('type'), c('details'), c('amount'), c(ETORO_UNITS), c('asset type'), c('position id')];
+        // La comisión de abrir o cerrar va en otra fila, con el número de su posición y su hora.
+        const minute = (row: Cell[]) => { const v = row[date]; return v instanceof Date ? v.getTime() / 60_000 : Date.parse(`${t.d(row, date)}T${t.s(row, date).match(/\d{1,2}:\d{2}(?::\d{2})?/)?.[0].padStart(5, '0') ?? '00:00'}Z`) / 60_000; };
+        const sideOf = (row: Cell[]) => { const type = title(row[kind]); return type === 'open position' ? 'on open' : type === 'position closed' ? 'on close' : type === 'commission' ? title(row[details]) : ''; };
+        // La divisa de la cuenta solo se ve en los ingresos: «EUR» o «200.00 EUR …» por ese mismo importe. Si es otro, se cambió a dólares.
+        const foreign = file.rows.slice(at + 1, to).some((row) => {
+          const m = title(row[kind]) === 'deposit' && t.s(row, details).match(/^(?:([\d.,]+)\s*)?([A-Z]{3})\b/);
+          return m && m[2] !== 'USD' && (!m[1] || m[1].replace(/\D/g, '') === t.s(row, amount).replace(/\D/g, ''));
+        });
+        const costs = new Map<number, Figure[]>(), joined = new Set<number>(), trades = new Map<string, number[]>(), charges: number[] = [];
+        const keyOf = (row: Cell[]) => `${t.s(row, position)}|${sideOf(row)}`;
+        for (let i = at + 1; i < to; i++) {
+          const row = file.rows[i]!, side = sideOf(row);
+          if (!side || !t.s(row, position)) continue;
+          if (title(row[kind]) === 'commission') charges.push(i); else trades.set(keyOf(row), [...trades.get(keyOf(row)) ?? [], i]);
+        }
+        for (const i of charges) {
+          const row = file.rows[i]!;
+          try {
+            const when = minute(row), near = (trades.get(keyOf(row)) ?? []).flatMap((index) => {
+              try { return [{ index, apart: Math.abs(minute(file.rows[index]!) - when) }]; } catch { return []; }
+            }).sort((a, b) => a.apart - b.apart)[0];
+            if (!near || near.apart > 60) continue;
+            costs.set(near.index, [...costs.get(near.index) ?? [], ...list(fig(t.n(row, amount), 'USD'))]);
+            joined.add(i);
+          } catch { /* La fecha o el número ilegibles se avisan en su fila. */ }
+        }
+        out.push(...each(file, at, to, (row, index) => {
           const type = title(row[kind]), m = t.s(row, details).match(/^(.+)\/([A-Z]{3})$/i), what = title(row[asset < 0 ? row.length : asset]);
+          if (type === 'commission' && !joined.has(index)) return problem('Comisión sin su operación en el archivo.');
           if (!m) return skip;
           const ticker = m[1]!.toUpperCase(), quoted = m[2]!.toUpperCase();
           if (what === 'cfd') return problem(PROBLEM.options, ticker);
           const paid = Math.abs(t.n(row, amount) ?? 0), base = { ticker, isin: '', name: '', date: t.d(row, date), currency: quoted };
-          const doubt = asset < 0 ? { doubt: 'El archivo no dice si es un CFD.' } : {};
+          const doubt = asset < 0 ? { doubt: 'El archivo no dice si es un CFD.' } : foreign ? { doubt: 'La cuenta puede no ir en dólares: revisa el importe.' } : {};
           if (type === 'dividend') return { op: { ...base, type: 'dividend', amount: fig(t.n(row, amount), 'USD'), doubt: NET } };
           const sell = type === 'position closed';
           if (!sell && type !== 'open position') return problem(PROBLEM.corporate(t.s(row, kind)), ticker);
           // Sin precio en el archivo: sale del importe, que va en dólares.
           const shares = t.n(row, units) ?? 0;
-          return { op: { ...base, type: sell ? 'sell' : 'buy', shares, price: quoted === 'USD' && shares ? paid / shares : null, amount: { value: paid, currency: 'USD' }, ...doubt } };
+          return { op: { ...base, type: sell ? 'sell' : 'buy', shares, price: quoted === 'USD' && shares ? paid / shares : null, amount: { value: paid, currency: 'USD' }, grossAmount: true, fees: costs.get(index) ?? [], ...doubt } };
         }));
       }
     });
@@ -685,7 +748,7 @@ const REVOLUT: ImportFormat = {
       // El paso de una entidad de Revolut a otra no mueve la cartera.
       if (!ticker || /^transfer from revolut|^custody fee/.test(type)) return { ...skip, label: ticker };
       const trade = type.match(/^(buy|sell)(?: (?:market|limit|stop|stop limit))?$/)?.[1] as 'buy' | 'sell' | undefined, day = t.d(row, date), paid = t.n(row, total);
-      const base = { ticker, isin: '', name: '', date: day, currency, fx: currency === 'EUR' ? null : t.n(row, fx) };
+      const base = { ticker, isin: '', name: '', date: day, currency, fx: currency === 'EUR' ? null : t.n(row, fx), checkFx: true };
       if (trade) return { op: { ...base, type: trade, shares: t.n(row, shares), price: t.n(row, price), amount: list(fig(paid, currency))[0] } };
       if (type.startsWith('dividend tax')) return { label: ticker, tax: { id: ticker, date: day, figure: { value: paid ?? 0, currency } } };
       if (type === 'dividend') return { op: { ...base, type: 'dividend', amount: fig(paid, currency), doubt: 'El archivo no dice la retención: el cobro puede ser neto.' } };
@@ -745,7 +808,7 @@ export function detectImportFormat(rows: Cell[][]): { format: ImportFormat; head
     if (row.length < 5) continue;
     const titles = row.map(title), format = IMPORT_FORMATS.find((f) => f.match(titles));
     if (!format) continue;
-    if (format !== IBKR_ACTIVITY || titles[0] === 'trades') return { format, headerIndex: i };
+    if (format !== IBKR_ACTIVITY || ibkrTitle(titles[0]!, '') === 'trades') return { format, headerIndex: i };
     if (dividends < 0) dividends = i;
   }
   return dividends < 0 ? null : { format: IBKR_ACTIVITY, headerIndex: dividends };
@@ -835,6 +898,12 @@ export function previewFormat(rows: FormatRow[], instruments: ImportInstrument[]
     if (written && own !== 'EUR' && quoted.currency === own) {
       const range = FX_RANGE[own];
       if (written === 1 || (range && (written < range[0] || written > range[1]))) doubts.push(`El cambio ${String(written).replace('.', ',')} no parece el de ${own} por 1 €.`);
+      // Con la cuenta en libras, el cambio es por libra.
+      else if (o.checkFx && o.date <= latest) {
+        const rate = dayFx?.(own, o.date);
+        if (!rate) { result.missingFx = { currency: own, date: o.date }; doubts.push('No se ha podido comparar el cambio del archivo con el de ese día.'); }
+        else if (Math.abs(written / rate - 1) > 0.05) doubts.push(`El cambio del archivo es ${String(written).replace('.', ',')} y el de ese día, ${String(Math.round(rate * 10000) / 10000).replace('.', ',')}: puede no ser por 1 €.`);
+      }
     }
     /** Una cifra en euros; null si falta su cambio. */
     const euros = (f: { value: number; currency: string }) => { if (!f.value || f.currency === 'EUR') return f.value; const rate = f.currency === own ? fx ?? day(own) : day(f.currency); return rate ? f.value / rate : null; };

@@ -1,6 +1,6 @@
 import type { ChartDrawing } from '@/shared';
 import { describe, expect, it } from 'vitest';
-import { applyChange, inverse } from './drawingsChange.ts';
+import { applyChange, inverse, slim } from './drawingsChange.ts';
 
 const d = (id: string, p = 1, extra: Partial<ChartDrawing> = {}): ChartDrawing => ({ id, type: 'hline', points: [{ t: '2026-11-17', p }], ...extra });
 const [a, b, c, x] = [d('a'), d('b'), d('c'), d('x', 99)];
@@ -16,7 +16,15 @@ describe('cambios de dibujos sobre la lista de otro dispositivo', () => {
       expect(applyChange(change.before, change)).toEqual(change.after);
       expect(applyChange(change.after, inverse(change))).toEqual(change.before);
       expect(applyChange(change.after, change)).toEqual(change.after);
+      // Lo que se guarda en el navegador hace lo mismo sobre cualquier lista.
+      const elsewhere = [...some(), x];
+      expect(applyChange(elsewhere, slim(change))).toEqual(applyChange(elsewhere, change));
     }
+  });
+
+  it('sin lo que no toca, salvo que cambie el orden', () => {
+    expect(slim({ before: [a, b], after: [a, b, c] })).toEqual({ before: [], after: [c] });
+    expect(slim({ before: [a, b], after: [b, a] })).toEqual({ before: [a, b], after: [b, a] });
   });
 
   it('añadir, borrar y borrar todo no tocan lo del otro', () => {

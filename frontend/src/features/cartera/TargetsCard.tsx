@@ -11,6 +11,7 @@ import { money, parseDecimal, qty, share } from '../../lib/format.ts';
 import { usePrivate } from '../../lib/privacy.ts';
 import { useSavedPref } from '../../lib/savedPref.ts';
 import type { CarteraModel } from './model.ts';
+import { targetsAfter } from './applyEdits.ts';
 import { useWealth } from './useWealth.ts';
 import './plan.css';
 
@@ -24,7 +25,9 @@ interface Draft { ticker: string; name: string; pct: string }
 function TargetsDialog({ targets, model, save, onClose }: {
   targets: Target[]; model: CarteraModel; save: ReturnType<typeof useSavedPref>['save']; onClose: () => void;
 }) {
-  const initial = useMemo<Draft[]>(() => targets.map((t) => ({ ticker: t.ticker, name: model.names.get(t.ticker) ?? t.name, pct: String(+(t.weight * 100).toFixed(4)).replace('.', ',') })), [targets, model]);
+  const drafts = (list: readonly Target[]) => list.map((t): Draft => ({ ticker: t.ticker, name: model.names.get(t.ticker) ?? t.name, pct: String(+(t.weight * 100).toFixed(4)).replace('.', ',') }));
+  // Como estaba al abrir: lo que llegue después de otro dispositivo no cuenta como tocado aquí.
+  const [initial, setInitial] = useState(() => drafts(targets));
   const [rows, setRows] = useState(initial);
   const [added, setAdded] = useState('');
   const list = useRef<HTMLDivElement>(null);
@@ -66,10 +69,17 @@ function TargetsDialog({ targets, model, save, onClose }: {
     if (mine != null && mine >= 0) return put(rows[mine]!);
     put(row ? { ticker: row.ticker, name: row.name, pct: '' } : { ticker: text, name: text, pct: '' });
   };
-  const submit = () => save.mutate(
-    rows.map((r): Target => ({ ticker: r.ticker, name: r.name, weight: Math.min(1, parseDecimal(r.pct)! / 100) })),
-    { onSuccess: () => { toast('Pesos objetivo guardados'); onClose(); } },
-  );
+  const submit = () => {
+    const parsed = (list: Draft[]) => list.map((r): Target => ({ ticker: r.ticker, name: r.name, weight: Math.min(1, parseDecimal(r.pct)! / 100) }));
+    const next = targetsAfter(targets, parsed(initial), parsed(rows));
+    // Con lo llegado mientras tanto pasan del 100 %: se enseña todo junto, con su aviso, para que se ajuste.
+    if (next.reduce((s, t) => s + t.weight, 0) > 1.000001) {
+      setInitial(drafts(targets));
+      setRows(drafts(next));
+      return;
+    }
+    save.mutate(next, { onSuccess: () => { toast('Pesos objetivo guardados'); onClose(); } });
+  };
   const changed = JSON.stringify(rows) !== JSON.stringify(initial);
   return (
     <Dialog title="Pesos objetivo" className="plan-dialog" dirty={changed} busy={save.isPending} onClose={onClose} footer={(

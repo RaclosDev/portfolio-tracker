@@ -388,6 +388,8 @@ export function computeTaxYears(ledger: Ledger, lastYear = new Date().getFullYea
         0,
       ),
     ));
+    // El neto del año: lo que una venta libera y la recompra siguiente vuelve a aplazar no ha contado.
+    const netDeferred = cents(sales.reduce((s, x) => s + x.deferredLossEur - x.releasedLossEur, 0));
     out.push({
       year,
       sales,
@@ -395,8 +397,8 @@ export function computeTaxYears(ledger: Ledger, lastYear = new Date().getFullYea
       rcmLines,
       gains,
       losses,
-      deferred: sales.reduce((s, x) => s + x.deferredLossEur, 0),
-      released: sales.reduce((s, x) => s + x.releasedLossEur, 0),
+      deferred: Math.max(0, netDeferred),
+      released: Math.max(0, -netDeferred),
       gpBalance,
       shortTermBalance,
       rcmGross,

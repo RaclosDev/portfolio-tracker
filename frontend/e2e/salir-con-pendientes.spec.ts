@@ -112,3 +112,20 @@ test('desde la pantalla de bloqueo también avisa antes de perderlo', async ({ p
   await lock.getByRole('button', { name: 'Cerrar sesión sin guardar' }).click();
   await expect.poll(() => s.calls.some((c) => c.path === '/api/auth/session/logout')).toBe(true);
 });
+
+test('cerrar sesión sin red no la cierra, y lo dice', async ({ page, context }) => {
+  const { s } = await start(page);
+  const settings = await openAccount(page);
+  const answer = s.intercept!;
+  s.intercept = async (route) => { await route.abort('internetdisconnected'); return true; };
+  await context.setOffline(true);
+  await settings.getByRole('button', { name: 'Cerrar sesión', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Cerrar sesión' }).getByRole('button', { name: 'Cerrar sesión' }).click();
+  await expect(settings.getByRole('alert')).toContainText('No se pudo cerrar la sesión');
+  expect(await page.evaluate(() => 'viva' in window)).toBe(true);
+  s.intercept = answer;
+  await context.setOffline(false);
+  // Sigue abierta: al volver la red, la app sigue con sus datos, también al recargar.
+  await page.reload();
+  await expect(page.locator('th button').first()).toBeVisible({ timeout: 15_000 });
+});

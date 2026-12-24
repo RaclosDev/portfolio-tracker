@@ -75,6 +75,8 @@ export async function backSettled(): Promise<void> {
  */
 export async function closeAll(): Promise<boolean> {
   const wait = () => new Promise((r) => window.setTimeout(r, 50));
+  // Con la app bloqueada nada se cierra ni se pregunta: se espera a que se desbloquee.
+  while (document.documentElement.hasAttribute('data-locked')) await wait();
   const until = Date.now() + 15_000;
   while (stack.length) {
     const before = new Set(stack);
