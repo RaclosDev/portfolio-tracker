@@ -147,3 +147,17 @@ test('buscar un valor que la demo no lleva dice que es cosa de la demo', async (
   await dialog.getByRole('combobox', { name: 'Valor' }).fill('Zyxwv');
   await expect(dialog.getByRole('listbox', { name: 'Resultados' })).toContainText('No está en la demo');
 });
+
+test('importar una lista con un valor que la demo no lleva dice que es cosa de la demo', async ({ page }) => {
+  await openDemo(page);
+  await expect(page).toHaveURL(/\/demo\/lista\/\d+$/);
+  await page.getByRole('button', { name: 'Ajustes' }).click();
+  const settings = page.locator('dialog[open]');
+  await settings.getByRole('button', { name: /Copias/ }).click();
+  const chooser = page.waitForEvent('filechooser');
+  await settings.getByRole('button', { name: 'Importar desde Excel o CSV' }).click();
+  await (await chooser).setFiles({ name: 'lista.csv', mimeType: 'text/csv', buffer: Buffer.from('Ticker;Compra 1\nASML.AS;600\nIBE.MC;15\n') });
+  const dialog = page.locator('dialog[open]').last();
+  await expect(dialog).toContainText('1 valor no está en la demo');
+  await expect(dialog).not.toContainText('No encontrado');
+});

@@ -1,4 +1,4 @@
-import { ApiError, isUnconfirmed } from '../../api/client.ts';
+import { ApiError, DEMO, isUnconfirmed } from '../../api/client.ts';
 import { invalidateUserData } from '@/api/bootstrap.ts';
 import type { ImportRow, Quote, WatchList } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -148,7 +148,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
       onDone(
         target,
         `${res.created + res.updated === 1 ? 'Importado 1 valor' : `Importados ${res.created + res.updated} valores`}: ${res.created} ${res.created === 1 ? 'nuevo' : 'nuevos'} y ${res.updated} ${res.updated === 1 ? 'actualizado' : 'actualizados'}.` +
-          (missing ? ` ${missing} ${missing === 1 ? 'no se importó' : 'no se importaron'} porque no se encuentra su cotización.` : ''),
+          (missing ? ` ${missing} ${missing === 1 ? 'no se importó' : 'no se importaron'} porque ${DEMO ? `no ${missing === 1 ? 'está' : 'están'} en la demo: con tu cuenta puedes importar cualquiera` : 'no se encuentra su cotización'}.` : ''),
       );
     } catch (err) {
       if (listId === NEW_LIST && err instanceof ApiError && !isUnconfirmed(err)) await ensureNewList.undo().catch(() => undefined);
@@ -298,7 +298,8 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
           )}
           {missing > 0 && (
             <p className="notice" role="status">
-              {missing === 1 ? '1 ticker no se encuentra: corrígelo o se quedará fuera.' : `${missing} tickers no se encuentran: corrígelos o se quedarán fuera.`}
+              {DEMO ? `${missing === 1 ? '1 valor no está' : `${missing} valores no están`} en la demo. Con tu cuenta puedes importar cualquiera.`
+                : missing === 1 ? '1 ticker no se encuentra: corrígelo o se quedará fuera.' : `${missing} tickers no se encuentran: corrígelos o se quedarán fuera.`}
             </p>
           )}
           <div className="table-wrap import-preview">
@@ -342,7 +343,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
                         ) : !quotesQ.data ? (
                           '–'
                         ) : (
-                          <span className="error-text">No encontrado</span>
+                          DEMO ? <span className="muted">No está en la demo</span> : <span className="error-text">No encontrado</span>
                         )}
                       </td>
                       <td className="al-right num">{r.buyPrices?.map((p) => price(p, q?.currency)).join(' · ') ?? '–'}</td>

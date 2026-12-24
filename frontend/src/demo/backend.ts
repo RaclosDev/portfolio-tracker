@@ -833,6 +833,9 @@ function handle(method: string, url: URL, body: unknown): unknown {
     const symbol = path.slice(path.lastIndexOf('/') + 1).toUpperCase();
     return quoteOf(symbol) ?? (() => { throw new DemoError(404, `Símbolo ${symbol} no encontrado en la demo`); })();
   }
+  if (method === 'GET' && path.startsWith('/api/market/targets/')) {
+    return { targets: targetsOf(decodeURIComponent(path.slice('/api/market/targets/'.length)).toUpperCase()) };
+  }
   if (method === 'GET' && path.startsWith('/api/market/history/')) {
     return history(path.slice('/api/market/history/'.length).toUpperCase(), query.range ?? '1y');
   }
