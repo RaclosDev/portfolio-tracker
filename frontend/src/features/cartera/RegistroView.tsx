@@ -17,7 +17,7 @@ import { MoreMenu } from '../../components/MoreMenu.tsx';
 import { SelectMenu } from '../../components/SelectMenu.tsx';
 import { confirmAction, toast, toastError } from '../../components/feedback.tsx';
 import { fold } from '../../lib/fold.ts';
-import { isPrivate } from '../../lib/privacy.ts';
+import { isPrivate, privateText } from '../../lib/privacy.ts';
 import { exportRegistro } from '../../lib/excel.ts';
 
 const PAGE = 200;
@@ -66,6 +66,7 @@ export function RegistroView({
 
   const years = useMemo(() => [...new Set(ops.map((o) => o.date.slice(0, 4)))].sort().reverse(), [ops]);
   const issues = useMemo(() => new Map(model.ledger.issues.map((i) => [i.opId, i.message])), [model.ledger.issues]);
+  const note = (o: Operation) => (issues.has(o.id) ? privateText(issues.get(o.id)!) : o.notes ?? undefined);
   /** «Notas» solo si alguna operación tiene nota o aviso: vacía para todas, la columna sobra. Con todas, no con las filtradas, para que no aparezca y desaparezca al filtrar. */
   const showNotes = useMemo(() => ops.some((o) => o.notes || issues.has(o.id)), [ops, issues]);
   const filtered = useMemo(() => {
@@ -325,8 +326,8 @@ export function RegistroView({
                 </td>
                 {showNotes && (
                   <td>
-                    <span className="notes" title={issues.get(o.id) ?? o.notes ?? undefined}>
-                      {issues.get(o.id) ?? o.notes}
+                    <span className="notes" title={note(o)}>
+                      {note(o)}
                     </span>
                   </td>
                 )}

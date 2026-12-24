@@ -6,6 +6,7 @@ import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffe
 import { useLocation, useNavigate } from 'react-router';
 import { flushSync } from 'react-dom';
 import { money, pct, shortDate, shortMoney } from '../../lib/format.ts';
+import { privateText } from '../../lib/privacy.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { anyQuoteToday } from '../../components/QuoteAge.tsx';
 import { errorText } from '../../components/feedback.tsx';
@@ -557,7 +558,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
           El registro no cuadra:{' '}
           {full.ledger.issues
             .slice(0, 3)
-            .map((i) => `${i.ticker} ${shortDate(i.date)}: ${i.message}`)
+            .map((i) => `${i.ticker} ${shortDate(i.date)}: ${privateText(i.message)}`)
             .join(' · ')}
         </div>
       )}

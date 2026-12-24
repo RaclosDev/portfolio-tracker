@@ -1,5 +1,5 @@
 import { useStableColumns } from '../../lib/useStableColumns.ts';
-import { isPrivate } from '../../lib/privacy.ts';
+import { isPrivate, usePrivate } from '../../lib/privacy.ts';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { bringRow, neighboursOf, slideTo } from '../../lib/valueSwipe.ts';
 import { DEFAULT_STATUS_NAMES, DEFAULT_TAG_NAMES, displayTicker, isMuted, localToday, MAX_BUY_LEVELS, type HoldingRow, type LevelView, type WatchlistRow } from '@/shared';
@@ -721,6 +721,7 @@ interface RowProps {
  * La comparación salta el `fetchedAt` de la cotización, que cambia en cada sondeo (ver `rowEquality.ts`).
  */
 const Row = memo(function Row({ r, open, visible, base, sparks, findHolding, h, view }: RowProps) {
+  usePrivate(); // el memo no ve el modo privado: sin esto, la fila seguía con los importes a la vista
   const ctx = useMemo<CellCtx>(() => ({
     base,
     sparks,

@@ -478,6 +478,7 @@ button.chip { border: 0; cursor: help; }
 .al-right { text-align: right !important; }
 /* Modo privado: lo que ya viene escrito en un campo no se ve hasta entrar en él. */
 [data-private]:not(:focus) { -webkit-text-security: disc; }
+[data-private]:not(:focus) ~ .field__seen { visibility: hidden; }
 .th-btn { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
 .th-btn:focus-visible { outline: 2px solid var(--accent); border-radius: 3px; }
 .al-right .th-btn { flex-direction: row; }
