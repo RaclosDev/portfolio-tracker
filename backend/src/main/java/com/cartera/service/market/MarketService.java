@@ -382,7 +382,7 @@ public class MarketService {
         if (!old.isEmpty()) {
             renew.set(true);
             // Quien vuelva a pedirlos mientras tanto espera a esta misma petición (quotePending).
-            workers.submit(() -> getQuotes(old, false, maxAgeMs));
+            workers.execute(() -> getQuotes(old, false, maxAgeMs));
         }
         return out;
     }
