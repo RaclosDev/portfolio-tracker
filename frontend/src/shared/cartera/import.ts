@@ -874,6 +874,16 @@ function annulled(rows: Cell[][], options: ImportOptions, typeOf: (row: Cell[]) 
   return pairs;
 }
 
+export const CUT_ROW = 'La última fila tiene menos columnas que las demás: el archivo puede estar cortado.';
+/** La última fila (desde 1) si se queda corta frente a todas las demás; 0 si no. Un pie con una sola celda no cuenta. */
+export function cutLastRow(rows: Cell[][], headerIndex: number): number {
+  let last = rows.length - 1;
+  while (last > headerIndex && rows[last]!.every((v) => !text(v))) last--;
+  const width = rows[last]?.length ?? 0;
+  if (last <= headerIndex + 1 ? width >= (rows[headerIndex]?.length ?? 0) : rows.slice(headerIndex + 1, last).some((r) => r.length <= width && r.some((v) => text(v)))) return 0;
+  return last > headerIndex && width > 1 ? last + 1 : 0;
+}
+
 /** Un ratio sacado de cantidades redondeadas («7,451195 / 29,80478»): el entero, o uno entre un entero, si está pegado. */
 export const simpleRatio = (r: number): number => {
   const whole = Math.round(r), part = Math.round(1 / r);
@@ -961,7 +971,7 @@ function unusedColumns(header: Cell[], rows: Cell[][], options: ImportOptions, e
 
 /** `accepted`: filas en duda que la persona ha marcado. `dayFx`: el cambio de mercado, para las filas que no lo traen. */
 export function previewImport(data: Cell[][], headerIndex: number, options: ImportOptions, instruments: ImportInstrument[], accepted?: ReadonlySet<number>, dayFx?: DayFx): ImportPreviewRow[] {
-  const byKey = new Map(instruments.map((i) => [i.key, i])), rows = orderRows(data, headerIndex);
+  const byKey = new Map(instruments.map((i) => [i.key, i])), valid = new Set(instruments.filter((i) => instrumentInputSchema.safeParse(i).success)), rows = orderRows(data, headerIndex);
   const header = rows[headerIndex] ?? [], body = rows.slice(headerIndex + 1);
   // Signo con el que el archivo apunta los cobros. Unos extractos los traen en positivo y otros en negativo (la caja
   // vista desde la inversión, como el Excel propio), y por eso el importe se toma sin signo. Pero un cobro con el
@@ -1000,6 +1010,7 @@ export function previewImport(data: Cell[][], headerIndex: number, options: Impo
   const agrees = !!signed && body.some((row) => { const { type, from } = typeOf(row); return from === 'text' && type === signed(row); });
   const own = options.columns.source != null, latest = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
   const sharesTell = !!signed && mixed(body.map((row) => signOf(row, 'shares')));
+  const cut = cutLastRow(data, headerIndex);
   const unused = own ? null : unusedColumns(header, body, options, evidence), pairs = own ? null : generalPairs(body, header, options, typeOf, headerIndex);
   return body.flatMap((row, index) => {
     if (row.every((v) => v == null || text(v) === '')) return [];
@@ -1027,8 +1038,7 @@ export function previewImport(data: Cell[][], headerIndex: number, options: Impo
     const instrument = byKey.get(result.label), currency = importCurrency(instrument?.currency).currency;
     if (!instrument) result.errors.push('Falta identificar el valor.');
     else {
-      const valid = instrumentInputSchema.safeParse(instrument);
-      if (!valid.success) result.errors.push('Revisa el identificador (máximo 32 caracteres), el ISIN y la divisa del valor.');
+      if (!valid.has(instrument)) result.errors.push('Revisa el identificador (máximo 32 caracteres), el ISIN y la divisa del valor.');
       if (!/^[A-Z]{3}$/.test(instrument.currency)) result.errors.push('La divisa debe tener tres letras, como EUR o USD.');
       if (instrument.problem) result.errors.push(instrument.problem);
     }
@@ -1149,6 +1159,7 @@ export function previewImport(data: Cell[][], headerIndex: number, options: Impo
     if (asked && result.errors.every((e) => e === NO_FX)) result.missingFx = { currency, date };
     if (unused && instrument) doubts.push(...unused(row, type, currency).map((d) => `${d} Márcala si es correcta.`));
     if (withholdingForeign && !own && instrument?.isin?.startsWith('ES')) doubts.push('Es un valor español: su retención es de España, no de origen. Márcala si es correcta.');
+    if (result.line === cut) doubts.push(`${CUT_ROW} Márcala si está entera.`);
     const pair = pairs?.get(index);
     if (pair) {
       doubts.splice(0, Infinity, `${pair.message} Márcala si es correcta.`);

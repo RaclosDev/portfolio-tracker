@@ -3,7 +3,7 @@ import { MINOR_RATE_FROM } from './ledger.ts';
 import type { OperationType } from './operations.ts';
 import { instrumentInputSchema, operationInputSchema, type Instrument } from './schemas.ts';
 import {
-  cellTextOf as text, contraryFigures, discoverImportInstruments, FX_RANGE, importCurrency, importDate, importInstrumentKey, importNumber, importOptionsSchema, NO_CURRENCY, NO_FX, normalizeImportText, simpleRatio, splitPairs,
+  cellTextOf as text, contraryFigures, CUT_ROW, cutLastRow, discoverImportInstruments, FX_RANGE, importCurrency, importDate, importInstrumentKey, importNumber, importOptionsSchema, NO_CURRENCY, NO_FX, normalizeImportText, simpleRatio, splitPairs,
   type Cell, type ColumnMap, type DayFx, type ImportInstrument, type ImportOptions, type ImportPreviewRow,
 } from './import.ts';
 
@@ -757,7 +757,10 @@ export function formatColumns(format: ImportFormat, header: Cell[]): ColumnMap {
 }
 
 export function readImportFormat(format: ImportFormat, rows: Cell[][], headerIndex: number, options: ImportOptions): FormatRow[] {
-  return format.read({ rows, at: headerIndex, options, dates: options.dateFormat === 'auto' ? format.dates : options.dateFormat, number: numberReader(rows.slice(headerIndex + 1), options, format.decimals) });
+  const found = format.read({ rows, at: headerIndex, options, dates: options.dateFormat === 'auto' ? format.dates : options.dateFormat, number: numberReader(rows.slice(headerIndex + 1), options, format.decimals) });
+  const cut = cutLastRow(rows, headerIndex);
+  for (let i = found.length - 1; i >= 0 && found[i]!.line === cut; i--) if (found[i]!.op) found[i]!.op!.doubt ??= CUT_ROW;
+  return found;
 }
 
 const CANONICAL = importOptionsSchema.parse({ columns: { ticker: 0, isin: 1, name: 2, currency: 3 }, defaultType: 'buy' });
@@ -784,8 +787,8 @@ export function formatInstruments(rows: FormatRow[], existing: Instrument[]): Im
 }
 
 /** La vista previa de un formato conocido: cada cifra se pasa a su divisa con el cambio del archivo o el de su día. */
-export function previewFormat(rows: FormatRow[], instruments: ImportInstrument[], accepted?: ReadonlySet<number>, dayFx?: DayFx): ImportPreviewRow[] {
-  const byKey = new Map(instruments.map((i) => [i.key, i])), latest = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+export function previewFormat(rows: FormatRow[], instruments: ImportInstrument[], accepted?: ReadonlySet<number>, dayFx?: DayFx, broker = ''): ImportPreviewRow[] {
+  const byKey = new Map(instruments.map((i) => [i.key, i])), valid = new Set(instruments.filter((i) => instrumentInputSchema.safeParse(i).success)), latest = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
   return rows.map((r): ImportPreviewRow => {
     const result: ImportPreviewRow = { line: r.line, key: r.key, header: r.header, label: r.label, errors: [] };
     if (r.skipped || (!r.op && !r.problem)) return { ...result, skipped: true };
@@ -793,7 +796,7 @@ export function previewFormat(rows: FormatRow[], instruments: ImportInstrument[]
     const o = r.op, key = importInstrumentKey(canonical(o), CANONICAL.columns), instrument = byKey.get(key), errors = result.errors, doubts = o.doubt ? [o.doubt] : [];
     result.label = key;
     if (!instrument) return { ...result, errors: ['Falta identificar el valor.'] };
-    if (!instrumentInputSchema.safeParse(instrument).success) errors.push('Revisa el identificador (máximo 32 caracteres), el ISIN y la divisa del valor.');
+    if (!valid.has(instrument)) errors.push('Revisa el identificador (máximo 32 caracteres), el ISIN y la divisa del valor.');
     if (instrument.problem) errors.push(instrument.problem);
     if (o.date > latest) doubts.push('La fecha es futura.');
     /** `unit`: 100 si el valor se guarda en peniques. */
@@ -859,7 +862,7 @@ export function previewFormat(rows: FormatRow[], instruments: ImportInstrument[]
       const spain = o.spain || o.isin.startsWith('ES') || (!o.isin && !!instrument.isin?.startsWith('ES')), retained = o.withheld?.length ? cents(heldEur ?? 0) : null;
       const parsed = operationInputSchema.safeParse({
         date: o.date, ticker: instrument.ticker, type: o.type, shares: o.shares ?? null, price: price == null ? null : round(price * unit), fees: round(inOwn * unit), fxRate: store * (own === 'EUR' ? 1 : unit), amountEur: cents(amountEur),
-        withholdingEs: spain ? retained : null, withholdingForeign: spain ? null : retained, splitRatio: o.splitRatio ?? null, notes: o.notes ?? null, source: 'excel',
+        withholdingEs: spain ? retained : null, withholdingForeign: spain ? null : retained, splitRatio: o.splitRatio ?? null, broker: broker || null, notes: o.notes ?? null, source: 'excel',
       });
       if (parsed.success) result.proposed = parsed.data; else errors.push(...parsed.error.issues.map((e) => e.message));
     }
