@@ -176,6 +176,8 @@ export interface WatchlistView {
   generatedAt: string;
   /** Si el proveedor de cotizaciones nos limita, hasta cuándo se pausan las consultas (ISO). */
   throttledUntil?: string | null;
+  /** true si algún precio es el último conocido y el servidor lo está renovando: se vuelve a pedir enseguida. */
+  renew?: boolean;
 }
 
 /** Periodos del gráfico histórico. */
@@ -253,6 +255,8 @@ export interface CarteraView {
   fxStale?: string[];
   generatedAt: string;
   throttledUntil?: string | null;
+  /** true si algún precio es el último conocido y el servidor lo está renovando: se vuelve a pedir enseguida. */
+  renew?: boolean;
 }
 
 /** Lo que cambia de {@link CarteraView} entre dos refrescos en directo. */

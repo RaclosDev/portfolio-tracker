@@ -316,14 +316,36 @@ public class YahooProvider implements MarketDataProvider {
         return new ArrayList<>(byDay.values());
     }
 
-    static List<Candle> intradayFromChart(JsonNode chart) {
+    static List<Candle> intradayFromChart(JsonNode chart, long stepMs) {
         TreeMap<String, Candle> byTime = new TreeMap<>();
-        for (Bar b : bars(chart)) {
-            if (b.c() == null || b.c() <= 0) continue;
+        for (Bar b : withoutLoosePrice(bars(chart).stream().filter(b -> b.c() != null && b.c() > 0).toList(), stepMs)) {
             String t = MINUTE_UTC.format(Instant.ofEpochMilli(b.at()));
             byTime.put(t, candle(t, b));
         }
         return new ArrayList<>(byTime.values());
+    }
+
+    /**
+     * Yahoo añade al final el último precio como si fuera otra vela, con su hora (10:38:06 en velas de 5 minutos). Es de la
+     * vela en curso: se junta con ella, o la abre donde le toca si aún no estaba.
+     */
+    private static List<Bar> withoutLoosePrice(List<Bar> bars, long stepMs) {
+        if (bars.size() < 2) return bars;
+        Bar loose = bars.getLast();
+        Bar prev = bars.get(bars.size() - 2);
+        long gap = loose.at() - prev.at();
+        boolean onlyPrice = (loose.v() == null || loose.v() == 0) && loose.c().equals(loose.o())
+                && loose.c().equals(loose.h()) && loose.c().equals(loose.l());
+        if (!onlyPrice || gap <= 0 || gap % stepMs == 0) return bars;
+        List<Bar> out = new ArrayList<>(bars.subList(0, bars.size() - 1));
+        double p = loose.c();
+        if (gap < stepMs) {
+            out.set(out.size() - 1, new Bar(prev.at(), prev.o() != null ? prev.o() : prev.c(),
+                    Math.max(prev.h() != null ? prev.h() : prev.c(), p), Math.min(prev.l() != null ? prev.l() : prev.c(), p), p, prev.v()));
+        } else {
+            out.add(new Bar(prev.at() + gap / stepMs * stepMs, p, p, p, p, loose.v()));
+        }
+        return out;
     }
 
     private static Candle candle(String t, Bar b) {
@@ -360,7 +382,8 @@ public class YahooProvider implements MarketDataProvider {
         Spec spec = INTRADAY.get(interval);
         if (spec == null) return List.of();
         long from = Instant.now().minus(spec.days(), ChronoUnit.DAYS).getEpochSecond();
-        return intradayFromChart(chart(symbol, from, spec.interval()));
+        return intradayFromChart(chart(symbol, from, spec.interval()),
+                Long.parseLong(spec.interval().replace("m", "")) * 60_000);
     }
 
     @Override

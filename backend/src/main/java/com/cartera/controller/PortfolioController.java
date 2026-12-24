@@ -40,10 +40,13 @@ public class PortfolioController {
     private final SplitService splits;
     private final OperationService operations;
 
+    /** {@code saved}: la primera carga, con los últimos precios conocidos si aún no están los de ahora. */
     @GetMapping
     public CarteraView view(@AuthenticationPrincipal CurrentUser user,
                             @RequestParam(required = false) @Pattern(regexp = "1|true") String force,
-                            @RequestParam(required = false) @Pattern(regexp = "1|true") String live) {
+                            @RequestParam(required = false) @Pattern(regexp = "1|true") String live,
+                            @RequestParam(required = false) @Pattern(regexp = "1|true") String saved) {
+        if (saved != null && force == null) return portfolio.firstView(user.id(), portfolio.defaultMaxAgeMs());
         return portfolio.view(user.id(), force != null,
                 live != null ? MarketController.LIVE_MAX_AGE_MS : portfolio.defaultMaxAgeMs());
     }

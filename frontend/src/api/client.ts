@@ -422,11 +422,14 @@ export const api = {
   createList: (name: string) => request<WatchList>('POST', '/api/lists', { name }),
   renameList: (id: number, name: string) => request<WatchList>('PATCH', `/api/lists/${id}`, { name }),
   deleteList: (id: number) => request<void>('DELETE', `/api/lists/${id}`),
-  /** `live`: precios casi en directo (caché de 1,5 s en el servidor) para la lista en pantalla. */
-  watchlist: (id: number, force = false, live = false) =>
+  /**
+   * `live`: precios casi en directo (caché de 1,5 s en el servidor) para la lista en pantalla. `saved`: la primera vez,
+   * los últimos conocidos sin esperar a la fuente; con `renew`, se vuelve a pedir enseguida.
+   */
+  watchlist: (id: number, force = false, live = false, saved = false) =>
     request<WatchlistView>(
       'GET',
-      `${id === VISITED_LIST_ID ? '/api/visited' : `/api/lists/${id}`}/watchlist${force ? '?force=1' : live ? '?live=1' : ''}`,
+      `${id === VISITED_LIST_ID ? '/api/visited' : `/api/lists/${id}`}/watchlist${force ? '?force=1' : live ? `?live=1${saved ? '&saved=1' : ''}` : saved ? '?saved=1' : ''}`,
       undefined,
       shapes.watchlist,
     ),
@@ -441,8 +444,9 @@ export const api = {
   updateItem: (id: number, patch: ItemPatch) => request<Item>('PATCH', `/api/items/${id}`, patch),
   deleteItem: (id: number) => request<void>('DELETE', `/api/items/${id}`),
 
-  portfolio: (force = false, live = false) =>
-    request<CarteraView>('GET', `/api/portfolio${force ? '?force=1' : live ? '?live=1' : ''}`, undefined, shapes.portfolio),
+  /** `saved`: como en `watchlist`. */
+  portfolio: (force = false, live = false, saved = false) =>
+    request<CarteraView>('GET', `/api/portfolio${force ? '?force=1' : live ? '?live=1' : saved ? '?saved=1' : ''}`, undefined, shapes.portfolio),
   portfolioQuotes: () => request<PortfolioQuotes>('GET', '/api/portfolio/quotes', undefined, shapes.portfolioQuotes),
   portfolioComposition: () => request<Record<string, FundComposition | null>>('GET', '/api/portfolio/composition'),
   portfolioDividends: () => request<Record<string, HoldingDividends>>('GET', '/api/portfolio/dividends'),

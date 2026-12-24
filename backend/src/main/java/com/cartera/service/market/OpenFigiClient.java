@@ -28,7 +28,7 @@ public class OpenFigiClient {
     private static final String URL = "https://api.openfigi.com/v3/mapping";
     private static final Map<String, String> HEADERS = Map.of("User-Agent", "watchlist-app");
     /** OpenFIGI sin clave admite 10 ISIN por petición y 25 peticiones por minuto. */
-    private static final int BATCH = 10;
+    public static final int BATCH = 10;
 
     private final MarketHttp http;
 

@@ -1,6 +1,6 @@
 import type { Quote } from '@/shared';
 import { describe, expect, it } from 'vitest';
-import { CLOSED_POLL_MS, pollInterval } from './marketPoll.ts';
+import { CLOSED_POLL_MS, pollInterval, RENEW_POLL_MS, renewing } from './marketPoll.ts';
 
 const q = (marketState: string | null, over: Partial<Quote> = {}) => ({ marketState, stale: false, quoteType: 'EQUITY', ...over }) as Quote;
 
@@ -22,6 +22,13 @@ describe('ritmo del sondeo de precios', () => {
     expect(pollInterval([q(null)], 2000)).toBe(2000);
     expect(pollInterval(undefined, 2000)).toBe(2000);
     expect(pollInterval([], 2000)).toBe(2000);
+  });
+
+  it('si el servidor los está renovando se vuelve a pedir enseguida, salvo que falle', () => {
+    expect(renewing({ state: { data: { renew: true }, status: 'success' } })).toBe(RENEW_POLL_MS);
+    expect(renewing({ state: { data: { renew: true }, status: 'error' } })).toBe(false);
+    expect(renewing({ state: { data: {}, status: 'success' } })).toBe(false);
+    expect(renewing({ state: { status: 'pending' } })).toBe(false);
   });
 
   it('si el usuario ya sondea más despacio, se respeta su ajuste', () => {

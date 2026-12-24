@@ -200,3 +200,33 @@ test('abierta sin conexión con la app de antes, al volver la red ofrece la nuev
   expect(pages).toBe(1);
   expect(s.calls.some((c) => c.path === '/api/health')).toBe(true);
 });
+
+test('los precios que el servidor está renovando se vuelven a pedir enseguida, sin aviso de «sin actualizar»', async ({ page }) => {
+  const s = await mockServer(page);
+  const asked: string[] = [];
+  const b = first(s, 'Uno');
+  const at = new Date().toISOString();
+  const row = (price: number) => ({
+    item: { id: 1, listId: 1, symbol: 'SAN.MC', isin: null, name: 'Banco Santander', buyPrices: [9], sellPrices: [], investAmount: null, notes: null, position: 0, orderActive: false, orderPrice: null, orderUntil: null, sellOrderActive: false, sellOrderPrice: null, sellOrderUntil: null, brokerTarget: null, brokerName: null },
+    quote: { symbol: 'SAN.MC', name: 'Banco Santander', currency: 'EUR', price, changePct: 0, previousClose: price, low52: null, high52: null, quoteType: 'EQUITY', exchange: null, marketState: 'CLOSED', fetchedAt: at, stale: false },
+    targets: null,
+    metrics: { levels: [{ price: 9, distancePct: -0.1, status: 'near' }], sellLevels: [], status: 'near', sellStatus: 'unknown', nearestDistancePct: -0.1, fxRate: 1, shares: null, netBase: null, diffBase: null },
+  });
+  const view = (price: number, renew: boolean) => ({ ...b.watchlist, rows: [row(price)], ...(renew ? { renew } : {}) });
+  s.intercept = async (route, path) => {
+    if (path === '/api/bootstrap') { await route.fulfill({ json: { ...b, watchlist: view(10, true) } }); return true; }
+    if (path !== '/api/lists/1/watchlist') return false;
+    asked.push(new URL(route.request().url()).search);
+    await route.fulfill({ json: view(12, false) });
+    return true;
+  };
+  await page.goto('/lista/1');
+  await expect(page.getByText('Banco Santander').filter({ visible: true }).first()).toBeVisible();
+  // Con la bolsa cerrada el ritmo normal es de un minuto.
+  await expect.poll(() => asked.length, { timeout: 4000 }).toBe(1);
+  expect(asked[0]).not.toContain('saved');
+  await expect(page.getByText(/12,00/).filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText('sin actualizar')).toHaveCount(0);
+  await page.waitForTimeout(2500);
+  expect(asked).toHaveLength(1);
+});

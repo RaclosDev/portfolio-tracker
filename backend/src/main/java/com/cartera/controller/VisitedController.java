@@ -36,12 +36,13 @@ public class VisitedController {
         return visited.list(user.id());
     }
 
-    /** La lista con precios y cálculos, como cualquier otra. */
+    /** La lista con precios y cálculos, como cualquier otra ({@code saved}: ver {@link WatchListController}). */
     @GetMapping("/watchlist")
     public WatchlistView watchlist(@AuthenticationPrincipal CurrentUser user,
                                    @RequestParam(required = false) @Pattern(regexp = "1|true") String force,
-                                   @RequestParam(required = false) @Pattern(regexp = "1|true") String live) {
-        return views.visited(user.id(), force != null, live != null ? MarketController.LIVE_MAX_AGE_MS : null);
+                                   @RequestParam(required = false) @Pattern(regexp = "1|true") String live,
+                                   @RequestParam(required = false) @Pattern(regexp = "1|true") String saved) {
+        return views.visited(user.id(), force != null, live != null ? MarketController.LIVE_MAX_AGE_MS : null, saved != null);
     }
 
     @PostMapping

@@ -2,6 +2,7 @@ package com.cartera.dto;
 
 import com.cartera.dto.market.AnalystTargets;
 import com.cartera.dto.market.Quote;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.util.List;
 import java.util.Map;
@@ -9,7 +10,14 @@ import java.util.Map;
 /** Una lista en pantalla: cada valor con su cotización, consenso y cálculos, y los tipos de cambio usados. */
 public record WatchlistView(
         ListResponse list, Settings settings, List<Row> rows, Map<String, Double> fx, List<String> fxStale,
-        String generatedAt, String throttledUntil) {
+        String generatedAt, String throttledUntil,
+        /* true: algún precio es el último conocido y se está renovando; la web vuelve a pedir enseguida. */
+        @JsonInclude(JsonInclude.Include.NON_NULL) Boolean renew) {
+
+    public WatchlistView(ListResponse list, Settings settings, List<Row> rows, Map<String, Double> fx, List<String> fxStale,
+                         String generatedAt, String throttledUntil) {
+        this(list, settings, rows, fx, fxStale, generatedAt, throttledUntil, null);
+    }
 
     public record Row(ItemResponse item, Quote quote, AnalystTargets targets, RowMetrics metrics) {
     }
