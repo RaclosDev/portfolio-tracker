@@ -166,7 +166,7 @@ export function ValueExpanded({ row, base, holding, width, onEdit, onBought, onS
       tools={tools}
       view={fichaView}
       switcher={<FichaSwitch view={fichaView} onChange={setFichaView} />}
-      chart={<CandleChart key={item.symbol} symbol={item.symbol} isin={item.isin} name={item.name ?? item.symbol} price={quote?.price} lines={watchlistLines(row)} tvSymbol={tvSymbol} />}
+      chart={<CandleChart key={item.symbol} symbol={item.symbol} isin={item.isin} name={item.name ?? item.symbol} price={quote?.price} quote={quote} lines={watchlistLines(row)} tvSymbol={tvSymbol} />}
       onClose={close}
     >
       {!phone && fund && <PanelTabs id={id} tabs={FUND_VIEWS} current={view} onChoose={setView} />}

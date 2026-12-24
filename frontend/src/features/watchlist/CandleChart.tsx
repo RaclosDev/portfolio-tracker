@@ -82,6 +82,7 @@ import { SymbolSearchModal } from './SymbolSearchModal.tsx';
 import { DEFAULT_TEXT, DrawingsPrimitive } from './DrawingsPrimitive.ts';
 import { BandFillPrimitive } from './BandFillPrimitive.ts';
 import { sessionOf } from '../../lib/marketHours.ts';
+import type { PriceMoment } from '../alerts/trendLine.ts';
 import { CountdownPrimitive, msToBarClose, msToPeriodClose, sessionZone } from './CountdownPrimitive.ts';
 import { SessionBreaksPrimitive } from './SessionBreaksPrimitive.ts';
 import { VolumeProfilePrimitive } from './VolumeProfilePrimitive.ts';
@@ -98,6 +99,7 @@ import {
   TV_COLORS,
   IND_GROUPS,
   INDICATOR_DEFS,
+  barsPerYear,
   computeAll,
   lineColor as indLineColor,
   SOURCE_KINDS,
@@ -203,6 +205,8 @@ interface Props {
   isin?: string | null;
   /** Último precio conocido, para afinar los decimales. */
   price?: number | null;
+  /** La cotización de la ficha, para saber de cuándo es el precio (los fondos no tienen precio en directo). */
+  quote?: PriceMoment | null;
   lines: ChartLine[];
   /** Símbolo de TradingView, si lo tiene: para el enlace de abrirlo allí. */
   tvSymbol: string | null;
@@ -244,7 +248,7 @@ export function CandleChart(props: Props) {
   return <ChartView key={tz ?? 'local'} {...props} tz={tz} />;
 }
 
-function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, layout, onPickSymbol, sync, head, tz }: Props & { tz?: string }) {
+function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, marks, layout, onPickSymbol, sync, head, tz }: Props & { tz?: string }) {
   const {
     zone, setZone, step, setStep, extHours, setExtHours, chartType, setChartType, scale, setScale,
     periods, setPeriods, storedInd, setIndicators, volumeAdded, setVolumeAdded, magnet, setMagnet,
@@ -578,10 +582,15 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     () => indicators.filter((i) => !i.hidden && (withVolume || !NEEDS_VOLUME.has(i.kind))),
     [indicators, withVolume],
   );
+  const withHv = visibleInd.some((i) => i.kind === 'hv');
+  const perYear = useMemo(
+    () => (withHv ? barsPerYear(bars, shown, effMult, !!sessionOf(symbol)?.everyDay, sessionZone(symbol)) : undefined),
+    [withHv, bars, shown, effMult, symbol],
+  );
   /** Cifras de cada indicador visible, por línea y alineadas con las velas. */
   const indData = useMemo(
-    () => computeAll(bars, withBases(visibleInd, indicators), sessionZone(symbol)),
-    [bars, visibleInd, indicators, symbol],
+    () => computeAll(bars, withBases(visibleInd, indicators), sessionZone(symbol), perYear),
+    [bars, visibleInd, indicators, symbol, perYear],
   );
   /** Barras que algún indicador visible pinta más allá de la última vela (la nube de Ichimoku, 25). */
   const ahead = useMemo(() => {
@@ -3370,7 +3379,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
               symbol={symbol}
               name={name}
               bases={SOURCE_KINDS.includes(ind.kind) ? indicators.filter((o) => o.id !== ind.id && o.on !== ind.id && INDICATOR_DEFS[o.kind].lines.length) : []}
-              peers={indicators.filter((o) => o.id !== ind.id && !o.on && !o.params.src).map((o) => ({ kind: o.kind, params: o.params, label: indicatorLabel(o) }))}
+              peers={indicators.filter((o) => o.id !== ind.id && !o.on && !o.params.src && (o.params.off ?? 0) >= 0).map((o) => ({ kind: o.kind, params: o.params, label: indicatorLabel(o) }))}
               onApply={(next) => { setIndicators(indicators.map((i) => (i.id === ind.id ? next : i))); setIndDialog(null); }}
               onClose={() => setIndDialog(null)}
             />
@@ -3475,6 +3484,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
           name={name}
           drawing={lineAlert}
           step={isIntraday(shown) ? INTRADAY_MINUTES[shown]! * effMult : null}
+          chart={{ bars, at: (t) => toLogical(barDates, t, shown, effMult), log: scale === 'log' }}
+          quote={liveQuote ?? quote ?? (flat ? { asOf: candles.at(-1)?.t } : null)}
           current={liveQuote?.price ?? quoted ?? bars.at(-1)?.c ?? null}
           currency={liveQuote?.currency}
           onClose={() => setLineAlert(null)}

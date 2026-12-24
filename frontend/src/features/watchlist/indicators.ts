@@ -33,6 +33,8 @@ export interface ParamDef {
   step?: number;
   /** Si es una lista cerrada (la fuente: cierre, apertura…), los nombres de cada valor. */
   options?: string[];
+  /** Con el valor de serie, la cifra la pone el gráfico: la casilla sale vacía, con «Automático». */
+  auto?: boolean;
 }
 
 export interface LineDef {
@@ -748,7 +750,9 @@ export function fisher(b: Candle[], n: number) {
   for (let i = 0; i < b.length; i++) {
     if (hi[i] == null || lo[i] == null) continue;
     const range = hi[i]! - lo[i]! || 1e-9;
-    val = Math.max(-0.999, Math.min(0.999, 0.66 * ((m[i]! - lo[i]!) / range - 0.5) + 0.67 * val));
+    val = 0.66 * ((m[i]! - lo[i]!) / range - 0.5) + 0.67 * val;
+    // Como TradingView: lo que pasa de ±0,99 salta a ±0,999.
+    if (Math.abs(val) > 0.99) val = 0.999 * Math.sign(val);
     prev = 0.5 * Math.log((1 + val) / (1 - val)) + 0.5 * prev;
     fish[i] = prev;
   }
@@ -1028,7 +1032,7 @@ export const INDICATOR_DEFS: Record<IndKind, IndicatorDef> = {
   },
   hv: {
     kind: 'hv', short: 'HV', name: 'Volatilidad histórica', group: 'volatilidad', pane: 'sub',
-    params: [period(10), P('y', 'Velas al año', 252, 1, 100000)], lines: [{ key: 'v', label: 'HV', width: 1 }], precision: 2,
+    params: [period(10), { ...P('y', 'Velas al año', 252, 1, 100000), auto: true }], lines: [{ key: 'v', label: 'HV', width: 1 }], precision: 2,
     compute: (b, p) => ({ v: histVol(closes(b), p.n!, p.y!) }),
   },
   cmo: {
@@ -1379,6 +1383,7 @@ export const indicatorLabel = (ind: Indicator) => {
   const parts = def.params.flatMap((p) => {
     const v = ind.params[p.key]!;
     if (p.options) return v ? [p.options[v] ?? ''] : [];
+    if (p.auto && v === p.def) return [];
     if (p.key === 'off') return v ? [v.toLocaleString('es-ES')] : [];
     return [v.toLocaleString('es-ES')];
   });
@@ -1391,14 +1396,33 @@ export const TEMPLATES: { id: string; label: string; title: string; items: { kin
   { id: 'volatility', label: 'Volatilidad', title: 'Bandas de Bollinger 20 2 y ATR 14', items: [{ kind: 'bb', color: '#00897b' }, { kind: 'atr', color: '#ef5350' }] },
 ];
 
+const HV_YEAR = 252;
+
+/**
+ * Velas del gráfico en un año, para anualizar: 52 semanas, 12 meses, 252 sesiones (365 días si cotiza a diario) y, en
+ * intradía, esas sesiones por las velas de una (la mediana de los días enteros que hay: el primero y el de hoy, no).
+ */
+export function barsPerYear(bars: Candle[], step: string, mult: number, everyDay: boolean, tz?: string): number {
+  if (step === 'W') return 52 / mult;
+  if (step === 'M') return 12 / mult;
+  const sessions = everyDay ? 365 : HV_YEAR;
+  if (step === 'D') return sessions / mult;
+  const counts = new Map<string, number>();
+  for (const d of sessionDays(bars, tz)) counts.set(d, (counts.get(d) ?? 0) + 1);
+  const all = [...counts.values()];
+  const whole = (all.length > 2 ? all.slice(1, -1) : all).sort((a, b) => a - b);
+  return sessions * (whole[whole.length >> 1] ?? 1);
+}
+
 // --- Indicador sobre indicador ----------------------------------------------------------------------
 
 /**
  * Cifras de cada indicador. Los que van sobre otro (una media del RSI…) se calculan con la línea principal de aquel
  * como si fuera el cierre, y no dan cifra donde aquel no la tiene. Si el de base no está, van sobre el precio.
- * `tz`: zona de la bolsa, para los que empiezan de nuevo en cada sesión.
+ * `tz`: zona de la bolsa, para los que empiezan de nuevo en cada sesión. `perYear`: velas del gráfico en un año, para la
+ * volatilidad histórica que no lleva otra cifra puesta a mano.
  */
-export function computeAll(bars: Candle[], inds: Indicator[], tz?: string): Map<string, Record<string, Series>> {
+export function computeAll(bars: Candle[], inds: Indicator[], tz?: string, perYear?: number): Map<string, Record<string, Series>> {
   const out = new Map<string, Record<string, Series>>();
   const byId = new Map(inds.map((i) => [i.id, i]));
   const run = (ind: Indicator, depth: number): Record<string, Series> => {
@@ -1420,7 +1444,8 @@ export function computeAll(bars: Candle[], inds: Indicator[], tz?: string): Map<
       const raw = def.compute(synth, { ...ind.params, src: 0 });
       res = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v.map((x, i) => (i < bars.length && src[i] == null ? null : x))]));
     } else {
-      res = def.compute(bars, ind.params, tz);
+      const auto = perYear && ind.kind === 'hv' && ind.params.y === HV_YEAR ? { ...ind.params, y: perYear } : ind.params;
+      res = def.compute(bars, auto, tz);
     }
     // Una división por cero (un periodo o un rango que lo permite) no llega al gráfico: sin cifra, como en TradingView.
     for (const [k, line] of Object.entries(res)) {

@@ -6,6 +6,7 @@ import java.util.Map;
 /**
  * Los indicadores que admiten avisos, calculados igual que en el gráfico (indicators.ts): medias simple, exponencial
  * y ponderada, RSI, MACD y Bollinger. Devuelve la cifra de la última vela (la de hoy, con el precio en directo).
+ * Con desplazamiento ({@code off}) la línea va corrida a la derecha: la de hoy es la de {@code off} velas atrás.
  */
 public final class IndicatorMath {
 
@@ -17,7 +18,7 @@ public final class IndicatorMath {
     private IndicatorMath() {
     }
 
-    /** Valor de la línea {@code line} del indicador en la última vela; {@code null} si aún no hay velas bastantes. */
+    /** Valor de la línea {@code line} del indicador en la última vela; {@code null} si aún no hay velas bastantes o va corrida a la izquierda. */
     public static Double last(String kind, Map<String, Double> params, String line, double[] closes) {
         if (closes.length == 0) return null;
         int n = (int) Math.round(param(params, "n", 20));
@@ -34,7 +35,8 @@ public final class IndicatorMath {
             case "bb" -> bollinger(closes, n, param(params, "k", 2), line);
             default -> null;
         };
-        return out == null ? null : out[out.length - 1];
+        int at = closes.length - 1 - (int) Math.round(param(params, "off", 0));
+        return out == null || at < 0 || at >= out.length ? null : out[at];
     }
 
     private static double param(Map<String, Double> p, String key, double def) {

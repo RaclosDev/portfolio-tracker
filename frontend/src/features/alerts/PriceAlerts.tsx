@@ -6,7 +6,7 @@ import { api, ApiError, authorizedFetch } from '../../api/client.ts';
 import { keys, useSettings } from '../../api/hooks.ts';
 import { parseBody } from '../../api/responseBody.ts';
 import { parseAlertPrice, typedPrice } from './alertPrice.ts';
-import { alertLine, trendValueNow } from './trendLine.ts';
+import { alertLine, priceMoment, trendValueAt, type LineChart, type PriceMoment } from './trendLine.ts';
 import { tickRound } from './quickPrice.ts';
 import { QuickPrices } from './QuickPrices.tsx';
 import { applyAlertsUpdate, undoAlertsUpdate, type AlertChanges, type AlertsUpdate } from './alertsUpdate.ts';
@@ -251,16 +251,20 @@ interface TrendProps {
   drawing: { points: { t: string; p: number }[] };
   /** Minutos de la vela del gráfico, o null si es de un día o más. */
   step: number | null;
+  /** Las velas del gráfico y dónde cae en ellas cada fecha: con horario ampliado, la línea se mide con ellas. */
+  chart: LineChart;
+  /** De cuándo es el precio: la línea se mira en ese momento. */
+  quote: PriceMoment | null;
   current: number | null;
   currency?: string | null;
   onClose: () => void;
 }
 
 /** Aviso al romper una línea de tendencia dibujada (se prolonga en el tiempo, como en TradingView). */
-export function TrendAlertDialog({ symbol, name, drawing, step, current, currency, onClose }: TrendProps) {
+export function TrendAlertDialog({ symbol, name, drawing, step, chart, quote, current, currency, onClose }: TrendProps) {
   const pa = usePriceAlerts();
-  const line = alertLine(drawing.points, step);
-  const now = trendValueNow(symbol, line);
+  const [line] = useState(() => alertLine(drawing.points, step, symbol, chart));
+  const now = trendValueAt(symbol, line, priceMoment(quote));
   const [op, setOp] = useState<PriceAlert['op']>(current != null && now != null && current > now ? 'below' : 'above');
   const [note, setNote] = useState('');
   const submit = async (e: React.FormEvent) => {
