@@ -35,18 +35,62 @@ export const USER_DATA = {
 export const isAffected = (key: unknown, only?: readonly string[]) =>
   only ? only.includes(String(key)) : !NOT_USER_DATA.has(String(key));
 
-/** Guardados de esta visita, cada uno con lo que cambia. */
-const saves: (readonly string[] | undefined)[] = [];
-export const noteSave = (only?: readonly string[]) => void saves.push(only);
+/** Lo que cambia cada ruta de guardado; las que no están (importar, restaurar, deshacer…) cambian de todo. */
+const ROUTES: readonly (readonly [string, readonly string[]])[] = [
+  ['/api/prefs', ['prefs']],
+  ['/api/settings/price-alerts', ['settings']],
+  ['/api/items', USER_DATA.items],
+  ['/api/lists', USER_DATA.lists],
+  ['/api/orders/touched', ['touchedOrders']],
+  ['/api/visited', ['visited', 'watchlist']],
+  ['/api/operations', USER_DATA.operations],
+  ['/api/instruments', USER_DATA.operations],
+  ['/api/drawings', ['drawings']],
+];
+/** No guardan nada del usuario: el acceso, lo del propio móvil (la app de Android lo manda justo al volver) y las comprobaciones. */
+const NOT_A_SAVE = /^\/api\/(auth\/|push\/|client-errors|users\/me\/android-app|alerts\/check|orders\/touched\/check)/;
+
+interface Save { only?: readonly string[]; open: boolean }
+/** Guardados de esta visita, los que aún no han contestado incluidos. Los apunta `client.ts`, así que no se escapa ninguno. */
+const saves: Save[] = [];
+/** ¿Hay alguno sin contestar? */
+export const isWriting = () => saves.some((s) => s.open);
+
+/** Apunta un guardado que sale ahora; devuelve cómo decir que ya ha contestado. */
+export function noteSave(method: string, url: string): () => void {
+  if (method === 'GET' || NOT_A_SAVE.test(url)) return () => undefined;
+  const save: Save = { only: ROUTES.find(([route]) => url.startsWith(route))?.[1], open: true };
+  saves.push(save);
+  return () => { save.open = false; };
+}
 
 /**
- * «Actualizar»: la petición que se salta la caché del servidor. Va aparte de la consulta, así que guardar algo no la
- * cancela: si entretanto se ha guardado algo que la toca, su respuesta es de antes (volvía a enseñar lo borrado) y se
- * pide otra vez.
+ * La única regla para poner en la caché una respuesta que puede llegar tarde. Se llama ANTES de pedirla y devuelve cómo
+ * ponerla, clave a clave: si desde entonces ha habido un guardado que toca esa clave (o había uno sin contestar), la
+ * respuesta puede ser de antes: no pisa lo que hay y esa clave se vuelve a pedir. Se espera a que quede al día.
+ *
+ * `own`: guardados propios (la respuesta de un guardado no es vieja por él mismo). `newest`: tampoco pisa lo que haya
+ * llegado o se haya cambiado aquí después de pedirla.
  */
-export async function forceRefresh<T>(qc: QueryClient, queryKey: QueryKey, ask: () => Promise<T>): Promise<void> {
+export function beforeAsking(qc: QueryClient, { own = 0, newest = false } = {}) {
+  const since = Date.now();
   const from = saves.length;
-  const data = await ask();
-  if (saves.slice(from).some((only) => isAffected(queryKey[0], only))) await qc.invalidateQueries({ queryKey, exact: true });
-  else qc.setQueryData(queryKey, data);
+  const open = saves.filter((s) => s.open);
+  /** Devuelve si la ha puesto; si no, `settled` avisa cuando se ha vuelto a pedir. */
+  return (queryKey: QueryKey, data: unknown): { put: boolean; settled: Promise<void> } => {
+    const now = qc.getQueryState(queryKey);
+    if (now?.data !== undefined) {
+      if (newest && now.dataUpdatedAt > since && !now.isInvalidated) return { put: false, settled: Promise.resolve() };
+      const touching = [...open, ...saves.slice(from)].filter((s) => isAffected(queryKey[0], s.only)).length;
+      if (touching > own) return { put: false, settled: qc.invalidateQueries({ queryKey, exact: true }) };
+    }
+    qc.setQueryData(queryKey, data);
+    return { put: true, settled: Promise.resolve() };
+  };
+}
+
+/** «Actualizar»: la petición que se salta la caché del servidor. Va aparte de la consulta: guardar algo no la cancela. */
+export async function forceRefresh<T>(qc: QueryClient, queryKey: QueryKey, ask: () => Promise<T>): Promise<void> {
+  const put = beforeAsking(qc);
+  await put(queryKey, await ask()).settled;
 }

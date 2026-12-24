@@ -1,4 +1,5 @@
 import { lastCarteraPath, parseRoute } from '../routes.ts';
+import { APP_ICON } from './appIcon.ts';
 /**
  * Marcadores de carga con la forma de lo que va a salir (tabla, tarjetas, gráfico), en lugar de un «Cargando…».
  * Llevan `role="status"` con el texto para lectores de pantalla; el brillo se quita con «reducir movimiento».
@@ -124,7 +125,7 @@ export function AppSkeleton({ page }: { page: 'lista' | 'cartera' }) {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <img src="/favicon.svg" alt="" width={24} height={24} />
+          <img src={APP_ICON} alt="" width={24} height={24} />
           <span className="brand__name">Portfolio Tracker</span>
         </div>
         <span className="skel-seg" aria-hidden="true">

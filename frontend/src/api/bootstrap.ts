@@ -1,11 +1,11 @@
 import { VISITED_LIST_ID } from '@/shared';
-import type { QueryClient } from '@tanstack/react-query';
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { touchedKey } from '../components/TouchedOrders.tsx';
-import { api, AUTH_CHANGED, LS_SNAPSHOT, type Bootstrap } from './client.ts';
+import { api, AUTH_CHANGED, LS_SNAPSHOT, type Bootstrap, type Prefs } from './client.ts';
 import { keys, prefetchForOffline } from './hooks.ts';
 import { prefetchHistory } from './savedHistory.ts';
-import { claimLocalPrefs, uploadLocalPrefs } from '../lib/accountPrefs.ts';
-import { isAffected, noteSave } from './userData.ts';
+import { claimLocalPrefs, restorePending, settlePending, uploadLocalPrefs } from '../lib/accountPrefs.ts';
+import { beforeAsking, isAffected } from './userData.ts';
 import { LS_LIST, LS_PAGE } from '../routes.ts';
 
 export { LS_LIST, LS_PAGE };
@@ -15,14 +15,21 @@ const SNAPSHOT_MAX_AGE_MS = 3 * 24 * 3600_000;
 
 interface Snapshot { account: string; savedAt: number; data: Bootstrap }
 
-function apply(qc: QueryClient, b: Bootstrap) {
-  qc.setQueryData(keys.settings, b.settings);
-  if (b.prefs) qc.setQueryData(keys.prefs, b.prefs);
-  qc.setQueryData(keys.lists, b.lists);
-  qc.setQueryData(keys.visited, b.visited);
-  qc.setQueryData(touchedKey, b.touchedOrders);
-  qc.setQueryData(keys.portfolio, b.portfolio);
-  if (b.listId != null && b.watchlist) qc.setQueryData(keys.watchlist(b.listId), b.watchlist);
+/** Lo que trae el arranque conjunto, por su clave. */
+const parts = (b: Bootstrap): [QueryKey, unknown][] => [
+  [keys.settings, b.settings],
+  ...(b.prefs ? [[keys.prefs, b.prefs] as [QueryKey, unknown]] : []),
+  [keys.lists, b.lists],
+  [keys.visited, b.visited],
+  [touchedKey, b.touchedOrders],
+  [keys.portfolio, b.portfolio],
+  ...(b.listId != null && b.watchlist ? [[keys.watchlist(b.listId), b.watchlist] as [QueryKey, unknown]] : []),
+];
+
+/** Pone el arranque conjunto en la caché sin pisar lo guardado mientras llegaba (ver `beforeAsking`). */
+function putLate(qc: QueryClient, put: ReturnType<typeof beforeAsking>, b: Bootstrap) {
+  const again = parts(b).map(([key, data]) => put(key, data)).filter((r) => !r.put).map((r) => r.settled);
+  if (again.length) void Promise.all(again).then(() => refreshSnapshot(qc), () => undefined);
 }
 
 /**
@@ -45,7 +52,9 @@ export function seedFromSnapshot(qc: QueryClient, account: string | null): boole
     // Lo que se estaba renovando entonces no se pide aparte: la primera pantalla de ahora ya está en camino.
     delete snap.data.portfolio?.renew;
     delete snap.data.watchlist?.renew;
-    apply(qc, snap.data);
+    for (const [key, data] of parts(snap.data)) qc.setQueryData(key, data);
+    keepSnapshotFresh(qc, account);
+    restorePending(qc, account);
     return true;
   } catch {
     return false;
@@ -55,16 +64,12 @@ export function seedFromSnapshot(qc: QueryClient, account: string | null): boole
 const visiblePage = () => (localStorage.getItem(LS_PAGE) === 'cartera' ? 'cartera' : 'lista');
 const savedList = () => Number(localStorage.getItem(LS_LIST)) || null;
 
-/**
- * La primera pantalla otra vez, para la app que ya estaba abierta. Devuelve cómo ponerla en la caché: no hace nada si
- * alguno de sus datos ha cambiado aquí desde `since` (una preferencia tocada mientras viajaba la respuesta).
- */
-export async function fetchFirstScreen(): Promise<(qc: QueryClient, since: number) => void> {
+/** La primera pantalla otra vez, para la app que ya estaba abierta. Devuelve cómo ponerla en la caché. */
+export async function fetchFirstScreen(qc: QueryClient): Promise<() => void> {
+  const put = beforeAsking(qc, { newest: true });
   const b = await api.bootstrap(savedList(), visiblePage());
-  return (qc, since) => {
-    const shown = [keys.settings, keys.prefs, keys.lists, keys.visited, touchedKey, keys.portfolio, ...(b.listId != null ? [keys.watchlist(b.listId)] : [])];
-    if (shown.some((key) => (qc.getQueryState(key)?.dataUpdatedAt ?? 0) > since)) return;
-    apply(qc, b);
+  return () => {
+    putLate(qc, put, b);
     refreshSnapshot(qc);
   };
 }
@@ -78,25 +83,35 @@ export async function seedFirstScreen(qc: QueryClient, account?: string): Promis
   const page = visiblePage();
   const saved = savedList();
   // Antes de pintar nada con esta cuenta: las preferencias que dejó otra cuenta (o la demo) no son suyas.
-  if (account && account !== 'anonymous') claimLocalPrefs(account);
+  if (account && account !== 'anonymous') {
+    claimLocalPrefs(account);
+    keepSnapshotFresh(qc, account);
+    restorePending(qc, account);
+  }
+  // Con la copia ya a la vista se puede haber borrado una operación o cambiado un orden antes de que llegue.
+  const put = beforeAsking(qc, { newest: true });
   try {
     const b = await api.bootstrap(saved, page);
-    apply(qc, b);
+    putLate(qc, put, b);
     // En Vigilar, después de lo que pide ella: que entrar en Cartera no empiece de cero.
-    if (page === 'cartera') prefetchHistory(qc, b.portfolio);
+    if (page === 'cartera') prefetchHistory(qc, qc.getQueryData<Bootstrap['portfolio']>(keys.portfolio) ?? b.portfolio);
     setTimeout(() => {
       const now = qc.getQueryData<Bootstrap['portfolio']>(keys.portfolio);
       if (!now || document.hidden || localStorage.getItem(AUTH_CHANGED) !== account) return;
       if (page !== 'cartera') prefetchHistory(qc, now);
       if (now.operations.length) prefetchForOffline(qc);
     }, 4000);
-    if (b.prefs && account && account !== 'anonymous') uploadLocalPrefs(qc, b.prefs);
+    if (b.prefs && account && account !== 'anonymous') {
+      settlePending(qc, b.prefs);
+      uploadLocalPrefs(qc, qc.getQueryData<Prefs>(keys.prefs) ?? b.prefs);
+    }
     // Con la copia a la vista se puede haber abierto otra lista mientras llegaba: se recuerda esa, si aún existe.
     const open = savedList();
-    if (b.listId != null && open !== VISITED_LIST_ID && !b.lists.some((l) => l.id === open)) localStorage.setItem(LS_LIST, String(b.listId));
+    if (b.listId != null && open !== VISITED_LIST_ID && !(qc.getQueryData<Bootstrap['lists']>(keys.lists) ?? b.lists).some((l) => l.id === open)) localStorage.setItem(LS_LIST, String(b.listId));
     if (account && account !== 'anonymous') {
       try {
-        localStorage.setItem(LS_SNAPSHOT, JSON.stringify({ account, savedAt: Date.now(), data: b } satisfies Snapshot));
+        localStorage.setItem(LS_SNAPSHOT, JSON.stringify({ account, savedAt: Date.now(), data: current(qc, b) } satisfies Snapshot));
+        if (open) keepListInSnapshot(qc, open);
       } catch {
         localStorage.removeItem(LS_SNAPSHOT); // sin hueco: se prescinde de la copia
       }
@@ -117,7 +132,6 @@ export async function seedFirstScreen(qc: QueryClient, account?: string): Promis
  * (con `settled` sí: quien pinta el cambio por su cuenta no lo suelta hasta tener los datos nuevos).
  */
 export async function invalidateUserData(qc: QueryClient, only?: readonly string[], settled = false): Promise<void> {
-  noteSave(only);
   const fresh = qc.invalidateQueries({ predicate: (query) => isAffected(query.queryKey[0], only) }).then(() => refreshSnapshot(qc));
   await (settled ? fresh : Promise.race([fresh, new Promise((done) => setTimeout(done, 1000))]));
 }
@@ -127,32 +141,65 @@ export function keepListInSnapshot(qc: QueryClient, listId: number) {
   try {
     const snap = JSON.parse(localStorage.getItem(LS_SNAPSHOT) ?? 'null') as Snapshot | null;
     const watchlist = qc.getQueryData<Bootstrap['watchlist']>(keys.watchlist(listId));
-    if (!snap || !watchlist || snap.data.listId === listId) return;
+    if (!snap || !ownSnapshot(snap) || !watchlist || snap.data.listId === listId) return;
     localStorage.setItem(LS_SNAPSHOT, JSON.stringify({ ...snap, data: { ...snap.data, listId, watchlist } } satisfies Snapshot));
   } catch {
     // Sin copia o sin hueco: la siguiente carga la rehace.
   }
 }
 
+/** Lo que hay ahora en la caché; lo que falte, de `d`. */
+const current = (qc: QueryClient, d: Bootstrap): Bootstrap => ({
+  ...d,
+  settings: qc.getQueryData(keys.settings) ?? d.settings,
+  prefs: qc.getQueryData(keys.prefs) ?? d.prefs,
+  lists: qc.getQueryData(keys.lists) ?? d.lists,
+  visited: qc.getQueryData(keys.visited) ?? d.visited,
+  touchedOrders: qc.getQueryData(touchedKey) ?? d.touchedOrders,
+  portfolio: qc.getQueryData(keys.portfolio) ?? d.portfolio,
+  watchlist: d.listId != null ? qc.getQueryData(keys.watchlist(d.listId)) ?? d.watchlist : d.watchlist,
+});
+
+/** Cuenta de lo que hay en la caché de esta página: en la copia que otra cuenta haya dejado en otra pestaña no se escribe. */
+let cacheAccount: string | null = null;
+const ownSnapshot = (snap: Snapshot) => cacheAccount === null || snap.account === cacheAccount;
+
 /** La copia de la primera pantalla se rehace con lo que acaba de llegar, sin pedir el arranque conjunto otra vez. */
-function refreshSnapshot(qc: QueryClient) {
+function refreshSnapshot(qc: QueryClient, date = true) {
   try {
     const raw = localStorage.getItem(LS_SNAPSHOT);
     if (!raw) return;
     const snap = JSON.parse(raw) as Snapshot;
-    const d = snap.data;
-    const data: Bootstrap = {
-      ...d,
-      settings: qc.getQueryData(keys.settings) ?? d.settings,
-      prefs: qc.getQueryData(keys.prefs) ?? d.prefs,
-      lists: qc.getQueryData(keys.lists) ?? d.lists,
-      visited: qc.getQueryData(keys.visited) ?? d.visited,
-      touchedOrders: qc.getQueryData(touchedKey) ?? d.touchedOrders,
-      portfolio: qc.getQueryData(keys.portfolio) ?? d.portfolio,
-      watchlist: d.listId != null ? qc.getQueryData(keys.watchlist(d.listId)) ?? d.watchlist : d.watchlist,
-    };
-    localStorage.setItem(LS_SNAPSHOT, JSON.stringify({ account: snap.account, savedAt: Date.now(), data } satisfies Snapshot));
+    if (!ownSnapshot(snap)) return;
+    localStorage.setItem(LS_SNAPSHOT, JSON.stringify({ account: snap.account, savedAt: date ? Date.now() : snap.savedAt, data: current(qc, snap.data) } satisfies Snapshot));
   } catch {
     // Sin copia (o sin hueco para guardarla): la siguiente carga la rehace.
   }
+}
+
+/** Lo que cambia sin pasar por `invalidateUserData` (un orden elegido, el efectivo, una orden descartada, un valor visitado). */
+const SMALL = new Set<unknown>(['settings', 'prefs', 'lists', 'visited', 'touchedOrders']);
+const watched = new WeakSet<QueryClient>();
+
+/** Desde aquí cada cambio de esos entra en la copia, con un respiro para juntar los seguidos; al cerrar, ya. */
+function keepSnapshotFresh(qc: QueryClient, account: string) {
+  cacheAccount = account;
+  if (watched.has(qc)) return;
+  watched.add(qc);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const last = new Map<unknown, unknown>();
+  const write = () => {
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    timer = undefined;
+    refreshSnapshot(qc, false); // los precios siguen siendo los de entonces
+  };
+  qc.getQueryCache().subscribe(({ type, query }) => {
+    const [key] = query.queryKey;
+    if (type !== 'updated' || !SMALL.has(key) || query.state.data === undefined || last.get(key) === query.state.data) return;
+    last.set(key, query.state.data);
+    timer ??= setTimeout(write, 300);
+  });
+  globalThis.window?.addEventListener('pagehide', write);
+  globalThis.document?.addEventListener('visibilitychange', write);
 }

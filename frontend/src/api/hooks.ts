@@ -3,7 +3,7 @@ import { keepPreviousData, notifyManager, useMutation, useQuery, useQueryClient,
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { invalidateUserData } from './bootstrap.ts';
 import { prefetchUnseen, rememberedQuery } from './lastSeen.ts';
-import { forceRefresh, USER_DATA } from './userData.ts';
+import { beforeAsking, forceRefresh, USER_DATA } from './userData.ts';
 import { api, isUnconfirmed, type SettingsPatch, type Session } from './client.ts';
 import { pollInterval, renewing } from './marketPoll.ts';
 
@@ -98,13 +98,15 @@ export function useUpdateSettings() {
   const qc = useQueryClient();
   const invalidate = useInvalidateAll();
   return useMutation({
-    mutationFn: (p: SettingsPatch) => api.updateSettings(p),
-    // Lo guardado, ya: si la petición siguiente fallaba o tardaba, la app volvía a los ajustes de antes.
-    onSuccess: async (saved) => {
+    mutationFn: async (p: SettingsPatch) => {
+      const put = beforeAsking(qc, { own: 1 });
+      const saved = await api.updateSettings(p);
+      // Lo guardado, ya: si la petición siguiente fallaba o tardaba, la app volvía a los ajustes de antes.
       await qc.cancelQueries({ queryKey: keys.settings });
-      qc.setQueryData(keys.settings, saved);
-      await invalidate();
+      put(keys.settings, saved);
+      return saved;
     },
+    onSuccess: invalidate,
   });
 }
 

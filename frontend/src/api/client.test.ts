@@ -322,13 +322,15 @@ describe('cliente de la API: escrituras', () => {
 });
 
 describe('guardados que cambian la pantalla', () => {
-  it('lo del propio móvil no cuenta; una preferencia, sí', async () => {
-    const { api, writesSeen } = await load();
-    handler = () => json(200, {});
+  it('lo del propio móvil no cuenta; crear una lista, sí, mientras no contesta', async () => {
+    const { api } = await load();
+    const { isWriting } = await import('./userData.ts');
+    const during: boolean[] = [];
+    handler = () => { during.push(isWriting()); return json(200, {}); };
     await api.nativeProbe('t').catch(() => undefined);
     await api.androidAppVersion(4).catch(() => undefined);
-    expect(writesSeen().total).toBe(0);
     await api.createList('Bancos').catch(() => undefined);
-    expect(writesSeen().total).toBe(1);
+    expect(during).toEqual([false, false, true]);
+    expect(isWriting()).toBe(false);
   });
 });

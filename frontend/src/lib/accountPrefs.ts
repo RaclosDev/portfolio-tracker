@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
-import { api, ApiError, AUTH_CHANGED, DEMO, type Prefs } from '../api/client.ts';
+import { api, ApiError, AUTH_CHANGED, DEMO, LS_PENDING_PREFS, sessionHinted, type Prefs, type Session } from '../api/client.ts';
 import { keys } from '../api/hooks.ts';
+import { beforeAsking } from '../api/userData.ts';
 import { toast } from '../components/feedback.tsx';
 import { trackSaving } from './saving.ts';
 
@@ -17,11 +18,24 @@ import { trackSaving } from './saving.ts';
 /** Tiempo que se juntan los cambios seguidos (arrastrar un color, varios clics) antes de mandarlos. */
 const SEND_DELAY_MS = 600;
 
-let pending: Prefs = {};
-/** Mandado y aún sin respuesta: hasta que llega, manda sobre lo que traiga una lectura anterior. */
-let inflight: Prefs = {};
-/** Lo último elegido en cada preferencia: lo que se reintenta tras un fallo no puede pisar un cambio posterior ya guardado. */
-const latest: Prefs = {};
+/** Lo elegido que la cuenta aún no ha confirmado. `at`: cuándo se eligió. */
+interface Entry {
+  value: unknown;
+  at: number;
+  /** Lo que la cuenta puede tener sin que nadie más lo haya tocado: lo de antes y lo que se le ha mandado. Sin saberlo, nada. */
+  seen?: (string | null)[];
+}
+interface Stored { account: string; values: Record<string, Entry> }
+
+let entries: Record<string, Entry> = {};
+/** Lo que viaja ahora. Va un envío cada vez: con dos a la vez, el primero podía contestar o guardarse el último. */
+let sending: Prefs | null = null;
+/** Las que iban con una que el servidor no ha admitido: se mandan de una en una. */
+let alone = new Set<string>();
+/** Guardadas en el navegador: si luego no están, las ha enviado otra pestaña. */
+const kept = new Set<string>();
+/** Recuperadas de otra visita y aún sin comparar con lo que tiene ahora la cuenta. */
+let unchecked = new Set<string>();
 /** Cuenta que ha elegido lo pendiente: a otra que entre en este navegador no se le manda. */
 let owner: string | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -41,21 +55,79 @@ const subscribe = (listener: () => void) => {
 };
 const changed = () => listeners.forEach((listener) => listener());
 
-/** Lo elegido en esta sesión que el servidor aún no ha confirmado. */
-const unsent = (key: string) => (key in pending ? pending[key] : inflight[key]);
-trackSaving(() => Object.keys(pending).length + Object.keys(inflight).length > 0);
+/** Lo elegido que el servidor aún no ha confirmado. */
+const unsent = (key: string) => entries[key]?.value;
+const unsentAll = (): Prefs => Object.fromEntries(Object.entries(entries).map(([k, e]) => [k, e.value]));
+trackSaving(() => Object.keys(entries).length > 0);
 
 const account = () => (DEMO ? DEMO_OWNER : localStorage.getItem(AUTH_CHANGED));
+
+/** Texto para comparar: la cuenta puede devolver las claves de un objeto en otro orden. `null`: no lo tiene. */
+const text = (value: unknown): string | null => JSON.stringify(value, (_, v: unknown) =>
+  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v) ?? null;
+
+/** Lo pendiente que hay en el navegador, si es de quien lo ha elegido aquí. */
+function readStored(): Stored | null {
+  try {
+    const stored = JSON.parse(localStorage.getItem(LS_PENDING_PREFS) ?? 'null') as Stored | null;
+    return stored && stored.account === owner && typeof stored.values === 'object' ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Cada pestaña toca solo sus claves. En la demo, o con la sesión cerrada (que lo borra), no se guarda nada. */
+function store(edit: (values: Stored['values']) => void) {
+  if (DEMO || !owner || owner === 'anonymous' || owner !== account() || !sessionHinted()) return;
+  const values = readStored()?.values ?? {};
+  edit(values);
+  try {
+    localStorage.setItem(LS_PENDING_PREFS, JSON.stringify({ account: owner, values } satisfies Stored));
+    for (const key of Object.keys(values)) if (values[key] === entries[key]) kept.add(key);
+  } catch {
+    /* sin hueco: queda pendiente mientras la página siga abierta */
+  }
+}
+const keep = (key: string) => store((values) => { values[key] = entries[key]!; });
+
+function forget(key: string) {
+  const entry = entries[key];
+  delete entries[key];
+  kept.delete(key);
+  unchecked.delete(key);
+  alone.delete(key);
+  if (entry) store((values) => { if (values[key]?.at === entry.at) delete values[key]; });
+}
+
+/** Otra pestaña ha podido enviar lo mismo, o cambiarlo después: vale lo último. */
+function followOtherTabs(qc: QueryClient) {
+  const stored = readStored();
+  let gone = false;
+  for (const [key, entry] of Object.entries(entries)) {
+    const other = stored?.values[key];
+    if (stored && !other && kept.has(key)) {
+      forget(key);
+      gone = true;
+    } else if (!other) keep(key);
+    else if (other.at > entry.at) entries[key] = other;
+  }
+  if (!gone) return;
+  void qc.invalidateQueries({ queryKey: keys.prefs });
+  changed();
+}
 
 function flush() {
   clearTimeout(timer);
   timer = undefined;
-  if (!client || Object.keys(pending).length === 0) return;
+  const qc = client;
+  if (!qc || sending || Object.keys(entries).length === 0) return;
   // Se está cambiando de cuenta en otra pestaña: esta se va a recargar.
   if (owner !== account()) return later();
-  const body = pending;
-  pending = {};
-  send(client, body);
+  if (unchecked.size) return check(qc);
+  followOtherTabs(qc);
+  const names = Object.keys(entries);
+  const one = names.find((k) => alone.has(k));
+  if (names.length) send(qc, one ? { [one]: entries[one]!.value } : unsentAll());
 }
 
 function later() {
@@ -66,52 +138,127 @@ function later() {
 const isRejected = (status: number) => status >= 400 && status < 500 && ![401, 408, 429].includes(status);
 
 function send(qc: QueryClient, body: Prefs) {
-  inflight = { ...inflight, ...body };
-  const done = () => {
-    for (const k of Object.keys(body)) if (inflight[k] === body[k]) delete inflight[k];
-  };
+  sending = body;
+  for (const [key, value] of Object.entries(body)) {
+    // Si la respuesta se pierde, lo que se encuentre luego en la cuenta puede ser esto.
+    const entry = entries[key]!;
+    const sent = text(value);
+    if (!entry.seen || entry.seen.includes(sent)) continue;
+    entry.seen = [...entry.seen, sent];
+    keep(key);
+  }
+  const put = beforeAsking(qc, { own: 1 });
+  /** Las que no se han vuelto a cambiar mientras viajaban. */
+  const same = () => Object.keys(body).filter((k) => k in entries && entries[k]!.value === body[k]);
   api.updatePrefs(body).then(
     (saved) => {
-      done();
+      sending = null;
       tries = broken = 0;
+      const done = same();
+      done.forEach(forget);
+      for (const k of Object.keys(body)) if (k in entries) { entries[k]!.seen = [text(body[k])]; keep(k); }
       // Una lectura que salió antes traería lo de antes. Lo que se haya cambiado mientras tanto sigue por encima.
       void qc.cancelQueries({ queryKey: keys.prefs });
-      qc.setQueryData<Prefs>(keys.prefs, { ...saved, ...inflight, ...pending });
+      // Con otro guardado cruzado (el efectivo), lo demás de la respuesta puede ser de antes: solo lo de aquí.
+      if (!put(keys.prefs, { ...saved, ...unsentAll() }).put) {
+        qc.setQueryData<Prefs>(keys.prefs, (prev) => prev && { ...prev, ...body, ...unsentAll() });
+      }
       changed();
+      if (timer === undefined) flush();
     },
     (e: unknown) => {
-      done();
+      sending = null;
       const status = e instanceof ApiError ? e.status : 0;
-      const current = Object.fromEntries(Object.entries(body).filter(([k, v]) => latest[k] === v));
-      const names = Object.keys(current);
+      const names = same();
       if (isRejected(status)) {
         // Si iban varias juntas, de una en una: solo se descarta la que el servidor no admite.
-        if (Object.keys(body).length > 1) return names.forEach((k) => send(qc, { [k]: current[k] }));
+        if (Object.keys(body).length > 1) {
+          alone = new Set(names);
+          return flush();
+        }
       } else if (status < 500 || ++broken <= MAX_BROKEN) {
         // Sin red (o con la sesión caducada) lo elegido sigue pendiente lo que haga falta.
-        pending = { ...current, ...pending };
-        if (names.length) later();
-        return changed();
+        return later();
       }
       broken = 0;
+      names.forEach(forget);
       void qc.invalidateQueries({ queryKey: keys.prefs });
       changed();
       if (status >= 500) toast('No se han podido guardar los últimos cambios de orden o filtros.', { kind: 'error' });
+      if (timer === undefined) flush();
     },
   );
 }
 
-function queue(qc: QueryClient, key: string, value: unknown) {
+/** `before`: las preferencias de la cuenta antes de este cambio, si se saben. */
+function queue(qc: QueryClient, key: string, value: unknown, before: Prefs | undefined) {
   client = qc;
-  if (owner !== account()) {
-    pending = {};
-    owner = account();
-  }
-  pending[key] = value;
-  latest[key] = value;
+  if (owner !== account()) disown();
+  owner = account();
+  entries[key] = { value, at: Date.now(), seen: entries[key]?.seen ?? (before && [text(before[key])]) };
+  unchecked.delete(key);
+  keep(key);
   clearTimeout(timer);
   timer = setTimeout(flush, SEND_DELAY_MS);
   changed();
+}
+
+/** Lo pendiente en esta página es de otra cuenta: aquí se olvida (lo suyo guardado no se toca). */
+function disown() {
+  entries = {};
+  kept.clear();
+  unchecked.clear();
+  alone.clear();
+}
+
+/** Al abrir: lo que quedó sin enviar en este navegador, si es de esta cuenta. Se ve ya; se envía tras `settlePending`. */
+export function restorePending(qc: QueryClient, id: string) {
+  if (DEMO || owner === id) return;
+  disown();
+  client = qc;
+  owner = id;
+  const stored = readStored();
+  // Lo que dejó otra cuenta se borra, como sus demás copias.
+  if (!stored) return localStorage.removeItem(LS_PENDING_PREFS);
+  for (const [key, entry] of Object.entries(stored.values)) {
+    if (!isSyncedKey(key) || typeof entry?.at !== 'number') continue;
+    entries[key] = entry;
+    kept.add(key);
+    unchecked.add(key);
+  }
+  if (!unchecked.size) return;
+  changed();
+  later();
+}
+
+/**
+ * Lo recuperado de otra visita, ante lo que la cuenta tiene ahora. Si sigue como se dejó, se envía. Si alguien lo ha
+ * cambiado desde entonces (otro dispositivo), se queda lo de la cuenta: no se sabe cuál es más nuevo, y lo de la cuenta
+ * ya se está usando en los demás. Lo que se elige con la app abierta se envía siempre.
+ */
+export function settlePending(qc: QueryClient, server: Prefs) {
+  if (!unchecked.size) return;
+  const from = [...unchecked];
+  unchecked = new Set();
+  for (const key of from) {
+    const entry = entries[key];
+    if (!entry) continue;
+    const now = text(server[key]);
+    if (now === text(entry.value) || (entry.seen && !entry.seen.includes(now))) forget(key);
+  }
+  client = qc;
+  changed();
+  flush();
+}
+
+/** El arranque conjunto no ha llegado a compararlo (sin red): se pregunta antes de enviar, y solo con la sesión de esa cuenta. */
+function check(qc: QueryClient) {
+  if (qc.getQueryData<Session>(['session'])?.user?.id !== owner) return later();
+  const put = beforeAsking(qc);
+  api.prefs().then((server) => {
+    put(keys.prefs, server);
+    settlePending(qc, server);
+  }, later);
 }
 
 if (typeof window !== 'undefined') {
@@ -167,7 +314,7 @@ const SYNCED_PREFIXES = ['watchlist.velas.', 'watchlist.orden.', 'watchlist.filt
 const SYNCED_KEYS = new Set([
   'cartera.filtros', 'watchlist.ficha.movil', 'watchlist.evolucion.indice', 'watchlist.detalle.vista',
   'watchlist.cartera.reparto', 'watchlist.cartera.evolucion', 'watchlist.cartera.detalle.pestana', 'watchlist.cartera.detalle.resumen',
-  'watchlist.cartera.columnaMovil', 'watchlist.cartera.etiquetas',
+  'watchlist.cartera.columnaMovil', 'watchlist.cartera.etiquetas', 'cartera.dividendos.ocultos', 'cartera.splits.ocultos',
 ]);
 export const isSyncedKey = (key: string) => SYNCED_KEYS.has(key) || SYNCED_PREFIXES.some((p) => key.startsWith(p));
 
@@ -207,9 +354,9 @@ export function uploadLocalPrefs(qc: QueryClient, server: Prefs) {
   try {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (!key || !isSyncedKey(key) || key in server || key in pending) continue;
+      if (!key || !isSyncedKey(key) || key in server || key in entries) continue;
       const value = readLocal(key);
-      if (value !== undefined && value !== null) queue(qc, key, value);
+      if (value !== undefined && value !== null) queue(qc, key, value, server);
     }
   } catch {
     /* sin almacenamiento: nada que subir */
@@ -241,7 +388,7 @@ export function useAccountPref<T>(key: string, fallback: T, valid: (v: unknown) 
   useEffect(() => {
     const now = readLocal(key);
     if (server && !(key in server) && unsent(key) === undefined && now !== undefined && valid(now)) {
-      queue(qc, key, now);
+      queue(qc, key, now, server);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, key]);
@@ -259,11 +406,12 @@ export function useAccountPref<T>(key: string, fallback: T, valid: (v: unknown) 
         ? (update as (prev: T) => T)(pick(qc.getQueryData<Prefs>(keys.prefs), readLocal(key), key, fallback, valid))
         : update;
       writeLocal(key, next);
+      const before = qc.getQueryData<Prefs>(keys.prefs);
       // Una lectura en camino traería lo de antes; la primera se deja llegar, que aún no se sabe nada de la cuenta.
-      if (qc.getQueryData(keys.prefs)) void qc.cancelQueries({ queryKey: keys.prefs });
+      if (before) void qc.cancelQueries({ queryKey: keys.prefs });
       // Sin saber aún lo de la cuenta no se inventa: parecería que no tiene nada más. Se ve por lo pendiente.
       qc.setQueryData<Prefs>(keys.prefs, (prev) => prev && { ...prev, [key]: next });
-      queue(qc, key, next);
+      queue(qc, key, next, before);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [qc, key],
