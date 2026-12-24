@@ -23,6 +23,7 @@ import { Icon } from './components/Icon.tsx';
 import { HoverInfo } from './components/HoverInfo.tsx';
 import { useOnline } from './lib/useOnline.ts';
 import { PricesOffline } from './lib/pricesOffline.ts';
+import { whileSaving } from './lib/saving.ts';
 import { MOBILE, useMedia } from './lib/useMedia.ts';
 import { backSettled, closeAll } from './components/backClose.ts';
 import { unlocked } from './lib/openPath.ts';
@@ -193,7 +194,7 @@ function AppScreen({ route }: { route: AppRoute }) {
    * del error, «No se pudo guardar», hacía apuntarla dos veces) y «Reintentar» repite solo este paso.
    */
   const followUp = (trace: OperationTrace, failed: string, step: () => Promise<void>): Promise<void> => {
-    const run = step().catch(() => {
+    const run = whileSaving(step()).catch(() => {
       if (!trace.undone) trace.notice = toast(offlineHint(failed), { kind: 'error', action: { label: 'Reintentar', onClick: () => followUp(trace, failed, step) } });
     });
     trace.pending.push(run);
@@ -224,7 +225,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   const proposeLevels = (trace: OperationTrace, symbol: string | null, op: Pick<OperationInput, 'type' | 'date' | 'price'>, currency: string) => {
     if (op.type !== 'buy' && op.type !== 'sell') return;
     const side = op.type;
-    void qc.fetchQuery({ queryKey: keys.items, queryFn: api.items }).then((items) => {
+    void whileSaving(qc.fetchQuery({ queryKey: keys.items, queryFn: api.items })).then((items) => {
       const groups = afterTrade(items, symbol, op);
       if (groups.length && !trace.undone) setLevelsAfter({ groups, named: groups.flat().length > 1, bought: op.price!, currency, side, trace });
     }, () => undefined); // la operación ya está guardada: sin esta ayuda no pasa nada
@@ -301,7 +302,7 @@ function AppScreen({ route }: { route: AppRoute }) {
         toast(offlineHint(failed), { kind: 'error', action: { label: 'Reintentar', onClick: run } });
       }
     };
-    void run();
+    void whileSaving(run());
   };
   /** Tras apuntar una compra o una venta: si ha cumplido un precio o la orden de ese valor en Vigilar, se ofrece ponerlos al día. */
   const operationSaved = (op: OperationInput, symbol: string | null, currency: string, quoteCurrency: string | null) => {

@@ -1,0 +1,29 @@
+/**
+ * Lo que aún se está guardando sin que haya un formulario abierto que lo diga: dibujos y preferencias pendientes, y los
+ * pasos que van detrás de una operación. Recargar entonces lo perdería.
+ */
+const saving = new Set<() => boolean>();
+
+/** Apunta cómo saber si queda algo por guardar. Devuelve cómo quitarlo. */
+export function trackSaving(check: () => boolean): () => void {
+  saving.add(check);
+  return () => { saving.delete(check); };
+}
+
+export const isSaving = () => [...saving].some((check) => check());
+
+/** Cuenta como guardado en curso hasta que `work` termine, también entre una petición y la siguiente. */
+export function whileSaving<T>(work: Promise<T>): Promise<T> {
+  return work.finally(trackSaving(() => true));
+}
+
+/** Lo más que se espera a que termine de guardarse. */
+const RELOAD_WAIT_MS = 3_000;
+
+/** Recarga pedida por el usuario: espera un momento a lo que se está guardando y, si no llega, el navegador pregunta. */
+export async function reloadWhenSaved(): Promise<void> {
+  const until = Date.now() + RELOAD_WAIT_MS;
+  while (isSaving() && navigator.onLine !== false && Date.now() < until) await new Promise((done) => setTimeout(done, 100));
+  if (isSaving()) window.addEventListener('beforeunload', (e) => e.preventDefault(), { once: true });
+  location.reload();
+}

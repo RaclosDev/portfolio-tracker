@@ -152,7 +152,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
     })
     .join(',');
   useEffect(() => {
-    if (!touchKey || DEMO || !touched.isSuccess) return;
+    if (!touchKey || DEMO || !touched.data) return;
     api.checkTouchedOrders().then((list) => qc.setQueryData(touchedKey, list), () => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [touchKey]);

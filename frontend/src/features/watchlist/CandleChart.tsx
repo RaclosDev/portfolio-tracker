@@ -350,7 +350,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
   // Lo guardado puede venir en el formato antiguo de las medias: se lee ya normalizado.
   const indicators = useMemo(() => storedInd.map((i) => normalizeIndicator(i)!), [storedInd]);
   // Quien ya tenía indicadores guardados de antes del volumen lo recibe una vez, como los nuevos.
-  const prefsReady = usePrefs().isSuccess;
+  const prefsReady = usePrefs().data !== undefined;
   useEffect(() => {
     if (!prefsReady || volumeAdded) return;
     setVolumeAdded(true);
@@ -2542,7 +2542,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
   const notes = [
     ((intraday ? intradayQ.data?.stale : candlesQ.data?.stale) || (showingSaved && candlesQ.isError)) && 'Datos guardados: la fuente no responde',
     showingSaved && !candlesQ.isError && 'Actualizando…',
-    adjustDiv && !flat && dividendsQ.isError && 'No se pudieron cargar los dividendos: precios sin ajustar',
+    adjustDiv && !flat && dividendsQ.isError && !dividendsQ.data && 'No se pudieron cargar los dividendos: precios sin ajustar',
   ].filter((n): n is string => !!n);
   const toggle = (icon: IconName, label: string, on: boolean, onClick: () => void, disabled = false) => (
     <button type="button" className={on ? 'on' : ''} aria-pressed={on} title={label} aria-label={label} disabled={disabled} onClick={onClick}>
@@ -2787,7 +2787,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
           aria-label="Ajustar por dividendos"
           disabled={flat}
           title={flat ? 'Los fondos ya reinvierten o reparten en su valor liquidativo'
-            : adjustDiv && dividendsQ.isSuccess && !dividends.length ? 'Este valor no tiene dividendos en las fuentes'
+            : adjustDiv && dividendsQ.data && !dividends.length ? 'Este valor no tiene dividendos en las fuentes'
             : adjustDiv ? 'Precios con dividendos: pulsa para verlos como cotizaron' : 'Ver los precios con dividendos'}
           onClick={() => setAdjustDiv(!adjustDiv)}
         >

@@ -1,5 +1,6 @@
 import { dismissToast, toast } from '../components/feedback.tsx';
 import { hasUnsaved } from '../components/unsaved.ts';
+import { reloadWhenSaved } from './saving.ts';
 
 let shown = 0;
 let quiet = 0;
@@ -19,7 +20,7 @@ export const withdrawReload = () => dismissToast(shown);
 /** Con algo a medias no se recarga sola: se dice y se ofrece (el navegador pregunta antes de perder lo escrito). */
 export function offerReload(message = 'No se ha podido cargar una parte de la app.', duration?: number): void {
   withdrawReload();
-  shown = toast(message, { kind: 'error', duration, action: { label: 'Recargar', onClick: () => location.reload() } });
+  shown = toast(message, { kind: 'error', duration, action: { label: 'Recargar', onClick: reloadWhenSaved } });
 }
 
 /**
@@ -34,5 +35,5 @@ export function onMissingChunk(): void {
   const last = Number(sessionStorage.getItem('watchlist.chunkReload') ?? 0);
   if (Date.now() - last < 60_000) return;
   sessionStorage.setItem('watchlist.chunkReload', String(Date.now()));
-  location.reload();
+  void reloadWhenSaved();
 }

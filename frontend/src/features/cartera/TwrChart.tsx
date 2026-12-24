@@ -144,7 +144,7 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
         <span>Tu cartera (ponderada por tiempo)</span>
         <span>{bench.name} con dividendos</span>
       </div>
-      {candles.isError && <p className="small muted">No se han podido cargar los precios de {bench.name}.</p>}
+      {candles.isError && !candles.data && <p className="small muted">No se han podido cargar los precios de {bench.name}.</p>}
     </div>
   );
 }

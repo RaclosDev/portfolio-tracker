@@ -84,7 +84,7 @@ export function PasskeySettings({ session }: { session: Session }) {
             {add.isPending ? 'Esperando al dispositivo…' : 'Añadir llave'}
           </button>
         : <span className="muted small">Este navegador no admite llaves de acceso.</span>}
-      {list.isError && <p className="error-box" role="alert">No se han podido cargar las llaves de acceso.</p>}
+      {list.isError && !list.data && <p className="error-box" role="alert">No se han podido cargar las llaves de acceso.</p>}
       {error && <p className="error-box" role="alert">{error}</p>}
       {confirming && (
         <ConfirmIdentityDialog
