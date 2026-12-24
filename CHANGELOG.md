@@ -8,6 +8,12 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Cartera
 
+- Renta: si vendes lo recomprado y vuelves a comprar dentro del plazo, la pérdida aplazada sigue aplazada, como indica la Agencia Tributaria (#353).
+- Renta: la pérdida aplazada ya no sale de menos cuando la venta incluye acciones vendidas al precio de compra (#353).
+- Renta: las cifras cuadran al céntimo, también con primas de emisión que tributan en parte (#353).
+- Fondos: tras un traspaso parcial se calcula bien qué pérdidas quedan aplazadas (#353).
+- «¿Y si vendo?»: cuenta bien los traspasos recibidos hoy y avisa del plazo de recompra si alguna de las compras pierde (#353).
+- Widget: la variación del día es correcta al comprar y vender en la misma sesión (#353).
 - Con un traspaso entre fondos en camino, la ganancia y el valor cuadran en toda la Cartera: sale como «Traspaso en camino» en En cartera, Reparto, Patrimonio y Exposición, y el fondo no aparece como cerrado hasta que llega (#352).
 - Pesos objetivo: basta con escribir «Santander» para que reconozca Banco Santander, si no hay otro valor con ese nombre (#352).
 - Pesos objetivo: al quitar un valor con el teclado, el foco sigue en la lista (#352).
@@ -29,6 +35,8 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Vigilar y ficha
 
+- Al abrir desde «Visitados» o el buscador un valor que ya vigilas, la ficha enseña tus precios y deja editarlos; «Otra lista» marca las listas que ya lo tienen (#353).
+- Una orden tocada justo durante una actualización del servidor sale en «Orden completada» enseguida (#353).
 - La ficha que abre el buscador ofrece lo mismo que la de su fila: apuntar una compra, una venta o un dividendo de lo que tienes, sin salir de ella (#352).
 - Si se corta la conexión al deshacer una compra o una venta, «Reintentar» termina de devolver la orden y los precios de Vigilar (#352).
 - «Orden completada» sale nada más abrir la lista o al deshacer una operación, sin esperar un minuto (#352).
@@ -51,6 +59,8 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Importar, exportar y copias
 
+- Importar operaciones reconoce los extractos de DEGIRO, Interactive Brokers, Trading 212, Trade Republic, Schwab, Fidelity, XTB, eToro, Revolut y MyInvestor sin tener que asignar columnas. Los splits ya no entran como una venta y una compra, las posiciones cerradas dan sus dos operaciones, y lo que el archivo no aclara queda en duda (#353).
+- Si la fuente de precios falla al buscar el cambio de un día, al importar sale «Reintentar» en vez de dar las filas por erróneas (#353).
 - Importar operaciones: la divisa se reconoce por su columna, por el símbolo del precio o por el título, y si el archivo no la deja clara se pregunta en vez de suponer euros (#352).
 - Importar operaciones: las cifras que no cuadran, las órdenes anuladas y los lotes cerrados de Interactive Brokers ya no entran solos. Las filas dudosas enseñan con qué datos se añadirían, y las que llevan el mismo aviso se marcan de una vez (#352).
 - Importar operaciones: si el archivo no trae el cambio de divisa (Interactive Brokers, Schwab), se usa el del día de cada operación, y se ve en el detalle de la fila (#352).
@@ -70,6 +80,11 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Gráfico
 
+- Las líneas dibujadas hacia el futuro en intradía, y sus avisos, cuentan las velas que el valor tiene de verdad: también en Corea, Brasil o Taiwán, con pausa de mediodía, en futuros y en valores con poca negociación (#353).
+- En semanas y en velas de varios días, el aviso de una línea avanza a la vez que el dibujo (#353).
+- El gráfico de 2 h y 3 h con horario ampliado y toda la historia ya no se atasca con cada precio (#353).
+- En la repetición se puede elegir una vela que esté debajo de un dibujo, y la fecha sale en español y en tu hora (#353).
+- Los ajustes de un indicador caben en móviles estrechos con letra grande (#353).
 - El aviso de una línea de tendencia usa siempre el precio que se ve en el gráfico: también con puntos a la derecha de la última vela, al comparar en % con escala logarítmica y con líneas dibujadas en diario y vistas en intradía (#352).
 - Una línea dibujada hacia el futuro ya no cambia de inclinación al empezar la sesión siguiente (#352).
 - El aviso de una línea de tendencia vale lo mismo que la línea del gráfico también con «Horario ampliado» y con escala logarítmica, y en los fondos no avanza hasta que hay precio nuevo (#351).

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ApiError, api } from '../../api/client.ts';
+import { useItems } from '../../api/hooks.ts';
 import { useBackClose } from '../../components/backClose.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { useMenuPopover } from '../../components/useMenuPopover.ts';
@@ -27,7 +28,7 @@ export interface PreviewPick {
  */
 type ListOption = { id: number; name: string; itemCount: number };
 
-export function SymbolPreview({ pick, existing, saved, settings, lists, listId, holdings, onBought, onSold, onIncome, onAdd, onNewList, onEdit, onPick, onClose }: {
+export function SymbolPreview({ pick, existing: inOpenList, saved, settings, lists, listId, holdings, onBought, onSold, onIncome, onAdd, onNewList, onEdit, onPick, onClose }: {
   pick: PreviewPick;
   /** La fila de la lista abierta, si el valor ya está en ella. */
   existing?: WatchlistRow;
@@ -35,7 +36,7 @@ export function SymbolPreview({ pick, existing, saved, settings, lists, listId, 
   saved?: WatchlistRow;
   settings: Settings;
   lists: ListOption[];
-  /** Lista abierta: es la del botón principal «Añadir a…». */
+  /** Lista abierta: es la del botón principal «Añadir a…». Sin ella, la primera que ya tenga el valor. */
   listId: number | null;
   /** Lo que hay en cartera; sin definir mientras no se sabe. */
   holdings?: HoldingRow[];
@@ -58,10 +59,15 @@ export function SymbolPreview({ pick, existing, saved, settings, lists, listId, 
   useBackClose(onClose);
 
   const symbol = pick.symbol.toUpperCase();
+  // En qué listas está ya: la ficha enseña sus precios y deja editarlos, y no se ofrece añadirlo donde ya está.
+  const itemsQ = useItems();
+  const mine = useMemo(() => new Map((itemsQ.data ?? []).filter((i) => i.symbol.toUpperCase() === symbol).map((i) => [i.listId, i])), [itemsQ.data, symbol]);
+  const current = lists.find((l) => l.id === listId) ?? lists.find((l) => mine.has(l.id)) ?? lists[0];
+  const own = current && mine.get(current.id);
   const quoteQ = useQuery({
     queryKey: ['quote', symbol],
     queryFn: () => api.quote(symbol),
-    enabled: !existing,
+    enabled: !inOpenList,
     retry: false,
     staleTime: 60_000,
     refetchInterval: settings.refreshSeconds * 1000,
@@ -70,20 +76,20 @@ export function SymbolPreview({ pick, existing, saved, settings, lists, listId, 
   const targetsQ = useQuery({
     queryKey: ['targets', symbol],
     queryFn: () => api.targets(symbol),
-    enabled: !existing && !!quote,
+    enabled: !inOpenList && !!quote,
     staleTime: 60 * 60_000,
   });
   const cur = quote?.currency;
   const fxQ = useQuery({
     queryKey: ['fx', settings.baseCurrency, cur],
     queryFn: () => api.fx([cur!], undefined, settings.baseCurrency),
-    enabled: !existing && !!cur && cur !== settings.baseCurrency,
+    enabled: !inOpenList && !!cur && cur !== settings.baseCurrency,
     staleTime: 5 * 60_000,
   });
 
   const preview = useMemo<WatchlistRow | null>(() => {
-    if (existing || !quote) return null;
-    const item: Item = {
+    if (inOpenList || !quote) return null;
+    const item: Item = own ?? {
       ...itemInputSchema.parse({ listId: 1, symbol }),
       name: pick.name ?? quote.name ?? null,
       isin: pick.isin ?? quote.isin ?? null,
@@ -94,8 +100,10 @@ export function SymbolPreview({ pick, existing, saved, settings, lists, listId, 
     const targets = targetsQ.data?.targets ?? saved?.targets ?? null;
     const fxRate = !cur ? null : cur === settings.baseCurrency ? 1 : (fxQ.data?.[cur] ?? saved?.metrics.fxRate ?? null);
     return { item, quote, targets, metrics: computeMetrics({ item, quote, targets, fxRate, settings, today: localToday() }) };
-  }, [existing, saved, quote, symbol, pick.name, pick.isin, targetsQ.data, fxQ.data, cur, settings]);
+  }, [inOpenList, own, saved, quote, symbol, pick.name, pick.isin, targetsQ.data, fxQ.data, cur, settings]);
 
+  /** La fila guardada en la lista: la que ya está en pantalla o, desde fuera de ella, la que se monta con sus precios. */
+  const existing = inOpenList ?? (own && preview ? preview : undefined);
   const row = existing ?? preview ?? saved;
   const findHolding = useMemo(() => holdingFinder(holdings ?? []), [holdings]);
   const holding = row && findHolding(symbol, row.item.isin ?? row.quote?.isin);
@@ -105,7 +113,6 @@ export function SymbolPreview({ pick, existing, saved, settings, lists, listId, 
   const [shown, setShown] = useState({ symbol, twoLines });
   if (shown.symbol !== symbol || (twoLines && !shown.twoLines)) setShown({ symbol, twoLines });
   const label = pick.name ?? symbol;
-  const current = lists.find((l) => l.id === listId) ?? lists[0];
 
   // Carril con los últimos valores buscados, como el de los demás valores de una lista.
   const recent = useRecentSymbols();
@@ -150,11 +157,12 @@ export function SymbolPreview({ pick, existing, saved, settings, lists, listId, 
     ) : undefined;
 
   const menu = useMenuPopover();
+  const has = (id: number) => mine.has(id) || inOpenList?.item.listId === id;
   const addMenu = (
     <div {...menu.menuProps} aria-label="Añadir a la lista" className="list-menu">
       {lists.map((l) => (
-        <button key={l.id} type="button" role="menuitem" className="list-menu__item" onClick={() => menu.pick(() => onAdd(l.id))}>
-          <span className="list-menu__check">{l.id === current?.id && <Icon name="check" size={14} />}</span>
+        <button key={l.id} type="button" role="menuitem" className="list-menu__item" disabled={has(l.id)} onClick={() => menu.pick(() => onAdd(l.id))}>
+          <span className="list-menu__check">{has(l.id) && <Icon name="check" size={14} />}</span>
           <span className="list-menu__name">{l.name}</span>
           <span className="list-menu__count">{l.itemCount}</span>
         </button>

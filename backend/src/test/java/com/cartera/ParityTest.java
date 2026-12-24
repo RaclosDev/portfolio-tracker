@@ -145,6 +145,33 @@ class ParityTest {
         }));
     }
 
+    /** Registros al azar con las acciones que da la cuenta de referencia del navegador ({@code renta.azar.test.ts}). */
+    @TestFactory
+    Stream<DynamicTest> registrosAlAzar() throws java.io.IOException {
+        JsonNode all = JsonMapper.builder().build().readTree(Files.readString(CASES.resolveSibling("paridad-azar.json")));
+        List<Instrument> instruments = Stream.of(new String[] {"E1", "E1.AS", "IE00B4L5Y983", "ETF"},
+                new String[] {"E2", null, "IE00B4L5Y983", "ETF"}, new String[] {"X", null, null, "EQUITY"},
+                new String[] {"F", null, null, "FUND"}, new String[] {"G", null, null, "FUND"}).map(v -> {
+                    Instrument i = new Instrument(USER, v[0]);
+                    i.setSymbol(v[1]);
+                    i.setIsin(v[2]);
+                    i.setKind(v[3]);
+                    return i;
+                }).toList();
+        List<DynamicTest> out = new ArrayList<>();
+        all.forEach(c -> out.add(DynamicTest.dynamicTest("semilla " + c.get("seed").asInt(), () -> {
+            List<Operation> operations = new ArrayList<>();
+            c.get("operations").forEach(n -> operations.add(operation(n)));
+            Ledger ledger = Ledger.compute(operations, instruments);
+            assertThat(ledger.issues()).isEmpty();
+            assertThat(ledger.positions()).hasSize(c.get("shares").size());
+            for (Ledger.Position p : ledger.positions())
+                assertThat(p.shares()).as(p.ticker()).isCloseTo(c.get("shares").get(p.ticker()).asDouble(), within(1e-4));
+        })));
+        assertThat(out).isNotEmpty();
+        return out.stream();
+    }
+
     @TestFactory
     Stream<DynamicTest> registroDeOperaciones() {
         return cases("ledger").map(c -> DynamicTest.dynamicTest(c.get("name").asString(), () -> {

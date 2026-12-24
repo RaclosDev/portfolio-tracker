@@ -43,6 +43,17 @@ class MarketFxDateTest {
     }
 
     @Test
+    void aFailingSourceIsAnErrorToRetryAndNotAMissingRate() {
+        when(market.getFxRates(eq("EUR"), eq(List.of("USD")), eq(LocalDate.of(2020, 2, 27)), any())).thenAnswer(i -> {
+            i.<java.util.Set<String>>getArgument(3).add("USD");
+            return Map.of("EUR", 1.0);
+        });
+
+        assertThat(catchThrowableOfType(ApiException.class, () -> controller.fx(null, "USD", "2020-02-27", "EUR")).getStatus())
+                .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
+    @Test
     void manyDaysAreOneRequestAndFutureOnesAreLeftOut() {
         LocalDate day = LocalDate.of(2025, 3, 14);
         when(market.getFxCloses(eq("EUR"), eq("USD"), eq(List.of(day)), any())).thenReturn(Map.of("2025-03-14", 1.0885));

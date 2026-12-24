@@ -320,6 +320,9 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
  * Windows-1252, para que «Cotización» no llegue como «Cotizaci?n».
  */
 export function decodeCsv(bytes: ArrayBuffer | Uint8Array): string {
+  // El «Texto Unicode» de Excel.
+  const [a, b] = new Uint8Array(bytes instanceof Uint8Array ? bytes.slice(0, 2) : bytes.slice(0, 2));
+  if ((a === 0xff && b === 0xfe) || (a === 0xfe && b === 0xff)) return new TextDecoder(a === 0xff ? 'utf-16le' : 'utf-16be').decode(bytes);
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {

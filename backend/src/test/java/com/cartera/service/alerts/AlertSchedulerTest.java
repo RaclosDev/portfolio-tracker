@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -30,6 +31,21 @@ class AlertSchedulerTest {
         Scheduled s = AlertScheduler.class.getMethod("run").getAnnotation(Scheduled.class);
         Duration delay = Duration.of(s.initialDelay(), s.timeUnit().toChronoUnit());
         assertThat(delay).isPositive().isLessThanOrEqualTo(Duration.ofSeconds(30));
+    }
+
+    /** Lo que la instancia anterior apuntó mientras esta arrancaba se tiene que ver: se olvida lo leído antes. */
+    @Test
+    void trasElRelevoSeVuelveALeerLoQueApuntoLaAnterior() {
+        AlertService alerts = mock(AlertService.class);
+        AlertLease lease = mock(AlertLease.class);
+        when(lease.claimed()).thenReturn(false, true);
+        when(lease.claim()).thenReturn(true);
+        AlertScheduler scheduler = new AlertScheduler(alerts, mock(AlertWorkset.class), new AlertWatchStatus(), lease);
+        scheduler.run();
+        verify(alerts, never()).forgetPrevious(); // la anterior puede estar acabando su última vuelta
+        scheduler.run();
+        scheduler.run();
+        verify(alerts, times(1)).forgetPrevious();
     }
 
     /** P2-14: una cuenta cuya comprobación no acaba no deja sin avisos a las demás, y no se le encola otra encima. */

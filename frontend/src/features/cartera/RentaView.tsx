@@ -76,7 +76,7 @@ export function RentaView({ model, onOpen }: { model: CarteraModel; onOpen: (tic
   const rcmWithheldEs = y.rcmLines.reduce((s, l) => s + l.withholdingEs, 0);
   // Ventas con pérdida de valores cuyo tipo es una deducción: el plazo de la recompra (dos meses o un año) depende de él.
   const guessedKinds = [...new Map(y.sales
-    .filter((s) => s.taxGainEur < -0.005 || s.deferredLossEur > 0.005)
+    .filter((s) => s.matches.some((m) => m.lossEur > 0.005))
     .map((s) => model.ledger.byTicker.get(s.ticker))
     .filter((t) => t?.kindGuessed)
     .map((t) => [t!.ticker, t!] as const)).values()];
@@ -309,7 +309,7 @@ export function RentaView({ model, onOpen }: { model: CarteraModel; onOpen: (tic
                 </tr>
               </thead>
               <tbody>
-                {y.rcmLines.map(({ item: i, withholdingEs, estimated }) => (
+                {y.rcmLines.map(({ item: i, grossEur, withholdingEs, estimated }) => (
                   <tr key={i.id}>
                     <td>
                       <div className="stack">
@@ -318,7 +318,7 @@ export function RentaView({ model, onOpen }: { model: CarteraModel; onOpen: (tic
                       </div>
                     </td>
                     <td className="num">{shortDate(i.date)}</td>
-                    {hasFees && <td className="al-right num">{eur(i.grossEur)}</td>}
+                    {hasFees && <td className="al-right num">{eur(grossEur)}</td>}
                     {hasFees && <td className="al-right num">{i.feesEur ? eur(i.feesEur) : ''}</td>}
                     {hasEs && <td className="al-right num">
                       {estimated && <span className="badge" title="No está apuntada: se estima al 19 %">est.</span>} {eur(withholdingEs)}

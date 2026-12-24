@@ -24,7 +24,7 @@ for (const from of ['cartera', 'lista filtrada']) {
   });
 }
 
-test('«Visitados» abre la ficha con «Añadir a…», sin columnas de precios que no se guardan', async ({ page, isMobile }) => {
+test('«Visitados» abre la ficha con los precios de la lista que ya lo tiene, sin columnas que no se guardan', async ({ page, isMobile }) => {
   await page.goto('/demo/lista/visitados');
   const rows = page.locator('tr.row');
   await expect(rows.first()).toBeVisible();
@@ -34,8 +34,7 @@ test('«Visitados» abre la ficha con «Añadir a…», sin columnas de precios 
   await page.locator('.name-btn').first().click();
   const dialog = page.locator('dialog.dialog--preview');
   await expect(dialog).toContainText(names[0]!);
-  await expect(dialog.getByRole('button', { name: /Añadir a / }).first()).toBeVisible();
-  await expect(dialog.locator('[data-edit="l0"], .sheet__edit')).toHaveCount(0);
+  await expect(dialog.locator('.preview__in-list')).toHaveText('En Mi vigilancia');
   if (isMobile) {
     // Deslizar la cabecera pasa al siguiente de la lista.
     expect(names.length).toBeGreaterThan(1);

@@ -243,7 +243,8 @@ const BROKERS: [name: string, csv: string, expected: (Saved | null)[], patch?: P
 2025-03-20,DIVIDEND,US0378331005,Apple,1.5,,0.35,,-0.05,EUR,0.38,USD,1.0850
 2025-03-21,SELL,US0378331005,Apple,0.5,200,100,-1.00,,EUR,,,
 2025-03-22,INTEREST_PAYMENT,,,,,3.2,,,EUR,,,`,
-  [['buy', 1.5, 196.2, 'EUR', 1, 295.3, 1, '2025-03-14'], ['dividend', 1.5, null, 'EUR', 1, 0.35, 0, '2025-03-20'], ['sell', 0.5, 200, 'EUR', 1, 99, 1, '2025-03-21'], null]],
+  // El dividendo trae 0,05 € en «tax», que nadie ha asignado: entraba sin su retención y sin decirlo (246).
+  [['buy', 1.5, 196.2, 'EUR', 1, 295.3, 1, '2025-03-14'], null, ['sell', 0.5, 200, 'EUR', 1, 99, 1, '2025-03-21'], null]],
   ['Interactive Brokers, actividad', `Trades,Header,DataDiscriminator,Asset Category,Currency,Symbol,Date/Time,Quantity,T. Price,C. Price,Proceeds,Comm/Fee,Basis,Realized P/L,MTM P/L,Code
 Trades,Data,Order,Stocks,EUR,SAN,"2025-03-14, 10:30:00",10,5.1,5,-51,-1,52,0,5,O
 Trades,Data,Order,Stocks,EUR,SAN,"2025-03-20, 10:30:00",-4,6.1,6,24.4,-1,-20.8,2.6,5,C

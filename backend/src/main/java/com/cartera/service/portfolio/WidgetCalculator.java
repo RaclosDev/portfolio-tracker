@@ -64,14 +64,18 @@ final class WidgetCalculator {
     private static double change(Ledger.Position p, List<Operation> ops, double price, double prev, double rate, LocalDate session) {
         double recent = 0;
         double bought = 0;
-        for (Operation o : ops) {
-            if (o.getType() != OperationType.BUY || o.getDate().isBefore(session) || o.getShares() == null
-                    || !(o.getTicker().equals(p.ticker()) || p.members().contains(o.getTicker()))) continue;
-            // Se vende primero lo más antiguo: lo recién comprado sigue ahí mientras queden acciones.
-            double shares = Math.min(o.getShares(), Math.max(0, p.shares() - recent));
+        double split = 1;
+        // Se vende primero lo más antiguo, así que lo que queda es lo último que se compró: se cuenta de atrás adelante.
+        for (Operation o : Ledger.sorted(ops).reversed()) {
+            if (o.getDate().isBefore(session)) break;
+            if (!(o.getTicker().equals(p.ticker()) || p.members().contains(o.getTicker()))) continue;
+            if (o.getType() == OperationType.SPLIT && o.getSplitRatio() != null) split *= o.getSplitRatio();
+            if (o.getType() != OperationType.BUY || o.getShares() == null || o.getShares() <= 0) continue;
+            double all = o.getShares() * split;
+            double shares = Math.min(all, Math.max(0, p.shares() - recent));
             if (shares <= 0) continue;
             recent += shares;
-            if (o.getDate().equals(session)) bought += shares * price / rate - o.getAmountEur() * shares / o.getShares();
+            if (o.getDate().equals(session)) bought += shares * price / rate - o.getAmountEur() * shares / all;
         }
         return (p.shares() - recent) * (price - prev) / rate + bought;
     }

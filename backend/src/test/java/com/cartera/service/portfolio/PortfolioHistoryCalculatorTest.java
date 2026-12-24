@@ -132,6 +132,46 @@ class PortfolioHistoryCalculatorTest {
     }
 
     @Test
+    void aTransferOnItsWayKeepsItsValueAndIsNotAResult() {
+        // Sale el 30 de diciembre y entra el 2 de enero: ni caída, ni venta, ni compra a caballo del año.
+        Operation buy = op("2025-12-01", "A", OperationType.BUY, 10d, null);
+        Operation out = op("2025-12-30", "A", OperationType.TRANSFER_OUT, 10d, null);
+        Operation in = op("2026-01-02", "B", OperationType.TRANSFER_IN, 20d, null);
+        out.setTransferRef("t1");
+        in.setTransferRef("t1");
+        out.setAmountEur(1_000d);
+        in.setAmountEur(1_000d);
+
+        List<HistoryPoint> points = PortfolioHistoryCalculator.compute(List.of(buy, out, in), List.of(instrument("A", "A", null), instrument("B", "B", null)),
+                Map.of("A", new DailyHistoryResult("EUR", flat("2025-12-01", "2026-01-05", 100), false),
+                        "B", new DailyHistoryResult("EUR", flat("2025-12-01", "2026-01-05", 50), false)), Map.of(),
+                LocalDate.parse("2025-12-20"), LocalDate.parse("2026-01-05"));
+
+        assertThat(points).allSatisfy(p -> {
+            assertThat(p.valueEur()).isEqualTo(1_000d);
+            assertThat(p.resultEur()).isZero();
+            assertThat(p.purchasesEur() + p.salesEur()).isZero();
+        });
+    }
+
+    @Test
+    void whatIsSoldOnTheLastDayOfTheYearCountsInThatYear() {
+        Operation buy = op("2025-12-01", "A", OperationType.BUY, 10d, null);
+        Operation last = op("2025-12-31", "A", OperationType.SELL, 4d, null);
+        last.setAmountEur(400d);
+        Operation first = op("2026-01-01", "A", OperationType.SELL, 2d, null);
+        first.setAmountEur(200d);
+        Map<String, DailyHistoryResult> prices = Map.of("A", new DailyHistoryResult("EUR", flat("2025-12-01", "2026-01-05", 100), false));
+
+        for (String[] year : new String[][] {{"2025-12-10", "2025-12-31", "400"}, {"2026-01-01", "2026-01-05", "200"}}) {
+            HistoryPoint end = PortfolioHistoryCalculator.compute(List.of(buy, last, first), List.of(instrument("A", "A", null)), prices, Map.of(),
+                    LocalDate.parse(year[0]), LocalDate.parse(year[1])).getLast();
+            assertThat(end.salesEur()).isEqualTo(Double.parseDouble(year[2]));
+            assertThat(end.resultEur()).isZero();
+        }
+    }
+
+    @Test
     void aTransferWhoseOtherHalfIsLeftOutCountsAsMoneyInOrOut() {
         Instrument a = instrument("A", "A", null);
         Operation buy = op("2026-01-05", "A", OperationType.BUY, 10d, null);
