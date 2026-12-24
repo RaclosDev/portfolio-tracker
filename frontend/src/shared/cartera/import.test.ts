@@ -350,7 +350,7 @@ describe('un cobro o una comisión no entran como compra ni venta por el signo (
     for (const cell of ['Dividendo SAN', 'COMISIÓN DE CUSTODIA', 'Traspaso interno', 'Split 2:1', 'Retención', 'Cash Dividend EUR 0.1', 'Venta de derechos SAN'])
       for (const defaultType of ['buy', undefined] as const)
         expect(read('Detalle', ['Compra SAN', null, cell], { defaultType }).types, cell)
-          .toEqual(['buy', 'sell', `«${cell}» no parece una compra ni una venta: falta la columna de tipo de operación.`]);
+          .toEqual(['buy', 'sell', `«${cell}» no parece una compra ni una venta. Márcala si lo es, o elige «Detalle» como tipo de operación.`]);
     expect(read('Nombre', ['Santander', 'Santander', 'Dividendo Santander']).types[2]).toContain('no parece');
   });
 
