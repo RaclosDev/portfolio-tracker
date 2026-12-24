@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackClose } from '../../components/backClose.ts';
+import { hasUnsaved } from '../../components/unsaved.ts';
 import { lastSeen, markSeen, readLock, verifyLock } from '../../lib/appLock.ts';
 import { shouldLock, type AppLockSettings } from '../../lib/appLockRules.ts';
 import { savedInTime } from '../../lib/saving.ts';
@@ -62,7 +63,7 @@ function LockScreen({ lock, onUnlock }: { lock: AppLockSettings; onUnlock: () =>
   const leave = async () => {
     const warned = state === 'unsaved';
     setState('leaving');
-    if (!warned && !await savedInTime()) return setState('unsaved');
+    if (!warned && (!await savedInTime() || hasUnsaved())) return setState('unsaved');
     // Sin red la sesión sigue abierta en el servidor: no se quita el bloqueo, que dejaría la cartera a la vista.
     try {
       await signOut();

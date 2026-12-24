@@ -111,7 +111,8 @@ export function ResetPasswordPage({ signedIn }: { signedIn: boolean }) {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const refocus = useRefocus(busy);
-  const [done, setDone] = useState(false);
+  // Con la sesión abierta se vuelve aquí tras recargar, ya sin ella.
+  const [done, setDone] = useState(() => params.has('cambiada'));
   const [error, setError] = useState<string | null>(null);
   /** El fallo es de lo escrito en el campo, no de la red ni del enlace. */
   const [invalid, setInvalid] = useState(false);
@@ -136,7 +137,7 @@ export function ResetPasswordPage({ signedIn }: { signedIn: boolean }) {
       if (signedIn) {
         // El servidor ya ha cerrado todas las sesiones: se olvida la de aquí y se vuelve a entrar con la nueva.
         await api.logout().catch(() => undefined);
-        reloadSession('/login');
+        reloadSession('/reset-password?cambiada');
         return;
       }
       setDone(true);

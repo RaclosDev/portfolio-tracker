@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { mockServer } from './mockServer';
 
 /*
  * Recuperar la contraseña: «¿Has olvidado tu contraseña?» en el acceso, /recuperar para pedir el enlace y
@@ -138,4 +139,25 @@ test('si falla, el foco vuelve al campo y lo mal escrito queda marcado', async (
   await page.getByRole('button', { name: 'Continuar', exact: true }).click();
   await expect(page.getByRole('alert')).toBeVisible();
   await expect(page.getByLabel('Contraseña', { exact: true })).toBeFocused();
+});
+
+test('con la sesión abierta, cambiarla con el enlace también lo confirma', async ({ page }) => {
+  const s = await mockServer(page);
+  let signedIn = true;
+  s.intercept = async (route, path) => {
+    if (path === '/api/auth/password/reset') {
+      signedIn = false;
+      await route.fulfill({ status: 204 });
+      return true;
+    }
+    if (signedIn || path === '/api/auth/config' || path.endsWith('/logout')) return false;
+    await route.fulfill({ status: 401, json: { error: 'Tienes que iniciar sesión' } });
+    return true;
+  };
+  await page.goto('/reset-password?token=bueno');
+  await page.getByLabel('Contraseña nueva', { exact: true }).fill('una-contraseña-larga-9');
+  await page.getByRole('button', { name: 'Cambiar contraseña' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Contraseña cambiada' })).toBeVisible();
+  await page.getByRole('link', { name: 'Iniciar sesión' }).click();
+  await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
 });
