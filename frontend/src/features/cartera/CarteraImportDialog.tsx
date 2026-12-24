@@ -316,7 +316,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
           {loading && <p role="status">Leyendo el archivo…</p>}
           {sheets.length > 0 && <>
             {format ? <p className="small">Formato: {format.name}</p> : restored && <p className="small">Formato de la última vez</p>}
-            {!format && detectedFormat && <button type="button" className="btn btn--small" onClick={() => patch({ manual: false, columns: formatColumns(detectedFormat, header) })}>Usar el formato de {detectedFormat.name}</button>}
+            {!format && detectedFormat && <button type="button" className="btn btn--small" style={{ marginBottom: 12 }} onClick={() => patch({ manual: false, columns: formatColumns(detectedFormat, header) })}>Usar el formato de {detectedFormat.name}</button>}
             <div className="grid-3">
               {sheets.length > 1 && <div className="field"><label htmlFor="import-sheet">Hoja</label><select id="import-sheet" className="select" value={sheetIndex} onChange={(e) => { const i = Number(e.target.value); setSheetIndex(i); configure(sheets[i]!); }}>{sheets.map((s, i) => <option key={i} value={i}>{s.name}</option>)}</select></div>}
               <div className="field"><label htmlFor="import-broker">Bróker si no viene en el archivo</label><input id="import-broker" maxLength={40} value={options.defaultBroker} onChange={(e) => patch({ defaultBroker: e.target.value })} placeholder="Opcional" /></div>
