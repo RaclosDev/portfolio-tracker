@@ -313,7 +313,7 @@ interface TickerState {
  * extienda al año de los fondos (33.5.g); aplicarla allí adelantaría pérdidas sin base.
  */
 function soleEarlierPurchase(st: TickerState, saleDate: string): boolean {
-  if (st.fund) return false;
+  if (st.repurchaseMonths !== REPURCHASE_MONTHS_LISTED) return false;
   const from = addMonths(saleDate, -st.repurchaseMonths);
   const purchases = st.buyDates.filter((d) => d >= from && d <= saleDate).length;
   if (purchases !== 1) return false;

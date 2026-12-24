@@ -7,7 +7,7 @@ export type InstrumentKind = (typeof INSTRUMENT_KINDS)[number];
 
 export const INSTRUMENT_KIND_LABELS: Record<InstrumentKind, string> = {
   EQUITY: 'Acción',
-  GROWTH: 'Acción de BME Growth o similar',
+  GROWTH: 'BME Growth o similar',
   ETF: 'ETF',
   FUND: 'Fondo de inversión',
   OTHER: 'Otro',
@@ -21,6 +21,9 @@ export const INSTRUMENT_KIND_NOUNS: Record<InstrumentKind, string> = {
   FUND: 'fondo de inversión',
   OTHER: 'otro tipo',
 };
+
+/** «Acciones» en los filtros: las de cualquier mercado. */
+export const matchesKind = (kind: InstrumentKind, filter: string): boolean => kind === filter || (kind === 'GROWTH' && filter === 'EQUITY');
 
 const ISIN = '[A-Z]{2}[A-Z0-9]{9}[0-9]';
 /**
