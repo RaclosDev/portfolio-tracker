@@ -19,6 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
+import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -36,6 +37,8 @@ import java.util.UUID;
 public class WatchItemService {
 
     private static final String DUPLICATE = "Ese valor ya está en la lista.";
+    /** Código de PostgreSQL. */
+    private static final String FOREIGN_KEY_VIOLATION = "23503";
 
     private final WatchItemRepository items;
     private final WatchListService lists;
@@ -93,8 +96,7 @@ public class WatchItemService {
             }
             items.flush();
         } catch (DataIntegrityViolationException e) {
-            GlobalExceptionHandler.rethrowIfBadValue(e);
-            throw ApiException.conflict(DUPLICATE);
+            throw clash(e);
         }
         return saved.stream().map(ItemResponse::of).toList();
     }
@@ -179,9 +181,15 @@ public class WatchItemService {
         try {
             return ItemResponse.of(items.saveAndFlush(item));
         } catch (DataIntegrityViolationException e) {
-            GlobalExceptionHandler.rethrowIfBadValue(e);
-            throw ApiException.conflict(DUPLICATE);
+            throw clash(e);
         }
+    }
+
+    /** Sin la lista (se borró o se restauró una copia mientras se guardaba) no se ha guardado: no es un duplicado. */
+    private static ApiException clash(DataIntegrityViolationException e) {
+        GlobalExceptionHandler.rethrowIfBadValue(e);
+        boolean listGone = e.getMostSpecificCause() instanceof SQLException cause && FOREIGN_KEY_VIOLATION.equals(cause.getSQLState());
+        return listGone ? ApiException.notFound("Lista no encontrada.") : ApiException.conflict(DUPLICATE);
     }
 
     private static ItemRequest empty(Long listId) {

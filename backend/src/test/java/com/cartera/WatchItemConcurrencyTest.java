@@ -1,5 +1,7 @@
 package com.cartera;
 
+import com.cartera.dto.ItemRequest;
+import com.cartera.exception.ApiException;
 import com.cartera.service.market.composition.IsinLookup;
 import com.cartera.service.watchlist.WatchItemService;
 import org.junit.jupiter.api.BeforeEach;
@@ -76,6 +78,14 @@ class WatchItemConcurrencyTest {
         whileUncommitted(() -> items.update(user, item, patch("{\"buyPrices\":[3,2],\"notes\":\"nota\"}")),
                 () -> items.importRows(user, list, List.of(patch("{\"symbol\":\"SAN.MC\",\"sellPrices\":[9,10],\"orderActive\":true,\"orderPrice\":4}"))));
         assertBothKept();
+    }
+
+    /** Ronda 2, 151: decía «ya está en la lista» y el valor no se había guardado. */
+    @Test
+    void addingWhileTheListIsDeletedSaysTheListIsGone() {
+        assertThatThrownBy(() -> whileUncommitted(() -> jdbc.update("delete from cartera.watch_lists where id = ?", list),
+                () -> items.create(user, json.convertValue(patch("{\"listId\":" + list + ",\"symbol\":\"BBVA.MC\"}"), ItemRequest.class))))
+                .hasRootCauseInstanceOf(ApiException.class).hasRootCauseMessage("Lista no encontrada.");
     }
 
     private void assertBothKept() {
