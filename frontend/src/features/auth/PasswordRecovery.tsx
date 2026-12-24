@@ -5,6 +5,7 @@ import { ApiError, api, reloadSession } from '../../api/client.ts';
 import { AccessShell, usePageTitle } from './AccessShell.tsx';
 import { EyeIcon, EyeOffIcon } from './eyeIcons.tsx';
 import { RECOVERY_EMAIL } from './safeNext.ts';
+import { useRefocus } from './useRefocus.ts';
 import { MIN_PASSWORD, newPasswordProblem } from './passwordRules.ts';
 
 const TOO_MANY = 'Demasiados intentos. Espera un rato e inténtalo de nuevo.';
@@ -18,15 +19,19 @@ export function ForgotPasswordPage() {
     return typeof typed === 'string' ? typed : sessionStorage.getItem(RECOVERY_EMAIL) ?? '';
   });
   const [busy, setBusy] = useState(false);
+  const refocus = useRefocus(busy);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** El fallo es de lo escrito en el campo, no de la red ni del enlace. */
+  const [invalid, setInvalid] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const problem = emailProblem(email);
-    if (problem) { setError(problem); return; }
+    setError(problem);
+    setInvalid(!!problem);
+    if (problem) { document.getElementById('forgot-email')?.focus(); return; }
     setBusy(true);
-    setError(null);
     try {
       await api.forgotPassword(email.trim());
       setSent(true);
@@ -34,6 +39,8 @@ export function ForgotPasswordPage() {
       setError(err instanceof ApiError && err.status === 429
         ? TOO_MANY
         : 'No se ha podido enviar la petición. Revisa el correo e inténtalo de nuevo.');
+      setInvalid(err instanceof ApiError && err.status === 400);
+      refocus.current = 'forgot-email';
     } finally {
       setBusy(false);
     }
@@ -71,12 +78,14 @@ export function ForgotPasswordPage() {
                   spellCheck={false}
                   maxLength={254}
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  aria-invalid={invalid || undefined}
+                  aria-describedby={error ? 'forgot-error' : undefined}
+                  onChange={(e) => { setEmail(e.target.value); setInvalid(false); }}
                   disabled={busy}
                   required
                 />
               </label>
-              {error && <p className="fam-access__error" role="alert">{error}</p>}
+              {error && <p id="forgot-error" className="fam-access__error" role="alert">{error}</p>}
               <button type="submit" className="fam-access__btn fam-access__btn--primary" disabled={busy}>
                 {busy ? 'Enviando…' : 'Enviar enlace'}
               </button>
@@ -101,8 +110,11 @@ export function ResetPasswordPage({ signedIn }: { signedIn: boolean }) {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
+  const refocus = useRefocus(busy);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** El fallo es de lo escrito en el campo, no de la red ni del enlace. */
+  const [invalid, setInvalid] = useState(false);
   // El servidor no acepta el enlace (caducado, ya usado o desconocido): se ofrece pedir otro.
   const [linkRejected, setLinkRejected] = useState(false);
 
@@ -113,9 +125,10 @@ export function ResetPasswordPage({ signedIn }: { signedIn: boolean }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const problem = newPasswordProblem(password);
-    if (problem) { setError(problem); return; }
+    setError(problem);
+    setInvalid(!!problem);
+    if (problem) { document.getElementById('reset-pass')?.focus(); return; }
     setBusy(true);
-    setError(null);
     setLinkRejected(false);
     try {
       await api.resetPassword(token, password);
@@ -131,7 +144,10 @@ export function ResetPasswordPage({ signedIn }: { signedIn: boolean }) {
       setError(err instanceof ApiError
         ? err.status === 429 ? TOO_MANY : err.message
         : 'No se ha podido cambiar la contraseña. Inténtalo de nuevo.');
-      setLinkRejected(err instanceof ApiError && err.status === 400 && err.message.includes('enlace'));
+      const badLink = err instanceof ApiError && err.status === 400 && err.message.includes('enlace');
+      setLinkRejected(badLink);
+      setInvalid(err instanceof ApiError && err.status === 400 && !badLink);
+      refocus.current = 'reset-pass';
     } finally {
       setBusy(false);
     }
@@ -182,9 +198,10 @@ export function ResetPasswordPage({ signedIn }: { signedIn: boolean }) {
                 autoComplete="new-password"
                 maxLength={200}
                 aria-labelledby="reset-pass-label"
-                aria-describedby="reset-pass-hint"
+                aria-invalid={invalid || undefined}
+                aria-describedby={error ? 'reset-pass-hint reset-error' : 'reset-pass-hint'}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={(e) => { setPassword(e.target.value); setInvalid(false); }}
                 disabled={busy}
                 required
               />
@@ -197,7 +214,7 @@ export function ResetPasswordPage({ signedIn }: { signedIn: boolean }) {
             </span>
           </label>
           <p id="reset-pass-hint" className="fam-access__hint">Al menos {MIN_PASSWORD} caracteres.</p>
-          {error && <p className="fam-access__error" role="alert">{error}</p>}
+          {error && <p id="reset-error" className="fam-access__error" role="alert">{error}</p>}
           {linkRejected && (
             <button type="button" className="fam-access__forgot" onClick={() => navigate('/recuperar')}>
               Pedir un enlace nuevo

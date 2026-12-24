@@ -108,3 +108,34 @@ test('entrar en otra pestaña no pierde el enlace del correo', async ({ page, co
   await page.getByRole('link', { name: 'Iniciar sesión' }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { alive?: boolean }).alive === true).catch(() => true)).toBe(false);
 });
+
+test('si falla, el foco vuelve al campo y lo mal escrito queda marcado', async ({ page }) => {
+  await mockApi(page);
+  await page.route('**/api/auth/password/forgot', (route) => route.fulfill({ status: 429, json: { error: 'x' } }));
+  await page.route('**/api/auth/password/login', (route) => route.fulfill({ status: 401, json: { error: 'Correo o contraseña incorrectos' } }));
+  await page.goto('/recuperar');
+  const email = page.getByLabel('Email', { exact: true });
+  await page.getByRole('button', { name: 'Enviar enlace' }).click();
+  await expect(email).toBeFocused();
+  await expect(email).toHaveAttribute('aria-invalid', 'true');
+  await email.fill('ana@example.com');
+  await expect(email).not.toHaveAttribute('aria-invalid');
+  await page.getByRole('button', { name: 'Enviar enlace' }).click();
+  await expect(page.getByRole('alert')).toContainText('Demasiados intentos');
+  await expect(email).toBeFocused();
+  await expect(email).not.toHaveAttribute('aria-invalid');
+
+  await page.goto('/reset-password?token=caducado');
+  const password = page.getByLabel('Contraseña nueva');
+  await password.fill('una frase bastante larga');
+  await page.getByRole('button', { name: 'Cambiar contraseña' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(password).toBeFocused();
+
+  await page.goto('/login');
+  await page.getByLabel('Email', { exact: true }).fill('ana@example.com');
+  await page.getByLabel('Contraseña', { exact: true }).fill('no es esta');
+  await page.getByRole('button', { name: 'Continuar', exact: true }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByLabel('Contraseña', { exact: true })).toBeFocused();
+});

@@ -248,6 +248,7 @@ p, li { text-wrap: pretty; }
 .list-menu__split.tab--active { background: var(--surface-2); color: var(--text); font-weight: 600; }
 .list-menu__open, .list-menu__toggle { display: inline-flex; align-items: center; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .list-menu__open { gap: 6px; min-width: 0; padding: 6px 4px 6px 12px; border-radius: 8px 0 0 8px; white-space: nowrap; }
+.list-menu__open:focus-visible, .list-menu__toggle:focus-visible { outline-offset: -2px; } /* las pestañas recortan lo que sale */
 .list-menu__toggle { padding: 6px 8px 6px 4px; border-radius: 0 8px 8px 0; color: var(--text-2); }
 .list-menu__open:hover, .list-menu__toggle:hover, .list-menu__toggle[aria-expanded='true'] { background: var(--surface-2); color: var(--text); }
 .list-menu__split.tab--active :is(.list-menu__open, .list-menu__toggle):hover { background: color-mix(in oklab, var(--surface-2), var(--text) 8%); }
@@ -563,7 +564,7 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 .holding-pop__list dd { margin: 0; text-align: right; }
 .holding-pop__list .delta { font-size: inherit; }
 .holding-pop__sub { margin: 6px 0 0; color: var(--text-2); font-size: var(--fs-xs); }
-.note-pop, .app-tip { position: fixed; inset: auto; margin: 0; max-width: 320px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
+.note-pop, .app-tip { position: fixed; inset: auto; margin: 0; max-width: 320px; max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px;
   background: var(--surface); color: var(--text); box-shadow: var(--shadow); font-size: var(--fs-sm); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
 .app-tip { max-width: 280px; padding: 6px 10px; pointer-events: none; }
 
@@ -803,7 +804,8 @@ fieldset.form__section { min-inline-size: 0; }
 .tour__progress span { flex: 1; height: 3px; border-radius: 2px; background: var(--border); }
 .tour__progress span.done { background: color-mix(in srgb, var(--accent) 45%, var(--border)); }
 .tour__progress span.on { background: var(--accent); }
-.tour__footer { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.tour__footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+.tour__footer > .muted { white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) {
   .tour__spot, .tour__pop { transition: none; }
 }
@@ -1401,7 +1403,7 @@ button.alert-row:active { background: var(--surface-2); }
 .row-expand > td { padding: 0 !important; background: var(--bg); border-bottom: 1px solid var(--border); white-space: normal; text-align: left; }
 .xp {
   /* Ocupa el ancho visible de la tabla y se queda quieto si la tabla se desliza de lado. */
-  position: sticky; left: 0; box-sizing: border-box;
+  position: sticky; left: 0; box-sizing: border-box; width: var(--xp-width, auto);
   display: flex; flex-direction: column; gap: 12px; padding: 14px 20px 16px; cursor: auto;
   border-top: 1px solid var(--border); white-space: normal;
 }
@@ -1699,7 +1701,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .wl-table tr.row-expand, .wl-table tr.row-expand > td { display: block; }
   .wl-table tr.row-expand { grid-column: 1 / -1; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
   .row-expand > td { border-bottom: 0; }
-  .xp { position: static; width: auto !important; padding: 14px; border-top: 0; }
+  .xp { padding: 14px; border-top: 0; }
   .xp__price { font-size: var(--fs-3xl); }
   .xp__visual, .xp__data { padding-left: 14px; padding-right: 14px; }
   .wl-table tr.row--open { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -1760,7 +1762,6 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
     display: table-cell; width: auto; padding: 0 !important; border-bottom: 1px solid var(--border);
   }
   .wl-table--watchlist tr.row--open { outline: none; }
-  .wl-table--watchlist .xp { width: auto !important; }
 }
 @media (max-width: 440px) {
   .wl-table--watchlist th { padding: 8px 6px; font-size: var(--fs-2xs); }
@@ -1796,6 +1797,22 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist tr.row--tiny > :is(.col-mobile-price, .col-mobile-buy) .num:not(#x) { font-size: min(var(--fs-2xs), 2.6vw); letter-spacing: -0.02em; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .col-mobile-buy .pill { font-size: var(--fs-2xs); padding: 1px 4px; }
   table.wl-table.wl-table--watchlist.wl-table--watchlist .th-btn { min-width: 0; }
+}
+
+/* Muy estrecho (y la demo dentro de la portada): «C1 ✓ +0,2 %» tapaba el «%» de hoy. */
+@media (max-width: 355px) {
+  table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-name { width: 31%; padding-left: 6px; }
+  table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-buy { width: 24%; }
+  table.wl-table.wl-table--watchlist.wl-table--watchlist .col-name .with-logo { gap: 4px; }
+  table.wl-table.wl-table--watchlist.wl-table--watchlist .col-name .logo { width: 24px; height: 24px; }
+  table.wl-table.wl-table--watchlist.wl-table--watchlist .col-mobile-buy .pill { padding-inline: 3px; letter-spacing: -0.04em; }
+  table.wl-table.wl-table--watchlist.wl-table--watchlist .col-mobile-buy .pill__mark { margin-right: 1px; }
+}
+/* La demo de la portada en un móvil de 320: sin el logo, como con la letra grande. */
+@media (max-width: 300px) {
+  table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-name { width: 26%; }
+  table.wl-table.wl-table--watchlist.wl-table--watchlist :is(th, td).col-mobile-buy { width: 26.5%; }
+  table.wl-table.wl-table--watchlist.wl-table--watchlist .col-name .logo { display: none; }
 }
 
 /* ---------- Cartera (registro de operaciones) ---------- */
@@ -3025,7 +3042,7 @@ dialog select:not([multiple]) {
   .row-expand .xp .xp__switch, html.topbar-hidden .row-expand .xp .xp__switch { top: 56px; }
   .row-expand .xp--show-grafico { padding-bottom: 0; }
   /* Al editar: una fila cómoda por precio; el estado ya lo dice el color del punto. */
-  .sheet--editing .sheet-level__name { white-space: nowrap; }
+  .sheet--editing .sheet-level__name:not(.sheet-check) { white-space: nowrap; }
   .sheet--editing .sheet-level__name small { display: none; }
   .sheet--editing .sheet-input:not(.sheet-input--notes) { height: 44px; margin: 0; }
   .sheet--editing .sheet-level { padding-block: 4px; }
@@ -3379,7 +3396,13 @@ dialog .toasts { bottom: auto !important; top: calc(8px + env(safe-area-inset-to
 /* La cabecera del diálogo ya lo dice, y las condiciones se aceptaron al crear la cuenta. */
 .dialog--expired :is(.fam-access__title, .fam-access__sub, .fam-access__legal) { display: none; }
 .dialog--expired .fam-access { padding: 12px 0 0; border: 0; background: none; box-shadow: none; width: 100%; max-width: none; }
-.dialog--expired .fam-access__btn { white-space: normal; }
+/* Sus medidas van en px: aquí, en las de la app, que siguen a Ajustes → Tamaño de letra. */
+.dialog--expired :is(.dialog__body, .fam-access) { font-size: var(--fs-lg); }
+.dialog--expired .fam-access .fam-access__btn { white-space: normal; line-height: 1.2; }
+.dialog--expired .fam-access :is(.fam-access__divider, .fam-access__field, .fam-access__forgot, .fam-access__error) { font-size: var(--fs-md); }
+.dialog--expired .fam-access .fam-access__btn:not(.fam-access__btn--primary):not(.fam-access__toggle) { font-size: var(--fs-md); }
+.dialog--expired .fam-access .fam-access__hint { font-size: var(--fs-sm); }
+.dialog--expired .fam-access .fam-access__input { font-size: max(16px, var(--fs-lg)); }
 .form > .error-box:last-child { margin-bottom: 12px; }
 .pill__mark { margin-right: 3px; font-weight: 500; }
 @media (max-width: 700px) {

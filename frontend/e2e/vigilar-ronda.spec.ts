@@ -71,3 +71,69 @@ test('con las flechas, el resultado elegido del buscador siempre se ve', async (
   });
   await expect.poll(seen).toBe(true);
 });
+
+test('«Deshacer» un precio desde otra lista no borra otro cambio posterior', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'los precios se escriben en la tabla en escritorio');
+  await page.goto('/demo/lista/1');
+  const row = page.locator('tr.row').filter({ has: page.locator('td.col-level1 .cell-edit') }).first();
+  const name = (await row.locator('.name-btn').innerText()).trim();
+  const price = (i: number) => page.locator('tr.row', { hasText: name }).first().locator(`td.col-level${i} .cell-edit`);
+  const list = (await page.locator('.list-menu__open .tab__name').innerText()).trim();
+  const before = (await price(0).innerText()).split('\n')[0]!;
+  const edit = async (i: number, value: string) => {
+    await price(i).click();
+    await page.locator('.cell-input').fill(value);
+    await page.locator('.cell-input').press('Enter');
+    await expect(price(i)).toContainText(value);
+  };
+  await edit(0, '3,33');
+  await edit(1, '2,22');
+  await page.locator('.list-menu__toggle').click();
+  await page.locator('.list-menu__item[aria-checked="false"]').first().click();
+  await expect(page.locator('tr.row').first()).toBeVisible();
+  await page.locator('.toast', { hasText: 'Compra 1 de' }).getByRole('button', { name: 'Deshacer' }).click();
+  await expect(page.locator('.toast', { hasText: 'Compra 1 de' })).toHaveCount(0);
+  await page.locator('.list-menu__toggle').click();
+  await page.locator('.list-menu__item', { hasText: list }).click();
+  await expect(price(0)).toContainText(before);
+  await expect(price(1)).toContainText('2,22');
+});
+
+test('un aviso nuevo empieza en el precio, y borrar varios se deshace de una vez', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'el botón «Aviso» de la ficha es del móvil');
+  await page.goto('/demo/lista/1');
+  await page.locator('.name-btn').first().click();
+  const open = page.locator('.xp').getByRole('button', { name: /^Aviso/ }).first();
+  for (const price of ['1', '2', '3', '4']) {
+    await open.click();
+    await expect(page.locator('#price-alert-price')).toBeFocused();
+    await page.keyboard.type(price);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#price-alert-price')).toHaveCount(0);
+  }
+  await open.click();
+  const mine = page.locator('dialog[open] .price-alert__list li');
+  const count = await mine.count();
+  await mine.first().getByRole('button', { name: /^Borrar/ }).click();
+  await expect(page.locator('.toast', { hasText: /^Aviso de .+ borrado\./ })).toBeVisible();
+  for (let left = count - 1; left > count - 4; left--) {
+    await expect(mine).toHaveCount(left);
+    await mine.first().getByRole('button', { name: /^Borrar/ }).click();
+  }
+  await page.locator('.toast', { hasText: '4 avisos borrados.' }).getByRole('button', { name: 'Deshacer' }).click();
+  await expect(mine).toHaveCount(count);
+});
+
+test('una nota no pasa de lo que admite el servidor, y su globo cabe en la pantalla', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'el globo es del ratón');
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await page.goto('/demo/lista/1');
+  await page.locator('tr.row .col-actions button').first().click();
+  await page.locator('dialog[open] .op-more summary').click();
+  await expect(page.locator('#notes')).toHaveAttribute('maxlength', '2000');
+  await page.locator('#notes').fill('Mirar la deuda tras los resultados. '.repeat(55));
+  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await page.locator('tr.row .note-btn[aria-label="Ver nota"]').first().hover();
+  await expect(page.locator('.note-pop:popover-open')).toBeInViewport({ ratio: 1 });
+});

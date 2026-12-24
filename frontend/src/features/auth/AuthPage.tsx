@@ -18,6 +18,7 @@ import { usePasskeyAutoSignIn, useConditionalPasskey, usePasskeyButton } from '.
 import { passkeyButtonLabel, passkeysSupported } from './webauthn.ts';
 import { AccessShell, usePageTitle } from './AccessShell.tsx';
 import { EyeIcon, EyeOffIcon } from './eyeIcons.tsx';
+import { useRefocus } from './useRefocus.ts';
 import './family.css';
 import './landing.css';
 import './landing-fam.css';
@@ -152,6 +153,7 @@ AccessProps & {
     return typeof rejected === 'string' ? rejected : null;
   });
   const [busy, setBusy] = useState(false);
+  const refocus = useRefocus(busy);
   // App de Android: selector de cuentas nativo; si falla, el botón de Google de la web. Con algo a medio escribir, el
   // de la web: el nativo vuelve recargando la página.
   const [nativeGoogle] = useState(() => !keepPage && nativeGoogleSignInAvailable());
@@ -232,8 +234,8 @@ AccessProps & {
       onDone();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'No se pudo conectar. Inténtalo de nuevo.');
+      refocus.current = 'login-pass';
       setBusy(false);
-      requestAnimationFrame(() => document.getElementById('login-pass')?.focus()); // al desactivarse, el foco se perdía
     }
   };
 

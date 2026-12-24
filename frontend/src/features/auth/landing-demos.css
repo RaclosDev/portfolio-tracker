@@ -31,9 +31,10 @@
 @keyframes pd-blink { from { background: color-mix(in oklab, var(--accent) 22%, transparent); } }
 .pd-blink > td { animation: pd-blink 1200ms ease-out; }
 
-/* Aviso del móvil: baja sobre la tabla cuando un valor entra en zona de compra. */
+/* Aviso del móvil: baja bajo la cabecera cuando un valor entra en zona de compra. Fijo a la pantalla: arriba de la tabla
+   quedaba fuera de la vista al cambiar un precio de más abajo. */
 .pd-push {
-  position: absolute; top: -28px; left: 50%; z-index: 5; display: flex; align-items: center; gap: 12px;
+  position: fixed; top: 84px; left: 50%; z-index: 20; display: flex; align-items: center; gap: 12px;
   width: min(420px, calc(100% - 24px)); min-height: 64px; padding: 12px 14px; translate: -50% -12px;
   border: 1px solid var(--border); border-radius: 16px;
   background: color-mix(in oklab, var(--surface) 90%, transparent); backdrop-filter: blur(14px);
@@ -128,5 +129,4 @@
 @media (max-width: 760px) {
   .pd-app { padding: 10px; }
   .pd-live__frame { height: 640px; min-height: 0; }
-  .pd-push { top: -16px; }
 }

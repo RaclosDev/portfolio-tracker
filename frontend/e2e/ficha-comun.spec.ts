@@ -23,3 +23,20 @@ test('en un fondo, todas las pestañas del panel caben y el gráfico no se quita
   await expect(page.locator('.xp-candles')).toBeVisible();
   expect(await tabs.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });
+
+for (const [url, width] of [['/demo/lista/1', 820], ['/demo/cartera/abiertas', 1024]] as const) {
+  test(`con la letra «Muy grande», la ficha de ${url} no se sale con la tabla`, async ({ page, isMobile }) => {
+    test.skip(isMobile, 'tableta y portátil pequeño');
+    await page.setViewportSize({ width, height: 1000 });
+    await page.goto(url);
+    await expect(page.locator('tr.row').first()).toBeVisible();
+    await page.evaluate(() => { document.documentElement.dataset.font = 'xlarge'; });
+    await page.locator('tr.row .name-btn').first().click();
+    await expect(page.locator('.xp-candles')).toBeVisible();
+    const right = (s: string) => page.locator(s).evaluate((el) => el.getBoundingClientRect().right);
+    const wrap = await right('.table-wrap:has(> table > tbody > .row-expand)');
+    expect(await page.locator('.table-wrap:has(> table > tbody > .row-expand)').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);
+    expect(await right('.xp')).toBeLessThanOrEqual(wrap);
+    expect(await right('.xp__close')).toBeLessThanOrEqual(wrap);
+  });
+}
