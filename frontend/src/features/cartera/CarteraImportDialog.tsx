@@ -1,8 +1,8 @@
 import {
   applyInstrumentChange, computeLedger, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, IMPORT_FIELDS,
   importMappingProblems, importOperationType, importOptionsSchema, instrumentInputSchema,
-  normalizeImportText, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, previewImport, seenOperations, signedTypes,
-  type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationType, withKinds,
+  normalizeImportText, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, previewImport, seenOperations, signedTypes, typeColumns,
+  type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationType, withKinds, withTypeColumn,
 } from '@/shared';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useOperationMutations } from '../../api/hooks.ts';
@@ -77,8 +77,11 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   const patch = (next: Partial<ImportOptions>) => { setOptions((o) => ({ ...o, ...next })); };
   const configure = (sheet: ReadSheet, index: number) => {
     const detected = initialOptions(sheet.data[index] ?? []);
+    const body = sheet.data.slice(index + 1);
+    // También en un formato recordado: pudo guardarse sin la columna de tipo.
+    if (!detected.restored || detected.options.columns.type == null) detected.options.columns = withTypeColumn(body, detected.options.columns);
     const dates = detected.options.columns.date;
-    if (detected.options.dateFormat === 'auto' && dates != null) detected.options.dateFormat = dateOrder(sheet.data.slice(index + 1).map((r) => r[dates]));
+    if (detected.options.dateFormat === 'auto' && dates != null) detected.options.dateFormat = dateOrder(body.map((r) => r[dates]));
     setMappingOpen(false);
     setHeaderIndex(index); setOptions(detected.options); setRestored(detected.restored);
     setOverrides({}); setExcluded(new Set()); setAllowDuplicates(false); setPage(0); setStep('columns');
@@ -116,7 +119,9 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   }, [rows, headerIndex, options]);
   /** Sin columna de tipo y con signos mezclados, cada fila es compra o venta según el suyo. */
   const bySign = useMemo(() => signedTypes(rows.slice(headerIndex + 1), options) != null, [rows, headerIndex, options]);
-  const mappingProblems = importMappingProblems(options, bySign);
+  const typeHeaders = useMemo(() => options.columns.type != null ? [] : typeColumns(rows.slice(headerIndex + 1), options.columns)
+    .map((i) => String(rows[headerIndex]?.[i] ?? `columna ${i + 1}`)), [rows, headerIndex, options]);
+  const mappingProblems = importMappingProblems(options, bySign, typeHeaders);
   const unresolvedTypes = unknownTypes.filter(([key]) => !options.typeMap[key]);
   const preview = useMemo(() => previewImport(rows, headerIndex, options, instruments), [rows, headerIndex, options, instruments]);
   const reviewed = useMemo(() => {

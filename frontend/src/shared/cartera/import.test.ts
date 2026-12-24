@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyInstrumentChange, detectImportColumns, detectImportHeader, discoverImportInstruments, importDate, dateOrder, importMappingProblems,
-  importNumber, importOptionsSchema, importRatio, operationFingerprint, previewImport, seenOperations, signedTypes, type Cell, type ImportOptions,
+  importNumber, importOptionsSchema, importRatio, operationFingerprint, previewImport, seenOperations, signedTypes, typeColumns, withTypeColumn, type Cell, type ImportOptions,
 } from './import.ts';
 import { computeLedger } from './ledger.ts';
 import { instrumentInputSchema, operationInputSchema } from './schemas.ts';
@@ -305,6 +305,60 @@ describe('sin columna de tipo, el signo dice si es compra o venta', () => {
     const opts = options({ columns: { date: 0, ticker: 1, shares: 2, price: 3 } });
     expect(importMappingProblems(opts)).toHaveLength(1);
     expect(importMappingProblems(opts, true)).toHaveLength(0);
+  });
+});
+
+describe('un cobro o una comisión no entran como compra ni venta por el signo (125)', () => {
+  const head = ['Fecha', 'Ticker', 'Cantidad', 'Precio', 'Importe'];
+  const trades: Cell[][] = [['2026-01-15', 'AAA', 10, 12, -120], ['2026-02-15', 'AAA', 4, 15, 60]];
+  const read = (extra: string, cells: Cell[], patch: Partial<ImportOptions> = {}) => {
+    const heads = [...head, extra], data = [...trades, ['2026-03-15', 'AAA', 10, 0.5, 5]].map((r, i) => [...r, cells[i]]);
+    const opts = options({ columns: withTypeColumn(data, detectImportColumns(heads)), ...patch });
+    return { opts, data, types: previewImport([heads, ...data], 0, opts, discoverImportInstruments(data, opts, [])).map((r) => r.operation?.type ?? r.errors[0]) };
+  };
+
+  it('usa la columna que trae los tipos, se titule como se titule', () => {
+    for (const title of ['Tipo operación', 'Movimiento', 'Tipo de movimiento', 'Clase', 'Notas'])
+      expect(read(title, ['Compra', 'Venta', 'Dividendo']).types, title).toEqual(['buy', 'sell', 'dividend']);
+    // «Tipo» dice la clase de valor: manda la que trae operaciones.
+    expect(withTypeColumn([['Acción', 'Compra'], ['ETF', 'Venta']], { type: 0 })).toEqual({ type: 1 });
+    // Lo que no se conoce se pregunta, no se adivina por el signo.
+    expect(read('Clase', ['Compra', 'Venta', 'Comisión']).types).toEqual(['buy', 'sell', 'Indica qué significa el tipo «Comisión».']);
+  });
+
+  it('con dos columnas posibles la pide y no aplica el signo', () => {
+    const data = [['Compra', 'Compra', 10], ['Venta', 'Dividendo', -4]], opts = options({ columns: { date: 3, ticker: 4, shares: 2 }, defaultType: 'buy' });
+    expect(withTypeColumn(data, opts.columns)).toEqual(opts.columns);
+    expect(typeColumns(data, opts.columns)).toEqual([0, 1]);
+    expect(signedTypes(data, opts)).toBeNull();
+    expect(importMappingProblems(opts, false, ['A', 'B'])).toEqual(['Indica la columna de tipo de operación: puede ser «A» o «B».']);
+  });
+
+  it('sin columna de tipo, la fila que no es compra ni venta sale con error', () => {
+    for (const cell of ['Dividendo SAN', 'COMISIÓN DE CUSTODIA', 'Traspaso interno', 'Split 2:1', 'Retención', 'Cash Dividend EUR 0.1', 'Venta de derechos SAN'])
+      for (const defaultType of ['buy', undefined] as const)
+        expect(read('Detalle', ['Compra SAN', null, cell], { defaultType }).types, cell)
+          .toEqual(['buy', 'sell', `«${cell}» no parece una compra ni una venta: falta la columna de tipo de operación.`]);
+    expect(read('Nombre', ['Santander', 'Santander', 'Dividendo Santander']).types[2]).toContain('no parece');
+  });
+
+  it('DEGIRO e IBKR, sin columna de tipo, siguen por el signo', () => {
+    const degiro = ['Fecha', 'Hora', 'Producto', 'ISIN', 'Bolsa de', 'Centro de ejecución', 'Número', 'Precio', '', 'Valor local', 'Costes de transacción', 'Total', 'ID Orden'];
+    const data: Cell[][] = [['14-03-2025', '10:30', 'SPDR S&P DIVIDEND ARISTOCRATS', 'IE00B6YX5D40', 'XET', 'XETA', 10, 60, 'EUR', -600, -2, -602, 'a1b2-c3'],
+      ['15-03-2025', '11:00', 'SPDR S&P DIVIDEND ARISTOCRATS', 'IE00B6YX5D40', 'XET', 'XETA', -10, 61, 'EUR', 610, -2, 608, 'd4e5-f6']];
+    const ibkr = ['DataDiscriminator', 'Asset Category', 'Currency', 'Symbol', 'Description', 'Date', 'Quantity', 'T. Price', 'Proceeds', 'Comm/Fee', 'Code'];
+    const rows: Cell[][] = [['Order', 'Stocks', 'EUR', 'VHYL', 'VANG FTSE HIGH DIVIDEND YIELD', '2025-03-14', 10, 60, -600, -2, 'O'],
+      ['Order', 'Stocks', 'EUR', 'VHYL', 'VANG FTSE HIGH DIVIDEND YIELD', '2025-03-15', -10, 61, 610, -2, 'C']];
+    for (const [h, d, shares, price] of [[degiro, data, 6, 7], [ibkr, rows, 6, 7]] as const) {
+      const columns = withTypeColumn(d, { ...detectImportColumns(h), shares, price });
+      expect(columns.type).toBeUndefined();
+      const opts = options({ columns, dateFormat: 'dmy' });
+      expect(previewImport([h as Cell[], ...d], 0, opts, discoverImportInstruments(d, opts, [])).map((r) => r.operation?.type ?? r.errors)).toEqual(['buy', 'sell']);
+    }
+  });
+
+  it('un número de movimiento no es el tipo', () => {
+    expect(read('Movimiento', [1001, '1002', 1003]).types).toEqual(['buy', 'sell', 'sell']);
   });
 });
 
