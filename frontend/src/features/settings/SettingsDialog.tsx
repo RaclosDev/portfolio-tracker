@@ -28,6 +28,7 @@ import { BackClose } from '../../components/backClose.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { fetchHealthDetail, healthQuery } from '../../components/healthQuery.ts';
 import { confirmAction, errorText, formError, toast, toastError } from '../../components/feedback.tsx';
+import { askDiscard } from '../../components/unsaved.ts';
 import { usePrompt } from '../../components/usePrompt.tsx';
 import { exportExcel, readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
 import { parseDecimal } from '../../lib/format.ts';
@@ -146,13 +147,14 @@ function Switch({ checked, onChange, label, disabled }: { checked: boolean; onCh
   );
 }
 
-function NumberInput({ value, onChange, suffix, label }: { value: string; onChange: (v: string) => void; suffix: string; label: string }) {
+function NumberInput({ value, onChange, suffix, label, own }: { /** Un importe tuyo: el modo privado lo tapa. */ own?: boolean; value: string; onChange: (v: string) => void; suffix: string; label: string }) {
+  const hidden = usePrivate() && own;
   const seen = understood(value, parseDecimal(value));
   return (
     <span className="input-suffix">
-      <input inputMode="decimal" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
+      <input inputMode="decimal" aria-label={label} data-private={hidden || undefined} value={value} onChange={(e) => onChange(e.target.value)} />
       {suffix}
-      {seen && <span className="field__help num" aria-live="polite">{seen}</span>}
+      {seen && <span className="field__help field__seen num" aria-live="polite">{seen}</span>}
     </span>
   );
 }
@@ -287,6 +289,10 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     invest, baseCurrency, refresh, bands, names, tagNames, blink, theme, density, fontSize, hidden, extra, colors, notif,
   ]);
   const [initialForm, setInitialForm] = useState(formState);
+  const dirty = formState !== initialForm || cardsChanged;
+  const startTour = async () => {
+    if (!dirty || (await askDiscard())) onStartTour();
+  };
   /** Tras restaurar una copia, el formulario pasa a lo restaurado: con lo de antes, «Guardar» lo deshacía sin avisar. */
   const loadRestored = async () => {
     const s = await qc.fetchQuery({ queryKey: queryKeys.settings, queryFn: api.settings, staleTime: 0 }).catch(() => null);
@@ -310,6 +316,17 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const [restoring, setRestoring] = useState<number | null>(null);
   const snapshots = useQuery({ queryKey: ['snapshots'], queryFn: api.snapshots, enabled: section === 'copias' });
 
+  /** Campo que no deja guardar (su `aria-label`): el foco va a él cuando su apartado ya está a la vista. */
+  const [focusOn, setFocusOn] = useState<{ label: string } | null>(null);
+  useEffect(() => {
+    if (focusOn) document.querySelector<HTMLElement>(`.dialog--settings [aria-label="${focusOn.label}"]`)?.focus();
+  }, [focusOn]);
+  const refuse = (id: Section, label: string, message: string) => {
+    openSection(id);
+    setFocusOn({ label });
+    setError(message);
+  };
+
   const save = async () => {
     setError(null);
     if (!(bands.veryNear <= bands.near && bands.near <= bands.far)) {
@@ -318,13 +335,22 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     }
     const seconds = parseDecimal(refresh);
     if (seconds == null || seconds < 15 || seconds > 3600) {
-      openSection('general');
-      return setError('Las cotizaciones se actualizan cada 15 a 3600 segundos.');
+      return refuse('general', 'Segundos entre actualizaciones', 'Las cotizaciones se actualizan cada 15 a 3600 segundos.');
     }
-    if (parseDecimal(invest) == null) {
-      openSection('general');
-      return setError('El importe por defecto no es un número válido.');
-    }
+    const amount = parseDecimal(invest);
+    if (amount == null) return refuse('general', 'Importe por defecto', 'El importe por defecto no es un número válido.');
+    if (amount <= 0) return refuse('general', 'Importe por defecto', 'El importe por defecto tiene que ser mayor que cero.');
+    if (notif.quietHours && !notif.quietFrom) return refuse('notificaciones', 'Silencio desde', 'Falta la hora a la que empieza el silencio.');
+    if (notif.quietHours && !notif.quietTo) return refuse('notificaciones', 'Silencio hasta', 'Falta la hora a la que acaba el silencio.');
+    if (notif.dailySummary && !notif.dailySummaryAt) return refuse('notificaciones', 'Hora del resumen', 'Falta la hora del resumen diario.');
+    // Vacía y con su interruptor apagado no hace falta: se queda la que había.
+    const kept = saved.current.notifications ?? DEFAULT_SETTINGS.notifications;
+    const notifications = {
+      ...notif,
+      quietFrom: notif.quietFrom || kept.quietFrom,
+      quietTo: notif.quietTo || kept.quietTo,
+      dailySummaryAt: notif.dailySummaryAt || kept.dailySummaryAt,
+    };
     const cleanNames = Object.fromEntries(
       STATUS_DEFS.map(({ key }) => [key, names[key].trim() || DEFAULT_STATUS_NAMES[key]]),
     ) as StatusNames;
@@ -332,7 +358,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       TAG_DEFS.map(({ key }) => [key, tagNames[key].trim() || DEFAULT_TAG_NAMES[key]]),
     ) as TagNames;
     const next: Partial<Settings> = {
-      defaultInvest: parseDecimal(invest)!,
+      defaultInvest: amount,
       baseCurrency,
       refreshSeconds: Math.round(seconds),
       bands,
@@ -342,7 +368,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       theme,
       density,
       fontSize,
-      notifications: notif,
+      notifications,
       hiddenColumns: hidden,
       extraColumns: extra,
       colors,
@@ -428,9 +454,9 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     general: (
       <>
         <Row label="Importe a invertir por defecto" hint="Si el valor no tiene el suyo.">
-          <NumberInput label="Importe por defecto" value={invest} onChange={setInvest} suffix={baseCurrency} />
+          <NumberInput own label="Importe por defecto" value={invest} onChange={setInvest} suffix={baseCurrency} />
         </Row>
-        <Row label="Divisa base">
+        <Row label="Divisa base" hint="Para Vigilar. La cartera va en euros.">
           <select aria-label="Divisa base" value={baseCurrency} onChange={(e) => setBaseCurrency(e.target.value)}>
             {CURRENCIES.map((c) => (
               <option key={c}>{c}</option>
@@ -441,7 +467,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
           <NumberInput label="Segundos entre actualizaciones" value={refresh} onChange={setRefresh} suffix="segundos" />
         </Row>
         <Row label="Guía de la app">
-          <button type="button" className="btn" onClick={onStartTour}>Ver la guía</button>
+          <button type="button" className="btn" onClick={() => void startTour()}>Ver la guía</button>
         </Row>
         <h4 className="settings-sub">En el resumen de Cartera</h4>
         <Row label="Patrimonio">
@@ -879,7 +905,6 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     ),
   };
 
-  const dirty = formState !== initialForm || cardsChanged;
   const failed = !!error || logout.isError;
 
   return (

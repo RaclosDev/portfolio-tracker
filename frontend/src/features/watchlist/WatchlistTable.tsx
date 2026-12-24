@@ -527,8 +527,8 @@ export const columns: Column[] = [
     group: 'Compra prevista',
     align: 'right',
     sort: (r) => r.metrics.shares,
-    cell: ({ item, metrics }) => (
-      <div className="stack stack--right" title={metrics.sharesCalc != null && !isPrivate() ? `Calculado: ${money(metrics.investAmount)} / precio de entrada = ${Number.isInteger(metrics.shares) ? num(metrics.sharesCalc, 1) : qty(metrics.shares)}` : undefined}>
+    cell: ({ item, metrics }, { base }) => (
+      <div className="stack stack--right" title={metrics.sharesCalc != null && !isPrivate() ? `Calculado: ${money(metrics.investAmount, base)} / precio de entrada = ${Number.isInteger(metrics.shares) ? num(metrics.sharesCalc, 1) : qty(metrics.shares)}` : undefined}>
         <span className="num">{metrics.shares != null ? qty(metrics.shares) : num(metrics.shares)}</span>
         {item.sharesOverride != null && <span className="sub">a mano</span>}
       </div>

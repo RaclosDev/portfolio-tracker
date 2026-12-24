@@ -1,6 +1,6 @@
 import type { NotificationSettings } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSession } from '../../api/hooks.ts';
 import { api } from '../../api/client.ts';
 import { errorText } from '../../components/feedback.tsx';
@@ -33,6 +33,10 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
   const [here, setHere] = useState<string | null | undefined>(undefined); // endpoint de este dispositivo
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  /** El resultado de «Comprobar ahora», junto a su botón: arriba, con los de los dispositivos, no se veía. */
+  const [checked, setChecked] = useState<string | null>(null);
+  const checkedRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (checked) checkedRef.current?.scrollIntoView({ block: 'nearest' }); }, [checked]);
   // En la app de Android con avisos nativos, el permiso es el de la app (se cambia en los ajustes del móvil).
   const native = useNativePush();
   const accountId = useSession().data?.user?.id;
@@ -58,12 +62,12 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
   }, []);
 
   /** Un fallo se dice donde los demás resultados: antes el botón no hacía nada visible. */
-  const run = (action: () => Promise<string | null>, fallback: string) => async () => {
-    setMsg(null);
+  const run = (action: () => Promise<string | null>, fallback: string, show = setMsg) => async () => {
+    show(null);
     try {
-      setMsg(await action());
+      show(await action());
     } catch (e) {
-      setMsg(errorText(e, fallback));
+      show(errorText(e, fallback));
     }
   };
   const sendTest = run(async () => {
@@ -243,11 +247,12 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
           onClick={run(async () => {
             const r = await api.checkAlerts();
             return r.alerts ? `${r.alerts} aviso(s) nuevo(s).` : 'Comprobado: nada nuevo que avisar.';
-          }, 'No se pudo comprobar. Vuelve a intentarlo.')}
+          }, 'No se pudo comprobar. Vuelve a intentarlo.', setChecked)}
         >
           Comprobar ahora
         </button>
       </div>
+      {checked && <p ref={checkedRef} className="small" role="status" style={{ scrollMarginBottom: 12 }}>{checked}</p>}
     </>
   );
 }
