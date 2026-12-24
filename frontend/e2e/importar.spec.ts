@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import writeXlsxFile from 'write-excel-file/node';
 
 test('importar una lista: un número con dos lecturas no se importa hasta elegir el separador', async ({ page }) => {
@@ -106,5 +106,59 @@ test('importar operaciones: un fondo con «Dividendo» en el nombre entra, y la 
   await row.check();
   await expect(dialog.getByRole('button', { name: 'Añadir 3 operaciones' })).toBeEnabled();
   await row.uncheck();
+  await expect(dialog.getByRole('button', { name: 'Añadir 2 operaciones' })).toBeEnabled();
+});
+
+/** Abre «Importar operaciones» en la demo y carga archivos por su contenido. */
+async function openImport(page: Page) {
+  await page.route('**/api/**', (route) => route.abort());
+  await page.goto('/demo/cartera/registro');
+  const open = async () => {
+    await page.getByRole('button', { name: 'Más opciones' }).click();
+    await page.getByRole('menuitem', { name: 'Importar operaciones' }).click();
+  };
+  await open();
+  const dialog = page.getByRole('dialog', { name: 'Importar operaciones' });
+  const load = (rows: string) => dialog.locator('#cartera-file').setInputFiles({ name: 'ops.csv', mimeType: 'text/csv', buffer: Buffer.from(rows) });
+  return { dialog, load, open };
+}
+
+test('importar operaciones: «todas son compra» no se recuerda, y una venta queda en duda (184)', async ({ page }) => {
+  const { dialog, load, open } = await openImport(page);
+  const head = 'Fecha;Ticker;Títulos;Precio;Importe EUR\n';
+  const type = dialog.getByLabel('Todas las filas son…');
+  await load(`${head}14/03/2025;ZZZ;10;5;-50\n15/03/2025;ZZZ;20;5;-100`);
+  await type.selectOption('buy');
+  await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
+  await dialog.getByRole('button', { name: 'Añadir 2 operaciones' }).click();
+  await dialog.getByRole('button', { name: 'Cerrar' }).last().click();
+  // El formato que ya guardó una versión anterior llevaba el tipo.
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('portfolio-import-v1:'))!;
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key)!), defaultType: 'buy' }));
+  });
+  await open();
+  await load(`${head}14/04/2025;ZZZ;-10;6;60`);
+  await expect(dialog.getByText('Formato de la última vez')).toBeVisible();
+  await expect(type).toHaveValue('');
+  await expect(dialog.getByRole('button', { name: 'Ver vista previa' })).toBeDisabled();
+  await type.selectOption('buy');
+  await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
+  await expect(dialog.getByText('La cantidad y el importe tienen el signo de una venta. Márcala si es una compra.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Añadir', exact: true })).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: 'Añadir fila 2' }).check();
+  await expect(dialog.getByRole('button', { name: 'Añadir 1 operación' })).toBeEnabled();
+});
+
+test('importar operaciones: una orden rechazada queda sin marcar, y se puede añadir (186)', async ({ page }) => {
+  const { dialog, load } = await openImport(page);
+  await load('Fecha;ISIN;Tipo;Participaciones;Importe EUR;Estado\n14/03/2025;IE00B03HCZ61;Compra;10,52;500;Finalizada\n15/03/2025;IE00B03HCZ61;Compra;10,41;500;Rechazada\n16/03/2025;IE00B03HCZ61;Compra;10,33;500;En curso');
+  await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
+  await expect(dialog.getByText('1 correcta · 2 con errores')).toBeVisible();
+  await expect(dialog.getByText('«Rechazada» en «Estado» no parece una orden ejecutada. Márcala si lo es.')).toBeVisible();
+  await expect(dialog.getByRole('checkbox', { name: 'Añadir fila 2' })).toBeChecked();
+  const rejected = dialog.getByRole('checkbox', { name: 'Añadir fila 3' });
+  await expect(rejected).not.toBeChecked();
+  await rejected.check();
   await expect(dialog.getByRole('button', { name: 'Añadir 2 operaciones' })).toBeEnabled();
 });
