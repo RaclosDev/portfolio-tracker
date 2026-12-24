@@ -6,7 +6,8 @@ export interface Session { tz: string; open: number; close: number; everyDay?: b
  */
 const HOURS: [RegExp, string, number, number][] = [
   [/\.MC$|^\^IBEX$/, 'Europe/Madrid', 540, 1050],
-  [/\.(DE|F)$|^\^(GDAXI|MDAXI|STOXX|STOXX50E)$/, 'Europe/Berlin', 540, 1050],
+  [/\.(F|SG|MU|HM|DU)$/, 'Europe/Berlin', 480, 1320], // Fráncfort y las otras bolsas regionales
+  [/\.DE$|^\^(GDAXI|MDAXI|STOXX|STOXX50E)$/, 'Europe/Berlin', 540, 1050],
   [/\.PA$|^\^FCHI$/, 'Europe/Paris', 540, 1050],
   [/\.AS$|^\^AEX$/, 'Europe/Amsterdam', 540, 1050],
   [/\.MI$/, 'Europe/Rome', 540, 1050],

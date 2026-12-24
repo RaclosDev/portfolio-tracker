@@ -26,6 +26,7 @@ class TrendTimeTest {
                 Arguments.of("cripto 1 h en fin de semana", "BTC-EUR", new Line("2026-12-18T00:00Z", 100, "2026-12-18T10:00Z", 110, 60), "2026-12-20T00:30:00Z", 148d),
                 Arguments.of("Madrid sin el tamaño de la vela", "SAN.MC", new Line("2026-12-21T08:00Z", 10, "2026-12-21T16:30Z", 10.85, null), "2026-12-22T09:00:00Z", 10.95d),
                 Arguments.of("una punta sin hora", "SAN.MC", new Line("2026-12-21", 10, "2026-12-22T08:00Z", 10.9, 60), "2026-12-22T09:10:00Z", 11d),
+                Arguments.of("Fráncfort 1 h: de 8:00 a 22:00, catorce velas", "SAP.F", new Line("2026-12-21T07:00Z", 10, "2026-12-21T08:00Z", 11, 60), "2026-12-22T07:10:00Z", 24d),
                 Arguments.of("Copenhague 1 h: ocho velas al día", "NOVO-B.CO", new Line("2026-12-21T08:00Z", 10, "2026-12-21T09:00Z", 11, 60), "2026-12-22T08:10:00Z", 18d),
                 Arguments.of("Helsinki 1 h: abre a las 10:00 de allí y hace nueve", "NOKIA.HE", new Line("2026-12-21T08:00Z", 10, "2026-12-21T09:00Z", 11, 60), "2026-12-22T08:10:00Z", 19d),
                 Arguments.of("Bombay 1 h: abre a las 9:15 y hace siete", "RELIANCE.NS", new Line("2026-12-21T03:45Z", 10, "2026-12-21T04:45Z", 11, 60), "2026-12-22T03:50:00Z", 17d),

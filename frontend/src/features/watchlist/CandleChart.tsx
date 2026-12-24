@@ -2387,7 +2387,7 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
     const next = [...indicators];
     for (const it of items) {
       const cand = newIndicator(it.kind, next.length, it.params, it.color);
-      const at = next.findIndex((i) => i.kind === cand.kind && JSON.stringify(i.params) === JSON.stringify(cand.params));
+      const at = next.findIndex((i) => !i.on && i.kind === cand.kind && JSON.stringify(i.params) === JSON.stringify(cand.params));
       if (at >= 0) next[at] = { ...next[at]!, hidden: false };
       else next.push(cand);
     }

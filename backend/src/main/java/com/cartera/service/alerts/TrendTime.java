@@ -33,7 +33,8 @@ record TrendTime(ZoneId zone, int open, int close, boolean everyDay, boolean dai
     /** Horario por el sufijo del símbolo de Yahoo; sin sufijo, Estados Unidos. */
     private static final List<Hours> HOURS = List.of(
             new Hours("\\.MC$|^\\^IBEX$", "Europe/Madrid", 540, 1050),
-            new Hours("\\.(DE|F)$|^\\^(GDAXI|MDAXI|STOXX|STOXX50E)$", "Europe/Berlin", 540, 1050),
+            new Hours("\\.(F|SG|MU|HM|DU)$", "Europe/Berlin", 480, 1320), // Fráncfort y las otras bolsas regionales
+            new Hours("\\.DE$|^\\^(GDAXI|MDAXI|STOXX|STOXX50E)$", "Europe/Berlin", 540, 1050),
             new Hours("\\.PA$|^\\^FCHI$", "Europe/Paris", 540, 1050),
             new Hours("\\.AS$|^\\^AEX$", "Europe/Amsterdam", 540, 1050),
             new Hours("\\.MI$", "Europe/Rome", 540, 1050),
