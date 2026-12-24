@@ -45,8 +45,8 @@ const RETRY_MAX_MS = 30_000;
 /** Lo que se espera a saber qué cuenta ha entrado en otra pestaña; sin respuesta, se recarga. */
 const CHECK_MS = 5_000;
 
-/** ¿Hay algo que se perdería al quitar la app? Un diálogo abierto, la ficha en edición, el formulario del valor o algo aún sin guardar. */
-const somethingOpen = () => isSaving() || document.querySelector('dialog[open], .sheet--editing, .xp form.form') !== null;
+/** ¿Hay algo que se perdería al quitar la app? Un diálogo abierto (el bloqueo no cuenta), la ficha en edición, el formulario del valor o algo aún sin guardar. */
+const somethingOpen = () => isSaving() || document.querySelector('dialog[open]:not(.app-lock), .sheet--editing, .xp form.form') !== null;
 
 /**
  * Muestra la app solo con la sesión iniciada. Sin sesión, la entrada es la portada (en la web, la web instalada y la
@@ -277,23 +277,23 @@ export function Gate({ children }: { children: ReactNode }) {
       </main>
     );
   }
+  const notice = expired && data && !noDialog && (
+    <SectionBoundary label="el acceso" asToast onReset={() => {
+      SessionExpiredDialog.retry();
+      setNoDialog(true);
+      // Sin límite de tiempo: hasta recargar no se puede volver a entrar ni guardar.
+      offerReload('Tu sesión ha caducado. Recarga para volver a entrar.', 86_400_000);
+    }}>
+      <Suspense fallback={null}>
+        <SessionExpiredDialog googleClientId={data.googleClientId} onSignedIn={() => void resume()}
+          onLeave={() => setExpired(expiredRef.current = false)} />
+      </Suspense>
+    </SectionBoundary>
+  );
   const app = (
     <>
       {children}
-      {!DEMO && <AppLock />}
-      {expired && data && !noDialog && (
-        <SectionBoundary label="el acceso" asToast onReset={() => {
-          SessionExpiredDialog.retry();
-          setNoDialog(true);
-          // Sin límite de tiempo: hasta recargar no se puede volver a entrar ni guardar.
-          offerReload('Tu sesión ha caducado. Recarga para volver a entrar.', 86_400_000);
-        }}>
-          <Suspense fallback={null}>
-            <SessionExpiredDialog googleClientId={data.googleClientId} onSignedIn={() => void resume()}
-              onLeave={() => setExpired(expiredRef.current = false)} />
-          </Suspense>
-        </SectionBoundary>
-      )}
+      {DEMO ? notice : <AppLock>{notice}</AppLock>}
     </>
   );
   if (!data && snapshotAccount) return app;
