@@ -956,7 +956,7 @@ fieldset.form__section { min-inline-size: 0; }
 .bands { display: grid; gap: 14px; margin-bottom: 14px; }
 .bands__card, .bands__list { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .bands__card { padding: 16px 18px 14px; }
-.bands__scale { display: flex; align-items: flex-start; gap: 3px; padding: 26px 22px 0 0; user-select: none; }
+.bands__scale { display: flex; align-items: flex-start; gap: 3px; padding: calc(var(--fs-xs) * 1.5 + 9px) 22px 0 0; user-select: none; }
 .bands__zone { position: relative; flex: 0 0 64px; height: 24px; }
 .bands__track { position: relative; flex: 1; height: 24px; touch-action: none; }
 .bands__part { position: absolute; top: 0; height: 100%; padding-left: 3px; }
@@ -969,20 +969,22 @@ fieldset.form__section { min-inline-size: 0; }
 .bands__seg--near { background: var(--near-fg); }
 .bands__seg--far { background: var(--far-fg); }
 .bands__seg--veryFar { background: var(--veryFar-fg); }
-.bands__tick { position: absolute; top: -22px; left: 0; transform: translateX(-50%); font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }
+.bands__tick { position: absolute; bottom: calc(100% + 4px); left: 0; transform: translateX(-50%); font-size: var(--fs-xs); color: var(--text-2); font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }
 .bands__handle {
-  position: absolute; top: -26px; width: 44px; height: 46px; margin-left: -22px;
-  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px;
+  position: absolute; bottom: 4px; width: 44px; min-height: 46px; margin-left: -22px; padding-bottom: 6px;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px;
   cursor: ew-resize; touch-action: none; border-radius: 8px; outline: none;
 }
 .bands__value {
-  font-size: var(--fs-xs); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap;
+  font-size: var(--fs-xs); line-height: 1.5; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap;
   padding: 1px 6px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border);
 }
 .bands__knob {
-  width: 16px; height: 16px; border-radius: 50%; background: var(--surface); margin-top: 1px;
+  flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--surface);
   box-shadow: 0 0 0 2px var(--text), 0 1px 3px rgb(0 0 0 / 30%); transition: scale 0.12s;
 }
+.bands__handle.is-last { z-index: 1; }
+.bands :is(.bands__value, .bands__tick).is-hidden { visibility: hidden; }
 .bands__handle:hover .bands__knob, .bands__handle.is-active .bands__knob { scale: 1.15; }
 .bands__handle:focus-visible .bands__knob { box-shadow: 0 0 0 2px var(--accent), 0 0 0 5px color-mix(in oklab, var(--accent) 30%, transparent); }
 .bands__handle:focus-visible .bands__value, .bands__handle.is-active .bands__value { border-color: var(--accent); }
