@@ -107,7 +107,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const d = useTicker(model, ticker);
   const itemsQ = useItems();
   const bands = (useSettings().data ?? DEFAULT_SETTINGS).bands;
-  const { t, row, inst, composition, ops, cur, fxRate, lastBroker, valueEur, avgNative } = d;
+  const { t, row, gone, inst, composition, ops, cur, fxRate, lastBroker, valueEur, avgNative } = d;
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
   // Con sitio de sobra, las tablas llevan todas sus columnas (precio, bróker, coste fiscal).
@@ -215,7 +215,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   );
   const pills = (
     <>
-      {t.shares <= 0 && <span className="pill">Cerrada</span>}
+      {t.shares <= 0 && <span className="pill">{gone ? 'Traspaso en camino' : 'Cerrada'}</span>}
       {sell?.sellStatus === 'reached' && <span className="pill pill--sell">Zona de venta</span>}
       {sell?.sellStatus === 'veryNear' && <span className="pill pill--sell-near">Cerca de venta</span>}
       {sell && item?.sellOrderActive && <span className="pill watchlist-order-pill">Orden de venta</span>}

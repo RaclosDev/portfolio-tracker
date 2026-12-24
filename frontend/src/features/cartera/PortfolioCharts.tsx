@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { api, AUTH_CHANGED } from '../../api/client.ts';
 import { historyKey, registryKey, savedHistory, saveHistory } from '../../api/savedHistory.ts';
-import { Donut, type Slice } from './Donut.tsx';
+import { Donut } from './Donut.tsx';
 import { DateField } from '../../components/DateField.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { HISTORY_PERIODS, periodStart, type HistoryPeriod } from './historyRange.ts';
@@ -14,7 +14,7 @@ import { InfoTip } from '../../components/HoverInfo.tsx';
 import { TwrChart } from './TwrChart.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
-import { mixByCurrency } from './mixByCurrency.ts';
+import { mixSlices, type MixId } from './mixSlices.ts';
 
 const VIEWS: { label: string; title: string; mode: HistoryMode | 'twr' }[] = [
   { label: 'Resultado', title: 'Resultado del periodo', mode: 'result' },
@@ -35,12 +35,12 @@ function thisVisit() {
   return visit!;
 }
 
-const MIXES = [
+const MIXES: { id: MixId; title: string }[] = [
   { id: 'valor', title: 'Por valor' },
   { id: 'sector', title: 'Por sector' },
   { id: 'broker', title: 'Por bróker' },
   { id: 'divisa', title: 'Por divisa' },
-] as const;
+];
 const MIX_KEY = 'watchlist.cartera.reparto';
 const isMixId = (v: unknown) => typeof v === 'string';
 
@@ -178,16 +178,14 @@ export function PortfolioCharts({ model, full }: { model: CarteraModel; full: Ca
 }
 
 /** Reparto del valor actual: un solo gráfico que cambia entre valor, sector y bróker con las flechas. */
-export function PortfolioMix({ model, byBroker, onOpen }: { model: CarteraModel; byBroker: Slice[]; onOpen: (ticker: string) => void }) {
+export function PortfolioMix({ model, onOpen }: { model: CarteraModel; onOpen: (ticker: string) => void }) {
   const [mixId, setMixId] = useAccountPref<string>(MIX_KEY, MIXES[0]!.id, isMixId);
   const i = Math.max(0, MIXES.findIndex((m) => m.id === mixId));
   const go = (step: number) => setMixId(MIXES[(i + step + MIXES.length) % MIXES.length]!.id);
   const mix = MIXES[i]!;
   const prev = MIXES[(i + MIXES.length - 1) % MIXES.length]!;
   const next = MIXES[(i + 1) % MIXES.length]!;
-  const slices = mix.id === 'valor' ? model.valuation.open.map((r) => ({ label: r.name, value: r.valueEur ?? 0, ticker: r.ticker }))
-    : mix.id === 'sector' ? model.valuation.bySector.map((s) => ({ label: s.sector, value: s.valueEur }))
-    : mix.id === 'divisa' ? mixByCurrency(model.valuation.open) : byBroker;
+  const slices = useMemo(() => mixSlices(model, mix.id), [model, mix.id]);
   return <section className="pcard portfolio-mix" aria-labelledby="portfolio-mix-title">
     <div className="pcard__head">
       <h2 id="portfolio-mix-title">Reparto <span className="pcard__sub">· {mix.title.toLowerCase()}</span></h2>

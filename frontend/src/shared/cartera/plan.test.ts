@@ -81,6 +81,21 @@ describe('pesos objetivo', () => {
     expect(find('Acme', [named('ACM', 'Acme, S.A.'), named('ACN', 'Acme NV')])).toBeUndefined();
   });
 
+  it('vale una palabra del nombre si solo hay una posición con ella, y no cuenta la misma dos veces', () => {
+    const named = (ticker: string, name: string) => ({ ...holding(ticker, 100), name });
+    const san = named('SAN', 'Banco Santander, S.A.');
+    const find = (texts: string[], open: HoldingRow[]) => targetRows(texts.map((t) => ({ ticker: t, name: t, weight: 0.1 })), open, 100).map((r) => r.row?.ticker);
+    expect(find(['santander'], [san, named('BP', 'BP p.l.c.')])).toEqual(['SAN']);
+    expect(find(['Santander'], [san, named('SCF', 'Santander Consumer')])).toEqual([undefined]);
+    // Palabras enteras, no trozos ni la forma jurídica.
+    expect(find(['Sant', 'Banco Santander Chile', 'de'], [san, named('BDS', 'Banco de Sabadell')])).toEqual([undefined, undefined, undefined]);
+    // El que ya se reconocía se queda con la posición, vaya antes o después.
+    expect(find(['Santander', 'SAN'], [san])).toEqual([undefined, 'SAN']);
+    expect(find(['Santander', 'banco'], [san])).toEqual(['SAN', undefined]);
+    // El ticker de un valor ya vendido no es una palabra del nombre de otro.
+    expect(targetRows([{ ticker: 'GOLD', name: 'Barrick', weight: 0.1 }], [named('PHAU', 'WisdomTree Gold')], 100)[0]!.row).toBeNull();
+  });
+
   it('con dinero de sobra para todos llega justo a los objetivos', () => {
     const { parts, leftEur } = splitContribution(rows(500, 300), 800, 200);
     expect(parts.map((p) => p.eur)).toEqual([0, 0, 200]);

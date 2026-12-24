@@ -107,6 +107,26 @@ test('los pesos objetivo no pasan del 100 % y reparten la aportación', async ({
   await expect(card.locator('.contribution__list li').first()).toContainText('pasa al');
 });
 
+test('con el teclado, al quitar un valor el foco sigue en la lista; «Santander» es Banco Santander', async ({ page }) => {
+  await page.goto('/demo/cartera');
+  await cards(page, { 'Pesos objetivo': true });
+  await page.getByRole('region', { name: 'Pesos objetivo' }).getByRole('button', { name: 'Editar' }).click();
+  const dialog = page.getByRole('dialog');
+  const remove = dialog.getByRole('button', { name: /^Quitar / });
+  const n = await remove.count();
+  await dialog.getByLabel('Añadir un valor').fill('Santander');
+  await dialog.getByLabel('Añadir un valor').press('Enter');
+  await expect(dialog.getByLabel('Objetivo de Banco Santander (%)')).toBeFocused();
+  expect(await remove.count()).toBe(n);
+  const second = await remove.nth(1).getAttribute('aria-label');
+  await remove.first().focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('button', { name: second!, exact: true })).toBeFocused();
+  await remove.last().focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByLabel('Añadir un valor')).toBeFocused();
+});
+
 test('sin las preferencias de la cuenta, las tarjetas no se pueden cambiar: no se sabe cómo estaban', async ({ page, isMobile }) => {
   const s = await mockServer(page);
   s.intercept = async (route, path) => {

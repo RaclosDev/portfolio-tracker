@@ -28,6 +28,8 @@ export interface ExposurePart {
   eur: number;
   /** Peso de la empresa dentro del fondo; null si es una posición directa. */
   weight: number | null;
+  /** Un traspaso en camino, no el fondo que queda. */
+  inTransit?: boolean;
 }
 
 export interface ExposureRow {
@@ -95,9 +97,10 @@ export const isFundType = (quoteType: string | null | undefined) => !!quoteType 
 
 /**
  * Reparte el valor de cada posición abierta entre las empresas que hay detrás. Una acción directa va entera a su
- * empresa; un fondo con composición se reparte según los pesos y lo que no desglosa queda en `rest`.
+ * empresa; un fondo con composición se reparte según los pesos y lo que no desglosa queda en `rest`, igual que los
+ * traspasos en camino (`transit`): aún no se sabe a qué fondo llegan.
  */
-export function computeExposure(open: HoldingRow[], compositions: Record<string, FundComposition | null>): Exposure {
+export function computeExposure(open: HoldingRow[], compositions: Record<string, FundComposition | null>, transit: HoldingRow[] = []): Exposure {
   const byIsin = new Map<string, ExposureRow>();
   const byName = new Map<string, ExposureRow>();
   const rows: ExposureRow[] = [];
@@ -158,7 +161,9 @@ export function computeExposure(open: HoldingRow[], compositions: Record<string,
     if (left > 0) rest.push({ ticker: fund.ticker, name: fund.name, eur: left, weight: composition ? Math.max(0, 1 - known) : null });
   }
 
-  const totalEur = cents(priced.reduce((s, r) => s + r.valueEur!, 0));
+  for (const r of transit) if (r.valueEur) rest.push({ ticker: r.ticker, name: r.name, eur: r.valueEur, weight: null, inTransit: true });
+
+  const totalEur = cents([...priced, ...transit].reduce((s, r) => s + (r.valueEur ?? 0), 0));
   for (const row of rows) {
     row.directEur = cents(row.directEur);
     row.fundsEur = cents(row.fundsEur);
