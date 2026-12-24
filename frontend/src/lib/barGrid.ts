@@ -114,8 +114,8 @@ const ENOUGH = 2;
 
 /**
  * Las velas de cada sesión en un gráfico: las que el valor ha tenido en las últimas, sin contar la que está a medias.
- * Cuántas, las de una sesión corriente (la mediana: no la mueven ni una media jornada ni un día flojo); a qué hora, las
- * que más se repiten. Así, un valor que unos días tiene dos velas y otros nueve avanza al paso que lleva de verdad, y
+ * Cuántas, las de una sesión corriente (la media sin los días más cortos ni los más largos: no la mueve una media
+ * jornada); a qué hora, las que más se repiten. Así, un valor que unos días tiene dos velas y otros nueve avanza al paso que lleva de verdad, y
  * ese paso solo cambia de una sesión a otra si cambia el valor. Sin sesiones bastantes, el horario de su bolsa.
  */
 export function chartGrid(symbol: string, step: number, bars: readonly { t: string }[]): BarGrid {
@@ -137,7 +137,11 @@ export function chartGrid(symbol: string, step: number, bars: readonly { t: stri
   }
   if (perSession.size < ENOUGH) return sessionGrid(week, step);
   const sizes = [...perSession.values()].sort((a, b) => a - b);
-  const slots = [...seen].sort(([a, n], [b, m]) => m - n || a - b).slice(0, sizes[sizes.length >> 1]).map(([m]) => m).sort((a, b) => a - b);
+  // La mitad del medio: con unas pocas sesiones, solo la del centro.
+  const trim = sizes.length < 8 ? (sizes.length - 1) >> 1 : sizes.length >> 2;
+  const usual = sizes.slice(trim, sizes.length - trim);
+  const size = Math.round(usual.reduce((a, n) => a + n, 0) / usual.length);
+  const slots = [...seen].sort(([a, n], [b, m]) => m - n || a - b).slice(0, size).map(([m]) => m).sort((a, b) => a - b);
   return { tz, everyDay, cut, slots };
 }
 

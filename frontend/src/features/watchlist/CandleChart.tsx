@@ -170,7 +170,7 @@ import {
   TIME_ZONES,
   fmtPct,
 } from './chart/constants.ts';
-import { crosshairTime, repeatedHour, timeOf } from './chart/time.ts';
+import { chartTime, crosshairTime, repeatedHour, timeOf } from './chart/time.ts';
 import {
   resolveColor,
   isDarkTheme,
@@ -1077,7 +1077,8 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
       down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
       slop = e.pointerType === 'touch' ? TOUCH_SLOP : 0;
       const L = live.current;
-      if (!down) return;
+      // Eligiendo la vela de la repetición, lo que haya encima (un dibujo, un aviso) ni se toca ni se borra.
+      if (!down || replayPickRef.current) return;
       if (L.tool === 'brush') {
         const [x, y] = local(e);
         const pt = inPane(x, y) ? pointAt(x, y, false) : null;
@@ -3073,7 +3074,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
               <select aria-label="Velocidad" value={replay.speed} onChange={(e) => setReplay({ ...replay, speed: Number(e.target.value) })}>
                 {[0.5, 1, 3, 10].map((v) => <option key={v} value={v}>{v.toLocaleString('es-ES')}x</option>)}
               </select>
-              <span className="num">{bars.at(-1)?.t.slice(0, 16).replace('T', ' ')}</span>
+              <span className="num">{bars.length > 0 && crosshairTime(chartTime(bars.at(-1)!.t, tz)).replace(/ +/g, ' ')}</span>
               <button type="button" title="Elegir otra vela" onClick={() => { setReplay(null); setReplayPick(true); }}>Otra vela</button>
               <button type="button" title="Salir de la repetición" aria-label="Salir de la repetición" onClick={() => setReplay(null)}><ChartIcon name="close" /></button>
             </div>
