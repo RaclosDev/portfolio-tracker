@@ -1,4 +1,4 @@
-import { brokerShares, DEFAULT_TAG_NAMES, instrumentKind, yearTotals, type CarteraRowBase, type Item, type Operation, type OperationInput } from '@/shared';
+import { DEFAULT_TAG_NAMES, instrumentKind, yearTotals, type CarteraRowBase, type Item, type Operation, type OperationInput } from '@/shared';
 import type { PreviewPick } from '../search/SymbolPreview.tsx';
 import { LOCALE } from '../../lib/locale.ts';
 import { fold } from '../../lib/fold.ts';
@@ -18,7 +18,7 @@ import { SplitNotice } from './SplitNotice.tsx';
 import { useExtraCards } from './useExtraCards.ts';
 import { DividendsView } from './DividendsView.tsx';
 import { ClosedView, HoldingsView, type CarteraTag } from './HoldingsView.tsx';
-import { filterModel, signed, type CarteraModel } from './model.ts';
+import { filterModel, heldCount, signed, type CarteraModel } from './model.ts';
 import { TagFilters, type TypeFilter } from '../watchlist/TagFilters.tsx';
 import { OperationDialog, type OperationDraft } from './OperationDialog.tsx';
 import { RegistroView } from './RegistroView.tsx';
@@ -141,22 +141,12 @@ function ResumenView({ model, full, mobile: phone, onOpen }: { model: CarteraMod
   const mobile = phone && !printing;
   // En dos, el reparto va en la de la izquierda si no están los pesos, que la llenan: si no, quedaba un hueco.
   const mixLeft = !narrow && !cards.targets;
-  const { open } = model.valuation;
-  const byBroker = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const r of open) {
-      if (r.valueEur == null || r.ledger.shares <= 0) continue;
-      const per = r.valueEur / r.ledger.shares;
-      for (const [b, n] of brokerShares(r.ledger)) m.set(b, (m.get(b) ?? 0) + n * per);
-    }
-    return [...m].map(([label, value]) => ({ label, value }));
-  }, [open]);
   const years = useMemo(() => yearTotals(model.ledger), [model.ledger]);
   const [openYear, setOpenYear] = useState<number | null>(null);
   const others = years.some((y) => Math.abs(y.otherEur) >= 0.005);
   const max = Math.max(1, ...years.map((y) => Math.abs(y.totalEur)));
   const s = model.valuation.summary;
-  const mix = useMovable(<SectionBoundary label="el reparto" onReset={nothing}><PortfolioMix model={model} byBroker={byBroker} onOpen={onOpen} /></SectionBoundary>);
+  const mix = useMovable(<SectionBoundary label="el reparto" onReset={nothing}><PortfolioMix model={model} onOpen={onOpen} /></SectionBoundary>);
   const charts = useMovable(<SectionBoundary label="la evolución" onReset={nothing}><PortfolioCharts model={model} full={full} /></SectionBoundary>);
 
   return (
@@ -232,7 +222,7 @@ function ResumenView({ model, full, mobile: phone, onOpen }: { model: CarteraMod
               </tr>
               <tr>
                 <th scope="row">Coste de lo que tienes</th>
-                <td className="al-right num">{money(model.ledger.tickers.reduce((sum, t) => sum + t.costEur, 0), 'EUR', 2)}</td>
+                <td className="al-right num">{money(model.ledger.tickers.reduce((sum, t) => sum + t.costEur, model.ledger.inTransitCostEur), 'EUR', 2)}</td>
               </tr>
               <tr>
                 <th scope="row">Operaciones</th>
@@ -371,9 +361,9 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
     if (mobile) return setTicker(t);
     setSearch('');
     // Un filtro que ya deja ver ese valor se queda puesto.
-    if (![...(model?.valuation.open ?? []), ...(model?.valuation.closed ?? [])].some((r) => r.ticker === t)) setFilters(NO_FILTERS);
+    if (![...(model?.valuation.open ?? []), ...(model?.valuation.transit ?? []), ...(model?.valuation.closed ?? [])].some((r) => r.ticker === t)) setFilters(NO_FILTERS);
     setOpenTicker(t);
-    navigate(carteraPath(full?.valuation.open.some((r) => r.ticker === t) ? 'abiertas' : 'cerradas'));
+    navigate(carteraPath([...(full?.valuation.open ?? []), ...(full?.valuation.transit ?? [])].some((r) => r.ticker === t) ? 'abiertas' : 'cerradas'));
   };
   // El foco entra en ella en cuanto está puesta, también si para eso se ha cambiado de pestaña.
   useEffect(() => {
@@ -468,7 +458,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
       />
     ) : null;
 
-  const printable = model.view.operations.length > 0 && (tab === 'resumen' || (tab === 'abiertas' && model.valuation.open.length > 0));
+  const printable = model.view.operations.length > 0 && (tab === 'resumen' || (tab === 'abiertas' && heldCount(model.valuation) > 0));
   const activeFilters = Number(filters.type !== 'all') + Number(filters.currency !== 'all') + (extra?.count ?? 0);
   const clearFilters = () => {
     setFilters({ type: 'all', currency: 'all' });
@@ -516,7 +506,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
               onClick={() => setTab(t.id)}
             >
               {t.label}
-              {t.id === 'abiertas' && <span className="count">{model.valuation.open.length}</span>}
+              {t.id === 'abiertas' && <span className="count">{heldCount(model.valuation)}</span>}
               {/* Sin posiciones cerradas no hay número: un «0» junto a la pestaña parece un dato que falta. */}
               {t.id === 'cerradas' && model.valuation.closed.length > 0 && <span className="count">{model.valuation.closed.length}</span>}
               {t.id === 'registro' && reviewCount > 0 && (

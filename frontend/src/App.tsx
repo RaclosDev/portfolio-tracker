@@ -10,7 +10,7 @@ import { USER_DATA } from './api/userData.ts';
 import { APP_NAME, lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
 import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSession, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
-import { useCarteraModel } from './features/cartera/model.ts';
+import { heldCount, useCarteraModel } from './features/cartera/model.ts';
 import { dismissToast, toast, toastError } from './components/feedback.tsx';
 import { offlineHint } from './lib/errorMessage.ts';
 import { count, num, timeAgo } from './lib/format.ts';
@@ -667,7 +667,7 @@ function AppScreen({ route }: { route: AppRoute }) {
             title="Lo que ya tienes comprado"
           >
             Cartera
-            {carteraModel && <span className="tab__count">{carteraModel.valuation.open.length}</span>}
+            {carteraModel && <span className="tab__count">{heldCount(carteraModel.valuation)}</span>}
           </button>
         </nav>
 

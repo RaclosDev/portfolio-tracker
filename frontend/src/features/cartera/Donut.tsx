@@ -13,13 +13,17 @@ export interface Slice {
   value: number;
   /** La porción es un valor: al tocarla se abre su ficha. */
   ticker?: string;
+  /** Sale siempre con su nombre, nunca dentro de «Otros». */
+  always?: boolean;
 }
 
 /** Anillo con el total en el centro y leyenda en columnas (nombre, importe y peso): reparto de la cartera. */
 export function Donut({ title, slices, onOpen }: { title: string; slices: Slice[]; onOpen?: (ticker: string) => void }) {
   const sorted = slices.filter((s) => s.value > 0).sort((a, b) => b.value - a.value);
-  const shown = sorted.slice(0, MAX_SLICES);
-  const rest = sorted.slice(MAX_SLICES).reduce((s, x) => s + x.value, 0);
+  const room = MAX_SLICES - sorted.filter((s) => s.always).length;
+  const named = new Set(sorted.filter((s) => !s.always).slice(0, room));
+  const shown = sorted.filter((s) => s.always || named.has(s));
+  const rest = sorted.reduce((s, x) => (shown.includes(x) ? s : s + x.value), 0);
   if (rest > 0) shown.push({ label: 'Otros', value: rest });
   const total = shown.reduce((s, x) => s + x.value, 0);
   if (total <= 0) return <p className="muted small">No hay posiciones abiertas con valoración.</p>;

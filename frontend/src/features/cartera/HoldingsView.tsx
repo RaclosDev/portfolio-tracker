@@ -12,7 +12,7 @@ import { anyQuoteToday, QuoteAge } from '../../components/QuoteAge.tsx';
 import { avgPrice, MINOR_CURRENCY, money, qty, pct, price, shortDate } from '../../lib/format.ts';
 import { Sparkline } from '../watchlist/Sparkline.tsx';
 import { useEur } from './useEur.ts';
-import { signed, type CarteraModel } from './model.ts';
+import { heldCount, signed, type CarteraModel } from './model.ts';
 import { DataBar, SortTable, type Column } from './SortTable.tsx';
 
 /** Importe con su porcentaje debajo; los dos con el color del importe (un +0,4 % no queda gris junto a +20 €). */
@@ -114,19 +114,23 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
     return st === 'reached' ? <span className="pill pill--sell">Zona de venta</span>
       : st === 'veryNear' ? <span className="pill pill--sell-near">Cerca de venta</span> : null;
   };
+  const rows = [...open, ...model.valuation.transit];
+  /** Lo que viaja de un fondo del que queda parte: la ficha se abre en la fila del fondo. */
+  const second = (r: HoldingRow) => !!r.inTransit && open.some((x) => x.ticker === r.ticker);
+  const held = heldCount(model.valuation);
   const symbols = open.map((r) => r.instrument?.symbol).filter((x): x is string => !!x);
   const sparks = useSparklines1y(symbols);
-  const maxValue = Math.max(0, ...open.map((r) => r.valueEur ?? 0));
-  const maxHist = Math.max(0, ...open.map((r) => Math.abs(r.historicEur ?? 0)));
+  const maxValue = Math.max(0, ...rows.map((r) => r.valueEur ?? 0));
+  const maxHist = Math.max(0, ...rows.map((r) => Math.abs(r.historicEur ?? 0)));
   const income = (r: HoldingRow) => r.ledger.dividendsEur + r.ledger.otherIncomeEur;
   // % del día sobre el valor de ayer (valor − variación), como el del resumen.
   const dayPct = (r: HoldingRow) => (r.dayChangeEur != null && r.valueEur != null && r.valueEur - r.dayChangeEur > 0 ? r.dayChangeEur / (r.valueEur - r.dayChangeEur) : null);
   // El % del total va sobre todo lo invertido en el valor (`historicPct`): lo ya vendido y lo recibido por traspaso
   // también. En la fila de totales, la suma de esas bases: el dinero de un traspaso cuenta solo en el fondo de destino.
-  const priced = open.filter((r) => r.historicEur != null);
+  const priced = rows.filter((r) => r.historicEur != null);
   const histSum = priced.reduce((t, r) => t + r.historicEur!, 0);
   const investedSum = priced.reduce((t, r) => t + r.ledger.investedEur, 0);
-  const incomeSum = open.reduce((t, r) => t + income(r), 0);
+  const incomeSum = rows.reduce((t, r) => t + income(r), 0);
 
   const columns: Column<HoldingRow>[] = [
     {
@@ -134,7 +138,7 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
       label: 'Valor',
       sort: (r) => r.name.toLowerCase(),
       // En el móvil no cabe la columna Precio: el precio de hoy va bajo el nombre (en escritorio se oculta).
-      cell: (r, open) => <NameCell r={r} open={open} onOpen={onOpen} onTag={onTag} status={sellPill(r)} quote={r.price != null && (
+      cell: (r, open) => <NameCell r={r} open={open} onOpen={onOpen} onTag={onTag} status={r.inTransit ? <span className="pill pill--moving">Traspaso en camino</span> : sellPill(r)} quote={r.price != null && (
         <span className="name-price num" title={r.quote?.source}>
           {price(r.price, r.currency)}
           {r.quote?.stale && (
@@ -145,7 +149,7 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
         </span>
       )} />,
       // Sin el precio de alguno, el total es solo de los demás: se dice de cuántos.
-      total: `Total · ${s.missing.length ? `${open.length - s.missing.length} de ` : ''}${open.length} ${open.length === 1 ? 'valor' : 'valores'}`,
+      total: `Total · ${s.missing.length ? `${held - s.missing.length} de ` : ''}${held} ${held === 1 ? 'valor' : 'valores'}`,
     },
     {
       id: 'shares',
@@ -154,6 +158,7 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
       title: 'Acciones que tienes y precio medio de compra (con comisiones, al cambio de cada compra)',
       sort: (r) => r.ledger.shares,
       cell: (r) => {
+        if (r.inTransit) return <span className="muted">–</span>;
         const avg = averageNativePrice(r.ledger, r.currency, r.fxRate);
         const brokers = brokerShares(r.ledger);
         // Desde cuándo y en qué bróker: al pasar el ratón y en la ficha. En la fila, dos líneas.
@@ -175,7 +180,7 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
       align: 'right',
       title: 'Precio actual y variación del día',
       sort: (r) => r.changePct,
-      cell: (r) => (
+      cell: (r) => (r.inTransit ? <span className="muted">–</span> :
         <div className="stack stack--right">
           <span className="num" title={r.quote?.source}>
             {price(r.price, r.currency)}
@@ -200,7 +205,7 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
       id: 'spark',
       label: '1 año',
       title: 'Cotización de los últimos 12 meses; la línea discontinua es tu precio medio de compra',
-      cell: (r) => (r.instrument?.symbol
+      cell: (r) => (r.instrument?.symbol && !r.inTransit
         ? <Sparkline closes={sparks.data?.[r.instrument.symbol]} cost={averageNativePrice(r.ledger, r.currency, r.fxRate)} period="12 meses" currency={r.currency} />
         : <span className="muted">–</span>),
     },
@@ -276,7 +281,7 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
     },
   ];
 
-  if (!open.length) return <p className="empty">No tienes ningún valor en cartera ahora mismo.</p>;
+  if (!rows.length) return <p className="empty">No tienes ningún valor en cartera ahora mismo.</p>;
   return (
     <>
       {/* En el móvil caben tres columnas: la tercera la elige uno (Latente, Hoy o Total). Con más ancho salen todas. */}
@@ -288,15 +293,15 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
         ))}
       </div>
       <SortTable
-        rows={open}
+        rows={rows}
         columns={columns}
-        rowKey={(r) => r.ticker}
+        rowKey={(r) => (second(r) ? `${r.ticker}|camino` : r.ticker)}
         storageKey="watchlist.cartera.orden.abiertas"
         defaultSort={{ id: 'value', dir: 'desc' }}
         openingSort={daySort && { id: 'day', dir: daySort }}
         className={`cartera-compact cartera-open show-${mobileCol}`}
         onRowClick={(r) => onOpen(r.ticker)}
-        expanded={expanded && ((r, rows) => expanded(r.ticker, rows))}
+        expanded={expanded && ((r, sorted) => (second(r) ? null : expanded(r.ticker, sorted.filter((x) => !second(x)))))}
       />
     </>
   );

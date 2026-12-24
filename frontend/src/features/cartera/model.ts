@@ -7,6 +7,7 @@ import {
   withKinds,
   type CarteraValuation,
   type CarteraView,
+  type HoldingRow,
   type Ledger,
   type TaxYear,
   type TickerLedger,
@@ -32,8 +33,11 @@ export function buildModel(view: CarteraView): CarteraModel {
 export function filterModel(full: CarteraModel, keep: (t: TickerLedger) => boolean): CarteraModel {
   const { ledger, operations } = pickPositions(full.ledger, full.view.operations, keep);
   const m = modelOf({ ...full.view, operations }, ledger);
-  const weights = new Map(full.valuation.open.map((r) => [r.ticker, r.weight]));
-  return { ...m, valuation: { ...m.valuation, open: m.valuation.open.map((r) => ({ ...r, weight: weights.get(r.ticker) ?? r.weight })) } };
+  const weighed = (rows: HoldingRow[], from: HoldingRow[]) => {
+    const weights = new Map(from.map((r) => [r.ticker, r.weight]));
+    return rows.map((r) => ({ ...r, weight: weights.get(r.ticker) ?? r.weight }));
+  };
+  return { ...m, valuation: { ...m.valuation, open: weighed(m.valuation.open, full.valuation.open), transit: weighed(m.valuation.transit, full.valuation.transit) } };
 }
 
 function modelOf(view: CarteraView, ledger: Ledger): CarteraModel {
@@ -47,7 +51,7 @@ function modelOf(view: CarteraView, ledger: Ledger): CarteraModel {
   const taxYears = computeTaxYears(ledger, new Date().getFullYear());
   const names = new Map<string, string>();
   // También los otros tickers de la posición: Registro y Renta citan el de cada operación.
-  for (const r of [...valuation.open, ...valuation.closed]) for (const t of [r.ticker, ...r.ledger.members]) names.set(t, r.name);
+  for (const r of [...valuation.open, ...valuation.transit, ...valuation.closed]) for (const t of [r.ticker, ...r.ledger.members]) names.set(t, r.name);
   const brokers = [...new Set(view.operations.map((o) => o.broker).filter((b): b is string => !!b))].sort();
   return { view, ledger, valuation, taxYears, names, brokers };
 }
@@ -55,6 +59,9 @@ function modelOf(view: CarteraView, ledger: Ledger): CarteraModel {
 export function useCarteraModel(view: CarteraView | undefined): CarteraModel | null {
   return useMemo(() => (view ? buildModel(view) : null), [view]);
 }
+
+/** Cuántos valores se tienen: los abiertos y los que han salido enteros en un traspaso que no ha llegado. */
+export const heldCount = (v: CarteraValuation) => new Set([...v.open, ...v.transit].map((r) => r.ticker)).size;
 
 // Un cero (redondeado a céntimos) no es ganancia ni pérdida: va sin color.
 export const signed = (v: number | null | undefined) => (v == null || Math.abs(v) < 0.005 ? '' : v > 0 ? 'up' : 'down');
