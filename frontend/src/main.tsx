@@ -55,6 +55,7 @@ import { installTooltips } from "./components/tooltips.ts";
 import { scrollBehavior } from "./lib/motion.ts";
 import { installErrorReporting } from "./lib/errorReporting.ts";
 import { installWebVitals } from "./lib/webVitals.ts";
+import { onMissingChunk } from "./lib/missingChunk.ts";
 import { openPath } from "./lib/openPath.ts";
 import { registerServiceWorker } from "./lib/push.ts";
 import { rememberAndroidApp } from "./lib/androidApp.ts";
@@ -101,17 +102,7 @@ if (!EMBED) installWebVitals();
 trackKeyboardInset();
 trackTyping();
 
-// Tras una publicación los trozos de la versión anterior dejan de existir: si uno no carga, se
-// recarga para coger la nueva (una vez por minuto como mucho, para no entrar en bucle). Sin conexión no: la recarga
-// dejaba la pestaña en la página de error del navegador (no se guarda nada en caché) y se perdía lo que hubiera a
-// medias. El fallo llega al límite de errores de esa parte, que avisa y deja reintentar (App.tsx).
-window.addEventListener("vite:preloadError", () => {
-  if (navigator.onLine === false) return;
-  const last = Number(sessionStorage.getItem("watchlist.chunkReload") ?? 0);
-  if (Date.now() - last < 60_000) return;
-  sessionStorage.setItem("watchlist.chunkReload", String(Date.now()));
-  location.reload();
-});
+window.addEventListener("vite:preloadError", onMissingChunk);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

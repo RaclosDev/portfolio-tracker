@@ -1,4 +1,4 @@
-import type { PortfolioHistoryPoint } from '@/shared';
+import type { Candle, PortfolioHistoryPoint } from '@/shared';
 
 /**
  * Rentabilidad ponderada por tiempo (TWR) de la cartera, acumulada día a día desde el inicio del periodo. Es la que
@@ -37,4 +37,23 @@ export function timeWeighted(points: PortfolioHistoryPoint[]): (number | null)[]
     prevValue = p.valueEur;
   }
   return out;
+}
+
+/**
+ * Lo que lleva el índice en cada fecha del periodo, con su último cierre hasta ese día. La base es el cierre anterior al
+ * periodo: si el índice aún no tiene velas dentro (el 1 de enero, un fin de semana, antes de abrir), su última vela.
+ */
+export function indexReturns(candles: readonly Pick<Candle, 't' | 'c'>[], points: readonly Pick<PortfolioHistoryPoint, 'date'>[]): (number | null)[] {
+  if (!candles.length || !points.length) return points.map(() => null);
+  let j = 0;
+  const closeOn = (date: string) => {
+    while (j + 1 < candles.length && candles[j + 1]!.t.slice(0, 10) <= date) j++;
+    return candles[j]!.t.slice(0, 10) <= date ? candles[j]!.c : null;
+  };
+  const inside = candles.findIndex((c) => c.t.slice(0, 10) >= points[0]!.date);
+  const base = candles[Math.max(0, (inside < 0 ? candles.length : inside) - 1)]!.c;
+  return points.map((p) => {
+    const c = closeOn(p.date);
+    return c == null ? null : c / base - 1;
+  });
 }

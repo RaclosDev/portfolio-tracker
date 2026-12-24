@@ -1,3 +1,5 @@
+import { sessionOf } from '../../lib/marketHours.ts';
+import { addWeekdays, mondayOf, weekdaysBetween } from './chartDrawing.ts';
 import type { ISeriesPrimitive, ISeriesPrimitiveAxisView, SeriesAttachedParameter, SeriesType, Time } from 'lightweight-charts';
 
 /** Alto de la etiqueta del último precio de la librería (letra de 12 px y su relleno): la cuenta atrás va justo debajo. */
@@ -73,37 +75,10 @@ export function formatCountdown(ms: number): string {
   return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`;
 }
 
-/** Hora de cierre de la sesión según la bolsa (por el sufijo del símbolo de Yahoo). */
-const SESSIONS: [RegExp, string, number, number][] = [
-  [/\.MC$/, 'Europe/Madrid', 17, 30],
-  [/\.(DE|F)$/, 'Europe/Berlin', 17, 30],
-  [/\.PA$/, 'Europe/Paris', 17, 30],
-  [/\.AS$/, 'Europe/Amsterdam', 17, 30],
-  [/\.MI$/, 'Europe/Rome', 17, 30],
-  [/\.BR$/, 'Europe/Brussels', 17, 30],
-  [/\.LS$/, 'Europe/Lisbon', 16, 30],
-  [/\.L$/, 'Europe/London', 16, 30],
-  [/\.SW$/, 'Europe/Zurich', 17, 30],
-  [/\.TO$/, 'America/Toronto', 16, 0],
-  [/\.T$/, 'Asia/Tokyo', 15, 30],
-  [/\.HK$/, 'Asia/Hong_Kong', 16, 0],
-];
-
-export function sessionClose(symbol: string): { tz: string; h: number; m: number } {
-  const hit = SESSIONS.find(([re]) => re.test(symbol));
-  return hit ? { tz: hit[1], h: hit[2], m: hit[3] } : { tz: 'America/New_York', h: 16, m: 0 };
-}
-
-/**
- * Zona de la bolsa para saber dónde empieza cada sesión, o `undefined` (el día UTC) si no se conoce: `sessionClose`
- * da la de Nueva York a todo lo demás, y con ella se partiría en dos la sesión de Bombay o el día de una criptomoneda.
- */
+/** Zona de la bolsa para saber dónde empieza cada sesión, o `undefined` (el día UTC) si no se conoce o cotiza siempre. */
 export function sessionZone(symbol: string): string | undefined {
-  if (/\.AX$/.test(symbol)) return 'Australia/Sydney';
-  const hit = SESSIONS.find(([re]) => re.test(symbol));
-  if (hit) return hit[1];
-  // Sin sufijo, Estados Unidos (también «BRK-B»); no lo son «BTC-USD», «EURUSD=X» ni los índices («^N225»).
-  return /^[A-Z]+(-[A-Z]{1,2})?$/.test(symbol) ? 'America/New_York' : undefined;
+  const session = sessionOf(symbol);
+  return session?.everyDay ? undefined : session?.tz;
 }
 
 /**
@@ -121,10 +96,42 @@ export function msToBarClose(now: Date, bars: readonly { t: string; s?: string }
   // Varias velas juntadas se cuentan desde la apertura: de un día para otro no siguen el mismo paso.
   if (since < 0 || (n > 1 && since > 8 * 3_600_000 && since >= ms)) return null;
   const left = ms - (since % ms);
-  const { tz, h, m } = sessionClose(symbol);
-  if (sessionZone(symbol) !== tz) return left;
-  const close = msToClose(now, tz, h, m);
+  const session = sessionOf(symbol);
+  if (!session || session.everyDay) return left;
+  const close = msToClose(now, session.tz, 0, session.close);
   return close > 0 ? Math.min(left, close) : null;
+}
+
+const DAY = 86_400_000;
+const utc = (day: string) => Date.parse(`${day}T00:00:00Z`);
+
+/**
+ * Milisegundos hasta que acaba la vela de `n` días, semanas o meses en curso, o null si no se conoce la bolsa o ya ha
+ * cerrado hoy. `units`: las velas de un día (o semana, o mes) de las que salen las de `n`, que se juntan desde la primera.
+ */
+export function msToPeriodClose(now: Date, symbol: string, step: 'D' | 'W' | 'M', n: number, units: readonly { t: string }[]): number | null {
+  const session = sessionOf(symbol);
+  if (!session) return null;
+  const { tz, close, everyDay } = session;
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  const weekend = [0, 6].includes(new Date(utc(today)).getUTCDay());
+  if ((weekend && !everyDay) || msToClose(now, tz, 0, close) <= 0) return null;
+  const month = (t: string) => Number(t.slice(0, 4)) * 12 + Number(t.slice(5, 7)) - 1;
+  const last = units.at(-1)?.t.slice(0, 10) ?? today;
+  // Hoy puede no tener vela todavía: se cuenta como si ya estuviera.
+  const since = Math.max(0, step === 'W' ? (utc(mondayOf(today)) - utc(mondayOf(last))) / (7 * DAY)
+    : step === 'M' ? month(today) - month(last)
+      : everyDay ? (utc(today) - utc(last)) / DAY : weekdaysBetween(last, today));
+  const left = n - 1 - ((Math.max(units.length, 1) - 1 + since) % n);
+  let end: number;
+  if (step === 'D') end = everyDay ? utc(today) + left * DAY : utc(addWeekdays(today, left));
+  else if (step === 'W') end = utc(mondayOf(today)) + (left * 7 + (everyDay ? 6 : 4)) * DAY;
+  else {
+    end = Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) + left, 0);
+    while (!everyDay && [0, 6].includes(new Date(end).getUTCDay())) end -= DAY;
+  }
+  const wait = end - utc(today);
+  return wait + msToClose(new Date(now.getTime() + wait), tz, 0, close);
 }
 
 /** Milisegundos que faltan para la hora h:m de hoy en la zona `tz` (negativo si ya pasó). */

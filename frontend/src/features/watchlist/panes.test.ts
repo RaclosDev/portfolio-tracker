@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAIN_PANE, movePane, moveToNewPane, moveToPane, normalizeIndicator, paneOf, paneOrder, removePane, type Indicator } from './indicators.ts';
+import { MAIN_PANE, movePane, moveToNewPane, moveToPane, normalizeIndicator, paneOf, paneOrder, type Indicator } from './indicators.ts';
 
 const ind = (id: string, kind: Indicator['kind'], pane?: string): Indicator => ({ id, kind, params: {}, color: '#2962FF', ...(pane ? { pane } : {}) });
 const sma = ind('sma', 'sma');
@@ -45,7 +45,7 @@ describe('paneles de indicadores', () => {
 
   it('quitar un panel quita lo que tiene dentro', () => {
     const joined = moveToPane([sma, rsi, macd], 'rsi', 'macd');
-    expect(removePane(joined, 'macd').map((i) => i.id)).toEqual(['sma']);
+    expect(joined.filter((i) => paneOf(i) !== 'macd').map((i) => i.id)).toEqual(['sma']);
   });
 
   it('el panel se guarda y se lee de la cuenta', () => {

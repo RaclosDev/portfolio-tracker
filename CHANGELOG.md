@@ -8,14 +8,33 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Cartera
 
+- «vs índice» ya no da al índice la subida de todos sus años cuando el periodo empieza después de su último cierre (#349).
+- Evolución ya no dice «histórico parcial» si el mismo valor está en dos bolsas y solo falta el histórico de la que no se usa (#349).
+- El precio medio de un valor comprado en dos bolsas de distinta divisa sale en la divisa correcta (#349).
+- Con letra grande en el móvil, Evolución, Pesos objetivo, Patrimonio y Reparto caben en su tarjeta (#349).
+- Con una divisa base distinta del euro, la cabecera de Cartera enseña los cambios correctos (#349).
 - Lista y Cartera se abren por donde las dejaste al pasar de una a otra (#348).
 - Evolución recuerda la gráfica elegida y, mientras la app está abierta, también el periodo y «vs índice» (#348).
 - En Reparto por valor, tocar un valor abre su ficha (#348).
 - Al abrir una ficha desde Reparto, Exposición, Dividendos o Renta, el foco va a ella, y se conserva el filtro si ya deja ver ese valor (#348).
 - El eje de Evolución ya no repite cifras cuando la ganancia es de céntimos (#348).
 
+### Vigilar y ficha
+
+- La ficha de un valor ya no se sale de la pantalla con la letra grande en tableta y portátil, en Vigilar y en Cartera (#349).
+- «Deshacer» un precio ya no borra otro cambio hecho después, aunque hayas cambiado de lista (#349).
+- Al borrar avisos de precio se dice de qué valor eran, y varios seguidos se recuperan de una vez; uno nuevo empieza con el cursor en el precio (#349).
+- Los avisos de línea de tendencia cuentan las horas de sesión también en Dublín, Viena, Copenhague, Estocolmo, Helsinki, Oslo, Varsovia, Bombay y Sídney (#349).
+- «Añadir valor» calcula con el cambio actual tras cambiar la divisa base (#349).
+- En pantallas muy estrechas la etiqueta del nivel ya no tapa el cambio de hoy, las notas largas caben en su globo y los campos no dejan pasar de su límite (#349).
+- Añadir un valor a una lista que se acaba de borrar en otro dispositivo lo dice, en vez de «ya está en la lista» (#349).
+
 ### Importar, exportar y copias
 
+- Importar operaciones: un dividendo, una comisión o un traspaso ya no puede entrar como compra o venta por el signo; la columna de tipo se reconoce por su contenido (#349).
+- El Excel del Registro incluye el tipo de valor, y los traspasos entre fondos vuelven a entrar en una cuenta vacía (#349).
+- Si se corta la conexión al importar o restaurar, se vuelven a pedir los datos y repetir no duplica (#349).
+- Vista previa de listas ordenada en móvil y tableta, y mensaje claro con un Excel protegido con contraseña (#349).
 - Importar operaciones: si el archivo no trae el tipo, las cantidades negativas entran como ventas. Se leen más formatos de fecha y cifras con divisa, y se avisa de la posible duplicada aunque el bróker se asignara después (#348).
 - El Excel del Registro guarda la cotización de cada valor y la recupera al importarlo (#348).
 - Importar listas: funcionan las listas largas, se puede reintentar si fallan las cotizaciones y el Excel propio conserva sus tickers (#348).
@@ -23,6 +42,10 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Gráfico
 
+- En el móvil, las acciones de «Objetos» salen con «···» y un toque en la fila ya no borra nada; «Aceptar» cabe en los ajustes de un indicador (#349).
+- Ocultar un indicador no cambia al que va encima; al quitarlo se van los dos, con «Deshacer». «Sobre MACD» y «Sobre PPO» usan su línea (#349).
+- Cuenta atrás y zona correctas en nueve bolsas más, en cripto y en velas de varios días, semanas o meses (#349).
+- La media del Volumen se puede encender en «Estilo», y el reloj ya no crece con la letra grande (#349).
 - La cuenta atrás de las velas de 1h y 4h es la buena en valores de Estados Unidos (#348).
 - Un toque con algo de temblor ya pone y elige dibujos (#348).
 - «Cierre anterior» no usa el precio de fuera de horario, y las zonas de Fibonacci conservan número y color al desplazarse (#348).
@@ -30,8 +53,22 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 - Las etiquetas de la regla y los rangos no se cortan, el emoji se ve al elegirlo y los campos tienen el estilo de la app (#348).
 - En las velas de minutos y horas, el último precio entra en la vela en curso en vez de salir como otra suelta (#348).
 
+### Ajustes y acceso
+
+- Guardar Ajustes ya no deshace lo que hayas cambiado en otro dispositivo, y al abrirlos se ven los de ahora (#349).
+- El modo privado se aplica a la vez en todas las pestañas abiertas y tapa también los importes al editar valores y operaciones, el efectivo y los archivos que importas (#349).
+- Si falta una hora o el importe es 0, Ajustes te lleva al campo y lo dice claro; «Ver la guía» pregunta antes de perder cambios (#349).
+- Umbrales y etiquetas se ven bien con letra grande, y los botones repetidos dicen de qué son al lector de pantalla (#349).
+- Al borrar la cuenta, el widget deja de mostrar el valor (#349).
+- Si falla el acceso o la recuperación de la contraseña, el cursor vuelve al campo; el diálogo de sesión caducada y la guía respetan la letra «Muy grande» (#349).
+- En la portada, el aviso de «Marca tu precio» sale siempre a la vista (#349).
+
 ### Velocidad y móvil
 
+- Si quitas este navegador desde otro dispositivo, o lo usó otra cuenta, la app dice que ya no recibe avisos y te deja activarlo otra vez; los dispositivos caducados desaparecen al enviar la prueba (#349).
+- Si se publica una versión nueva mientras escribes, ya no se pierde lo escrito: la app avisa y recargas cuando quieras (#349).
+- En el móvil, los avisos de arriba ocupan menos líneas, con los botones debajo (#349).
+- Cerrar sesión desde el bloqueo o borrar la cuenta quita también las notificaciones ya recibidas (#349).
 - La primera pantalla sale al momento con los últimos precios y se ponen al día enseguida (#348).
 - La composición de un fondo ya no se queda una semana con solo diez empresas si la fuente principal falla un momento (#348).
 - Abrir un fondo grande no espera varias veces a los tickers, y se completan antes las empresas de más peso (#348).

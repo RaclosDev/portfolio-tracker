@@ -1,6 +1,7 @@
 package com.cartera.service.alerts;
 
 import com.cartera.dto.alerts.AlertDtos.PushDevice;
+import com.cartera.dto.alerts.AlertDtos.PushDeviceId;
 import com.cartera.dto.alerts.AlertDtos.PushKey;
 import com.cartera.dto.alerts.AlertDtos.PushPayload;
 import com.cartera.dto.alerts.AlertDtos.SendResult;
@@ -160,6 +161,13 @@ public class WebPushService {
     @Transactional
     public void remove(UUID userId, Long id) {
         if (subscriptions.deleteOwned(userId, id) == 0) throw ApiException.notFound("Dispositivo no encontrado.");
+    }
+
+    /** De otra cuenta se contesta igual que si no existiera. */
+    @Transactional(readOnly = true)
+    public PushDeviceId deviceId(UUID userId, String endpoint) {
+        return new PushDeviceId(subscriptions.findByEndpoint(endpoint)
+                .filter(s -> userId.equals(s.getUserId())).map(PushSubscription::getId).orElse(null));
     }
 
     @Transactional(readOnly = true)

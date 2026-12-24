@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { periodStart } from './historyRange.ts';
+import { axisEnds, periodStart, rangeLabel } from './historyRange.ts';
 
 it('selecciona meses y años naturales ajustando finales de mes, bisiestos y primera operación', () => {
   expect(periodStart('1m', '2026-03-31', '2020-01-01')).toBe('2026-02-28');
@@ -9,4 +9,18 @@ it('selecciona meses y años naturales ajustando finales de mes, bisiestos y pri
   expect(periodStart('all', '2026-11-11', '2015-01-01')).toBe('2015-01-01');
   expect(periodStart('ytd', '2026-11-11', '2015-01-01')).toBe('2026-01-01');
   expect(periodStart('ytd', '2026-11-11', '2026-06-01')).toBe('2026-06-01');
+});
+
+it('un solo día es una fecha, en el texto y en el eje', () => {
+  expect(rangeLabel('2027-01-01', '2027-01-01')).toBe('el 1/1/2027');
+  expect(rangeLabel('2027-01-01', '2027-01-02')).toBe('del 1/1/2027 al 2/1/2027');
+  expect(axisEnds('2027-01-01', '2027-01-01', 50, 300, 12)).toEqual([{ x: 50, anchor: 'start', text: '1/1/2027' }]);
+});
+
+it('las dos fechas del eje no se pisan: si no caben, la primera se corre a la izquierda', () => {
+  const [a, b] = axisEnds('2025-12-24', '2026-12-24', 100, 500, 12);
+  expect([a!.x, b!.x]).toEqual([100, 500]);
+  const tight = axisEnds('2025-12-24', '2026-12-24', 100, 294, 17);
+  expect(tight[0]!.x).toBeLessThan(100);
+  expect(tight[0]!.x).toBeGreaterThanOrEqual(0);
 });

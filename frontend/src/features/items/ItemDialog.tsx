@@ -10,6 +10,7 @@ import { formError, toast } from '../../components/feedback.tsx';
 import { DateField } from '../../components/DateField.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { decimals, MINOR_CURRENCY, money, num, parseDecimal, pct, price, shortDate } from '../../lib/format.ts';
+import { usePrivate } from '../../lib/privacy.ts';
 import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
 import { useOrderPrice } from '../watchlist/orderPrice.ts';
@@ -70,6 +71,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() }); }, [error]);
   /** Error de un campo: se dice a su lado y el foco va a él. */
+  const hidden = usePrivate();
   const [fieldError, setFieldError] = useState<{ id: string; message: string } | null>(null);
   useEffect(() => {
     const el = fieldError && document.getElementById(fieldError.id);
@@ -124,8 +126,8 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
   // Si la divisa no está aún en la lista (p. ej. el primer valor en libras), se pide su tipo de cambio.
   const needsFx = !!currency && currency !== settings.baseCurrency && fx[currency] == null;
   const fxQ = useQuery({
-    queryKey: ['fx', currency],
-    queryFn: () => api.fx([currency!]),
+    queryKey: ['fx', settings.baseCurrency, currency],
+    queryFn: () => api.fx([currency!], undefined, settings.baseCurrency),
     enabled: needsFx,
     staleTime: 5 * 60_000,
   });
@@ -381,7 +383,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
           </div>
           <div className="field">
             <label htmlFor="bn">Bróker</label>
-            <input id="bn" value={brokerName} onChange={(e) => setBrokerName(e.target.value)} />
+            <input id="bn" maxLength={40} value={brokerName} onChange={(e) => setBrokerName(e.target.value)} />
           </div>
           {/* El consenso no se edita: se queda como referencia junto al objetivo. */}
           {row?.targets?.mean != null && (
@@ -399,8 +401,8 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
         <div className="grid-3">
           <div className="field">
             <label htmlFor="inv">Importe ({settings.baseCurrency})</label>
-            <input id="inv" {...invalid('inv')} inputMode="decimal" value={invest} placeholder={num(settings.defaultInvest)} onChange={(e) => setInvest(e.target.value)} />
-            {help('inv', understood(invest, parseDecimal(invest)))}
+            <input id="inv" {...invalid('inv')} inputMode="decimal" value={invest} data-private={hidden || undefined} placeholder={hidden ? '' : num(settings.defaultInvest)} onChange={(e) => setInvest(e.target.value)} />
+            {help('inv', hidden ? '' : understood(invest, parseDecimal(invest)))}
           </div>
           <div className="field">
             <label htmlFor="sh">{instrumentKind({ ticker: ticker || symbol, symbol, name }, quote?.quoteType) === 'FUND' ? 'Participaciones' : 'Acciones'}</label>
@@ -409,10 +411,11 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
               {...invalid('sh')}
               inputMode="numeric"
               value={shares}
-              placeholder={planned != null ? num(planned, decimals(planned)) : ''}
+              data-private={hidden || undefined}
+              placeholder={planned != null && !hidden ? num(planned, decimals(planned)) : ''}
               onChange={(e) => setShares(e.target.value)}
             />
-            {help('sh', sharesCalc != null ? (shares.trim() ? `Automático: ${autoShares}` : `Automático (${autoShares})`) : ' ')}
+            {help('sh', hidden && sharesCalc != null ? 'Automático' : sharesCalc != null ? (shares.trim() ? `Automático: ${autoShares}` : `Automático (${autoShares})`) : ' ')}
           </div>
           <div className="field field--readonly">
             <span className="label">Total</span>
@@ -428,7 +431,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
     { key: 'notes', filled: !!item?.notes, content: (
       <div className="field field--wide">
         <label htmlFor="notes">Notas</label>
-        <textarea id="notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <textarea id="notes" rows={3} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
     ) },
     { key: 'muted', filled: isMuted(item?.mutedUntil, localToday()), content: (
@@ -460,7 +463,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
       <div className="grid-3">
         <div className="field">
           <label htmlFor="item-ticker">Ticker</label>
-          <input id="item-ticker" value={ticker} onChange={(e) => setTicker(e.target.value.toUpperCase())} placeholder={tickerFromSymbol(symbol)} />
+          <input id="item-ticker" maxLength={32} value={ticker} onChange={(e) => setTicker(e.target.value.toUpperCase())} placeholder={tickerFromSymbol(symbol)} />
         </div>
         <div className="field">
           <label htmlFor="item-isin">ISIN</label>
@@ -468,7 +471,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
         </div>
         <div className="field">
           <label htmlFor="name">Nombre</label>
-          <input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder={quote?.name ?? 'El del mercado'} />
+          <input id="name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder={quote?.name ?? 'El del mercado'} />
         </div>
       </div>
     ) },

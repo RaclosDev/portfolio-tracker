@@ -47,6 +47,8 @@ export interface LineDef {
    * (Awesome Oscillator) o, sin él, según el signo.
    */
   tone?: 'candle' | 'rise';
+  /** Apagada de serie: se enciende en «Estilo». */
+  off?: boolean;
 }
 
 export interface IndicatorDef {
@@ -93,7 +95,7 @@ export interface Indicator {
    * el de su tipo: las medias sobre el precio y cada oscilador en uno propio (su id).
    */
   pane?: string;
-  /** Indicador sobre otro indicador (como en TradingView): el id de aquel; se calcula con su primera línea. */
+  /** Indicador sobre otro indicador (como en TradingView): el id de aquel; se calcula con su línea principal. */
   on?: string;
   /** Estilo propio de cada línea (pestaña «Estilo» de sus ajustes): color, grosor y si se ve. */
   style?: Record<string, { color?: string; width?: number; off?: boolean }>;
@@ -101,6 +103,12 @@ export interface Indicator {
 
 /** Color con el que se pinta una línea de un indicador: el suyo propio, el fijo de la línea o el del indicador. */
 export const lineColor = (ind: Indicator, l: LineDef) => ind.style?.[l.key]?.color ?? l.color ?? ind.color;
+
+/** Si una línea está apagada: lo elegido en «Estilo» o, sin tocar, lo de serie. */
+export const lineOff = (ind: Indicator, l: LineDef) => ind.style?.[l.key]?.off ?? !!l.off;
+
+/** Líneas con cifra en la leyenda, en los datos y en la imagen: las de serie y las que se hayan encendido. */
+export const listedLines = (ind: Indicator) => INDICATOR_DEFS[ind.kind].lines.filter((l) => !l.off || !lineOff(ind, l));
 
 // --- Cálculos base ---------------------------------------------------------------------------------
 
@@ -1121,7 +1129,7 @@ export const INDICATOR_DEFS: Record<IndKind, IndicatorDef> = {
     kind: 'volume', short: 'Vol', name: 'Volumen', group: 'volumen', pane: 'price', format: 'volume', overlay: true,
     params: [P('n', 'Media', 20)],
     // Como en TradingView: solo las barras; la media existe pero va apagada.
-    lines: [{ key: 'v', label: 'Volumen', style: 'histogram', tone: 'candle' }],
+    lines: [{ key: 'v', label: 'Volumen', style: 'histogram', tone: 'candle' }, { key: 'ma', label: 'Media', width: 1, color: '#2962FF', off: true }],
     compute: (b, p) => {
       const v = b.map((c) => c.v ?? null);
       return { v, ma: smaS(v, p.n!) };
@@ -1273,7 +1281,7 @@ export function normalizeIndicator(v: unknown): Indicator | null {
       if (!x || typeof x !== 'object') continue;
       const color = typeof x.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(x.color) ? x.color : undefined;
       const width = typeof x.width === 'number' && x.width >= 1 && x.width <= 4 ? Math.round(x.width) : undefined;
-      const st = { ...(color ? { color } : {}), ...(width ? { width } : {}), ...(x.off === true ? { off: true } : {}) };
+      const st = { ...(color ? { color } : {}), ...(width ? { width } : {}), ...(typeof x.off === 'boolean' && x.off !== !!l.off ? { off: x.off } : {}) };
       if (Object.keys(st).length) style[l.key] = st;
     }
     if (!Object.keys(style).length) style = undefined;
@@ -1333,8 +1341,35 @@ export function movePane(inds: Indicator[], pane: string, dir: -1 | 1): Indicato
   return regroup(inds, order);
 }
 
-/** Quita un panel con todo lo que tiene. */
-export const removePane = (inds: Indicator[], pane: string) => inds.filter((i) => paneOf(i) !== pane);
+/** Los que hay que quitar al quitar `ids`: ellos y los que van encima, que sin su base cambiarían de cifras. */
+export function withDependents(inds: Indicator[], ids: string[]): Indicator[] {
+  const out = new Set(ids);
+  for (let n = -1; n !== out.size;) {
+    n = out.size;
+    for (const i of inds) if (i.on && out.has(i.on)) out.add(i.id);
+  }
+  return inds.filter((i) => out.has(i.id));
+}
+
+/** Devuelve a su sitio los quitados de `before`, sin deshacer lo que se haya cambiado después. */
+export function restoreIndicators(now: Indicator[], before: Indicator[], removed: Indicator[]): Indicator[] {
+  const out = [...now];
+  for (const r of removed) if (!out.some((i) => i.id === r.id)) out.splice(before.findIndex((i) => i.id === r.id), 0, r);
+  return out;
+}
+
+/** Los que se ven y, aunque estén ocultos, aquellos sobre los que van: hacen falta para sus cifras. */
+export function withBases(shown: Indicator[], all: Indicator[]): Indicator[] {
+  const out = [...shown];
+  for (const i of out) {
+    const base = i.on && !out.some((o) => o.id === i.on) ? all.find((o) => o.id === i.on) : undefined;
+    if (base) out.push(base);
+  }
+  return out;
+}
+
+/** Línea de un indicador que usan los que van encima: la principal, no el histograma (salvo que solo tenga eso). */
+export const mainLine = (def: IndicatorDef): LineDef | undefined => def.lines.find((l) => l.style !== 'histogram' && !l.off) ?? def.lines[0];
 
 export const indicatorLabel = (ind: Indicator) => {
   const def = INDICATOR_DEFS[ind.kind];
@@ -1359,7 +1394,7 @@ export const TEMPLATES: { id: string; label: string; title: string; items: { kin
 // --- Indicador sobre indicador ----------------------------------------------------------------------
 
 /**
- * Cifras de cada indicador. Los que van sobre otro (una media del RSI…) se calculan con la primera línea de aquel
+ * Cifras de cada indicador. Los que van sobre otro (una media del RSI…) se calculan con la línea principal de aquel
  * como si fuera el cierre, y no dan cifra donde aquel no la tiene. Si el de base no está, van sobre el precio.
  * `tz`: zona de la bolsa, para los que empiezan de nuevo en cada sesión.
  */
@@ -1372,7 +1407,7 @@ export function computeAll(bars: Candle[], inds: Indicator[], tz?: string): Map<
     const def = INDICATOR_DEFS[ind.kind];
     const base = ind.on && depth < 4 ? byId.get(ind.on) : undefined;
     let res: Record<string, Series>;
-    const line = base && INDICATOR_DEFS[base.kind].lines[0]?.key;
+    const line = base && mainLine(INDICATOR_DEFS[base.kind])?.key;
     if (base && line && SOURCE_KINDS.includes(ind.kind)) {
       const src = run(base, depth + 1)[line] ?? [];
       let last: number | null = null;

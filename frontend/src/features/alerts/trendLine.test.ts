@@ -17,6 +17,10 @@ const CASES: [string, string, TrendLine, string, number][] = [
   ['cripto 1 h en fin de semana', 'BTC-EUR', { t1: '2026-12-18T00:00Z', p1: 100, t2: '2026-12-18T10:00Z', p2: 110, step: 60 }, '2026-12-20T00:30:00Z', 148],
   ['Madrid sin el tamaño de la vela', 'SAN.MC', { t1: '2026-12-21T08:00Z', p1: 10, t2: '2026-12-21T16:30Z', p2: 10.85 }, '2026-12-22T09:00:00Z', 10.95],
   ['una punta sin hora', 'SAN.MC', { t1: '2026-12-21', p1: 10, t2: '2026-12-22T08:00Z', p2: 10.9, step: 60 }, '2026-12-22T09:10:00Z', 11],
+  ['Copenhague 1 h: ocho velas al día', 'NOVO-B.CO', { t1: '2026-12-21T08:00Z', p1: 10, t2: '2026-12-21T09:00Z', p2: 11, step: 60 }, '2026-12-22T08:10:00Z', 18],
+  ['Helsinki 1 h: abre a las 10:00 de allí y hace nueve', 'NOKIA.HE', { t1: '2026-12-21T08:00Z', p1: 10, t2: '2026-12-21T09:00Z', p2: 11, step: 60 }, '2026-12-22T08:10:00Z', 19],
+  ['Bombay 1 h: abre a las 9:15 y hace siete', 'RELIANCE.NS', { t1: '2026-12-21T03:45Z', p1: 10, t2: '2026-12-21T04:45Z', p2: 11, step: 60 }, '2026-12-22T03:50:00Z', 17],
+  ['Sídney 1 h, antes de medianoche UTC', 'CBA.AX', { t1: '2026-12-20T23:00Z', p1: 10, t2: '2026-12-21T00:00Z', p2: 11, step: 60 }, '2026-12-21T23:10:00Z', 17],
 ];
 
 describe('valor de la línea de tendencia de un aviso', () => {

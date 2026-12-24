@@ -11,6 +11,8 @@ import { AUTH_PATHS, RECOVERY_PATHS, safeNext } from './safeNext.ts';
 import { keptSearch } from '../../lib/valueParam.ts';
 import { parseRoute, rememberRoute } from '../../routes.ts';
 import { AppLock } from './AppLock.tsx';
+import { offerReload, preloadQuietly, withdrawReload } from '../../lib/missingChunk.ts';
+import { retryableLazy, SectionBoundary } from '../../lib/sectionBoundary.tsx';
 import { authBackground } from './authOverlay.ts';
 
 // La portada y las páginas de acceso (con el botón de Google) van aparte: quien ya tiene sesión no las descarga.
@@ -19,7 +21,10 @@ const loadAuthPage = () => import('./AuthPage.tsx');
 const Landing = lazy(() => loadLanding().then((m) => ({ default: m.Landing })));
 const AuthPage = lazy(() => loadAuthPage().then((m) => ({ default: m.AuthPage })));
 const AuthDialog = lazy(() => loadAuthPage().then((m) => ({ default: m.AuthDialog })));
-const SessionExpiredDialog = lazy(() => import('./SessionExpiredDialog.tsx').then((m) => ({ default: m.SessionExpiredDialog })));
+const loadExpired = () => import('./SessionExpiredDialog.tsx').then((m) => ({ default: m.SessionExpiredDialog }));
+const SessionExpiredDialog = retryableLazy(loadExpired);
+/** Lo que se espera, con la sesión abierta, para bajar en un rato libre el aviso de sesión caducada. */
+const EXPIRED_DELAY = 4_000;
 const loadRecovery = () => import('./PasswordRecovery.tsx');
 const ForgotPasswordPage = lazy(() => loadRecovery().then((m) => ({ default: m.ForgotPasswordPage })));
 const ResetPasswordPage = lazy(() => loadRecovery().then((m) => ({ default: m.ResetPasswordPage })));
@@ -55,6 +60,8 @@ export function Gate({ children }: { children: ReactNode }) {
   /** La sesión ha caducado con algo a medio escribir: la app sigue montada debajo del aviso para volver a entrar. */
   const [expired, setExpired] = useState(false);
   const expiredRef = useRef(false);
+  /** El aviso de sesión caducada no se ha podido bajar: la pantalla se queda como está. */
+  const [noDialog, setNoDialog] = useState(false);
   /** La cuenta cuya copia guardada se está viendo mientras no llega la sesión. */
   const copyShown = useRef<string | null>(null);
   /**
@@ -129,6 +136,22 @@ export function Gate({ children }: { children: ReactNode }) {
     if (sessionOpen && accountId && accountId !== 'anonymous') void rememberPushAccount(accountId);
     else if (!sessionOpen) void forgetPushAccount();
   }, [accountId, sessionOpen, session.data]);
+
+  // Ha vuelto a entrar desde otra pestaña.
+  useEffect(() => {
+    if (expired || !noDialog) return;
+    setNoDialog(false);
+    withdrawReload();
+  }, [expired, noDialog]);
+
+  // Cuando haga falta puede que ya no esté: si se publica otra versión, el servidor deja de tener el trozo de esta.
+  useEffect(() => {
+    if (DEMO || !sessionOpen) return;
+    const load = () => void preloadQuietly(loadExpired);
+    const idle = window.requestIdleCallback ?? load;
+    const id = window.setTimeout(() => idle(load, { timeout: 5_000 }), EXPIRED_DELAY);
+    return () => window.clearTimeout(id);
+  }, [sessionOpen]);
 
   /** Tras volver a entrar con el aviso puesto: la misma cuenta sigue donde estaba; con otra, se empieza de cero. */
   const resume = useCallback(async () => {
@@ -251,11 +274,18 @@ export function Gate({ children }: { children: ReactNode }) {
     <>
       {children}
       {!DEMO && <AppLock />}
-      {expired && data && (
-        <Suspense fallback={null}>
-          <SessionExpiredDialog googleClientId={data.googleClientId} onSignedIn={() => void resume()}
-            onLeave={() => setExpired(expiredRef.current = false)} />
-        </Suspense>
+      {expired && data && !noDialog && (
+        <SectionBoundary label="el acceso" asToast onReset={() => {
+          SessionExpiredDialog.retry();
+          setNoDialog(true);
+          // Sin límite de tiempo: hasta recargar no se puede volver a entrar ni guardar.
+          offerReload('Tu sesión ha caducado. Recarga para volver a entrar.', 86_400_000);
+        }}>
+          <Suspense fallback={null}>
+            <SessionExpiredDialog googleClientId={data.googleClientId} onSignedIn={() => void resume()}
+              onLeave={() => setExpired(expiredRef.current = false)} />
+          </Suspense>
+        </SectionBoundary>
       )}
     </>
   );

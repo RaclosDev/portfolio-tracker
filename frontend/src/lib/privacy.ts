@@ -19,14 +19,23 @@ const listeners = new Set<() => void>();
 
 export const isPrivate = () => on;
 
+/** «Se venden 100 acciones pero solo hay 40.» (de la app o del servidor) dice cuántas tienes: en privado, sin cifras. */
+export const privateText = (text: string) =>
+  on ? text.replace(/(Se venden )\S+( acciones pero solo hay )\S+(?=\.(\s|$))/g, `$1${HIDDEN}$2${HIDDEN}`) : text;
+
 export function setPrivate(next: boolean) {
   if (next === on) return;
-  on = next;
   try {
     localStorage.setItem(KEY, next ? '1' : '0');
   } catch {
     /* sin almacenamiento: solo esta sesión */
   }
+  apply(next);
+}
+
+function apply(next: boolean) {
+  if (next === on) return;
+  on = next;
   document.documentElement.classList.toggle('is-private', next);
   listeners.forEach((l) => l());
 }
@@ -39,4 +48,10 @@ const subscribe = (l: () => void) => {
 /** El estado del modo privado, al día (vuelve a pintar quien lo use al cambiarlo). */
 export const usePrivate = () => useSyncExternalStore(subscribe, isPrivate, () => false);
 
-if (typeof document !== 'undefined') document.documentElement.classList.toggle('is-private', on);
+if (typeof document !== 'undefined') {
+  document.documentElement.classList.toggle('is-private', on);
+  // Puesto o quitado en otra pestaña: aquí también, sin volver a guardarlo.
+  if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
+    if (e.key === KEY) apply(e.newValue === '1');
+  });
+}

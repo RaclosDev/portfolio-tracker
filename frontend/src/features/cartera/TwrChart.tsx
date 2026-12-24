@@ -10,13 +10,13 @@ import { candlesQuery } from '../watchlist/candlesQueries.ts';
 import { adjustForDividends } from '../watchlist/dividendAdjust.ts';
 import { niceTicks, percentLabels } from './niceTicks.ts';
 import { ShareImageButton } from './ShareImageButton.tsx';
-import { timeWeighted } from './twr.ts';
+import { indexReturns, timeWeighted } from './twr.ts';
+import { axisEnds, dateLabel, rangeLabel } from './historyRange.ts';
 
 const H = 200;
 const M = { left: 52, right: 12, top: 12, bottom: 26 };
 const KEY = 'watchlist.evolucion.indice';
 const isBenchmark = (v: unknown) => BENCHMARKS.some((b) => b.symbol === v);
-const dateLabel = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('es-ES');
 const pct = (v: number | null | undefined) =>
   v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`;
 const NO_DIVIDENDS: { date: string; amount: number }[] = [];
@@ -33,22 +33,8 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
 
   const mine = useMemo(() => timeWeighted(points), [points]);
   const index = useMemo(() => {
-    const raw = candles.data?.candles;
-    if (!raw?.length || !points.length) return points.map(() => null);
-    const adj = adjustForDividends(raw, dividends.data?.dividends ?? NO_DIVIDENDS);
-    // Cierre del índice en cada fecha (el último hasta ese día) y base el día anterior al periodo.
-    let j = 0;
-    const closeOn = (date: string) => {
-      while (j + 1 < adj.length && adj[j + 1]!.t.slice(0, 10) <= date) j++;
-      return adj[j]!.t.slice(0, 10) <= date ? adj[j]!.c : null;
-    };
-    const firstDay = points[0]!.date;
-    const baseIdx = adj.findIndex((c) => c.t.slice(0, 10) >= firstDay);
-    const base = baseIdx > 0 ? adj[baseIdx - 1]!.c : adj[0]!.c;
-    return points.map((p) => {
-      const c = closeOn(p.date);
-      return c == null ? null : c / base - 1;
-    });
+    const raw = candles.data?.candles ?? [];
+    return indexReturns(raw.length ? adjustForDividends(raw, dividends.data?.dividends ?? NO_DIVIDENDS) : raw, points);
   }, [candles.data, dividends.data, points]);
 
   const box = useRef<HTMLDivElement>(null);
@@ -81,6 +67,8 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
       return `${cmd}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
     }).join(' ');
   };
+  // Como en Resultado: las etiquetas del eje usan --fs-xs.
+  const labelPx = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.857;
   const ticks = niceTicks(lo, hi);
   const labels = percentLabels(ticks);
   const i = hover ?? points.length - 1;
@@ -111,7 +99,7 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
       font: css.fontFamily,
       title: [
         { text: `Tu cartera ${pct(mine[last])} · ${bench.name} ${pct(index[last])} (${pp(gap(last))})`, color: color('--text', '#000'), weight: 650 },
-        { text: `Del ${dateLabel(points[0]!.date)} al ${dateLabel(points[last]!.date)}`, color: color('--text-2', '#666') },
+        { text: rangeLabel(points[0]!.date, points[last]!.date).replace(/^./, (c) => c.toUpperCase()), color: color('--text-2', '#666') },
       ],
       footer: { text: `Cartera ponderada por tiempo; ${bench.name} con dividendos`, color: color('--text-2', '#666') },
     });
@@ -138,7 +126,7 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
       </div>
       <ShareImageButton slot={shareSlot} onClick={() => void share()} />
       <svg ref={svgRef} className="portfolio-history__svg" viewBox={`0 0 ${width} ${H}`} role="img"
-        aria-label={`Tu cartera ${pct(mine.at(-1))} frente a ${bench.name} ${pct(index.at(-1))} del ${dateLabel(points[0]!.date)} al ${dateLabel(points.at(-1)!.date)}`}
+        aria-label={`Tu cartera ${pct(mine.at(-1))} frente a ${bench.name} ${pct(index.at(-1))} ${rangeLabel(points[0]!.date, points.at(-1)!.date)}`}
         onPointerMove={(e) => setHover(at(e))} onPointerDown={(e) => setHover(at(e))} onPointerLeave={() => setHover(null)}>
         {ticks.map((v, k) => (
           <g key={v}>
@@ -147,8 +135,7 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
           </g>
         ))}
         <line x1={M.left} x2={width - M.right} y1={y(0)} y2={y(0)} stroke="var(--text-2)" strokeDasharray="3 4" />
-        <text x={x(0)} y={H - 5} textAnchor="start">{dateLabel(points[0]!.date)}</text>
-        <text x={x(points.length - 1)} y={H - 5} textAnchor="end">{dateLabel(points.at(-1)!.date)}</text>
+        {axisEnds(points[0]!.date, points.at(-1)!.date, x(0), x(points.length - 1), labelPx).map((d) => <text key={d.anchor} x={d.x} y={H - 5} textAnchor={d.anchor}>{d.text}</text>)}
         <path d={path(index)} className="portfolio-history__line twr__line--bench" />
         <path d={path(mine)} className="portfolio-history__line" />
         <line x1={x(i)} x2={x(i)} y1={M.top} y2={H - M.bottom} stroke="var(--text-2)" strokeDasharray="3 4" />

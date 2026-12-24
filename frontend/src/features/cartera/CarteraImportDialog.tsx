@@ -1,10 +1,11 @@
 import {
   applyInstrumentChange, computeLedger, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, IMPORT_FIELDS,
   importMappingProblems, importOperationType, importOptionsSchema, instrumentInputSchema,
-  normalizeImportText, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, previewImport, seenOperations, signedTypes,
-  type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationType, withKinds,
+  normalizeImportText, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, previewImport, seenOperations, signedTypes, typeColumns,
+  type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationType, withKinds, withTypeColumn,
 } from '@/shared';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { isUnconfirmed } from '../../api/client.ts';
 import { useOperationMutations } from '../../api/hooks.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
@@ -14,12 +15,24 @@ import { formError } from '../../components/feedback.tsx';
 import { readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
 import { toIsoDate } from '../../lib/importTable.ts';
 import { avgPrice, money, qty, shortDate } from '../../lib/format.ts';
+import { HIDDEN, isPrivate, privateText } from '../../lib/privacy.ts';
 import { SymbolPicker } from '../items/SymbolPicker.tsx';
 
 const fields = Object.keys(IMPORT_FIELDS) as ImportField[];
 const PAGE_SIZE = 50;
 /** Una celda del archivo como texto: las fechas de Excel, como en el resto de la app. */
 const cellText = (v: ReadSheet['data'][number][number] | undefined) => v instanceof Date ? shortDate(toIsoDate(v)) : String(v ?? '—');
+/** Columnas con cantidades o importes tuyos: el modo privado también las tapa en los datos sin procesar del archivo. */
+const OWN_AMOUNTS: ImportField[] = ['shares', 'amount', 'fees', 'withholdingEs', 'withholdingForeign'];
+const amountColumn = (index: number, columns: ImportOptions['columns']) => {
+  const field = fields.find((f) => columns[f] === index);
+  return !field || OWN_AMOUNTS.includes(field);
+};
+/** La celda; en privado, sin la cifra si es una cantidad o un importe (o un número de una columna sin asignar). */
+const fileCell = (v: ReadSheet['data'][number][number] | undefined, index: number, columns: ImportOptions['columns']) =>
+  isPrivate() && !(v instanceof Date) && /\d/.test(String(v ?? '')) && amountColumn(index, columns) ? HIDDEN : cellText(v);
+const rowError = (e: string) =>
+  isPrivate() && OWN_AMOUNTS.some((f) => e.startsWith(`${IMPORT_FIELDS[f]}: `)) ? e.replace(/«[^»]*»/, `«${HIDDEN}»`) : e;
 /** Errores que se arreglan eligiendo el orden de la fecha o el separador decimal. */
 const FORMAT_ERROR = /ambigu|no es un número|Fecha no reconocida/;
 const templateKey = (header: ReadSheet['data'][number]) => `portfolio-import-v1:${JSON.stringify(header.map(normalizeImportText))}`;
@@ -60,13 +73,21 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
     stepLabel.current?.focus({ preventScroll: true });
     stepLabel.current?.closest('.dialog__body')?.scrollTo(0, 0);
   }, [step]);
+  /** Al terminar o fallar desaparece o se desactiva el botón pulsado: el foco pasa al resultado. */
+  const result = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (document.activeElement === document.body || done) result.current?.focus({ preventScroll: !!done });
+  }, [done, error]);
   const rows = useMemo(() => sheets[sheetIndex]?.data ?? [], [sheets, sheetIndex]);
   const header = rows[headerIndex] ?? [];
   const patch = (next: Partial<ImportOptions>) => { setOptions((o) => ({ ...o, ...next })); };
   const configure = (sheet: ReadSheet, index: number) => {
     const detected = initialOptions(sheet.data[index] ?? []);
+    const body = sheet.data.slice(index + 1);
+    // También en un formato recordado: pudo guardarse sin la columna de tipo.
+    if (!detected.restored || detected.options.columns.type == null) detected.options.columns = withTypeColumn(body, detected.options.columns);
     const dates = detected.options.columns.date;
-    if (detected.options.dateFormat === 'auto' && dates != null) detected.options.dateFormat = dateOrder(sheet.data.slice(index + 1).map((r) => r[dates]));
+    if (detected.options.dateFormat === 'auto' && dates != null) detected.options.dateFormat = dateOrder(body.map((r) => r[dates]));
     setMappingOpen(false);
     setHeaderIndex(index); setOptions(detected.options); setRestored(detected.restored);
     setOverrides({}); setExcluded(new Set()); setAllowDuplicates(false); setPage(0); setStep('columns');
@@ -104,7 +125,9 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   }, [rows, headerIndex, options]);
   /** Sin columna de tipo y con signos mezclados, cada fila es compra o venta según el suyo. */
   const bySign = useMemo(() => signedTypes(rows.slice(headerIndex + 1), options) != null, [rows, headerIndex, options]);
-  const mappingProblems = importMappingProblems(options, bySign);
+  const typeHeaders = useMemo(() => options.columns.type != null ? [] : typeColumns(rows.slice(headerIndex + 1), options.columns)
+    .map((i) => String(rows[headerIndex]?.[i] ?? `columna ${i + 1}`)), [rows, headerIndex, options]);
+  const mappingProblems = importMappingProblems(options, bySign, typeHeaders);
   const unresolvedTypes = unknownTypes.filter(([key]) => !options.typeMap[key]);
   const preview = useMemo(() => previewImport(rows, headerIndex, options, instruments), [rows, headerIndex, options, instruments]);
   const reviewed = useMemo(() => {
@@ -135,7 +158,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
     return computeLedger([...view.operations, ...additions.map((o, i) => ({ ...o, id: firstId + i }))],
       withKinds([...view.instruments, ...instruments.filter((i) => !view.instruments.some((k) => k.ticker === i.ticker))], view.quotes));
   }, [view.operations, view.instruments, view.quotes, additions, instruments]);
-  const issues = [...instrumentProblems, ...combined.issues.map((i) => `${i.ticker} · ${i.date}: ${i.message}`)];
+  const issues = [...instrumentProblems, ...combined.issues.map((i) => `${i.ticker} · ${i.date}: ${privateText(i.message)}`)];
   const ready = additions.length > 0 && additions.length <= 20_000 && usedInstruments.length <= 500 && issues.length === 0 && mappingProblems.length === 0;
   const busy = loading || importCartera.isPending;
   const pages = Math.max(1, Math.ceil(reviewed.length / PAGE_SIZE));
@@ -151,10 +174,14 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
       }
       const skipped = ignored + invalid + res.skipped;
       setDone(`${res.imported === 1 ? 'Añadida 1 operación' : `Añadidas ${res.imported} operaciones`}. ${skipped} ${skipped === 1 ? 'fila omitida' : 'filas omitidas'}.${res.savedTo ? ' Se ha guardado una copia de la cartera anterior en Ajustes → Copias.' : ''}${storageNote}`);
-    } catch (err) { setError(formError(err, 'No se pudo importar.', true)); }
+    } catch (err) {
+      // Puede haberse guardado: con la casilla puesta, repetirlo lo añadía todo otra vez.
+      if (isUnconfirmed(err)) setAllowDuplicates(false);
+      setError(formError(err, 'No se pudo importar.', true));
+    }
   };
 
-  const status = (r: (typeof reviewed)[number]) => r.errors.length ? r.errors.map((e) => <div key={e}>{e}</div>) : r.skipped ? 'Tipo excluido' : r.duplicate ? 'Posible duplicada' : r.selected ? 'Se añadirá' : 'Excluida';
+  const status = (r: (typeof reviewed)[number]) => r.errors.length ? r.errors.map((e) => <div key={e}>{rowError(e)}</div>) : r.skipped ? 'Tipo excluido' : r.duplicate ? 'Posible duplicada' : r.selected ? 'Se añadirá' : 'Excluida';
   const pick = (r: (typeof reviewed)[number]) => (
     <input type="checkbox" aria-label={`Añadir fila ${r.line}`} checked={r.selected} disabled={busy || r.skipped || r.errors.length > 0 || (r.duplicate && !allowDuplicates)}
       onChange={(e) => setExcluded((prev) => { const next = new Set(prev); if (e.target.checked) next.delete(r.line); else next.add(r.line); return next; })} />
@@ -170,7 +197,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
                     <div>Retención origen: {money(r.operation.withholdingForeign ?? 0, 'EUR', 2)}</div>
                     {r.operation.splitRatio != null && <div>Ratio del split: {qty(r.operation.splitRatio)}</div>}
                   </>}
-                  <strong>Datos del archivo</strong>{header.map((h, index) => <div key={index}><strong>{String(h ?? index + 1)}:</strong> {cellText(rows[r.line - 1]?.[index])}</div>)}
+                  <strong>Datos del archivo</strong>{header.map((h, index) => <div key={index}><strong>{String(h ?? index + 1)}:</strong> {fileCell(rows[r.line - 1]?.[index], index, options.columns)}</div>)}
                 </details>
   );
 
@@ -185,8 +212,8 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
           ? <button className="btn btn--primary" type="button" disabled={busy || mappingProblems.length > 0 || unresolvedTypes.length > 0} onClick={() => { setStep('preview'); setPage(0); }}>Ver vista previa</button>
           : <button className="btn btn--primary" type="button" disabled={!ready || busy} onClick={() => void submit()}>{importCartera.isPending ? 'Añadiendo…' : additions.length === 0 ? 'Añadir' : additions.length === 1 ? 'Añadir 1 operación' : `Añadir ${additions.length} operaciones`}</button>)}
       </>}>
-      {error && <p className="error-box" role="alert">{error}</p>}
-      {done ? <p className="import-done" role="status"><Icon name="check" size={20} />{done}</p> : <>
+      {error && <p className="error-box" role="alert" ref={result} tabIndex={-1}>{error}</p>}
+      {done ? <p className="import-done" role="status" ref={result} tabIndex={-1}><Icon name="check" size={20} />{done}</p> : <>
         <p className="small" ref={stepLabel} tabIndex={-1}>{['Archivo', 'Columnas', 'Vista previa'].map((label, i) => <Fragment key={label}>{i > 0 && ' → '}{i === stepNumber ? <strong aria-current="step">{i + 1}. {label}</strong> : `${i + 1}. ${label}`}</Fragment>)}</p>
         {step === 'columns' && <>
           <div className="field field--wide"><div className="info-head"><span className="label">Excel o CSV</span><InfoTip label="Qué archivo vale">El historial de operaciones de tu bróker, con una fila por operación ejecutada y hasta 20.000 por hoja. No valen las órdenes pendientes ni los extractos en PDF. Lo que ya tienes guardado se conserva.</InfoTip></div>
@@ -209,7 +236,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
                 const columns = { ...options.columns }; if (e.target.value === '') delete columns[field]; else columns[field] = Number(e.target.value);
                 patch({ columns, ...(field === 'type' ? { typeMap: {} } : {}) });
               }}><option value="">Sin asignar</option>{header.map((h, i) => <option key={i} value={i}>{i + 1}. {String(h ?? '(sin título)')}</option>)}</select>
-              {options.columns[field] != null && <span className="field__help">Ej.: {rows.slice(headerIndex + 1, headerIndex + 4).map((r) => cellText(r[options.columns[field]!])).join(' · ')}</span>}
+              {options.columns[field] != null && <span className="field__help">Ej.: {rows.slice(headerIndex + 1, headerIndex + 4).map((r) => fileCell(r[options.columns[field]!], options.columns[field]!, options.columns)).join(' · ')}</span>}
             </div>)}</div></details>
             <details className="import-columns" open={formatOpen ?? preview.some((r) => r.errors.some((e) => FORMAT_ERROR.test(e)))} onToggle={(e) => setFormatOpen(e.currentTarget.open)}><summary>Cómo interpretar los datos</summary><div className="info-head"><strong>Divisas e importes</strong><InfoTip label="Divisas e importes">Precio y comisiones van en la divisa del valor; retenciones, en euros. El cambio debe ser el histórico: unidades de esa divisa por 1 €. Si falta el importe de una compra o venta, se calcula con cantidad, precio y comisiones.</InfoTip></div><div className="grid-3">
               <div className="field"><label htmlFor="import-header">Fila de títulos</label><input id="import-header" type="number" min="1" max={rows.length} value={headerIndex + 1} onChange={(e) => { const i = Number(e.target.value) - 1; if (Number.isInteger(i) && i >= 0 && i < rows.length) configure(sheets[sheetIndex]!, i); }} /></div>

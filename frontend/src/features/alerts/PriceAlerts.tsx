@@ -94,7 +94,7 @@ export function usePriceAlerts() {
         return toastError('No se pudo borrar el aviso.')(e);
       }
       // Deshacer vuelve a poner solo el borrado: devolver la lista entera de antes deshacía también lo cambiado después.
-      if (gone) toast('Aviso borrado', { action: { label: 'Deshacer', onClick: async () => { await save((cur) => (cur.some((a) => a.id === id) ? cur : [...cur, gone])); } } });
+      if (gone) toast(`Aviso de ${gone.name || gone.symbol} borrado.`, { action: { label: 'Deshacer', group: { key: 'price-alert', text: (n) => `${n} avisos borrados.` }, onClick: async () => { await save((cur) => (cur.some((a) => a.id === id) ? cur : [...cur, gone])); } } });
     },
   };
 }
@@ -180,7 +180,7 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, pri
         {current != null && <p className="muted">Ahora cotiza a <strong className="num">{fmtPrice(current, currency ?? undefined)}</strong>.</p>}
         <div className="field">
           <label htmlFor="price-alert-price">Avisarme cuando el precio {value == null || current == null ? 'llegue a' : op === 'above' ? 'suba de' : 'baje de'}</label>
-          <input id="price-alert-price" className="input num" inputMode="decimal" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} placeholder="Precio" autoFocus={!initial} />
+          <input id="price-alert-price" className="input num" inputMode="decimal" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} placeholder="Precio" data-autofocus={!initial || undefined} />
           {diff != null && <span className="field__help">{value != null && text.includes('.') && `= ${typedPrice(value)} · `}{diff >= 0 ? '+' : ''}{(diff * 100).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} % desde ahora</span>}
         </div>
         {current != null && <QuickPrices current={current} steps={QUICK} onPick={setText} />}

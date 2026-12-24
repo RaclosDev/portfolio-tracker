@@ -54,6 +54,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 /**
@@ -201,9 +202,27 @@ public class PortfolioService {
 
         List<HistoryPoint> points = PortfolioHistoryCalculator.compute(ops, all, prices, fx, from, to, crossing);
 
+        // Con todos los días completos no hay nada que apartar.
+        AvailableHistory available = points.stream().allMatch(p -> p.missing().isEmpty()) ? null
+                : available(ops, all, selected, prices, fx, from, to, crossing);
+        List<String> missing = points.stream().flatMap(p -> p.missing().stream()).distinct().toList();
+        return new PortfolioHistory(from.toString(), to.toString(), points, stale, missing, available);
+    }
+
+    /**
+     * El histórico sin los valores que no tienen precios; null si no se aparta ninguno o si no queda nada. Se aparta la
+     * posición entera: los tickers con el mismo ISIN se valoran con la cotización del canónico, así que ni sobra la
+     * falta de precios de otra bolsa ni valen unas compras sin las demás.
+     */
+    private static AvailableHistory available(List<Operation> ops, List<Instrument> all, List<Instrument> selected,
+                                              Map<String, DailyHistoryResult> prices, Map<String, List<PricePoint>> fx,
+                                              LocalDate from, LocalDate to, Set<String> crossing) {
+        Map<String, String> canonical = Ledger.canonicalTickers(all);
+        UnaryOperator<String> position = ticker -> canonical.getOrDefault(ticker, ticker);
+        List<Instrument> positions = selected.stream().filter(i -> position.apply(i.getTicker()).equals(i.getTicker())).toList();
         LocalDate earliest = from.minusDays(8);
         Set<String> excluded = new HashSet<>();
-        for (Instrument i : selected) {
+        for (Instrument i : positions) {
             DailyHistoryResult h = i.getSymbol() == null ? null : prices.get(i.getSymbol());
             String currency = currencyOf(i, prices);
             if (!hasPrices(h == null ? null : h.points(), earliest, to)
@@ -216,26 +235,22 @@ public class PortfolioService {
         while (changed) {
             changed = false;
             Set<String> refs = new HashSet<>();
-            ops.stream().filter(o -> excluded.contains(o.getTicker()) && o.getTransferRef() != null)
+            ops.stream().filter(o -> excluded.contains(position.apply(o.getTicker())) && o.getTransferRef() != null)
                     .forEach(o -> refs.add(o.getTransferRef()));
             for (Operation o : ops) {
-                if (o.getTransferRef() != null && refs.contains(o.getTransferRef()) && excluded.add(o.getTicker())) {
+                if (o.getTransferRef() != null && refs.contains(o.getTransferRef()) && excluded.add(position.apply(o.getTicker()))) {
                     changed = true;
                 }
             }
         }
-        List<Instrument> excludedLinked = selected.stream().filter(i -> excluded.contains(i.getTicker())).toList();
-        AvailableHistory available = null;
-        if (!excludedLinked.isEmpty() && excludedLinked.size() < selected.size()) {
-            List<HistoryPoint> partial = PortfolioHistoryCalculator.compute(
-                    ops.stream().filter(o -> !excluded.contains(o.getTicker())).toList(),
-                    all.stream().filter(i -> !excluded.contains(i.getTicker())).toList(), prices, fx, from, to, crossing);
-            available = new AvailableHistory(partial, selected.size() - excludedLinked.size(),
-                    excludedLinked.stream().map(i -> new ExcludedInstrument(i.getTicker(),
-                            i.getName() == null || i.getName().isEmpty() ? i.getTicker() : i.getName())).toList());
-        }
-        List<String> missing = points.stream().flatMap(p -> p.missing().stream()).distinct().toList();
-        return new PortfolioHistory(from.toString(), to.toString(), points, stale, missing, available);
+        List<Instrument> out = positions.stream().filter(i -> excluded.contains(i.getTicker())).toList();
+        if (out.isEmpty() || out.size() == positions.size()) return null;
+        List<HistoryPoint> partial = PortfolioHistoryCalculator.compute(
+                ops.stream().filter(o -> !excluded.contains(position.apply(o.getTicker()))).toList(),
+                all.stream().filter(i -> !excluded.contains(position.apply(i.getTicker()))).toList(), prices, fx, from, to, crossing);
+        return new AvailableHistory(partial, positions.size() - out.size(),
+                out.stream().map(i -> new ExcludedInstrument(i.getTicker(),
+                        i.getName() == null || i.getName().isEmpty() ? i.getTicker() : i.getName())).toList());
     }
 
     /** Traspasos con un lado dentro de {@code only} y el otro fuera: para esa parte de la cartera, dinero que entra o sale. */

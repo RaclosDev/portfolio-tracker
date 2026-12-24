@@ -1,6 +1,7 @@
 import { z } from '../zod.ts';
 import { cents } from './money.ts';
 import { MINOR_CURRENCIES, MINOR_RATE_FROM } from './ledger.ts';
+import { INSTRUMENT_KINDS, INSTRUMENT_KIND_LABELS } from './kind.ts';
 import { OPERATION_LABELS, OPERATION_TYPES, isIncome, type OperationType } from './operations.ts';
 import { instrumentInputSchema, operationInputSchema, type Instrument, type OperationData } from './schemas.ts';
 
@@ -13,11 +14,11 @@ export const IMPORT_FIELDS = {
   currency: 'Divisa del valor', fxRate: 'Cambio: divisa por 1 €', broker: 'Bróker',
   withholdingEs: 'Retención España (€)', withholdingForeign: 'Retención origen (€)', splitRatio: 'Ratio del split', notes: 'Notas',
   transferRef: 'Referencia del traspaso',
-  dayOrder: 'Orden del día', sourceRef: 'Nº de la fila de origen', lotRef: 'Scrip: Nº de su compra', needsReview: 'Por revisar', source: 'Origen', symbol: 'Cotización (Yahoo)',
+  dayOrder: 'Orden del día', sourceRef: 'Nº de la fila de origen', lotRef: 'Scrip: Nº de su compra', needsReview: 'Por revisar', source: 'Origen', symbol: 'Cotización (Yahoo)', kind: 'Tipo de valor',
 } as const;
 export type ImportField = keyof typeof IMPORT_FIELDS;
 /** Campos que solo trae el Excel del Registro de esta app: con ellos, lo exportado vuelve igual. Ningún bróker los da. */
-export const OWN_EXPORT_FIELDS: readonly ImportField[] = ['dayOrder', 'sourceRef', 'lotRef', 'needsReview', 'source', 'symbol'];
+export const OWN_EXPORT_FIELDS: readonly ImportField[] = ['dayOrder', 'sourceRef', 'lotRef', 'needsReview', 'source', 'symbol', 'kind'];
 export type ColumnMap = Partial<Record<ImportField, number>>;
 export const normalizeImportText = (v: Cell) => String(v ?? '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[_\s.-]+/g, ' ');
 const text = (v: Cell) => String(v ?? '').trim();
@@ -25,7 +26,7 @@ const aliases: Record<ImportField, string[]> = {
   date: ['fecha', 'date', 'trade date', 'transaction date', 'fecha operacion', 'fecha de operacion'],
   ticker: ['ticker', 'symbol', 'simbolo', 'codigo valor', 'simbolo yahoo'], isin: ['isin', 'codigo isin'],
   name: ['nombre', 'name', 'instrument', 'instrumento', 'producto', 'product', 'security', 'valor'],
-  type: ['tipo', 'type', 'operation', 'operacion', 'transaction type', 'tipo de operacion', 'side', 'buy/sell', 'accion'],
+  type: ['tipo', 'type', 'operation', 'operacion', 'transaction type', 'tipo de operacion', 'tipo operacion', 'tipo de movimiento', 'tipo movimiento', 'movimiento', 'side', 'buy/sell', 'accion'],
   shares: ['cantidad', 'quantity', 'qty', 'shares', 'units', 'unidades', 'titulos', 'participaciones', 'numero de titulos', 'acciones'],
   price: ['precio', 'price', 'precio unitario', 'unit price', 'execution price'],
   amount: ['importe', 'amount', 'total', 'importe total', 'total eur', 'importe eur', 'importe total eur', 'net amount', 'neto', 'bruto', 'gross amount'],
@@ -37,6 +38,8 @@ const aliases: Record<ImportField, string[]> = {
   dayOrder: ['orden del dia'], sourceRef: ['nº de la fila de origen'], lotRef: ['scrip: nº de su compra'], needsReview: ['por revisar'], source: ['origen'],
   // «Cotización» a secas es un precio en los extractos de los brókeres.
   symbol: ['cotizacion yahoo'],
+  // El del valor (acción, ETF, fondo), no el de la operación.
+  kind: ['tipo de valor'],
 };
 const headerText = (v: Cell) => normalizeImportText(v).replace(/[()€]/g, '').trim();
 
@@ -196,10 +199,14 @@ export interface ImportInstrument extends Instrument {
   key: string;
   problem?: string;
   /** Lo que dice el archivo, cuando su ticker ya es de otro valor de la cartera. */
-  file?: { ticker: string; isin: string; name: string | null };
+  file?: { ticker: string; isin: string; name: string | null; kind: Instrument['kind'] };
 }
 const getCell = (row: Cell[], columns: ColumnMap, field: ImportField) => columns[field] == null ? null : row[columns[field]!];
 export const importInstrumentKey = (row: Cell[], columns: ColumnMap) => text(getCell(row, columns, 'ticker') || getCell(row, columns, 'isin') || getCell(row, columns, 'name')).toUpperCase();
+
+/** El tipo del valor como lo escribe el Excel del Registro; con otras palabras (o sin la columna), sin saber. */
+const importKind = (value: Cell): Instrument['kind'] =>
+  INSTRUMENT_KINDS.find((k) => normalizeImportText(INSTRUMENT_KIND_LABELS[k]) === normalizeImportText(value)) ?? null;
 
 export function discoverImportInstruments(rows: Cell[][], options: ImportOptions, existing: Instrument[]): ImportInstrument[] {
   const found = new Map<string, ImportInstrument>();
@@ -213,6 +220,7 @@ export function discoverImportInstruments(rows: Cell[][], options: ImportOptions
     const known = existing.find((i) => i.ticker === key) ?? existing.find((i) => isin && i.isin?.toUpperCase() === isin);
     const rawCurrency = text(getCell(row, options.columns, 'currency'));
     const currency = (known?.currency === rawCurrency ? rawCurrency : importCurrency(rawCurrency).currency) || known?.currency || options.defaultCurrency;
+    const kind = importKind(getCell(row, options.columns, 'kind'));
     const previous = found.get(key);
     if (previous) {
       if (previous.currency !== currency) previous.problem = 'Este valor tiene varias divisas en el archivo. Revisa qué columna identifica la divisa del valor.';
@@ -228,8 +236,8 @@ export function discoverImportInstruments(rows: Cell[][], options: ImportOptions
       symbol: known ? known.symbol : text(getCell(row, options.columns, 'symbol')).toUpperCase() || (/^0P[A-Z0-9]{8}(?:\.[A-Z]{1,3})?$/.test(ticker) ? ticker : null),
       name: known?.name ?? (text(getCell(row, options.columns, 'name')) || null),
       sector: known?.sector ?? null, isin: known?.isin ?? (isin || null), notes: known?.notes ?? null, currency,
-      kind: known?.kind ?? null,
-      ...(identityConflict ? { problem: IDENTITY_CONFLICT, file: { ticker, isin, name: text(getCell(row, options.columns, 'name')) || null } } : {}),
+      kind: known ? known.kind : kind,
+      ...(identityConflict ? { problem: IDENTITY_CONFLICT, file: { ticker, isin, name: text(getCell(row, options.columns, 'name')) || null, kind } } : {}),
     });
   }
   return [...found.values()];
@@ -243,7 +251,62 @@ export function applyInstrumentChange(i: ImportInstrument, change: Partial<Impor
   if (!i.file || next.ticker === i.file.ticker || !next.ticker) return next;
   const own = { ...next, isin: i.file.isin, ...(next.problem === IDENTITY_CONFLICT ? { problem: undefined } : {}) };
   // Vinculado a otro de la cartera, sus datos; si es nuevo, los del archivo y no los del valor con el que chocaba.
-  return change?.isin !== undefined ? own : { ...own, name: change?.name ?? i.file.name, symbol: change?.symbol ?? null, sector: null, notes: null, kind: null };
+  return change?.isin !== undefined ? own : { ...own, name: change?.name ?? i.file.name, symbol: change?.symbol ?? null, sector: null, notes: null, kind: i.file.kind };
+}
+
+/** ¿La celda es, entera, el nombre de un tipo de operación? Los textos se repiten en miles de filas: se recuerdan. */
+const typeNames = new Map<string, boolean>();
+const isTypeName = (v: Cell): boolean => {
+  if (typeof v !== 'string' || v.length > 40 || !/^\s*[a-z]/i.test(v)) return false;
+  let known = typeNames.get(v);
+  if (known === undefined) {
+    if (typeNames.size > 20_000) typeNames.clear();
+    typeNames.set(v, (known = Object.hasOwn(typeAliases, normalizeImportText(v))));
+  }
+  return known;
+};
+
+/** Columnas sin asignar (o tomadas por notas) que traen tipos de operación en varias filas, se titulen como se titulen. */
+export function typeColumns(rows: Cell[][], columns: ColumnMap): number[] {
+  const assigned = new Set(Object.entries(columns).flatMap(([field, i]) => field === 'notes' ? [] : [i]));
+  const names = new Map<number, number>(), filled = new Map<number, number>();
+  for (const row of rows) row.forEach((v, i) => {
+    if (assigned.has(i) || v == null || v === '') return;
+    filled.set(i, (filled.get(i) ?? 0) + 1);
+    if (isTypeName(v)) names.set(i, (names.get(i) ?? 0) + 1);
+  });
+  return [...names].filter(([i, count]) => count >= Math.min(2, filled.get(i)!)).map(([i]) => i).sort((a, b) => a - b);
+}
+
+/** La columna de tipo la decide lo que contiene, no solo su título: la reconocida se cambia si no trae ninguno y otra sí. */
+export function withTypeColumn(rows: Cell[][], columns: ColumnMap): ColumnMap {
+  const { type, ...rest } = columns;
+  if (type != null && rows.some((row) => isTypeName(row[type]))) return columns;
+  const found = typeColumns(rows, rest);
+  if (found.length === 1) {
+    if (rest.notes === found[0]) delete rest.notes;
+    return { ...rest, type: found[0]! };
+  }
+  // «Movimiento» u «Operación» con un número de orden no es el tipo.
+  return type != null && !rows.some((row) => /\p{L}/u.test(text(row[type]))) ? rest : columns;
+}
+
+/** Textos que empiezan diciendo que la fila es una compra o una venta («Venta con comisión», «Reinversión de dividendo»). */
+const TRADE_TEXT = /^(?!venta (?:de )?derechos)(?:compra|venta|recompra|suscripcion|reembolso|reinversion|buy|bought|sell|sold|purchase|sale|reinvest)/;
+const NOT_TRADE_ES = '(?:dividendos?|retencion(?:es)?|comision(?:es)?|traspasos?|custodia|cupon(?:es)?|intereses|derechos|contrasplit|desdoblamiento|prima de (?:emision|asistencia))\\b';
+const NOT_TRADE = new RegExp(`\\b${NOT_TRADE_ES}|\\b(?:cash dividend|ordinary dividend|withholding tax|stock split|reverse split|custody fee)\\b|^(?:div|dividende?s?|withholding|tax|fees?|commissions?|interest|coupon|transfer|split|spin off|rights|scrip)\\b`);
+/** En el nombre del valor solo cuenta si empieza así: hay fondos y ETF con «Dividend» o «Dividendo» en el nombre. */
+const NOT_TRADE_NAME = new RegExp(`^(?:(?:cobro|abono|pago|cargo|ingreso) (?:de |del |por )?)?${NOT_TRADE_ES}`);
+
+/** Sin columna de tipo, el texto de la fila que dice que no es ni compra ni venta (dividendo, comisión, traspaso…). */
+function notTradeText(row: Cell[], columns: ColumnMap): string | undefined {
+  const fields = new Map((Object.entries(columns) as [ImportField, number][]).map(([field, i]) => [i, field]));
+  return row.find((v, i): v is string => {
+    const field = fields.get(i);
+    if (typeof v !== 'string' || (field && field !== 'notes' && field !== 'name')) return false;
+    const s = normalizeImportText(v);
+    return field === 'name' ? NOT_TRADE_NAME.test(s) : NOT_TRADE.test(s) && !TRADE_TEXT.test(s);
+  })?.trim();
 }
 
 /** Compra o venta de cada fila según su signo; null si el archivo no lo dice con el signo. */
@@ -255,6 +318,8 @@ export type SignedType = (row: Cell[]) => 'buy' | 'sell' | undefined;
  */
 export function signedTypes(rows: Cell[][], options: ImportOptions): SignedType | null {
   if (options.columns.type != null || (options.defaultType && options.defaultType !== 'buy' && options.defaultType !== 'sell')) return null;
+  // Si el tipo está escrito en alguna columna, manda lo escrito: por el signo, un dividendo sería una venta.
+  if (typeColumns(rows, options.columns).length) return null;
   const sign = (row: Cell[], field: ImportField) => {
     try { return Math.sign(importNumber(getCell(row, options.columns, field), options.numberFormat) ?? 0); }
     catch { return 0; /* El número ilegible se avisa al leer su fila. */ }
@@ -267,13 +332,14 @@ export function signedTypes(rows: Cell[][], options: ImportOptions): SignedType 
   return null;
 }
 
-export function importMappingProblems(options: ImportOptions, bySign = false): string[] {
+export function importMappingProblems(options: ImportOptions, bySign = false, typeHeaders: string[] = []): string[] {
   const errors: string[] = [];
   const c = options.columns;
   if (!/^[A-Z]{3}$/.test(options.defaultCurrency)) errors.push('Indica una divisa de tres letras, como EUR o USD.');
   if (c.date == null) errors.push('Indica la columna de fecha.');
   if (c.ticker == null && c.isin == null && c.name == null) errors.push('Indica una columna de ticker, ISIN o nombre del valor.');
-  if (c.type == null && !options.defaultType && !bySign) errors.push('Indica la columna de tipo de operación o un tipo para todo el archivo.');
+  if (c.type == null && typeHeaders.length) errors.push(`Indica la columna de tipo de operación: puede ser ${typeHeaders.map((h) => `«${h}»`).join(' o ')}.`);
+  else if (c.type == null && !options.defaultType && !bySign) errors.push('Indica la columna de tipo de operación o un tipo para todo el archivo.');
   if (c.amount != null && !options.amountCurrency) errors.push('Indica si los importes están en euros o en la divisa del valor.');
   const selected = Object.values(c);
   if (new Set(selected).size !== selected.length) errors.push('Una columna está asignada a varios campos. Revisa la correspondencia.');
@@ -299,9 +365,11 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
     if (row.every((v) => v == null || text(v) === '')) return [];
     const get = (f: ImportField) => getCell(row, options.columns, f);
     const result: ImportPreviewRow = { line: headerIndex + index + 2, label: importInstrumentKey(row, options.columns), errors: [] };
-    const type = signed ? signed(row) : importOperationType(get('type'), options);
+    let type = signed ? signed(row) : importOperationType(get('type'), options);
     if (type === 'skip') return [{ ...result, skipped: true }];
-    if (!type && signed) result.errors.push('Falta el signo que dice si es compra o venta.');
+    const other = options.columns.type == null && (!type || type === 'buy' || type === 'sell') ? notTradeText(row, options.columns) : undefined;
+    if (other) { type = undefined; result.errors.push(`«${other}» no parece una compra ni una venta: falta la columna de tipo de operación.`); }
+    else if (!type && signed) result.errors.push('Falta el signo que dice si es compra o venta.');
     else if (!type) result.errors.push(`Indica qué significa el tipo «${text(get('type')) || '(vacío)'}».`);
     const instrument = byKey.get(result.label);
     if (!instrument) result.errors.push('Falta identificar el valor.');

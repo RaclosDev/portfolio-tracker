@@ -418,8 +418,9 @@ export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline
                 autoComplete="off"
                 aria-label={`Importe en ${base}`}
                 data-field="invest"
+                data-private={isPrivate() || undefined}
                 value={d.invest}
-                placeholder={num(settings?.defaultInvest ?? 0)}
+                placeholder={isPrivate() ? 'auto' : num(settings?.defaultInvest ?? 0)}
                 onChange={(e) => ed.set('invest', e.target.value)}
               />
             ) : (

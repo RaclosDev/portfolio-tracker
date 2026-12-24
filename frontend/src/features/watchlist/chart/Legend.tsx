@@ -9,6 +9,7 @@ import {
   MAIN_PANE,
   paneOf,
   indicatorLabel,
+  listedLines,
   fmtVolume,
   type Indicator,
   type Series,
@@ -261,7 +262,7 @@ export function Legend({ name, logo, step, stepLabel, bars, flat, indicators, in
                 </span>
               )}
             </span>
-            {cfg.indValues && !ind.hidden && def.lines.map((l) => {
+            {cfg.indValues && !ind.hidden && listedLines(ind).map((l) => {
               const v = values?.[l.key]?.[i];
               return (
                 <b key={l.key} style={{ color: ink(indLineColor(ind, l)) }}>

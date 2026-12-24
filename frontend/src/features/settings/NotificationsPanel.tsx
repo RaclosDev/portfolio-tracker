@@ -1,12 +1,12 @@
 import type { NotificationSettings } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSession } from '../../api/hooks.ts';
 import { api } from '../../api/client.ts';
 import { errorText } from '../../components/feedback.tsx';
 import { useNativePush } from '../../components/AndroidAppBanner.tsx';
 import { openAndroidNotificationSettings } from '../../lib/androidApp.ts';
-import { currentSubscription, disablePush, enablePush, needsHomeScreen, pushSupported } from '../../lib/push.ts';
+import { activeSubscription, currentSubscription, disablePush, enablePush, needsHomeScreen, pushSupported, removePushDevice } from '../../lib/push.ts';
 import { nativeRemoved, noteDeviceRemoved, restoreNativeDevice, startNativePush } from '../../lib/nativePush.ts';
 
 interface Props {
@@ -33,6 +33,10 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
   const [here, setHere] = useState<string | null | undefined>(undefined); // endpoint de este dispositivo
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  /** El resultado de «Comprobar ahora», junto a su botón: arriba, con los de los dispositivos, no se veía. */
+  const [checked, setChecked] = useState<string | null>(null);
+  const checkedRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => { if (checked) checkedRef.current?.scrollIntoView({ block: 'nearest' }); }, [checked]);
   // En la app de Android con avisos nativos, el permiso es el de la app (se cambia en los ajustes del móvil).
   const native = useNativePush();
   const accountId = useSession().data?.user?.id;
@@ -53,21 +57,28 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
     }
   };
 
-  useEffect(() => {
-    void currentSubscription().then((s) => setHere(s?.endpoint ?? null));
-  }, []);
+  /** Primero lo que dice el navegador, sin esperar; lo corrige el servidor si ya no tiene este dispositivo. */
+  const checkHere = async () => {
+    const endpoint = (await currentSubscription())?.endpoint ?? null;
+    setHere((shown) => (shown === undefined ? endpoint : shown));
+    if (endpoint && !(await activeSubscription())) setHere((shown) => (shown === endpoint ? null : shown));
+  };
+  useEffect(() => { void checkHere(); }, []);
 
   /** Un fallo se dice donde los demás resultados: antes el botón no hacía nada visible. */
-  const run = (action: () => Promise<string | null>, fallback: string) => async () => {
-    setMsg(null);
+  const run = (action: () => Promise<string | null>, fallback: string, show = setMsg) => async () => {
+    show(null);
     try {
-      setMsg(await action());
+      show(await action());
     } catch (e) {
-      setMsg(errorText(e, fallback));
+      show(errorText(e, fallback));
     }
   };
   const sendTest = run(async () => {
     const r = await api.pushTest();
+    // Los caducados los borra el servidor al enviar.
+    void qc.invalidateQueries({ queryKey: ['push-devices'] });
+    void checkHere();
     return r.sent ? `Enviada a ${r.sent} dispositivo(s).` : 'No se pudo enviar a ningún dispositivo.';
   }, 'No se pudo enviar la prueba. Vuelve a intentarlo.');
 
@@ -179,11 +190,12 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
                 <button
                   type="button"
                   className="btn btn--small btn--danger-ghost"
+                  aria-label={`Quitar «${d.label ?? d.endpointHost}», desde el ${new Date(d.createdAt).toLocaleDateString('es-ES')}`}
                   onClick={run(async () => {
-                    await api.removeDevice(d.id);
+                    await removePushDevice(d.id);
                     if (native && accountId) await noteDeviceRemoved(accountId).catch(() => false);
                     await qc.invalidateQueries({ queryKey: ['push-devices'] });
-                    setHere((await currentSubscription())?.endpoint ?? null);
+                    setHere((await activeSubscription())?.endpoint ?? null);
                     return null;
                   }, 'No se pudo quitar el dispositivo. Vuelve a intentarlo.')}
                 >
@@ -243,11 +255,12 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
           onClick={run(async () => {
             const r = await api.checkAlerts();
             return r.alerts ? `${r.alerts} aviso(s) nuevo(s).` : 'Comprobado: nada nuevo que avisar.';
-          }, 'No se pudo comprobar. Vuelve a intentarlo.')}
+          }, 'No se pudo comprobar. Vuelve a intentarlo.', setChecked)}
         >
           Comprobar ahora
         </button>
       </div>
+      {checked && <p ref={checkedRef} className="small" role="status" style={{ scrollMarginBottom: 12 }}>{checked}</p>}
     </>
   );
 }

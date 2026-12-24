@@ -1,5 +1,5 @@
 import { useStableColumns } from '../../lib/useStableColumns.ts';
-import { isPrivate } from '../../lib/privacy.ts';
+import { isPrivate, usePrivate } from '../../lib/privacy.ts';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { bringRow, neighboursOf, slideTo } from '../../lib/valueSwipe.ts';
 import { DEFAULT_STATUS_NAMES, DEFAULT_TAG_NAMES, displayTicker, isMuted, localToday, MAX_BUY_LEVELS, type HoldingRow, type LevelView, type WatchlistRow } from '@/shared';
@@ -527,8 +527,8 @@ export const columns: Column[] = [
     group: 'Compra prevista',
     align: 'right',
     sort: (r) => r.metrics.shares,
-    cell: ({ item, metrics }) => (
-      <div className="stack stack--right" title={metrics.sharesCalc != null && !isPrivate() ? `Calculado: ${money(metrics.investAmount)} / precio de entrada = ${Number.isInteger(metrics.shares) ? num(metrics.sharesCalc, 1) : qty(metrics.shares)}` : undefined}>
+    cell: ({ item, metrics }, { base }) => (
+      <div className="stack stack--right" title={metrics.sharesCalc != null && !isPrivate() ? `Calculado: ${money(metrics.investAmount, base)} / precio de entrada = ${Number.isInteger(metrics.shares) ? num(metrics.sharesCalc, 1) : qty(metrics.shares)}` : undefined}>
         <span className="num">{metrics.shares != null ? qty(metrics.shares) : num(metrics.shares)}</span>
         {item.sharesOverride != null && <span className="sub">a mano</span>}
       </div>
@@ -721,6 +721,7 @@ interface RowProps {
  * La comparación salta el `fetchedAt` de la cotización, que cambia en cada sondeo (ver `rowEquality.ts`).
  */
 const Row = memo(function Row({ r, open, visible, base, sparks, findHolding, h, view }: RowProps) {
+  usePrivate(); // el memo no ve el modo privado: sin esto, la fila seguía con los importes a la vista
   const ctx = useMemo<CellCtx>(() => ({
     base,
     sparks,

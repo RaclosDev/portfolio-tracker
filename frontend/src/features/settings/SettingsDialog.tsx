@@ -20,7 +20,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ExtraCards } from '../cartera/extraCards.ts';
 import { useExtraCards } from '../cartera/useExtraCards.ts';
-import { api, DEMO, downloadFile, reloadSession } from '../../api/client.ts';
+import { api, DEMO, downloadFile, isUnconfirmed } from '../../api/client.ts';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton.tsx';
 import { buildModel } from '../cartera/model.ts';
 import { keys as queryKeys, useImportBackup, useListMutations, useSession, useUpdateSettings } from '../../api/hooks.ts';
@@ -28,14 +28,15 @@ import { BackClose } from '../../components/backClose.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { fetchHealthDetail, healthQuery } from '../../components/healthQuery.ts';
 import { confirmAction, errorText, formError, toast, toastError } from '../../components/feedback.tsx';
+import { askDiscard } from '../../components/unsaved.ts';
 import { usePrompt } from '../../components/usePrompt.tsx';
 import { exportExcel, readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
 import { parseDecimal } from '../../lib/format.ts';
-import { disablePush } from '../../lib/push.ts';
-import { forgetNativeDevice } from '../../lib/nativePush.ts';
+import { signOut as signOutHere } from '../../lib/signOut.ts';
 import { ImportDialog } from '../import/ImportDialog.tsx';
 import { BandsEditor } from './BandsEditor.tsx';
 import { deleteListMessage } from './deleteListMessage.ts';
+import { rebaseForm, settingsPatch, toForm, type SettingsForm } from './settingsForm.ts';
 import { NotificationsPanel } from './NotificationsPanel.tsx';
 import { ConfirmIdentityDialog } from './ConfirmIdentityDialog.tsx';
 import { ChangePassword } from './ChangePassword.tsx';
@@ -43,8 +44,7 @@ import { DeleteAccount } from './DeleteAccount.tsx';
 import { PasskeySettings } from './PasskeySettings.tsx';
 import { AppLockSettings } from './AppLockSettings.tsx';
 import { WidgetSettings } from './WidgetSettings.tsx';
-import { saveLock } from '../../lib/appLock.ts';
-import { androidWidgetAvailable, disconnectWidget } from '../../lib/androidApp.ts';
+import { androidWidgetAvailable } from '../../lib/androidApp.ts';
 import { applyAppearance, applyColors } from '../../lib/theme.ts';
 import { COLUMN_OPTIONS } from '../watchlist/WatchlistTable.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
@@ -146,21 +146,22 @@ function Switch({ checked, onChange, label, disabled }: { checked: boolean; onCh
   );
 }
 
-function NumberInput({ value, onChange, suffix, label }: { value: string; onChange: (v: string) => void; suffix: string; label: string }) {
+function NumberInput({ value, onChange, suffix, label, own }: { /** Un importe tuyo: el modo privado lo tapa. */ own?: boolean; value: string; onChange: (v: string) => void; suffix: string; label: string }) {
+  const hidden = usePrivate() && own;
   const seen = understood(value, parseDecimal(value));
   return (
     <span className="input-suffix">
-      <input inputMode="decimal" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
+      <input inputMode="decimal" aria-label={label} data-private={hidden || undefined} value={value} onChange={(e) => onChange(e.target.value)} />
       {suffix}
-      {seen && <span className="field__help num" aria-live="polite">{seen}</span>}
+      {seen && <span className="field__help field__seen num" aria-live="polite">{seen}</span>}
     </span>
   );
 }
 
 /** Copias que se ven de entrada y las que añade cada «Ver más». */
 const COPIES_PAGE = 10;
+const copyDate = (at: string) => new Date(at).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' });
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-const str = (n: number) => String(n).replace('.', ',');
 
 export function SettingsDialog({ settings, lists, onClose, onStartTour, initialSection }: Props) {
   const [section, setSection] = useState<Section>(initialSection ?? 'general');
@@ -181,26 +182,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   /** ID token de Google a la espera de que se confirme la contraseña para vincularlo. */
   const [googleToLink, setGoogleToLink] = useState<string | null>(null);
   const { data: session } = useSession();
-  const logout = useMutation({
-    /** `everywhere`: en todos los dispositivos. El token de aquí aún vale para quitar los avisos de este. */
-    mutationFn: async (everywhere: boolean) => {
-      if (everywhere) await api.closeAllSessions();
-      await disablePush({ rearm: true }).catch(() => {});
-      await forgetNativeDevice();
-      // Con todas cerradas ya no queda sesión que cerrar: solo falta olvidar la de este navegador.
-      await (everywhere ? api.logout().catch(() => undefined) : api.logout());
-      saveLock(null);
-      try {
-        const registration = await navigator.serviceWorker?.getRegistration('/');
-        const notifications = await registration?.getNotifications();
-        notifications?.forEach((notification) => notification.close());
-      } catch { /* La sesión ya está cerrada aunque el navegador no permita limpiar avisos. */ }
-    },
-    onSuccess: async () => {
-      await disconnectWidget();
-      reloadSession();
-    },
-  });
+  const logout = useMutation({ mutationFn: (everywhere: boolean) => signOutHere({ everywhere }) });
   const signOut = async () => {
     setError(null);
     if (await confirmAction({ title: 'Cerrar sesión', message: 'Tendrás que volver a entrar para ver tu lista y tu cartera en este dispositivo. Tus datos se quedan guardados.', confirmLabel: 'Cerrar sesión' })) logout.mutate(false);
@@ -221,7 +203,9 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const serverStatus = useQuery({ queryKey: ['health-detail'], queryFn: fetchHealthDetail, enabled: statusOpen, staleTime: 0 });
 
   // --- Borrador de los ajustes guardados en la base de datos (compartidos entre PCs)
-  const [invest, setInvest] = useState(str(settings.defaultInvest));
+  /** Lo guardado sobre lo que está el formulario: lo distinto es lo que falta por guardar. */
+  const [base, setBase] = useState(settings);
+  const [invest, setInvest] = useState(() => toForm(settings).invest);
   const [baseCurrency, setBaseCurrency] = useState(settings.baseCurrency);
   const [refresh, setRefresh] = useState(String(settings.refreshSeconds));
   const [bands, setBands] = useState(settings.bands);
@@ -247,8 +231,9 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
 
   // Vista previa en vivo del aspecto; si se cancela, se vuelve a lo guardado.
   const saved = useRef(settings);
-  useEffect(() => applyColors(colors), [colors]);
-  useEffect(() => applyAppearance({ theme, density, fontSize }), [theme, density, fontSize]);
+  // Con `base`: si llegan otros ajustes, la app pone los suyos y hay que volver a poner los que se están probando.
+  useEffect(() => applyColors(colors), [colors, base]);
+  useEffect(() => applyAppearance({ theme, density, fontSize }), [theme, density, fontSize, base]);
   useEffect(
     () => () => {
       applyColors(saved.current.colors);
@@ -283,32 +268,60 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const cardsChanged = savedCards.ready && (cards.wealth !== savedCards.wealth || cards.targets !== savedCards.targets);
 
   // Cambios sin guardar: «Atrás», ✕ y Cancelar preguntan antes de perderlos.
-  const formState = JSON.stringify([
+  const form: SettingsForm = {
     invest, baseCurrency, refresh, bands, names, tagNames, blink, theme, density, fontSize, hidden, extra, colors, notif,
-  ]);
-  const [initialForm, setInitialForm] = useState(formState);
+  };
+  const dirty = JSON.stringify(form) !== JSON.stringify(toForm(base)) || cardsChanged;
+  const load = (s: Settings, f: SettingsForm) => {
+    saved.current = s;
+    setBase(s);
+    setInvest(f.invest); setBaseCurrency(f.baseCurrency); setRefresh(f.refresh); setBands(f.bands); setNames(f.names);
+    setTagNames(f.tagNames); setBlink(f.blink); setTheme(f.theme);
+    setDensity(f.density); setFontSize(f.fontSize); setHidden(f.hidden); setExtra(f.extra); setColors(f.colors); setNotif(f.notif);
+  };
+  // Los de la caché pueden ser de antes de un cambio hecho en otro dispositivo: se piden al abrir.
+  useEffect(() => { void qc.refetchQueries({ queryKey: queryKeys.settings }); }, [qc]);
+  /** Restaurar o importar se quedó sin respuesta: si al volver a pedirlos los ajustes son otros, se restauró y son los que valen. */
+  const unsure = useRef(false);
+  useEffect(() => {
+    if (settings === base) return;
+    load(settings, unsure.current ? toForm(settings) : rebaseForm(form, toForm(base), toForm(settings)));
+    if (unsure.current) setCardsDraft({});
+    unsure.current = false;
+  }, [settings]); // eslint-disable-line react-hooks/exhaustive-deps
+  const startTour = async () => {
+    if (!dirty || (await askDiscard())) onStartTour();
+  };
   /** Tras restaurar una copia, el formulario pasa a lo restaurado: con lo de antes, «Guardar» lo deshacía sin avisar. */
   const loadRestored = async () => {
     const s = await qc.fetchQuery({ queryKey: queryKeys.settings, queryFn: api.settings, staleTime: 0 }).catch(() => null);
     // La copia ya está restaurada: sin sus ajustes, se arranca de nuevo antes que enseñar los de antes.
     if (!s) return window.location.reload();
-    saved.current = s;
-    const form = {
-      invest: str(s.defaultInvest), baseCurrency: s.baseCurrency, refresh: String(s.refreshSeconds), bands: s.bands, names: s.statusNames,
-      tagNames: s.tagNames ?? DEFAULT_TAG_NAMES, blink: s.blinkReached, theme: s.theme,
-      density: s.density, fontSize: s.fontSize, hidden: s.hiddenColumns, extra: s.extraColumns ?? [], colors: { ...DEFAULT_COLORS, ...s.colors },
-      notif: s.notifications ?? DEFAULT_SETTINGS.notifications,
-    };
-    setInvest(form.invest); setBaseCurrency(form.baseCurrency); setRefresh(form.refresh); setBands(form.bands); setNames(form.names);
-    setTagNames(form.tagNames); setBlink(form.blink); setTheme(form.theme);
-    setDensity(form.density); setFontSize(form.fontSize); setHidden(form.hidden); setExtra(form.extra); setColors(form.colors); setNotif(form.notif);
+    load(s, toForm(s));
     setCardsDraft({});
-    setInitialForm(JSON.stringify(Object.values(form)));
   };
 
   // --- Copias guardadas en el servidor
   const [restoring, setRestoring] = useState<number | null>(null);
   const snapshots = useQuery({ queryKey: ['snapshots'], queryFn: api.snapshots, enabled: section === 'copias' });
+
+  /** El botón pulsado se desactiva mientras trabaja y perdía el foco: al terminar, vuelve a él o al título si ya no está. */
+  const refocus = (button: HTMLElement | null) => requestAnimationFrame(() => {
+    if (document.activeElement !== document.body) return;
+    if (button?.isConnected) button.focus({ preventScroll: true });
+    else document.querySelector<HTMLElement>('.dialog--settings .dialog__header > h2')?.focus({ preventScroll: true });
+  });
+
+  /** Campo que no deja guardar (su `aria-label`): el foco va a él cuando su apartado ya está a la vista. */
+  const [focusOn, setFocusOn] = useState<{ label: string } | null>(null);
+  useEffect(() => {
+    if (focusOn) document.querySelector<HTMLElement>(`.dialog--settings [aria-label="${focusOn.label}"]`)?.focus();
+  }, [focusOn]);
+  const refuse = (id: Section, label: string, message: string) => {
+    openSection(id);
+    setFocusOn({ label });
+    setError(message);
+  };
 
   const save = async () => {
     setError(null);
@@ -318,13 +331,22 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     }
     const seconds = parseDecimal(refresh);
     if (seconds == null || seconds < 15 || seconds > 3600) {
-      openSection('general');
-      return setError('Las cotizaciones se actualizan cada 15 a 3600 segundos.');
+      return refuse('general', 'Segundos entre actualizaciones', 'Las cotizaciones se actualizan cada 15 a 3600 segundos.');
     }
-    if (parseDecimal(invest) == null) {
-      openSection('general');
-      return setError('El importe por defecto no es un número válido.');
-    }
+    const amount = parseDecimal(invest);
+    if (amount == null) return refuse('general', 'Importe por defecto', 'El importe por defecto no es un número válido.');
+    if (amount <= 0) return refuse('general', 'Importe por defecto', 'El importe por defecto tiene que ser mayor que cero.');
+    if (notif.quietHours && !notif.quietFrom) return refuse('notificaciones', 'Silencio desde', 'Falta la hora a la que empieza el silencio.');
+    if (notif.quietHours && !notif.quietTo) return refuse('notificaciones', 'Silencio hasta', 'Falta la hora a la que acaba el silencio.');
+    if (notif.dailySummary && !notif.dailySummaryAt) return refuse('notificaciones', 'Hora del resumen', 'Falta la hora del resumen diario.');
+    // Vacía y con su interruptor apagado no hace falta: se queda la que había.
+    const kept = toForm(base).notif;
+    const notifications = {
+      ...notif,
+      quietFrom: notif.quietFrom || kept.quietFrom,
+      quietTo: notif.quietTo || kept.quietTo,
+      dailySummaryAt: notif.dailySummaryAt || kept.dailySummaryAt,
+    };
     const cleanNames = Object.fromEntries(
       STATUS_DEFS.map(({ key }) => [key, names[key].trim() || DEFAULT_STATUS_NAMES[key]]),
     ) as StatusNames;
@@ -332,7 +354,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       TAG_DEFS.map(({ key }) => [key, tagNames[key].trim() || DEFAULT_TAG_NAMES[key]]),
     ) as TagNames;
     const next: Partial<Settings> = {
-      defaultInvest: parseDecimal(invest)!,
+      defaultInvest: amount,
       baseCurrency,
       refreshSeconds: Math.round(seconds),
       bands,
@@ -342,7 +364,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       theme,
       density,
       fontSize,
-      notifications: notif,
+      notifications,
       hiddenColumns: hidden,
       extraColumns: extra,
       colors,
@@ -351,8 +373,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       const before: ExtraCards = { wealth: savedCards.wealth, targets: savedCards.targets };
       if (cardsChanged) await savedCards.save.mutateAsync(cards);
       // Solo lo que cambia: con el objeto entero se pisaba lo guardado mientras tanto en otro dispositivo.
-      const changed = Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(saved.current[k as keyof Settings]))) as Partial<Settings>;
-      const res = await update.mutateAsync(changed).catch((e: unknown) => {
+      const res = await update.mutateAsync(settingsPatch(next, base)).catch((e: unknown) => {
         // O se guarda todo o nada: «Cancelar» tiene que dejarlo como estaba.
         if (cardsChanged) savedCards.save.mutate(before);
         throw e;
@@ -367,6 +388,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
 
   // --- Excel
   const tableRef = useRef<HTMLInputElement>(null);
+  const jsonRef = useRef<HTMLButtonElement>(null);
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState<{ fileName: string; sheets: ReadSheet[] } | null>(null);
   const onExportExcel = async () => {
@@ -388,8 +410,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const onPickTable = async (file: File) => {
     try {
       setImporting({ fileName: file.name, sheets: await readSpreadsheet(file) });
-    } catch {
-      toast('No se pudo leer el fichero. Tiene que ser un Excel .xlsx o un CSV.', { kind: 'error' });
+    } catch (e) {
+      toastError('No se pudo leer el fichero. Tiene que ser un Excel .xlsx o un CSV.')(e);
     }
   };
 
@@ -410,8 +432,10 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       toast('El fichero no es una copia válida.', { kind: 'error' });
       return;
     }
+    unsure.current = true;
     try {
       const res = await importM.mutateAsync(copy);
+      unsure.current = false;
       await loadRestored();
       toast(
         `${res.lists === 1 ? 'Importada 1 lista' : `Importadas ${res.lists} listas`} con ${count(res.items, 'valor', 'valores')}.` +
@@ -419,8 +443,11 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         { duration: 10_000 },
       );
     } catch (e) {
+      unsure.current = isUnconfirmed(e);
       // El motivo de verdad (qué falla en la copia, sin conexión…): antes todo era «no es una copia válida».
       toast(formError(e, 'No se pudo importar la copia. Vuelve a intentarlo.', true), { kind: 'error', duration: 15_000 });
+    } finally {
+      refocus(jsonRef.current);
     }
   };
 
@@ -428,9 +455,9 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     general: (
       <>
         <Row label="Importe a invertir por defecto" hint="Si el valor no tiene el suyo.">
-          <NumberInput label="Importe por defecto" value={invest} onChange={setInvest} suffix={baseCurrency} />
+          <NumberInput own label="Importe por defecto" value={invest} onChange={setInvest} suffix={baseCurrency} />
         </Row>
-        <Row label="Divisa base">
+        <Row label="Divisa base" hint="Para Vigilar. La cartera va en euros.">
           <select aria-label="Divisa base" value={baseCurrency} onChange={(e) => setBaseCurrency(e.target.value)}>
             {CURRENCIES.map((c) => (
               <option key={c}>{c}</option>
@@ -441,7 +468,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
           <NumberInput label="Segundos entre actualizaciones" value={refresh} onChange={setRefresh} suffix="segundos" />
         </Row>
         <Row label="Guía de la app">
-          <button type="button" className="btn" onClick={onStartTour}>Ver la guía</button>
+          <button type="button" className="btn" onClick={() => void startTour()}>Ver la guía</button>
         </Row>
         <h4 className="settings-sub">En el resumen de Cartera</h4>
         <Row label="Patrimonio">
@@ -704,6 +731,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                 <button
                   type="button"
                   className="btn btn--small"
+                  aria-label={`Renombrar «${l.name}»`}
                   onClick={async () => {
                     await ask('Renombrar lista', 'Nuevo nombre', l.name, 'Renombrar', (name) => listsM.rename.mutateAsync({ id: l.id, name }));
                   }}
@@ -713,6 +741,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                 <button
                   type="button"
                   className="btn btn--small btn--danger-ghost"
+                  aria-label={`Borrar «${l.name}»`}
                   disabled={lists.length <= 1}
                   onClick={async () => {
                     const ok = await confirmAction({
@@ -776,7 +805,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
               onClick={() => void downloadFile('/api/backup', 'cartera-backup.json').catch(toastError('No se pudo exportar la copia.'))}>
               Exportar
             </button>}
-            <button type="button" className="btn" aria-label="Importar JSON" onClick={() => fileRef.current?.click()} disabled={importM.isPending}>
+            <button ref={jsonRef} type="button" className="btn" aria-label="Importar JSON" onClick={() => fileRef.current?.click()} disabled={importM.isPending}>
               Importar
             </button>
           </span>
@@ -812,21 +841,23 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             {snapshots.data.slice(0, copiesShown).map((c) => (
               <li key={c.id}>
                 <span>
-                  {new Date(c.createdAt).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })}
+                  {copyDate(c.createdAt)}
                   <span className="muted small">
                     {' '}
                     · {c.reason} · {count(c.items, 'valor', 'valores')}{c.operations ? `, ${count(c.operations, 'operación', 'operaciones')} de cartera` : ''}
                   </span>
                 </span>
                 <span className="list-admin__actions">
-                  <button type="button" className="btn btn--small"
+                  <button type="button" className="btn btn--small" aria-label={`Descargar la copia del ${copyDate(c.createdAt)}`}
                     onClick={() => void downloadFile(`/api/snapshots/${c.id}`, `copia-${c.id}.json`).catch(toastError('No se pudo descargar la copia.'))}>
                     Descargar
                   </button>
                   <button
                     type="button"
                     className="btn btn--small"
-                    onClick={async () => {
+                    aria-label={`${restoring === c.id ? 'Restaurando…' : 'Restaurar'} la copia del ${copyDate(c.createdAt)}`}
+                    onClick={async (e) => {
+                      const button = e.currentTarget;
                       const ok = await confirmAction({
                         title: 'Restaurar copia',
                         message: 'Restaurar esta copia REEMPLAZA las listas, valores y cartera actuales, y también los dibujos del gráfico y las preferencias si la copia los trae (las copias antiguas no los llevan). Antes se guarda una copia de lo actual.',
@@ -835,15 +866,20 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                       });
                       if (!ok) return;
                       setRestoring(c.id);
+                      unsure.current = true;
                       try {
                         const r = await api.restoreSnapshot(c.id);
+                        unsure.current = false;
                         await invalidateUserData(qc);
                         await loadRestored();
                         toast(`Restaurada: ${count(r.lists, 'lista', 'listas')}, ${count(r.items, 'valor', 'valores')} y ${count(r.operations, 'operación', 'operaciones')} de cartera.`, { duration: 10_000 });
                       } catch (e) {
                         toastError('No se pudo restaurar la copia.')(e);
+                        unsure.current = isUnconfirmed(e);
+                        if (unsure.current) await invalidateUserData(qc);
                       } finally {
                         setRestoring(null);
+                        refocus(button);
                       }
                     }}
                     disabled={restoring != null}
@@ -879,7 +915,6 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     ),
   };
 
-  const dirty = formState !== initialForm || cardsChanged;
   const failed = !!error || logout.isError;
 
   return (
@@ -924,6 +959,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             <button
               type="button"
               className="settings__account"
+              aria-current={!mobile && section === 'cuenta' ? 'page' : undefined}
               onClick={() => openSection('cuenta')}
             >
               <span className="settings__avatar" aria-hidden>{session.user.email.charAt(0).toUpperCase()}</span>

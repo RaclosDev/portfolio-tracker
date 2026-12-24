@@ -104,7 +104,7 @@ export function SellSimulator({ model, ticker, name, fund, price, currency, fxRa
       </div>
         <div className="field">
           <label htmlFor="sim-fees">Comisión (€)</label>
-          <input id="sim-fees" className="input num" inputMode="decimal" autoComplete="off" placeholder="0" value={fees} onChange={(e) => setFees(e.target.value)} />
+          <input id="sim-fees" data-private={hidden || undefined} className="input num" inputMode="decimal" autoComplete="off" placeholder="0" value={fees} onChange={(e) => setFees(e.target.value)} />
         </div>
       </div>
       <div aria-live="polite">

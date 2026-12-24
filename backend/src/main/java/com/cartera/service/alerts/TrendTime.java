@@ -13,7 +13,8 @@ import java.util.regex.Pattern;
 /**
  * El tiempo de una línea de tendencia, contado como el gráfico: por velas y no por reloj. En diario, un día por sesión;
  * en intradía, solo las horas de sesión de su bolsa. Las criptomonedas cotizan también el fin de semana. Sin velas (no
- * se piden para vigilar una línea): lo único que no sabe son los festivos. Igual en la web ({@code trendLine.ts}).
+ * se piden para vigilar una línea): lo único que no sabe son los festivos. Igual en la web ({@code trendLine.ts}, con
+ * los horarios de {@code marketHours.ts}).
  *
  * @param open  minuto del día en que abre la bolsa, en su zona
  * @param close minuto en que cierra
@@ -32,17 +33,26 @@ record TrendTime(ZoneId zone, int open, int close, boolean everyDay, boolean dai
     /** Horario por el sufijo del símbolo de Yahoo; sin sufijo, Estados Unidos. */
     private static final List<Hours> HOURS = List.of(
             new Hours("\\.MC$|^\\^IBEX$", "Europe/Madrid", 540, 1050),
-            new Hours("\\.(DE|F)$|^\\^(GDAXI|STOXX50E)$", "Europe/Berlin", 540, 1050),
+            new Hours("\\.(DE|F)$|^\\^(GDAXI|MDAXI|STOXX|STOXX50E)$", "Europe/Berlin", 540, 1050),
             new Hours("\\.PA$|^\\^FCHI$", "Europe/Paris", 540, 1050),
-            new Hours("\\.AS$", "Europe/Amsterdam", 540, 1050),
+            new Hours("\\.AS$|^\\^AEX$", "Europe/Amsterdam", 540, 1050),
             new Hours("\\.MI$", "Europe/Rome", 540, 1050),
-            new Hours("\\.BR$", "Europe/Brussels", 540, 1050),
+            new Hours("\\.BR$|^\\^BFX$", "Europe/Brussels", 540, 1050),
             new Hours("\\.LS$", "Europe/Lisbon", 480, 990),
-            new Hours("\\.L$|^\\^FTSE$", "Europe/London", 480, 990),
-            new Hours("\\.SW$", "Europe/Zurich", 540, 1050),
-            new Hours("\\.TO$", "America/Toronto", 570, 960),
-            new Hours("\\.T$", "Asia/Tokyo", 540, 930),
-            new Hours("\\.HK$", "Asia/Hong_Kong", 570, 960),
+            new Hours("\\.L$|^\\^(FTSE|FTMC)$", "Europe/London", 480, 990),
+            new Hours("\\.IR$", "Europe/Dublin", 480, 990),
+            new Hours("\\.SW$|^\\^SSMI$", "Europe/Zurich", 540, 1050),
+            new Hours("\\.VI$|^\\^ATX$", "Europe/Vienna", 540, 1050),
+            new Hours("\\.CO$", "Europe/Copenhagen", 540, 1020),
+            new Hours("\\.ST$|^\\^OMX$", "Europe/Stockholm", 540, 1050),
+            new Hours("\\.HE$|^\\^OMXH25$", "Europe/Helsinki", 600, 1110),
+            new Hours("\\.OL$", "Europe/Oslo", 540, 980),
+            new Hours("\\.WA$", "Europe/Warsaw", 540, 1025),
+            new Hours("\\.TO$|^\\^GSPTSE$", "America/Toronto", 570, 960),
+            new Hours("\\.T$|^\\^N225$", "Asia/Tokyo", 540, 930),
+            new Hours("\\.HK$|^\\^HSI$", "Asia/Hong_Kong", 570, 960),
+            new Hours("\\.(NS|BO)$|^\\^(NSEI|BSESN)$", "Asia/Kolkata", 555, 930),
+            new Hours("\\.AX$|^\\^AXJO$", "Australia/Sydney", 600, 970),
             new Hours("^[A-Z]+(-[A-Z]{1,2})?$|^\\^(GSPC|DJI|IXIC|NDX|RUT)$", "America/New_York", 570, 960));
 
     static TrendTime of(String symbol, Line l) {

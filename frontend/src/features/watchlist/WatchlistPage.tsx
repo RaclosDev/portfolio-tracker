@@ -117,8 +117,6 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   const { mutateAsync: saveItem } = useSaveItem(true);
   const save = useRef(saveItem);
   useLayoutEffect(() => { save.current = saveItem; });
-  const latest = useRef(served);
-  useLayoutEffect(() => { latest.current = served; });
   const [saveLevel] = useState(() => createLevelSaver((id, data) => save.current({ id, data }), setEdits));
   const onSaveLevel = (row: WatchlistRow, index: number, value: number | null, side: 'buy' | 'sell' = 'buy') => {
     const field = side === 'sell' ? 'sellPrices' : 'buyPrices';
@@ -127,8 +125,9 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
       if (was == null) return;
       toast(`${side === 'sell' ? 'Venta' : 'Compra'} ${index + 1} de ${row.item.name ?? row.item.symbol}: ${value == null ? 'quitada' : 'cambiada'}.`, {
         action: { label: 'Deshacer', onClick: async () => {
-          const now = latest.current?.rows.find((r) => r.item.id === row.item.id)?.item ?? row.item;
-          await saveLevel(now, side, index, (current) => undoLevel(current, index, was, value));
+          // Los precios de ahora, del servidor: puede haber otro cambio posterior y estar ya en otra lista o en Cartera.
+          const now = (await api.items()).find((i) => i.id === row.item.id);
+          if (now) await saveLevel(now, side, index, (current) => undoLevel(current, index, was, value));
         } },
       });
     }, (e) => toast(

@@ -1,5 +1,5 @@
 import { DEFAULT_STATUS_NAMES, STATUS_DEFS, type Bands, type Colors, type StatusKey, type StatusNames } from '@/shared';
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { parseDecimal } from '../../lib/format.ts';
 
 type Edge = keyof Bands;
@@ -71,6 +71,9 @@ export function BandsEditor({ bands, names, onBands, onNames, colors, onColor }:
   const track = useRef<HTMLDivElement>(null);
   const dragging = useRef<Edge | null>(null);
   const [active, setActive] = useState<Edge | null>(null);
+  /** El último límite tocado: si su etiqueta choca con otra, se ve la suya. */
+  const [last, setLast] = useState<Edge>('veryNear');
+  const [shown, setShown] = useState<string[]>([...EDGES, 'zero']);
 
   const name = (key: StatusKey) => names[key].trim() || DEFAULT_STATUS_NAMES[key];
   /** Lo escrito manda: la regla crece hasta donde haga falta y los otros límites se apartan para seguir en orden. */
@@ -84,18 +87,58 @@ export function BandsEditor({ bands, names, onBands, onNames, colors, onColor }:
   };
   const at = (v: number) => `${(Math.min(v, max) / max) * 100}%`;
 
+  // Etiquetas que se tocan (límites juntos, letra grande, pantalla estrecha): solo la del límite activo.
+  useLayoutEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    const measure = () => {
+      const boxes = new Map([...el.querySelectorAll<HTMLElement>('[data-label]')].map((x) => [x.dataset.label!, x.getBoundingClientRect()]));
+      const next: string[] = [];
+      for (const k of [last, ...EDGES.filter((e) => e !== last), 'zero']) {
+        const b = boxes.get(k);
+        if (b && next.every((o) => boxes.get(o)!.right + 2 <= b.left || boxes.get(o)!.left - 2 >= b.right)) next.push(k);
+      }
+      setShown((prev) => (prev.length === next.length && next.every((k) => prev.includes(k)) ? prev : next));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    el.querySelectorAll('[data-label]').forEach((x) => ro.observe(x));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [bands, max, last]);
+  const clash = (k: string) => (shown.includes(k) ? '' : ' is-hidden');
+
+  /** Con los límites juntos, el de encima tapa al otro: manda el más cercano al dedo y, si coinciden, hacia dónde se tira. */
+  const grab = (edge: Edge) => {
+    dragging.current = edge;
+    setActive(edge);
+    setLast(edge);
+    track.current?.querySelector<HTMLElement>(`[data-edge="${edge}"]`)?.focus();
+  };
+  const moved = useRef(false);
   const onPointerDown = (edge: Edge) => (e: PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    e.currentTarget.focus();
-    dragging.current = edge;
-    setActive(edge);
+    moved.current = false;
+    const rect = track.current!.getBoundingClientRect();
+    const v = ((e.clientX - rect.left) / rect.width) * max;
+    const far = (x: Edge) => Math.abs(bands[x] - v);
+    grab(EDGES.reduce((a, x) => (far(x) < far(a) ? x : a), edge));
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    const edge = dragging.current;
+    let edge = dragging.current;
     const rect = track.current?.getBoundingClientRect();
     if (!edge || !rect) return;
-    set(edge, ((e.clientX - rect.left) / rect.width) * max);
+    const v = ((e.clientX - rect.left) / rect.width) * max;
+    if (!moved.current) {
+      const way = Math.sign(snap(v) - bands[edge]);
+      if (!way) return;
+      moved.current = true;
+      const joined = EDGES.filter((x) => bands[x] === bands[edge!]);
+      edge = way < 0 ? joined[0]! : joined.at(-1)!;
+      if (edge !== dragging.current) grab(edge);
+    }
+    set(edge, v);
   };
   const onPointerUp = () => {
     dragging.current = null;
@@ -116,12 +159,12 @@ export function BandsEditor({ bands, names, onBands, onNames, colors, onColor }:
       case 'reached':
         return <span className="bands__range-text">El precio ya ha llegado al tuyo</span>;
       case 'veryFar':
-        return <span className="bands__range-text">Le falta más de un {fmt(bands.far)} %</span>;
+        return <span className="bands__range-text">Le falta más de un {fmt(bands.far)}{'\u00a0'}%</span>;
       default: {
         const from = key === 'veryNear' ? 0 : key === 'near' ? bands.veryNear : bands.near;
         return (
           <>
-            <span className="bands__range-text">Le falta de {fmt(from)} % a</span>
+            <span className="bands__range-text">Le falta de {fmt(from)}{'\u00a0'}%{'\u00a0'}a</span>
             <PctField label={`Hasta qué % es «${name(key)}»`} value={bands[key]} onChange={(v) => type(key, v)} />
           </>
         );
@@ -149,11 +192,12 @@ export function BandsEditor({ bands, names, onBands, onNames, colors, onColor }:
                 <span className={`bands__seg bands__seg--${s.key}`} />
               </span>
             ))}
-            <span className="bands__tick" style={{ left: 0 }}>0 %</span>
+            <span className={`bands__tick${clash('zero')}`} data-label="zero" style={{ left: 0 }}>0 %</span>
             {EDGES.map((edge) => (
               <div
                 key={edge}
-                className={`bands__handle${active === edge ? ' is-active' : ''}`}
+                className={`bands__handle${active === edge ? ' is-active' : ''}${last === edge ? ' is-last' : ''}`}
+                data-edge={edge}
                 style={{ left: at(bands[edge]) }}
                 role="slider"
                 tabIndex={0}
@@ -163,9 +207,10 @@ export function BandsEditor({ bands, names, onBands, onNames, colors, onColor }:
                 aria-valuenow={bands[edge]}
                 aria-valuetext={`${fmt(bands[edge])} %`}
                 onPointerDown={onPointerDown(edge)}
+                onFocus={() => setLast(edge)}
                 onKeyDown={onKey(edge)}
               >
-                <span className="bands__value">{fmt(bands[edge])} %</span>
+                <span className={`bands__value${clash(edge)}`} data-label={edge}>{fmt(bands[edge])} %</span>
                 <span className="bands__knob" />
               </div>
             ))}

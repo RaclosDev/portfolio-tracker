@@ -152,6 +152,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
       );
     } catch (err) {
       if (listId === NEW_LIST && err instanceof ApiError && !isUnconfirmed(err)) await ensureNewList.undo().catch(() => undefined);
+      if (isUnconfirmed(err)) await invalidateUserData(qc);
       setError(formError(err, 'No se pudo importar.', true));
     } finally {
       setBusy(false);
