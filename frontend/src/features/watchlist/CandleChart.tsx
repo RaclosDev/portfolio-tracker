@@ -81,7 +81,8 @@ import { ChartIcon, type IconName } from './chartIcons.tsx';
 import { SymbolSearchModal } from './SymbolSearchModal.tsx';
 import { DEFAULT_TEXT, DrawingsPrimitive } from './DrawingsPrimitive.ts';
 import { BandFillPrimitive } from './BandFillPrimitive.ts';
-import { CountdownPrimitive, msToBarClose, msToClose, sessionClose, sessionZone } from './CountdownPrimitive.ts';
+import { sessionOf } from '../../lib/marketHours.ts';
+import { CountdownPrimitive, msToBarClose, msToPeriodClose, sessionZone } from './CountdownPrimitive.ts';
 import { SessionBreaksPrimitive } from './SessionBreaksPrimitive.ts';
 import { VolumeProfilePrimitive } from './VolumeProfilePrimitive.ts';
 import { adjustForDividends } from './dividendAdjust.ts';
@@ -235,7 +236,7 @@ function useEveryMinute(refetch: () => unknown, on: boolean) {
 export function CandleChart(props: Props) {
   // La zona horaria cambia todas las fechas del eje: el gráfico se vuelve a montar con ella.
   const [zone] = useAccountPref<string>('watchlist.velas.zonaHoraria', 'local', validZone);
-  const tz = zone === 'local' ? undefined : zone === 'exchange' ? sessionClose(props.symbol).tz : zone;
+  const tz = zone === 'local' ? undefined : zone === 'exchange' ? sessionOf(props.symbol)?.tz : zone;
   return <ChartView key={tz ?? 'local'} {...props} tz={tz} />;
 }
 
@@ -518,10 +519,8 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const stepText = intervalLabel(shown, effMult);
   const chosen = periods[stepText];
   const period = chosen && PERIODS.some(([id]) => id === chosen) && (flat || periodFits(chosen, shown, effMult)) ? chosen : defaultPeriod(shown, effMult);
-  const allBars = useMemo(
-    () => groupBars(intraday ? intradayBars : aggregate(adjCandles, shown), effMult, intraday),
-    [adjCandles, intradayBars, intraday, shown, effMult],
-  );
+  const unitBars = useMemo(() => (intraday ? intradayBars : aggregate(adjCandles, shown)), [adjCandles, intradayBars, intraday, shown]);
+  const allBars = useMemo(() => groupBars(unitBars, effMult, intraday), [unitBars, effMult, intraday]);
   /**
    * Repetición de barras de TradingView: se elige una vela y el gráfico vuelve a ella; luego las siguientes van
    * saliendo una a una (con el botón o solas, a la velocidad elegida). Se guarda la fecha de la última vela a la vista y no
@@ -609,28 +608,19 @@ function ChartView({ symbol, name, isin, price: quoted, lines, tvSymbol, marks, 
   const seriesRef = useRef<ISeriesApi<SeriesType> | null>(null);
   const primRef = useRef(new DrawingsPrimitive());
   // Cuenta atrás hasta el cierre de la vela (con la sesión abierta), bajo la etiqueta del último precio.
-  const cdLive = useRef<{ on: boolean; open: boolean; step: Step; symbol: string; mult: number; bars: readonly Candle[] }>({ on: true, open: false, step: 'D', symbol: '', mult: 1, bars: NO_CANDLES });
-  cdLive.current = { on: countdown, open: liveQuote?.marketState === 'REGULAR', step: shown, symbol, mult: effMult, bars };
+  const cdLive = useRef<{ on: boolean; open: boolean; step: Step; symbol: string; mult: number; bars: readonly Candle[]; units: readonly Candle[] }>({ on: true, open: false, step: 'D', symbol: '', mult: 1, bars: NO_CANDLES, units: NO_CANDLES });
+  cdLive.current = { on: countdown, open: liveQuote?.marketState === 'REGULAR', step: shown, symbol, mult: effMult, bars, units: unitBars };
   const countdownRef = useRef<CountdownPrimitive | null>(null);
   const breaksRef = useRef(new SessionBreaksPrimitive());
   const extRef = useRef(new ExtendedHoursPrimitive());
   const profileRef = useRef(new VolumeProfilePrimitive());
   countdownRef.current ??= new CountdownPrimitive(() => {
-    const { on, open, step: st, symbol: sym, mult: n, bars: all } = cdLive.current;
+    const { on, open, step: st, symbol: sym, mult: n, bars: all, units } = cdLive.current;
     if (!on || !open) return null;
     const now = new Date();
     const mins = INTRADAY_MINUTES[st];
     if (mins) return msToBarClose(now, all, mins, n, sym);
-    const { tz, h, m } = sessionClose(sym);
-    const left = msToClose(now, tz, h, m);
-    if (left <= 0) return null;
-    if (st === 'D') return left;
-    const wd = new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(now);
-    const day = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].indexOf(wd);
-    if (st === 'W') return day < 0 ? null : left + (4 - day) * 86_400_000;
-    const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(now).split('-').map(Number);
-    const last = new Date(Date.UTC(ymd[0]!, ymd[1]!, 0)).getUTCDate();
-    return left + (last - ymd[2]!) * 86_400_000;
+    return msToPeriodClose(now, sym, st as 'D' | 'W' | 'M', n, units);
   });
   // Sube cada vez que se crea la serie: lo que se pinta sobre ella (las marcas) se vuelve a poner.
   const [seriesGen, bumpSeries] = useReducer((n: number) => n + 1, 0);
