@@ -57,7 +57,7 @@ const changed = () => listeners.forEach((listener) => listener());
 
 /** Lo elegido que el servidor aún no ha confirmado. */
 const unsent = (key: string) => entries[key]?.value;
-const unsentAll = (): Prefs => Object.fromEntries(Object.entries(entries).map(([k, e]) => [k, e.value]));
+export const unsentAll = (): Prefs => Object.fromEntries(Object.entries(entries).map(([k, e]) => [k, e.value]));
 trackSaving(() => Object.keys(entries).length > 0, flush);
 
 const account = () => (DEMO ? DEMO_OWNER : localStorage.getItem(AUTH_CHANGED));
