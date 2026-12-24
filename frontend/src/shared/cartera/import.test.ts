@@ -153,8 +153,12 @@ describe('vista previa de operaciones', () => {
   it('convierte importes y comisiones con el cambio histórico, y bloquea si falta', () => {
     const row = [...buy]; row[7] = 'USD'; row[8] = 1.25;
     expect(preview([row])[0]?.operation?.amountEur).toBeCloseTo(97.6);
-    expect(preview([row], options({ amountCurrency: 'EUR' }))[0]?.operation?.amountEur).toBe(122);
-    expect(preview([row], options({ amountCurrency: 'EUR', amountIncludesFees: false }))[0]?.operation?.amountEur).toBeCloseTo(123.6);
+    // 122 $ no son 122 €: si se dice que el importe va en euros, las cuentas lo desmienten.
+    expect(preview([row], options({ amountCurrency: 'EUR' }))[0]).toMatchObject({ doubt: expect.stringContaining('El importe parece estar en USD, no en euros.') });
+    row[5] = -97.6;
+    expect(preview([row], options({ amountCurrency: 'EUR' }))[0]?.operation?.amountEur).toBe(97.6);
+    row[5] = -96;
+    expect(preview([row], options({ amountCurrency: 'EUR', amountIncludesFees: false }))[0]?.operation?.amountEur).toBeCloseTo(97.6);
     row[8] = null;
     expect(preview([row])[0]?.operation).toBeUndefined();
     expect(preview([row])[0]?.errors.join(' ')).toContain('cambio a euros');
@@ -181,9 +185,10 @@ describe('vista previa de operaciones', () => {
 
   it('no convierte en cobro la anulación de un dividendo', () => {
     const dividend = (date: string, amount: number): Cell[] => [date, 'AAA', 'Dividendo', null, null, amount, 0, 'EUR', 1];
-    // Tres dividendos y la anulación del segundo: el signo contrario al del resto no es otro cobro de 40 €.
+    // Tres dividendos y la anulación del segundo: el signo contrario al del resto no es otro cobro de 40 €, y el anulado tampoco se cobró (216).
     const rows = preview([dividend('2026-03-15', 100), dividend('2026-06-15', 40), dividend('2026-06-16', -40), dividend('2026-06-17', 45)]);
-    expect(rows.map((r) => r.operation?.amountEur)).toEqual([100, 40, undefined, 45]);
+    expect(rows.map((r) => r.operation?.amountEur)).toEqual([100, undefined, undefined, 45]);
+    expect(rows[1]).toMatchObject({ doubt: expect.stringContaining('Hay otra fila igual con el signo contrario'), proposed: { amountEur: 40 } });
     expect(rows[2]!.errors.join(' ')).toContain('anulación');
   });
 
@@ -195,7 +200,7 @@ describe('vista previa de operaciones', () => {
     expect(rows.map((r) => r.operation?.amountEur)).toEqual([100, 40]);
     // En ese archivo, la anulación es la que viene en positivo.
     const withReversal = preview([dividend('2026-03-15', -100), dividend('2026-06-15', -40), dividend('2026-06-16', 40)]);
-    expect(withReversal.map((r) => r.operation?.amountEur)).toEqual([100, 40, undefined]);
+    expect(withReversal.map((r) => r.operation?.amountEur)).toEqual([100, undefined, undefined]);
   });
 
   it('lee el ratio de un contrasplit como proporción nuevas:antiguas, sin perder acciones por los decimales', () => {

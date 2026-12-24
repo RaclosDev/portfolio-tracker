@@ -159,3 +159,19 @@ test('si falla cerrar la orden, el aviso dice que la compra sí se guardó y «R
   expect(s.ops).toHaveLength(1);
   expect(s.calls.filter((c) => c.path === '/api/operations' && c.method === 'POST')).toHaveLength(1);
 });
+
+test('si se pierde la respuesta al deshacer, «Reintentar» termina de devolver la orden', async ({ page }) => {
+  const { state } = await touchedServer(page, 'buy');
+  await review(page);
+  await expect.poll(() => state.item.orderActive).toBe(false);
+  let sent = 0;
+  await page.route('**/api/operations/*', async (route) => {
+    if (route.request().method() !== 'DELETE') return route.fallback();
+    // La primera la borra, pero la respuesta no llega; después ya no está.
+    return ++sent === 1 ? route.abort('connectionreset') : route.fulfill({ status: 404, json: { error: 'Operación no encontrada' } });
+  });
+  await page.locator('.toast', { hasText: 'guardada' }).getByRole('button', { name: 'Deshacer' }).click();
+  await page.locator('.toast').getByRole('button', { name: 'Reintentar' }).click();
+  await expect.poll(() => state.item.orderActive).toBe(true);
+  expect(state.item.orderPrice).toBe(14.5);
+});

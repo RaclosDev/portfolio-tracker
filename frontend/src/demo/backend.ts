@@ -734,6 +734,9 @@ function handle(method: string, url: URL, body: unknown): unknown {
       .map((s) => ({ ...asResult(s), currency: s.currency, price: s.price, priceOnly: false }));
     case 'GET /api/market/quotes': return symbolsOf(query.symbols).map(quoteOf).filter(Boolean);
     case 'GET /api/market/fx': return FX;
+    // La demo solo tiene dólares.
+    case 'GET /api/market/fx/days': return Object.fromEntries((query.currency === 'USD' ? (query.dates ?? '').split(',') : [])
+      .map((date) => [date, round(fxAt(dayDiff(date, today())), 4)]));
     case 'GET /api/market/sparklines': return sparklines(symbolsOf(query.symbols), query.range ?? '3m');
     case 'GET /api/alerts': return demoAlerts();
     case 'POST /api/alerts/check': return { alerts: 0 };

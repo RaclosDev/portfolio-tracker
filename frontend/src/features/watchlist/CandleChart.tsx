@@ -82,6 +82,7 @@ import { SymbolSearchModal } from './SymbolSearchModal.tsx';
 import { DEFAULT_TEXT, DrawingsPrimitive } from './DrawingsPrimitive.ts';
 import { BandFillPrimitive } from './BandFillPrimitive.ts';
 import { sessionOf } from '../../lib/marketHours.ts';
+import { chartGrid } from '../../lib/barGrid.ts';
 import type { PriceMoment } from '../alerts/trendLine.ts';
 import { CountdownPrimitive, msToBarClose, msToPeriodClose, sessionZone } from './CountdownPrimitive.ts';
 import { SessionBreaksPrimitive } from './SessionBreaksPrimitive.ts';
@@ -349,7 +350,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
   // Lo guardado puede venir en el formato antiguo de las medias: se lee ya normalizado.
   const indicators = useMemo(() => storedInd.map((i) => normalizeIndicator(i)!), [storedInd]);
   // Quien ya tenía indicadores guardados de antes del volumen lo recibe una vez, como los nuevos.
-  const prefsReady = usePrefs().isSuccess;
+  const prefsReady = usePrefs().data !== undefined;
   useEffect(() => {
     if (!prefsReady || volumeAdded) return;
     setVolumeAdded(true);
@@ -528,7 +529,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
   const chosen = periods[stepText];
   const period = chosen && PERIODS.some(([id]) => id === chosen) && (flat || periodFits(chosen, shown, effMult)) ? chosen : defaultPeriod(shown, effMult);
   const unitBars = useMemo(() => (intraday ? intradayBars : aggregate(adjCandles, shown)), [adjCandles, intradayBars, intraday, shown]);
-  const allBars = useMemo(() => groupBars(unitBars, effMult, intraday), [unitBars, effMult, intraday]);
+  const allBars = useMemo(() => groupBars(unitBars, effMult, intraday, sessionZone(symbol)), [unitBars, effMult, intraday, symbol]);
   /**
    * Repetición de barras de TradingView: se elige una vela y el gráfico vuelve a ella; luego las siguientes van
    * saliendo una a una (con el botón o solas, a la velocidad elegida). Se guarda la fecha de la última vela a la vista y no
@@ -545,6 +546,13 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
     return chartType === 'linebreak' && !flat ? lineBreak(shownBars, 3) : shownBars;
   }, [allBars, replayEnd, chartType, flat]);
   const barDates = useStableDates(bars);
+  /** Las velas de cada sesión, para lo que cae fuera de las que hay (un dibujo hacia la derecha). */
+  const grid = useMemo(
+    () => chartGrid(symbol, isIntraday(shown) ? INTRADAY_MINUTES[shown]! * effMult : 1440, bars),
+    // Con `barDates` y no con `bars`: el precio en directo no cambia las horas.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [symbol, shown, effMult, barDates],
+  );
   useEffect(() => {
     if (!replay?.playing) return;
     const t = setInterval(() => {
@@ -571,6 +579,9 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
   const cmpAligned = useMemo(() => cmpSeries.map((c) => alignCompare(barDates, c.bars, shown, effMult)), [cmpSeries, barDates, shown, effMult]);
   /** Alguno en % pasa la escala del precio a porcentaje (los superpuestos llevan la suya). */
   const cmpPercent = comparing && cmpSeries.some((c) => !c.overlay);
+  /** La escala con la que se pinta el precio, también para el aviso de una línea: comparar en % manda sobre la elegida. */
+  const priceMode = scale === 'indexed' ? PriceScaleMode.IndexedTo100
+    : cmpPercent || scale === 'percent' ? PriceScaleMode.Percentage : scale === 'log' ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal;
   // Los decimales del tick del mercado (los de los cierres), como TradingView. Se miran las velas sin ajustar:
   // las ajustadas por dividendos tienen decimales de sobra.
   const rawBars = intraday ? rawIntraday : candles;
@@ -737,7 +748,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
       const e = pts[0]!;
       const s = type === 'long' ? 1 : -1;
       const ahead = shown === 'W' ? 8 : shown === 'M' ? 4 : 20;
-      const end = fromLogical(datesRef.current, toLogical(datesRef.current, e.t, shown, effMult) + ahead, shown, effMult);
+      const end = fromLogical(datesRef.current, toLogical(datesRef.current, e.t, shown, effMult, grid) + ahead, shown, effMult, grid);
       points = [e, { t: end, p: round7(e.p * (1 + 0.05 * s)) }, { t: e.t, p: round7(e.p * (1 - 0.025 * s)) }];
     }
     const tpl = drawTpls.find((t) => t.type === type && t.def);
@@ -785,8 +796,8 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
       () => toast('No se ha podido mover el aviso', { kind: 'error' }),
     );
   };
-  const live = useRef({ tool, pending, drawings, selected, multi, magnet, magnetMode, lockAll, hidden, step: shown, mult: effMult, alerts: myAlerts, alertSel });
-  live.current = { tool, pending, drawings, selected, multi, magnet, magnetMode, lockAll, hidden, step: shown, mult: effMult, alerts: myAlerts, alertSel };
+  const live = useRef({ tool, pending, drawings, selected, multi, magnet, magnetMode, lockAll, hidden, step: shown, mult: effMult, grid, alerts: myAlerts, alertSel });
+  live.current = { tool, pending, drawings, selected, multi, magnet, magnetMode, lockAll, hidden, step: shown, mult: effMult, grid, alerts: myAlerts, alertSel };
   const replayPickRef = useRef(false);
   replayPickRef.current = replayPick;
   const startReplay = (at: string | undefined) => {
@@ -901,7 +912,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
         // El débil solo pega a menos de WEAK_MAGNET_PX píxeles del precio de la vela.
         if (live.current.magnetMode === 'strong' || (ny != null && Math.abs(ny - y) <= WEAK_MAGNET_PX)) price = near;
       }
-      return { t: fromLogical(datesRef.current, l, live.current.step, live.current.mult), p: round7(price) };
+      return { t: fromLogical(datesRef.current, l, live.current.step, live.current.mult, live.current.grid), p: round7(price) };
     };
     /** Dibujo bajo el puntero: primero las asas del seleccionado y luego los dibujos, del de encima al de abajo. */
     let slop = 0; // TOUCH_SLOP mientras se usa el dedo
@@ -953,8 +964,8 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
         // Zona de zoom de TradingView: dos clics marcan las fechas que pasan a ocupar todo el gráfico.
         const m = prim.measure;
         if (m && !m.done) {
-          const l1 = toLogical(datesRef.current, m.a.t, live.current.step, live.current.mult);
-          const l2 = toLogical(datesRef.current, point.t, live.current.step, live.current.mult);
+          const l1 = toLogical(datesRef.current, m.a.t, live.current.step, live.current.mult, live.current.grid);
+          const l2 = toLogical(datesRef.current, point.t, live.current.step, live.current.mult, live.current.grid);
           if (Math.abs(l2 - l1) >= 2) chart.timeScale().setVisibleLogicalRange({ from: Math.min(l1, l2), to: Math.max(l1, l2) });
           prim.measure = null;
           prim.update();
@@ -1182,7 +1193,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
         let next: ChartDrawing;
         const move = (d: ChartDrawing) => (d.type === 'anchoredtext'
           ? prim.moveAnchored(d, x - from.x0, y - from.y0)
-          : moveDrawing(d, Math.round(l - from.l0), p - from.p0, datesRef.current, L.step, L.mult));
+          : moveDrawing(d, Math.round(l - from.l0), p - from.p0, datesRef.current, L.step, L.mult, L.grid));
         if (drag.group) {
           const moved = drag.group.map(move);
           drag.moved = moved;
@@ -1411,6 +1422,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
     prim.closes = bars.map((b) => b.c);
     prim.step = shown;
     prim.mult = effMult;
+    prim.grid = grid;
     prim.precision = precision;
     series.applyOptions({ priceFormat: esPrice(precision) });
     const src = kind === 'heikin' ? heikinAshi(bars) : bars;
@@ -1632,7 +1644,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
     const timeAt = (i: number) => {
       if (i < barDates.length) return timeOf(barDates[i]!, tzRef.current);
       const k = i - barDates.length;
-      while (future.length <= k) future.push(fromLogical(barDates, barDates.length + future.length, shown, effMult));
+      while (future.length <= k) future.push(fromLogical(barDates, barDates.length + future.length, shown, effMult, grid));
       return timeOf(future[k]!, tzRef.current);
     };
     for (const { ind, def, lines, fill, band, points } of indSeriesRef.current) {
@@ -1731,10 +1743,8 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
-    const mode = scale === 'indexed' ? PriceScaleMode.IndexedTo100
-      : cmpPercent || scale === 'percent' ? PriceScaleMode.Percentage : scale === 'log' ? PriceScaleMode.Logarithmic : PriceScaleMode.Normal;
-    chart.panes().forEach((p, i) => p.priceScale(side).applyOptions({ mode: i === 0 ? mode : PriceScaleMode.Normal, invertScale: i === 0 && inverted }));
-  }, [scale, cmpPercent, hasData, kind, indKey, symbol, inverted, side]);
+    chart.panes().forEach((p, i) => p.priceScale(side).applyOptions({ mode: i === 0 ? priceMode : PriceScaleMode.Normal, invertScale: i === 0 && inverted }));
+  }, [priceMode, hasData, kind, indKey, symbol, inverted, side]);
   // «Etiquetas de los últimos valores de los indicadores» del menú de la escala.
   useEffect(() => {
     for (const r of indSeriesRef.current) {
@@ -2060,7 +2070,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
       const to = y == null ? null : seriesRef.current?.coordinateToPrice(y + (y > prim.height - 2 * COPY_SHIFT ? -COPY_SHIFT : COPY_SHIFT));
       const bar = (ts?.logicalToCoordinate(1 as Logical) ?? 0) - (ts?.logicalToCoordinate(0 as Logical) ?? 0);
       const dl = Math.max(1, Math.round(COPY_SHIFT / (bar || COPY_SHIFT)));
-      copy = moveDrawing(free, dl, to == null ? 0 : to - p, datesRef.current, shown, effMult);
+      copy = moveDrawing(free, dl, to == null ? 0 : to - p, datesRef.current, shown, effMult, grid);
     }
     commit([...drawings, copy]);
     setSelected(copy.id);
@@ -2200,7 +2210,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
     const chart = chartRef.current;
     const r = chart?.timeScale().getVisibleLogicalRange();
     if (!chart || !r || !datesRef.current.length) return;
-    const at = toLogical(datesRef.current, date, shown, effMult);
+    const at = toLogical(datesRef.current, date, shown, effMult, grid);
     const half = (r.to - r.from) / 2;
     chart.timeScale().setVisibleLogicalRange({ from: at - half, to: at + half });
   };
@@ -2532,7 +2542,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
   const notes = [
     ((intraday ? intradayQ.data?.stale : candlesQ.data?.stale) || (showingSaved && candlesQ.isError)) && 'Datos guardados: la fuente no responde',
     showingSaved && !candlesQ.isError && 'Actualizando…',
-    adjustDiv && !flat && dividendsQ.isError && 'No se pudieron cargar los dividendos: precios sin ajustar',
+    adjustDiv && !flat && dividendsQ.isError && !dividendsQ.data && 'No se pudieron cargar los dividendos: precios sin ajustar',
   ].filter((n): n is string => !!n);
   const toggle = (icon: IconName, label: string, on: boolean, onClick: () => void, disabled = false) => (
     <button type="button" className={on ? 'on' : ''} aria-pressed={on} title={label} aria-label={label} disabled={disabled} onClick={onClick}>
@@ -2777,7 +2787,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
           aria-label="Ajustar por dividendos"
           disabled={flat}
           title={flat ? 'Los fondos ya reinvierten o reparten en su valor liquidativo'
-            : adjustDiv && dividendsQ.isSuccess && !dividends.length ? 'Este valor no tiene dividendos en las fuentes'
+            : adjustDiv && dividendsQ.data && !dividends.length ? 'Este valor no tiene dividendos en las fuentes'
             : adjustDiv ? 'Precios con dividendos: pulsa para verlos como cotizaron' : 'Ver los precios con dividendos'}
           onClick={() => setAdjustDiv(!adjustDiv)}
         >
@@ -3483,8 +3493,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
           symbol={symbol}
           name={name}
           drawing={lineAlert}
-          step={isIntraday(shown) ? INTRADAY_MINUTES[shown]! * effMult : null}
-          chart={{ bars, at: (t) => toLogical(barDates, t, shown, effMult), log: scale === 'log' }}
+          chart={{ bars, at: (t) => toLogical(barDates, t, shown, effMult, grid), log: priceMode === PriceScaleMode.Logarithmic, step: shown, n: effMult }}
           quote={liveQuote ?? quote ?? (flat ? { asOf: candles.at(-1)?.t } : null)}
           current={liveQuote?.price ?? quoted ?? bars.at(-1)?.c ?? null}
           currency={liveQuote?.currency}

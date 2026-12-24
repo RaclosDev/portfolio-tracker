@@ -1,5 +1,6 @@
 import { plain, readTargets, splitContribution, targetRows, type Target } from '@/shared';
 import { useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { shortCompany } from '../../lib/companyName.ts';
@@ -27,6 +28,7 @@ function TargetsDialog({ targets, model, save, onClose }: {
   const [rows, setRows] = useState(initial);
   const [added, setAdded] = useState('');
   const list = useRef<HTMLDivElement>(null);
+  const addInput = useRef<HTMLInputElement>(null);
   const { open, summary } = model.valuation;
   // Con el mismo emparejamiento que la tarjeta: un valor con objetivo puesto por su nombre o en otra bolsa no se ofrece.
   const taken = new Set(targetRows(rows.map((r) => ({ ticker: r.ticker, name: r.name, weight: 0 })), open, summary.valueEur).map((t) => t.row?.ticker));
@@ -42,6 +44,13 @@ function TargetsDialog({ targets, model, save, onClose }: {
     const same = rows.findIndex((r) => r.ticker === next.ticker || plain(r.ticker) === plain(next.ticker) || plain(r.name) === plain(next.name));
     if (same < 0) setRows([...rows, next]);
     else list.current?.querySelectorAll<HTMLInputElement>('.plan-pct input')[same]?.focus();
+  };
+  /** El foco pasa al «Quitar» siguiente o, si era el último, a «Añadir un valor» (con el dedo no: saldría el teclado). */
+  const remove = (i: number, byKeyboard: boolean) => {
+    flushSync(() => setRows(rows.filter((_, k) => k !== i)));
+    const next = list.current?.querySelectorAll<HTMLButtonElement>('.icon-btn')[i];
+    if (next) next.focus();
+    else if (byKeyboard) addInput.current?.focus();
   };
   const bad = rows.find((r) => !((parseDecimal(r.pct) ?? 0) > 0));
   const sum = rows.reduce((s, r) => s + (parseDecimal(r.pct) ?? 0), 0);
@@ -76,11 +85,11 @@ function TargetsDialog({ targets, model, save, onClose }: {
             <input className="input num" inputMode="decimal" autoComplete="off" aria-label={`Objetivo de ${r.name} (%)`} autoFocus={!r.pct} value={r.pct}
               onChange={(e) => setRows(rows.map((x, k) => (k === i ? { ...x, pct: e.target.value } : x)))} /> %
           </span>
-          <button type="button" className="icon-btn" aria-label={`Quitar ${r.name}`} title="Quitar" onClick={() => setRows(rows.filter((_, k) => k !== i))}><Icon name="trash" /></button>
+          <button type="button" className="icon-btn" aria-label={`Quitar ${r.name}`} title="Quitar" onClick={(e) => remove(i, e.detail === 0)}><Icon name="trash" /></button>
         </div>
       ))}</div>
       <div className="plan-add">
-        <input className="input" list="plan-values" placeholder="Añadir otro valor" aria-label="Añadir un valor" maxLength={80} value={added}
+        <input ref={addInput} className="input" list="plan-values" placeholder="Añadir otro valor" aria-label="Añadir un valor" maxLength={80} value={added}
           onChange={(e) => setAdded(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }} />
         <datalist id="plan-values">{left.map((r) => <option key={r.ticker} value={r.name}>{r.ticker}</option>)}</datalist>
         <button type="button" className="btn" disabled={!added.trim()} onClick={add}>Añadir</button>

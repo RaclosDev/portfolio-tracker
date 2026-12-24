@@ -1,3 +1,5 @@
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
+
 /**
  * Qué consultas deja viejas un cambio del usuario. Va aparte de `bootstrap.ts` para poder probarlo sin `window`.
  */
@@ -32,3 +34,19 @@ export const USER_DATA = {
 /** ¿Hay que volver a pedir la consulta cuya clave empieza por `key`? Sin `only`, todo lo del usuario. */
 export const isAffected = (key: unknown, only?: readonly string[]) =>
   only ? only.includes(String(key)) : !NOT_USER_DATA.has(String(key));
+
+/** Guardados de esta visita, cada uno con lo que cambia. */
+const saves: (readonly string[] | undefined)[] = [];
+export const noteSave = (only?: readonly string[]) => void saves.push(only);
+
+/**
+ * «Actualizar»: la petición que se salta la caché del servidor. Va aparte de la consulta, así que guardar algo no la
+ * cancela: si entretanto se ha guardado algo que la toca, su respuesta es de antes (volvía a enseñar lo borrado) y se
+ * pide otra vez.
+ */
+export async function forceRefresh<T>(qc: QueryClient, queryKey: QueryKey, ask: () => Promise<T>): Promise<void> {
+  const from = saves.length;
+  const data = await ask();
+  if (saves.slice(from).some((only) => isAffected(queryKey[0], only))) await qc.invalidateQueries({ queryKey, exact: true });
+  else qc.setQueryData(queryKey, data);
+}

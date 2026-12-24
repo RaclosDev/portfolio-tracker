@@ -162,3 +162,95 @@ test('importar operaciones: una orden rechazada queda sin marcar, y se puede añ
   await rejected.check();
   await expect(dialog.getByRole('button', { name: 'Añadir 2 operaciones' })).toBeEnabled();
 });
+
+test('importar operaciones: la divisa del archivo no se pierde, y si algo apunta a otra se pregunta (213)', async ({ page }) => {
+  const { dialog, load } = await openImport(page);
+  const preview = dialog.getByRole('button', { name: 'Ver vista previa' });
+  await load('Fecha;Ticker;Tipo;Títulos;Precio;Cambio;Moneda valor\n14/03/2025;ZZZ;Compra;10;108,85;1,0885;USD');
+  await preview.click();
+  await expect(dialog.getByText('1 correcta')).toBeVisible();
+  await expect(dialog.getByText('1000,00 €').or(dialog.getByText('1.000,00 €')).filter({ visible: true }).first()).toBeVisible();
+  await dialog.getByRole('button', { name: 'Volver' }).click();
+  // Sin columna: el símbolo del precio, y la demo no tiene el cambio de la libra.
+  await load('Fecha;Ticker;Tipo;Títulos;Precio\n14/03/2025;ZZZ;Compra;10;£213,49');
+  await preview.click();
+  await expect(dialog.getByText('Falta el cambio a euros de ese día.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Volver' }).click();
+  // Un valor de EE. UU. y nada que diga la divisa.
+  await load('Fecha;ISIN;Tipo;Títulos;Precio\n14/03/2025;US9999999991;Compra;10;200');
+  await expect(preview).toBeDisabled();
+  await dialog.getByLabel('Los precios están en…').selectOption('EUR');
+  await preview.click();
+  await expect(dialog.getByText('1 correcta')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Volver' }).click();
+  // El archivo corriente en euros entra sin preguntar nada.
+  await load('Fecha;ISIN;Tipo;Títulos;Precio\n14/03/2025;ES0113900J37;Compra;10;5');
+  await expect(dialog.getByLabel('Los precios están en…')).toHaveCount(0);
+  await expect(preview).toBeEnabled();
+});
+
+test('importar operaciones: la duda enseña con qué entraría, y las iguales se marcan de una vez (215 y 221)', async ({ page, isMobile }) => {
+  const { dialog, load } = await openImport(page);
+  await load('Fecha;Ticker;Concepto;Títulos;Precio;Importe EUR;Estado\n14/03/2025;ZZZ;COMPRA VALORES;100;5;500;Ejecutada\n15/03/2025;ZZZ;VENTA VALORES;30;6;180;En estudio\n16/03/2025;ZZZ;VENTA VALORES;20;6;120;En estudio');
+  await dialog.getByLabel('Todas las filas son…').selectOption('buy');
+  await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
+  await expect(dialog.getByText('1 correcta · 2 con errores')).toBeVisible();
+  const row = dialog.locator(isMobile ? '.import-list li' : 'tbody tr').first();
+  for (const text of ['Venta', '30', '180,00 €']) await expect(row).toContainText(text);
+  await dialog.getByLabel(/^Marcar las 2 filas con el mismo aviso/).check();
+  await expect(dialog.getByRole('checkbox', { name: 'Añadir fila 3' })).toBeChecked();
+  await expect(dialog.getByRole('button', { name: 'Añadir 3 operaciones' })).toBeEnabled();
+});
+
+test('importar operaciones: una duda que además es duplicada se puede marcar tras confirmar las coincidencias (222)', async ({ page }) => {
+  const { dialog, load } = await openImport(page);
+  await load('Fecha;Ticker;Tipo;Títulos;Precio;Estado\n14/03/2025;ZZZ;Compra;10;5;Ejecutada\n14/03/2025;ZZZ;Compra;10;5;En estudio');
+  await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
+  const doubt = dialog.getByRole('checkbox', { name: 'Añadir fila 3' });
+  await expect(dialog.getByText('Posible duplicada', { exact: true })).toBeVisible();
+  await expect(doubt).toBeDisabled();
+  await dialog.getByLabel(/Añadir también las coincidencias/).check();
+  await doubt.check();
+  await expect(doubt).toBeChecked();
+  await expect(dialog.getByRole('button', { name: 'Añadir 2 operaciones' })).toBeEnabled();
+});
+
+test('importar operaciones: el cambio que no trae el archivo es el de ese día, y si falla se reintenta', async ({ page }) => {
+  // La demo contesta sin servidor. Se le hace fallar la primera vez, para probar el reintento.
+  await page.addInitScript(() => {
+    const native = Object.fromEntries;
+    let failures = 1;
+    Object.fromEntries = ((entries: Iterable<readonly [PropertyKey, unknown]>) => {
+      const list = [...entries];
+      if (failures > 0 && list[0]?.[0] === '2025-03-14') { failures--; throw new Error('Sin conexión'); }
+      return native(list);
+    }) as typeof Object.fromEntries;
+  });
+  const { dialog, load } = await openImport(page);
+  await load('"Date","Action","Symbol","Quantity","Price"\n"03/14/2025","Buy","ZZZ","10","$213.49"');
+  await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
+  await expect(dialog.getByText('Falta el cambio a euros de ese día.')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Añadir', exact: true })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(dialog.getByText('1 correcta')).toBeVisible();
+  await dialog.getByText('Ver detalle').click();
+  await expect(dialog.getByText(/Cambio por 1 €: 1,\d+ \(el de ese día\)/)).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Añadir 1 operación' })).toBeEnabled();
+});
+
+test('importar operaciones: si solo habla el signo del importe, se pregunta qué es', async ({ page, isMobile }) => {
+  const { dialog, load } = await openImport(page);
+  const preview = dialog.getByRole('button', { name: 'Ver vista previa' }), asked = dialog.getByLabel('Un importe negativo es…');
+  const head = 'Fecha;Ticker;Títulos;Precio;Importe EUR\n';
+  await load(`${head}14/03/2025;ZZZ;10;5;50\n15/03/2025;ZZZ;5;6;-30`);
+  await expect(preview).toBeDisabled();
+  await asked.selectOption('sell');
+  await preview.click();
+  const rows = dialog.locator(isMobile ? '.import-list li' : 'tbody tr');
+  await expect(rows.nth(0)).toContainText('Compra');
+  await expect(rows.nth(1)).toContainText('Venta');
+  await dialog.getByRole('button', { name: 'Volver' }).click();
+  await load(`${head}14/03/2025;ZZZ;10;5;-50\n15/03/2025;ZZZ;-5;6;30`);
+  await expect(asked).toHaveCount(0);
+  await expect(preview).toBeEnabled();
+});

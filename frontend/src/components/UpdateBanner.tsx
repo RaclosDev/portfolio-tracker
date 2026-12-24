@@ -2,15 +2,25 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { healthQuery } from './healthQuery.ts';
 import { APP_NAME } from '../routes.ts';
+import { writesSeen } from '../api/client.ts';
+import { isSaving, reloadWhenSaved, trackSaving } from '../lib/saving.ts';
+import { hasUnsaved } from './unsaved.ts';
 
-/** Hay algo a medio hacer (un diálogo abierto o un campo con el cursor dentro): no se recarga sola. */
+trackSaving(() => writesSeen().active > 0);
+
+const RECHECK_MS = 10_000;
+
+/** Hay algo a medio hacer (un diálogo abierto, un campo con el cursor dentro o un aviso con su botón): no se recarga sola. */
 function busy() {
   const el = document.activeElement;
   return (
-    !!document.querySelector('dialog[open], [role="dialog"]') ||
+    !!document.querySelector('dialog[open], [role="dialog"], .toast__action') ||
     (el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)))
   );
 }
+
+/** Nadie la está usando y recargar no pierde nada. */
+const canReload = () => document.visibilityState === 'hidden' && navigator.onLine !== false && !busy() && !hasUnsaved() && !isSaving();
 
 /** El servidor ya da otra app: su página no nombra el fichero principal de esta. */
 async function isOutdated(): Promise<boolean> {
@@ -23,8 +33,8 @@ async function isOutdated(): Promise<boolean> {
 /**
  * Versión nueva: cada publicación cambia la versión del servidor. Instalada como app (PWA, en el
  * móvil o en Windows) la ventana puede pasar días abierta, así que se comprueba cada 5 minutos y al
- * volver a ella. Si no estás usándola (ventana en segundo plano, sin nada a medio hacer) se
- * actualiza sola; si estás delante, se ofrece recargar. Los datos están en el servidor: no se pierde nada.
+ * volver a ella. Si no estás usándola (ventana en segundo plano, con red y sin nada a medio
+ * hacer ni por guardar) se actualiza sola; si estás delante, se ofrece recargar.
  */
 export function UpdateBanner() {
   const health = useQuery({
@@ -48,12 +58,26 @@ export function UpdateBanner() {
 
   useEffect(() => {
     if (!changed) return;
-    const reloadIfAway = () => {
-      if (document.visibilityState === 'hidden' && !busy()) location.reload();
+    let asking = false;
+    let stopped = false;
+    const reloadIfAway = async () => {
+      if (asking || !canReload()) return;
+      asking = true;
+      // Con una wifi sin salida el navegador dice que hay red: antes de soltar la pantalla se comprueba.
+      const reachable = await fetch('/', { cache: 'no-cache', signal: AbortSignal.timeout(10_000) }).then((r) => r.ok, () => false);
+      asking = false;
+      if (reachable && !stopped && canReload()) location.reload();
     };
-    reloadIfAway();
-    document.addEventListener('visibilitychange', reloadIfAway);
-    return () => document.removeEventListener('visibilitychange', reloadIfAway);
+    const check = () => void reloadIfAway();
+    check();
+    document.addEventListener('visibilitychange', check);
+    // Lo que faltaba por guardar puede terminar con la app ya en segundo plano.
+    const timer = window.setInterval(check, RECHECK_MS);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', check);
+    };
   }, [changed]);
 
   if (!changed) return null;
@@ -62,7 +86,7 @@ export function UpdateBanner() {
       <span>
         <strong>Hay una versión nueva de {APP_NAME}.</strong> Recarga para usarla.
       </span>
-      <button type="button" className="btn btn--primary btn--small" onClick={() => location.reload()}>
+      <button type="button" className="btn btn--primary btn--small" onClick={() => void reloadWhenSaved()}>
         Recargar
       </button>
     </div>

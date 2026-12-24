@@ -1,6 +1,6 @@
-import { computeMetrics, itemInputSchema, localToday, type Item, type Settings, type WatchlistRow } from '@/shared';
+import { computeMetrics, itemInputSchema, localToday, type HoldingRow, type Item, type Settings, type WatchlistRow } from '@/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { ApiError, api } from '../../api/client.ts';
 import { useBackClose } from '../../components/backClose.ts';
@@ -8,6 +8,7 @@ import { Icon } from '../../components/Icon.tsx';
 import { useMenuPopover } from '../../components/useMenuPopover.ts';
 import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { neighboursOf, slideTo } from '../../lib/valueSwipe.ts';
+import { holdingFinder } from '../watchlist/HoldingInfo.tsx';
 import { TickerRail, type RailItem } from '../watchlist/TickerRail.tsx';
 import { ValueExpanded } from '../watchlist/ValueExpanded.tsx';
 
@@ -26,7 +27,7 @@ export interface PreviewPick {
  */
 type ListOption = { id: number; name: string; itemCount: number };
 
-export function SymbolPreview({ pick, existing, saved, settings, lists, listId, onAdd, onNewList, onEdit, onPick, onClose }: {
+export function SymbolPreview({ pick, existing, saved, settings, lists, listId, holdings, onBought, onSold, onIncome, onAdd, onNewList, onEdit, onPick, onClose }: {
   pick: PreviewPick;
   /** La fila de la lista abierta, si el valor ya está en ella. */
   existing?: WatchlistRow;
@@ -36,6 +37,11 @@ export function SymbolPreview({ pick, existing, saved, settings, lists, listId, 
   lists: ListOption[];
   /** Lista abierta: es la del botón principal «Añadir a…». */
   listId: number | null;
+  /** Lo que hay en cartera; sin definir mientras no se sabe. */
+  holdings?: HoldingRow[];
+  onBought: (row: WatchlistRow) => void;
+  onSold: (row: WatchlistRow, holding: HoldingRow) => void;
+  onIncome: (row: WatchlistRow, holding: HoldingRow) => void;
   onAdd: (listId: number) => void;
   onNewList: () => void;
   onEdit?: (row: WatchlistRow) => void;
@@ -91,6 +97,13 @@ export function SymbolPreview({ pick, existing, saved, settings, lists, listId, 
   }, [existing, saved, quote, symbol, pick.name, pick.isin, targetsQ.data, fxQ.data, cur, settings]);
 
   const row = existing ?? preview ?? saved;
+  const findHolding = useMemo(() => holdingFinder(holdings ?? []), [holdings]);
+  const holding = row && findHolding(symbol, row.item.isin ?? row.quote?.isin);
+  // Con operaciones, los botones de las listas van en su propia línea. También si la cartera llega con la ficha ya
+  // abierta, y se queda así mientras siga abierta: nada cambia de sitio.
+  const twoLines = !!existing || !!holding || !holdings;
+  const [shown, setShown] = useState({ symbol, twoLines });
+  if (shown.symbol !== symbol || (twoLines && !shown.twoLines)) setShown({ symbol, twoLines });
   const label = pick.name ?? symbol;
   const current = lists.find((l) => l.id === listId) ?? lists[0];
 
@@ -206,7 +219,11 @@ export function SymbolPreview({ pick, existing, saved, settings, lists, listId, 
           base={settings.baseCurrency}
           onClose={onClose}
           onEdit={existing && onEdit ? () => onEdit(existing) : undefined}
-          actions={actions}
+          holding={holding}
+          onBought={existing || holding ? () => onBought(row) : undefined}
+          onSold={holding && (() => onSold(row, holding))}
+          onIncome={holding && (() => onIncome(row, holding))}
+          actions={shown.twoLines ? <div className="preview__lists">{actions}</div> : actions}
         />
       ) : (
         <div className="preview__state">

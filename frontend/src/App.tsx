@@ -6,11 +6,11 @@ import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, DEMO, sessionHinted } from './api/client.ts';
 import { EMBED } from './demo/embed.ts';
 import { invalidateUserData, keepListInSnapshot, LS_LIST, LS_PAGE } from './api/bootstrap.ts';
-import { USER_DATA } from './api/userData.ts';
+import { forceRefresh, USER_DATA } from './api/userData.ts';
 import { APP_NAME, lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
 import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSession, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
-import { useCarteraModel } from './features/cartera/model.ts';
+import { heldCount, useCarteraModel } from './features/cartera/model.ts';
 import { dismissToast, toast, toastError } from './components/feedback.tsx';
 import { offlineHint } from './lib/errorMessage.ts';
 import { count, num, timeAgo } from './lib/format.ts';
@@ -23,6 +23,7 @@ import { Icon } from './components/Icon.tsx';
 import { HoverInfo } from './components/HoverInfo.tsx';
 import { useOnline } from './lib/useOnline.ts';
 import { PricesOffline } from './lib/pricesOffline.ts';
+import { whileSaving } from './lib/saving.ts';
 import { MOBILE, useMedia } from './lib/useMedia.ts';
 import { backSettled, closeAll } from './components/backClose.ts';
 import { unlocked } from './lib/openPath.ts';
@@ -171,7 +172,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   const refreshPortfolio = async () => {
     setPfRefreshing(true);
     try {
-      qc.setQueryData(keys.portfolio, await api.portfolio(true));
+      await forceRefresh(qc, keys.portfolio, () => api.portfolio(true));
     } catch (e) {
       refreshError(e);
     } finally {
@@ -193,7 +194,7 @@ function AppScreen({ route }: { route: AppRoute }) {
    * del error, «No se pudo guardar», hacía apuntarla dos veces) y «Reintentar» repite solo este paso.
    */
   const followUp = (trace: OperationTrace, failed: string, step: () => Promise<void>): Promise<void> => {
-    const run = step().catch(() => {
+    const run = whileSaving(step()).catch(() => {
       if (!trace.undone) trace.notice = toast(offlineHint(failed), { kind: 'error', action: { label: 'Reintentar', onClick: () => followUp(trace, failed, step) } });
     });
     trace.pending.push(run);
@@ -224,7 +225,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   const proposeLevels = (trace: OperationTrace, symbol: string | null, op: Pick<OperationInput, 'type' | 'date' | 'price'>, currency: string) => {
     if (op.type !== 'buy' && op.type !== 'sell') return;
     const side = op.type;
-    void qc.fetchQuery({ queryKey: keys.items, queryFn: api.items }).then((items) => {
+    void whileSaving(qc.fetchQuery({ queryKey: keys.items, queryFn: api.items })).then((items) => {
       const groups = afterTrade(items, symbol, op);
       if (groups.length && !trace.undone) setLevelsAfter({ groups, named: groups.flat().length > 1, bought: op.price!, currency, side, trace });
     }, () => undefined); // la operación ya está guardada: sin esta ayuda no pasa nada
@@ -301,7 +302,7 @@ function AppScreen({ route }: { route: AppRoute }) {
         toast(offlineHint(failed), { kind: 'error', action: { label: 'Reintentar', onClick: run } });
       }
     };
-    void run();
+    void whileSaving(run());
   };
   /** Tras apuntar una compra o una venta: si ha cumplido un precio o la orden de ese valor en Vigilar, se ofrece ponerlos al día. */
   const operationSaved = (op: OperationInput, symbol: string | null, currency: string, quoteCurrency: string | null) => {
@@ -326,6 +327,19 @@ function AppScreen({ route }: { route: AppRoute }) {
   /** Buscador de la cabecera: texto escrito y valor abierto en la ficha (esté o no en la lista). */
   const [peekQ, setPeekQ] = useState('');
   const [peek, setPeek] = useState<PreviewPick | null>(null);
+  const peekNow = useRef(peek);
+  useEffect(() => { peekNow.current = peek; });
+  /** Apuntar una operación de un valor abierto. Sin la cartera todavía (cargando o con error), antes se pide. */
+  const openOperation = async (draft: OperationDraft) => {
+    const from = peekNow.current;
+    if (!pf.data) {
+      const { data, error } = await pf.refetch({ cancelRefetch: false });
+      // La ficha se ha cerrado o ha pasado a otro valor mientras tanto.
+      if (peekNow.current !== from) return;
+      if (!data) return toastError('No se pudo cargar la cartera.')(error);
+    }
+    setBuyDraft(draft);
+  };
   /** Valor ya elegido al añadirlo desde esa ficha. */
   const [prefill, setPrefill] = useState<PreviewPick | undefined>();
   /** Lista a la que se añade desde la ficha (puede no ser la abierta). */
@@ -667,7 +681,7 @@ function AppScreen({ route }: { route: AppRoute }) {
             title="Lo que ya tienes comprado"
           >
             Cartera
-            {carteraModel && <span className="tab__count">{carteraModel.valuation.open.length}</span>}
+            {carteraModel && <span className="tab__count">{heldCount(carteraModel.valuation)}</span>}
           </button>
         </nav>
 
@@ -778,7 +792,7 @@ function AppScreen({ route }: { route: AppRoute }) {
               isPending={pf.isPending && !pfFailed}
               error={pfFailed ? pf.error ?? lastError : pf.error}
               onRetry={() => void pf.refetch()}
-              draft={buyDraft}
+              draft={peek ? null : buyDraft}
               onDraftUsed={clearDraft}
               onOperationSaved={operationSaved}
               onOperationUndone={operationUndone}
@@ -806,15 +820,9 @@ function AppScreen({ route }: { route: AppRoute }) {
             touring={tourOpen}
             onEdit={setEditing}
             onPeek={peekRow}
-            onBought={(row) => {
-              setBuyDraft(boughtDraft(row));
-            }}
-            onSold={(row, holding) => {
-              setBuyDraft(soldDraft(row, holding));
-            }}
-            onIncome={(row, holding) => {
-              setBuyDraft(incomeDraft(row, holding));
-            }}
+            onBought={(row) => void openOperation(boughtDraft(row))}
+            onSold={(row, holding) => void openOperation(soldDraft(row, holding))}
+            onIncome={(row, holding) => void openOperation(incomeDraft(row, holding))}
             locate={locate}
             onLocated={() => setLocate(null)}
             onImport={() => setShowSettings('copias')}
@@ -849,9 +857,36 @@ function AppScreen({ route }: { route: AppRoute }) {
             }}
           />
         )}
-        {buyDraft && !onPortfolio && carteraModel && (
+        {/* Las ventanas que se abren encima de la ficha van detrás de ella: los avisos salen en el último diálogo de la página. */}
+        {peek && (
+          <SymbolPreview
+            pick={peek}
+            existing={isVisited ? undefined : view?.rows.find((r) => r.item.symbol === peek.symbol.toUpperCase())}
+            saved={isVisited ? view?.rows.find((r) => r.item.symbol === peek.symbol.toUpperCase()) : undefined}
+            settings={view?.settings ?? settings}
+            lists={lists}
+            listId={ownListId}
+            holdings={carteraModel?.valuation.open}
+            onBought={(row) => void openOperation(boughtDraft(row))}
+            onSold={(row, holding) => void openOperation(soldDraft(row, holding))}
+            onIncome={(row, holding) => void openOperation(incomeDraft(row, holding))}
+            onAdd={addFromPreview}
+            onNewList={() => void newList().then((id) => id && addFromPreview(id))}
+            onPick={setPeek}
+            onEdit={(row) => {
+              setPeek(null);
+              setEditing(row);
+            }}
+            onClose={() => setPeek(null)}
+          />
+        )}
+        {/* Cada una con su espera: mientras baja su trozo, la ficha de debajo no se esconde. */}
+        <Suspense fallback={null}>
+        {buyDraft && (!onPortfolio || peek) && carteraModel && (
           <NewOperation model={carteraModel} draft={buyDraft} onClose={clearDraft} onCreated={operationSaved} onUndone={operationUndone} />
         )}
+        </Suspense>
+        <Suspense fallback={null}>
         {levelsAfter && (
           <LevelsAfterBuy
             key={levelsAfter.groups[0]![0]!.id}
@@ -867,24 +902,7 @@ function AppScreen({ route }: { route: AppRoute }) {
             onClose={() => setLevelsAfter((l) => (l && l.groups.length > 1 ? { ...l, groups: l.groups.slice(1) } : null))}
           />
         )}
-        {peek && (
-          <SymbolPreview
-            pick={peek}
-            existing={isVisited ? undefined : view?.rows.find((r) => r.item.symbol === peek.symbol.toUpperCase())}
-            saved={isVisited ? view?.rows.find((r) => r.item.symbol === peek.symbol.toUpperCase()) : undefined}
-            settings={view?.settings ?? settings}
-            lists={lists}
-            listId={ownListId}
-            onAdd={addFromPreview}
-            onNewList={() => void newList().then((id) => id && addFromPreview(id))}
-            onPick={setPeek}
-            onEdit={(row) => {
-              setPeek(null);
-              setEditing(row);
-            }}
-            onClose={() => setPeek(null)}
-          />
-        )}
+        </Suspense>
         {tourOpen && <AppTour key={page} portfolio={onPortfolio} onClose={closeTour} />}
         {showSettings && (
           <SettingsDialog

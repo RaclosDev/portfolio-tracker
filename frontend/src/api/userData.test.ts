@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isAffected, USER_DATA } from './userData.ts';
+import { QueryClient } from '@tanstack/react-query';
+import { forceRefresh, isAffected, noteSave, USER_DATA } from './userData.ts';
 
 describe('qué se vuelve a pedir tras guardar', () => {
   it('guardar un valor refresca las listas, no la cartera ni los dibujos del gráfico', () => {
@@ -23,5 +24,24 @@ describe('qué se vuelve a pedir tras guardar', () => {
     expect(isAffected('drawings')).toBe(true);
     expect(isAffected('session')).toBe(false);
     expect(isAffected('candles')).toBe(false);
+  });
+});
+
+describe('«Actualizar» con un guardado a mitad', () => {
+  const run = async (save?: () => void) => {
+    const qc = new QueryClient();
+    qc.setQueryData(['portfolio'], 'nuevo');
+    await forceRefresh(qc, ['portfolio'], async () => { save?.(); return 'viejo'; });
+    return [qc.getQueryData(['portfolio']), qc.getQueryState(['portfolio'])?.isInvalidated];
+  };
+
+  it('no pisa lo guardado con una respuesta de antes: se vuelve a pedir', async () => {
+    expect(await run(() => noteSave(USER_DATA.operations))).toEqual(['nuevo', true]);
+    expect(await run(() => noteSave())).toEqual(['nuevo', true]);
+  });
+
+  it('sin guardados, o de otra pantalla, vale', async () => {
+    expect(await run()).toEqual(['viejo', false]);
+    expect(await run(() => noteSave(USER_DATA.items))).toEqual(['viejo', false]);
   });
 });

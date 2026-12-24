@@ -48,6 +48,8 @@ public class MarketController {
 
     /** Caché de precios de lo que está en pantalla en directo (se pide cada dos segundos). */
     public static final long LIVE_MAX_AGE_MS = 1_500;
+    /** Días de cambio por petición. */
+    static final int MAX_FX_DAYS = 400;
     private static final ZoneId MADRID = ZoneId.of("Europe/Madrid");
 
     private final MarketService market;
@@ -129,6 +131,19 @@ public class MarketController {
         String baseCurrency = base != null ? base : settings.get(user.id()).baseCurrency();
         return market.getFxRates(baseCurrency, Arrays.asList(currencies.split(",")),
                 day != null && day.isBefore(today) ? day : null, null);
+    }
+
+    /**
+     * El cambio de una divisa en muchos días de golpe (importar operaciones): unidades por 1 € por fecha. Los días sin
+     * dato, y los futuros, no vienen. Una por fecha, un archivo de varios años pasaría del tope de peticiones por minuto.
+     */
+    @GetMapping("/fx/days")
+    public Map<String, Double> fxDays(@RequestParam @Pattern(regexp = "[A-Z]{3}") String currency,
+                                      @RequestParam @Size(min = 10, max = MAX_FX_DAYS * 11) String dates) {
+        LocalDate today = LocalDate.now(MADRID);
+        List<LocalDate> days = Arrays.stream(dates.split(",")).map(MarketController::parseDay).distinct()
+                .filter(d -> !d.isAfter(today)).toList();
+        return market.getFxCloses("EUR", currency, days, today);
     }
 
     @GetMapping("/history/{symbol}")

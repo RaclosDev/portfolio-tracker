@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo } from 'react';
-import { api, ApiError, DEMO, type Prefs } from '../api/client.ts';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { api, ApiError, AUTH_CHANGED, DEMO, type Prefs } from '../api/client.ts';
 import { keys } from '../api/hooks.ts';
 import { toast } from '../components/feedback.tsx';
+import { trackSaving } from './saving.ts';
 
 /**
  * Preferencias de uso que se guardan en la cuenta y son iguales en todos los dispositivos: indicadores y vista
@@ -21,19 +22,50 @@ let pending: Prefs = {};
 let inflight: Prefs = {};
 /** Lo último elegido en cada preferencia: lo que se reintenta tras un fallo no puede pisar un cambio posterior ya guardado. */
 const latest: Prefs = {};
+/** Cuenta que ha elegido lo pendiente: a otra que entre en este navegador no se le manda. */
+let owner: string | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let client: QueryClient | null = null;
-/** Tras un fallo del servidor o de la red, cuánto se espera antes de cada nuevo intento. */
+/** Cuánto se espera antes de cada nuevo intento (después, siempre lo último). */
 const RETRY_MS = [5_000, 20_000, 60_000];
-let failures = 0;
+/** Intentos seguidos sin guardar. */
+let tries = 0;
+/** Veces seguidas que el servidor ha contestado con un fallo suyo: tras estas se deja y se avisa. */
+let broken = 0;
+const MAX_BROKEN = 3;
+
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+};
+const changed = () => listeners.forEach((listener) => listener());
+
+/** Lo elegido en esta sesión que el servidor aún no ha confirmado. */
+const unsent = (key: string) => (key in pending ? pending[key] : inflight[key]);
+trackSaving(() => Object.keys(pending).length + Object.keys(inflight).length > 0);
+
+const account = () => (DEMO ? DEMO_OWNER : localStorage.getItem(AUTH_CHANGED));
 
 function flush() {
   clearTimeout(timer);
   timer = undefined;
   if (!client || Object.keys(pending).length === 0) return;
-  const qc = client;
+  // Se está cambiando de cuenta en otra pestaña: esta se va a recargar.
+  if (owner !== account()) return later();
   const body = pending;
   pending = {};
+  send(client, body);
+}
+
+function later() {
+  timer ??= setTimeout(flush, RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)]);
+}
+
+/** Repetirlo no arregla nada: datos no válidos, tope de la cuenta… */
+const isRejected = (status: number) => status >= 400 && status < 500 && ![401, 408, 429].includes(status);
+
+function send(qc: QueryClient, body: Prefs) {
   inflight = { ...inflight, ...body };
   const done = () => {
     for (const k of Object.keys(body)) if (inflight[k] === body[k]) delete inflight[k];
@@ -41,57 +73,76 @@ function flush() {
   api.updatePrefs(body).then(
     (saved) => {
       done();
-      failures = 0;
-      // Lo que el usuario haya cambiado mientras tanto sigue por encima (va en `pending`).
+      tries = broken = 0;
+      // Una lectura que salió antes traería lo de antes. Lo que se haya cambiado mientras tanto sigue por encima.
+      void qc.cancelQueries({ queryKey: keys.prefs });
       qc.setQueryData<Prefs>(keys.prefs, { ...saved, ...inflight, ...pending });
+      changed();
     },
     (e: unknown) => {
       done();
-      // Un tropiezo del servidor no deshace lo que se acaba de elegir: se vuelve a intentar sin soltarlo.
-      const rejected = e instanceof ApiError && e.status >= 400 && e.status < 500;
-      if (!rejected && failures < RETRY_MS.length) {
-        const current = Object.entries(body).filter(([k, v]) => latest[k] === v);
-        if (!current.length) return;
-        pending = { ...Object.fromEntries(current), ...pending };
-        timer ??= setTimeout(flush, RETRY_MS[failures++]);
-        return;
+      const status = e instanceof ApiError ? e.status : 0;
+      const current = Object.fromEntries(Object.entries(body).filter(([k, v]) => latest[k] === v));
+      const names = Object.keys(current);
+      if (isRejected(status)) {
+        // Si iban varias juntas, de una en una: solo se descarta la que el servidor no admite.
+        if (Object.keys(body).length > 1) return names.forEach((k) => send(qc, { [k]: current[k] }));
+      } else if (status < 500 || ++broken <= MAX_BROKEN) {
+        // Sin red (o con la sesión caducada) lo elegido sigue pendiente lo que haga falta.
+        pending = { ...current, ...pending };
+        if (names.length) later();
+        return changed();
       }
-      failures = 0;
+      broken = 0;
       void qc.invalidateQueries({ queryKey: keys.prefs });
-      if (!rejected) toast('No se han podido guardar los últimos cambios de orden o filtros.', { kind: 'error' });
+      changed();
+      if (status >= 500) toast('No se han podido guardar los últimos cambios de orden o filtros.', { kind: 'error' });
     },
   );
 }
 
 function queue(qc: QueryClient, key: string, value: unknown) {
   client = qc;
+  if (owner !== account()) {
+    pending = {};
+    owner = account();
+  }
   pending[key] = value;
   latest[key] = value;
   clearTimeout(timer);
   timer = setTimeout(flush, SEND_DELAY_MS);
+  changed();
 }
 
 if (typeof window !== 'undefined') {
-  // Al cerrar o cambiar de app se manda ya lo que quede.
+  // Al cerrar o cambiar de app se manda ya lo que quede; al volver, o al volver la red, se prueba sin esperar.
   window.addEventListener('pagehide', flush);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') flush();
-  });
+  const retry = () => {
+    tries = 0;
+    flush();
+  };
+  window.addEventListener('online', retry);
+  document.addEventListener('visibilitychange', retry);
 }
 
-function readLocal(key: string): unknown {
+function parseLocal(raw: string | null): unknown {
+  if (raw == null) return undefined;
   try {
-    const raw = localStorage.getItem(key);
-    if (raw == null) return undefined;
-    try {
-      return JSON.parse(raw) as unknown;
-    } catch {
-      return raw; // texto suelto de versiones anteriores
-    }
+    return JSON.parse(raw) as unknown;
   } catch {
-    return undefined;
+    return raw; // texto suelto de versiones anteriores
   }
 }
+
+function rawLocal(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+const readLocal = (key: string) => parseLocal(rawLocal(key));
 
 function writeLocal(key: string, value: unknown) {
   try {
@@ -104,11 +155,10 @@ function writeLocal(key: string, value: unknown) {
 }
 
 /** Lo que vale ahora la preferencia: lo aún sin guardar, lo de la cuenta, lo de este navegador o el valor de serie. */
-function pick<T>(server: Prefs | undefined, loaded: boolean, local: unknown, key: string, fallback: T, valid: (v: unknown) => boolean): T {
-  if (key in pending) return pending[key] as T;
-  if (key in inflight) return inflight[key] as T;
-  const hasServer = loaded && server != null && key in server;
-  if (hasServer) return valid(server[key]) ? (server[key] as T) : fallback;
+function pick<T>(server: Prefs | undefined, local: unknown, key: string, fallback: T, valid: (v: unknown) => boolean): T {
+  const mine = unsent(key);
+  if (mine !== undefined) return mine as T;
+  if (server && key in server) return valid(server[key]) ? (server[key] as T) : fallback;
   return local !== undefined && valid(local) ? (local as T) : fallback;
 }
 
@@ -175,38 +225,44 @@ export const usePrefs = () => useQuery({ queryKey: keys.prefs, queryFn: api.pref
  */
 export function useAccountPref<T>(key: string, fallback: T, valid: (v: unknown) => boolean) {
   const qc = useQueryClient();
-  const { data: server, isSuccess } = usePrefs();
-  const local = useMemo(() => readLocal(key), [key]);
-  const hasServer = isSuccess && server != null && key in server;
-  const fromServer = hasServer ? server[key] : undefined;
+  // Lo último que se sabe de la cuenta, aunque la última lectura haya fallado (sin red).
+  const { data: server } = usePrefs();
+  const loaded = server !== undefined;
+  const read = () => unsent(key);
+  const mine = useSyncExternalStore(subscribe, read, read);
+  const known = mine !== undefined ? mine : server?.[key];
+  const raw = known === undefined ? rawLocal(key) : null;
+  const local = useMemo(() => parseLocal(raw), [raw]);
 
-  const value = pick(server, isSuccess, local, key, fallback, valid);
+  const value = pick(server, local, key, fallback, valid);
 
   // Lo de este navegador sube a la cuenta si la cuenta aún no tiene nada para esta clave. Se vuelve a leer ahora:
   // si era de otra cuenta, `claimLocalPrefs` lo ha borrado después de pintar.
   useEffect(() => {
     const now = readLocal(key);
-    if (isSuccess && server != null && !(key in server) && !(key in pending) && now !== undefined && valid(now)) {
+    if (server && !(key in server) && unsent(key) === undefined && now !== undefined && valid(now)) {
       queue(qc, key, now);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSuccess, key]);
+  }, [loaded, key]);
 
   // La copia del navegador sigue a la de la cuenta (la leen partes que no son React, como la precarga de velas).
   useEffect(() => {
-    if (hasServer && valid(fromServer) && JSON.stringify(readLocal(key)) !== JSON.stringify(fromServer)) writeLocal(key, fromServer);
+    if (known !== undefined && valid(known) && JSON.stringify(readLocal(key)) !== JSON.stringify(known)) writeLocal(key, known);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasServer, fromServer, key]);
+  }, [known, key]);
 
   const set = useCallback(
     (update: T | ((prev: T) => T)) => {
       // Con una función, parte de lo último puesto (aunque aún no se haya pintado): varios cambios seguidos se suman.
       const next = typeof update === 'function'
-        ? (update as (prev: T) => T)(pick(qc.getQueryData<Prefs>(keys.prefs), qc.getQueryState(keys.prefs)?.status === 'success', readLocal(key), key, fallback, valid))
+        ? (update as (prev: T) => T)(pick(qc.getQueryData<Prefs>(keys.prefs), readLocal(key), key, fallback, valid))
         : update;
       writeLocal(key, next);
-      void qc.cancelQueries({ queryKey: keys.prefs });
-      qc.setQueryData<Prefs>(keys.prefs, (prev) => ({ ...(prev ?? {}), [key]: next }));
+      // Una lectura en camino traería lo de antes; la primera se deja llegar, que aún no se sabe nada de la cuenta.
+      if (qc.getQueryData(keys.prefs)) void qc.cancelQueries({ queryKey: keys.prefs });
+      // Sin saber aún lo de la cuenta no se inventa: parecería que no tiene nada más. Se ve por lo pendiente.
+      qc.setQueryData<Prefs>(keys.prefs, (prev) => prev && { ...prev, [key]: next });
       queue(qc, key, next);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
