@@ -300,7 +300,11 @@ export async function readSpreadsheet(file: File): Promise<ReadSheet[]> {
     return [{ name: file.name.replace(/\.[^.]+$/, ''), data: parseCsv(decodeCsv(await file.arrayBuffer())) }];
   }
   const { default: readXlsxFile } = await import('read-excel-file/browser');
-  const sheets = await readXlsxFile(file).catch(() => {
+  const sheets = await readXlsxFile(file).catch(async () => {
+    // Un Excel con contraseña y uno de los antiguos (.xls) empiezan igual, y no como un .xlsx.
+    const start = new DataView(await file.slice(0, 4).arrayBuffer());
+    if (start.byteLength === 4 && start.getUint32(0) === 0xd0cf11e0)
+      throw new Error('Tiene contraseña o es un .xls antiguo: guárdalo como .xlsx sin contraseña.');
     // La librería lo dice en inglés («invalid zip data»).
     throw new Error('Este archivo no es un Excel .xlsx válido.');
   });

@@ -158,4 +158,9 @@ describe('readSpreadsheet', () => {
   it('un .xlsx que no lo es se dice en español', async () => {
     await expect(readSpreadsheet(new File(['hola'], 'foto.xlsx'))).rejects.toThrow('no es un Excel .xlsx válido');
   });
+
+  it('uno con contraseña (o un .xls antiguo) dice qué hacer', async () => {
+    const file = new File([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0])], 'clave.xlsx');
+    await expect(readSpreadsheet(file)).rejects.toThrow('Tiene contraseña o es un .xls antiguo');
+  });
 });
