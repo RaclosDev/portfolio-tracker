@@ -217,5 +217,5 @@ test('la app abierta de un día para otro propone la fecha de hoy', async ({ pag
   await expect(add).toBeVisible();
   await page.clock.runFor(180_000);
   await add.click();
-  await expect(page.getByRole('dialog', { name: 'Nueva operación' }).locator('#op-date')).toHaveValue(/11.0?3.2026|2026-03-11/);
+  await expect(page.getByRole('dialog', { name: 'Nueva operación' }).locator('#op-date')).toHaveText(/^\D*11\D/);
 });

@@ -109,6 +109,8 @@ for (const fontSize of ['normal', 'xlarge']) {
         await expect(page.locator('.updated')).toHaveCount(online ? 0 : 1);
         for (const width of [701, 768, 820, 900, 1023, 1100, 1150, 1200, 1280, 1440]) {
           await page.setViewportSize({ width, height: 844 });
+          // Al pasar de estrecha a ancha, el menú de listas cambia un instante después.
+          await expect(page.locator('.list-menu__open .tab__name')).toBeVisible();
           const { clash, cut, name } = await page.evaluate(() => {
             const seen = Array.from(document.querySelectorAll<HTMLElement>('.topbar :is(.list-menu__open, .list-menu__toggle, .tab, .topbar__search, .updated, .sync__btn, .order-done), .topbar__right > .btn'))
               .filter((e) => e.offsetWidth).map((e) => ({ name: e.className, box: e.getBoundingClientRect() })).sort((a, b) => a.box.left - b.box.left);
