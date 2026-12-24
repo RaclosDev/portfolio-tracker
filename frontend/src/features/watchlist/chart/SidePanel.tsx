@@ -1,5 +1,5 @@
 import type { Candle, ChartDrawing } from '@/shared';
-import { Fragment, useEffect, useState, type MutableRefObject } from 'react';
+import { Fragment, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { DEFAULT_DRAWING_COLOR, type Step } from '../chartDrawing.ts';
 import { ChartIcon, type IconName } from '../chartIcons.tsx';
 import { tabKeys } from './keyNav.ts';
@@ -41,6 +41,8 @@ export const isHiddenEverywhere = (d: ChartDrawing) => ALL_STEPS.every((s) => d.
 
 /** Panel de la derecha de TradingView: árbol de objetos (dibujos e indicadores) y ventana de datos. */
 export function SidePanel({ tab, onTab, onClose, drawings, selected, onSelect, onCommit, indicators, onToggleIndicator, onRemoveIndicator, bars, indData, precision, setter, step, stepLabel, tz, ink }: SidePanelProps) {
+  /** Fila con las acciones desplegadas: con el dedo no hay puntero que las enseñe. */
+  const [open, setOpen] = useState<string | null>(null);
   const [hover, setHover] = useState<number | null>(null);
   useEffect(() => {
     setter.current = setHover;
@@ -62,6 +64,12 @@ export function SidePanel({ tab, onTab, onClose, drawings, selected, onSelect, o
   const icon = (n: IconName, title: string, run: () => void, on = false) => (
     <button type="button" title={title} aria-label={title} aria-pressed={on} onClick={run}><ChartIcon name={n} /></button>
   );
+  // En un ordenador con pantalla táctil, el toque enseña las acciones justo antes de hacer clic: ese primero no cuenta.
+  const outside = useRef(false);
+  const inActs = (t: EventTarget) => !!(t as Element).closest('.xp-side__acts');
+  const more = (id: string, name: string) => (
+    <button type="button" className="xp-side__more" title="Acciones" aria-label={`Acciones de ${name}`} aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}><ChartIcon name="more" /></button>
+  );
   return (
     <aside className="xp-candles__side" aria-label={tab === 'objects' ? 'Árbol de objetos' : 'Ventana de datos'}>
       <div className="xp-side__tabs" role="tablist" onKeyDown={tabKeys(['objects', 'data'] as const, tab, onTab)}>
@@ -70,16 +78,25 @@ export function SidePanel({ tab, onTab, onClose, drawings, selected, onSelect, o
         <button type="button" className="xp-side__close" aria-label="Cerrar el panel" onClick={onClose}><ChartIcon name="close" /></button>
       </div>
       {tab === 'objects' ? (
-        <div className="xp-side__list">
+        <div
+          className="xp-side__list"
+          onPointerDownCapture={(e) => { outside.current = !inActs(e.target); }}
+          onClickCapture={(e) => {
+            if (outside.current && inActs(e.target)) e.stopPropagation();
+            outside.current = false;
+          }}
+        >
           <div className="xp-side__title">Dibujos ({drawings.length})</div>
           {[...drawings].reverse().map((d) => {
             const off = isHiddenEverywhere(d);
+            const name = `${TOOL_INFO[d.type as DrawTool]?.[0] ?? d.type}${d.text ? ` · ${d.text}` : ''}`;
             return (
-              <div key={d.id} className={`xp-side__row${d.id === selected ? ' on' : ''}${off ? ' is-off' : ''}`}>
-                <button type="button" className="xp-side__name" onClick={() => onSelect(d.id)}>
+              <div key={d.id} className={`xp-side__row${d.id === selected ? ' on' : ''}${off ? ' is-off' : ''}${open === d.id ? ' is-open' : ''}`}>
+                <button type="button" className="xp-side__name" title={name} onClick={() => onSelect(d.id)}>
                   <i style={{ background: d.color ?? DEFAULT_DRAWING_COLOR }} />
-                  {TOOL_INFO[d.type as DrawTool]?.[0] ?? d.type}{d.text ? ` · ${d.text}` : ''}
+                  <span>{name}</span>
                 </button>
+                {more(d.id, name)}
                 <span className="xp-side__acts">
                   {icon(off ? 'eyeOff' : 'eye', off ? 'Mostrar' : 'Ocultar', () => patch(d.id, { hideOn: off ? undefined : ALL_STEPS }), !off)}
                   {icon('lock', d.locked ? 'Desbloquear' : 'Bloquear', () => patch(d.id, { locked: !d.locked || undefined }), !!d.locked)}
@@ -93,8 +110,9 @@ export function SidePanel({ tab, onTab, onClose, drawings, selected, onSelect, o
           {!drawings.length && <p className="muted small xp-side__empty">Sin dibujos en este valor.</p>}
           <div className="xp-side__title">Indicadores ({indicators.length})</div>
           {indicators.map((ind) => (
-            <div key={ind.id} className={`xp-side__row${ind.hidden ? ' is-off' : ''}`}>
-              <span className="xp-side__name"><i style={{ background: ind.color }} />{INDICATOR_DEFS[ind.kind].name} <small className="muted">{indicatorLabel(ind)}</small></span>
+            <div key={ind.id} className={`xp-side__row${ind.hidden ? ' is-off' : ''}${open === ind.id ? ' is-open' : ''}`}>
+              <span className="xp-side__name" title={INDICATOR_DEFS[ind.kind].name}><i style={{ background: ind.color }} /><span>{INDICATOR_DEFS[ind.kind].name} <small className="muted">{indicatorLabel(ind)}</small></span></span>
+              {more(ind.id, indicatorLabel(ind))}
               <span className="xp-side__acts">
                 {icon(ind.hidden ? 'eyeOff' : 'eye', ind.hidden ? 'Mostrar' : 'Ocultar', () => onToggleIndicator(ind), !ind.hidden)}
                 {icon('trash', 'Quitar', () => onRemoveIndicator(ind))}

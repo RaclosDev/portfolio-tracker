@@ -122,9 +122,10 @@ export function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onCl
         </div>
         <footer className="xp-inddlg__foot">
           <button type="button" className="btn btn--small" onClick={() => { setResets(resets + 1); setDraft({ ...draft, params: defaultParams(ind.kind), style: undefined, on: undefined, pane: ind.on ? undefined : draft.pane }); }}>Valores predeterminados</button>
-          <span className="xp-inddlg__spacer" />
-          <button type="button" className="btn btn--small" onClick={onClose}>Cancelar</button>
-          <button type="button" className="btn btn--small btn--primary" onClick={() => onApply(draft)}>Aceptar</button>
+          <span className="xp-inddlg__ok">
+            <button type="button" className="btn btn--small" onClick={onClose}>Cancelar</button>
+            <button type="button" className="btn btn--small btn--primary" onClick={() => onApply(draft)}>Aceptar</button>
+          </span>
         </footer>
       </div>
     </div>,

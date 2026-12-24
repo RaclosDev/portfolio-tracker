@@ -371,9 +371,12 @@
 .xp-side__row:hover, .xp-side__row.on { background: color-mix(in srgb, var(--text) 7%, transparent); }
 .xp-side__row.is-off .xp-side__name { opacity: 0.5; }
 .xp-side__name { all: unset; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.xp-side__name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .xp-side__name i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
-.xp-side__acts { display: inline-flex; opacity: 0; }
-.xp-side__row:hover .xp-side__acts, .xp-side__acts:focus-within, .xp-side__row.on .xp-side__acts { opacity: 1; }
+/* Sin verse tampoco se pueden tocar: un toque en el hueco borraba el dibujo. */
+.xp-side__acts { display: inline-flex; opacity: 0; pointer-events: none; }
+.xp-side__row:hover .xp-side__acts, .xp-side__acts:focus-within, .xp-side__row.on .xp-side__acts { opacity: 1; pointer-events: auto; }
+.xp-side__more { display: none; }
 .xp-side__acts button { all: unset; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 4px; color: var(--text-2); cursor: pointer; }
 .xp-side__acts button:hover { color: var(--text); background: color-mix(in srgb, var(--text) 10%, transparent); }
 .xp-side__acts button[aria-pressed='true'] { color: var(--text); }
@@ -471,7 +474,7 @@
 .xp-candles__typed input { font-size: 18px; padding: 6px 8px; }
 .xp-candles__typed small { color: var(--text-2); }
 .xp-candles__dd--up { top: auto; bottom: calc(100% + 4px); }
-button.xp-candles__clock { background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
+button.xp-candles__clock { background: none; border: 0; color: inherit; font: inherit; font-size: 13px; cursor: pointer; padding: 2px 4px; border-radius: 4px; }
 button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.12)); }
 
 /* Ficha en escritorio sin cabecera ni pestañas: el nombre y el precio van al principio de la barra del gráfico y los
@@ -522,8 +525,8 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
 .xp-inddlg__check { display: flex; align-items: center; gap: 8px; }
 .xp-inddlg__style { display: grid; grid-template-columns: 32px 84px; align-items: center; gap: 8px; }
 .xp-inddlg__style select { width: 80px; }
-.xp-inddlg__foot { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); }
-.xp-inddlg__spacer { flex: 1; }
+.xp-inddlg__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--border); }
+.xp-inddlg__ok { display: flex; gap: 8px; margin-left: auto; }
 @media (pointer: fine) {
   .xp-candles__tools { align-items: flex-start; }
   .xp-candles__tools hr { align-self: center; }
@@ -648,6 +651,14 @@ button.xp-candles__clock:hover { background: var(--surface-2, rgba(127,127,127,.
   .xp-set__row input[type='color'], .xp-inddlg__row input[type='color'] { width: 44px; height: 44px; }
   .xp-set__row input[type='checkbox'], .xp-inddlg__check input { width: 24px; height: 24px; }
   .xp-set__reset { padding: 12px 4px; }
+  /* Con el dedo, las acciones de cada fila se despliegan debajo con su «···»: siempre a la vista antes de tocarlas. */
+  .xp-side__row { flex-wrap: wrap; }
+  .xp-side__more { all: unset; flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 4px; color: var(--text-2); cursor: pointer; }
+  .xp-side__more[aria-expanded='true'] { color: var(--text); }
+  .xp-side__more:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .xp-side__more svg { width: 18px; height: 18px; }
+  .xp-side__row .xp-side__acts { display: none; }
+  .xp-side__row.is-open .xp-side__acts { display: flex; flex-basis: 100%; justify-content: flex-end; opacity: 1; pointer-events: auto; }
   .xp-indmodal__link { padding: 12px 0; } }
 
 /* ---------- Móvil: pie en una línea y etiquetas que no se pisan ---------- */
