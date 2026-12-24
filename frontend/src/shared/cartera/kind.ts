@@ -7,7 +7,7 @@ export type InstrumentKind = (typeof INSTRUMENT_KINDS)[number];
 
 export const INSTRUMENT_KIND_LABELS: Record<InstrumentKind, string> = {
   EQUITY: 'Acción',
-  GROWTH: 'Acción de BME Growth o similar',
+  GROWTH: 'BME Growth o similar',
   ETF: 'ETF',
   FUND: 'Fondo de inversión',
   OTHER: 'Otro',

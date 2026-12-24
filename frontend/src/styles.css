@@ -2973,6 +2973,8 @@ html[data-locked] #root, html[data-locked] dialog:not(.app-lock) { visibility: h
   .preview__lists > .pill { flex: 0 1 auto; }
   .preview__lists > .btn { flex: 1 0 auto; }
 }
+/* El precio de fuera de la sesión, en su línea: al lado dejaba el nombre en tres letras. */
+@media (max-width: 500px) { .xp__head .xp__quote > .ext-quote { grid-column: 1 / -1; margin-left: 0; } }
 
 /* ---------- Repaso general: detalles comunes ---------- */
 :root { accent-color: var(--accent); }
