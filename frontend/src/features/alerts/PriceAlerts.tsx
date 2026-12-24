@@ -249,9 +249,7 @@ interface TrendProps {
   symbol: string;
   name: string;
   drawing: { points: { t: string; p: number }[] };
-  /** Minutos de la vela del gráfico, o null si es de un día o más. */
-  step: number | null;
-  /** Las velas del gráfico y dónde cae en ellas cada fecha: con horario ampliado, la línea se mide con ellas. */
+  /** El gráfico donde está dibujada: el aviso sale de lo que se ve en él. */
   chart: LineChart;
   /** De cuándo es el precio: la línea se mira en ese momento. */
   quote: PriceMoment | null;
@@ -261,10 +259,11 @@ interface TrendProps {
 }
 
 /** Aviso al romper una línea de tendencia dibujada (se prolonga en el tiempo, como en TradingView). */
-export function TrendAlertDialog({ symbol, name, drawing, step, chart, quote, current, currency, onClose }: TrendProps) {
+export function TrendAlertDialog({ symbol, name, drawing, chart, quote, current, currency, onClose }: TrendProps) {
   const pa = usePriceAlerts();
-  const [line] = useState(() => alertLine(drawing.points, step, symbol, chart));
-  const now = trendValueAt(symbol, line, priceMoment(quote));
+  const [when] = useState(() => priceMoment(quote));
+  const [line] = useState(() => alertLine(drawing.points, symbol, chart, when));
+  const now = trendValueAt(symbol, line, when);
   const [op, setOp] = useState<PriceAlert['op']>(current != null && now != null && current > now ? 'below' : 'above');
   const [note, setNote] = useState('');
   const submit = async (e: React.FormEvent) => {

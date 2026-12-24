@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { INTRADAY_MINUTES, type IntradayInterval } from '@/shared';
-import { toLogical } from '../watchlist/chartDrawing.ts';
-import { alertLine, priceMoment, trendValueAt, type TrendLine } from './trendLine.ts';
+import { INTRADAY_MINUTES, type Candle } from '@/shared';
+import { chartGrid } from '../../lib/barGrid.ts';
+import { sessionOf } from '../../lib/marketHours.ts';
+import { aggregate, fromLogical, groupBars, isIntraday, toLogical, type Step } from '../watchlist/chartDrawing.ts';
+import { alertLine, priceMoment, trendValueAt, type LineChart, type TrendLine } from './trendLine.ts';
 
 const at = (iso: string) => Date.parse(iso);
 
@@ -44,69 +46,8 @@ describe('valor de la línea de tendencia de un aviso', () => {
     expect(trendValueAt(symbol, line, now)).toBeCloseTo(value, 6);
   });
 
-  it('guarda la escala logarítmica solo si el gráfico la lleva', () => {
-    const points = [{ t: '2026-12-01', p: 100 }, { t: '2026-12-02', p: 200 }];
-    const chart = { bars: [], at: () => 0 };
-    expect(alertLine(points, null, 'SAN.MC', { ...chart, log: true })).toEqual({ t1: '2026-12-01', p1: 100, t2: '2026-12-02', p2: 200, log: true });
-    expect(alertLine(points, null, 'SAN.MC', { ...chart, log: false })).toEqual({ t1: '2026-12-01', p1: 100, t2: '2026-12-02', p2: 200 });
-  });
-
   it('una línea vertical no tiene valor', () => {
     expect(trendValueAt('SAN.MC', { t1: '2026-12-01', p1: 1, t2: '2026-12-01', p2: 2 }, '2026-12-02')).toBeNull();
-  });
-
-  it('coincide con el gráfico, vela a vela', () => {
-    const days = ['17', '18', '19', '20', '21', '22', '23'].map((d) => `2026-12-${d}`);
-    // Horas UTC de invierno: Madrid abre a las 8:00 y Nueva York a las 14:30.
-    const market = (from: number, to: number, weekend: boolean, step: number) => days
-      .filter((d) => weekend || ![0, 6].includes(new Date(d).getUTCDay()))
-      .flatMap((d) => { const out: string[] = []; for (let m = from; m < to; m += step) out.push(`${new Date(at(`${d}T00:00Z`) + m * 60_000).toISOString().slice(0, 16)}Z`); return out; });
-    for (const [symbol, from, to, weekend] of [['SAN.MC', 480, 990, false], ['NVDA', 870, 1260, false], ['BTC-EUR', 0, 1440, true]] as const) {
-      for (const interval of ['5m', '15m', '30m', '1h', '4h'] as IntradayInterval[]) {
-        const step = INTRADAY_MINUTES[interval];
-        const dates = market(from, to, weekend, step);
-        const line = alertLine([{ t: dates[0]!, p: 10 }, { t: dates[1]!, p: 10.1 }], step, symbol);
-        for (const t of dates.slice(2)) {
-          const chart = 10 + 0.1 * (toLogical(dates, t, interval) - toLogical(dates, dates[0]!, interval));
-          expect(trendValueAt(symbol, line, new Date(at(t) + 60_000 * (step - 1)).toISOString()), `${symbol} ${interval} ${t}`).toBeCloseTo(chart, 6);
-        }
-      }
-    }
-  });
-
-  it('en un gráfico de días, un punto dibujado en intradía cuenta como su día', () => {
-    expect(alertLine([{ t: '2026-12-01T09:00Z', p: 1 }, { t: '2026-12-03', p: 2 }], null, 'SAN.MC')).toEqual({ t1: '2026-12-01', p1: 1, t2: '2026-12-03', p2: 2 });
-    expect(alertLine([{ t: '2026-12-01T09:00Z', p: 1 }, { t: '2026-12-01T10:00Z', p: 2 }], 60, 'SAN.MC')).toEqual({ t1: '2026-12-01T09:00Z', p1: 1, t2: '2026-12-01T10:00Z', p2: 2, step: 60 });
-  });
-
-  it('con horario ampliado, coincide con el gráfico en cada vela de sesión, también las que vienen', () => {
-    // Como las da la fuente: de 1:00 a 24:00 UTC en días laborables, con la sesión normal de 14:30 a 21:00 en invierno.
-    const days = ['14', '15', '16', '17', '18', '21', '22', '23', '28', '29'].map((d) => `2026-12-${d}`);
-    for (const interval of ['5m', '15m', '30m', '1h'] as IntradayInterval[]) {
-      const step = INTRADAY_MINUTES[interval];
-      const all = days.flatMap((d) => {
-        const out: { t: string; s?: string }[] = [];
-        const push = (from: number, to: number, s?: string) => { for (let m = from; m < to; m += step) out.push({ t: `${new Date(at(`${d}T00:00Z`) + m * 60_000).toISOString().slice(0, 16)}Z`, ...(s ? { s } : {}) }); };
-        push(60, 540, 'overnight'); push(540, 870, 'pre'); push(870, 1260); push(1260, 1440, 'post');
-        return out;
-      });
-      // El aviso se crea el 22, después del cierre, con una línea que empieza en la preapertura.
-      const dates = all.map((b) => b.t);
-      const known = all.filter((b) => b.t < '2026-12-22T22:00Z');
-      const logical = (t: string) => toLogical(dates, t, interval);
-      const points = [{ t: '2026-12-21T10:00Z', p: 190 }, { t: '2026-12-22T15:30Z', p: 200 }];
-      const line = alertLine(points, step, 'NVDA', { bars: known, at: logical });
-      const slope = 10 / (logical(points[1]!.t) - logical(points[0]!.t));
-      for (const b of all.filter((x) => !x.s && x.t >= '2026-12-15' && x.t < '2026-12-24')) {
-        expect(trendValueAt('NVDA', line, b.t), `${interval} ${b.t}`).toBeCloseTo(190 + slope * (logical(b.t) - logical(points[0]!.t)), 6);
-      }
-      const inLog = alertLine(points, step, 'NVDA', { bars: known, at: logical, log: true });
-      for (const b of all.filter((x) => !x.s && x.t < '2026-12-24')) {
-        expect(trendValueAt('NVDA', inLog, b.t), `log ${interval} ${b.t}`).toBeCloseTo(190 * (200 / 190) ** ((logical(b.t) - logical(points[0]!.t)) / (logical(points[1]!.t) - logical(points[0]!.t))), 6);
-      }
-      // Con las velas normales (una bolsa sin horario ampliado), la línea se guarda como siempre.
-      expect(alertLine(points, step, 'NVDA', { bars: known.filter((b) => !b.s), at: logical })).toEqual({ t1: points[0]!.t, p1: 190, t2: points[1]!.t, p2: 200, step });
-    }
   });
 
   it('se mira en el momento del precio; si solo hay día, en su sesión; si no, ahora', () => {
@@ -115,5 +56,138 @@ describe('valor de la línea de tendencia de un aviso', () => {
     expect(priceMoment({ asOf: '2026-12-16' }, now)).toBe('2026-12-16');
     expect(priceMoment({ priceTime: 'basura', asOf: '2026-12-16T00:00:00Z' }, now)).toBe('2026-12-16');
     for (const q of [null, {}, { asOf: '' }, { asOf: 'sin fecha 1' }]) expect(priceMoment(q, now)).toBe('2026-12-18T00:01:00.000Z');
+  });
+});
+
+/** Un gráfico como lo monta `CandleChart`. */
+function chartOf(symbol: string, all: Candle[], step: Step, n: number, log = false): LineChart {
+  const units = isIntraday(step) ? all : aggregate(all, step);
+  const session = sessionOf(symbol);
+  const bars = groupBars(units, n, isIntraday(step), session?.everyDay ? undefined : session?.tz);
+  const dates = bars.map((b) => b.t);
+  const grid = chartGrid(symbol, isIntraday(step) ? INTRADAY_MINUTES[step] * n : 1440, bars);
+  return { bars, at: (t) => toLogical(dates, t, step, n, grid), log, step, n };
+}
+/** Lo que pinta `DrawingsPrimitive` en una posición: recta entre sus dos puntos, en precio o en su logaritmo. */
+function painted(points: { t: string; p: number }[], chart: LineChart, l: number): number {
+  const [a, b] = points.map((x) => ({ l: chart.at(x.t), y: chart.log ? Math.log(x.p) : x.p }));
+  const y = a!.y + ((b!.y - a!.y) * (l - a!.l)) / (b!.l - a!.l);
+  return chart.log ? Math.exp(y) : y;
+}
+const candle = (t: string, s?: Candle['s']): Candle => ({ t, o: 1, h: 1, l: 1, c: 1, ...(s ? { s } : {}) });
+const DAYS = Array.from({ length: 60 }, (_, i) => new Date(at('2026-10-20T00:00Z') + i * 86_400_000).toISOString().slice(0, 10));
+/** Apertura y cierre en UTC de cada bolsa, con el cambio de hora de por medio (25 de octubre y 1 de noviembre). */
+const MARKETS: Record<string, (d: string) => [number, number]> = {
+  'SAN.MC': (d) => (d < '2026-10-25' ? [420, 930] : [480, 990]),
+  NVDA: (d) => (d < '2026-11-01' ? [810, 1200] : [870, 1260]),
+  'BTC-EUR': () => [0, 1440],
+  'CBA.AX': () => [-60, 310],
+  'EURUSD=X': () => [0, 1440],
+  'RELIANCE.NS': () => [225, 600],
+};
+function candles(symbol: string, step: Step, ext = false): Candle[] {
+  const days = DAYS.filter((d) => symbol === 'BTC-EUR' || ![0, 6].includes(new Date(d).getUTCDay()));
+  if (!isIntraday(step)) return days.map((d) => candle(d));
+  const min = INTRADAY_MINUTES[step];
+  return days.flatMap((d) => {
+    const [open, close] = MARKETS[symbol]!(d);
+    const out: Candle[] = [];
+    const push = (from: number, to: number, s?: Candle['s']) => {
+      for (let m = from; m < to; m += min) out.push(candle(`${new Date(at(`${d}T00:00Z`) + m * 60_000).toISOString().slice(0, 16)}Z`, s));
+    };
+    if (ext) push(open - 330, open, 'pre');
+    push(open, close);
+    if (ext) push(close, close + 240, 'post');
+    return out;
+  });
+}
+
+describe('el aviso vale lo que pinta el gráfico', () => {
+  const STEPS: [Step, number][] = [['5m', 1], ['15m', 1], ['30m', 1], ['1h', 1], ['1h', 2], ['1h', 3], ['4h', 1], ['D', 1], ['D', 5], ['D', 25], ['W', 1], ['W', 2], ['M', 1]];
+  const cases = Object.keys(MARKETS).flatMap((symbol) => STEPS.flatMap(([step, n]) =>
+    (symbol === 'NVDA' && isIntraday(step) ? [false, true] : [false]).map((ext) => [symbol, step, n, ext] as const)));
+
+  it.each(cases)('%s %s×%s, horario ampliado %s', (symbol, step, n, ext) => {
+    const all = candles(symbol, step, ext);
+    // Cortes en medio de la historia, para que haya velas después: por la mañana, al cierre, en viernes…
+    for (const cut of [0.6, 0.71, 0.83, 0.95].map((k) => Math.floor(all.length * k))) {
+      let known = all.slice(0, cut);
+      while (known.at(-1)!.s) known = known.slice(0, -1);
+      const lastBar = known.at(-1)!.t;
+      const when = isIntraday(step) ? new Date(at(lastBar) + 60_000).toISOString() : lastBar;
+      for (const log of [false, true]) {
+        const chart = chartOf(symbol, known, step, n, log);
+        const z = chart.bars.length - 1;
+        const dates = chart.bars.map((b) => b.t);
+        const grid = chartGrid(symbol, isIntraday(step) ? INTRADAY_MINUTES[step] * n : 1440, chart.bars);
+        const date = (l: number) => fromLogical(dates, l, step, n, grid);
+        // Pasados, uno en el futuro, los dos en el futuro, antes de la primera vela, y los de un dibujo hecho en diario.
+        const lines = [[date(0), date(z - 1)], [date(z - 1), date(z)], [date(z - 1), date(z + 30)], [date(z + 3), date(z + 80)], [date(-40), date(z)], ['2026-10-22', known[0]!.t.length > 10 ? '2026-11-11' : date(z)]];
+        for (const [t1, t2] of lines) {
+          const points = [{ t: t1!, p: 100 }, { t: t2!, p: 104 }];
+          if (chart.at(t1!) === chart.at(t2!)) continue;
+          const line = alertLine(points, symbol, chart, when);
+          const value = painted(points, chart, z);
+          const label = `${lastBar} ${t1} ${t2} ${log}`;
+          expect(trendValueAt(symbol, line, when)! / value, label).toBeCloseTo(1, 9);
+          // Y en las velas de sesión que vienen después, sin festivos: el mismo aviso sigue sobre la línea.
+          if (n > 1 || step === 'W' || step === 'M') continue;
+          const later = all.findIndex((b) => b.t === lastBar);
+          for (let i = later; i < Math.min(all.length, later + 120); i++) {
+            if (!all[i]!.s) expect(trendValueAt(symbol, line, all[i]!.t)! / painted(points, chart, z + i - later), `${label} → ${all[i]!.t}`).toBeCloseTo(1, 9);
+          }
+        }
+      }
+    }
+  });
+
+  it.each(cases.filter(([, step]) => step !== 'M'))('%s %s×%s, ampliado %s: un punto a la derecha no se mueve al llegar las velas', (symbol, step, n, ext) => {
+    const all = candles(symbol, step, ext);
+    const bars = chartOf(symbol, all, step, n).bars;
+    const cut = Math.floor(bars.length * 0.6);
+    // Con las velas hasta `cut`, la fecha que se guarda es la de la vela que saldrá ahí.
+    const dates = bars.slice(0, cut + 1).map((b) => b.t);
+    const grid = chartGrid(symbol, isIntraday(step) ? INTRADAY_MINUTES[step] * n : 1440, bars.slice(0, cut + 1));
+    for (const k of [1, 2, 7, 40]) {
+      const t = fromLogical(dates, cut + k, step, n, grid);
+      expect(toLogical(dates, t, step, n, grid), t).toBe(cut + k);
+      if (cut + k < bars.length) expect(toLogical(bars.map((b) => b.t), t, step, n, grid), t).toBe(cut + k);
+    }
+  });
+
+  it('un punto a la derecha guardado antes por reloj (de madrugada) va a la vela en la que quedará', () => {
+    const all = candles('SAN.MC', '1h');
+    const known = all.filter((b) => b.t < '2026-12-10');
+    const before = chartOf('SAN.MC', known, '1h', 1).at('2026-12-10T03:00Z');
+    expect(before).toBe(known.length - 1);
+    expect(chartOf('SAN.MC', all, '1h', 1).at('2026-12-10T03:00Z')).toBe(before);
+  });
+
+  it('de lo dibujado en diario, visto en 1 h: avanza dentro del día', () => {
+    const all = candles('SAN.MC', '1h');
+    const points = [{ t: '2026-12-01', p: 180 }, { t: '2026-12-02', p: 189 }];
+    const line = alertLine(points, 'SAN.MC', chartOf('SAN.MC', all.filter((b) => b.t < '2026-12-03T12:00Z'), '1h', 1), '2026-12-03T11:10:00Z');
+    expect(trendValueAt('SAN.MC', line, '2026-12-03T11:10:00Z')).toBeCloseTo(201, 6);
+  });
+
+  it('con las velas por detrás del precio y con un precio del que solo se sabe el día', () => {
+    const all = candles('SAN.MC', '1h');
+    const chart = chartOf('SAN.MC', all.filter((b) => b.t < '2026-12-03'), '1h', 1);
+    const points = [{ t: '2026-12-02T08:00Z', p: 100 }, { t: '2026-12-02T09:00Z', p: 101 }];
+    const value = (when: string) => trendValueAt('SAN.MC', alertLine(points, 'SAN.MC', chart, when), when);
+    expect(value('2026-12-03T08:10:00Z')).toBeCloseTo(109, 6);
+    // La vela de última hora que añade la fuente detrás no cuenta.
+    const loose = { ...chart, bars: [...chart.bars, candle('2026-12-02T16:20Z')] };
+    expect(trendValueAt('SAN.MC', alertLine(points, 'SAN.MC', loose, '2026-12-02T16:25:00Z'), '2026-12-02T16:25:00Z')).toBeCloseTo(108, 6);
+    expect(value('2026-12-02')).toBeCloseTo(108, 6);
+  });
+
+  it('en la misma vela es vertical, y con un precio que no es positivo no es logarítmica', () => {
+    const chart = chartOf('SAN.MC', candles('SAN.MC', 'D'), 'D', 1, true);
+    expect(trendValueAt('SAN.MC', alertLine([{ t: '2026-12-01T09:00Z', p: 1 }, { t: '2026-12-01', p: 2 }], 'SAN.MC', chart, '2026-12-02'), '2026-12-02')).toBeNull();
+    const line = alertLine([{ t: '2026-12-01', p: 0 }, { t: '2026-12-02', p: 1 }], 'SAN.MC', chart, '2026-12-04');
+    expect(line.log).toBeUndefined();
+    expect(trendValueAt('SAN.MC', line, '2026-12-04')).toBeCloseTo(3, 6);
+    expect(alertLine([{ t: '2026-12-01', p: 1 }, { t: '2026-12-02', p: 2 }], 'SAN.MC', chart, '2026-12-04').log).toBe(true);
   });
 });
