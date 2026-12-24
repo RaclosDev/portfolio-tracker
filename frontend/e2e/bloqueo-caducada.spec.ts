@@ -83,8 +83,8 @@ test('bloqueada con un formulario a medias, «Atrás» no pregunta encima ni lo 
   for (let i = 0; i < 2; i++) {
     await page.evaluate(() => window.history.back());
     await page.waitForTimeout(400);
+    expect(await page.locator('dialog[open]').count()).toBe(2);
   }
-  await expect(page.locator('dialog[open]')).toHaveCount(2);
   await page.evaluate(() => Object.assign(window, { huella: true }));
   await lockOf(page).getByRole('button', { name: 'Desbloquear' }).click({ timeout: 5_000 });
   await expect(lockOf(page)).toHaveCount(0);
