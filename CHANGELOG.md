@@ -8,6 +8,18 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Cartera
 
+- Importar: en el estado de cuenta de DEGIRO en inglés, «1,200 a 1.234» ya no se lee como 1,2 títulos (#355).
+- Importar: reconoce los extractos nuevos de Trading 212, XTB y eToro, el de actividad de Interactive Brokers en español y las transacciones de DEGIRO en alemán (#355).
+- Importar: eToro suma sus comisiones, Fidelity respeta la divisa de cada fila y Revolut avisa si su cambio no parece el del euro (#355).
+- Los dibujos del gráfico sin guardar se conservan al cerrar la app y se envían al reabrirla (#355).
+- Sin conexión, el gráfico avisa y se abre solo al volver la red, y la app ya no se recarga si falla una descarga de fondo (#355).
+- Efectivo y pesos objetivo: al guardar no se deshace lo que hayas cambiado mientras tanto en otro dispositivo (#355).
+- Con la app bloqueada y la sesión caducada se puede desbloquear; el aviso de la sesión sale después (#355).
+- En la ficha abierta desde «Visitados» o el buscador, lo que estás editando ya no se pierde al pasar a otro valor o cerrarla (#355).
+- El filtro «Acciones» incluye los valores marcados como «BME Growth o similar» (#355).
+- La nota «Regla de recompra» de la Renta ya no cuenta dos veces una pérdida que se vuelve a aplazar (#355).
+- Con la app bloqueada ya no se ven los avisos con «Deshacer» ni se pueden tocar (#355).
+- El resumen de Vigilar usa el nombre que pones en Ajustes al estado «Muy cerca» (#355).
 - Valores de BME Growth y similares: en «Tipo» puedes elegir «BME Growth o similar» para que la Renta use el plazo de recompra de un año (#354).
 - Renta: si vendes lo recomprado y vuelves a comprar dentro del plazo, la pérdida aplazada sigue aplazada, como indica la Agencia Tributaria (#353).
 - Renta: la pérdida aplazada ya no sale de menos cuando la venta incluye acciones vendidas al precio de compra (#353).
