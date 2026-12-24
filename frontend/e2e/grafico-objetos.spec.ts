@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test';
-import { mockServer } from './mockServer';
+import { mockServer, portfolio, SETTINGS } from './mockServer';
 
 /* Panel «Objetos», ajustes de un indicador e indicadores sobre otro, con ratón y con el dedo. */
 const days: string[] = [];
@@ -15,12 +15,21 @@ const INDICATORS = [
   { id: 's', kind: 'sma', params: { n: 5, src: 0, off: 0 }, color: '#e040fb', on: 'r', pane: 'r' },
 ];
 
-async function open(page: Page) {
+const ITEM = { id: 9, listId: 1, position: 0, version: 0, symbol: 'SAN.MC', ticker: 'SAN', isin: null, name: 'Banco Santander', buyPrices: [10], sellPrices: [], brokerTarget: null, brokerName: null, investAmount: null, sharesOverride: null, notes: null, muted: false, orderActive: false, orderPrice: null, orderUntil: null, sellOrderActive: false, sellOrderPrice: null, sellOrderUntil: null };
+
+/** `listed`: el valor está en la lista y su ficha se abre en la tabla; si no, en un diálogo. */
+async function open(page: Page, listed = false) {
   const s = await mockServer(page);
   const prefs: Record<string, unknown> = { 'watchlist.velas.indicadores': INDICATORS, 'watchlist.velas.volumenPuesto': true, 'watchlist.ficha.movil': 'grafico' };
   const saved = { drawings: ['a', 'b', 'c'].map((id, i) => ({ id, type: 'text', text: `Un texto muy largo que no cabe en el panel ${id}`, points: [{ t: days.at(-9 * (i + 1))!, p: 10 }] })) as Record<string, unknown>[] };
   s.intercept = async (route, path, method) => {
     const json = async (data: unknown) => { await route.fulfill({ json: data }); return true; };
+    if (listed && (path === '/api/bootstrap' || path.endsWith('/watchlist'))) {
+      const list = { id: 1, name: 'Mi lista', itemCount: 1 };
+      const quote = { symbol: 'SAN.MC', name: 'Banco Santander', price: 11.15, currency: 'EUR', quoteType: 'EQUITY' };
+      const watchlist = { list, rows: [{ item: ITEM, quote, metrics: { levels: [], sellLevels: [] } }], fx: {}, settings: SETTINGS, generatedAt: new Date().toISOString() };
+      return json(path === '/api/bootstrap' ? { settings: SETTINGS, lists: [list], visited: [], touchedOrders: [], listId: 1, watchlist, portfolio: portfolio(s), prefs } : watchlist);
+    }
     if (path === '/api/prefs') {
       if (method !== 'GET') Object.assign(prefs, route.request().postDataJSON());
       return json(prefs);
@@ -138,4 +147,24 @@ test('ocultar la base no cambia las cifras del de encima, y al quitarla se van l
   await page.getByRole('button', { name: 'Deshacer' }).last().click();
   await expect(rsi).toBeVisible();
   await expect(sma.locator('b')).toHaveText(before);
+});
+
+test('a pantalla completa, «Deshacer» se puede pulsar', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'en el móvil es el mismo camino');
+  const { chart } = await open(page, true);
+  await chart.getByRole('button', { name: /^Pantalla completa/ }).click();
+  await expect.poll(() => page.evaluate(() => !!document.fullscreenElement)).toBe(true);
+  const rsi = chart.getByRole('button', { name: 'RSI 14 14: acciones' });
+  await rsi.hover();
+  await chart.getByRole('button', { name: 'Quitar RSI 14 14' }).click();
+  await expect(rsi).toHaveCount(0);
+  // Por posición, como una persona: lo que queda fuera del gráfico se pinta encima, pero no recibe el toque.
+  const undo = page.locator('.toast__action');
+  await expect(undo).toBeVisible();
+  await expect.poll(() => undo.evaluate((b) => {
+    const { x, y, width, height } = b.getBoundingClientRect();
+    return document.elementFromPoint(x + width / 2, y + height / 2) === b;
+  }), { timeout: 3_000 }).toBe(true);
+  await undo.click();
+  await expect(rsi).toBeVisible();
 });
