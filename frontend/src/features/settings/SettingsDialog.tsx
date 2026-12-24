@@ -37,6 +37,7 @@ import { forgetNativeDevice } from '../../lib/nativePush.ts';
 import { ImportDialog } from '../import/ImportDialog.tsx';
 import { BandsEditor } from './BandsEditor.tsx';
 import { deleteListMessage } from './deleteListMessage.ts';
+import { rebaseForm, settingsPatch, toForm, type SettingsForm } from './settingsForm.ts';
 import { NotificationsPanel } from './NotificationsPanel.tsx';
 import { ConfirmIdentityDialog } from './ConfirmIdentityDialog.tsx';
 import { ChangePassword } from './ChangePassword.tsx';
@@ -162,7 +163,6 @@ function NumberInput({ value, onChange, suffix, label, own }: { /** Un importe t
 /** Copias que se ven de entrada y las que añade cada «Ver más». */
 const COPIES_PAGE = 10;
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-const str = (n: number) => String(n).replace('.', ',');
 
 export function SettingsDialog({ settings, lists, onClose, onStartTour, initialSection }: Props) {
   const [section, setSection] = useState<Section>(initialSection ?? 'general');
@@ -223,7 +223,9 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const serverStatus = useQuery({ queryKey: ['health-detail'], queryFn: fetchHealthDetail, enabled: statusOpen, staleTime: 0 });
 
   // --- Borrador de los ajustes guardados en la base de datos (compartidos entre PCs)
-  const [invest, setInvest] = useState(str(settings.defaultInvest));
+  /** Lo guardado sobre lo que está el formulario: lo distinto es lo que falta por guardar. */
+  const [base, setBase] = useState(settings);
+  const [invest, setInvest] = useState(() => toForm(settings).invest);
   const [baseCurrency, setBaseCurrency] = useState(settings.baseCurrency);
   const [refresh, setRefresh] = useState(String(settings.refreshSeconds));
   const [bands, setBands] = useState(settings.bands);
@@ -249,8 +251,9 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
 
   // Vista previa en vivo del aspecto; si se cancela, se vuelve a lo guardado.
   const saved = useRef(settings);
-  useEffect(() => applyColors(colors), [colors]);
-  useEffect(() => applyAppearance({ theme, density, fontSize }), [theme, density, fontSize]);
+  // Con `base`: si llegan otros ajustes, la app pone los suyos y hay que volver a poner los que se están probando.
+  useEffect(() => applyColors(colors), [colors, base]);
+  useEffect(() => applyAppearance({ theme, density, fontSize }), [theme, density, fontSize, base]);
   useEffect(
     () => () => {
       applyColors(saved.current.colors);
@@ -285,11 +288,22 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const cardsChanged = savedCards.ready && (cards.wealth !== savedCards.wealth || cards.targets !== savedCards.targets);
 
   // Cambios sin guardar: «Atrás», ✕ y Cancelar preguntan antes de perderlos.
-  const formState = JSON.stringify([
+  const form: SettingsForm = {
     invest, baseCurrency, refresh, bands, names, tagNames, blink, theme, density, fontSize, hidden, extra, colors, notif,
-  ]);
-  const [initialForm, setInitialForm] = useState(formState);
-  const dirty = formState !== initialForm || cardsChanged;
+  };
+  const dirty = JSON.stringify(form) !== JSON.stringify(toForm(base)) || cardsChanged;
+  const load = (s: Settings, f: SettingsForm) => {
+    saved.current = s;
+    setBase(s);
+    setInvest(f.invest); setBaseCurrency(f.baseCurrency); setRefresh(f.refresh); setBands(f.bands); setNames(f.names);
+    setTagNames(f.tagNames); setBlink(f.blink); setTheme(f.theme);
+    setDensity(f.density); setFontSize(f.fontSize); setHidden(f.hidden); setExtra(f.extra); setColors(f.colors); setNotif(f.notif);
+  };
+  // Los de la caché pueden ser de antes de un cambio hecho en otro dispositivo: se piden al abrir.
+  useEffect(() => { void qc.refetchQueries({ queryKey: queryKeys.settings }); }, [qc]);
+  useEffect(() => {
+    if (settings !== base) load(settings, rebaseForm(form, toForm(base), toForm(settings)));
+  }, [settings]); // eslint-disable-line react-hooks/exhaustive-deps
   const startTour = async () => {
     if (!dirty || (await askDiscard())) onStartTour();
   };
@@ -298,18 +312,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     const s = await qc.fetchQuery({ queryKey: queryKeys.settings, queryFn: api.settings, staleTime: 0 }).catch(() => null);
     // La copia ya está restaurada: sin sus ajustes, se arranca de nuevo antes que enseñar los de antes.
     if (!s) return window.location.reload();
-    saved.current = s;
-    const form = {
-      invest: str(s.defaultInvest), baseCurrency: s.baseCurrency, refresh: String(s.refreshSeconds), bands: s.bands, names: s.statusNames,
-      tagNames: s.tagNames ?? DEFAULT_TAG_NAMES, blink: s.blinkReached, theme: s.theme,
-      density: s.density, fontSize: s.fontSize, hidden: s.hiddenColumns, extra: s.extraColumns ?? [], colors: { ...DEFAULT_COLORS, ...s.colors },
-      notif: s.notifications ?? DEFAULT_SETTINGS.notifications,
-    };
-    setInvest(form.invest); setBaseCurrency(form.baseCurrency); setRefresh(form.refresh); setBands(form.bands); setNames(form.names);
-    setTagNames(form.tagNames); setBlink(form.blink); setTheme(form.theme);
-    setDensity(form.density); setFontSize(form.fontSize); setHidden(form.hidden); setExtra(form.extra); setColors(form.colors); setNotif(form.notif);
+    load(s, toForm(s));
     setCardsDraft({});
-    setInitialForm(JSON.stringify(Object.values(form)));
   };
 
   // --- Copias guardadas en el servidor
@@ -344,7 +348,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     if (notif.quietHours && !notif.quietTo) return refuse('notificaciones', 'Silencio hasta', 'Falta la hora a la que acaba el silencio.');
     if (notif.dailySummary && !notif.dailySummaryAt) return refuse('notificaciones', 'Hora del resumen', 'Falta la hora del resumen diario.');
     // Vacía y con su interruptor apagado no hace falta: se queda la que había.
-    const kept = saved.current.notifications ?? DEFAULT_SETTINGS.notifications;
+    const kept = toForm(base).notif;
     const notifications = {
       ...notif,
       quietFrom: notif.quietFrom || kept.quietFrom,
@@ -377,8 +381,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       const before: ExtraCards = { wealth: savedCards.wealth, targets: savedCards.targets };
       if (cardsChanged) await savedCards.save.mutateAsync(cards);
       // Solo lo que cambia: con el objeto entero se pisaba lo guardado mientras tanto en otro dispositivo.
-      const changed = Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(saved.current[k as keyof Settings]))) as Partial<Settings>;
-      const res = await update.mutateAsync(changed).catch((e: unknown) => {
+      const res = await update.mutateAsync(settingsPatch(next, base)).catch((e: unknown) => {
         // O se guarda todo o nada: «Cancelar» tiene que dejarlo como estaba.
         if (cardsChanged) savedCards.save.mutate(before);
         throw e;

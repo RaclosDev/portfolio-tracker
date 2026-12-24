@@ -1,10 +1,10 @@
-import type { InstrumentInput, InstrumentPatch, ItemInput, ItemPatch, OperationInput, Settings } from '@/shared';
+import type { InstrumentInput, InstrumentPatch, ItemInput, ItemPatch, OperationInput } from '@/shared';
 import { keepPreviousData, notifyManager, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { invalidateUserData } from './bootstrap.ts';
 import { prefetchUnseen, rememberedQuery } from './lastSeen.ts';
 import { USER_DATA } from './userData.ts';
-import { api, type Session } from './client.ts';
+import { api, type SettingsPatch, type Session } from './client.ts';
 import { pollInterval, renewing } from './marketPoll.ts';
 
 export const keys = {
@@ -94,7 +94,7 @@ export function useDeleteItem() {
 
 export function useUpdateSettings() {
   const invalidate = useInvalidateAll();
-  return useMutation({ mutationFn: (p: Partial<Settings>) => api.updateSettings(p), onSuccess: invalidate });
+  return useMutation({ mutationFn: (p: SettingsPatch) => api.updateSettings(p), onSuccess: invalidate });
 }
 
 export function useListMutations() {

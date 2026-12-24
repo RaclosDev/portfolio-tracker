@@ -45,7 +45,8 @@ test('un importe de 0 o una hora vacía se dice claro, en su apartado y con el f
   await expect(dialog(page)).toHaveCount(0);
   const sent = s.calls.find((c) => c.path === '/api/settings' && c.method !== 'GET')!.body as typeof SETTINGS;
   expect(sent.defaultInvest).toBe(3000);
-  expect(sent.notifications).toMatchObject({ quietHours: false, quietFrom: '21:00', quietTo: '08:00', dailySummary: false, dailySummaryAt: '09:15' });
+  // Solo lo que cambia: las horas vaciadas con su interruptor apagado no van, y se quedan las guardadas.
+  expect(sent.notifications).toEqual({ quietHours: false, quietFrom: '21:00', dailySummary: false });
 });
 
 test('«Ver la guía» con cambios sin guardar pregunta antes de perderlos', async ({ page }) => {
@@ -77,6 +78,7 @@ test('la regla de umbrales aguanta la letra muy grande y los límites juntos, y 
   const s = await mockServer(page);
   const mine = { ...SETTINGS, fontSize: 'xlarge', bands: { veryNear: 5, near: 5, far: 6 } };
   s.intercept = async (route, path) => {
+    if (path === '/api/settings') { await route.fulfill({ json: mine }); return true; }
     if (path !== '/api/bootstrap') return false;
     const list = { id: 1, name: 'Mi lista', itemCount: 0 };
     await route.fulfill({ json: { settings: mine, lists: [list], visited: [], touchedOrders: [], listId: 1, prefs: {},
