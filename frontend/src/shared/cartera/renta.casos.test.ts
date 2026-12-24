@@ -4,6 +4,7 @@
  * Manual práctico de Renta 2025 de la AEAT (caps. 11 y 12).
  */
 import { afterEach, describe, expect, it } from 'vitest';
+import { matchesKind } from './kind.ts';
 import { averageNativePrice, computeLedger, type LedgerInstrument } from './ledger.ts';
 import { operationInputSchema, type Operation, type OperationInput } from './schemas.ts';
 import { simulateSale } from './simulate.ts';
@@ -152,12 +153,22 @@ describe('regla de los dos meses (art. 33.5.f y g)', () => {
     // Comprada once meses antes y vendida a medias: también cuenta.
     const before = (kind: LedgerInstrument[]) => book([buy('2020-01-10', 100, 1000), buy('2024-03-01', 100, 900), sell('2025-02-01', 100, 800)], kind).sales[0]!.deferredLossEur;
     expect([before(growth), before(listed)]).toEqual([200, 0]);
+    // La excepción de la compra única es solo del plazo de dos meses (290).
+    const sole = (kind: LedgerInstrument[]) => book([buy('2024-07-10', 100, 1000), sell('2025-02-01', 50, 400)], kind).sales[0]!.computableEur;
+    expect([sole(growth), sole(listed)]).toEqual([0, -100]);
+    expect([matchesKind('GROWTH', 'EQUITY'), matchesKind('EQUITY', 'EQUITY'), matchesKind('ETF', 'EQUITY')]).toEqual([true, true, false]);
     const sim = (instruments: LedgerInstrument[]) => {
       const operations = parse([buy('2024-01-10', 100, 1000)]);
       return simulateSale({ operations, instruments, ticker: 'X', shares: 50, proceedsEur: 400, date: '2025-02-01' });
     };
     expect([sim(growth)!.repurchaseUntil, sim(listed)!.repurchaseUntil]).toEqual(['2026-02-01', '2025-04-01']);
     expect(sim(growth)!.fundWithholdingEur).toBe(0);
+  });
+  it('lo que se libera y se vuelve a aplazar en el año no sale dos veces en la nota (289)', () => {
+    const y = taxes([buy('2020-01-10', 100, 1000), sell('2026-01-15', 100, 800), buy('2026-02-15', 100, 800), sell('2026-04-01', 100, 900), buy('2026-05-01', 100, 900)], 2026);
+    expect([y.deferred, y.released]).toEqual([200, 0]);
+    const next = taxes([buy('2020-01-10', 100, 1000), sell('2025-01-15', 100, 800), buy('2025-02-15', 100, 800), sell('2026-04-01', 100, 900)], 2026);
+    expect([next.deferred, next.released]).toEqual([0, 200]);
   });
   it('R24 muchas recompras pequeñas: los céntimos aplazados suman justo la pérdida, ni uno más', () => {
     const l = book([buy('2020-01-10', 6, 100), sell('2025-01-15', 6, 90), ...[1, 2, 3, 4, 5, 6].map((d) => buy(`2025-02-0${d}`, 1, 15))]);
