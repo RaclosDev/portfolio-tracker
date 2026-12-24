@@ -2474,6 +2474,13 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .preview__split .preview__add { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .preview__add-more { display: inline-flex; align-items: center; padding-inline: 8px; border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 1px solid color-mix(in srgb, var(--on-accent, #fff) 35%, transparent); }
 .preview__in-list { background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
+/* Con las operaciones, las listas van en la línea de abajo; cerrar se queda arriba. */
+.preview__lists { order: 1; flex: 1 0 100%; display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
+.preview__lists > .pill { overflow: hidden; text-overflow: ellipsis; }
+.preview__lists > .btn { flex: none; }
+/* El nombre de lista largo se recorta, no los botones. */
+.preview__split, .preview__split > .preview__add { min-width: 0; }
+.preview__add-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .preview__state { padding: 16px 20px 24px; min-height: 160px; }
 .preview__state-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; font-size: var(--fs-lg); }
 .preview__state-head .icon-btn { font-size: var(--fs-2xl); line-height: 1; }
@@ -2956,8 +2963,13 @@ html[data-locked] #root, html[data-locked] dialog:not(.app-lock) { visibility: h
   .xp__tools > .preview__split > .btn { min-height: 44px; }
   .xp__tools .preview__add { flex: 1; justify-content: center; min-width: 0; padding: 0 10px; font-size: var(--fs-sm); }
   .xp__tools .preview__add-more { flex: none; }
-  .preview__add-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .xp__under > .xp__tools:has(> .preview__split) > .btn { padding: 0 14px; }
+  .xp__under > .xp__tools:has(> .preview__lists) { display: flex; flex-wrap: wrap; }
+  .xp__under > .xp__tools:has(> .preview__lists) > .btn { flex: 1 1 auto; }
+  .preview__lists > .preview__split { flex: 1; }
+  .preview__lists .btn { min-height: 44px; }
+  .preview__lists > .pill { flex: 0 1 auto; }
+  .preview__lists > .btn { flex: 1 0 auto; }
 }
 
 /* ---------- Repaso general: detalles comunes ---------- */
