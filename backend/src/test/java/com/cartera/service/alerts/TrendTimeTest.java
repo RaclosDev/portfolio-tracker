@@ -1,11 +1,15 @@
 package com.cartera.service.alerts;
 
 import com.cartera.dto.Settings.Line;
+import com.cartera.dto.market.Quote;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -33,12 +37,51 @@ class TrendTimeTest {
                 Arguments.of("Copenhague 1 h: ocho velas al día", "NOVO-B.CO", new Line("2026-12-21T08:00Z", 10, "2026-12-21T09:00Z", 11, 60), "2026-12-22T08:10:00Z", 18d),
                 Arguments.of("Helsinki 1 h: abre a las 10:00 de allí y hace nueve", "NOKIA.HE", new Line("2026-12-21T08:00Z", 10, "2026-12-21T09:00Z", 11, 60), "2026-12-22T08:10:00Z", 19d),
                 Arguments.of("Bombay 1 h: abre a las 9:15 y hace siete", "RELIANCE.NS", new Line("2026-12-21T03:45Z", 10, "2026-12-21T04:45Z", 11, 60), "2026-12-22T03:50:00Z", 17d),
-                Arguments.of("Sídney 1 h, antes de medianoche UTC", "CBA.AX", new Line("2026-12-20T23:00Z", 10, "2026-12-21T00:00Z", 11, 60), "2026-12-21T23:10:00Z", 17d));
+                Arguments.of("Sídney 1 h, antes de medianoche UTC", "CBA.AX", new Line("2026-12-20T23:00Z", 10, "2026-12-21T00:00Z", 11, 60), "2026-12-21T23:10:00Z", 17d),
+                Arguments.of("Nueva York 1 h con horario ampliado: 19 velas de fuera por sesión", "NVDA", new Line("2026-12-21T14:30Z", 100, "2026-12-21T15:30Z", 101, 60, 19, null), "2026-12-22T16:45:00Z", 128d),
+                Arguments.of("la misma, con la bolsa cerrada: la última vela de la sesión", "NVDA", new Line("2026-12-21T14:30Z", 100, "2026-12-21T15:30Z", 101, 60, 19, null), "2026-12-22T21:00:00Z", 132d),
+                Arguments.of("la misma, el lunes antes de abrir: la última del viernes", "NVDA", new Line("2026-12-17T14:30Z", 100, "2026-12-17T15:30Z", 101, 60, 19, null), "2026-12-21T10:00:00Z", 132d),
+                Arguments.of("la misma, el lunes a las 9:30 de allí", "NVDA", new Line("2026-12-17T14:30Z", 100, "2026-12-17T15:30Z", 101, 60, 19, null), "2026-12-21T14:35:00Z", 152d),
+                Arguments.of("horario ampliado sin velas de fuera: como la normal", "SAN.MC", new Line("2026-12-21T09:00Z", 10, "2026-12-21T15:00Z", 10.6, 60, 0, null), "2026-12-23T10:00:00Z", 11.9d),
+                Arguments.of("Nueva Zelanda diaria, recién abierta: ya la sesión nueva", "AIR.NZ", new Line("2026-12-14", 100, "2026-12-15", 101, null, null, null), "2026-12-15T22:20:00Z", 102d),
+                Arguments.of("Nueva Zelanda 1 h: abre a las 10:00 y hace siete", "AIR.NZ", new Line("2026-12-14T21:00Z", 10, "2026-12-14T22:00Z", 11, 60, null, null), "2026-12-15T21:10:00Z", 17d),
+                Arguments.of("solo el día del precio, diaria: su sesión", "0P0001", new Line("2026-12-14", 100, "2026-12-15", 101, null, null, null), "2026-12-17", 103d),
+                Arguments.of("solo el día del precio, 1 h: la primera vela", "SAN.MC", new Line("2026-12-21T08:00Z", 10, "2026-12-21T09:00Z", 11, 60, null, null), "2026-12-22", 19d),
+                Arguments.of("escala logarítmica, diaria: se dobla cada sesión", "SAN.MC", new Line("2026-11-30", 100, "2026-12-01", 200, null, null, true), "2026-12-02T12:00:00Z", 400d),
+                Arguments.of("escala logarítmica, 1 h, a la baja", "SAN.MC", new Line("2026-12-21T08:00Z", 80, "2026-12-21T09:00Z", 40, 60, null, true), "2026-12-21T11:10:00Z", 10d),
+                Arguments.of("escala logarítmica con un precio que no es positivo: recta", "SAN.MC", new Line("2026-11-30", 0, "2026-12-01", 1, null, null, true), "2026-12-02T12:00:00Z", 2d));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("lineas")
     void valorDeLaLinea(String name, String symbol, Line line, String at, double value) {
-        assertThat(AlertRules.lineAt(symbol, line, Instant.parse(at))).isCloseTo(value, within(1e-6));
+        // Una fecha sin hora es la de una fuente que solo da el día del precio.
+        Quote quote = new Quote(symbol, symbol, "EUR", 1d, 0d, 1d, null, null, null, null, null, null, null, null,
+                at.length() == 10 ? at : null, at.length() == 10 ? null : at, null, false, false);
+        assertThat(AlertRules.lineAt(symbol, line, quote, Instant.EPOCH)).isCloseTo(value, within(1e-6));
+    }
+
+    /** Con horario ampliado, cada vela de sesión cae donde en el gráfico: la misma prueba que en la web. */
+    @ParameterizedTest
+    @ValueSource(ints = {5, 15, 30, 60})
+    void conHorarioAmpliadoCoincideConElGraficoVelaAVela(int step) {
+        List<Instant> bars = new ArrayList<>();
+        List<Integer> session = new ArrayList<>();
+        for (String d : List.of("17", "18", "21", "22", "23")) {
+            Instant day = Instant.parse("2026-12-" + d + "T00:00:00Z");
+            for (int[] part : new int[][] {{60, 540}, {540, 870}, {870, 1260}, {1260, 1440}}) {
+                for (int m = part[0]; m < part[1]; m += step) {
+                    if (part[0] == 870) session.add(bars.size());
+                    bars.add(day.plusSeconds(m * 60L));
+                }
+            }
+        }
+        int perDay = bars.size() / 5;
+        int first = session.get(0);
+        Line line = new Line(bars.get(first).toString().substring(0, 16) + "Z", 100, bars.get(first + 1).toString().substring(0, 16) + "Z",
+                100.1, step, perDay - Math.ceilDiv(390, step), null);
+        for (int i : session) {
+            assertThat(AlertRules.lineAt("NVDA", line, bars.get(i))).as(bars.get(i).toString()).isCloseTo(100 + 0.1 * (i - first), within(1e-6));
+        }
     }
 }

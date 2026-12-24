@@ -502,8 +502,7 @@ public class AlertService {
             try {
                 if ("line".equals(pa.kindOrPrice()) && pa.line() != null) {
                     // La línea, en el momento del precio: en festivo o con la bolsa cerrada no avanza sin él.
-                    Instant when = q.priceTime() == null ? now : Instant.parse(q.priceTime());
-                    Double at = AlertRules.lineAt(pa.symbol(), pa.line(), when);
+                    Double at = AlertRules.lineAt(pa.symbol(), pa.line(), q, now);
                     if (at != null) out.put(pa.id(), new double[] {price, at});
                 } else if ("indicator".equals(pa.kindOrPrice()) && pa.ind() != null) {
                     double[] c = closes.computeIfAbsent(pa.symbol(), sym -> dailyCloses(sym, price, "REGULAR".equalsIgnoreCase(q.marketState()), now));
@@ -532,7 +531,7 @@ public class AlertService {
         var res = market.getCandles(symbol, null);
         List<com.cartera.dto.market.Candle> cs = res == null || res.candles() == null ? List.of() : res.candles();
         if (cs.isEmpty()) return new double[0];
-        String today = now.atZone(MADRID).toLocalDate().toString();
+        String today = now.atZone(TrendTime.zoneOf(symbol)).toLocalDate().toString();
         boolean hasToday = !open || cs.get(cs.size() - 1).t().startsWith(today);
         double[] out = new double[cs.size() + (hasToday ? 0 : 1)];
         for (int i = 0; i < cs.size(); i++) out[i] = cs.get(i).c();

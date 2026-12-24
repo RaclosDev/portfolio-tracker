@@ -27,6 +27,7 @@ const HOURS: [RegExp, string, number, number][] = [
   [/\.HK$|^\^HSI$/, 'Asia/Hong_Kong', 570, 960],
   [/\.(NS|BO)$|^\^(NSEI|BSESN)$/, 'Asia/Kolkata', 555, 930],
   [/\.AX$|^\^AXJO$/, 'Australia/Sydney', 600, 970],
+  [/\.NZ$|^\^NZ50$/, 'Pacific/Auckland', 600, 1005],
   [/^[A-Z]+(-[A-Z]{1,2})?$|^\^(GSPC|DJI|IXIC|NDX|RUT)$/, 'America/New_York', 570, 960],
 ];
 

@@ -646,9 +646,37 @@ class AlertServiceTest {
         assertThat(lineAt(alert, null)).isEqualTo(13);
     }
 
+    @Test
+    void theTrendLineWaitsForTheDayOfThePriceWhenThatIsAllTheSourceGives() {
+        Settings.PriceAlert alert = new Settings.PriceAlert("l1", "SAN.MC", null, "below", 0, null, null, "line",
+                new Settings.Line("2026-11-23", 10, "2026-11-24", 11), null);
+        assertThat(lineAt(alert, null, "2026-11-25")).isEqualTo(12);
+        assertThat(lineAt(alert, null, "2026-11-25T00:00:00Z")).isEqualTo(12);
+        assertThat(lineAt(alert, "basura", "2026-11-25")).isEqualTo(12);
+        assertThat(lineAt(alert, "2026-11-24T10:00:00.000Z", "2026-11-25")).isEqualTo(11);
+        assertThat(lineAt(alert, null, "")).isEqualTo(13);
+        assertThat(lineAt(alert, null, "sin fecha 1")).isEqualTo(13);
+    }
+
+    @Test
+    void todayIsTheDayOfTheExchange() {
+        // En Nueva Zelanda ya es día 16: la vela de hoy está y no se repite.
+        when(market.getCandles("AIR.NZ", null)).thenReturn(new CandlesResult(List.of(
+                new Candle("2026-12-15", 10, 10, 10, 10, null), new Candle("2026-12-16", 20, 20, 20, 20, null)), false));
+        Settings.PriceAlert alert = new Settings.PriceAlert("i1", "AIR.NZ", null, "above", 0, null, null, "indicator", null,
+                new Settings.Ind("sma", Map.of("n", 2d), "v", "price", "SMA 2"));
+        Quote quote = new Quote("AIR.NZ", "Air NZ", "NZD", 20d, 0d, 20d, null, null, null, null, "REGULAR", null,
+                null, null, null, "2026-12-15T22:20:00.000Z", null, false, false);
+        assertThat(service.measure(List.of(alert), Map.of("AIR.NZ", quote), Instant.parse("2026-12-15T22:21:00Z")).get("i1")[1]).isEqualTo(15);
+    }
+
     private double lineAt(Settings.PriceAlert alert, String priceTime) {
+        return lineAt(alert, priceTime, null);
+    }
+
+    private double lineAt(Settings.PriceAlert alert, String priceTime, String asOf) {
         Quote quote = new Quote("SAN.MC", "Santander", "EUR", 10d, 0d, 10d, null, null, null, null, "CLOSED", null,
-                null, null, null, priceTime, null, false, false);
+                null, null, asOf, priceTime, null, false, false);
         return service.measure(List.of(alert), Map.of("SAN.MC", quote), NOON).get("l1")[1];
     }
 

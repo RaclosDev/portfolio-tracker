@@ -83,4 +83,28 @@ class LineIndicatorAlertTest {
         assertThat(IndicatorMath.last("macd", Map.of(), "macd", c)).isPositive();
         assertThat(IndicatorMath.last("sma", Map.of("n", 50d), "v", c)).isNull();
     }
+
+    @Test
+    void elDesplazamientoComoEnElGrafico() {
+        // Los mismos números que en indicators.test.ts: a la derecha, la cifra de tantas velas atrás; a la izquierda, ninguna.
+        double[] c = new double[40];
+        for (int i = 0; i < c.length; i++) c[i] = 10 + i;
+        assertThat(IndicatorMath.last("sma", Map.of("n", 5d, "off", 10d), "v", c)).isEqualTo(37);
+        assertThat(IndicatorMath.last("wma", Map.of("n", 3d, "off", 1d), "v", c)).isCloseTo(47 + 1 / 3d, within(1e-9));
+        assertThat(IndicatorMath.last("bb", Map.of("n", 5d, "k", 2d, "off", 3d), "mid", c)).isEqualTo(44);
+        assertThat(IndicatorMath.last("sma", Map.of("n", 5d, "off", 36d), "v", c)).isNull();
+        assertThat(IndicatorMath.last("sma", Map.of("n", 5d, "off", 200d), "v", c)).isNull();
+        assertThat(IndicatorMath.last("sma", Map.of("n", 5d, "off", -1d), "v", c)).isNull();
+    }
+
+    @Test
+    void lasVelasDeFueraDeLaSesionSeGuardanYFaltanEnLosAvisosDeAntes() {
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        Line old = json.readValue("{\"t1\":\"2026-12-21T15:00Z\",\"p1\":1,\"t2\":\"2026-12-21T16:00Z\",\"p2\":2,\"step\":60}", Line.class);
+        assertThat(old.ext()).isNull();
+        assertThat(old.log()).isNull();
+        assertThat(json.writeValueAsString(old)).doesNotContain("ext", "log");
+        Line line = new Line("2026-12-21T15:00Z", 1, "2026-12-21T16:00Z", 2, 60, 19, true);
+        assertThat(json.readValue(json.writeValueAsString(line), Line.class)).isEqualTo(line);
+    }
 }

@@ -285,6 +285,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
           isin={inst?.isin}
           name={name}
           price={last}
+          quote={quotes[symbol] ?? quote}
           lines={t.shares > 0 ? [
             ...(avgNative && chartCur === cur ? [{ price: avgNative, title: 'Coste medio' }] : []),
             ...(item && sellAt.symbol === symbol ? sellLines(item) : []),
