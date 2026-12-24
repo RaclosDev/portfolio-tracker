@@ -5,6 +5,7 @@
 .plan-totals dd { margin: 0; font-size: var(--fs-lg); font-weight: 650; }
 .plan-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
 .plan-table :is(th, td) { padding: 8px 0; border-top: 1px solid var(--border); text-align: right; font-weight: 400; vertical-align: top; }
+.plan-table :is(th, td) + :is(th, td) { padding-left: 10px; }
 .plan-table :is(th, td):first-child { text-align: left; overflow-wrap: anywhere; }
 .plan-table thead th { border-top: 0; color: var(--text-2); }
 .plan-table .sub { display: block; }
@@ -24,8 +25,8 @@
 .target-list .sub { grid-column: 1 / -1; }
 .contribution { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 .contribution__list li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; }
-.contribution__list li > span:last-child { text-align: right; flex: none; }
-.contribution__list .sub { display: block; }
+.contribution__list li > span:last-child { text-align: right; }
+.contribution__list .sub { display: block; white-space: normal; }
 :is(.plan-field, .plan-add) .input {
   min-height: 40px; padding: 6px 10px; border: 1px solid var(--field-edge); border-radius: 8px;
   background: var(--surface); color: var(--text); font: inherit;

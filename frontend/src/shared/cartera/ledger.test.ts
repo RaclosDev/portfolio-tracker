@@ -772,3 +772,38 @@ describe('P2-10: precio medio en la unidad de la cotización', () => {
     expect(avg({ price: 1000, fxRate: 160 }, 'JPY', 625)).toBeCloseTo(1000, 6);
   });
 });
+
+describe('mismo ISIN en dos bolsas de distinta divisa', () => {
+  const list = (a: string, b: string) => [
+    { ticker: 'ASML', symbol: 'ASML', isin: 'NL0010273215', currency: b },
+    { ticker: 'ASML.AS', symbol: 'ASML.AS', isin: 'NL0010273215', currency: a },
+  ];
+  // 10 a 600 € en Ámsterdam (sin cambio) y 10 a 700 $ en Nueva York, a 1,10.
+  const both = () => [
+    buy('2026-01-10', 'ASML.AS', 10, 6000, { price: 600 }),
+    buy('2026-02-10', 'ASML', 10, 6363.64, { price: 700, fxRate: 1.1 }),
+  ];
+
+  it('el lote de la otra divisa va con el cambio de hoy, no como si sus euros fueran dólares', () => {
+    const t = computeLedger(both(), list('EUR', 'USD')).tickers[0]!;
+    expect(averageNativePrice({ openLots: [t.openLots[0]!] }, 'USD', 1.2)).toBeCloseTo(720, 6);
+    expect(averageNativePrice({ openLots: [t.openLots[1]!] }, 'USD', 1.2)).toBeCloseTo(700, 2);
+    expect(averageNativePrice(t, 'USD', 1.2)).toBeCloseTo(710, 2);
+    expect(averageNativePrice(t, 'USD', null)).toBeNull();
+    // Cotizando en euros sale del coste, como siempre.
+    expect(averageNativePrice(t, 'EUR', 1)).toBeCloseTo(618.18, 2);
+    expect(t.costEur).toBeCloseTo(12363.64, 2);
+  });
+
+  it('libras y peniques son la misma divisa, y un valor en euros comprado con cambio lleva la de su cotización', () => {
+    const gb = computeLedger([buy('2026-01-10', 'ASML.AS', 100, 612.94, { price: 5.2, fxRate: 0.8484 })], list('GBP', 'GBp')).tickers[0]!;
+    expect(averageNativePrice(gb, 'GBp', null)).toBeCloseTo(520, 1);
+    const eur = computeLedger([buy('2026-01-10', 'ASML.AS', 10, 1000, { price: 110, fxRate: 1.1 })], list('EUR', 'USD')).tickers[0]!;
+    expect(averageNativePrice(eur, 'USD', 1.2)).toBeCloseTo(110, 6);
+  });
+
+  it('una sola bolsa no cambia, aunque su divisa guardada no sea la de la cotización', () => {
+    const t = computeLedger([buy('2026-01-10', 'ASML.AS', 10, 1000, { price: 110 })], list('EUR', 'USD').slice(1)).tickers[0]!;
+    expect(averageNativePrice(t, 'USD', 1.2)).toBeCloseTo(110, 6);
+  });
+});

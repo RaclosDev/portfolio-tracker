@@ -1,3 +1,4 @@
+import { axisEnds, dateLabel, rangeLabel } from './historyRange.ts';
 import { compactLabels, niceTicks } from './niceTicks.ts';
 import { type PortfolioHistoryPoint } from '@/shared';
 import { createPortal } from 'react-dom';
@@ -12,7 +13,6 @@ import { money } from '../../lib/format.ts';
 import { signed } from './model.ts';
 
 const M = { left: 62, right: 12, top: 12, bottom: 26 };
-const dateLabel = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('es-ES');
 // En modo privado el eje no lleva cifras: con ellas se deduciría el total.
 const tickLabel = (label: string) => (isPrivate() ? '' : `${label} €`);
 
@@ -81,6 +81,7 @@ export function PortfolioHistoryChart({ points, mode, shareSlot, dateSlot }: {
 
   if (!selected) return <p className="chart-empty muted">No hay fechas en este periodo.</p>;
   const first = points[0]!;
+  const middle = Math.floor((points.length - 1) / 2);
   const dateAt = (event: PointerEvent<SVGSVGElement>) => {
     const matrix = event.currentTarget.getScreenCTM();
     if (!matrix) return null;
@@ -107,7 +108,7 @@ export function PortfolioHistoryChart({ points, mode, shareSlot, dateSlot }: {
       font: css.fontFamily,
       title: [
         { text: `${title}: ${money(last[field], 'EUR', 2)}`, color: color('--text', '#000'), weight: 650 },
-        { text: `Del ${dateLabel(first.date)} al ${dateLabel(last.date)}`, color: color('--text-2', '#666') },
+        { text: rangeLabel(first.date, last.date).replace(/^./, (c) => c.toUpperCase()), color: color('--text-2', '#666') },
       ],
       footer: { text: 'Cálculo propio con precios de cierre', color: color('--text-2', '#666') },
     });
@@ -132,15 +133,15 @@ export function PortfolioHistoryChart({ points, mode, shareSlot, dateSlot }: {
     </div>
     {geo.hasValues && <ShareImageButton slot={shareSlot} onClick={() => void share()} />}
     {geo.hasValues ? <svg ref={svgRef} className="portfolio-history__svg" viewBox={`0 0 ${width} ${H}`} role="img"
-      aria-label={`${mode === 'result' ? 'Resultado económico' : 'Valor de cartera'} del ${dateLabel(first.date)} al ${dateLabel(points[points.length - 1]!.date)}${compare ? ', con y sin efecto divisa' : ''}. Con «Elegir fechas» se consulta cada día.`}
+      aria-label={`${mode === 'result' ? 'Resultado económico' : 'Valor de cartera'} ${rangeLabel(first.date, points[points.length - 1]!.date)}${compare ? ', con y sin efecto divisa' : ''}. Con «Elegir fechas» se consulta cada día.`}
       onPointerMove={hover} onPointerDown={pin} onPointerLeave={() => setHoverDate(null)} onPointerCancel={() => setHoverDate(null)}>
       {geo.ticks.map((v, k) => <g key={v}>
         <line x1={geo.left} x2={width - M.right} y1={geo.y(v)} y2={geo.y(v)} stroke="var(--border)" />
         <text x={geo.left - 10} y={geo.y(v) + 4} textAnchor="end">{tickLabel(geo.labels[k]!)}</text>
       </g>)}
       {mode === 'result' && <line x1={geo.left} x2={width - M.right} y1={geo.y(0)} y2={geo.y(0)} stroke="var(--text-2)" strokeDasharray="3 4" />}
-      {[...new Set(width < 480 ? [0, points.length - 1] : [0, Math.floor((points.length - 1) / 2), points.length - 1])].map((i) =>
-        <text key={i} x={geo.x(i)} y={H - 5} textAnchor={i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'}>{dateLabel(points[i]!.date)}</text>)}
+      {axisEnds(first.date, points[points.length - 1]!.date, geo.x(0), geo.x(points.length - 1), labelPx).map((d) => <text key={d.anchor} x={d.x} y={H - 5} textAnchor={d.anchor}>{d.text}</text>)}
+      {width >= 480 && points.length > 2 && <text x={geo.x(middle)} y={H - 5} textAnchor="middle">{dateLabel(points[middle]!.date)}</text>}
       {compare && <path d={geo.fixed} className="portfolio-history__line portfolio-history__line--fixed" />}
       <path d={geo.actual} className="portfolio-history__line" />
       <line x1={geo.x(index)} x2={geo.x(index)} y1={M.top} y2={H - M.bottom} stroke="var(--text-2)" strokeDasharray="3 4" />

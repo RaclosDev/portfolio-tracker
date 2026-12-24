@@ -5,6 +5,9 @@ import { money, pct } from '../../lib/format.ts';
 const MAX_SLICES = 9;
 const sliceColor = (label: string, i: number) => (label === 'Otros' ? 'var(--chart-rest)' : `var(--chart-${i + 1})`);
 
+/** Ancho libre del agujero en px: con letra grande, el total encoge hasta caber (cada carácter ocupa unos 0,55 em). */
+const HOLE = 98;
+
 export interface Slice {
   label: string;
   value: number;
@@ -24,6 +27,7 @@ export function Donut({ title, slices, onOpen }: { title: string; slices: Slice[
   const C = 2 * Math.PI * R;
   // Los pesos pequeños llevan un decimal para que no salgan varios «1 %» iguales.
   const share = (v: number) => pct(v / total, 1).replace('+', '');
+  const center = money(total, 'EUR', 0);
   let offset = 0;
   return (
     <figure className="donut">
@@ -52,7 +56,7 @@ export function Donut({ title, slices, onOpen }: { title: string; slices: Slice[
           })}
         </svg>
         <div className="donut__center" aria-hidden>
-          <span className="num">{money(total, 'EUR', 0)}</span>
+          <span className="num" style={{ fontSize: `min(var(--fs-lg), ${(HOLE / (center.length * 0.55)).toFixed(1)}px)` }}>{center}</span>
         </div>
       </div>
       <table className="donut__legend">
