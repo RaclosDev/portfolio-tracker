@@ -52,3 +52,23 @@ test('un valor que ni tienes ni vigilas solo se puede añadir', async ({ page, i
   await expect(tools(page).locator('.preview__add')).toContainText('Añadir a');
   for (const name of ['Compra', 'Venta', 'Dividendo']) await expect(button(page, name)).toHaveCount(0);
 });
+
+test('desde «Visitados», lo que ya vigilas se edita en su lista y el menú marca dónde está', async ({ page, isMobile }) => {
+  await page.goto('/demo/lista/visitados');
+  await page.locator('.name-btn').first().click();
+  const dialog = page.locator('.dialog--preview');
+  await expect(dialog.locator('.preview__in-list')).toHaveText('En Mi vigilancia');
+  await tools(page).getByRole('button', { name: 'Otra lista' }).click();
+  const item = (name: string) => page.getByRole('menuitem', { name });
+  for (const name of ['Mi vigilancia', 'S&P 500']) await expect(item(name)).toBeDisabled();
+  await expect(item('Bolsa española')).toBeEnabled();
+  await page.keyboard.press('Escape');
+
+  if (isMobile) await dialog.getByRole('button', { name: 'Datos' }).click();
+  await dialog.locator('.sheet__edit').first().click();
+  const first = dialog.locator('form input:visible').first();
+  await first.fill('12,34');
+  await first.press('Enter');
+  await expect(dialog.locator('.sheet__save')).toHaveCount(0);
+  await expect(dialog.locator('.xp')).toContainText('12,34');
+});

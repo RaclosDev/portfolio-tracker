@@ -836,7 +836,7 @@ function AppScreen({ route }: { route: AppRoute }) {
       <Suspense fallback={null}>
         {editing && (addTo ?? ownListId) && (
           <ItemDialog
-            listId={(addTo ?? ownListId)!}
+            listId={editing === 'new' ? (addTo ?? ownListId)! : editing.item.listId}
             row={editing === 'new' ? null : editing}
             settings={view?.settings ?? settings}
             fx={view?.fx ?? {}}
@@ -865,7 +865,7 @@ function AppScreen({ route }: { route: AppRoute }) {
             saved={isVisited ? view?.rows.find((r) => r.item.symbol === peek.symbol.toUpperCase()) : undefined}
             settings={view?.settings ?? settings}
             lists={lists}
-            listId={ownListId}
+            listId={isVisited ? null : ownListId}
             holdings={carteraModel?.valuation.open}
             onBought={(row) => void openOperation(boughtDraft(row))}
             onSold={(row, holding) => void openOperation(soldDraft(row, holding))}
