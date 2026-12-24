@@ -191,7 +191,7 @@ test('importar operaciones: la divisa del archivo no se pierde, y si algo apunta
 
 test('importar operaciones: la duda enseña con qué entraría, y las iguales se marcan de una vez (215 y 221)', async ({ page, isMobile }) => {
   const { dialog, load } = await openImport(page);
-  await load('Fecha;Ticker;Concepto;Títulos;Precio;Importe EUR;Estado\n14/03/2025;ZZZ;COMPRA VALORES;100;5;500;Ejecutada\n15/03/2025;ZZZ;VENTA VALORES;30;6;180;Contabilizada\n16/03/2025;ZZZ;VENTA VALORES;20;6;120;Contabilizada');
+  await load('Fecha;Ticker;Concepto;Títulos;Precio;Importe EUR;Estado\n14/03/2025;ZZZ;COMPRA VALORES;100;5;500;Ejecutada\n15/03/2025;ZZZ;VENTA VALORES;30;6;180;En estudio\n16/03/2025;ZZZ;VENTA VALORES;20;6;120;En estudio');
   await dialog.getByLabel('Todas las filas son…').selectOption('buy');
   await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
   await expect(dialog.getByText('1 correcta · 2 con errores')).toBeVisible();
@@ -204,7 +204,7 @@ test('importar operaciones: la duda enseña con qué entraría, y las iguales se
 
 test('importar operaciones: una duda que además es duplicada se puede marcar tras confirmar las coincidencias (222)', async ({ page }) => {
   const { dialog, load } = await openImport(page);
-  await load('Fecha;Ticker;Tipo;Títulos;Precio;Estado\n14/03/2025;ZZZ;Compra;10;5;Ejecutada\n14/03/2025;ZZZ;Compra;10;5;Contabilizada');
+  await load('Fecha;Ticker;Tipo;Títulos;Precio;Estado\n14/03/2025;ZZZ;Compra;10;5;Ejecutada\n14/03/2025;ZZZ;Compra;10;5;En estudio');
   await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
   const doubt = dialog.getByRole('checkbox', { name: 'Añadir fila 3' });
   await expect(dialog.getByText('Posible duplicada', { exact: true })).toBeVisible();

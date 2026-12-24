@@ -527,7 +527,7 @@ const SELL_TEXT = /^(?:venta|vta|reembolso|sell|sold|sale)\b/;
 const FUND_NAME = /\b(?:fi|fil|fim|sicav|fcp|funds?|etf|ucits|aristocrats|select|split corp)\b/;
 
 /** Estado de una orden que se hizo y de una que no; el de la orden entera, no una palabra dentro de una nota. */
-const DONE = /^(?:totalmente |fully )?(?:ejecutad|finalizad|completad|realizad|liquidad|confirmad|filled|executed|completed?\b|settled|done\b)/;
+const DONE = /^(?:totalmente |fully )?(?:ejecutad|finalizad|completad|realizad|liquidad|contabilizad|procesad|confirmad|filled|executed|completed?\b|settled|done\b)/;
 const NOT_DONE = /\b(?:rechazad|cancelad|anulad|denegad|caducad|expirad|fallid|pendiente|en curso|no ejecutad|cancell?ed|rejected|expired|failed|pending|not (?:executed|filled)|unfilled|voided)/;
 const STATUS_TITLE = /\b(?:estado|estatus|status|state|situacion)\b/;
 
