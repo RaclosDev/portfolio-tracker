@@ -146,3 +146,72 @@ test('con un filtro guardado, al volver también sale la gráfica de la última 
   await expect(heading(page)).toContainText('resultado del periodo');
   expect(s.ops).toHaveLength(1);
 });
+
+const pressed = (page: Page) => page.locator('.portfolio-charts button[aria-pressed="true"]').allInnerTexts();
+/** Va a otra pestaña de Cartera y vuelve al Resumen. */
+async function leaveAndBack(page: Page) {
+  await page.getByRole('tab', { name: /Registro/ }).click();
+  await expect(chart(page)).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Resumen' }).click();
+  await expect(chart(page)).toBeVisible();
+}
+
+test('Evolución conserva la gráfica y el periodo; al arrancar, la gráfica sale puesta desde el primer momento y el periodo vuelve a 1A', async ({ page }) => {
+  const s = await open(page, () => Promise.resolve({ json: history(1) }));
+  await page.goto('/cartera');
+  await expect(chart(page)).toBeVisible();
+  await page.getByRole('button', { name: 'Valor', exact: true }).click();
+  await page.getByRole('button', { name: 'Todo', exact: true }).click();
+  await leaveAndBack(page);
+  expect(await pressed(page)).toEqual(['Valor', 'Todo']);
+  await expect(heading(page)).toContainText('capital en acciones');
+  await expect.poll(() => s.calls.find((c) => c.path === '/api/prefs' && c.method === 'PATCH')?.body).toEqual({ 'watchlist.cartera.evolucion': 'value' });
+
+  // Lo que se ve en cada cambio de la página, desde que aparece la tarjeta.
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    (window as unknown as { __seen: string[] }).__seen = seen;
+    new MutationObserver(() => {
+      const card = document.querySelector('.portfolio-charts');
+      if (card) seen.push(Array.from(card.querySelectorAll('button[aria-pressed="true"]'), (b) => b.textContent).join(' '));
+    }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+  });
+  await page.reload();
+  await expect(chart(page)).toBeVisible();
+  await expect(heading(page)).toContainText('capital en acciones');
+  expect(new Set(await page.evaluate(() => (window as unknown as { __seen: string[] }).__seen))).toEqual(new Set(['Valor 1A']));
+});
+
+test('«vs índice» y el periodo se recuerdan solo con la app abierta', async ({ page }) => {
+  await open(page, () => Promise.resolve({ json: history(1) }));
+  await page.goto('/cartera');
+  await expect(chart(page)).toBeVisible();
+  await page.getByRole('button', { name: 'vs índice' }).click();
+  await page.getByRole('button', { name: '3M', exact: true }).click();
+  await leaveAndBack(page);
+  expect((await pressed(page)).filter((t) => ['vs índice', '3M'].includes(t))).toEqual(['vs índice', '3M']);
+  await page.reload();
+  await expect(chart(page)).toBeVisible();
+  expect(await pressed(page)).toEqual(['Resultado', '1A']);
+});
+
+test('una gráfica guardada que no existe se queda en Resultado', async ({ page }) => {
+  await open(page, () => Promise.resolve({ json: history(1) }));
+  await page.addInitScript(() => localStorage.setItem('watchlist.cartera.evolucion', JSON.stringify('otra')));
+  await page.goto('/cartera');
+  await expect(chart(page)).toBeVisible();
+  expect(await pressed(page)).toEqual(['Resultado', '1A']);
+});
+
+test('con ganancias de céntimos, el eje no repite cifras', async ({ page }) => {
+  await open(page, () => Promise.resolve({ json: history(0.0025) }));
+  await page.goto('/cartera');
+  await expect(chart(page)).toBeVisible();
+  const axis = async () => (await chart(page).locator('g > text').allTextContents());
+  const labels = await axis();
+  expect(labels.length).toBeGreaterThan(2);
+  expect(new Set(labels).size).toBe(labels.length);
+  // El modo privado sigue quitando las cifras al momento.
+  await page.getByRole('button', { name: 'Modo privado: ocultar mis importes' }).click();
+  expect(new Set(await axis())).toEqual(new Set(['']));
+});

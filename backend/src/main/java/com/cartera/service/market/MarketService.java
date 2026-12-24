@@ -64,6 +64,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Capa de caché sobre las fuentes de mercado: memoria con TTL para no pedir lo mismo en cada refresco y la tabla
@@ -86,6 +87,11 @@ public class MarketService {
     private static final long TARGETS_POSTPONED_MS = 20 * 60_000;
     /** Fallos seguidos al renovar consensos con los que se deja el resto para más tarde: la fuente no los da ahora. */
     static final int TARGETS_GIVE_UP = 3;
+    /**
+     * Antigüedad máxima del precio con el que se contesta sin esperar. Corta a propósito: el de ayer puede ser de antes
+     * de un split que ya está apuntado en la cartera, y el valor saldría multiplicado.
+     */
+    static final long LAST_MAX_AGE_MS = 60 * 60_000L;
     /** Un precio que se multiplica o divide por esto entre dos lecturas puede ser un split. */
     private static final double JUMP = 1.3;
     /** Con un último precio más viejo que esto (un puente) el salto no dice nada. */
@@ -186,6 +192,9 @@ public class MarketService {
     private final Set<String> quotesUnsaved = ConcurrentHashMap.newKeySet();
     /** Símbolos ya buscados en la base de datos como reserva: no se vuelven a leer. */
     private final Set<String> quotesLoaded = ConcurrentHashMap.newKeySet();
+    /** Lo que las fuentes no han dado la última vez que se les pidió ({@link #getLastQuotes}). */
+    private final Cache<String, Boolean> quotesFailed = Caffeine.newBuilder().maximumSize(10_000)
+            .expireAfterWrite(1, TimeUnit.HOURS).build();
     private final Map<String, CompletableFuture<Quote>> quotePending = new ConcurrentHashMap<>();
     /** Desde cuándo llegan precios de un valor en otra divisa que la conocida (fuente alternativa): ver {@link #currencyChanged}. */
     private final Map<String, Long> currencyMismatchSince = Caffeine.newBuilder().maximumSize(10_000)
@@ -336,6 +345,60 @@ public class MarketService {
         return out;
     }
 
+    /**
+     * Para la primera pantalla: el último precio conocido (memoria o base de datos) si es de hace menos de
+     * {@link #LAST_MAX_AGE_MS}, sin esperar a la fuente, y se renueva por detrás. {@code renew} se pone a true si alguno
+     * se está renovando: la web vuelve a pedir enseguida. No se marcan {@code stale}, que es «la fuente ha fallado».
+     *
+     * <p>Los que no tienen un precio reciente se esperan, como en {@link #getQuotes}; salvo los que la fuente no acaba de
+     * dar, que salen con lo que haya: uno solo retirado de bolsa haría esperar siempre a los demás.
+     */
+    public Map<String, Quote> getLastQuotes(List<String> symbols, long maxAgeMs, AtomicBoolean renew) {
+        List<String> unique = List.copyOf(new LinkedHashSet<>(symbols));
+        List<String> unread = unique.stream().filter(sym -> !quotesLoaded.contains(sym)).toList();
+        loadAll("quote", unread, data -> stored.treeToValue(data, Quote.class))
+                .forEach((sym, saved) -> {
+                    if (saved.value() != null) mem.asMap().putIfAbsent("quote:" + sym, aged(saved));
+                });
+        quotesLoaded.addAll(unread); // al final: la lista y la cartera se piden a la vez y la otra aún no lo vería
+        long now = System.currentTimeMillis();
+        Set<String> waited = unique.stream().filter(sym -> {
+            Entry<Quote> last = lastQuote(sym);
+            return (last == null || now - last.fetchedAt() >= LAST_MAX_AGE_MS) && quotesFailed.getIfPresent(sym) == null;
+        }).collect(Collectors.toCollection(LinkedHashSet::new));
+        Map<String, Quote> fresh = waited.isEmpty() ? Map.of() : getQuotes(List.copyOf(waited), false, maxAgeMs);
+        Map<String, Quote> out = new LinkedHashMap<>();
+        List<String> old = new ArrayList<>();
+        for (String sym : unique) {
+            if (waited.contains(sym)) {
+                if (fresh.get(sym) != null) out.put(sym, fresh.get(sym));
+                continue;
+            }
+            Entry<Quote> last = lastQuote(sym);
+            long age = last == null ? Long.MAX_VALUE : now - last.fetchedAt();
+            if (last != null) out.put(sym, age < LAST_MAX_AGE_MS ? last.value() : last.value().withStale(true));
+            if (last == null || age >= (last.value().asOf() != null ? quoteTtlMs : Math.min(maxAgeMs, quoteTtlMs))) old.add(sym);
+        }
+        if (!old.isEmpty()) {
+            renew.set(true);
+            // Quien vuelva a pedirlos mientras tanto espera a esta misma petición (quotePending).
+            workers.execute(() -> getQuotes(old, false, maxAgeMs));
+        }
+        return out;
+    }
+
+    /**
+     * Lo guardado en la base de datos lleva la hora en que se escribió (cada seis horas y al apagar), no la del precio:
+     * uno de hace horas, guardado al reiniciar, parecía recién pedido.
+     */
+    private static Entry<Quote> aged(Entry<Quote> saved) {
+        try {
+            return new Entry<>(saved.value(), Math.min(saved.fetchedAt(), Instant.parse(saved.value().fetchedAt()).toEpochMilli()));
+        } catch (RuntimeException e) {
+            return saved;
+        }
+    }
+
     private Map<String, Quote> fetchQuotes(List<String> missing) {
         Map<String, Quote> out = new HashMap<>();
         long now = System.currentTimeMillis();
@@ -357,8 +420,10 @@ public class MarketService {
                 // En directo llega una cada pocos segundos: se guarda en la base de datos solo de vez en cuando, como
                 // reserva para cuando la fuente falle tras un reinicio. Así el vigilante no la despierta.
                 quotesUnsaved.add(sym);
+                quotesFailed.invalidate(sym);
                 out.put(sym, quote);
             } else {
+                quotesFailed.put(sym, true);
                 // Sin precio nuevo: el último en memoria y, si no hay, el guardado (se lee una sola vez).
                 Entry<Quote> last = lastQuote(sym);
                 if (last != null && last.value() != null) out.put(sym, last.value().withStale(true));
@@ -372,7 +437,7 @@ public class MarketService {
         Entry<Quote> last = memGet("quote:" + sym);
         if (last == null && quotesLoaded.add(sym)) {
             last = load("quote", sym, Quote.class);
-            if (last != null && last.value() != null) mem.put("quote:" + sym, last);
+            if (last != null && last.value() != null) mem.put("quote:" + sym, last = aged(last));
         }
         return last != null && last.value() != null ? last : null;
     }
@@ -587,6 +652,16 @@ public class MarketService {
      * factor ×100. {@code date} pide el cierre de ese día; {@code staleOut} recoge las que salen de lo guardado.
      */
     public Map<String, Double> getFxRates(String base, List<String> currencies, LocalDate date, Set<String> staleOut) {
+        return fxRates(base, currencies, date, staleOut, null);
+    }
+
+    /** Los de ahora, sin esperar a la fuente si hay un cambio reciente (ver {@link #getLastQuotes}). */
+    public Map<String, Double> getLastFxRates(String base, List<String> currencies, Set<String> staleOut, AtomicBoolean renew) {
+        return fxRates(base, currencies, null, staleOut, renew);
+    }
+
+    private Map<String, Double> fxRates(String base, List<String> currencies, LocalDate date, Set<String> staleOut,
+                                        AtomicBoolean renew) {
         Map<String, Double> rates = new ConcurrentHashMap<>();
         rates.put(base, 1.0);
         Set<String> majors = new LinkedHashSet<>();
@@ -605,7 +680,7 @@ public class MarketService {
             });
         } else {
             List<String> pairs = majors.stream().map(c -> base + c + "=X").toList();
-            Map<String, Quote> quotes = getQuotes(pairs);
+            Map<String, Quote> quotes = renew != null ? getLastQuotes(pairs, quoteTtlMs, renew) : getQuotes(pairs);
             for (String c : majors) {
                 Quote q = quotes.get(base + c + "=X");
                 if (q == null || q.price() == null || q.price() == 0) continue;

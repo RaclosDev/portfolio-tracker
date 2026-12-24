@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyInstrumentChange, detectImportColumns, detectImportHeader, discoverImportInstruments, importDate, dateOrder, importMappingProblems,
-  importNumber, importOptionsSchema, importRatio, operationFingerprint, previewImport, type Cell, type ImportOptions,
+  importNumber, importOptionsSchema, importRatio, operationFingerprint, previewImport, seenOperations, signedTypes, type Cell, type ImportOptions,
 } from './import.ts';
 import { computeLedger } from './ledger.ts';
 import { instrumentInputSchema, operationInputSchema } from './schemas.ts';
@@ -273,5 +273,75 @@ describe('P2-9: cambio de divisa solo donde hace falta', () => {
     const existing = ['AMS', 'XET'].map((ticker) => instrumentInputSchema.parse({ ticker, isin }));
     const opts = options({ columns: { ticker: 0, isin: 1, type: 2 } });
     expect(discoverImportInstruments([['XET', isin, 'Compra'], ['AMS', isin, 'Compra']], opts, existing).map((i) => i.ticker)).toEqual(['XET', 'AMS']);
+  });
+});
+
+describe('sin columna de tipo, el signo dice si es compra o venta', () => {
+  const read = (head: Cell[], data: Cell[][], patch: Partial<ImportOptions> = {}) => {
+    const opts = options({ columns: detectImportColumns(head), defaultType: 'buy', ...patch });
+    return previewImport([head, ...data], 0, opts, discoverImportInstruments(data, opts, [])).map((r) => r.operation?.type ?? r.errors);
+  };
+  const shares = ['Fecha', 'Ticker', 'Cantidad', 'Precio'], amount = [...shares, 'Importe'];
+
+  it('con cantidades de los dos signos, la negativa es venta, elija lo que elija el usuario', () => {
+    const data = [['2026-01-15', 'AAA', 10, 12], ['2026-02-15', 'AAA', -4, 15]];
+    for (const defaultType of ['buy', 'sell', undefined] as const) expect(read(shares, data, { defaultType })).toEqual(['buy', 'sell']);
+    // El importe con el signo de la caja no lo cambia.
+    expect(read(amount, [['2026-01-15', 'AAA', 10, 12, -120], ['2026-02-15', 'AAA', -4, 15, 60]])).toEqual(['buy', 'sell']);
+  });
+
+  it('con la cantidad sin signo, el importe que sale es compra y el que entra es venta', () => {
+    expect(read(amount, [['2026-01-15', 'AAA', 10, 12, -120], ['2026-02-15', 'AAA', 4, 15, 60], ['2026-02-16', 'AAA', 4, 15, null]]))
+      .toEqual(['buy', 'sell', ['Falta el signo que dice si es compra o venta.']]);
+  });
+
+  it('con todas las filas del mismo signo manda el tipo elegido, y un cobro no se convierte en venta', () => {
+    expect(read(shares, [['2026-01-15', 'AAA', -10, 12], ['2026-02-15', 'AAA', -4, 15]])).toEqual(['buy', 'buy']);
+    expect(read(amount, [['2026-01-15', 'AAA', -10, 12, -120], ['2026-02-15', 'AAA', -4, 15, 60]])).toEqual(['buy', 'buy']);
+    expect(signedTypes([['2026-01-15', 'AAA', 10], ['2026-01-16', 'AAA', -10]], options({ columns: { amount: 2 }, defaultType: 'dividend' }))).toBeNull();
+  });
+
+  it('si el signo ya lo dice, no pide el tipo', () => {
+    const opts = options({ columns: { date: 0, ticker: 1, shares: 2, price: 3 } });
+    expect(importMappingProblems(opts)).toHaveLength(1);
+    expect(importMappingProblems(opts, true)).toHaveLength(0);
+  });
+});
+
+describe('fechas y cifras tal como las escriben los brókeres', () => {
+  it('lee el año con dos cifras, la hora sin cero, las barras y la fecha seguida', () => {
+    for (const value of ['14/03/25', '14/3/2025 9:05', '14/03/2025, 09:05:30', '2025/03/14', '20250314', 20250314, '2025-03-14, 10:30:00', '2025-3-14'])
+      expect(importDate(value, 'dmy'), String(value)).toBe('2025-03-14');
+    expect(importDate('01/02/98', 'dmy')).toBe('1998-02-01');
+    expect(importDate('2025/12/31, 23:30Z', 'auto')).toBe('2026-01-01');
+    expect(dateOrder(['03/14/25'])).toBe('mdy');
+    for (const bad of ['14/03/202', '2025/03-14', '20251340', '31/02/25']) expect(() => importDate(bad, 'dmy'), bad).toThrow();
+    expect(() => importDate('03/04/25', 'auto')).toThrow(/ambigua/);
+  });
+
+  it('lee cifras con la divisa o el signo +, y no pierde los peniques', () => {
+    expect(['5,00 EUR', '+10', 'USD 12.50', '-1.234,56 EUR', 'EUR -3,5', '(5,00) EUR'].map((v) => importNumber(v, 'auto'))).toEqual([5, 10, 12.5, -1234.56, -3.5, -5]);
+    for (const bad of ['520 GBp', '520 GBX', '+-5', 'EUR', '10 títulos']) expect(() => importNumber(bad, 'auto'), bad).toThrow();
+  });
+});
+
+describe('duplicadas con el bróker asignado después', () => {
+  const op = operationInputSchema.parse({ date: '2025-03-14', ticker: 'SAN', type: 'buy', shares: 10, price: 5, amountEur: 50 });
+  it('sin bróker en una de las dos coincide con cualquiera; con dos distintos, no', () => {
+    expect(seenOperations([{ ...op, broker: 'ING' }]).has(op)).toBe(true);
+    expect(seenOperations([op]).has({ ...op, broker: 'ING' })).toBe(true);
+    expect(seenOperations([{ ...op, broker: 'ING' }]).has({ ...op, broker: ' ing ' })).toBe(true);
+    expect(seenOperations([{ ...op, broker: 'ING' }]).has({ ...op, broker: 'DEGIRO' })).toBe(false);
+    expect(seenOperations([{ ...op, broker: 'ING' }]).has({ ...op, amountEur: 51 })).toBe(false);
+  });
+});
+
+describe('columna de cotización del Registro exportado', () => {
+  it('la «Cotización» de un bróker no se toma por símbolo, y sin la columna todo sigue igual', () => {
+    expect(detectImportColumns(['Fecha', 'Ticker', 'Cotización'])).toEqual({ date: 0, ticker: 1 });
+    const opts = options({ columns: detectImportColumns(['Ticker', 'Tipo', 'Cotización (Yahoo)']) });
+    expect(discoverImportInstruments([['SAN', 'Compra', 'SAN.MC'], ['KO', 'Compra', null]], opts, []).map((i) => i.symbol)).toEqual(['SAN.MC', null]);
+    // Lo ya guardado manda, aunque se dejara sin cotización.
+    expect(discoverImportInstruments([['SAN', 'Compra', 'SAN.MC']], opts, [instrumentInputSchema.parse({ ticker: 'SAN' })])[0]!.symbol).toBeNull();
   });
 });

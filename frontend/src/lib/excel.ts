@@ -195,13 +195,14 @@ export function registroSheet(operations: Operation[], instruments: readonly Ins
       num(o.lotRef, '0'),
       str(o.needsReview ? 'Sí' : null),
       str(o.source === 'manual' ? 'Manual' : 'Excel'),
+      str(instrument?.symbol),
     ];
   });
   return sheet(
     name,
     [head(['Fecha', 'Ticker', 'Tipo', 'Acciones', 'Precio', 'Comisiones', 'Cambio', 'Importe €', 'Ret. España', 'Ret. origen', 'Split', 'Bróker', 'Notas', 'Referencia del traspaso',
-      'Divisa', 'ISIN', 'Nombre', IMPORT_FIELDS.dayOrder, IMPORT_FIELDS.sourceRef, IMPORT_FIELDS.lotRef, IMPORT_FIELDS.needsReview, IMPORT_FIELDS.source]), ...ops],
-    [11, 10, 22, 10, 10, 11, 9, 13, 11, 11, 7, 12, 40, 28, 7, 14, 28, 13, 21, 22, 11, 8],
+      'Divisa', 'ISIN', 'Nombre', IMPORT_FIELDS.dayOrder, IMPORT_FIELDS.sourceRef, IMPORT_FIELDS.lotRef, IMPORT_FIELDS.needsReview, IMPORT_FIELDS.source, IMPORT_FIELDS.symbol]), ...ops],
+    [11, 10, 22, 10, 10, 11, 9, 13, 11, 11, 7, 12, 40, 28, 7, 14, 28, 13, 21, 22, 11, 8, 18],
   );
 }
 
@@ -298,6 +299,9 @@ export async function readSpreadsheet(file: File): Promise<ReadSheet[]> {
     return [{ name: file.name.replace(/\.[^.]+$/, ''), data: parseCsv(decodeCsv(await file.arrayBuffer())) }];
   }
   const { default: readXlsxFile } = await import('read-excel-file/browser');
-  const sheets = await readXlsxFile(file);
+  const sheets = await readXlsxFile(file).catch(() => {
+    // La librería lo dice en inglés («invalid zip data»).
+    throw new Error('Este archivo no es un Excel .xlsx válido.');
+  });
   return sheets.map((s) => ({ name: s.sheet, data: s.data as InCell[][] }));
 }

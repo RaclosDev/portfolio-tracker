@@ -38,6 +38,9 @@ export function seedFromSnapshot(qc: QueryClient, account: string | null): boole
     if (snap.account !== account || Date.now() - snap.savedAt > SNAPSHOT_MAX_AGE_MS) return false;
     if (saved != null && snap.data.listId !== saved) return false;
     claimLocalPrefs(account);
+    // Lo que se estaba renovando entonces no se pide aparte: la primera pantalla de ahora ya está en camino.
+    delete snap.data.portfolio?.renew;
+    delete snap.data.watchlist?.renew;
     apply(qc, snap.data);
     return true;
   } catch {

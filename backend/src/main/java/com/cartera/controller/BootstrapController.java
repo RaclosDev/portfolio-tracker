@@ -57,7 +57,8 @@ public class BootstrapController {
     /**
      * {@code list}: la lista que el navegador tenía abierta (si ya no existe, la primera). {@code page} (la pantalla
      * visible) se acepta pero ya no cambia nada: los precios salen de la caché normal, no casi en directo, porque
-     * pedirlos a la fuente retrasaba la primera pantalla 2-3 s y la pantalla visible los refresca a los dos segundos.
+     * pedirlos a la fuente retrasaba la primera pantalla 2-3 s y la pantalla visible los refresca enseguida. Si han
+     * caducado salen los últimos y se renuevan por detrás ({@code renew}).
      */
     @GetMapping
     public Bootstrap get(@AuthenticationPrincipal CurrentUser user,
@@ -67,7 +68,7 @@ public class BootstrapController {
         long maxAge = portfolio.defaultMaxAgeMs();
         // La cartera en paralelo: si hay que pedir cotizaciones, las dos esperas a la fuente se solapan.
         CompletableFuture<CarteraView> pf = CompletableFuture.supplyAsync(
-                () -> portfolio.view(id, false, maxAge),
+                () -> portfolio.firstView(id, maxAge),
                 r -> AppThreads.start("bootstrap-cartera", r));
 
         List<ListResponse> all = lists.all(id);
@@ -75,7 +76,7 @@ public class BootstrapController {
                 : all.stream().map(ListResponse::id).filter(l -> l.equals(list)).findFirst()
                         .orElse(all.isEmpty() ? null : all.getFirst().id());
         WatchlistView wl = listId == null ? null
-                : listId == VISITED_LIST_ID ? views.visited(id, false, null) : views.view(id, listId, false, null);
+                : listId == VISITED_LIST_ID ? views.visited(id, false, null, true) : views.view(id, listId, false, null, true);
 
         try {
             return new Bootstrap(settings.get(id), all, visited.list(id), alerts.touchedOrders(id), listId, wl, pf.join(),

@@ -218,12 +218,14 @@ public class OperationService {
     public ImportResponse importOperations(UUID userId, ImportRequest data) {
         // Serializa importaciones y altas manuales para comprobar duplicados sobre el estado definitivo.
         operations.lockPortfolio(userId);
-        Set<String> seen = new HashSet<>();
-        operations.findAllOrdered(userId).forEach(o -> seen.add(fingerprint(OperationResponse.of(o).toRequest())));
+        SeenOperations seen = new SeenOperations();
+        operations.findAllOrdered(userId).forEach(o -> seen.add(OperationResponse.of(o).toRequest()));
         boolean allowDuplicates = Boolean.TRUE.equals(data.allowDuplicates());
         List<OperationRequest> additions = new ArrayList<>();
         for (OperationRequest op : data.operations()) {
-            if (seen.add(fingerprint(op)) || allowDuplicates) additions.add(op);
+            if (!allowDuplicates && seen.contains(op)) continue;
+            seen.add(op);
+            additions.add(op);
         }
         rejectOutOfRange(additions.stream()
                 .flatMap(op -> op.outOfRange().stream().map(w -> op.ticker() + " · " + op.date() + " · " + w)).toList());
@@ -271,9 +273,14 @@ public class OperationService {
 
     /** Huella para no importar dos veces el mismo movimiento (no cuentan el origen, las notas ni la revisión). */
     public static String fingerprint(OperationRequest o) {
+        return movement(o) + "|" + normalizeText(o.broker());
+    }
+
+    /** La huella sin el bróker, que se puede haber asignado después. */
+    static String movement(OperationRequest o) {
         return String.join("|", o.date(), o.ticker().toUpperCase(), o.type().code(), n(o.shares()), n(o.price()),
                 n(o.amountEur()), n(o.fees()), n(o.fxRate()), n(zero(o.withholdingEs())), n(zero(o.withholdingForeign())),
-                n(o.splitRatio()), normalizeText(o.broker()), String.valueOf(o.transferRef()));
+                n(o.splitRatio()), String.valueOf(o.transferRef()));
     }
 
     // ------------------------------------------------------------------------------------------------------------
@@ -365,7 +372,7 @@ public class OperationService {
         return new BigDecimal(v).round(TWELVE).stripTrailingZeros().toPlainString();
     }
 
-    private static String normalizeText(String v) {
+    static String normalizeText(String v) {
         String s = Normalizer.normalize(v == null ? "" : v.trim(), Normalizer.Form.NFD);
         return s.replaceAll("\\p{M}", "").toLowerCase().replaceAll("[_\\s.-]+", " ");
     }

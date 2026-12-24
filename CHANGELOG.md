@@ -4,6 +4,40 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 **Formato.** Una entrada por día de despliegue, la más reciente arriba, con el título `## AAAA-MM-DD` y los cambios agrupados por área (Cálculos y renta, Seguridad, Backend, Web, Gráfico, Operación…). Cada línea dice qué cambia en una frase y termina con el número del pull request. Lo que obliga a hacer algo al desplegar (una variable nueva, una migración) va también en **Al desplegar**. Las actualizaciones de dependencias solo se apuntan si arreglan una vulnerabilidad o cambian el comportamiento.
 
+## 2026-12-24
+
+### Cartera
+
+- Lista y Cartera se abren por donde las dejaste al pasar de una a otra (#348).
+- Evolución recuerda la gráfica elegida y, mientras la app está abierta, también el periodo y «vs índice» (#348).
+- En Reparto por valor, tocar un valor abre su ficha (#348).
+- Al abrir una ficha desde Reparto, Exposición, Dividendos o Renta, el foco va a ella, y se conserva el filtro si ya deja ver ese valor (#348).
+- El eje de Evolución ya no repite cifras cuando la ganancia es de céntimos (#348).
+
+### Importar, exportar y copias
+
+- Importar operaciones: si el archivo no trae el tipo, las cantidades negativas entran como ventas. Se leen más formatos de fecha y cifras con divisa, y se avisa de la posible duplicada aunque el bróker se asignara después (#348).
+- El Excel del Registro guarda la cotización de cada valor y la recupera al importarlo (#348).
+- Importar listas: funcionan las listas largas, se puede reintentar si fallan las cotizaciones y el Excel propio conserva sus tickers (#348).
+- Copias: se ven todas con «Ver más», con los botones alineados, y el resultado de restaurar o importar sale en un aviso a la vista (#348).
+
+### Gráfico
+
+- La cuenta atrás de las velas de 1h y 4h es la buena en valores de Estados Unidos (#348).
+- Un toque con algo de temblor ya pone y elige dibujos (#348).
+- «Cierre anterior» no usa el precio de fuera de horario, y las zonas de Fibonacci conservan número y color al desplazarse (#348).
+- Clonar y pegar apartan la copia, y el texto anclado no se sale y se mueve con la selección (#348).
+- Las etiquetas de la regla y los rangos no se cortan, el emoji se ve al elegirlo y los campos tienen el estilo de la app (#348).
+- En las velas de minutos y horas, el último precio entra en la vela en curso en vez de salir como otra suelta (#348).
+
+### Velocidad y móvil
+
+- La primera pantalla sale al momento con los últimos precios y se ponen al día enseguida (#348).
+- La composición de un fondo ya no se queda una semana con solo diez empresas si la fuente principal falla un momento (#348).
+- Abrir un fondo grande no espera varias veces a los tickers, y se completan antes las empresas de más peso (#348).
+- App de Android: con la sesión caducada, entrar con Google no pierde lo que estabas escribiendo (#348).
+- Tocar un aviso con la demo o una página legal abierta lleva a la app, y no deja esa pestaña en blanco (#348).
+
 ## 2026-12-23
 
 ### Cartera

@@ -10,7 +10,7 @@ import type {
   Time,
 } from 'lightweight-charts';
 import { esFixed } from './chart/constants.ts';
-import { channelOffset, DEFAULT_DRAWING_COLOR, FIB_EXT_LEVELS, FIB_LEVELS, FIB_TIME, GANN_RATIOS, regression, TEXT_TYPES, toLogical, type Step } from './chartDrawing.ts';
+import { channelOffset, DEFAULT_DRAWING_COLOR, FIB_EXT_LEVELS, FIB_LEVELS, FIB_TIME, GANN_RATIOS, regression, round7, toLogical, type Step } from './chartDrawing.ts';
 
 export type XY = [number, number];
 export type Seg = [number, number, number, number];
@@ -178,6 +178,20 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     return x == null || y == null ? null : [x, y];
   }
 
+  /** Esquina del texto anclado (fracción del panel guardada en `levels`), sin que se salga por abajo ni por la derecha. */
+  private anchor(d: Shape, dx = 0, dy = 0): XY {
+    const [fx = 0.1, fy = 0.1] = d.levels ?? [];
+    const w = textWidth(d.text || DEFAULT_TEXT);
+    return [Math.max(0, Math.min(this.width - w - 4, fx * this.width + dx)), Math.max(0, Math.min(this.height - 24, fy * this.height + dy))];
+  }
+  /** Texto anclado llevado `dx`, `dy` píxeles desde donde se ve. */
+  moveAnchored(d: ChartDrawing, dx: number, dy: number): ChartDrawing {
+    if (!this.width || !this.height) return d;
+    const [x0, y0] = this.anchor(d);
+    const [x, y] = this.anchor({ ...d, levels: [x0 / this.width, y0 / this.height] }, dx, dy);
+    return { ...d, levels: [round7(x / this.width), round7(y / this.height)] };
+  }
+
   geo(d: Shape): Geo {
     const W = this.width;
     const H = this.height;
@@ -192,10 +206,8 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       return x == null ? EMPTY : { lines: [[x, 0, x, H]], areas: [], handles: [[x, H / 2]] };
     }
     if (d.type === 'anchoredtext') {
-      // Fracción del panel guardada en levels: no se mueve con el gráfico.
-      const [fx = 0.1, fy = 0.1] = d.levels ?? [];
-      const x = fx * W;
-      const y = fy * H + 18;
+      const [x, top] = this.anchor(d);
+      const y = top + 18;
       const w = textWidth(d.text || DEFAULT_TEXT);
       return { lines: [], areas: [box(x - 4, y - 18, x + w + 4, y + 5)], handles: [[x, y]] };
     }
@@ -360,7 +372,8 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         const lines: Seg[] = [];
         for (const n of FIB_TIME) {
           const x = this.lx(la + n * unit);
-          if (x != null && x >= -1 && x <= W + 1) lines.push([x, 0, x, H]);
+          // También las que quedan fuera: el número y el color de cada una van por su orden.
+          if (x != null) lines.push([x, 0, x, H]);
         }
         return { lines, areas: [], handles: [a, b] };
       }
@@ -715,6 +728,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         ctx.font = LABEL_FONT;
         ctx.lineWidth = 1;
         g.lines.forEach((seg, i) => {
+          if (seg[0] < -1 || seg[0] > this.width + 1) return;
           ctx.strokeStyle = FIB_COLORS[i % FIB_COLORS.length]!;
           ctx.fillStyle = ctx.strokeStyle;
           stroke([seg]);
@@ -786,7 +800,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
         stroke(g.lines);
         const [a, b] = g.handles;
         const [p0, p1] = d.points;
-        if (a && b && p0 && p1) this.paintTag(ctx, this.info(p0, p1), (a[0] + b[0]) / 2, Math.max(a[1], b[1]) + 6, p1.p >= p0.p ? this.colors.up : this.colors.down, Math.max(a[0], b[0]) > 0 && Math.min(a[0], b[0]) < this.width);
+        if (a && b && p0 && p1) this.paintTag(ctx, this.info(p0, p1), (a[0] + b[0]) / 2, Math.max(a[1], b[1]) + 6, p1.p >= p0.p ? this.colors.up : this.colors.down, this.inView(a, b));
         break;
       }
       default:
@@ -797,7 +811,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
       ctx.lineWidth = 1.5;
       ctx.strokeStyle = color;
       ctx.fillStyle = '#ffffff';
-      for (const h of TEXT_TYPES.has(d.type) && (d.type === 'text' || d.type === 'anchoredtext') ? [] : g.handles) {
+      for (const h of d.type === 'text' || d.type === 'anchoredtext' || d.type === 'emoji' ? [] : g.handles) {
         if (!h) continue;
         ctx.beginPath();
         ctx.arc(h[0], h[1], 4.5, 0, Math.PI * 2);
@@ -893,7 +907,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     if (d.type !== 'pricerange') { ctx.moveTo(a[0], my); ctx.lineTo(b[0], my); }
     ctx.stroke();
     const parts = [d.type !== 'daterange' && this.change(p0, p1), d.type !== 'pricerange' && `${this.bars(p0, p1)} ${this.unit()}`].filter(Boolean);
-    this.paintTag(ctx, parts.join(' · '), mx, Math.max(a[1], b[1]) + 6, color);
+    this.paintTag(ctx, parts.join(' · '), mx, Math.max(a[1], b[1]) + 6, color, this.inView(a, b));
   }
 
   /** Posición larga o corta: zona de beneficio (de la entrada al objetivo) y de pérdida (de la entrada al stop). */
@@ -948,7 +962,7 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     ctx.moveTo(a[0], my);
     ctx.lineTo(b[0], my);
     ctx.stroke();
-    this.paintTag(ctx, `${this.change(m.a, m.b)} · ${this.bars(m.a, m.b)} ${this.unit()}`, mx, Math.max(a[1], b[1]) + 6, color);
+    this.paintTag(ctx, `${this.change(m.a, m.b)} · ${this.bars(m.a, m.b)} ${this.unit()}`, mx, Math.max(a[1], b[1]) + 6, color, this.inView(a, b));
     ctx.restore();
   }
 
@@ -968,6 +982,10 @@ export class DrawingsPrimitive implements ISeriesPrimitive<Time> {
     const bars = this.bars(a, b);
     const days = Math.round((Date.parse(b.t.slice(0, 10)) - Date.parse(a.t.slice(0, 10))) / 86_400_000);
     return `${this.change(a, b)} · ${bars} ${Math.abs(bars) === 1 ? 'vela' : 'velas'} · ${days} ${Math.abs(days) === 1 ? 'día' : 'días'}`;
+  }
+  /** Si algo de lo que va de `a` a `b` está a la vista a lo ancho. */
+  private inView(a: XY, b: XY) {
+    return Math.max(a[0], b[0]) > 0 && Math.min(a[0], b[0]) < this.width;
   }
   /** Etiqueta de la regla: texto blanco sobre el color, centrado en `x`. `inside`: sin salirse por los lados. */
   private paintTag(ctx: CanvasRenderingContext2D, label: string, x: number, y: number, color: string, inside = false) {

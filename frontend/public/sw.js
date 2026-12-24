@@ -189,6 +189,11 @@ self.addEventListener('push', (event) => {
 // Con la app ya abierta se trae al frente y se le pide que vaya a la dirección del aviso (`/lista/4`…): antes solo se
 // traía al frente y el aviso no llevaba a ningún sitio. Se lo pide por mensaje en vez de con `navigate()`, que
 // recarga la página y perdería lo que hubiera a medias (la página cambia de pantalla sin recargar, lib/push.ts).
+// La demo y las páginas sueltas (`/privacidad.html`) no saben ir a esa dirección: no cuentan como app abierta.
+const isApp = (w) => {
+  const { origin, pathname } = new URL(w.url);
+  return origin === self.location.origin && !/^\/demo(\/|$)|\.html$/.test(pathname);
+};
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const target = new URL(event.notification.data?.url || '/', self.location.origin);
@@ -196,7 +201,7 @@ self.addEventListener('notificationclick', (event) => {
   const url = target.origin === self.location.origin ? target.href : self.location.origin + '/';
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (wins) => {
-      const open = wins.find((w) => new URL(w.url).origin === self.location.origin);
+      const open = wins.find(isApp);
       if (!open) return self.clients.openWindow(url);
       const focused = await open.focus().catch(() => null);
       (focused || open).postMessage({ type: 'notification-open', url });

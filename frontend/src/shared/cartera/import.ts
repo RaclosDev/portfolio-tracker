@@ -13,11 +13,11 @@ export const IMPORT_FIELDS = {
   currency: 'Divisa del valor', fxRate: 'Cambio: divisa por 1 €', broker: 'Bróker',
   withholdingEs: 'Retención España (€)', withholdingForeign: 'Retención origen (€)', splitRatio: 'Ratio del split', notes: 'Notas',
   transferRef: 'Referencia del traspaso',
-  dayOrder: 'Orden del día', sourceRef: 'Nº de la fila de origen', lotRef: 'Scrip: Nº de su compra', needsReview: 'Por revisar', source: 'Origen',
+  dayOrder: 'Orden del día', sourceRef: 'Nº de la fila de origen', lotRef: 'Scrip: Nº de su compra', needsReview: 'Por revisar', source: 'Origen', symbol: 'Cotización (Yahoo)',
 } as const;
 export type ImportField = keyof typeof IMPORT_FIELDS;
 /** Campos que solo trae el Excel del Registro de esta app: con ellos, lo exportado vuelve igual. Ningún bróker los da. */
-export const OWN_EXPORT_FIELDS: readonly ImportField[] = ['dayOrder', 'sourceRef', 'lotRef', 'needsReview', 'source'];
+export const OWN_EXPORT_FIELDS: readonly ImportField[] = ['dayOrder', 'sourceRef', 'lotRef', 'needsReview', 'source', 'symbol'];
 export type ColumnMap = Partial<Record<ImportField, number>>;
 export const normalizeImportText = (v: Cell) => String(v ?? '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[_\s.-]+/g, ' ');
 const text = (v: Cell) => String(v ?? '').trim();
@@ -35,6 +35,8 @@ const aliases: Record<ImportField, string[]> = {
   withholdingForeign: ['ret origen', 'retencion origen', 'retencion origen eur', 'foreign tax'], splitRatio: ['split', 'ratio', 'split ratio', 'relacion'], notes: ['notas', 'notes', 'observaciones'],
   transferRef: ['referencia del traspaso', 'referencia traspaso', 'transfer ref', 'transferref'],
   dayOrder: ['orden del dia'], sourceRef: ['nº de la fila de origen'], lotRef: ['scrip: nº de su compra'], needsReview: ['por revisar'], source: ['origen'],
+  // «Cotización» a secas es un precio en los extractos de los brókeres.
+  symbol: ['cotizacion yahoo'],
 };
 const headerText = (v: Cell) => normalizeImportText(v).replace(/[()€]/g, '').trim();
 
@@ -98,13 +100,17 @@ export function importOperationType(value: Cell, options: ImportOptions): Operat
   return options.typeMap[key] ?? typeAliases[key] ?? (options.columns.type == null ? options.defaultType : undefined);
 }
 
+/** «5,00 EUR» o «USD 12.50». Los peniques («GBp», «GBX») no están: quitarlos multiplicaría el precio por cien. */
+const CURRENCY_CODE = 'EUR|USD|GBP|CHF|JPY|CAD|AUD|SEK|NOK|DKK|PLN|HKD';
+const CURRENCY_AROUND = new RegExp(`^(?:${CURRENCY_CODE})(?=[-+(\\d])|(?<=[\\d)])(?:${CURRENCY_CODE})$`, 'g');
+
 export function importNumber(value: Cell, format: ImportOptions['numberFormat']): number | null {
   if (value == null || value === '') return null;
   if (typeof value === 'number') {
     if (Number.isFinite(value)) return value;
     throw new Error('Número no válido.');
   }
-  let s = text(value).replace(/[€$£\s\u00a0]/g, '');
+  let s = text(value).replace(/[€$£\s\u00a0]/g, '').replace(CURRENCY_AROUND, '').replace(/^\+(?=\d)/, '');
   if (/^\(.*\)$/.test(s)) s = `-${s.slice(1, -1)}`;
   let decimal = format;
   if (decimal === 'auto') {
@@ -142,7 +148,7 @@ const MADRID_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid',
 export function dateOrder(values: readonly unknown[]): 'auto' | 'dmy' | 'mdy' {
   let local = false, dmy = false, mdy = false;
   for (const v of values) {
-    const m = typeof v === 'string' && v.trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-]\d{4}/);
+    const m = typeof v === 'string' && v.trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-](?:\d{4}|\d{2})(?!\d)/);
     if (!m) continue;
     local = true;
     if (+m[1]! > 12) dmy = true;
@@ -151,28 +157,34 @@ export function dateOrder(values: readonly unknown[]): 'auto' | 'dmy' | 'mdy' {
   return !local || (dmy && mdy) ? 'auto' : mdy ? 'mdy' : 'dmy';
 }
 
+/** Hora detrás de la fecha: «9:05», «09:05:30.120» y, solo en las fechas AAAA-MM-DD, con zona. */
+const TIME = '\\d{1,2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?';
+const ISO_DATE = new RegExp(`^(\\d{4})([-/.])(\\d{1,2})\\2(\\d{1,2})(?:(?:,? +|T)(${TIME})(Z|[+-]\\d{2}:?\\d{2})?)?$`);
+const LOCAL_DATE = new RegExp(`^(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{4}|\\d{2})(?:,? +${TIME})?$`);
+
 export function importDate(value: Cell, format: ImportOptions['dateFormat']): string {
   let y: number, m: number, d: number;
   if (typeof value === 'number' && value > 0 && value < 100000) value = new Date(Date.UTC(1899, 11, 30) + Math.floor(value) * 86400000);
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     y = value.getUTCFullYear(); m = value.getUTCMonth() + 1; d = value.getUTCDate();
   } else {
-    const s = text(value);
-    const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/);
-    const local = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?: \d{2}:\d{2}(?::\d{2})?)?$/);
-    if (iso && /(?:Z|[+-]\d{2}:?\d{2})$/.test(s) && /\d{2}:\d{2}/.test(s)) {
+    const s = text(value).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+    const iso = s.match(ISO_DATE);
+    const local = s.match(LOCAL_DATE);
+    if (iso?.[6]) {
       // Con zona horaria (23:30 UTC del 31/12 ya es el 1/1 en Madrid): el día fiscal es el de Madrid.
-      const instant = new Date(s.replace(' ', 'T').replace(/([+-]\d{2})(\d{2})$/, '$1:$2'));
+      const instant = new Date(`${iso[1]}-${iso[3]!.padStart(2, '0')}-${iso[4]!.padStart(2, '0')}T${iso[5]!.replace(/^\d:/, '0$&')}${iso[6].replace(/^([+-]\d{2})(\d{2})$/, '$1:$2')}`);
       if (Number.isNaN(instant.getTime())) throw new Error('Fecha no reconocida. Usa AAAA-MM-DD o indica el orden de día y mes.');
       const parts = MADRID_DAY.formatToParts(instant);
       const part = (type: string) => +parts.find((p) => p.type === type)!.value;
       y = part('year'); m = part('month'); d = part('day');
-    } else if (iso) { y = +iso[1]!; m = +iso[2]!; d = +iso[3]!; }
+    } else if (iso) { y = +iso[1]!; m = +iso[3]!; d = +iso[4]!; }
     else if (local) {
       const a = +local[1]!, b = +local[2]!;
       if (format === 'auto' && a <= 12 && b <= 12 && a !== b) throw new Error(`Fecha «${s}» ambigua: elige día/mes o mes/día.`);
       const monthFirst = format === 'mdy' || (format === 'auto' && b > 12);
-      y = +local[3]!; m = monthFirst ? a : b; d = monthFirst ? b : a;
+      // Con dos cifras, el año más cercano: «25» es 2025 y «98», 1998.
+      y = +local[3]! + (local[3]!.length === 4 ? 0 : +local[3]! < 70 ? 2000 : 1900); m = monthFirst ? a : b; d = monthFirst ? b : a;
     } else throw new Error('Fecha no reconocida. Usa AAAA-MM-DD o indica el orden de día y mes.');
   }
   const date = new Date(Date.UTC(y, m - 1, d));
@@ -213,7 +225,7 @@ export function discoverImportInstruments(rows: Cell[][], options: ImportOptions
     const identityConflict = known && ticker && isin && known.isin && known.isin.toUpperCase() !== isin;
     found.set(key, {
       key, ticker: known?.ticker ?? (ticker || isin || key),
-      symbol: known ? known.symbol : (/^0P[A-Z0-9]{8}(?:\.[A-Z]{1,3})?$/.test(ticker) ? ticker : null),
+      symbol: known ? known.symbol : text(getCell(row, options.columns, 'symbol')).toUpperCase() || (/^0P[A-Z0-9]{8}(?:\.[A-Z]{1,3})?$/.test(ticker) ? ticker : null),
       name: known?.name ?? (text(getCell(row, options.columns, 'name')) || null),
       sector: known?.sector ?? null, isin: known?.isin ?? (isin || null), notes: known?.notes ?? null, currency,
       kind: known?.kind ?? null,
@@ -234,13 +246,34 @@ export function applyInstrumentChange(i: ImportInstrument, change: Partial<Impor
   return change?.isin !== undefined ? own : { ...own, name: change?.name ?? i.file.name, symbol: change?.symbol ?? null, sector: null, notes: null, kind: null };
 }
 
-export function importMappingProblems(options: ImportOptions): string[] {
+/** Compra o venta de cada fila según su signo; null si el archivo no lo dice con el signo. */
+export type SignedType = (row: Cell[]) => 'buy' | 'sell' | undefined;
+
+/**
+ * Sin columna de tipo, los extractos (DEGIRO, IBKR) distinguen la venta por el signo: cantidad negativa o, si la cantidad
+ * va sin signo, importe positivo (dinero que entra). Con todas las filas del mismo signo no dice nada: manda el tipo elegido.
+ */
+export function signedTypes(rows: Cell[][], options: ImportOptions): SignedType | null {
+  if (options.columns.type != null || (options.defaultType && options.defaultType !== 'buy' && options.defaultType !== 'sell')) return null;
+  const sign = (row: Cell[], field: ImportField) => {
+    try { return Math.sign(importNumber(getCell(row, options.columns, field), options.numberFormat) ?? 0); }
+    catch { return 0; /* El número ilegible se avisa al leer su fila. */ }
+  };
+  const mixed = (signs: number[]) => signs.includes(1) && signs.includes(-1);
+  const shares = rows.map((row) => sign(row, 'shares'));
+  const bySign = (field: ImportField, sell: number): SignedType => (row) => { const s = sign(row, field); return s === 0 ? undefined : s === sell ? 'sell' : 'buy'; };
+  if (mixed(shares)) return bySign('shares', -1);
+  if (!shares.includes(-1) && mixed(rows.filter((_, i) => shares[i]).map((row) => sign(row, 'amount')))) return bySign('amount', 1);
+  return null;
+}
+
+export function importMappingProblems(options: ImportOptions, bySign = false): string[] {
   const errors: string[] = [];
   const c = options.columns;
   if (!/^[A-Z]{3}$/.test(options.defaultCurrency)) errors.push('Indica una divisa de tres letras, como EUR o USD.');
   if (c.date == null) errors.push('Indica la columna de fecha.');
   if (c.ticker == null && c.isin == null && c.name == null) errors.push('Indica una columna de ticker, ISIN o nombre del valor.');
-  if (c.type == null && !options.defaultType) errors.push('Indica la columna de tipo de operación o un tipo para todo el archivo.');
+  if (c.type == null && !options.defaultType && !bySign) errors.push('Indica la columna de tipo de operación o un tipo para todo el archivo.');
   if (c.amount != null && !options.amountCurrency) errors.push('Indica si los importes están en euros o en la divisa del valor.');
   const selected = Object.values(c);
   if (new Set(selected).size !== selected.length) errors.push('Una columna está asignada a varios campos. Revisa la correspondencia.');
@@ -261,13 +294,15 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
     try { incomeSign += Math.sign(importNumber(getCell(row, options.columns, 'amount'), options.numberFormat) ?? 0); }
     catch { /* El número ilegible se avisa al leer su fila. */ }
   }
+  const signed = signedTypes(rows.slice(headerIndex + 1), options);
   return rows.slice(headerIndex + 1).flatMap((row, index) => {
     if (row.every((v) => v == null || text(v) === '')) return [];
     const get = (f: ImportField) => getCell(row, options.columns, f);
     const result: ImportPreviewRow = { line: headerIndex + index + 2, label: importInstrumentKey(row, options.columns), errors: [] };
-    const type = importOperationType(get('type'), options);
+    const type = signed ? signed(row) : importOperationType(get('type'), options);
     if (type === 'skip') return [{ ...result, skipped: true }];
-    if (!type) result.errors.push(`Indica qué significa el tipo «${text(get('type')) || '(vacío)'}».`);
+    if (!type && signed) result.errors.push('Falta el signo que dice si es compra o venta.');
+    else if (!type) result.errors.push(`Indica qué significa el tipo «${text(get('type')) || '(vacío)'}».`);
     const instrument = byKey.get(result.label);
     if (!instrument) result.errors.push('Falta identificar el valor.');
     else {
@@ -341,4 +376,22 @@ export function operationFingerprint(o: OperationData): string {
   const n = (value: number | null) => value == null ? null : Number(value.toPrecision(12));
   return JSON.stringify([o.date, o.ticker.toUpperCase(), o.type, n(o.shares), n(o.price), cents(o.amountEur), n(o.fees), n(o.fxRate),
     n(o.withholdingEs ?? 0), n(o.withholdingForeign ?? 0), n(o.splitRatio), normalizeImportText(o.broker), o.transferRef ?? null]);
+}
+
+/** Operaciones ya vistas, para avisar de «Posible duplicada». Sin bróker en una de las dos, coincide con cualquiera: se pudo asignar después. */
+export function seenOperations(operations: readonly OperationData[] = []) {
+  const brokers = new Map<string, Set<string>>();
+  const movement = (o: OperationData) => operationFingerprint({ ...o, broker: null });
+  const seen = {
+    has(o: OperationData): boolean {
+      const known = brokers.get(movement(o)), broker = normalizeImportText(o.broker);
+      return !!known && (!broker || known.has('') || known.has(broker));
+    },
+    add(o: OperationData) {
+      const key = movement(o), known = brokers.get(key);
+      if (known) known.add(normalizeImportText(o.broker)); else brokers.set(key, new Set([normalizeImportText(o.broker)]));
+    },
+  };
+  operations.forEach(seen.add);
+  return seen;
 }

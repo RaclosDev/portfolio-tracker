@@ -53,6 +53,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
 /**
@@ -110,12 +111,21 @@ public class PortfolioService {
 
     /** {@code maxAgeMs}: antigüedad máxima de los precios (más corta con la cartera en pantalla). */
     public CarteraView view(UUID userId, boolean force, long maxAgeMs) {
+        return view(userId, force, maxAgeMs, null);
+    }
+
+    /** La primera carga: sale con los últimos precios conocidos, sin esperar a la fuente ({@code CarteraView.renew}). */
+    public CarteraView firstView(UUID userId, long maxAgeMs) {
+        return view(userId, false, maxAgeMs, new AtomicBoolean());
+    }
+
+    private CarteraView view(UUID userId, boolean force, long maxAgeMs, AtomicBoolean renew) {
         List<Operation> ops = operations.findAllOrdered(userId);
         List<Instrument> all = instruments.findByUserIdOrderByTicker(userId);
         Set<String> open = openTickers(Ledger.compute(ops, all));
         List<Instrument> held = all.stream().filter(i -> open.contains(i.getTicker())).toList();
         heldCache.put(userId, held);
-        PortfolioQuotes p = prices(held, force, maxAgeMs);
+        PortfolioQuotes p = prices(held, force, maxAgeMs, renew);
         fillKinds(userId, held, p.quotes(), ops);
 
         List<Instrument> profileOrder = new ArrayList<>(held);
@@ -124,12 +134,12 @@ public class PortfolioService {
 
         return new CarteraView(all.stream().map(InstrumentResponse::of).toList(),
                 ops.stream().map(OperationResponse::of).toList(), p.quotes(), p.fx(), p.fxStale(), p.generatedAt(),
-                p.throttledUntil());
+                p.throttledUntil(), renew != null && renew.get() ? true : null);
     }
 
     /** Solo los precios y divisas de la cartera: lo que cambia cada dos segundos con ella en pantalla. */
     public PortfolioQuotes quotes(UUID userId, long maxAgeMs) {
-        return prices(heldCache.get(userId, this::loadHeld), false, maxAgeMs);
+        return prices(heldCache.get(userId, this::loadHeld), false, maxAgeMs, null);
     }
 
     private List<Instrument> loadHeld(UUID userId) {
@@ -140,14 +150,16 @@ public class PortfolioService {
     }
 
     /** Precio solo de lo que sigue en cartera; de una posición con varios tickers (mismo ISIN), todos ellos. */
-    private PortfolioQuotes prices(List<Instrument> held, boolean force, long maxAgeMs) {
+    private PortfolioQuotes prices(List<Instrument> held, boolean force, long maxAgeMs, AtomicBoolean renew) {
         List<String> symbols = held.stream().map(Instrument::getSymbol).filter(Objects::nonNull).distinct().toList();
-        Map<String, Quote> quotes = market.getQuotes(symbols, force, maxAgeMs);
+        Map<String, Quote> quotes = renew != null ? market.getLastQuotes(symbols, maxAgeMs, renew)
+                : market.getQuotes(symbols, force, maxAgeMs);
         // La cartera va siempre en euros (costes, Renta): no depende de la divisa base de la lista.
         Set<String> fxStale = new LinkedHashSet<>();
         List<String> currencies = Stream.concat(quotes.values().stream().map(Quote::currency),
                 held.stream().map(Instrument::getCurrency)).filter(Objects::nonNull).distinct().toList();
-        Map<String, Double> fx = market.getFxRates("EUR", currencies, null, fxStale);
+        Map<String, Double> fx = renew != null ? market.getLastFxRates("EUR", currencies, fxStale, renew)
+                : market.getFxRates("EUR", currencies, null, fxStale);
         return new PortfolioQuotes(new LinkedHashMap<>(quotes), fx, List.copyOf(fxStale),
                 YahooProvider.ISO_MS.format(Instant.now()), market.throttledUntilIso());
     }
@@ -288,6 +300,7 @@ public class PortfolioService {
                     : MarketSymbols.isinInSymbol(i.getSymbol());
             boolean candidate = quote != null && quote.quoteType() != null ? MarketSymbols.isFundType(quote.quoteType()) : isin != null;
             if (candidate) {
+                if (quote != null) compositions.rememberIsin(i.getSymbol(), quote.isin());
                 funds.add(new Fund(i.getTicker(), new CompositionSource.Ref(
                         isin != null ? isin.toUpperCase(java.util.Locale.ROOT) : null, i.getSymbol())));
             }
@@ -352,7 +365,7 @@ public class PortfolioService {
             members.addAll(p.members());
         });
         List<Instrument> held = all.stream().filter(i -> members.contains(i.getTicker())).toList();
-        PortfolioQuotes p = prices(held, false, defaultMaxAgeMs());
+        PortfolioQuotes p = prices(held, false, defaultMaxAgeMs(), null);
         return WidgetCalculator.compute(open, ops, held, p.quotes(), p.fx(), LocalDate.now(MADRID), p.generatedAt());
     }
 

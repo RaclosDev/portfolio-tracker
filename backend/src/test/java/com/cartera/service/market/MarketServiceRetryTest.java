@@ -17,8 +17,12 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,6 +48,97 @@ class MarketServiceRetryTest {
     @SuppressWarnings("unchecked")
     private final MarketService service = new MarketService(provider, cache, json, mock(ObjectProvider.class),
             mock(OpenFigiClient.class), 0, 12);
+
+    // --- Primera carga: el último precio sin esperar a la fuente
+
+    private static Quote quote(String symbol, double price, Duration age) {
+        return new Quote(symbol, symbol, "EUR", price, null, null, null, null, "EQUITY", null, "CLOSED",
+                java.time.Instant.now().minus(age).toString(), null, null, null, null, null, false, false);
+    }
+
+    private void savedQuotes(Quote... quotes) {
+        Map<String, MarketCacheRepository.Row> rows = new HashMap<>();
+        // La hora de la fila es la de escribirla (al apagar), no la del precio.
+        for (Quote q : quotes) rows.put(q.symbol(), new MarketCacheRepository.Row(json.valueToTree(q), System.currentTimeMillis()));
+        when(cache.findAll(eq("quote"), anyList())).thenReturn(rows);
+    }
+
+    @Test
+    void laPrimeraCargaSaleConElUltimoPrecioYSeRenuevaDetrasConUnaSolaPeticion() throws Exception {
+        savedQuotes(quote("SAN.MC", 10, Duration.ofMinutes(20)), quote("BBVA.MC", 20, Duration.ofMinutes(20)));
+        CountDownLatch release = new CountDownLatch(1);
+        when(provider.getQuotes(anyList())).thenAnswer(i -> {
+            release.await(10, java.util.concurrent.TimeUnit.SECONDS);
+            return List.of(quote("SAN.MC", 11, Duration.ZERO), quote("BBVA.MC", 21, Duration.ZERO));
+        });
+        MarketService live = live();
+        List<String> both = List.of("SAN.MC", "BBVA.MC");
+
+        for (int i = 0; i < 3; i++) {
+            AtomicBoolean renew = new AtomicBoolean();
+            Map<String, Quote> shown = assertTimeoutPreemptively(Duration.ofSeconds(3), () -> live.getLastQuotes(both, 45_000, renew));
+            assertThat(shown.get("SAN.MC").price()).isEqualTo(10);
+            assertThat(shown.values()).as("renovarse no es un fallo de la fuente").noneMatch(Quote::stale);
+            assertThat(renew).isTrue();
+        }
+        verify(provider, timeout(3000)).getQuotes(anyList());
+        release.countDown();
+        // La segunda petición de la web (y los avisos) esperan a la que está en marcha y traen el precio nuevo.
+        assertThat(live.getQuotes(both).get("SAN.MC").price()).isEqualTo(11);
+        AtomicBoolean renew = new AtomicBoolean();
+        assertThat(live.getLastQuotes(both, 45_000, renew).get("BBVA.MC").price()).isEqualTo(21);
+        assertThat(renew).isFalse();
+        verify(provider, times(1)).getQuotes(anyList());
+    }
+
+    @Test
+    void unPrecioDeHaceHorasSeEsperaAunqueSeGuardaraAhora() {
+        savedQuotes(quote("SAN.MC", 10, Duration.ofHours(9)));
+        when(provider.getQuotes(anyList())).thenReturn(List.of(quote("SAN.MC", 5, Duration.ZERO))); // split 2:1 esta noche
+        AtomicBoolean renew = new AtomicBoolean();
+
+        assertThat(live().getLastQuotes(List.of("SAN.MC"), 45_000, renew).get("SAN.MC").price()).isEqualTo(5);
+        assertThat(renew).isFalse();
+    }
+
+    @Test
+    void unValorQueLaFuenteNoDaSoloHaceEsperarLaPrimeraVez() {
+        savedQuotes(quote("SAN.MC", 10, Duration.ofMinutes(20)), quote("VIEJO.MC", 3, Duration.ofDays(90)));
+        when(provider.getQuotes(anyList())).thenReturn(List.of());
+        MarketService live = live();
+        List<String> symbols = List.of("SAN.MC", "VIEJO.MC", "NADIE");
+        assertThat(live.getLastQuotes(symbols, 45_000, new AtomicBoolean()).get("VIEJO.MC").stale()).isTrue();
+
+        when(provider.getQuotes(anyList())).thenAnswer(i -> {
+            Thread.sleep(5_000);
+            return List.of();
+        });
+        Map<String, Quote> shown = assertTimeoutPreemptively(Duration.ofSeconds(3), () -> live.getLastQuotes(symbols, 45_000, new AtomicBoolean()));
+        assertThat(shown.get("SAN.MC").stale()).isFalse();
+        assertThat(shown.get("VIEJO.MC").stale()).as("este sí está sin actualizar").isTrue();
+        assertThat(shown).doesNotContainKey("NADIE");
+    }
+
+    @Test
+    void elCambioDeDivisaTampocoHaceEsperar() {
+        savedQuotes(quote("EURUSD=X", 1.1, Duration.ofMinutes(20)));
+        when(provider.getQuotes(anyList())).thenAnswer(i -> {
+            Thread.sleep(5_000);
+            return List.of();
+        });
+        MarketService live = live();
+        AtomicBoolean renew = new AtomicBoolean();
+        Set<String> stale = new HashSet<>();
+        assertThat(assertTimeoutPreemptively(Duration.ofSeconds(3), () -> live.getLastFxRates("EUR", List.of("USD"), stale, renew)))
+                .containsEntry("USD", 1.1);
+        assertThat(renew).isTrue();
+        assertThat(stale).isEmpty();
+    }
+
+    @SuppressWarnings("unchecked")
+    private MarketService live() {
+        return new MarketService(provider, cache, json, mock(ObjectProvider.class), mock(OpenFigiClient.class), 45, 12);
+    }
 
     // --- P2-14: velas
 
@@ -91,7 +186,8 @@ class MarketServiceRetryTest {
 
     @Test
     void losDeAntesDelUltimoCierreSePidenAntesDeContestar() {
-        savedCloses(MarketService.lastUsClose(ZonedDateTime.now(NY)).minusMinutes(1));
+        // Más de una hora antes: lo de hace menos vale tal cual, y en la hora siguiente al cierre la prueba fallaba.
+        savedCloses(MarketService.lastUsClose(ZonedDateTime.now(NY)).minusMinutes(61));
 
         assertThat(service.getDailyHistorySaved("SAN.MC", LocalDate.now().minusYears(1)).points().getLast().c()).isEqualTo(11);
     }

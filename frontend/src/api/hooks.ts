@@ -5,7 +5,7 @@ import { invalidateUserData } from './bootstrap.ts';
 import { prefetchUnseen, rememberedQuery } from './lastSeen.ts';
 import { USER_DATA } from './userData.ts';
 import { api, type Session } from './client.ts';
-import { pollInterval } from './marketPoll.ts';
+import { pollInterval, renewing } from './marketPoll.ts';
 
 export const keys = {
   settings: ['settings'] as const,
@@ -53,9 +53,9 @@ export const LIVE_REFRESH_MS = 2_000;
 export function useWatchlist(listId: number | null, refreshSeconds: number, live = false) {
   return useQuery({
     queryKey: keys.watchlist(listId ?? 0),
-    queryFn: () => api.watchlist(listId!, false, live),
+    queryFn: ({ client }) => api.watchlist(listId!, false, live, client.getQueryData(keys.watchlist(listId!)) === undefined),
     enabled: listId != null,
-    refetchInterval: (query) => untilLoaded(query) || pollInterval(query.state.data?.rows.map((r) => r.quote), live ? LIVE_REFRESH_MS : refreshSeconds * 1000),
+    refetchInterval: (query) => untilLoaded(query) || renewing(query) || pollInterval(query.state.data?.rows.map((r) => r.quote), live ? LIVE_REFRESH_MS : refreshSeconds * 1000),
     placeholderData: keepPreviousData,
   });
 }
@@ -121,9 +121,10 @@ export function useImportBackup() {
 export function usePortfolio(refreshSeconds: number, enabled = true, live = false) {
   const full = useQuery({
     queryKey: keys.portfolio,
-    queryFn: () => api.portfolio(),
+    queryFn: ({ client }) => api.portfolio(false, false, client.getQueryData(keys.portfolio) === undefined),
     enabled,
-    refetchInterval: (query) => untilLoaded(query) || pollInterval(query.state.data && Object.values(query.state.data.quotes), refreshSeconds * 1000),
+    // En directo no hace falta repetirla: sus precios se piden aparte nada más llegar.
+    refetchInterval: (query) => untilLoaded(query) || (!live && renewing(query)) || pollInterval(query.state.data && Object.values(query.state.data.quotes), refreshSeconds * 1000),
     placeholderData: keepPreviousData,
   });
   const prices = useQuery({

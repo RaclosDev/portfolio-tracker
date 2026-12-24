@@ -8,7 +8,7 @@ import { BENCHMARKS } from '../watchlist/benchmarks.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { candlesQuery } from '../watchlist/candlesQueries.ts';
 import { adjustForDividends } from '../watchlist/dividendAdjust.ts';
-import { niceTicks } from './niceTicks.ts';
+import { niceTicks, percentLabels } from './niceTicks.ts';
 import { ShareImageButton } from './ShareImageButton.tsx';
 import { timeWeighted } from './twr.ts';
 
@@ -82,6 +82,7 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
     }).join(' ');
   };
   const ticks = niceTicks(lo, hi);
+  const labels = percentLabels(ticks);
   const i = hover ?? points.length - 1;
   const at = (e: PointerEvent<SVGSVGElement>) => {
     const m = e.currentTarget.getScreenCTM();
@@ -139,10 +140,10 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
       <svg ref={svgRef} className="portfolio-history__svg" viewBox={`0 0 ${width} ${H}`} role="img"
         aria-label={`Tu cartera ${pct(mine.at(-1))} frente a ${bench.name} ${pct(index.at(-1))} del ${dateLabel(points[0]!.date)} al ${dateLabel(points.at(-1)!.date)}`}
         onPointerMove={(e) => setHover(at(e))} onPointerDown={(e) => setHover(at(e))} onPointerLeave={() => setHover(null)}>
-        {ticks.map((v) => (
+        {ticks.map((v, k) => (
           <g key={v}>
             <line x1={M.left} x2={width - M.right} y1={y(v)} y2={y(v)} stroke="var(--border)" />
-            <text x={M.left - 8} y={y(v) + 4} textAnchor="end">{`${(v * 100).toLocaleString('es-ES', { maximumFractionDigits: 1 })} %`}</text>
+            <text x={M.left - 8} y={y(v) + 4} textAnchor="end">{labels[k]}</text>
           </g>
         ))}
         <line x1={M.left} x2={width - M.right} y1={y(0)} y2={y(0)} stroke="var(--text-2)" strokeDasharray="3 4" />

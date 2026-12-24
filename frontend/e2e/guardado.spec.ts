@@ -219,14 +219,14 @@ test('Ajustes: al importar una copia se dice qué falla', async ({ page }) => {
     await page.getByRole('button', { name: 'Importar y reemplazar' }).click();
   };
   await load('esto no es json');
-  await expect(settings.getByRole('status').filter({ hasText: 'no es una copia válida' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'no es una copia válida' })).toBeVisible();
   s.intercept = async (route, path) => {
     if (path !== '/api/backup') return false;
     await route.fulfill({ status: 400, json: { error: 'version: la copia debe ser de la versión 1 o 2' } });
     return true;
   };
   await load('{"version":9}');
-  await expect(settings.getByRole('status').filter({ hasText: 'la copia debe ser de la versión 1 o 2' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'la copia debe ser de la versión 1 o 2' })).toBeVisible();
 });
 
 test('un valor de Londres propone el cambio en peniques', async ({ page }) => {
@@ -413,6 +413,27 @@ for (const [what, values, session] of [
   for (const value of values) await note(value);
   await expect.poll(() => alive(page)).toBe(false);
   await expect(dialog).toBeHidden();
+});
+
+test('en la app de Android, con la sesión caducada Google entra sin salir de la página', async ({ page }) => {
+  const s = await mockServer(page);
+  let expiring = false;
+  await page.route('https://accounts.google.com/**', (route) => route.abort());
+  s.intercept = async (route, path) => {
+    if (path !== '/api/auth/config' && !expiring) return false;
+    await route.fulfill(path === '/api/auth/config'
+      ? { json: { googleClientId: 'x.apps.googleusercontent.com', registrationEnabled: true } }
+      : { status: 401, json: { error: 'Tienes que iniciar sesión' } });
+    return true;
+  };
+  await page.goto('/?app=android&login=nativo&version=4');
+  const dialog = await fillBuy(page);
+  expiring = true;
+  await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
+  const expired = page.getByRole('dialog', { name: 'Tu sesión ha caducado' });
+  // El botón de la web (aquí, sin el código de Google) y no el selector nativo, que vuelve recargando la página.
+  await expect(expired.getByText('Google no está disponible ahora')).toBeVisible();
+  await expect(page.locator('dialog[open]').getByLabel('Acciones', { exact: true })).toHaveValue('100');
 });
 
 test('con la sesión caducada, recuperar la contraseña se abre aparte y lo escrito sigue', async ({ page }) => {

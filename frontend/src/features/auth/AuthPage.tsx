@@ -152,8 +152,9 @@ AccessProps & {
     return typeof rejected === 'string' ? rejected : null;
   });
   const [busy, setBusy] = useState(false);
-  // App de Android: selector de cuentas nativo; si falla, el botón de Google de la web.
-  const [nativeGoogle] = useState(nativeGoogleSignInAvailable);
+  // App de Android: selector de cuentas nativo; si falla, el botón de Google de la web. Con algo a medio escribir, el
+  // de la web: el nativo vuelve recargando la página.
+  const [nativeGoogle] = useState(() => !keepPage && nativeGoogleSignInAvailable());
   const [nativeFailed, setNativeFailed] = useState(false);
   const [googleDown, setGoogleDown] = useState(false);
 

@@ -1,7 +1,7 @@
 import {
   applyInstrumentChange, computeLedger, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, IMPORT_FIELDS,
   importMappingProblems, importOperationType, importOptionsSchema, instrumentInputSchema,
-  normalizeImportText, operationFingerprint, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, previewImport,
+  normalizeImportText, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, previewImport, seenOperations, signedTypes,
   type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationType, withKinds,
 } from '@/shared';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
@@ -102,16 +102,17 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
     }
     return [...values];
   }, [rows, headerIndex, options]);
-  const mappingProblems = importMappingProblems(options);
+  /** Sin columna de tipo y con signos mezclados, cada fila es compra o venta según el suyo. */
+  const bySign = useMemo(() => signedTypes(rows.slice(headerIndex + 1), options) != null, [rows, headerIndex, options]);
+  const mappingProblems = importMappingProblems(options, bySign);
   const unresolvedTypes = unknownTypes.filter(([key]) => !options.typeMap[key]);
   const preview = useMemo(() => previewImport(rows, headerIndex, options, instruments), [rows, headerIndex, options, instruments]);
   const reviewed = useMemo(() => {
-    const seen = new Set(view.operations.map(operationFingerprint));
+    const seen = seenOperations(view.operations);
     return preview.map((row) => {
-      const key = row.operation && operationFingerprint(row.operation);
-      const duplicate = !!key && seen.has(key);
+      const duplicate = !!row.operation && seen.has(row.operation);
       const selected = !row.skipped && !row.errors.length && !excluded.has(row.line) && (!duplicate || allowDuplicates);
-      if (key && selected) seen.add(key);
+      if (row.operation && selected) seen.add(row.operation);
       return { ...row, duplicate, selected };
     });
   }, [preview, view.operations, excluded, allowDuplicates]);
@@ -198,7 +199,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
             <div className="grid-3">
               {sheets.length > 1 && <div className="field"><label htmlFor="import-sheet">Hoja</label><select id="import-sheet" className="select" value={sheetIndex} onChange={(e) => { const i = Number(e.target.value); setSheetIndex(i); configure(sheets[i]!, detectImportHeader(sheets[i]!.data)); }}>{sheets.map((s, i) => <option key={i} value={i}>{s.name}</option>)}</select></div>}
               <div className="field"><label htmlFor="import-broker">Bróker si no viene en el archivo</label><input id="import-broker" maxLength={40} value={options.defaultBroker} onChange={(e) => patch({ defaultBroker: e.target.value })} placeholder="Opcional" /></div>
-              {options.columns.type == null && <div className="field"><label htmlFor="import-type">Todas las filas son…</label><select id="import-type" className="select" value={options.defaultType ?? ''} onChange={(e) => patch({ defaultType: (e.target.value || undefined) as OperationType | undefined })}><option value="">Elige el tipo de operación</option>{OPERATION_TYPES.map((t) => <option key={t} value={t}>{OPERATION_LABELS[t]}</option>)}</select></div>}
+              {options.columns.type == null && <div className="field"><label htmlFor="import-type">Todas las filas son…</label><select id="import-type" className="select" value={bySign ? '' : options.defaultType ?? ''} onChange={(e) => patch({ defaultType: (e.target.value || undefined) as OperationType | undefined })}><option value="">{bySign ? 'Compra o venta, según el signo' : 'Elige el tipo de operación'}</option>{OPERATION_TYPES.filter((t) => !bySign || (t !== 'buy' && t !== 'sell')).map((t) => <option key={t} value={t}>{OPERATION_LABELS[t]}</option>)}</select></div>}
               {options.columns.amount != null && <div className="field"><label htmlFor="import-amount-currency">La columna de importe está en… *</label><select id="import-amount-currency" className="select" value={options.amountCurrency ?? ''} onChange={(e) => patch({ amountCurrency: (e.target.value || undefined) as ImportOptions['amountCurrency'] })}><option value="">Indica la divisa del importe</option><option value="EUR">Euros</option><option value="instrument">La divisa de cada valor</option></select></div>}
             </div>
             <details className="import-columns" open={mappingOpen || mappingProblems.length > 0} onToggle={(e) => setMappingOpen(e.currentTarget.open)}><summary>{Object.keys(options.columns).length ? `${Object.keys(options.columns).length} columnas reconocidas` : 'No reconocemos las columnas: asígnalas'}</summary>

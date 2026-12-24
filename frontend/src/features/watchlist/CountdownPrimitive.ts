@@ -106,6 +106,27 @@ export function sessionZone(symbol: string): string | undefined {
   return /^[A-Z]+(-[A-Z]{1,2})?$/.test(symbol) ? 'America/New_York' : undefined;
 }
 
+/**
+ * Milisegundos hasta que acaba la vela intradía en curso (de `minutes` × `n`), contando desde donde empiezan las velas:
+ * en Nueva York las de 1h y 4h van a y media, no con el reloj en punto. La última del día acaba con la sesión.
+ */
+export function msToBarClose(now: Date, bars: readonly { t: string; s?: string }[], minutes: number, n: number, symbol: string): number | null {
+  const ms = minutes * n * 60_000;
+  let i = bars.length - 1;
+  if (i < 0) return null;
+  const at = (k: number) => Date.parse(bars[k]!.t);
+  // La fuente añade detrás una vela con la hora del último precio (15:47): la que está en curso es la de antes (15:30).
+  while (i > 0 && bars[i]!.s === bars[i - 1]!.s && at(i) - at(i - 1) < ms) i--;
+  const since = now.getTime() - at(i);
+  // Varias velas juntadas se cuentan desde la apertura: de un día para otro no siguen el mismo paso.
+  if (since < 0 || (n > 1 && since > 8 * 3_600_000 && since >= ms)) return null;
+  const left = ms - (since % ms);
+  const { tz, h, m } = sessionClose(symbol);
+  if (sessionZone(symbol) !== tz) return left;
+  const close = msToClose(now, tz, h, m);
+  return close > 0 ? Math.min(left, close) : null;
+}
+
 /** Milisegundos que faltan para la hora h:m de hoy en la zona `tz` (negativo si ya pasó). */
 export function msToClose(now: Date, tz: string, h: number, m: number): number {
   const parts = Object.fromEntries(

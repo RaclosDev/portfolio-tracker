@@ -22,7 +22,7 @@ import {
   itemInputSchema,
   itemPatchSchema,
   listInputSchema,
-  operationFingerprint,
+  seenOperations,
   operationInputSchema,
   portfolioHistoryQuerySchema,
   settingsPatchSchema,
@@ -707,11 +707,10 @@ function handle(method: string, url: URL, body: unknown): unknown {
     }
     case 'POST /api/portfolio/import': {
       const data = carteraImportSchema.parse(body);
-      const seen = new Set(operations.map(operationFingerprint));
+      const seen = seenOperations(operations);
       const additions = data.operations.filter((op) => {
-        const key = operationFingerprint(op);
-        if (!data.allowDuplicates && seen.has(key)) return false;
-        seen.add(key);
+        if (!data.allowDuplicates && seen.has(op)) return false;
+        seen.add(op);
         return true;
       });
       if (!additions.length) return { imported: 0, skipped: data.operations.length, savedTo: null };

@@ -59,6 +59,9 @@ export const HANDLE_PX = 8;
 /** Con el dedo se apunta peor que con el ratón: las zonas para tocar un dibujo o su asa crecen esto. */
 export const TOUCH_SLOP = 10;
 
+/** Lo que se aparta de su original un dibujo copiado, en píxeles. */
+export const COPY_SHIFT = 16;
+
 /** «6 jul 23»: fechas cortas para las que se ven en el gráfico. */
 export const shortDay = (t: string) => new Date(t.length > 10 ? t : `${t}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: '2-digit' });
 
