@@ -4,6 +4,7 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { formError, toast } from '../../components/feedback.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { parseDecimal, shortDate } from '../../lib/format.ts';
+import { usePrivate } from '../../lib/privacy.ts';
 import type { useSavedPref } from '../../lib/savedPref.ts';
 import { useEur } from './useEur.ts';
 import type { CarteraModel } from './model.ts';
@@ -20,6 +21,7 @@ function CashDialog({ rows, model, cash, save, onClose }: {
   const before = useMemo(() => new Map(rows.map((r) => [r.broker, typed(r.cashEur)])), [rows]);
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(before));
   const [added, setAdded] = useState('');
+  const hidden = usePrivate();
   const bad = Object.values(values).find((v) => v.trim() && amount(v) == null);
   const changed = brokers.filter((b) => (values[b] ?? '') !== (before.get(b) ?? ''));
   const add = () => {
@@ -50,7 +52,7 @@ function CashDialog({ rows, model, cash, save, onClose }: {
       {brokers.map((b, i) => (
         <label key={b} className="plan-field">
           <span>{b}</span>
-          <input className="input num" inputMode="decimal" autoComplete="off" placeholder="Sin apuntar" aria-label={`Efectivo en ${b} (€)`} autoFocus={i === 0}
+          <input className="input num" inputMode="decimal" autoComplete="off" placeholder="Sin apuntar" aria-label={`Efectivo en ${b} (€)`} data-private={hidden || undefined} autoFocus={i === 0}
             value={values[b] ?? ''} onChange={(e) => setValues({ ...values, [b]: e.target.value })} />
         </label>
       ))}

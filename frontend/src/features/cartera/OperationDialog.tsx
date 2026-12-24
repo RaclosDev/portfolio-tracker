@@ -113,7 +113,7 @@ const MAIN_TYPES: OperationType[] = ['buy', 'sell', 'dividend'];
 /** Bajo un campo de cifra: cómo se ha entendido lo escrito («1.500» → «= 1,5»), solo si no se lee igual. */
 function Seen({ raw }: { raw: string }) {
   const text = understood(raw, parseDecimal(raw));
-  return text ? <span className="field__help num" aria-live="polite">{text}</span> : null;
+  return text ? <span className="field__help field__seen num" aria-live="polite">{text}</span> : null;
 }
 // En modo privado tampoco se ve cuántas acciones tienes.
 /** La divisa junto al nombre del campo. El penique (GBp) se queda con su código: no es lo mismo que «£». */
@@ -632,7 +632,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
               <div className="op-pair">
                 <div className="field">
                   <label htmlFor="op-fees">Comisiones ({sign(currency)})</label>
-                  <input id="op-fees" inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} {...invalid('op-fees')} />
+                  <input id="op-fees" data-private={hidden || undefined} inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} {...invalid('op-fees')} />
                   {fieldMessage('op-fees')}
                   <Seen raw={fees} />
                 </div>
@@ -680,7 +680,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                 {fundSale && (
                   <div className="field">
                     <label htmlFor="op-wh-sale">Retención España (€)</label>
-                    <input id="op-wh-sale" inputMode="decimal" value={whEs} onChange={(e) => setWhEs(e.target.value)} {...invalid('op-wh-sale')} />
+                    <input id="op-wh-sale" data-private={hidden || undefined} inputMode="decimal" value={whEs} onChange={(e) => setWhEs(e.target.value)} {...invalid('op-wh-sale')} />
                     {fieldMessage('op-wh-sale')}
                     <span className="field__help">19 % de la ganancia. No la restes del total.</span>
                   </div>
@@ -706,13 +706,13 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
               </div>
               <div className="field">
                 <label htmlFor="op-fees2">Comisiones (€)</label>
-                <input id="op-fees2" inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} {...invalid('op-fees2')} />
+                <input id="op-fees2" data-private={hidden || undefined} inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} {...invalid('op-fees2')} />
                 {fieldMessage('op-fees2')}
                 <Seen raw={fees} />
               </div>
               <div className="field">
                 <label htmlFor="op-wh-es">Retención España</label>
-                <input id="op-wh-es" inputMode="decimal" value={whEs} onChange={(e) => setWhEs(e.target.value)} {...invalid('op-wh-es')} />
+                <input id="op-wh-es" data-private={hidden || undefined} inputMode="decimal" value={whEs} onChange={(e) => setWhEs(e.target.value)} {...invalid('op-wh-es')} />
                 {fieldMessage('op-wh-es')}
                 <Seen raw={whEs} />
                 <span className="field__help">
@@ -727,7 +727,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
               </div>
               <div className="field">
                 <label htmlFor="op-wh-f">Retención en origen</label>
-                <input id="op-wh-f" inputMode="decimal" value={whForeign} onChange={(e) => setWhForeign(e.target.value)} {...invalid('op-wh-f')} />
+                <input id="op-wh-f" data-private={hidden || undefined} inputMode="decimal" value={whForeign} onChange={(e) => setWhForeign(e.target.value)} {...invalid('op-wh-f')} />
                 {fieldMessage('op-wh-f')}
                 <Seen raw={whForeign} />
                 <span className="field__help">Solo extranjeros</span>

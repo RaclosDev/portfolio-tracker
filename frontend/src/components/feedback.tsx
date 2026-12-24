@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { createPortal } from 'react-dom';
 import { useRootClass } from '../lib/rootClass.ts';
 import { offlineHint, readableError } from '../lib/errorMessage.ts';
+import { privateText } from '../lib/privacy.ts';
 import { Dialog } from './Dialog.tsx';
 
 /*
@@ -73,7 +74,7 @@ export function dismissToast(id: number) {
  * el genérico de quien llama. Sin red el usuario leía «Failed to fetch» o «Error 502» (ver `lib/errorMessage.ts`).
  */
 export const errorText = (e: unknown, fallback = 'No se pudo completar la acción.') =>
-  readableError(e) ?? offlineHint(fallback);
+  privateText(readableError(e) ?? offlineHint(fallback));
 
 /**
  * Error de un formulario: los fallos de validación que trae la API (`issues` de `ApiError`) o, sin ellos, el mensaje.
@@ -84,7 +85,7 @@ export function formError(e: unknown, fallback?: string, fields = false): string
   if ((e as { status?: number } | null)?.status === 401) return '';
   const issues = (e as { issues?: { path: string; message: string }[] } | null)?.issues;
   const text = issues?.map((i) => (fields && i.path ? `${i.path}: ${i.message}` : i.message)).filter(Boolean).join(' · ');
-  return text || errorText(e, fallback);
+  return text ? privateText(text) : errorText(e, fallback);
 }
 
 /** Aviso de error estándar, para usar en onError o en un catch. */
