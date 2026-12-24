@@ -1,4 +1,5 @@
 export const HISTORY_PERIODS = [
+  { id: '1w', label: '1S', title: '1 semana', months: 0 },
   { id: '1m', label: '1M', title: '1 mes', months: 1 },
   { id: '3m', label: '3M', title: '3 meses', months: 3 },
   { id: '6m', label: '6M', title: '6 meses', months: 6 },
@@ -13,8 +14,13 @@ export type HistoryPeriod = (typeof HISTORY_PERIODS)[number]['id'];
 export function periodStart(period: HistoryPeriod, today: string, first: string): string {
   if (period === 'all') return first;
   if (period === 'ytd') return [first, `${today.slice(0, 4)}-01-01`].sort()[1]!;
-  const months = HISTORY_PERIODS.find((p) => p.id === period)!.months;
   const date = new Date(`${today}T00:00:00Z`);
+  if (period === '1w') {
+    // Con el cierre anterior de base, siete días naturales son siempre cinco sesiones.
+    date.setUTCDate(date.getUTCDate() - 6);
+    return [first, date.toISOString().slice(0, 10)].sort()[1]!;
+  }
+  const months = HISTORY_PERIODS.find((p) => p.id === period)!.months;
   const day = date.getUTCDate();
   date.setUTCDate(1);
   date.setUTCMonth(date.getUTCMonth() - months);

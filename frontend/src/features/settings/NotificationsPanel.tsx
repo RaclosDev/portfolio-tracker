@@ -147,7 +147,7 @@ export function NotificationsPanel({ value: n, onChange, Row, Switch }: Props) {
       ) : key.data && !key.data.enabled ? (
         <p className="notice">Las notificaciones no están disponibles.</p>
       ) : !pushSupported() ? (
-        <p className="muted small">Este navegador no admite notificaciones. Prueba con Chrome, Edge o Safari actualizados.</p>
+        !needsHomeScreen() && <p className="muted small">Este navegador no admite notificaciones. Prueba con Chrome, Edge o Safari actualizados.</p>
       ) : (
         <div className="row-actions" style={{ justifyContent: 'flex-start' }}>
           <button type="button" className={here ? 'btn' : 'btn btn--primary'} onClick={toggleHere} disabled={busy || here === undefined}>

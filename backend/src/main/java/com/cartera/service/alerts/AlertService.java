@@ -501,7 +501,9 @@ public class AlertService {
             double price = q.price();
             try {
                 if ("line".equals(pa.kindOrPrice()) && pa.line() != null) {
-                    Double at = AlertRules.lineAt(pa.symbol(), pa.line(), now);
+                    // La línea, en el momento del precio: en festivo o con la bolsa cerrada no avanza sin él.
+                    Instant when = q.priceTime() == null ? now : Instant.parse(q.priceTime());
+                    Double at = AlertRules.lineAt(pa.symbol(), pa.line(), when);
                     if (at != null) out.put(pa.id(), new double[] {price, at});
                 } else if ("indicator".equals(pa.kindOrPrice()) && pa.ind() != null) {
                     double[] c = closes.computeIfAbsent(pa.symbol(), sym -> dailyCloses(sym, price, "REGULAR".equalsIgnoreCase(q.marketState()), now));

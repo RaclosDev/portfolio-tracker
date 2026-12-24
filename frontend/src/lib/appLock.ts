@@ -11,7 +11,6 @@ import { base64UrlToBuffer, bufferToBase64Url, passkeysSupported } from '../feat
 const LOCK_KEY = 'cartera.bloqueo';
 /** Última vez que se usó la app en esta ventana: recargar la página no vuelve a pedir la huella. */
 const SEEN_KEY = 'cartera.bloqueo.visto';
-export const LOCK_CHANGED = 'cartera:bloqueo';
 
 export function readLock(): AppLockSettings | null {
   try {
@@ -26,7 +25,6 @@ export function readLock(): AppLockSettings | null {
 export function saveLock(lock: AppLockSettings | null) {
   if (lock) localStorage.setItem(LOCK_KEY, JSON.stringify(lock));
   else localStorage.removeItem(LOCK_KEY);
-  window.dispatchEvent(new Event(LOCK_CHANGED));
 }
 
 export function markSeen(now = Date.now()) {

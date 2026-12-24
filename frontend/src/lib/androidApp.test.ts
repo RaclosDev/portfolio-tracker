@@ -211,6 +211,19 @@ describe('nativePush', () => {
     expect(push.nativeRegistered()).toBe(false);
   });
 
+  it('si la sesión no se llega a cerrar, el móvil sigue registrado', async () => {
+    const push = await launch(`/?app=android&version=1&avisos=si#avisos-token=${TOKEN}`);
+    await push.syncNativeDevice('ana');
+    await (await push.forgetNativeDevice())();
+    expect(api.nativeSubscribe).toHaveBeenCalledTimes(2);
+    expect(push.nativeRegistered()).toBe(true);
+    // Sin red no se llegó a quitar del servidor: no hay nada que volver a registrar.
+    api.nativeUnsubscribe.mockRejectedValueOnce(new Error('sin red'));
+    await (await push.forgetNativeDevice())();
+    expect(api.nativeSubscribe).toHaveBeenCalledTimes(2);
+    expect(push.nativeRegistered()).toBe(true);
+  });
+
   it('al entrar con otra cuenta sin haber cerrado la sesión, el móvil pasa a ella', async () => {
     let push = await launch(`/?app=android&version=1&avisos=si#avisos-token=${TOKEN}`);
     await push.syncNativeDevice('ana');

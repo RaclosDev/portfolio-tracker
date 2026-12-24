@@ -1,7 +1,7 @@
 import type { Listing, SymbolSearchResult } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
-import { api } from '../../api/client.ts';
+import { api, DEMO } from '../../api/client.ts';
 import { price } from '../../lib/format.ts';
 import { useDebounced } from '../../lib/useDebounced.ts';
 import { groupResults, type Company } from './groupResults.ts';
@@ -256,7 +256,7 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
           })}
           {noResults && (
             <li role="presentation" className="combo__empty">
-              {failed ? <>No se pudo buscar. <button type="button" className="link" onMouseDown={(e) => { e.preventDefault(); void tickers.refetch(); void products.refetch(); }}>Reintentar</button></> : 'Sin resultados'}
+              {failed ? <>No se pudo buscar. <button type="button" className="link" onMouseDown={(e) => { e.preventDefault(); void tickers.refetch(); void products.refetch(); }}>Reintentar</button></> : DEMO ? 'No está en la demo. Con tu cuenta puedes buscar cualquiera.' : 'Sin resultados'}
             </li>
           )}
           {noListings && <li role="presentation" className="combo__empty">Ninguna bolsa con precio.</li>}

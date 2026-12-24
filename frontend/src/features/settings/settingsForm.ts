@@ -17,6 +17,25 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const changes = (value: object, before: object) =>
   Object.fromEntries(Object.entries(value).filter(([k, v]) => !same(v, (before as Record<string, unknown>)[k])));
 
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+const SELL = { sellReached: 'reached', sellNear: 'near', sellOrders: 'orders' } as const;
+
+/**
+ * Lo que se ha tocado y ha vuelto a quedar como en `from`, tal cual estaba: las columnas en otro orden (son un conjunto,
+ * la tabla tiene el suyo) y los avisos de venta que siguen al de compra (`null`) y se quedaron con su mismo valor.
+ */
+export function settleForm(form: SettingsForm, from: SettingsForm): SettingsForm {
+  const notif = { ...form.notif };
+  for (const [sell, buy] of Object.entries(SELL) as [keyof typeof SELL, 'reached' | 'near' | 'orders'][]) {
+    if (from.notif[sell] == null && notif[sell] === notif[buy]) notif[sell] = from.notif[sell];
+  }
+  return {
+    ...form, notif,
+    hidden: sameSet(form.hidden, from.hidden) ? from.hidden : form.hidden,
+    extra: sameSet(form.extra, from.extra) ? from.extra : form.extra,
+  };
+}
+
 /** Han llegado otros ajustes (`to`) con el formulario abierto sobre `from`: lo escrito se queda y lo demás se pone al día. */
 export function rebaseForm(form: SettingsForm, from: SettingsForm, to: SettingsForm): SettingsForm {
   const block = <K extends 'names' | 'tagNames' | 'colors' | 'notif'>(k: K) => ({ [k]: { ...to[k], ...changes(form[k], from[k]) } });

@@ -1,6 +1,6 @@
 import { DEFAULT_COLORS, DEFAULT_SETTINGS, DEFAULT_STATUS_NAMES, type Settings } from '@/shared';
 import { describe, expect, it } from 'vitest';
-import { rebaseForm, settingsPatch, toForm } from './settingsForm.ts';
+import { rebaseForm, settingsPatch, settleForm, toForm } from './settingsForm.ts';
 
 const saved: Settings = {
   ...DEFAULT_SETTINGS,
@@ -39,4 +39,26 @@ it('si llegan otros ajustes con el formulario a medias, lo escrito se queda y lo
   expect(next).toEqual({ ...to, invest: '', theme: 'dark', notif: { ...to.notif, near: false }, colors: { ...to.colors, up: '#333333' } });
   // Sin nada escrito queda idéntico a lo guardado, también en el orden: si no, pediría guardar.
   expect(JSON.stringify(rebaseForm(from, from, to))).toBe(JSON.stringify(to));
+});
+
+describe('lo que vuelve a quedar como estaba no es un cambio', () => {
+  const from = toForm({ ...saved, hiddenColumns: ['per', 'nota'], extraColumns: ['yield', 'pe'] });
+
+  it('las mismas columnas en otro orden', () => {
+    expect(settleForm({ ...from, hidden: ['nota', 'per'], extra: ['pe', 'yield'] }, from)).toEqual(from);
+    expect(settleForm({ ...from, hidden: ['nota'] }, from).hidden).toEqual(['nota']);
+    expect(settleForm({ ...from, hidden: ['nota', 'otra'] }, from).hidden).toEqual(['nota', 'otra']);
+  });
+
+  it('un aviso de compra apagado y encendido, con el de venta que lo seguía', () => {
+    const notif = { ...from.notif, reached: true, sellReached: null };
+    const base = { ...from, notif };
+    expect(settleForm({ ...base, notif: { ...notif, sellReached: true } }, base)).toEqual(base);
+    // Apagado de verdad, el de venta se queda como se veía y hay que mandarlo.
+    const off = { ...notif, reached: false, sellReached: true };
+    expect(settleForm({ ...base, notif: off }, base).notif).toEqual(off);
+    // Elegido antes por su cuenta, no se toca.
+    const own = { ...base, notif: { ...notif, sellReached: false } };
+    expect(settleForm({ ...own, notif: { ...notif, sellReached: true } }, own).notif.sellReached).toBe(true);
+  });
 });

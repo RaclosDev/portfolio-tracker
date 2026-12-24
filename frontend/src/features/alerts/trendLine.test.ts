@@ -8,7 +8,10 @@ const at = (iso: string) => Date.parse(iso);
 /* Los mismos números que `TrendTimeTest.java`: la web y el servidor tienen que dar lo mismo. */
 const CASES: [string, string, TrendLine, string, number][] = [
   ['acción diaria', 'SAN.MC', { t1: '2026-11-30', p1: 10, t2: '2026-12-01', p2: 11 }, '2026-12-07T12:00:00Z', 15],
-  ['acción diaria en domingo', 'SAN.MC', { t1: '2026-11-30', p1: 10, t2: '2026-12-01', p2: 11 }, '2026-12-06T12:00:00Z', 15],
+  ['acción diaria en domingo', 'SAN.MC', { t1: '2026-11-30', p1: 10, t2: '2026-12-01', p2: 11 }, '2026-12-06T12:00:00Z', 14],
+  ['acción diaria, lunes antes de abrir: aún la del viernes', 'SAN.MC', { t1: '2026-11-30', p1: 10, t2: '2026-12-01', p2: 11 }, '2026-12-07T07:30:00Z', 14],
+  ['Nueva York diaria, de madrugada en Madrid: la sesión que acaba de cerrar', 'NVDA', { t1: '2026-11-30', p1: 10, t2: '2026-12-01', p2: 11 }, '2026-12-08T01:00:00Z', 15],
+  ['Sídney diaria, antes de medianoche UTC: ya la sesión nueva', 'CBA.AX', { t1: '2026-11-30', p1: 10, t2: '2026-12-01', p2: 11 }, '2026-12-07T23:30:00Z', 16],
   ['cripto diaria', 'BTC-EUR', { t1: '2026-12-01', p1: 60000, t2: '2026-12-11', p2: 61000 }, '2026-12-23T12:00:00Z', 62200],
   ['Madrid 1 h', 'SAN.MC', { t1: '2026-12-21T09:00Z', p1: 10, t2: '2026-12-21T15:00Z', p2: 10.6, step: 60 }, '2026-12-23T10:00:00Z', 11.9],
   ['Madrid 1 h, sábado: la última vela del viernes', 'SAN.MC', { t1: '2026-12-17T08:00Z', p1: 10, t2: '2026-12-17T16:00Z', p2: 10.8, step: 60 }, '2026-12-19T12:00:00Z', 11.7],
@@ -17,6 +20,7 @@ const CASES: [string, string, TrendLine, string, number][] = [
   ['cripto 1 h en fin de semana', 'BTC-EUR', { t1: '2026-12-18T00:00Z', p1: 100, t2: '2026-12-18T10:00Z', p2: 110, step: 60 }, '2026-12-20T00:30:00Z', 148],
   ['Madrid sin el tamaño de la vela', 'SAN.MC', { t1: '2026-12-21T08:00Z', p1: 10, t2: '2026-12-21T16:30Z', p2: 10.85 }, '2026-12-22T09:00:00Z', 10.95],
   ['una punta sin hora', 'SAN.MC', { t1: '2026-12-21', p1: 10, t2: '2026-12-22T08:00Z', p2: 10.9, step: 60 }, '2026-12-22T09:10:00Z', 11],
+  ['Fráncfort 1 h: de 8:00 a 22:00, catorce velas', 'SAP.F', { t1: '2026-12-21T07:00Z', p1: 10, t2: '2026-12-21T08:00Z', p2: 11, step: 60 }, '2026-12-22T07:10:00Z', 24],
   ['Copenhague 1 h: ocho velas al día', 'NOVO-B.CO', { t1: '2026-12-21T08:00Z', p1: 10, t2: '2026-12-21T09:00Z', p2: 11, step: 60 }, '2026-12-22T08:10:00Z', 18],
   ['Helsinki 1 h: abre a las 10:00 de allí y hace nueve', 'NOKIA.HE', { t1: '2026-12-21T08:00Z', p1: 10, t2: '2026-12-21T09:00Z', p2: 11, step: 60 }, '2026-12-22T08:10:00Z', 19],
   ['Bombay 1 h: abre a las 9:15 y hace siete', 'RELIANCE.NS', { t1: '2026-12-21T03:45Z', p1: 10, t2: '2026-12-21T04:45Z', p2: 11, step: 60 }, '2026-12-22T03:50:00Z', 17],

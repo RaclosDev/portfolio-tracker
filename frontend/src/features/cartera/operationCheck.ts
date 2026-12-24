@@ -4,7 +4,7 @@ import { MAX_AMOUNT, numberProblem } from '../../lib/numberProblem.ts';
 import { splitRatio } from '../../lib/typedNumber.ts';
 
 /** Campos de «Nueva operación» que pueden llevar un error al lado (son los `id` de sus inputs). */
-export type OperationField = 'op-symbol' | 'op-shares' | 'op-price' | 'op-fees' | 'op-fees2' | 'op-ratio' | 'op-currency' | 'op-fx' | 'op-dayorder'
+export type OperationField = 'op-symbol' | 'op-date' | 'op-shares' | 'op-price' | 'op-fees' | 'op-fees2' | 'op-ratio' | 'op-currency' | 'op-fx' | 'op-dayorder'
   | 'op-amount' | 'op-gross' | 'op-wh-es' | 'op-wh-f' | 'op-wh-sale';
 
 /** Lo que impide guardar: el mensaje y, si es de un campo concreto, cuál (si no, va abajo, junto a los botones). */
@@ -15,6 +15,8 @@ export interface OperationProblem {
 
 export interface OperationDraftCheck {
   type: OperationType;
+  /** Vacía si aún no se ha elegido. */
+  date?: string;
   /** Ticker ya en mayúsculas y sin espacios. */
   ticker: string;
   shares: string;
@@ -44,6 +46,7 @@ export function checkOperation(d: OperationDraftCheck): OperationProblem | null 
   const at = (field: OperationField | null, message: string | null | undefined): OperationProblem | null => (message ? { field, message } : null);
 
   if (!d.ticker) return at('op-symbol', 'Elige un valor de la lista.');
+  if (d.date === '') return at('op-date', 'Elige la fecha.');
   const badNumber =
     (withShares && at('op-shares', bad(d.shares, false))) ||
     (trade && at('op-shares', d.shares.trim() ? null : 'Indica cuántas')) ||

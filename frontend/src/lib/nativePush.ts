@@ -318,11 +318,21 @@ export function installNativePushRecheck(): () => void {
 /**
  * Al cerrar sesión: este móvil deja de recibir los avisos de la cuenta. Se llama antes de cerrar la
  * sesión, que la petición necesita.
+ * @return cómo dejarlo como estaba, si al final la sesión no se cierra
  */
-export async function forgetNativeDevice(): Promise<void> {
+export async function forgetNativeDevice(): Promise<() => Promise<void>> {
+  const registered = read(REGISTERED_KEY);
+  const wasConfirmed = confirmed;
   // El token es lo último, también en lo que guardaban las versiones anteriores (solo el token).
-  const token = read(REGISTERED_KEY)?.split(' ').pop();
+  const token = registered?.split(' ').pop();
   write(REGISTERED_KEY, null);
   confirmed = null;
-  if (token) await api.nativeUnsubscribe(token).catch(() => undefined);
+  if (!token) return async () => undefined;
+  const removed = await api.nativeUnsubscribe(token).then(() => true, () => false);
+  return async () => {
+    if (removed) await api.nativeSubscribe(token);
+    write(REGISTERED_KEY, registered);
+    confirmed = wasConfirmed;
+    changed();
+  };
 }

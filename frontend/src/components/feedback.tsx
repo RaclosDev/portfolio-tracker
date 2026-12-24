@@ -119,11 +119,16 @@ export function FeedbackHost() {
   const [host, setHost] = useState<Element | null>(null);
   useEffect(() => {
     if (!list.length) return setHost(null);
-    const update = () => setHost([...document.querySelectorAll('dialog[open]')].pop() ?? null);
+    // Con el gráfico a pantalla completa pasa igual con todo lo que queda fuera de él, también el diálogo que lo contiene.
+    const update = () => {
+      const full = document.fullscreenElement;
+      setHost([...document.querySelectorAll('dialog[open]')].filter((d) => !full || !d.contains(full)).pop() ?? full);
+    };
     update();
+    document.addEventListener('fullscreenchange', update);
     const mo = new MutationObserver(update);
     mo.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] });
-    return () => mo.disconnect();
+    return () => { mo.disconnect(); document.removeEventListener('fullscreenchange', update); };
   }, [list.length]);
   // Los diálogos abiertos con showModal() van en la "capa superior", por encima de cualquier z-index.
   // La zona de avisos es un popover manual que se vuelve a mostrar con cada aviso para quedar encima de ellos.

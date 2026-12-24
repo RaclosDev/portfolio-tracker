@@ -1,7 +1,7 @@
 import {
   applyInstrumentChange, computeLedger, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, IMPORT_FIELDS,
-  importMappingProblems, importOperationType, importOptionsSchema, instrumentInputSchema,
-  normalizeImportText, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, previewImport, seenOperations, signedTypes, typeColumns,
+  identityByTicker, importMappingProblems, importOperationType, importOptionsSchema, instrumentInputSchema,
+  normalizeImportText, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, previewImport, seenOperations, signedTypes, similarIncome, typeColumns,
   type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationType, withKinds, withTypeColumn,
 } from '@/shared';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
@@ -58,6 +58,8 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   const [step, setStep] = useState<'columns' | 'preview'>('columns');
   const [overrides, setOverrides] = useState<Record<string, Partial<ImportInstrument>>>({});
   const [excluded, setExcluded] = useState<Set<number>>(new Set());
+  /** Filas apartadas por su texto («Dividendo…») que se han marcado: sí son la compra o la venta que parecen. */
+  const [accepted, setAccepted] = useState<ReadonlySet<number>>(new Set());
   const [allowDuplicates, setAllowDuplicates] = useState(false);
   const [page, setPage] = useState(0);
   const [mappingOpen, setMappingOpen] = useState(false);
@@ -80,17 +82,24 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   }, [done, error]);
   const rows = useMemo(() => sheets[sheetIndex]?.data ?? [], [sheets, sheetIndex]);
   const header = rows[headerIndex] ?? [];
-  const patch = (next: Partial<ImportOptions>) => { setOptions((o) => ({ ...o, ...next })); };
+  const patch = (next: Partial<ImportOptions>) => {
+    setOptions((o) => ({ ...o, ...next }));
+    // Lo marcado valía para el tipo que tenía entonces cada fila.
+    if ('columns' in next || 'defaultType' in next) setAccepted(new Set());
+  };
   const configure = (sheet: ReadSheet, index: number) => {
     const detected = initialOptions(sheet.data[index] ?? []);
     const body = sheet.data.slice(index + 1);
+    // Unas Notas que en otro archivo hicieron de tipo se vuelven a mirar: en este pueden ser notas.
+    const { type, ...others } = detected.options.columns, notes = detectImportColumns(sheet.data[index] ?? []).notes;
+    if (detected.restored && type != null && type === notes && !Object.keys(detected.options.typeMap).length) detected.options.columns = { ...others, notes };
     // También en un formato recordado: pudo guardarse sin la columna de tipo.
     if (!detected.restored || detected.options.columns.type == null) detected.options.columns = withTypeColumn(body, detected.options.columns);
     const dates = detected.options.columns.date;
     if (detected.options.dateFormat === 'auto' && dates != null) detected.options.dateFormat = dateOrder(body.map((r) => r[dates]));
     setMappingOpen(false);
     setHeaderIndex(index); setOptions(detected.options); setRestored(detected.restored);
-    setOverrides({}); setExcluded(new Set()); setAllowDuplicates(false); setPage(0); setStep('columns');
+    setOverrides({}); setExcluded(new Set()); setAccepted(new Set()); setAllowDuplicates(false); setPage(0); setStep('columns');
   };
   const load = async (file: File) => {
     const requestId = ++loadId.current;
@@ -129,18 +138,23 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
     .map((i) => String(rows[headerIndex]?.[i] ?? `columna ${i + 1}`)), [rows, headerIndex, options]);
   const mappingProblems = importMappingProblems(options, bySign, typeHeaders);
   const unresolvedTypes = unknownTypes.filter(([key]) => !options.typeMap[key]);
-  const preview = useMemo(() => previewImport(rows, headerIndex, options, instruments), [rows, headerIndex, options, instruments]);
+  const preview = useMemo(() => previewImport(rows, headerIndex, options, instruments, accepted), [rows, headerIndex, options, instruments, accepted]);
   const reviewed = useMemo(() => {
     const seen = seenOperations(view.operations);
+    const identity = identityByTicker([...view.instruments, ...instruments.filter((i) => !view.instruments.some((k) => k.ticker === i.ticker))]);
+    const similar = similarIncome(view.operations, preview.flatMap((r) => r.operation && !r.skipped && !r.errors.length ? [r.operation] : []), (t) => identity.get(t)?.key ?? t);
     return preview.map((row) => {
-      const duplicate = !!row.operation && seen.has(row.operation);
+      const duplicate = !!row.operation && (seen.has(row.operation) || similar.has(row.operation));
       const selected = !row.skipped && !row.errors.length && !excluded.has(row.line) && (!duplicate || allowDuplicates);
       if (row.operation && selected) seen.add(row.operation);
       return { ...row, duplicate, selected };
     });
-  }, [preview, view.operations, excluded, allowDuplicates]);
-  // Las que fallan no se añaden y salen las primeras: podían quedar varias páginas más atrás.
-  const shown = useMemo(() => [...reviewed].sort((a, b) => Number(b.errors.length > 0) - Number(a.errors.length > 0)), [reviewed]);
+  }, [preview, view.operations, view.instruments, instruments, excluded, allowDuplicates]);
+  // Las que fallan no se añaden y salen las primeras: podían quedar varias páginas más atrás. Una apartada no se mueve al marcarla.
+  const shown = useMemo(() => {
+    const first = (r: (typeof reviewed)[number]) => Number(r.errors.length > 0 || !!r.doubt);
+    return [...reviewed].sort((a, b) => first(b) - first(a));
+  }, [reviewed]);
   const additions = useMemo(() => reviewed.flatMap((r) => r.selected && r.operation ? [r.operation] : []), [reviewed]);
   const invalid = reviewed.filter((r) => r.errors.length > 0).length;
   const duplicateCount = reviewed.filter((r) => r.duplicate).length;
@@ -183,8 +197,12 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
 
   const status = (r: (typeof reviewed)[number]) => r.errors.length ? r.errors.map((e) => <div key={e}>{rowError(e)}</div>) : r.skipped ? 'Tipo excluido' : r.duplicate ? 'Posible duplicada' : r.selected ? 'Se añadirá' : 'Excluida';
   const pick = (r: (typeof reviewed)[number]) => (
-    <input type="checkbox" aria-label={`Añadir fila ${r.line}`} checked={r.selected} disabled={busy || r.skipped || r.errors.length > 0 || (r.duplicate && !allowDuplicates)}
-      onChange={(e) => setExcluded((prev) => { const next = new Set(prev); if (e.target.checked) next.delete(r.line); else next.add(r.line); return next; })} />
+    <input type="checkbox" aria-label={`Añadir fila ${r.line}`} checked={r.selected} disabled={busy || r.skipped || r.errors.length > (r.doubt && !accepted.has(r.line) ? 1 : 0) || (r.duplicate && !allowDuplicates && !r.doubt)}
+      onChange={(e) => {
+        const { checked } = e.target;
+        if (r.doubt) setAccepted((prev) => { const next = new Set(prev); if (checked) next.add(r.line); else next.delete(r.line); return next; });
+        else setExcluded((prev) => { const next = new Set(prev); if (checked) next.delete(r.line); else next.add(r.line); return next; });
+      }} />
   );
   const detail = (r: (typeof reviewed)[number]) => (
                 <details><summary>Ver detalle</summary>
@@ -234,6 +252,8 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
               <label htmlFor={`column-${field}`}>{IMPORT_FIELDS[field]}{field === 'date' ? ' *' : ''}</label>
               <select id={`column-${field}`} className="select" value={options.columns[field] ?? ''} onChange={(e) => {
                 const columns = { ...options.columns }; if (e.target.value === '') delete columns[field]; else columns[field] = Number(e.target.value);
+                // Como al reconocerlas solas: si las Notas son el tipo, dejan de ser notas.
+                if (field === 'type' && columns.type != null && columns.notes === columns.type) delete columns.notes;
                 patch({ columns, ...(field === 'type' ? { typeMap: {} } : {}) });
               }}><option value="">Sin asignar</option>{header.map((h, i) => <option key={i} value={i}>{i + 1}. {String(h ?? '(sin título)')}</option>)}</select>
               {options.columns[field] != null && <span className="field__help">Ej.: {rows.slice(headerIndex + 1, headerIndex + 4).map((r) => fileCell(r[options.columns[field]!], options.columns[field]!, options.columns)).join(' · ')}</span>}

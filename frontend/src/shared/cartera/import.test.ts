@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyInstrumentChange, detectImportColumns, detectImportHeader, discoverImportInstruments, importDate, dateOrder, importMappingProblems,
-  importNumber, importOptionsSchema, importRatio, operationFingerprint, previewImport, seenOperations, signedTypes, typeColumns, withTypeColumn, type Cell, type ImportOptions,
+  importNumber, importOptionsSchema, importRatio, operationFingerprint, previewImport, seenOperations, similarIncome, signedTypes, typeColumns, withTypeColumn, type Cell, type ImportOptions,
 } from './import.ts';
 import { computeLedger } from './ledger.ts';
 import { instrumentInputSchema, operationInputSchema } from './schemas.ts';
@@ -350,7 +350,7 @@ describe('un cobro o una comisión no entran como compra ni venta por el signo (
     for (const cell of ['Dividendo SAN', 'COMISIÓN DE CUSTODIA', 'Traspaso interno', 'Split 2:1', 'Retención', 'Cash Dividend EUR 0.1', 'Venta de derechos SAN'])
       for (const defaultType of ['buy', undefined] as const)
         expect(read('Detalle', ['Compra SAN', null, cell], { defaultType }).types, cell)
-          .toEqual(['buy', 'sell', `«${cell}» no parece una compra ni una venta: falta la columna de tipo de operación.`]);
+          .toEqual(['buy', 'sell', `«${cell}» no parece una compra ni una venta. Márcala si lo es, o elige «Detalle» como tipo de operación.`]);
     expect(read('Nombre', ['Santander', 'Santander', 'Dividendo Santander']).types[2]).toContain('no parece');
   });
 
@@ -409,5 +409,43 @@ describe('columna de cotización del Registro exportado', () => {
     expect(discoverImportInstruments([['SAN', 'Compra', 'SAN.MC'], ['KO', 'Compra', null]], opts, []).map((i) => i.symbol)).toEqual(['SAN.MC', null]);
     // Lo ya guardado manda, aunque se dejara sin cotización.
     expect(discoverImportInstruments([['SAN', 'Compra', 'SAN.MC']], opts, [instrumentInputSchema.parse({ ticker: 'SAN' })])[0]!.symbol).toBeNull();
+  });
+});
+
+describe('cobros parecidos a los ya registrados', () => {
+  const income = (date: string, amountEur: number, extra: Record<string, unknown> = {}) => operationInputSchema.parse({ date, ticker: 'KO', type: 'dividend', amountEur, fxRate: 1, fees: 0, broker: 'ING', ...extra });
+  const mine = income('2026-12-20', 30);
+  const found = (registered: ReturnType<typeof income>[], incoming: ReturnType<typeof income>[]) => {
+    const set = similarIncome(registered, incoming);
+    return incoming.map((o) => set.has(o));
+  };
+
+  it('a 10 días y un 5 % o menos; más allá, no', () => {
+    expect(found([mine], [income('2026-12-30', 30)])).toEqual([true]);
+    expect(found([mine], [income('2026-12-10', 30)])).toEqual([true]);
+    expect(found([mine], [income('2026-12-31', 30)])).toEqual([false]);
+    expect(found([mine], [income('2026-12-22', 31.5)])).toEqual([true]);
+    expect(found([mine], [income('2026-12-22', 28.5)])).toEqual([true]);
+    expect(found([mine], [income('2026-12-22', 31.51)])).toEqual([false]);
+  });
+
+  it('mismo valor y bróker, o sin bróker en una parte; con el mismo ISIN en dos bolsas también', () => {
+    expect(found([mine], [income('2026-12-22', 30, { ticker: 'PEP' })])).toEqual([false]);
+    expect(found([mine], [income('2026-12-22', 30, { broker: 'DEGIRO' })])).toEqual([false]);
+    expect(found([mine], [income('2026-12-22', 30, { broker: null })])).toEqual([true]);
+    expect(found([income('2026-12-20', 30, { broker: null })], [income('2026-12-22', 30)])).toEqual([true]);
+    const other = income('2026-12-22', 30, { ticker: 'KO.DE' });
+    expect(similarIncome([mine], [other], () => 'KO').has(other)).toBe(true);
+  });
+
+  it('lo que no es un cobro no cambia, y lo exacto lo sigue diciendo la comparación de siempre', () => {
+    const buy = { type: 'buy', shares: 10, price: 3 };
+    expect(found([income('2026-12-20', 30, buy)], [income('2026-12-21', 30, buy)])).toEqual([false]);
+    expect(found([mine], [income('2026-12-20', 30)])).toEqual([false]);
+  });
+
+  it('cada registrado vale para uno, y si ya tiene su copia exacta en el archivo, para ninguno más', () => {
+    expect(found([mine], [income('2026-12-21', 30), income('2026-12-27', 30)])).toEqual([true, false]);
+    expect(found([mine], [income('2026-12-20', 30), income('2026-12-27', 30)])).toEqual([false, false]);
   });
 });

@@ -29,9 +29,10 @@ export function trendValueNow(symbol: string, { t1, p1, t2, p2, step }: TrendLin
     const fromMonday = day + 3;
     const dow = ((fromMonday % 7) + 7) % 7;
     const days = everyDay ? day : Math.floor(fromMonday / 7) * 5 + Math.min(dow, 5);
-    if (daily) return days;
-    const length = close - open;
     const closed = !everyDay && dow >= 5;
+    // Hasta que abre la siguiente sesión, la última vela es la de la anterior.
+    if (daily) return closed || minute < open ? days - 1 : days;
+    const length = close - open;
     if (!step) return (days * length + (closed ? 0 : Math.min(Math.max(minute - open, 0), length))) / 60;
     // Antes de abrir y en fin de semana, la última vela es la de la sesión anterior.
     const bars = Math.ceil(length / step);
@@ -42,7 +43,7 @@ export function trendValueNow(symbol: string, { t1, p1, t2, p2, step }: TrendLin
   const a = at(t1);
   const b = at(t2);
   if (a === b) return null;
-  return p1 + ((p2 - p1) * (position(...localTime(now, daily ? 'UTC' : tz)) - a)) / (b - a);
+  return p1 + ((p2 - p1) * (position(...localTime(now, tz)) - a)) / (b - a);
 }
 
 /**

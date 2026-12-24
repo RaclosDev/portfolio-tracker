@@ -28,7 +28,7 @@ import { BackClose } from '../../components/backClose.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { fetchHealthDetail, healthQuery } from '../../components/healthQuery.ts';
 import { confirmAction, errorText, formError, toast, toastError } from '../../components/feedback.tsx';
-import { askDiscard } from '../../components/unsaved.ts';
+import { askDiscard, hasUnsaved } from '../../components/unsaved.ts';
 import { usePrompt } from '../../components/usePrompt.tsx';
 import { exportExcel, readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
 import { parseDecimal } from '../../lib/format.ts';
@@ -36,7 +36,7 @@ import { signOut as signOutHere } from '../../lib/signOut.ts';
 import { ImportDialog } from '../import/ImportDialog.tsx';
 import { BandsEditor } from './BandsEditor.tsx';
 import { deleteListMessage } from './deleteListMessage.ts';
-import { rebaseForm, settingsPatch, toForm, type SettingsForm } from './settingsForm.ts';
+import { rebaseForm, settingsPatch, settleForm, toForm, type SettingsForm } from './settingsForm.ts';
 import { NotificationsPanel } from './NotificationsPanel.tsx';
 import { ConfirmIdentityDialog } from './ConfirmIdentityDialog.tsx';
 import { ChangePassword } from './ChangePassword.tsx';
@@ -183,13 +183,16 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const [googleToLink, setGoogleToLink] = useState<string | null>(null);
   const { data: session } = useSession();
   const logout = useMutation({ mutationFn: (everywhere: boolean) => signOutHere({ everywhere }) });
+  /** Antes de cerrar y una sola pregunta: con algo sin guardar (aquí o en la ficha de debajo), la de descartarlo. */
+  const confirmSignOut = (ask: { title: string; message: string; confirmLabel: string; danger?: boolean }) =>
+    hasUnsaved() ? askDiscard({ message: ask.message, confirmLabel: ask.confirmLabel }) : confirmAction(ask);
   const signOut = async () => {
     setError(null);
-    if (await confirmAction({ title: 'Cerrar sesión', message: 'Tendrás que volver a entrar para ver tu lista y tu cartera en este dispositivo. Tus datos se quedan guardados.', confirmLabel: 'Cerrar sesión' })) logout.mutate(false);
+    if (await confirmSignOut({ title: 'Cerrar sesión', message: 'Tendrás que volver a entrar para ver tu lista y tu cartera en este dispositivo. Tus datos se quedan guardados.', confirmLabel: 'Cerrar sesión' })) logout.mutate(false);
   };
   const signOutEverywhere = async () => {
     setError(null);
-    if (await confirmAction({
+    if (await confirmSignOut({
       title: 'Cerrar sesión en todos los dispositivos',
       message: 'También en este: tendrás que volver a entrar. En los demás se cierra en unos 15 minutos como mucho.\n\n' +
         'Si has perdido un móvil, quita además los avisos de su navegador en Notificaciones y su llave de acceso aquí, en Cuenta.',
@@ -268,9 +271,9 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const cardsChanged = savedCards.ready && (cards.wealth !== savedCards.wealth || cards.targets !== savedCards.targets);
 
   // Cambios sin guardar: «Atrás», ✕ y Cancelar preguntan antes de perderlos.
-  const form: SettingsForm = {
+  const form = settleForm({
     invest, baseCurrency, refresh, bands, names, tagNames, blink, theme, density, fontSize, hidden, extra, colors, notif,
-  };
+  }, toForm(base));
   const dirty = JSON.stringify(form) !== JSON.stringify(toForm(base)) || cardsChanged;
   const load = (s: Settings, f: SettingsForm) => {
     saved.current = s;
@@ -342,7 +345,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     // Vacía y con su interruptor apagado no hace falta: se queda la que había.
     const kept = toForm(base).notif;
     const notifications = {
-      ...notif,
+      ...form.notif,
       quietFrom: notif.quietFrom || kept.quietFrom,
       quietTo: notif.quietTo || kept.quietTo,
       dailySummaryAt: notif.dailySummaryAt || kept.dailySummaryAt,
@@ -365,8 +368,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       density,
       fontSize,
       notifications,
-      hiddenColumns: hidden,
-      extraColumns: extra,
+      hiddenColumns: form.hidden,
+      extraColumns: form.extra,
       colors,
     };
     try {
@@ -505,7 +508,10 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             />
           )}
         </Row>}
-        {session?.authenticated && <Row label="Este dispositivo">
+        {DEMO && <Row label="Modo demo">
+          <a className="btn settings__logout" href="/"><Icon name="logout" size={16} />Salir de la demo</a>
+        </Row>}
+        {session?.authenticated && !DEMO && <Row label="Este dispositivo">
           <button type="button" className="btn settings__logout" onClick={() => void signOut()} disabled={logout.isPending}>
             <Icon name="logout" size={16} />
             {logout.isPending ? 'Cerrando sesión…' : 'Cerrar sesión'}
@@ -926,8 +932,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       dirty={dirty}
       busy={update.isPending || savedCards.save.isPending}
       className="dialog--settings"
-      // Sin cambios no hay nada que guardar.
-      footer={!dirty && !failed ? undefined : (
+      // Sin cambios no hay nada que guardar (guardando sigue, aunque lo guardado ya sea lo escrito).
+      footer={!dirty && !failed && !update.isPending ? undefined : (
         <>
           {failed && (
             <span className="settings__footer-error error-text small" role="alert">

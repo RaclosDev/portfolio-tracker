@@ -536,6 +536,12 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 /* En el móvil el detalle no repite el nombre: el logo tampoco. */
 .xp__logo { display: none; }
 @media (min-width: 1024px) { .xp__logo { display: block; } .xp__logo.logo--initials { display: inline-grid; } }
+/* Mientras se baja la ficha: sin su alto, la página era corta y la fila no llegaba a subir bajo la cabecera. */
+@media (min-width: 701px) { .row-expand .xp[aria-busy] { min-height: 100vh; } }
+/* Con letra grande no caben en una línea: «Sin avisos» tapaba el signo de la variación. */
+@media (min-width: 1024px) {
+  .wl-table--watchlist .col-name .sub { flex-wrap: wrap; max-width: 100%; }
+}
 .dialog--preview .xp__logo { display: block; }
 .dialog--preview .xp__logo.logo--initials { display: inline-grid; }
 .stack--right { align-items: flex-end; }
@@ -684,7 +690,7 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 .field select { width: 100%; min-width: 0; }
 .field__help { font-size: var(--fs-xs); color: var(--text-2); min-height: 16px; }
 .field__error { font-size: var(--fs-xs); font-weight: 600; color: var(--danger); }
-.field :is(input, textarea)[aria-invalid='true'] { border-color: var(--danger); }
+.field :is(input, textarea, .date-field)[aria-invalid='true'] { border-color: var(--danger); }
 .field__value { height: 34px; display: flex; align-items: center; font-weight: 600; }
 .check { display: inline-flex; gap: 8px; align-items: center; margin-bottom: 8px; cursor: pointer; }
 
@@ -954,6 +960,9 @@ fieldset.form__section { min-inline-size: 0; }
 .switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 .columns-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px 14px; padding: 8px 0; }
 .columns-grid label { display: flex; gap: 8px; align-items: center; min-height: 28px; font-size: var(--fs-sm); cursor: pointer; }
+/* Con llaves guardadas, su lista necesita el ancho: en tableta el texto se quedaba en una columna de una palabra. */
+@media (max-width: 860px) { .settings__panel .setting-row:has(.passkeys__list) { grid-template-columns: minmax(0, 1fr); gap: 10px; } }
+:root[data-font='xlarge'] .settings__panel .setting-row:has(.passkeys__list) { grid-template-columns: minmax(0, 1fr); gap: 10px; }
 /* Estados y umbrales: regla con los límites arrastrables, un ejemplo con números y cada estado en una fila */
 .bands { display: grid; gap: 14px; margin-bottom: 14px; }
 .bands__card, .bands__list { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
@@ -1032,6 +1041,15 @@ fieldset.form__section { min-inline-size: 0; }
   .tag-row > span:empty { display: none; }
   .tag-row > .badge { grid-area: 1 / 3; }
   .tag-row__name { grid-area: 2 / 2 / auto / -1; }
+}
+/* Con la letra grande el tramo no cabe al lado del nombre: va debajo, como en el móvil. */
+@media (max-width: 860px) {
+  :root[data-font='large'] .bands__row { grid-template-columns: 28px 1fr; row-gap: 4px; }
+  :root[data-font='large'] .bands__range { grid-column: 2; justify-content: flex-start; text-align: left; }
+}
+@media (max-width: 900px) {
+  :root[data-font='xlarge'] .bands__row { grid-template-columns: 28px 1fr; row-gap: 4px; }
+  :root[data-font='xlarge'] .bands__range { grid-column: 2; justify-content: flex-start; text-align: left; }
 }
 @media (max-width: 560px) {
   .bands__row { grid-template-columns: 28px 1fr; row-gap: 4px; }
@@ -1959,7 +1977,8 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .portfolio-chart-tabs button { flex: 1 1 auto; min-width: 0; padding-inline: 2px; white-space: nowrap; }
   /* Ocho periodos en una fila: se reparten el ancho en vez de saltar a una segunda línea. */
   .portfolio-periods { flex-wrap: nowrap; gap: 0; overflow-x: auto; scrollbar-width: none; }
-  .portfolio-periods button { flex: 1 0 auto; padding-inline: 4px; white-space: nowrap; }
+  .portfolio-periods button { flex: 1 0 auto; min-width: 28px; padding-inline: 4px; white-space: nowrap; }
+  .portfolio-periods .portfolio-periods__dates { position: sticky; right: 0; background: var(--surface); }
   /* Ventas y cobros por año: las cinco columnas caben en un móvil. Si aun así no caben,
      una sombra en el borde avisa de que la tabla se desliza. */
   .portfolio-annual .cartera-table { font-size: var(--fs-xs); }
@@ -2873,6 +2892,11 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 .dividend-row__date { white-space: nowrap; }
 .dividend-row .stack--right { align-items: flex-end; }
 .dividend-row__ok { color: var(--accent); }
+/* Por apuntar: la fila entera abre el alta y la ✕ va aparte, sin pisarse. */
+.dividend-due { display: flex; align-items: center; border-top: 1px solid var(--border); }
+.dividend-due .dividend-row { flex: 1; min-width: 0; border-top: 0; }
+.dividend-due .icon-btn { flex: none; width: 44px; height: 44px; margin-right: -14px; }
+.dividend-row__do { color: var(--accent); font-weight: 600; }
 @media (min-width: 1024px) {
   .dividend-calendar { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
 }
@@ -3343,6 +3367,8 @@ dialog .toasts { bottom: auto !important; top: calc(8px + env(safe-area-inset-to
   :root[data-font='xlarge'] .portfolio-chart-tabs button { padding-inline: 4px; }
   :root[data-font='xlarge'] .pcard__head h2 { min-width: 0; white-space: normal; }
   :root[data-font='xlarge'] .watchlist-toolbar .side-filter button { padding-inline: min(8px, 2.2vw - 3px); font-size: min(var(--fs-sm), 4.6vw); }
+  :root[data-font='xlarge'] .dividend-due .dividend-row { grid-template-columns: minmax(0, 1fr) auto; }
+  :root[data-font='xlarge'] .dividend-due .dividend-row__date { grid-column: 1 / -1; }
   :root[data-font='xlarge'] .dividend-calendar .logo, :root:is([data-font='large'], [data-font='xlarge']) .dividend-months__name i { display: none; }
   :root:is([data-font='large'], [data-font='xlarge']) button[aria-pressed='false'] > .dividend-months__value { visibility: hidden; }
 }

@@ -636,6 +636,22 @@ class AlertServiceTest {
         assertThat(measured(alert, "2026-11-25", "CLOSED")).isEqualTo((8 + 10) / 2d);
     }
 
+    @Test
+    void theTrendLineDoesNotMoveUntilThePriceDoes() {
+        Settings.PriceAlert alert = new Settings.PriceAlert("l1", "SAN.MC", null, "above", 0, null, null, "line",
+                new Settings.Line("2026-11-23", 10, "2026-11-24", 11), null);
+        // Jueves a mediodía. El precio es del miércoles (jueves festivo): la línea, también.
+        assertThat(lineAt(alert, "2026-11-25T16:35:00.000Z")).isEqualTo(12);
+        assertThat(lineAt(alert, "2026-11-26T10:45:00.000Z")).isEqualTo(13);
+        assertThat(lineAt(alert, null)).isEqualTo(13);
+    }
+
+    private double lineAt(Settings.PriceAlert alert, String priceTime) {
+        Quote quote = new Quote("SAN.MC", "Santander", "EUR", 10d, 0d, 10d, null, null, null, null, "CLOSED", null,
+                null, null, null, priceTime, null, false, false);
+        return service.measure(List.of(alert), Map.of("SAN.MC", quote), NOON).get("l1")[1];
+    }
+
     private double measured(Settings.PriceAlert alert, String lastCandle, String marketState) {
         when(market.getCandles("SAN.MC", null)).thenReturn(new CandlesResult(List.of(
                 new Candle("2026-11-24", 8, 8, 8, 8, null), new Candle(lastCandle, 20, 20, 20, 20, null)), false));

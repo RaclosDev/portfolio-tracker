@@ -1,45 +1,46 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { lastSeen, LOCK_CHANGED, markSeen, readLock, verifyLock } from '../../lib/appLock.ts';
-import { shouldLock } from '../../lib/appLockRules.ts';
+import { lastSeen, markSeen, readLock, verifyLock } from '../../lib/appLock.ts';
+import { shouldLock, type AppLockSettings } from '../../lib/appLockRules.ts';
 import { signOut } from '../../lib/signOut.ts';
 
 const due = () => {
   const lock = readLock();
-  return lock !== null && shouldLock(lock, lastSeen());
+  return lock && shouldLock(lock, lastSeen()) ? lock : null;
 };
 
-/** Tapa la app mientras está bloqueada. Debajo sigue montada: al desbloquear, lo que se estaba escribiendo sigue ahí. */
+/**
+ * Tapa la app mientras está bloqueada. Debajo sigue montada: al desbloquear, lo que se estaba escribiendo sigue ahí.
+ * Solo se destapa con la huella: quitar el bloqueo guardado (al cerrar sesión, aquí o en otra pestaña) no la abre,
+ * porque la página puede tardar en irse o quedarse.
+ */
 export function AppLock() {
   const [locked, setLocked] = useState(due);
   useEffect(() => {
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        if (due()) setLocked(true);
+        const lock = due();
+        if (lock) setLocked((now) => now ?? lock);
       } else if (!document.documentElement.hasAttribute('data-locked')) markSeen();
     };
-    const onLeave = () => { if (!document.documentElement.hasAttribute('data-locked')) markSeen(); };
-    const onChange = () => { if (!readLock()) setLocked(false); };
+    // Una versión nueva recarga la app estando detrás: eso no es haberla usado.
+    const onLeave = () => { if (document.visibilityState === 'visible' && !document.documentElement.hasAttribute('data-locked')) markSeen(); };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pagehide', onLeave);
-    window.addEventListener(LOCK_CHANGED, onChange);
     return () => {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', onLeave);
-      window.removeEventListener(LOCK_CHANGED, onChange);
     };
   }, []);
-  return locked ? createPortal(<LockScreen onUnlock={() => { markSeen(); setLocked(false); }} />, document.body) : null;
+  return locked ? createPortal(<LockScreen lock={locked} onUnlock={() => { markSeen(); setLocked(null); }} />, document.body) : null;
 }
 
-function LockScreen({ onUnlock }: { onUnlock: () => void }) {
+function LockScreen({ lock, onUnlock }: { lock: AppLockSettings; onUnlock: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [state, setState] = useState<'idle' | 'asking' | 'failed' | 'leaving'>('idle');
   const asking = useRef<AbortController | null>(null);
 
   const unlock = useCallback(async () => {
-    const lock = readLock();
-    if (!lock) return onUnlock();
     asking.current?.abort();
     const controller = (asking.current = new AbortController());
     setState('asking');
@@ -49,7 +50,7 @@ function LockScreen({ onUnlock }: { onUnlock: () => void }) {
     } catch {
       if (asking.current === controller) setState('failed');
     }
-  }, [onUnlock]);
+  }, [lock, onUnlock]);
 
   const leave = async () => {
     setState('leaving');

@@ -33,7 +33,8 @@ record TrendTime(ZoneId zone, int open, int close, boolean everyDay, boolean dai
     /** Horario por el sufijo del símbolo de Yahoo; sin sufijo, Estados Unidos. */
     private static final List<Hours> HOURS = List.of(
             new Hours("\\.MC$|^\\^IBEX$", "Europe/Madrid", 540, 1050),
-            new Hours("\\.(DE|F)$|^\\^(GDAXI|MDAXI|STOXX|STOXX50E)$", "Europe/Berlin", 540, 1050),
+            new Hours("\\.(F|SG|MU|HM|DU)$", "Europe/Berlin", 480, 1320), // Fráncfort y las otras bolsas regionales
+            new Hours("\\.DE$|^\\^(GDAXI|MDAXI|STOXX|STOXX50E)$", "Europe/Berlin", 540, 1050),
             new Hours("\\.PA$|^\\^FCHI$", "Europe/Paris", 540, 1050),
             new Hours("\\.AS$|^\\^AEX$", "Europe/Amsterdam", 540, 1050),
             new Hours("\\.MI$", "Europe/Rome", 540, 1050),
@@ -73,7 +74,7 @@ record TrendTime(ZoneId zone, int open, int close, boolean everyDay, boolean dai
     }
 
     double at(Instant t) {
-        ZonedDateTime local = t.atZone(daily ? ZoneOffset.UTC : zone);
+        ZonedDateTime local = t.atZone(zone);
         return position(local.toLocalDate().toEpochDay(), local.getHour() * 60 + local.getMinute());
     }
 
@@ -82,9 +83,10 @@ record TrendTime(ZoneId zone, int open, int close, boolean everyDay, boolean dai
         long fromMonday = day + 3;
         long dow = Math.floorMod(fromMonday, 7);
         long days = everyDay ? day : Math.floorDiv(fromMonday, 7) * 5 + Math.min(dow, 5);
-        if (daily) return days;
-        int length = close - open;
         boolean closed = !everyDay && dow >= 5;
+        // Hasta que abre la siguiente sesión, la última vela es la de la anterior.
+        if (daily) return closed || minute < open ? days - 1 : days;
+        int length = close - open;
         if (step == null) {
             return (days * length + (closed ? 0 : Math.clamp(minute - open, 0, length))) / 60.0;
         }

@@ -10,12 +10,13 @@ type Leave = () => Promise<boolean>;
 
 const pending = new Set<Leave>();
 
-/** La pregunta de siempre antes de perder lo escrito. */
-export const askDiscard = () =>
+/** La pregunta de siempre antes de perder lo escrito. Con `action`, dice también qué se hace al aceptar. */
+export const askDiscard = (action?: { message: string; confirmLabel: string }) =>
   confirmAction({
     title: '¿Descartar los cambios?',
     message: '',
     confirmLabel: 'Descartar',
+    ...action,
     cancelLabel: 'Seguir editando',
     danger: true,
   });
@@ -27,7 +28,7 @@ export async function confirmLeave(): Promise<boolean> {
 }
 
 /** Apunta `leave` (por defecto, preguntar) mientras haya cambios. Devuelve cómo quitarlo. */
-export function trackUnsaved(leave: Leave = askDiscard): () => void {
+export function trackUnsaved(leave: Leave = () => askDiscard()): () => void {
   pending.add(leave);
   return () => { pending.delete(leave); };
 }
@@ -36,11 +37,17 @@ let guarded = 0;
 /** ¿Hay algo escrito sin guardar, en un diálogo o en una ficha? */
 export const hasUnsaved = () => guarded > 0;
 
+let leaving = false;
+/** La sesión ya está cerrada: no queda nada que guardar, y si el navegador preguntara se podría cancelar la salida. */
+export function stopUnloadGuard(): void {
+  leaving = true;
+}
+
 /** Recargar o cerrar la pestaña con algo a medias: que lo pregunte el navegador. */
 export function useUnloadGuard(dirty: boolean): void {
   useEffect(() => {
     if (!dirty) return;
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    const ask = (e: BeforeUnloadEvent) => { if (!leaving) e.preventDefault(); };
     guarded++;
     window.addEventListener('beforeunload', ask);
     return () => { guarded--; window.removeEventListener('beforeunload', ask); };
@@ -48,7 +55,7 @@ export function useUnloadGuard(dirty: boolean): void {
 }
 
 /** Mientras `dirty`, cerrar la ficha pasa antes por `leave`. */
-export function useUnsaved(dirty: boolean, leave: Leave = askDiscard): void {
+export function useUnsaved(dirty: boolean, leave: Leave = () => askDiscard()): void {
   const latest = useRef(leave);
   useEffect(() => { latest.current = leave; });
   useUnloadGuard(dirty);

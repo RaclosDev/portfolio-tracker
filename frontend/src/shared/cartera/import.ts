@@ -25,7 +25,7 @@ const text = (v: Cell) => String(v ?? '').trim();
 const aliases: Record<ImportField, string[]> = {
   date: ['fecha', 'date', 'trade date', 'transaction date', 'fecha operacion', 'fecha de operacion'],
   ticker: ['ticker', 'symbol', 'simbolo', 'codigo valor', 'simbolo yahoo'], isin: ['isin', 'codigo isin'],
-  name: ['nombre', 'name', 'instrument', 'instrumento', 'producto', 'product', 'security', 'valor'],
+  name: ['nombre', 'name', 'instrument', 'instrumento', 'producto', 'product', 'security', 'valor', 'denominacion', 'fondo', 'nombre del fondo'],
   type: ['tipo', 'type', 'operation', 'operacion', 'transaction type', 'tipo de operacion', 'tipo operacion', 'tipo de movimiento', 'tipo movimiento', 'movimiento', 'side', 'buy/sell', 'accion'],
   shares: ['cantidad', 'quantity', 'qty', 'shares', 'units', 'unidades', 'titulos', 'participaciones', 'numero de titulos', 'acciones'],
   price: ['precio', 'price', 'precio unitario', 'unit price', 'execution price'],
@@ -33,7 +33,7 @@ const aliases: Record<ImportField, string[]> = {
   fees: ['comisiones', 'comision', 'fees', 'fee', 'commission', 'gastos'],
   currency: ['divisa', 'currency', 'moneda'], fxRate: ['cambio', 'fx', 'fx rate', 'exchange rate', 'tipo de cambio', 't/c'],
   broker: ['broker', 'intermediario', 'entidad'], withholdingEs: ['ret espana', 'retencion espana', 'retencion espana eur', 'retencion es'],
-  withholdingForeign: ['ret origen', 'retencion origen', 'retencion origen eur', 'foreign tax'], splitRatio: ['split', 'ratio', 'split ratio', 'relacion'], notes: ['notas', 'notes', 'observaciones'],
+  withholdingForeign: ['ret origen', 'retencion origen', 'retencion origen eur', 'foreign tax'], splitRatio: ['split', 'ratio', 'split ratio', 'relacion'], notes: ['notas', 'nota', 'notes', 'observaciones', 'comentario', 'comentarios', 'comment', 'comments'],
   transferRef: ['referencia del traspaso', 'referencia traspaso', 'transfer ref', 'transferref'],
   dayOrder: ['orden del dia'], sourceRef: ['nº de la fila de origen'], lotRef: ['scrip: nº de su compra'], needsReview: ['por revisar'], source: ['origen'],
   // «Cotización» a secas es un precio en los extractos de los brókeres.
@@ -266,16 +266,30 @@ const isTypeName = (v: Cell): boolean => {
   return known;
 };
 
-/** Columnas sin asignar (o tomadas por notas) que traen tipos de operación en varias filas, se titulen como se titulen. */
+/**
+ * Columnas sin asignar (o tomadas por notas) que son la del tipo de operación, se titulen como se titulen: casi todas las
+ * filas dicen uno; en Notas, todas. Si llama «compra» a una cantidad negativa habiendo positivas, no es la del tipo.
+ */
 export function typeColumns(rows: Cell[][], columns: ColumnMap): number[] {
   const assigned = new Set(Object.entries(columns).flatMap(([field, i]) => field === 'notes' ? [] : [i]));
-  const names = new Map<number, number>(), filled = new Map<number, number>();
-  for (const row of rows) row.forEach((v, i) => {
-    if (assigned.has(i) || v == null || v === '') return;
-    filled.set(i, (filled.get(i) ?? 0) + 1);
-    if (isTypeName(v)) names.set(i, (names.get(i) ?? 0) + 1);
-  });
-  return [...names].filter(([i, count]) => count >= Math.min(2, filled.get(i)!)).map(([i]) => i).sort((a, b) => a - b);
+  const names = new Map<number, number>(), like = new Map<number, number>(), against = new Set<number>();
+  const count = (m: Map<number, number>, i: number) => m.set(i, (m.get(i) ?? 0) + 1);
+  const negative = (row: Cell[]) => /^\(?-|^\(/.test(text(getCell(row, columns, 'shares')));
+  const positive = rows.some((row) => /^\+?[\d.,]*[1-9]/.test(text(getCell(row, columns, 'shares'))));
+  let total = 0;
+  for (const row of rows) {
+    if (row.every((v) => v == null || v === '')) continue;
+    total++;
+    row.forEach((v, i) => {
+      if (assigned.has(i) || typeof v !== 'string') return;
+      if (isTypeName(v)) {
+        count(names, i); count(like, i);
+        if (positive && typeAliases[normalizeImportText(v)] === 'buy' && negative(row)) against.add(i);
+      } else if (v.length <= 40 && NOT_TRADE.test(normalizeImportText(v))) count(like, i);
+    });
+  }
+  return [...names].filter(([i, n]) => !against.has(i) && (i === columns.notes ? n === total : n >= Math.min(2, total) && like.get(i)! > total * 2 / 3))
+    .map(([i]) => i).sort((a, b) => a - b);
 }
 
 /** La columna de tipo la decide lo que contiene, no solo su título: la reconocida se cambia si no trae ninguno y otra sí. */
@@ -291,22 +305,66 @@ export function withTypeColumn(rows: Cell[][], columns: ColumnMap): ColumnMap {
   return type != null && !rows.some((row) => /\p{L}/u.test(text(row[type]))) ? rest : columns;
 }
 
-/** Textos que empiezan diciendo que la fila es una compra o una venta («Venta con comisión», «Reinversión de dividendo»). */
-const TRADE_TEXT = /^(?!venta (?:de )?derechos)(?:compra|venta|recompra|suscripcion|reembolso|reinversion|buy|bought|sell|sold|purchase|sale|reinvest)/;
-const NOT_TRADE_ES = '(?:dividendos?|retencion(?:es)?|comision(?:es)?|traspasos?|custodia|cupon(?:es)?|intereses|derechos|contrasplit|desdoblamiento|prima de (?:emision|asistencia))\\b';
-const NOT_TRADE = new RegExp(`\\b${NOT_TRADE_ES}|\\b(?:cash dividend|ordinary dividend|withholding tax|stock split|reverse split|custody fee)\\b|^(?:div|dividende?s?|withholding|tax|fees?|commissions?|interest|coupon|transfer|split|spin off|rights|scrip)\\b`);
-/** En el nombre del valor solo cuenta si empieza así: hay fondos y ETF con «Dividend» o «Dividendo» en el nombre. */
-const NOT_TRADE_NAME = new RegExp(`^(?:(?:cobro|abono|pago|cargo|ingreso) (?:de |del |por )?)?${NOT_TRADE_ES}`);
+/** Textos que empiezan diciendo que la fila no es ni compra ni venta («Dividendo SAN», «Abono de dividendo»). Una palabra suelta más adelante no cuenta. */
+const NOT_TRADE = new RegExp('^(?:(?:(?:cobro|abono|pago|cargo|ingreso|liquidacion|devolucion)s? (?:en (?:cuenta|efectivo) )?(?:(?:de|del|por) )?(?:(?:el|la|los|las) )?)?'
+  + '(?:dividendos?|retencion(?:es)?|comision(?:es)?|traspasos?|custodia|cupon(?:es)?|intereses|derechos|contrasplit|desdoblamiento|prima de (?:emision|asistencia))'
+  + '|venta (?:de )?derechos|(?:cash|ordinary) dividends?|(?:stock|reverse) split|custody fee|div|dividende?s?|withholding|tax|fees?|commissions?|interest|coupon|transfer|split|spin off|rights|scrip)\\b');
+/** Los que solo escribe un bróker, y no siempre al principio («SCHD CASH DIVIDEND USD 0.25»). */
+const BROKER_TEXT = /\b(?:(?:cash|ordinary) dividend|withholding tax|(?:stock|reverse) split|custody fee)\b/;
+/** Empiezan igual, pero hablan de una compra o una venta: «Comisión 2 €», «Comisiones incluidas», «Dividendos reinvertidos», «Tax free». */
+const ABOUT_TRADE = /\b(?:reinver|reinvest|incluid|included|gratis|free|exempt)|^(?:comision(?:es)?|fees?|commissions?)[: ]+(?:de |por )?(?:\d|cero|compra|venta)/;
+const BUY_TEXT = /^(?:compra|recompra|suscripcion|reinversion|buy|bought|purchase|reinvest(?:ment|ed)?)\b/;
+const SELL_TEXT = /^(?:venta|reembolso|sell|sold|sale)\b/;
+/** Palabras de nombre de fondo o ETF: «Dividend Select Fund» es un valor y no un cobro. */
+const FUND_NAME = /\b(?:fi|fil|fim|sicav|fcp|funds?|etf|ucits|aristocrats|select|split corp)\b/;
 
-/** Sin columna de tipo, el texto de la fila que dice que no es ni compra ni venta (dividendo, comisión, traspaso…). */
-function notTradeText(row: Cell[], columns: ColumnMap): string | undefined {
+/**
+ * Sin columna de tipo, la celda que dice al empezar que la fila no es del tipo que se le va a poner: un cobro, una comisión
+ * o un traspaso, o una venta donde se leería una compra. El nombre de un fondo no cuenta, esté en la columna que esté.
+ */
+function contraryText(rows: Cell[][], columns: ColumnMap) {
   const fields = new Map((Object.entries(columns) as [ImportField, number][]).map(([field, i]) => [i, field]));
-  return row.find((v, i): v is string => {
-    const field = fields.get(i);
-    if (typeof v !== 'string' || (field && field !== 'notes' && field !== 'name')) return false;
-    const s = normalizeImportText(v);
-    return field === 'name' ? NOT_TRADE_NAME.test(s) : NOT_TRADE.test(s) && !TRADE_TEXT.test(s);
-  })?.trim();
+  const idOf = (row: Cell[]) => text(getCell(row, columns, 'isin') || getCell(row, columns, 'ticker'));
+  /** Textos de cada columna y de cada valor en ella, y si puede ser la del nombre: siempre rellena y sin compras ni ventas escritas. */
+  const read = (i: number) => {
+    const all = new Set<string>(), byId = new Map<string, Set<string>>();
+    let names = true;
+    for (const row of rows) {
+      if (row.every((v) => v == null || v === '')) continue;
+      const s = normalizeImportText(row[i]), id = idOf(row);
+      if (!s || BUY_TEXT.test(s) || SELL_TEXT.test(s)) names = false;
+      all.add(s);
+      byId.set(id, (byId.get(id) ?? new Set()).add(s));
+    }
+    return { all, byId, names };
+  };
+  const cache = new Map<number, ReturnType<typeof read>>();
+  const column = (i: number) => { let c = cache.get(i); if (!c) cache.set(i, (c = read(i))); return c; };
+  const isName = (s: string, i: number, id: string) => {
+    if (!FUND_NAME.test(s)) return false;
+    const c = column(i);
+    // «Dividendo X» junto a «X» es un cobro de X.
+    return c.names && (!id || c.byId.get(id)!.size === 1) && ![...c.all].some((t) => t && t !== s && s.endsWith(` ${t}`));
+  };
+  return (row: Cell[], type: OperationType | undefined): { value: string; index: number; trade: boolean } | undefined => {
+    for (let i = 0; i < row.length; i++) {
+      const v = row[i], field = fields.get(i);
+      if (typeof v !== 'string' || (field && field !== 'notes' && field !== 'name')) continue;
+      const s = normalizeImportText(v), found = (trade: boolean) => ({ value: v.trim(), index: i, trade });
+      const written = isTypeName(v) ? typeAliases[s] : field ? undefined : BUY_TEXT.test(s) ? 'buy' : SELL_TEXT.test(s) && !NOT_TRADE.test(s) ? 'sell' : undefined;
+      if (written === 'buy' || written === 'sell') {
+        if (type && written !== type) return found(true);
+        continue;
+      }
+      if ((type && type !== 'buy' && type !== 'sell') || ABOUT_TRADE.test(s)) continue;
+      const id = idOf(row);
+      // «SAN dividendo 0,25»: lo que sigue al valor, por su ticker o por el nombre que lleva en otra fila.
+      const after = [normalizeImportText(getCell(row, columns, 'ticker')), ...(/ (?:div|retenc|comisi|split)/.test(s) ? column(i).byId.get(id) ?? [] : [])]
+        .some((own) => own && s.startsWith(`${own} `) && NOT_TRADE.test(s.slice(own.length + 1)));
+      if ((NOT_TRADE.test(s) || after || (field !== 'notes' && BROKER_TEXT.test(s))) && !isName(s, i, id)) return found(false);
+    }
+    return undefined;
+  };
 }
 
 /** Compra o venta de cada fila según su signo; null si el archivo no lo dice con el signo. */
@@ -320,6 +378,11 @@ export function signedTypes(rows: Cell[][], options: ImportOptions): SignedType 
   if (options.columns.type != null || (options.defaultType && options.defaultType !== 'buy' && options.defaultType !== 'sell')) return null;
   // Si el tipo está escrito en alguna columna, manda lo escrito: por el signo, un dividendo sería una venta.
   if (typeColumns(rows, options.columns).length) return null;
+  return bySigns(rows, options);
+}
+
+/** El signo, sin mirar si hay columna de tipo. */
+function bySigns(rows: Cell[][], options: ImportOptions): SignedType | null {
   const sign = (row: Cell[], field: ImportField) => {
     try { return Math.sign(importNumber(getCell(row, options.columns, field), options.numberFormat) ?? 0); }
     catch { return 0; /* El número ilegible se avisa al leer su fila. */ }
@@ -346,9 +409,10 @@ export function importMappingProblems(options: ImportOptions, bySign = false, ty
   return errors;
 }
 
-export interface ImportPreviewRow { line: number; label: string; operation?: OperationData; errors: string[]; skipped?: boolean }
+export interface ImportPreviewRow { line: number; label: string; operation?: OperationData; errors: string[]; skipped?: boolean; /** Su texto dice que no es del tipo que le toca: se aparta y la persona decide. */ doubt?: boolean }
 
-export function previewImport(rows: Cell[][], headerIndex: number, options: ImportOptions, instruments: ImportInstrument[]): ImportPreviewRow[] {
+/** `accepted`: filas apartadas por su texto que la persona ha marcado. */
+export function previewImport(rows: Cell[][], headerIndex: number, options: ImportOptions, instruments: ImportInstrument[], accepted?: ReadonlySet<number>): ImportPreviewRow[] {
   const byKey = new Map(instruments.map((i) => [i.key, i]));
   // Signo con el que el archivo apunta los cobros. Unos extractos los traen en positivo y otros en negativo (la caja
   // vista desde la inversión, como el Excel propio), y por eso el importe se toma sin signo. Pero un cobro con el
@@ -361,15 +425,25 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
     catch { /* El número ilegible se avisa al leer su fila. */ }
   }
   const signed = signedTypes(rows.slice(headerIndex + 1), options);
+  // Una respuesta para todas las filas con el tipo vacío no puede hacer compras de las ventas: si el archivo lleva signo, manda.
+  const unwritten = options.columns.type != null ? bySigns(rows.slice(headerIndex + 1), options) : null;
+  const contrary = options.columns.type == null ? contraryText(rows.slice(headerIndex + 1), options.columns) : null;
   return rows.slice(headerIndex + 1).flatMap((row, index) => {
     if (row.every((v) => v == null || text(v) === '')) return [];
     const get = (f: ImportField) => getCell(row, options.columns, f);
     const result: ImportPreviewRow = { line: headerIndex + index + 2, label: importInstrumentKey(row, options.columns), errors: [] };
     let type = signed ? signed(row) : importOperationType(get('type'), options);
+    if ((type === 'buy' || type === 'sell') && unwritten && !text(get('type'))) type = unwritten(row) ?? type;
     if (type === 'skip') return [{ ...result, skipped: true }];
-    const other = options.columns.type == null && (!type || type === 'buy' || type === 'sell') ? notTradeText(row, options.columns) : undefined;
-    if (other) { type = undefined; result.errors.push(`«${other}» no parece una compra ni una venta: falta la columna de tipo de operación.`); }
-    else if (!type && signed) result.errors.push('Falta el signo que dice si es compra o venta.');
+    const other = contrary?.(row, type);
+    if (other) {
+      result.doubt = true;
+      if (!accepted?.has(result.line)) {
+        const title = text(rows[headerIndex]?.[other.index]) || `columna ${other.index + 1}`;
+        result.errors.push(`«${other.value}» ${other.trade && type ? `no cuadra con «${OPERATION_LABELS[type]}»` : 'no parece una compra ni una venta'}. Márcala si lo es${other.index === options.columns.name ? '' : `, o elige «${title}» como tipo de operación`}.`);
+      }
+    }
+    if (!type && signed) result.errors.push('Falta el signo que dice si es compra o venta.');
     else if (!type) result.errors.push(`Indica qué significa el tipo «${text(get('type')) || '(vacío)'}».`);
     const instrument = byKey.get(result.label);
     if (!instrument) result.errors.push('Falta identificar el valor.');
@@ -400,9 +474,11 @@ export function previewImport(rows: Cell[][], headerIndex: number, options: Impo
     catch (e) { result.errors.push(`${IMPORT_FIELDS.splitRatio}: ${(e as Error).message}`); }
     // Un scrip y un split no llevan importes, y un cobro apuntado en euros sin comisiones no usa el cambio.
     const noFx = type === 'scrip' || type === 'split' || (!!type && isIncome(type) && options.amountCurrency === 'EUR' && !fees);
-    const fxRate = fx ?? (instrument?.currency === 'EUR' || noFx ? 1 : null);
+    // Un valor en euros con el importe ya en euros no usa el cambio que traiga la fila (el del cobro en su divisa).
+    const inEuros = instrument?.currency === 'EUR' && options.amountCurrency === 'EUR' && amount != null;
+    const fxRate = inEuros ? 1 : fx ?? (instrument?.currency === 'EUR' || noFx ? 1 : null);
     if (!fxRate || fxRate <= 0) result.errors.push('Falta el cambio a euros de ese día.');
-    if (instrument?.currency === 'EUR' && fxRate !== 1) result.errors.push('Para un valor en EUR, el tipo de cambio debe ser 1.');
+    if (instrument?.currency === 'EUR' && fxRate !== 1) result.errors.push('Para un valor en EUR, el tipo de cambio debe ser 1. Elige los importes en euros, corrige la divisa del valor o deja el cambio sin asignar.');
     const transfer = type === 'transfer_out' || type === 'transfer_in';
     if (type === 'buy' || type === 'sell' || transfer) {
       if (!shares && !unread.has('shares')) result.errors.push('Falta la cantidad de títulos o participaciones.');
@@ -462,4 +538,41 @@ export function seenOperations(operations: readonly OperationData[] = []) {
   };
   operations.forEach(seen.add);
   return seen;
+}
+
+/** Lo que puede separar un cobro apuntado a mano del que trae después el archivo: días y parte del importe. */
+const SAME_INCOME_DAYS = 10;
+const SAME_INCOME_RATIO = 0.05;
+
+/**
+ * Cobros del archivo que parecen uno ya registrado aunque no sean idénticos (otra fecha de valor, otro cambio): mismo
+ * valor, mismo bróker o sin él en una parte, y fecha e importe parecidos. Cada registrado vale para uno solo, y el que
+ * ya tiene su copia exacta en el archivo no cuenta. `valueOf`: el ticker de la posición, para casar dos bolsas.
+ */
+export function similarIncome(registered: readonly OperationData[], incoming: readonly OperationData[], valueOf: (ticker: string) => string = (t) => t): Set<OperationData> {
+  const exact = seenOperations(registered), inFile = seenOperations(incoming);
+  const free = new Map<string, Set<OperationData>>();
+  for (const o of registered) {
+    if (!isIncome(o.type) || inFile.has(o)) continue;
+    const value = valueOf(o.ticker.toUpperCase());
+    free.set(value, (free.get(value) ?? new Set()).add(o));
+  }
+  const days = (a: OperationData, b: OperationData) => Math.abs(Date.parse(a.date) - Date.parse(b.date)) / 86_400_000;
+  const found = new Set<OperationData>();
+  for (const o of incoming) {
+    const candidates = isIncome(o.type) ? free.get(valueOf(o.ticker.toUpperCase())) : undefined;
+    if (!candidates || exact.has(o)) continue;
+    const broker = normalizeImportText(o.broker);
+    let best: OperationData | undefined;
+    for (const r of candidates) {
+      const other = normalizeImportText(r.broker);
+      if (broker && other && broker !== other) continue;
+      if (days(o, r) > SAME_INCOME_DAYS || Math.abs(cents(o.amountEur - r.amountEur)) > r.amountEur * SAME_INCOME_RATIO + 1e-9) continue;
+      if (!best || days(o, r) < days(o, best)) best = r;
+    }
+    if (!best) continue;
+    candidates.delete(best);
+    found.add(o);
+  }
+  return found;
 }

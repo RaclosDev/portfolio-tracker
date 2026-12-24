@@ -3,7 +3,7 @@ import { compactLabels, niceTicks } from './niceTicks.ts';
 import { type PortfolioHistoryPoint } from '@/shared';
 import { createPortal } from 'react-dom';
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
-import { useMedia } from '../../lib/useMedia.ts';
+import { useMedia, usePrinting } from '../../lib/useMedia.ts';
 import { isPrivate } from '../../lib/privacy.ts';
 import { composeImage, shareImage, svgToCanvas } from '../../lib/shareImage.ts';
 import { toast } from '../../components/feedback.tsx';
@@ -23,7 +23,8 @@ export function PortfolioHistoryChart({ points, mode, shareSlot, dateSlot }: {
   /** Hueco de la cabecera para el botón de la imagen, y el de «Consultar fecha» cuando se han pedido las fechas. */
   shareSlot: HTMLElement | null; dateSlot: HTMLElement | null;
 }) {
-  const wide = useMedia('(min-width: 1024px)');
+  const printing = usePrinting();
+  const wide = useMedia('(min-width: 1024px)') && !printing;
   const compare = mode === 'fx';
   // En escritorio la tarjeta no cambia de alto entre pestañas: sin el desglose del resultado, la gráfica lo llena.
   const H = mode === 'result' || !wide ? 180 : compare ? 250 : 280;
