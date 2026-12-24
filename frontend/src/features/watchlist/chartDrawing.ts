@@ -1,11 +1,12 @@
 import { DRAWING_POINTS, INTRADAY_MINUTES, type Candle, type IntradayInterval, type ChartDrawing, type ChartDrawingType, type ChartPoint } from '@/shared';
+import { ALL_DAY, barAt, barStart, localTime, sessionGrid, type BarGrid } from '../../lib/barGrid.ts';
 import { indexAtOrBefore } from './chartSync.ts';
 
 /*
  * Geometría de los dibujos del gráfico de velas. Los puntos se guardan como fecha de sesión y precio; en
  * pantalla se pasan a «posición lógica» (índice de la vela). Más allá de la última vela (o antes de la
- * primera) se cuentan días laborables, para que una línea pueda llegar al futuro y no se mueva cuando
- * entran velas nuevas.
+ * primera) se cuentan las velas de cada sesión (`barGrid.ts`), para que una línea pueda llegar al futuro y no se
+ * mueva cuando entran velas nuevas.
  */
 
 const DAY = 86_400_000;
@@ -71,31 +72,33 @@ function addMonths(from: string, n: number): string {
   const y = Number(from.slice(0, 4)) + Math.floor(m / 12);
   return `${y}-${String((((m % 12) + 12) % 12) + 1).padStart(2, '0')}-01`;
 }
+/** Las velas de cada sesión de un valor; sin él, el día entero de lunes a viernes. */
+const gridOf = (step: IntradayInterval, grid?: BarGrid) => grid ?? sessionGrid(ALL_DAY, INTRADAY_MINUTES[step]);
 /** Barras de `from` a `to` fuera de los datos. */
-function barsBetween(from: string, to: string, step: Step): number {
-  if (isIntraday(step)) return Math.round((utc(to) - utc(from)) / barMs(step));
+function barsBetween(from: string, to: string, step: Step, grid?: BarGrid): number {
+  if (isIntraday(step)) return barAt(gridOf(step, grid), to) - barAt(gridOf(step, grid), from);
   if (step === 'W') return Math.round((utc(mondayOf(to)) - utc(mondayOf(from))) / (7 * DAY));
   if (step === 'M') return monthsBetween(from, to);
-  return weekdaysBetween(from, to);
+  return grid?.everyDay ? Math.round((utc(to) - utc(from)) / DAY) : weekdaysBetween(from, to);
 }
-function shiftBars(from: string, n: number, step: Step): string {
-  if (isIntraday(step)) return iso16(utc(from) + n * barMs(step));
+function shiftBars(from: string, n: number, step: Step, grid?: BarGrid): string {
+  if (isIntraday(step)) return barStart(gridOf(step, grid), barAt(gridOf(step, grid), from) + n);
   if (step === 'W') return iso(utc(mondayOf(from)) + n * 7 * DAY);
   if (step === 'M') return addMonths(from, n);
-  return addWeekdays(from, n);
+  return grid?.everyDay ? iso(utc(from) + n * DAY) : addWeekdays(from, n);
 }
 
 /**
  * Posición lógica de una fecha dentro de las barras `dates` (ordenadas, fecha de inicio de cada una). `n`: velas
- * juntadas en cada barra («25D»); en intradía no se cuenta.
+ * juntadas en cada barra («25D»); en intradía ya van juntas en `grid`, las velas de cada sesión del valor.
  */
-export function toLogical(dates: string[], t: string, step: Step = 'D', n = 1): number {
+export function toLogical(dates: string[], t: string, step: Step = 'D', n = 1, grid?: BarGrid): number {
   if (!dates.length) return 0;
   // Un punto dibujado en intradía cae en la vela de su día en los intervalos de días o más.
   if (!isIntraday(step)) t = t.slice(0, 10);
   const last = dates.length - 1;
   const grouped = n > 1 && !isIntraday(step);
-  const outside = (from: string) => (grouped ? Math.floor(barsBetween(from, t, step) / n) : barsBetween(from, t, step));
+  const outside = (from: string) => (grouped ? Math.floor(barsBetween(from, t, step, grid) / n) : barsBetween(from, t, step, grid));
   if (t > dates[last]!) return last + outside(dates[last]!);
   if (t < dates[0]!) return outside(dates[0]!);
   let lo = 0;
@@ -111,12 +114,12 @@ export function toLogical(dates: string[], t: string, step: Step = 'D', n = 1): 
 }
 
 /** Fecha de una posición lógica (redondeada a la barra más cercana). */
-export function fromLogical(dates: string[], logical: number, step: Step = 'D', n = 1): string {
+export function fromLogical(dates: string[], logical: number, step: Step = 'D', n = 1, grid?: BarGrid): string {
   const i = Math.round(logical);
   const each = isIntraday(step) ? 1 : n;
   const last = dates.length - 1;
-  if (i > last) return shiftBars(dates[last]!, (i - last) * each, step);
-  if (i < 0) return shiftBars(dates[0]!, i * each, step);
+  if (i > last) return shiftBars(dates[last]!, (i - last) * each, step, grid);
+  if (i < 0) return shiftBars(dates[0]!, i * each, step, grid);
   return dates[i]!;
 }
 
@@ -336,11 +339,11 @@ export function periodReturn(candles: Candle[], id: PeriodId): number | null {
 export const round7 = (p: number) => Number(p.toPrecision(7));
 
 /** Dibujo desplazado `dl` barras y `dp` de precio (las horizontales no se mueven en el tiempo, ni las verticales en precio). */
-export function moveDrawing(d: ChartDrawing, dl: number, dp: number, dates: string[], step: Step, n = 1): ChartDrawing {
+export function moveDrawing(d: ChartDrawing, dl: number, dp: number, dates: string[], step: Step, n = 1, grid?: BarGrid): ChartDrawing {
   return {
     ...d,
     points: d.points.map((p) => ({
-      t: dl === 0 || d.type === 'hline' ? p.t : fromLogical(dates, toLogical(dates, p.t, step, n) + dl, step, n),
+      t: dl === 0 || d.type === 'hline' ? p.t : fromLogical(dates, toLogical(dates, p.t, step, n, grid) + dl, step, n, grid),
       p: d.type === 'vline' ? p.p : round7(p.p + dp),
     })),
   };
@@ -391,10 +394,10 @@ export function insidePolygon(px: number, py: number, poly: [number, number][]):
 }
 
 /** Paralela de un canal: los dos puntos de la línea base desplazados lo que marca el tercero. */
-export function channelOffset(dates: string[], [a, b, c]: [ChartPoint, ChartPoint, ChartPoint], step: Step = 'D', n = 1): number {
-  const la = toLogical(dates, a.t, step, n);
-  const lb = toLogical(dates, b.t, step, n);
-  const lc = toLogical(dates, c.t, step, n);
+export function channelOffset(dates: string[], [a, b, c]: [ChartPoint, ChartPoint, ChartPoint], step: Step = 'D', n = 1, grid?: BarGrid): number {
+  const la = toLogical(dates, a.t, step, n, grid);
+  const lb = toLogical(dates, b.t, step, n, grid);
+  const lc = toLogical(dates, c.t, step, n, grid);
   const onBase = lb === la ? a.p : a.p + ((b.p - a.p) * (lc - la)) / (lb - la);
   return c.p - onBase;
 }
@@ -531,15 +534,16 @@ export function intervalTitle(step: Step, n: number): string {
 
 /**
  * Junta las velas de `n` en `n`. En intradía, sin pasar de un día a otro (cada sesión empieza un grupo nuevo,
- * como las velas de 2 h de TradingView, que arrancan en la apertura).
+ * como las velas de 2 h de TradingView, que arrancan en la apertura). `tz`: zona de la bolsa, que en Sídney la sesión
+ * pasa por la medianoche UTC (y en Nueva York, el horario ampliado).
  */
-export function groupBars(bars: readonly Candle[], n: number, intraday: boolean): Candle[] {
+export function groupBars(bars: readonly Candle[], n: number, intraday: boolean, tz?: string): Candle[] {
   if (n <= 1) return bars as Candle[];
   const out: Candle[] = [];
   let count = 0;
-  let day = '';
+  let day: string | number = '';
   for (const c of bars) {
-    const d = c.t.slice(0, 10);
+    const d = intraday && tz ? localTime(Date.parse(c.t), tz)[0] : c.t.slice(0, 10);
     const bar = out.at(-1);
     if (bar && count < n && (!intraday || d === day)) {
       bar.h = Math.max(bar.h, c.h);
