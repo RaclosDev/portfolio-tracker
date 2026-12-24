@@ -73,4 +73,11 @@ test('si la app se recarga sola estando detrás, al volver pide la huella', asyn
   });
   await page.reload();
   await expect(page.getByRole('dialog', { name: 'Portfolio Tracker está bloqueada' })).toBeVisible();
+  // Un aviso flotante con «Deshacer» no se ve ni se puede tocar encima del bloqueo (302).
+  await page.evaluate(() => {
+    const el = Object.assign(document.createElement('div'), { className: 'toasts', popover: 'manual', textContent: 'Operación borrada' });
+    document.body.append(el);
+    el.showPopover();
+  });
+  await expect(page.getByText('Operación borrada')).toBeHidden();
 });
