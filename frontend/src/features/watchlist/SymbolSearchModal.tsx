@@ -9,7 +9,7 @@ import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { ChartIcon } from './chartIcons.tsx';
 import { BarMenu, MenuRow } from './chart/controls.tsx';
-import { chartModalHost, useModalFocus } from './chart/useModalFocus.ts';
+import { useModalFocus } from './chart/useModalFocus.ts';
 import { tabKeys } from './chart/keyNav.ts';
 
 /** Tipos de la búsqueda con su nombre, como las pestañas de TradingView. */
@@ -57,7 +57,7 @@ export function SymbolSearchModal({ title, onPick, onClose, compare, groups = []
   const [q, setQ] = useState(initial);
   const [type, setType] = useState('all');
   const boxRef = useRef<HTMLDivElement>(null);
-  useModalFocus(boxRef, onClose);
+  const host = useModalFocus(boxRef, onClose);
   const typed = useDebounced(q.trim(), 250);
   const search = useQuery({
     queryKey: ['market-search', typed],
@@ -152,6 +152,6 @@ export function SymbolSearchModal({ title, onPick, onClose, compare, groups = []
         </div>
       </div>
     </div>,
-    chartModalHost(),
+    host,
   );
 }

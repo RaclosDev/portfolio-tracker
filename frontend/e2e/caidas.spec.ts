@@ -130,8 +130,7 @@ test('sin conexión, lo que no se pudo cargar lo dice en vez de quedarse cargand
   await expect(page.getByRole('button', { name: 'Reintentar' })).toBeVisible();
 });
 
-test('un aviso de precio que no se guarda lo dice en su diálogo, y no que ya está puesto', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'en escritorio el aviso se pone desde el gráfico, con el mismo diálogo');
+test('un aviso de precio que no se guarda lo dice en su diálogo, y no que ya está puesto', async ({ page }) => {
   const server = await mockServer(page);
   const item = {
     id: 1, listId: 1, symbol: 'SAN.MC', name: 'Banco Santander', isin: null, buyPrices: [10], sellPrices: [], investAmount: null, notes: null, position: 0,
@@ -153,11 +152,11 @@ test('un aviso de precio que no se guarda lo dice en su diálogo, y no que ya es
   await page.goto('/lista/1');
   await page.getByRole('button', { name: 'Banco Santander' }).first().click();
   await page.getByRole('button', { name: 'Aviso', exact: true }).first().click();
-  const dialog = page.getByRole('dialog', { name: /^Aviso de precio/ });
-  await dialog.getByLabel(/^Avisarme cuando el precio/).fill('9');
+  const dialog = page.getByRole('dialog', { name: /^Nuevo aviso/ });
+  await dialog.locator('#price-alert-price').fill('9');
   await dialog.getByRole('button', { name: 'Crear aviso' }).click();
   await expect(dialog.getByRole('alert')).toContainText('No se pudo guardar el aviso');
-  await expect(dialog.getByLabel(/^Avisarme cuando el precio/)).toHaveValue('9');
+  await expect(dialog.locator('#price-alert-price')).toHaveValue('9');
   await expect(page.getByText(/^Te avisaremos/)).toHaveCount(0);
 });
 

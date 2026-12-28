@@ -221,9 +221,11 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
       {sell && item?.sellOrderActive && <span className="pill watchlist-order-pill">Orden de venta</span>}
     </>
   );
+  const bell = symbol && <PriceAlertButton iconOnly={!phone} symbol={quote?.symbol ?? symbol} name={name} current={last} currency={quote?.currency} />;
   const tools = (
     <>
       {!phone && <span className="xp__pills">{pills}</span>}
+      {!phone && bell}
       {t.shares > 0 && (
         <>
           <button type="button" className="btn btn--small" onClick={() => onAddOperation({ ticker, type: 'buy', broker: lastBroker })}>Compra</button>
@@ -240,8 +242,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
           <Icon name="eye" size={14} /> {item && !phone ? 'Ver en Vigilar' : 'Vigilar'}
         </button>
       )}
-      {/* En escritorio el aviso se pone desde «Alerta» de la barra del gráfico, como en Vigilar. */}
-      {phone && symbol && <PriceAlertButton symbol={quote?.symbol ?? symbol} name={name} current={last} currency={quote?.currency} />}
+      {phone && bell}
     </>
   );
   // Lo que las tablas del móvil (desde 10.000 €) y las tarjetas enseñan sin céntimos.

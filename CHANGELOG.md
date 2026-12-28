@@ -4,6 +4,14 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 **Formato.** Una entrada por día de despliegue, la más reciente arriba, con el título `## AAAA-MM-DD` y los cambios agrupados por área (Cálculos y renta, Seguridad, Backend, Web, Gráfico, Operación…). Cada línea dice qué cambia en una frase y termina con el número del pull request. Lo que obliga a hacer algo al desplegar (una variable nueva, una migración) va también en **Al desplegar**. Las actualizaciones de dependencias solo se apuntan si arreglan una vulnerabilidad o cambian el comportamiento.
 
+## 2026-12-28
+
+### Avisos
+
+- Campanita en la ficha, en Cartera y en Vigilar, también en el ordenador: crea y enseña los avisos del valor.
+- Desde ella se elige qué vigilar: el precio, el cruce con una media o una banda de Bollinger, el cruce de dos indicadores o un indicador que pasa de un nivel (medias, Bollinger, RSI y MACD).
+- Los avisos se pueden editar con el lápiz, sin borrarlos y crearlos de nuevo.
+
 ## 2026-12-24
 
 ### Cartera

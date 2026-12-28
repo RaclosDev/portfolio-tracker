@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChartIcon } from '../chartIcons.tsx';
-import { chartModalHost, useModalFocus } from './useModalFocus.ts';
+import { useModalFocus } from './useModalFocus.ts';
 import { tabKeys } from './keyNav.ts';
 import { type ScaleMode, SCALES } from './constants.ts';
 import { isDarkTheme, type ChartSettings, CROSS_STYLES } from './theme.ts';
@@ -26,7 +26,7 @@ export interface SettingsPanelProps {
 export function SettingsPanel({ cfg, onPatch, onReset, onClose, extra }: SettingsPanelProps) {
   const [tab, setTab] = useState<(typeof SETTINGS_TABS)[number][0]>('symbol');
   const boxRef = useRef<HTMLDivElement>(null);
-  useModalFocus(boxRef, onClose);
+  const host = useModalFocus(boxRef, onClose);
   const check = (label: string, on: boolean, set: (v: boolean) => void) => (
     <label className="xp-set__row"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /> {label}</label>
   );
@@ -129,6 +129,6 @@ export function SettingsPanel({ cfg, onPatch, onReset, onClose, extra }: Setting
       </div>
     </div>
     </div>,
-    chartModalHost(),
+    host,
   );
 }

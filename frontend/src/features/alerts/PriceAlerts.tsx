@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { LOCALE } from '../../lib/locale.ts';
 import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Settings } from '@/shared';
 import { api, ApiError, authorizedFetch } from '../../api/client.ts';
 import { keys, useSettings } from '../../api/hooks.ts';
@@ -9,11 +10,13 @@ import { beforeAsking } from '../../api/userData.ts';
 import { parseAlertPrice, typedPrice } from './alertPrice.ts';
 import { alertLine, priceMoment, trendValueAt, type LineChart, type PriceMoment } from './trendLine.ts';
 import { tickRound } from './quickPrice.ts';
+import { ALERT_INDICATORS, ALERT_KINDS, ALERT_SCALE, buildInd, defaultOther, draftParams, indDraft, KIND_ORDER, type AlertIndKind, type AlertIndLine, type IndDraft, type IndTarget } from './indicatorAlert.ts';
 import { QuickPrices } from './QuickPrices.tsx';
 import { applyAlertsUpdate, undoAlertsUpdate, type AlertChanges, type AlertsUpdate } from './alertsUpdate.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { formError, toast, toastError } from '../../components/feedback.tsx';
+import { askDiscard } from '../../components/unsaved.ts';
 import { PushHint } from './PushHint.tsx';
 import { parseDecimal, price as fmtPrice } from '../../lib/format.ts';
 
@@ -87,6 +90,8 @@ export function usePriceAlerts() {
       if (draftId.current === id) draftId.current = newId();
       return true;
     },
+    /** Cambia un aviso ya puesto, con su mismo id. Si otro dispositivo lo borró mientras, vuelve a quedar puesto. */
+    edit: (a: PriceAlert) => save((cur) => (cur.some((x) => x.id === a.id) ? cur.map((x) => (x.id === a.id ? a : x)) : [...cur, a])),
     remove: async (id: string) => {
       const current = qc.getQueryData<Settings>(keys.settings)?.priceAlerts ?? alerts;
       const gone = current.find((a) => a.id === id);
@@ -123,78 +128,240 @@ interface DialogProps {
   /** Precio de ahora: decide si el aviso es de subida o de bajada y da las cifras rápidas. */
   current: number | null;
   currency?: string | null;
-  /** Si el precio de ahora aún se está pidiendo o no lo hay: sin él no se puede crear. */
+  /** Si el precio de ahora aún se está pidiendo o no lo hay: sin él no se puede crear uno de precio. */
   priceState?: 'ready' | 'loading' | 'missing';
   /** Precio propuesto (el del punto del gráfico donde se pulsó). */
   initial?: number | null;
+  /** Aviso ya puesto que se cambia; sin él, uno nuevo. */
+  edit?: PriceAlert;
   onClose: () => void;
 }
 
+/** Qué se vigila: el precio, un indicador (contra el precio, un nivel u otra línea) o una línea dibujada. */
+type Watch = 'fixed' | IndTarget | 'trend';
+
+const watchOf = (a?: PriceAlert): Watch => (a?.kind === 'line' ? 'trend' : a?.kind === 'indicator' && a.ind ? a.ind.target : 'fixed');
+
+/** Lo que se propone al elegir cada condición: el precio con la media de 200, la de 50 con la de 200 y el RSI en 70. */
+const startOf = (watch: Watch) => (watch === 'level' ? indDraft('rsi') : indDraft('sma', 'v', { n: watch === 'line' ? 50 : 200 }));
+
+/** Un indicador del aviso: cuál es, qué línea suya y con qué parámetros. */
+function IndFields({ id, label, value, kinds, paramsHidden, onChange }: {
+  id: string;
+  label: string;
+  value: IndDraft;
+  kinds: AlertIndKind[];
+  /** Usa los mismos parámetros que el otro indicador: no se repiten. */
+  paramsHidden?: boolean;
+  onChange: (next: IndDraft) => void;
+}) {
+  const lines = ALERT_INDICATORS[value.kind]!;
+  // El periodo de la media del RSI solo cuenta si es esa la línea que se mira.
+  const params = ALERT_KINDS[value.kind].params.filter((p) => p.key !== 'ma' || value.line === 'ma');
+  return (
+    <div className="alert-ind" role="group" aria-label={label}>
+      <div className="field">
+        <label htmlFor={`${id}-kind`}>{label}</label>
+        <select id={`${id}-kind`} value={value.kind} onChange={(e) => onChange(indDraft(e.target.value as AlertIndKind))}>
+          {kinds.map((k) => <option key={k} value={k}>{ALERT_KINDS[k].name}</option>)}
+        </select>
+      </div>
+      {lines.length > 1 && (
+        <div className="field">
+          <label htmlFor={`${id}-line`}>Línea</label>
+          <select id={`${id}-line`} value={value.line} onChange={(e) => onChange({ ...value, line: e.target.value as AlertIndLine })}>
+            {lines.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        </div>
+      )}
+      {!paramsHidden && params.map((p) => (
+        <div key={p.key} className="field alert-ind__param">
+          <label htmlFor={`${id}-${p.key}`}>{p.label}</label>
+          <input id={`${id}-${p.key}`} className="input num" inputMode={p.decimal ? 'decimal' : 'numeric'} autoComplete="off" value={value.text[p.key]}
+            aria-invalid={draftParams({ ...value, text: { ...indDraft(value.kind).text, [p.key]: value.text[p.key]! } }) == null || undefined}
+            onChange={(e) => onChange({ ...value, text: { ...value.text, [p.key]: e.target.value } })} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const typedLevel = (n: number) => String(n).replace('.', ',');
+
+/** Crear o cambiar un aviso del valor: de precio, de un indicador o de un cruce entre dos. */
+export function PriceAlertDialog({ edit, onClose, ...props }: DialogProps) {
+  /** El que se cambia, elegido en la lista de abajo o ya al abrir. */
+  const [editing, setEditing] = useState(edit);
+  const back = edit || !editing ? undefined : () => setEditing(undefined);
+  return <AlertForm key={editing?.id ?? ''} {...props} edit={editing} onEdit={setEditing} onBack={back} onClose={onClose} />;
+}
+
 /**
- * Crear un aviso de precio. Se escribe el precio o se elige una cifra rápida (bajada de un 5 o 10 %, subida de un
- * 5 o 10 %): si queda por encima del precio de ahora avisa al subir; si queda por debajo, al bajar.
+ * El formulario. En los de precio se escribe la cifra o se elige una rápida (un 5 o un 10 % arriba o abajo): si queda
+ * por encima del precio de ahora avisa al subir; si queda por debajo, al bajar.
  */
-export function PriceAlertDialog({ symbol, name, current, currency, initial, priceState: asked = 'ready', onClose }: DialogProps) {
+function AlertForm({ symbol, name, current, currency, initial, priceState: asked = 'ready', edit, onEdit, onBack, onClose }: DialogProps & {
+  onEdit: (a: PriceAlert) => void;
+  onBack?: () => void;
+}) {
   // Sin precio no se sabe si el aviso es de subida o de bajada.
   const priceState = asked === 'ready' && current == null ? 'missing' : asked;
   const pa = usePriceAlerts();
-  const [first] = useState(initial ? typedPrice(tickRound(initial)) : '');
-  const [text, setText] = useState(first);
-  const [note, setNote] = useState('');
+  const ind = edit?.kind === 'indicator' ? edit.ind : null;
+  const [first] = useState(() => {
+    const watch = watchOf(edit);
+    const a = ind ? indDraft(ind.kind, ind.line, ind.params) : startOf(watch);
+    return {
+      watch,
+      text: edit ? (watch === 'fixed' ? typedPrice(edit.price) : '') : initial ? typedPrice(tickRound(initial)) : '',
+      a,
+      b: ind?.other ? indDraft(ind.other.kind, ind.other.line, ind.other.params) : defaultOther(a),
+      level: watch === 'level' && edit ? typedLevel(edit.price) : '70',
+      dir: edit?.op ?? ('above' as PriceAlert['op']),
+      note: edit?.note ?? '',
+    };
+  });
+  const [form, setForm] = useState(first);
+  const set = (patch: Partial<typeof first>) => setForm((f) => ({ ...f, ...patch }));
+  const { watch, text, a, b, dir, note } = form;
   const [error, setError] = useState<string | null>(null);
+  const dirty = JSON.stringify(form) !== JSON.stringify(first);
+
   const value = parseAlertPrice(text);
-  const op: PriceAlert['op'] = current != null && value != null && value > current ? 'above' : 'below';
+  // Sin tocar la cifra, el aviso sigue siendo del mismo lado aunque el precio ya la haya pasado (p. ej. al cambiar la nota).
+  const samePrice = first.watch === 'fixed' && edit != null && text === first.text;
+  const fixedOp: PriceAlert['op'] = samePrice ? edit.op : current != null && value != null && value > current ? 'above' : 'below';
   const diff = current != null && value != null ? value / current - 1 : null;
-  const mine = pa.alerts.filter((a) => a.symbol === symbol);
+  const level = parseDecimal(form.level); // vacío o mal escrito, null: antes un nivel vacío se guardaba como 0
+
+  /** Un oscilador se cruza con otra línea suya: si tenían los mismos parámetros, los siguen teniendo. */
+  const osc = ALERT_SCALE[a.kind] !== 'price';
+  const linked = osc && a.kind === b.kind && JSON.stringify(first.a.text) === JSON.stringify(first.b.text);
+  const setA = (next: IndDraft) => {
+    const patch: Partial<typeof first> = { a: next };
+    if (next.kind !== a.kind && ALERT_SCALE[next.kind] !== ALERT_SCALE[b.kind]) patch.b = defaultOther(next);
+    else if (osc && next.kind === b.kind) {
+      if (linked || first.a.kind !== next.kind) patch.b = { ...b, text: { ...next.text, ...(b.line === 'ma' ? { ma: b.text.ma! } : {}) }, extra: next.extra };
+      if (next.line === b.line) patch.b = { ...(patch.b ?? b), line: defaultOther(next).line };
+    }
+    if (next.kind !== a.kind && watch === 'level') patch.level = next.kind === 'rsi' ? '70' : next.kind === 'macd' ? '0' : '';
+    set(patch);
+  };
+  const setWatch = (w: Watch) => {
+    // Al volver a la condición que tenía, lo suyo; en las demás, lo que se suele poner.
+    const start = w === first.watch ? first.a : startOf(w);
+    set({ watch: w, a: start, b: w === first.watch ? first.b : defaultOther(start), level: w === first.watch ? first.level : '70' });
+  };
+
+  /** Lo que se guarda; null si falta algo por rellenar. */
+  const draft = (): Omit<PriceAlert, 'id' | 'createdAt'> | null => {
+    const base = { symbol, name, note: note.trim() || null };
+    if (watch === 'trend') return edit ? { ...base, op: dir, price: 0, kind: 'line', line: edit.line } : null;
+    if (watch === 'fixed') {
+      if (value == null || (priceState !== 'ready' && !samePrice)) return null;
+      return { ...base, op: fixedOp, price: samePrice ? edit.price : value < 0.01 ? value : Math.round(value * 10_000) / 10_000 };
+    }
+    const built = buildInd(a, watch, b);
+    if (!built || (watch === 'level' && level == null)) return null;
+    return { ...base, op: dir, price: watch === 'level' ? level! : 0, kind: 'indicator', ind: built };
+  };
+  const ready = draft();
+  const mine = pa.alerts.filter((x) => x.symbol === symbol && x.id !== edit?.id);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (value == null || priceState !== 'ready') return;
+    if (!ready || pa.pending) return;
     setError(null);
-    const ok = await pa
-      .add({ symbol, name, op, price: value < 0.01 ? value : Math.round(value * 10_000) / 10_000, note: note.trim() || null })
-      .catch((err: unknown) => setError(formError(err, 'No se pudo guardar el aviso.')));
-    if (ok) {
-      toast(`Te avisaremos si ${name} ${op === 'above' ? 'sube' : 'baja'} de ${fmtPrice(value, currency ?? undefined)}`);
-      onClose();
-    }
+    const fail = (err: unknown) => { setError(formError(err, 'No se pudo guardar el aviso.')); return false; };
+    const ok = edit
+      ? await pa.edit({ ...ready, id: edit.id, createdAt: edit.createdAt }).then(() => true, fail)
+      : await pa.add(ready).catch(fail);
+    if (!ok) return;
+    toast(edit ? `Aviso de ${name} cambiado`
+      : watch === 'fixed' ? `Te avisaremos si ${name} ${ready.op === 'above' ? 'sube' : 'baja'} de ${fmtPrice(ready.price, currency ?? undefined)}`
+        : `Aviso de ${name} creado`);
+    onClose();
   };
+  const leave = (go: () => void) => async () => { if (!dirty || await askDiscard()) go(); };
 
+  const kinds = watch === 'price' ? KIND_ORDER.filter((k) => ALERT_SCALE[k] === 'price') : KIND_ORDER;
   return (
     <Dialog
-      title={`Aviso de precio · ${name}`}
+      title={`${edit ? 'Editar aviso' : 'Nuevo aviso'} · ${name}`}
+      onBack={onBack && (() => void leave(onBack)())}
       onClose={onClose}
-      dirty={text !== first || note.trim() !== ''}
+      dirty={dirty}
       busy={pa.pending}
       footer={
         <>
-          <button type="button" className="btn" onClick={onClose}>Cancelar</button>
-          <button type="submit" form="price-alert-form" className="btn btn--primary" disabled={value == null || pa.pending || priceState !== 'ready'}>
-            Crear aviso
+          <button type="button" className="btn" data-cancel onClick={onClose}>Cancelar</button>
+          <button type="submit" form="price-alert-form" className="btn btn--primary" disabled={!ready || pa.pending || (!!edit && !dirty)}>
+            {edit ? 'Guardar' : 'Crear aviso'}
           </button>
         </>
       }
     >
       <form id="price-alert-form" className="price-alert" onSubmit={submit}>
         {error && <p className="error-box" role="alert">{error}</p>}
-        {priceState === 'loading' && <p className="muted" role="status">Buscando su precio…</p>}
-        {priceState === 'missing' && <p className="error-box" role="alert">Este valor no tiene precio ahora. Prueba más tarde.</p>}
+        {watch === 'fixed' && priceState === 'loading' && <p className="muted" role="status">Buscando su precio…</p>}
+        {watch === 'fixed' && priceState === 'missing' && <p className="error-box" role="alert">Este valor no tiene precio ahora. Prueba más tarde.</p>}
         {current != null && <p className="muted">Ahora cotiza a <strong className="num">{fmtPrice(current, currency ?? undefined)}</strong>.</p>}
-        <div className="field">
-          <label htmlFor="price-alert-price">Avisarme cuando el precio {value == null || current == null ? 'llegue a' : op === 'above' ? 'suba de' : 'baje de'}</label>
-          <input id="price-alert-price" className="input num" inputMode="decimal" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} placeholder="Precio" data-autofocus={!initial || undefined} />
-          {diff != null && <span className="field__help">{value != null && text.includes('.') && `= ${typedPrice(value)} · `}{diff >= 0 ? '+' : ''}{(diff * 100).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} % desde ahora</span>}
-        </div>
-        {current != null && <QuickPrices current={current} steps={QUICK} onPick={setText} />}
+        {watch !== 'trend' && (
+          <div className="field">
+            <label htmlFor="price-alert-watch">Avisarme cuando</label>
+            <select id="price-alert-watch" value={watch} onChange={(e) => setWatch(e.target.value as Watch)}>
+              <option value="fixed">El precio llegue a una cifra</option>
+              <option value="price">El precio cruce una media o una banda</option>
+              <option value="line">Se crucen dos indicadores</option>
+              <option value="level">Un indicador pase de un nivel</option>
+            </select>
+          </div>
+        )}
+        {watch === 'fixed' && (
+          <>
+            <div className="field">
+              <label htmlFor="price-alert-price">{value == null || (current == null && !samePrice) ? 'Precio' : fixedOp === 'above' ? 'Cuando suba de' : 'Cuando baje de'}</label>
+              <input id="price-alert-price" className="input num" inputMode="decimal" autoComplete="off" value={text} onChange={(e) => set({ text: e.target.value })} placeholder="Precio" data-autofocus={(!initial && !edit) || undefined} />
+              {diff != null && <span className="field__help">{value != null && text.includes('.') && `= ${typedPrice(value)} · `}{diff >= 0 ? '+' : ''}{(diff * 100).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} % desde ahora</span>}
+            </div>
+            {current != null && <QuickPrices current={current} steps={QUICK} onPick={(t) => set({ text: t })} />}
+          </>
+        )}
+        {(watch === 'price' || watch === 'level' || watch === 'line') && (
+          <IndFields id="alert-a" label="Indicador" value={a} kinds={kinds} onChange={setA} />
+        )}
+        {watch === 'line' && (
+          <IndFields id="alert-b" label="Cruza con" value={b} kinds={KIND_ORDER.filter((k) => ALERT_SCALE[k] === ALERT_SCALE[a.kind])}
+            paramsHidden={osc && a.kind === b.kind && a.line !== b.line && JSON.stringify(a.text) === JSON.stringify(b.text) && b.line !== 'ma'}
+            onChange={(next) => set({ b: osc && next.kind === a.kind && next.kind !== b.kind ? { ...next, text: a.text, extra: a.extra } : next })} />
+        )}
+        {watch !== 'fixed' && (
+          <div className="alert-ind">
+            <div className="field">
+              <label htmlFor="price-alert-dir">{watch === 'trend' ? 'Avisarme cuando el precio' : 'Dirección'}</label>
+              <select id="price-alert-dir" value={dir} onChange={(e) => set({ dir: e.target.value as PriceAlert['op'] })}>
+                <option value="above">{watch === 'trend' ? 'cruce la línea al alza' : watch === 'level' ? 'Sube de' : 'Al alza'}</option>
+                <option value="below">{watch === 'trend' ? 'cruce la línea a la baja' : watch === 'level' ? 'Baja de' : 'A la baja'}</option>
+              </select>
+            </div>
+            {watch === 'level' && (
+              <div className="field alert-ind__param">
+                <label htmlFor="price-alert-level">Nivel</label>
+                <input id="price-alert-level" className="input num" inputMode="text" autoComplete="off" value={form.level} aria-invalid={level == null || undefined} onChange={(e) => set({ level: e.target.value })} />
+              </div>
+            )}
+          </div>
+        )}
+        {watch !== 'fixed' && watch !== 'trend' && <p className="muted small">Se calcula con velas diarias.</p>}
         <div className="field">
           <label htmlFor="price-alert-note">Nota (opcional)</label>
-          <input id="price-alert-note" className="input" maxLength={80} value={note} onChange={(e) => setNote(e.target.value)} placeholder="p. ej. vender la mitad" />
+          <input id="price-alert-note" className="input" maxLength={80} value={note} onChange={(e) => set({ note: e.target.value })} placeholder="p. ej. vender la mitad" />
         </div>
         <PushHint />
-        {mine.length > 0 && (
+        {!edit && mine.length > 0 && (
           <>
             <h3 className="price-alert__h">Avisos de este valor</h3>
-            <PriceAlertList alerts={mine} currency={currency} onRemove={pa.remove} />
+            <PriceAlertList alerts={mine} currency={currency} onRemove={pa.remove} onEdit={(x) => void leave(() => onEdit(x))()} />
           </>
         )}
       </form>
@@ -202,12 +369,13 @@ export function PriceAlertDialog({ symbol, name, current, currency, initial, pri
   );
 }
 
-export function PriceAlertList({ alerts, currency, currencyOf, onRemove, onOpen, showName }: {
+export function PriceAlertList({ alerts, currency, currencyOf, onRemove, onEdit, onOpen, showName }: {
   alerts: PriceAlert[];
   currency?: string | null;
   /** En la lista de todos los avisos, la divisa de cada valor (el aviso no la guarda). */
   currencyOf?: (symbol: string) => string | null | undefined;
   onRemove: (id: string) => void;
+  onEdit: (alert: PriceAlert) => void;
   /** Lleva al valor del aviso. */
   onOpen?: (symbol: string) => void;
   showName?: boolean;
@@ -223,6 +391,9 @@ export function PriceAlertList({ alerts, currency, currencyOf, onRemove, onOpen,
               : <strong>{showName ? `${a.name || a.symbol}: ` : ''}{alertText(a, currency)}</strong>}
             {a.note && <span className="muted small">{a.note}</span>}
           </div>
+          <button type="button" className="icon-btn" aria-label={`Editar el aviso: ${alertText(a, currency)}`} title="Editar" onClick={() => onEdit(a)}>
+            <Icon name="pencil" size={16} />
+          </button>
           <button type="button" className="icon-btn" aria-label={`Borrar el aviso: ${alertText(a, currency)}`} title="Borrar" onClick={() => onRemove(a.id)}>
             <Icon name="trash" size={16} />
           </button>
@@ -232,15 +403,15 @@ export function PriceAlertList({ alerts, currency, currencyOf, onRemove, onOpen,
   );
 }
 
-/** Botón de la ficha: abre el diálogo de aviso de precio del valor. */
-export function PriceAlertButton(props: Omit<DialogProps, 'onClose' | 'initial'>) {
+/** Campanita de la ficha: abre los avisos del valor. En el móvil lleva su texto, como los botones de al lado. */
+export function PriceAlertButton({ iconOnly, ...props }: Omit<DialogProps, 'onClose' | 'initial' | 'edit'> & { iconOnly?: boolean }) {
   const [open, setOpen] = useState(false);
   const { alerts } = usePriceAlerts();
   const n = alerts.filter((a) => a.symbol === props.symbol).length;
   return (
     <>
-      <button type="button" className="btn btn--small" onClick={() => setOpen(true)} title="Avisarme cuando el precio suba o baje de una cifra" aria-label={n > 0 ? `Aviso · ${n}` : undefined}>
-        <Icon name="bell" size={14} /> Aviso{n > 0 && <span className="count">{n}</span>}
+      <button type="button" className={`btn btn--small${iconOnly ? ' xp__bell' : ''}`} onClick={() => setOpen(true)} title={n > 0 ? 'Avisos de este valor' : 'Crear un aviso de este valor'} aria-label={n > 0 ? `Aviso · ${n}` : iconOnly ? 'Aviso' : undefined}>
+        <Icon name="bell" size={iconOnly ? 16 : 14} />{!iconOnly && ' Aviso'}{n > 0 && <span className="count">{n}</span>}
       </button>
       {open && <PriceAlertDialog {...props} onClose={() => setOpen(false)} />}
     </>
@@ -316,17 +487,6 @@ export function TrendAlertDialog({ symbol, name, drawing, chart, quote, current,
   );
 }
 
-/** Indicadores con aviso (los que calcula el servidor) y el nombre de sus líneas. */
-export const ALERT_INDICATORS: Record<string, [string, string][]> = {
-  sma: [['v', 'Media']], ema: [['v', 'Media']], wma: [['v', 'Media']],
-  rsi: [['v', 'RSI'], ['ma', 'Media del RSI']],
-  macd: [['macd', 'MACD'], ['signal', 'Señal'], ['hist', 'Histograma']],
-  bb: [['upper', 'Banda superior'], ['mid', 'Base'], ['lower', 'Banda inferior']],
-};
-
-/** Escala de cada indicador: solo se cruzan líneas que van en la misma (las medias y Bollinger, con el precio). */
-const ALERT_SCALE: Record<string, string> = { sma: 'price', ema: 'price', wma: 'price', bb: 'price', rsi: 'rsi', macd: 'macd' };
-
 /** Otro indicador del gráfico con el que se puede cruzar (MA 20 con MA 200…). */
 export interface AlertPeer {
   kind: string;
@@ -358,6 +518,7 @@ export function IndicatorAlertForm({ symbol, name, kind, params, label, peers = 
   const [op, setOp] = useState<PriceAlert['op']>('above');
   const [level, setLevel] = useState(kind === 'rsi' ? '70' : '0');
   const [note, setNote] = useState('');
+  const [editing, setEditing] = useState<PriceAlert | null>(null);
   const mine = pa.alerts.filter((a) => a.symbol === symbol && a.kind === 'indicator' && a.ind?.kind === kind);
   const lvl = parseDecimal(level); // vacío o mal escrito, null: antes un nivel vacío se guardaba como 0
   const lineName = lines.find(([k]) => k === line)?.[1] ?? '';
@@ -428,7 +589,14 @@ export function IndicatorAlertForm({ symbol, name, kind, params, label, peers = 
         Crear aviso
       </button>
       <PushHint />
-      {mine.length > 0 && <PriceAlertList alerts={mine} onRemove={pa.remove} />}
+      {mine.length > 0 && <PriceAlertList alerts={mine} onRemove={pa.remove} onEdit={setEditing} />}
+      {/* Fuera de la ventana del indicador, que se queda con el tabulador y con Escape de lo que lleva dentro. */}
+      {editing && createPortal(
+        <div onKeyDown={(e) => e.stopPropagation()}>
+          <PriceAlertDialog symbol={symbol} name={name} current={null} edit={editing} onClose={() => setEditing(null)} />
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }

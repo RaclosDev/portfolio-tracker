@@ -10,7 +10,7 @@ import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { SymbolPicker } from '../items/SymbolPicker.tsx';
 import { byDay } from './byDay.ts';
 import { PushHint } from './PushHint.tsx';
-import { PriceAlertDialog, PriceAlertList, usePriceAlerts } from './PriceAlerts.tsx';
+import { PriceAlertDialog, PriceAlertList, usePriceAlerts, type PriceAlert } from './PriceAlerts.tsx';
 
 const KIND_LABEL = {
   reached: 'Zona de compra',
@@ -41,12 +41,12 @@ const subject = (a: { kind: string; title: string }) => (a.kind === 'price' ? a.
 
 const time = (iso: string) => new Date(iso).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
 
-/** Aviso nuevo del valor elegido: su precio y su divisa se piden antes, que sin ellos no se sabe si es de subida o de bajada. */
-function NewAlert({ pick, onClose }: { pick: SymbolSearchResult; onClose: () => void }) {
+/** Aviso nuevo del valor elegido, o `edit`, uno ya puesto: su precio y su divisa se piden antes, que sin ellos no se sabe si es de subida o de bajada. */
+function NewAlert({ pick, edit, onClose }: { pick: Pick<SymbolSearchResult, 'symbol' | 'name'>; edit?: PriceAlert; onClose: () => void }) {
   const quote = useQuery({ queryKey: ['alert-quote', pick.symbol], queryFn: () => api.quotes([pick.symbol]), staleTime: 30_000 });
   const q = quote.data?.find((x) => x.symbol === pick.symbol) ?? quote.data?.[0];
   return (
-    <PriceAlertDialog symbol={pick.symbol} name={pick.name || pick.symbol} current={q?.price ?? null} currency={q?.currency} onClose={onClose}
+    <PriceAlertDialog symbol={pick.symbol} name={pick.name || pick.symbol} current={q?.price ?? null} currency={q?.currency} edit={edit} onClose={onClose}
       priceState={q?.price != null ? 'ready' : quote.isPending ? 'loading' : 'missing'} />
   );
 }
@@ -61,6 +61,7 @@ export function AlertsDialog({ onClose, onOpen, mine }: {
 }) {
   /** Aviso nuevo: `''` mientras se busca el valor y, después, el elegido. */
   const [adding, setAdding] = useState<SymbolSearchResult | '' | null>(null);
+  const [editing, setEditing] = useState<PriceAlert | null>(null);
   const [text, setText] = useState('');
   const recent = useRecentSymbols();
   const q = useQuery({ queryKey: ['alerts'], queryFn: api.alerts, refetchInterval: 30_000 });
@@ -89,7 +90,7 @@ export function AlertsDialog({ onClose, onOpen, mine }: {
         {pa.alerts.length > 0 && (
           <>
             <h3 className="price-alert__h">Avisos de precio</h3>
-            <PriceAlertList alerts={pa.alerts} currencyOf={currencyOf} onRemove={(id) => void pa.remove(id)} onOpen={open} showName />
+            <PriceAlertList alerts={pa.alerts} currencyOf={currencyOf} onRemove={(id) => void pa.remove(id)} onEdit={setEditing} onOpen={open} showName />
           </>
         )}
         <PushHint />
@@ -129,6 +130,7 @@ export function AlertsDialog({ onClose, onOpen, mine }: {
       </Dialog>
     )}
     {adding && <NewAlert pick={adding} onClose={() => setAdding(null)} />}
+    {editing && <NewAlert pick={{ symbol: editing.symbol, name: editing.name || editing.symbol }} edit={editing} onClose={() => setEditing(null)} />}
     </>
   );
 }

@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ALERT_INDICATORS, IndicatorAlertForm, type AlertPeer } from '../../alerts/PriceAlerts.tsx';
+import { ALERT_INDICATORS } from '../../alerts/indicatorAlert.ts';
+import { IndicatorAlertForm, type AlertPeer } from '../../alerts/PriceAlerts.tsx';
 import { ChartIcon } from '../chartIcons.tsx';
-import { chartModalHost, useModalFocus } from './useModalFocus.ts';
+import { useModalFocus } from './useModalFocus.ts';
 import { tabKeys } from './keyNav.ts';
 import {
   cleanParam,
@@ -23,7 +24,7 @@ export function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onCl
   const def = INDICATOR_DEFS[ind.kind];
   const [tab, setTab] = useState<'inputs' | 'style' | 'alert'>('inputs');
   const boxRef = useRef<HTMLDivElement>(null);
-  useModalFocus(boxRef, onClose);
+  const host = useModalFocus(boxRef, onClose);
   // Avisos solo de los indicadores que vigila el servidor, sobre el cierre y no sobre otro indicador.
   const [draft, setDraft] = useState<Indicator>(ind);
   // Corrido a la izquierda no tiene cifra de hoy que vigilar.
@@ -132,6 +133,6 @@ export function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onCl
         </footer>
       </div>
     </div>,
-    chartModalHost(),
+    host,
   );
 }

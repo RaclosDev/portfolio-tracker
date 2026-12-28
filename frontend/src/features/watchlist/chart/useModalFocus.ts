@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import { useBackClose } from '../../../components/backClose.ts';
 import { modalHost } from '../../../lib/modalHost.ts';
 import { trapTarget } from './focusTrap.ts';
@@ -10,7 +10,7 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
  * lo que está fuera del elemento a pantalla completa no se ve (la ventana de indicadores se abría detrás); si no,
  * donde las demás ventanas (dentro de la ficha, si está abierta).
  */
-export function chartModalHost(): HTMLElement {
+function chartModalHost(): HTMLElement {
   const full = document.fullscreenElement;
   return full instanceof HTMLElement ? full : modalHost();
 }
@@ -22,8 +22,12 @@ export function chartModalHost(): HTMLElement {
  * mano lo que `Dialog` da hecho: el foco entra en la ventana (en el campo marcado con autoFocus o en la propia
  * ventana, para que Escape llegue), Tab no sale de ella, al cerrar vuelve a donde estaba, y «Atrás» del móvil la
  * cierra a ella y no a la ficha de debajo.
+ *
+ * Devuelve dónde montarla, decidido una sola vez al abrirse: con otro diálogo encima (editar un aviso), al repintarse se
+ * mudaba dentro de él y se cerraban los dos.
  */
-export function useModalFocus(ref: RefObject<HTMLElement | null>, onClose: () => void): void {
+export function useModalFocus(ref: RefObject<HTMLElement | null>, onClose: () => void): HTMLElement {
+  const [host] = useState(chartModalHost);
   useBackClose(onClose);
   useEffect(() => {
     const el = ref.current;
@@ -47,4 +51,5 @@ export function useModalFocus(ref: RefObject<HTMLElement | null>, onClose: () =>
     // Una vez por ventana abierta.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  return host;
 }
