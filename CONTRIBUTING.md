@@ -29,11 +29,12 @@ cd frontend && npm ci && npm run lint && npm run test:coverage && npm run build 
 
 `npm run e2e` necesita Chromium de Playwright (`npx playwright install chromium`) y, como `./mvnw verify`, se puede dejar a la CI si no lo tienes. La [CI](.github/workflows/ci.yml) pasa en cada pull request:
 
-- **frontend**: `npm audit` de producción (falla con vulnerabilidades altas; las de desarrollo solo avisan, salvo en la ejecución semanal), lint sin avisos, tests con cobertura mínima (`vite.config.ts`), tipos y compilación, presupuesto de peso (`scripts/presupuesto.mjs`) y pruebas de extremo a extremo con Playwright en escritorio y móvil, contra la web compilada sin backend (la demo y pantallas con la API simulada).
+- **frontend**: `npm audit` de producción (falla con vulnerabilidades altas; las de desarrollo solo avisan, salvo en la ejecución semanal), lint sin avisos, tests con cobertura mínima (`vite.config.ts`), tipos y compilación y presupuesto de peso (`scripts/presupuesto.mjs`).
+- **e2e**: pruebas de extremo a extremo con Playwright en escritorio y móvil, contra la web compilada sin backend (la demo y pantallas con la API simulada), repartidas entre 4 máquinas.
 - **backend**: `./mvnw verify` con PostgreSQL en Testcontainers, suelo de cobertura de JaCoCo (`backend/pom.xml`) y SpotBugs.
 - **docker-build**: la imagen de producción y Trivy sobre ella (falla con vulnerabilidades críticas o altas que tengan arreglo).
 - **e2e-api** (#301): de punta a punta con la API y PostgreSQL reales. La web compilada va dentro del .jar, como en la imagen, y Playwright crea una cuenta, apunta una compra y la ve en la cartera (`frontend/e2e-api/`; en `playwright.api.config.ts` está cómo lanzarlo en local).
-- **comprobar**: la puerta que exige la regla de `main`; pasa si pasan las cuatro anteriores.
+- **comprobar**: la puerta que exige la regla de `main`; pasa si pasan las cinco anteriores.
 
 CodeQL analiza el TypeScript y el Java aparte. `main` solo admite cambios por pull request con `comprobar` y los dos análisis de CodeQL en verde, y Render solo despliega un commit de `main` cuando han pasado todas sus comprobaciones.
 
