@@ -1,10 +1,11 @@
 # Comprueba cada cambio. Despliega Render, no este flujo: con autoDeployTrigger: checksPass (render.yaml) espera a que
 # pasen todas las comprobaciones del commit en main. Que producción llegue a servirlo lo mira comprobar-despliegue.yml.
-#  - frontend: lint, tipos, tests con cobertura mínima, compilación y pruebas de extremo a extremo sobre la demo.
+#  - frontend: lint, tipos, tests con cobertura mínima, compilación y presupuesto de peso.
+#  - e2e: pruebas de extremo a extremo de la web, repartidas entre 4 máquinas a la vez.
 #  - backend: tests de la API con PostgreSQL real (Testcontainers), cobertura mínima y SpotBugs (backend/).
 #  - docker-build: la misma imagen que construye Render, para que un Dockerfile roto no llegue a main, y Trivy sobre ella.
 #  - e2e-api: de punta a punta con la API y PostgreSQL reales (frontend/e2e-api/): web, API y base juntas.
-#  - comprobar: puerta única que pide la regla de main (pasa si pasan los cuatro anteriores).
+#  - comprobar: puerta única que pide la regla de main (pasa si pasan los cinco anteriores).
 # Versiones de Java y Node: las de la imagen de producción (Dockerfile). Al subirlas allí, se suben aquí.
 name: Cartera CI/CD
 
@@ -60,15 +61,40 @@ jobs:
         run: npm run build
       - name: Presupuesto de peso (JavaScript y estilos iniciales)
         run: npm run presupuesto
+
+  # Una sola máquina tardaba 11 minutos y crecía con cada prueba nueva. Si se quedan largas, se añaden partes a la lista
+  # (el total sale de ella).
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # Que falle una parte no corta las demás: se ven todos los fallos de una vez.
+      fail-fast: false
+      matrix:
+        parte: [1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      # Tipos y lint ya los pasa el trabajo frontend: aquí solo la compilación.
+      - name: Web compilada
+        run: npx vite build
       - name: Navegador para las pruebas de extremo a extremo
         run: npx playwright install --with-deps chromium
       - name: Pruebas de extremo a extremo (demo, escritorio y móvil)
-        run: npm run e2e
+        run: npm run e2e -- --shard=${{ matrix.parte }}/${{ strategy.job-total }}
       - name: Informe de las pruebas de extremo a extremo
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.parte }}
           path: frontend/playwright-report/
           retention-days: 7
 
@@ -222,14 +248,14 @@ jobs:
           path: frontend/playwright-report-api/
           retention-days: 7
 
-  # Puerta única que exige la regla de main: pasa solo si pasan los cuatro trabajos anteriores.
+  # Puerta única que exige la regla de main: pasa solo si pasan los cinco trabajos anteriores.
   comprobar:
-    needs: [frontend, backend, docker-build, e2e-api]
+    needs: [frontend, e2e, backend, docker-build, e2e-api]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Resultado de frontend, backend, docker-build y e2e-api
+      - name: Resultado de frontend, e2e, backend, docker-build y e2e-api
         env:
           RESULTADOS: ${{ join(needs.*.result, ' ') }}
         run: |
