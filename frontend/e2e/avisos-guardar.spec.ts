@@ -24,13 +24,12 @@ async function open(page: Page) {
   };
   await page.goto('/?valor=SAN.MC');
   await page.getByRole('button', { name: 'Aviso', exact: true }).first().click();
-  const dialog = page.getByRole('dialog', { name: /Aviso de precio/ });
+  const dialog = page.getByRole('dialog', { name: /^Nuevo aviso/ });
   await dialog.locator('#price-alert-price').fill('12');
   return { dialog, saved, mode, create: dialog.getByRole('button', { name: 'Crear aviso' }) };
 }
 
-test('un aviso que no se ha podido guardar no se queda en la lista, y al salir pregunta', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'en escritorio se abre desde Avisos; el formulario es el mismo');
+test('un aviso que no se ha podido guardar no se queda en la lista, y al salir pregunta', async ({ page }) => {
   const { dialog, mode, create } = await open(page);
   mode.value = 'offline';
   await create.click();
@@ -42,8 +41,7 @@ test('un aviso que no se ha podido guardar no se queda en la lista, y al salir p
   await expect(dialog).toHaveCount(0);
 });
 
-test('si se pierde la respuesta y se vuelve a pulsar, el aviso no se duplica', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'en escritorio se abre desde Avisos; el formulario es el mismo');
+test('si se pierde la respuesta y se vuelve a pulsar, el aviso no se duplica', async ({ page }) => {
   const { dialog, saved, mode, create } = await open(page);
   mode.value = 'lost';
   await create.click();

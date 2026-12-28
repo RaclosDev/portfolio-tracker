@@ -30,12 +30,11 @@ test('un precio mal escrito en la tabla no borra el nivel, y uno bueno se guarda
   await expect(cell.locator('.num')).toHaveText('12,50 €');
 });
 
-test('«17.50» en un aviso de precio es 17,50, y el aviso se crea y se borra', async ({ page, isMobile }) => {
-  test.skip(!isMobile, 'en escritorio el aviso se pone desde el gráfico, con el mismo diálogo');
+test('«17.50» en un aviso de precio es 17,50, y el aviso se crea y se borra', async ({ page }) => {
   await row(page, 'Iberdrola').getByRole('button', { name: 'Iberdrola', exact: true }).click();
   await page.getByRole('button', { name: 'Aviso', exact: true }).first().click();
-  const dialog = page.getByRole('dialog', { name: /^Aviso de precio/ });
-  await dialog.getByLabel(/^Avisarme cuando el precio/).fill('17.50');
+  const dialog = page.getByRole('dialog', { name: /^Nuevo aviso/ });
+  await dialog.locator('#price-alert-price').fill('17.50');
   await dialog.getByRole('button', { name: 'Crear aviso' }).click();
   await expect(page.getByText(/^Te avisaremos si Iberdrola sube de 17,50/)).toBeVisible();
 

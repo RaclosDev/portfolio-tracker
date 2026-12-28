@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChartIcon } from '../chartIcons.tsx';
-import { chartModalHost, useModalFocus } from './useModalFocus.ts';
+import { useModalFocus } from './useModalFocus.ts';
 import {
   INDICATOR_DEFS,
   indicatorLabel,
@@ -34,7 +34,7 @@ export function IndicatorsModal({ query, onQuery, indicators, catalog, onAdd, on
 }) {
   const [nav, setNav] = useState<string>('all');
   const boxRef = useRef<HTMLDivElement>(null);
-  useModalFocus(boxRef, onClose);
+  const host = useModalFocus(boxRef, onClose);
   const searching = query.trim().length > 0;
   const view = searching ? 'all' : nav;
   const groups = view === 'all' ? catalog : catalog.filter((c) => c.g === view);
@@ -146,6 +146,6 @@ export function IndicatorsModal({ query, onQuery, indicators, catalog, onAdd, on
         </div>
       </div>
     </div>,
-    chartModalHost(),
+    host,
   );
 }

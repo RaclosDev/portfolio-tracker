@@ -120,8 +120,10 @@ export function ValueExpanded({ row, base, holding, width, onEdit, onBought, onS
         {!phone && item.sellOrderActive && <span className="pill watchlist-order-pill">Orden de venta</span>}
       </>
   );
+  const bell = <PriceAlertButton iconOnly={!phone} symbol={item.symbol} name={item.name || item.symbol} current={shownPrice ?? null} currency={quote?.currency} />;
   const tools = (
     <>
+      {!phone && bell}
       {onBought && (
         <button type="button" className="btn btn--small" onClick={onBought} title="Lo he comprado: apuntar la compra en la cartera">
           <Icon name="buy" size={14} /> Compra
@@ -138,8 +140,7 @@ export function ValueExpanded({ row, base, holding, width, onEdit, onBought, onS
         </button>
       )}
       {actions}
-      {/* En escritorio el aviso se pone desde «Alerta» de la barra del gráfico: aquí estaría repetido. */}
-      {phone && <PriceAlertButton symbol={item.symbol} name={item.name || item.symbol} current={row.quote?.price ?? null} currency={row.quote?.currency} />}
+      {phone && bell}
     </>
   );
   return (

@@ -2732,6 +2732,10 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
 .price-alert { display: flex; flex-direction: column; gap: 12px; }
 .price-alert__quick { display: flex; gap: 6px; flex-wrap: wrap; }
 .price-alert__quick .btn { min-height: 36px; font-variant-numeric: tabular-nums; }
+.alert-ind { display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.alert-ind > .field { flex: 1 1 150px; min-width: 0; margin-bottom: 0; }
+.alert-ind > .alert-ind__param { flex: 1 1 84px; }
+.alert-ind .input { width: 100%; min-width: 0; }
 .price-alert__h { margin: 8px 0 4px; font-size: var(--fs-sm); }
 .price-alert__section { margin-bottom: 12px; }
 .push-hint { justify-self: start; align-self: flex-start; font-size: var(--fs-sm); }
@@ -3067,7 +3071,9 @@ dialog select:not([multiple]) {
   /* Guardar y Cancelar están abajo, al alcance del pulgar: arriba sobraban. */
   .sheet__edit-actions { display: none; }
 }
-.xp__tools .btn:not(.preview__add-more) > .icon { display: none; }
+.xp__tools .btn:not(.preview__add-more, .xp__bell) > .icon { display: none; }
+.xp__bell { gap: 4px; color: var(--text-2); }
+.xp__bell:hover { color: var(--text); }
 /* Las ventas van de un solo color: las lejanas, con el punto hueco, como en el carril. */
 .sheet-levels--sell .sheet-level--far .sheet-level__dot { background: none; box-shadow: inset 0 0 0 1.5px var(--lv); }
 .sheet-level--unknown .sheet-level__dot { background: none; box-shadow: inset 0 0 0 1.5px var(--text-2); opacity: 0.5; }
@@ -3338,7 +3344,7 @@ dialog select:not([multiple]) {
 .field__help:empty { display: none; }
 .sell-sim__result { margin-top: 0; }
 /* Ficha de Vigilar en un portátil: sin los iconos, los botones y la ✕ caben en una línea. */
-@media (min-width: 1024px) { .xp--compact .xp__data > .xp__tools > .btn:not(.preview__add-more) > .icon { display: none; } }
+@media (min-width: 1024px) { .xp--compact .xp__data > .xp__tools > .btn:not(.preview__add-more, .xp__bell) > .icon { display: none; } }
 .sheet-input[aria-invalid] { border-color: var(--danger); }
 .demo-banner a { color: var(--accent); }
 /* Safari de iOS amplía la página al entrar en un campo con letra de menos de 16 px. */
