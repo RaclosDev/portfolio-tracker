@@ -325,7 +325,7 @@ function AppScreen({ route }: { route: AppRoute }) {
       }
       if (!sent.size || trace.undone) return;
       await refresh();
-      toast(`Tus precios${vigilar ? ' de Vigilar' : ''}, ajustados al split.`, { action: { label: 'Deshacer', onClick: restore } });
+      trace.notice = toast(`Tus precios${vigilar ? ' de Vigilar' : ''}, ajustados al split.`, { action: { label: 'Deshacer', onClick: restore } });
     });
   };
   const operationUndone = (op: OperationInput) => {

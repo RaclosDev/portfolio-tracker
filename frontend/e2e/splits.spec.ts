@@ -102,3 +102,14 @@ for (const inVigilar of [true, false]) test(`el split ajusta también los avisos
   await expect.poll(() => alerts.get('a')!.price).toBe(0.3);
   expect(puts).toEqual(['a', 'a']);
 });
+
+test('al deshacer el split se va también el aviso de los precios ajustados', async ({ page }) => {
+  const { patches } = await reverseSplit(page);
+  await page.locator('.split-notice').getByRole('button', { name: 'Aplicar' }).click();
+  await page.getByRole('dialog', { name: 'Nueva operación' }).getByRole('button', { name: 'Guardar', exact: true }).click();
+  const adjusted = page.locator('.toast', { hasText: 'ajustados al split.' });
+  await expect(adjusted).toBeVisible();
+  await page.locator('.toast', { hasText: 'Split de OHLA' }).getByRole('button', { name: 'Deshacer' }).click();
+  await expect.poll(() => patches.length).toBe(2);
+  await expect(adjusted).toHaveCount(0);
+});
