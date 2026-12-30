@@ -4,11 +4,12 @@ import { LOCALE } from './locale.ts';
 /**
  * Cuando el número escrito lleva punto o coma, cómo se ha entendido. «1.500» se lee 1,5 a propósito (el punto es la
  * tecla decimal del teclado numérico; ver `parseDecimal`), así que el formulario lo enseña antes de guardar: quien
- * quería mil quinientos lo ve. «64,2» se lee igual que se escribe y no se aclara. Es lo que ya hacía `ItemDialog`.
+ * quería mil quinientos lo ve. Lo que se lee igual que se escribe («64,2», «1.500» en un importe) no se aclara.
  */
 export function understood(raw: string, n: number | null): string {
   if (n == null || !/[.,]/.test(raw)) return '';
-  if (/^\d+(,\d+)?$/.test(raw.trim())) return '';
+  const t = raw.replace(/[\s€$]/g, '');
+  if (/^(\d+|\d{1,3}(\.\d{3})+)(,\d+)?$/.test(t) && Number(t.replace(/\./g, '').replace(',', '.')) === n) return '';
   return `= ${n.toLocaleString(LOCALE, { maximumFractionDigits: 6, useGrouping: 'always' as unknown as boolean })}`;
 }
 
