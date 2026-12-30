@@ -3,6 +3,7 @@ import { KNOWN_BROKERS, OPERATION_LABELS, OPERATION_TYPES, sortOperations, type 
 import { Fragment, useMemo, useState } from 'react';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { useRootClass } from '../../lib/rootClass.ts';
+import { usePrinting } from '../../lib/useMedia.ts';
 import { useLongPress } from '../../lib/useLongPress.ts';
 import { LOCALE } from '../../lib/locale.ts';
 import { createPortal } from 'react-dom';
@@ -63,6 +64,9 @@ export function RegistroView({
   /** Móvil: las casillas solo salen al elegir (pulsación larga o «Seleccionar»); entonces tocar una fila la marca. */
   const [picking, setPicking] = useState(false);
   const [limit, setLimit] = useState(PAGE);
+  /** En el papel no hay «Ver más»: salen todas. */
+  const printing = usePrinting();
+  const manyBrokers = useMemo(() => new Set(ops.map((o) => o.broker)).size > 1, [ops]);
   const [newBroker, setNewBroker] = useState('');
   const { setBroker: bulk } = useOperationMutations();
   const [exporting, setExporting] = useState(false);
@@ -251,7 +255,7 @@ export function RegistroView({
       </p>
       {filtered.length === 0 && <NoMatch search={q} what="Ninguna operación" />}
       {filtered.length > 0 && <div className="table-wrap">
-        <table className={`wl-table cartera-table cartera-compact registro-table${showChecks ? '' : ' no-checks'}`}>
+        <table className={`wl-table cartera-table cartera-compact registro-table${showChecks ? '' : ' no-checks'}${manyBrokers ? ' many-brokers' : ''}`}>
           <thead>
             <tr>
               <th className="col-check">
@@ -278,7 +282,7 @@ export function RegistroView({
             </tr>
           </thead>
           <tbody>
-            {filtered.slice(0, limit).map((o, i, shown) => (
+            {filtered.slice(0, printing ? undefined : limit).map((o, i, shown) => (
               <Fragment key={o.id}>
               {mobile && o.date.slice(0, 7) !== shown[i - 1]?.date.slice(0, 7) && (
                 <tr className="registro-month"><th scope="rowgroup" colSpan={showChecks ? 3 : 2}>{monthTitle(o.date)}</th></tr>

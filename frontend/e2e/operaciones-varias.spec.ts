@@ -237,3 +237,31 @@ test('en el efectivo y al importar, el bróker escrito es el que ya hay', async 
   await dialog.getByRole('button', { name: /^Añadir 3/ }).click();
   await expect.poll(() => sent.map((o) => o.broker)).toEqual(['DEGIRO', 'Renta 4', 'Renta 4']);
 });
+
+test('el PDF del Registro lleva todas las operaciones y su bróker, sin casillas ni la barra de selección', async ({ page, isMobile }) => {
+  const s = await registro(page, Array.from({ length: 205 }, (_, i) => op({ id: i + 1, broker: i % 2 ? 'Interactive Brokers' : 'ING', shares: 1234.567891, amountEur: 225734.12 })));
+  if (isMobile) {
+    await page.locator('.registro__count').getByRole('button', { name: 'Más opciones' }).click();
+    await page.getByRole('menuitem', { name: 'Seleccionar varias' }).click();
+  }
+  await page.locator('tr.row').first().getByRole('checkbox').check();
+  const paper = async () => {
+    // El ancho del A4 vertical con sus márgenes.
+    await page.setViewportSize({ width: 703, height: 1016 });
+    await page.emulateMedia({ media: 'print' });
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+  };
+  await paper();
+  const table = page.locator('.registro-table');
+  await expect(table.locator('tr.row')).toHaveCount(205);
+  await expect(table.locator('td.col-broker').nth(1)).toBeVisible();
+  for (const out of [table.getByRole('checkbox'), page.locator('.bulkbar'), page.locator('#cartera-panel .btn')]) await expect(out.filter({ visible: true })).toHaveCount(0);
+  expect(await table.evaluate((t) => t.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // Con un solo bróker, la columna sobra.
+  s.ops.forEach((o) => { o.broker = 'ING'; });
+  await page.emulateMedia({ media: 'screen' });
+  await page.reload();
+  await expect(table).toBeVisible();
+  await paper();
+  await expect(table.locator('td.col-broker').first()).toBeHidden();
+});
