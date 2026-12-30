@@ -82,7 +82,7 @@ async function savedShell(event) {
 
 /** La app guardada, solo si están todos los ficheros con los que arranca. Las páginas legales no son la app. */
 async function completeShell(event) {
-  if (!self.caches || new URL(event.request.url).pathname.endsWith('.html')) return null;
+  if (!self.caches || /\.html$|^\/api\//.test(new URL(event.request.url).pathname)) return null;
   const cache = await self.caches.open(SHELL);
   const page = await cache.match('/', BY_PATH);
   if (!page) return null;
