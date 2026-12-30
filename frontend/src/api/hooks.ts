@@ -4,7 +4,7 @@ import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { invalidateUserData, reloadRestored } from './bootstrap.ts';
 import { prefetchUnseen, rememberedQuery } from './lastSeen.ts';
 import { beforeAsking, forceRefresh, USER_DATA, withItsPrefs } from './userData.ts';
-import { api, isUnconfirmed, type SettingsPatch, type Session } from './client.ts';
+import { api, isUnanswered, type SettingsPatch, type Session } from './client.ts';
 import { pollInterval, renewing } from './marketPoll.ts';
 
 export const keys = {
@@ -70,7 +70,7 @@ function useInvalidateAll(only?: readonly string[], settled?: boolean) {
 }
 
 /** Sin respuesta puede haberse guardado: se vuelve a pedir, o se seguía viendo (y se podía repetir) lo de antes. */
-const ifUnconfirmed = (invalidate: () => Promise<void>) => (error: unknown) => isUnconfirmed(error) ? invalidate() : undefined;
+export const ifUnanswered = (invalidate: () => Promise<void>) => (error: unknown) => isUnanswered(error) ? invalidate() : undefined;
 
 export function useForceRefresh() {
   const qc = useQueryClient();
@@ -86,13 +86,13 @@ export function useSaveItem(settled?: boolean) {
     mutationFn: ({ id, data }: { id?: number; data: ItemInput | ItemPatch }) =>
       id ? api.updateItem(id, data) : api.createItem(data as ItemInput),
     onSuccess: invalidate,
-    onError: ifUnconfirmed(invalidate),
+    onError: ifUnanswered(invalidate),
   });
 }
 
 export function useDeleteItem() {
   const invalidate = useInvalidateAll(USER_DATA.items);
-  return useMutation({ mutationFn: api.deleteItem, onSuccess: invalidate });
+  return useMutation({ mutationFn: api.deleteItem, onSuccess: invalidate, onError: ifUnanswered(invalidate) });
 }
 
 export function useUpdateSettings() {
@@ -108,25 +108,27 @@ export function useUpdateSettings() {
       return saved;
     },
     onSuccess: invalidate,
+    onError: ifUnanswered(invalidate),
   });
 }
 
 export function useListMutations() {
   const invalidate = useInvalidateAll(USER_DATA.lists);
   return {
-    create: useMutation({ mutationFn: api.createList, onSuccess: invalidate, onError: ifUnconfirmed(invalidate) }),
+    create: useMutation({ mutationFn: api.createList, onSuccess: invalidate, onError: ifUnanswered(invalidate) }),
     rename: useMutation({
       mutationFn: ({ id, name }: { id: number; name: string }) => api.renameList(id, name),
       onSuccess: invalidate,
+      onError: ifUnanswered(invalidate),
     }),
-    remove: useMutation({ mutationFn: api.deleteList, onSuccess: invalidate }),
+    remove: useMutation({ mutationFn: api.deleteList, onSuccess: invalidate, onError: ifUnanswered(invalidate) }),
   };
 }
 
 export function useImportBackup() {
   const qc = useQueryClient();
   const reload = () => reloadRestored(qc);
-  return useMutation({ mutationFn: api.importBackup, onSuccess: reload, onError: ifUnconfirmed(reload) });
+  return useMutation({ mutationFn: api.importBackup, onSuccess: reload, onError: ifUnanswered(reload) });
 }
 
 /**
@@ -175,20 +177,21 @@ export function useOperationMutations() {
         return edited ? api.updateOperation(saved.id, { ...data, version: saved.version }, instrument) : saved;
       },
       onSuccess: invalidate,
-      onError: ifUnconfirmed(invalidate),
+      onError: ifUnanswered(invalidate),
     }),
-    remove: useMutation({ mutationFn: ({ id, version }: { id: number; version?: number }) => api.deleteOperation(id, version), onSuccess: invalidate }),
+    remove: useMutation({ mutationFn: ({ id, version }: { id: number; version?: number }) => api.deleteOperation(id, version), onSuccess: invalidate, onError: ifUnanswered(invalidate) }),
     setBroker: useMutation({
       mutationFn: ({ ids, broker, needsReview }: { ids: number[]; broker: string | null; needsReview?: boolean }) =>
         api.setBroker(ids, broker, needsReview),
       onSuccess: invalidate,
-      onError: ifUnconfirmed(invalidate),
+      onError: ifUnanswered(invalidate),
     }),
     updateInstrument: useMutation({
       mutationFn: ({ ticker, patch }: { ticker: string; patch: InstrumentPatch }) => api.updateInstrument(ticker, patch),
       onSuccess: invalidate,
+      onError: ifUnanswered(invalidate),
     }),
-    importCartera: useMutation({ mutationFn: api.importCartera, onSuccess: invalidate, onError: ifUnconfirmed(invalidate) }),
+    importCartera: useMutation({ mutationFn: api.importCartera, onSuccess: invalidate, onError: ifUnanswered(invalidate) }),
   };
 }
 

@@ -178,15 +178,21 @@ const timeoutFor = (method: string, url: string) =>
  */
 const UNCONFIRMED = 'Se ha cortado la conexión y no se sabe si se ha guardado. Compruébalo antes de repetirlo.';
 export const isUnconfirmed = (error: unknown) => error instanceof ApiError && error.message === UNCONFIRMED;
+const NOT_SENT = 'Sin conexión: no se ha guardado.';
+/** Cualquier escritura que salió y se quedó sin respuesta: también cambiar o borrar puede haberse hecho. */
+export const isUnanswered = (error: unknown) => error instanceof ApiError && error.status === 0 && error.message !== NOT_SENT;
 
 function writeError(error: unknown, method: string, url: string, offline: boolean): unknown {
   // Las rutas de acceso no guardan nada del usuario: su pantalla ya da su propio mensaje.
   if (method === 'GET' || isAuthRoute(url) || error instanceof ApiError) return error;
   // Sin red desde antes de enviar no ha salido nada.
-  if (offline) return new ApiError(0, 'Sin conexión: no se ha guardado.');
+  if (offline) return new ApiError(0, NOT_SENT);
   // Cambiar o borrar lo que ya existe se puede repetir sin miedo: solo un alta podría quedar dos veces.
   return new ApiError(0, method === 'POST' ? UNCONFIRMED : `No se pudo ${method === 'DELETE' ? 'borrar' : 'guardar'}. Vuelve a intentarlo.`);
 }
+
+/** Borrar lo que ya no está: se borró antes y se perdió la respuesta. Es lo que se pedía. */
+const ifStillThere = (e: unknown) => { if (!(e instanceof ApiError && e.status === 404)) throw e; };
 
 /** Pide un access token con la cookie. Falso si no hay sesión; lanza si no hay conexión. */
 function refreshAccessToken(): Promise<boolean> {
@@ -267,6 +273,21 @@ export async function downloadFile(url: string, fallbackName: string): Promise<v
   setTimeout(() => URL.revokeObjectURL(href), 0);
 }
 
+/**
+ * Las horas del servidor, en la hora de este aparato: con el reloj cambiado, unos precios recién llegados salían de hace
+ * rato (o de mañana). Solo si se nota: lo que tarda en llegar la respuesta no es un reloj cambiado.
+ */
+function toLocalClock(data: unknown, headers: Headers) {
+  const ahead = Date.now() - Date.parse(headers.get('Date') ?? '');
+  if (!(Math.abs(ahead) > 30_000)) return;
+  const all = data as Partial<Bootstrap> | null;
+  for (const part of [all, all?.portfolio, all?.watchlist] as (Record<string, unknown> | null | undefined)[]) {
+    for (const key of ['generatedAt', 'throttledUntil']) {
+      if (typeof part?.[key] === 'string') part[key] = new Date(Date.parse(part[key]) + ahead).toISOString();
+    }
+  }
+}
+
 async function requestWithHeaders<T>(
   method: string, url: string, body?: unknown, extra?: Record<string, string>, check?: (data: unknown) => boolean,
 ): Promise<{ data: T; headers: Headers }> {
@@ -289,6 +310,7 @@ async function requestWithHeaders<T>(
     if (!data.error && res.status >= 500) throw writeError(new Error(`Error ${res.status}`), method, url, false);
     throw new ApiError(res.status, data.error ?? (res.status === 429 ? 'Demasiados intentos. Espera un momento.' : `Error ${res.status}`), data.issues?.map(toIssue));
   }
+  toLocalClock(data, res.headers);
   return { data: data as T, headers: res.headers };
 }
 
@@ -442,7 +464,7 @@ export const api = {
   lists: () => request<WatchList[]>('GET', '/api/lists'),
   createList: (name: string) => request<WatchList>('POST', '/api/lists', { name }),
   renameList: (id: number, name: string) => request<WatchList>('PATCH', `/api/lists/${id}`, { name }),
-  deleteList: (id: number) => request<void>('DELETE', `/api/lists/${id}`),
+  deleteList: (id: number) => request<void>('DELETE', `/api/lists/${id}`).catch(ifStillThere),
   /**
    * `live`: precios casi en directo (caché de 1,5 s en el servidor) para la lista en pantalla. `saved`: la primera vez,
    * los últimos conocidos sin esperar a la fuente; con `renew`, se vuelve a pedir enseguida.
@@ -463,7 +485,7 @@ export const api = {
   items: () => request<Item[]>('GET', '/api/items'),
   createItem: (data: ItemInput) => request<Item>('POST', '/api/items', data),
   updateItem: (id: number, patch: ItemPatch) => request<Item>('PATCH', `/api/items/${id}`, patch),
-  deleteItem: (id: number) => request<void>('DELETE', `/api/items/${id}`),
+  deleteItem: (id: number) => request<void>('DELETE', `/api/items/${id}`).catch(ifStillThere),
 
   /** `saved`: como en `watchlist`. */
   portfolio: (force = false, live = false, saved = false) =>
@@ -485,8 +507,7 @@ export const api = {
   /** Con `version`, responde 409 si otro dispositivo la ha cambiado desde que se abrió aquí. */
   deleteOperation: async (id: number, version?: number) => {
     await requestWithHeaders<void>('DELETE', `/api/operations/${id}`, undefined, version == null ? undefined : { 'If-Match': `"${version}"` })
-      // Ya no está: se borró antes y se perdió la respuesta. Es lo que se pedía.
-      .catch((e: unknown) => { if (!(e instanceof ApiError && e.status === 404)) throw e; });
+      .catch(ifStillThere);
   },
   setBroker: (ids: number[], broker: string | null, needsReview = false) =>
     request<{ updated: number }>('POST', '/api/operations/broker', { ids, broker, needsReview }),

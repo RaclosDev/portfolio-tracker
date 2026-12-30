@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { api } from '../../api/client.ts';
 import { invalidateUserData } from '../../api/bootstrap.ts';
-import { useSettings } from '../../api/hooks.ts';
+import { ifUnanswered, useSettings } from '../../api/hooks.ts';
 import { USER_DATA } from '../../api/userData.ts';
 import { errorText, toast } from '../../components/feedback.tsx';
 import { BackClose } from '../../components/backClose.ts';
@@ -97,6 +97,7 @@ export function SellPlan({ symbol, isin, name, price, stale, average, currency, 
       toast(item ? `${name}: precios de venta guardados.` : `${name}: precios de venta guardados. Lo tienes en la lista «${HELD_LIST}» de Vigilar.`);
       close();
     } catch (err) {
+      await ifUnanswered(() => invalidateUserData(qc, USER_DATA.items))(err);
       setError(errorText(err, 'No se pudo guardar.'));
     } finally {
       setSaving(false);
