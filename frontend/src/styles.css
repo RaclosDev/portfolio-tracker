@@ -2465,8 +2465,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .demo-banner__detail { display: none; }
 }
 
-.dialog--preview { width: min(1680px, calc(100vw - 24px)); max-width: none; max-height: none; padding: 0; background: var(--bg); overflow: hidden; }
-.dialog--preview[open] { display: block; }
+.dialog--preview { width: min(1680px, calc(100vw - 24px)); max-width: none; max-height: 100vh; padding: 0; background: var(--bg); overflow: hidden; }
 .dialog--preview .xp { height: calc(100vh - 26px); min-height: 0; border-top: 0; padding-top: 16px; }
 @media (min-width: 1024px) { .dialog--preview .xp--rail .xp-rail { margin: -16px 0 -16px; padding-top: 8px; } }
 .dialog--preview .xp__id { display: flex; flex-direction: column; gap: 2px; min-width: 0; max-width: 340px; }
@@ -3411,8 +3410,10 @@ dialog select:not([multiple]) {
   .dialog--preview { width: 100vw; height: 100dvh; margin: 0; border: 0; border-radius: 0; }
   .dialog--preview .xp { max-height: 100dvh; height: 100dvh; padding-inline: 14px; }
 }
-/* Con un diálogo abierto, los avisos salen arriba: abajo tapaban los campos y los botones. */
-dialog .toasts { bottom: auto; top: calc(8px + env(safe-area-inset-top, 0px)); }
+/* Con un diálogo abierto, los avisos ocupan su sitio entre lo escrito y los botones: flotando tapaban unos u otros. */
+.dialog > .toasts { order: 1; position: sticky; bottom: 0; display: flex; flex: none; transform: none; width: auto; max-width: none; max-height: 20dvh; margin: 0 12px 8px; overflow-y: auto; }
+.dialog > .toasts > .toast { flex: none; }
+.dialog > .dialog__footer { order: 2; }
 .op-pair + .op-pair { margin-top: 12px; }
 .sort-ind:empty { display: none; }
 .sheet-level__add { grid-column: 3 / -1; justify-self: end; }
