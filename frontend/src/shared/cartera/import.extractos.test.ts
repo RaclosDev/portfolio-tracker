@@ -99,8 +99,7 @@ describe('dos extractos distintos del mismo bróker (413)', () => {
     expect(result).toEqual({ igual: count, 'otro cambio': count,
       // Sin una compra o una venta que lo demuestre, el cobro de otro bróker es otro (359).
       'bróker cambiado, mismo archivo': trades ? count : { entra: 1, repetida: 0, pregunta: 0 },
-      // Los dos de eToro llaman distinto al valor: corregido, ya no hay con qué reconocerlo.
-      corregida: a.startsWith('eToro') ? { ...count, entra: trades, repetida: 0 } : { entra: 0, repetida: all.length - trades, pregunta: trades } });
+      corregida: { entra: 0, repetida: all.length - trades, pregunta: trades } });
   });
   it.each([['IBKR actividad', 'IBKR Flex', false], ['IBKR actividad', 'IBKR Flex', true], ['XTB efectivo', 'XTB cerradas', false], ['XTB efectivo', 'XTB cerradas', true]] as const)('una orden de %s que %s trae partida (USD: %s)', (a, b, usd) => {
     const all = both(a, b, usd), split = all.map((t) => ({ ...t, parts: [4, 3] }));
@@ -122,6 +121,52 @@ describe('dos extractos distintos del mismo bróker (413)', () => {
 const tally = ({ entra, repetida, pregunta }: { entra: number; repetida: number; pregunta: number }) => `${entra}/${repetida}/${pregunta}`;
 const MANY: Trade[] = [['2024-01-10', 7, 171.33], ['2024-02-12', 5, 189.72], ['2024-03-11', 6, 180.5], ['2024-04-10', -4, 190.1]].map(([date, s, price]) => ({ type: (s as number) > 0 ? 'buy' : 'sell', date: date as string, usd: false, shares: Math.abs(s as number), price: price as number }));
 const PAYS: Trade[] = ['2024-03-20', '2024-06-20'].map((date) => ({ type: 'dividend', date, usd: false, shares: 14, price: 0.25 }));
+
+describe('eToro llama distinto al valor en cada extracto (452 y 454)', () => {
+  const at = (iso: string) => `${dmy(iso).replaceAll('-', '/')} 15:30:01`, DAYS = ['2024-03-01', '2024-04-01', '2024-05-02'];
+  const HEAD = 'Date,Type,Details,Amount,Units,Realized Equity Change,Realized Equity,Balance,Position ID,Asset type,NWA', CLOSED = 'Position ID,Action,Amount,Units,Open Date,Close Date,Leverage,Spread,Profit,Open Rate,Close Rate,Type,ISIN';
+  /** Compra a 187,12 (los movimientos solo dicen el importe) y cierres a 190, 191… */
+  const moves = (bought: number, sold: number[], price = 187.12, code = 'AAPL') => [HEAD, `${at('2024-01-03')},Open Position,${code}/USD,${n(bought * price, 2)},${bought},0,0,0,1,Stocks,0`,
+    ...sold.map((s, i) => `${at(DAYS[i]!)},Position closed,${code}/USD,${n(s * (190 + i), 2)},${s},0,0,0,${i + 2},Stocks,0`)].join('\n');
+  const closed = (sold: number[], open = 187.12, name = 'Apple Inc', isin = 'US0378331005', close = 190) => [CLOSED, ...sold.map((s, i) => `${i + 2},Buy ${name},${n(s * open, 2)},${s},${at('2024-01-03')},${at(DAYS[i]!)},1,0,${n(s * (close + i - open), 2)},${open},${close + i},Stocks,${isin}`)].join('\n');
+  const start = (x: Partial<Instrument>, broker?: string) => (c: Cartera): Cartera => ({ ops: c.ops.map((o) => ({ ...o, broker: broker ?? o.broker })), inst: c.inst.map((i) => ({ ...i, ...x })) });
+  const PLAIN = start({}), TR: Cartera = { ops: [], inst: [instrumentInputSchema.parse({ ticker: 'US0378331005', isin: 'US0378331005', currency: 'EUR', name: 'Apple' })] };
+  it.each([
+    ['cerrada en dos veces, y quedan', 10, [4, 3], '0/4/0', '0/2/1'], ['cerrada entera en dos veces', 10, [4, 6], '0/4/0', '0/3/0'], ['cerrada una parte', 10, [4], '0/1/1', '0/1/1'],
+    ['fracciones', 2.672143, [0.8, 1], '0/4/0', '0/2/1'], ['fracciones, cerrada entera', 2.672143, [1, 1.672143], '0/4/0', '0/3/0'], ['de una vez', 2.672143, [2.672143], '0/2/0', '0/2/0'],
+  ] as const)('%s', (_name, bought, sold, then, back) => {
+    const [m, c] = [moves(bought, [...sold]), closed([...sold])];
+    // Tal cual, con el ISIN ya puesto en la cartera, y con el nombre.
+    for (const as of [PLAIN, start({ isin: 'US0378331005' }), start({ name: 'Apple Inc.' })]) expect(tally(importFile(as(importFile(EMPTY, m).cartera), c))).toBe(then);
+    expect(tally(importFile(importFile(EMPTY, c).cartera, m))).toBe(back);
+    // El ISIN ya está, de otro bróker y en euros.
+    expect(tally(importFile(importFile(TR, m).cartera, c))).toBe(then);
+    expect(tally(importFile(importFile(TR, c).cartera, m))).toBe(back);
+    // Con el bróker cambiado, nada entra callado.
+    if (sold.length > 1) expect(importFile(start({}, 'MyInvestor')(importFile(EMPTY, m).cartera), c).entra).toBe(0);
+  });
+  it('sin ventas que lo demuestren, la compra se pregunta', () => {
+    const file = importFile(importFile(EMPTY, moves(10, [])).cartera, closed([4, 3]));
+    expect([tally(file), file.cartera.ops.slice(1).map((o) => o.type)]).toEqual(['2/0/2', ['sell', 'sell']]);
+  });
+  it.each([
+    ['precio parecido', 187.3, 'Microsoft', 190.6], ['una venta igual al céntimo y otro nombre', 201, 'Microsoft', 190],
+  ] as const)('otro valor del mismo día y cantidad, %s: entra', (_name, open, name, close) => {
+    const other = closed([10], open, name, 'US5949181045', close), saved = importFile(EMPTY, moves(10, [10])).cartera;
+    expect(tally(importFile(start({ name: 'Apple' })(saved), other))).toBe('2/0/0');
+    // El archivo no trae el nombre: de la que es igual en todo sale repetida, y se pregunta la otra.
+    expect(tally(importFile(importFile(EMPTY, other).cartera, moves(10, [10])))).toBe(close === 190 ? '0/1/1' : '2/0/0');
+  });
+  it('un cobro neto y luego bruto: con el valor identificado, repetido; si no, se pregunta (454)', () => {
+    const paid = `${HEAD}\n${at('2024-02-14')},Dividend,AAPL/USD,2.04,-,2.04,0,0,1,Stocks,0`, sheet = 'Date of Payment,Instrument Name,Net Dividend Received (USD),Withholding Tax Rate (%),Withholding Tax Amount (USD),Position ID,Type,ISIN\n14/02/2024,Apple Inc,2.04,15 %,0.36,1,Stocks,US0378331005';
+    for (const [a, b] of [[paid, sheet], [sheet, paid]] as const) {
+      const saved = importFile(EMPTY, a).cartera;
+      expect(tally(importFile(saved, b))).toBe('0/0/1');
+      expect(tally(importFile({ ...saved, inst: saved.inst.map((i) => ({ ...i, ticker: 'AAPL', isin: 'US0378331005' })), ops: saved.ops.map((o) => ({ ...o, ticker: 'AAPL' })) }, b))).toBe('0/1/0');
+      expect(tally(importFile({ ...saved, ops: saved.ops.map((o) => ({ ...o, date: '2024-02-15' })) }, b))).toBe('1/0/0');
+    }
+  });
+});
 
 describe('se cambió de bróker (430)', () => {
   const NEW: Trade = { ...BUY, date: '2024-08-01', shares: 3, price: 201 };
