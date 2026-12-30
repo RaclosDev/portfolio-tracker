@@ -1,7 +1,7 @@
 import type { ChartDrawing } from '@/shared';
-import { QueryClient, QueryObserver } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { inverse } from './drawingsChange.ts';
+import { inverse, isNoop, undoOn } from './drawingsChange.ts';
 import { discardAll } from '../../lib/saving.ts';
 import { drawingsKey, drawingsQuery, drawingsQueue, NOT_LOADED, restoreDrawings } from './drawingsQuery.ts';
 
@@ -121,6 +121,66 @@ describe('guardado de los dibujos del gráfico', () => {
     expect(server.list).toEqual([a, other]);
     await queue().change(mine);
     expect(server.list).toEqual([a, other, b]);
+  });
+
+  it('al volver a la app se ve lo añadido, movido y borrado en otro dispositivo', async () => {
+    qc.mount();
+    const stop = new QueryObserver(qc, drawingsQuery(qc, SYMBOL)).subscribe(() => {});
+    await vi.waitFor(() => expect(shown()).toEqual([a]));
+    for (const list of [[a, other], [hline('a', 9), other], [other]]) {
+      elsewhere(list);
+      await vi.advanceTimersByTimeAsync(60_000);
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+      await vi.waitFor(() => expect(shown()).toEqual(list));
+    }
+    focusManager.setFocused(undefined);
+    stop();
+    qc.unmount();
+  });
+
+  it('lo leído a mitad de un arrastre espera a soltar, y lo movido aquí no pisa lo del otro', async () => {
+    await open();
+    let held = true;
+    queue().busy.add(() => held);
+    elsewhere([a, other]);
+    void qc.fetchQuery({ ...drawingsQuery(qc, SYMBOL), staleTime: 0 }).catch(() => {});
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(shown()).toEqual([a]);
+    held = false;
+    const moved = hline('a', 11);
+    expect(await draw([moved])).toBe('saved');
+    await vi.runAllTimersAsync();
+    expect(server.list).toEqual([moved, other]);
+    expect(shown()).toEqual([moved, other]);
+  });
+
+  it('con cambios sin red, volver a leer junta lo de los dos', async () => {
+    await open();
+    server.saveDrawings.mockRejectedValueOnce(httpError(0));
+    expect(await draw([a, b])).toBe('pending');
+    elsewhere([other]);
+    await qc.fetchQuery({ ...drawingsQuery(qc, SYMBOL), staleTime: 0 });
+    expect(shown()).toEqual([other, b]);
+    await vi.runAllTimersAsync();
+    expect(server.list).toEqual([other, b]);
+  });
+
+  it('deshacer y rehacer no devuelven lo que ha borrado otro dispositivo, se sepa ya o no', async () => {
+    await open();
+    const moved = hline('a', 11);
+    await draw([moved, b]);
+    const move = { before: [a, b], after: [moved, b] };
+    // Ya se ve que no está.
+    expect(isNoop(undoOn([b], inverse(move)))).toBe(true);
+    expect(isNoop(undoOn([], inverse({ before: [a], after: [a, b] })))).toBe(true);
+    // Lo borrado aquí sí vuelve.
+    expect(undoOn([a], inverse({ before: [a, b], after: [a] })).after).toEqual([a, b]);
+    // Aún no se ve: lo dice el 409.
+    elsewhere([b]);
+    await queue().change(undoOn(shown()!, inverse(move)));
+    expect(server.list).toEqual([b]);
+    expect(shown()).toEqual([b]);
   });
 
   it('tras un 409 se vuelve a leer la lista del servidor, y el gráfico abierto enseña las dos', async () => {
