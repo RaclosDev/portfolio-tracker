@@ -40,7 +40,7 @@ import { TouchedOrdersButton, touchedDraft } from './components/TouchedOrders.ts
 import { UpdateBanner } from './components/UpdateBanner.tsx';
 import { SymbolPicker } from './features/items/SymbolPicker.tsx';
 import { boughtDraft, incomeDraft, soldDraft } from './features/items/boughtDraft.ts';
-import { afterSplit } from './features/watchlist/afterSplit.ts';
+import { afterSplit, alertsAfterSplit } from './features/watchlist/afterSplit.ts';
 import { afterTrade } from './features/watchlist/afterTrade.ts';
 import { undoPatches, type OperationTrace } from './features/watchlist/tradeUndo.ts';
 import type { PreviewPick } from './features/search/SymbolPreview.tsx';
@@ -254,37 +254,59 @@ function AppScreen({ route }: { route: AppRoute }) {
       },
     });
   };
-  /** Tras apuntar un split: los precios de Vigilar que siguen en la escala de antes pasan a la de ahora. */
+  /** Tras apuntar un split: los precios de Vigilar y los avisos que siguen en la escala de antes pasan a la de ahora. */
   const adjustToSplit = (trace: OperationTrace, symbol: string | null, ratio: number | null | undefined, date: string) => {
     if (!symbol || !ratio) return;
-    type Change = { id: number } & NonNullable<ReturnType<typeof afterSplit>>;
+    type Change = { run: () => Promise<unknown>; back: () => Promise<unknown> };
+    const refresh = () => Promise.all([invalidateUserData(qc, USER_DATA.items), qc.invalidateQueries({ queryKey: keys.settings })]);
+    let vigilar = false;
     // Se calculan una vez: al reintentar solo faltan los que no se guardaron.
     let left: Change[] | undefined;
     const sent = new Set<Change>();
     let restored = false;
     const restore = async () => {
       if (restored || !sent.size) return;
-      for (const c of sent) await api.updateItem(c.id, c.before);
+      for (const c of sent) await c.back();
       restored = true;
-      await invalidateUserData(qc, USER_DATA.items);
+      await refresh();
     };
     trace.restore = restore;
     void followUp(trace, 'El split se ha guardado, pero no se pudieron ajustar tus precios de Vigilar.', async () => {
       if (!left) {
-        const items = (await qc.fetchQuery({ queryKey: keys.items, queryFn: api.items })).filter((i) => i.symbol === symbol.toUpperCase());
-        if (!items.length) return;
-        const now = (await api.quotes([symbol])).find((q) => q.symbol === symbol.toUpperCase())?.price;
-        left = items.flatMap((i) => { const c = now ? afterSplit(i, ratio, now, date) : null; return c ? [{ id: i.id, ...c }] : []; });
+        const sym = symbol.toUpperCase();
+        const items = (await qc.fetchQuery({ queryKey: keys.items, queryFn: api.items })).filter((i) => i.symbol === sym);
+        const alerts = (await api.settings()).priceAlerts.filter((a) => a.symbol === sym);
+        if (!items.length && !alerts.length) return;
+        const now = (await api.quotes([symbol])).find((q) => q.symbol === sym)?.price;
+        if (!now) return;
+        const prices = items.flatMap((i): Change[] => {
+          const c = afterSplit(i, ratio, now, date);
+          return c ? [{ run: () => api.updateItem(i.id, c.patch), back: () => api.updateItem(i.id, c.before) }] : [];
+        });
+        vigilar = prices.length > 0;
+        const moved = alertsAfterSplit(alerts, sym, ratio, now, date);
+        if (moved.length) {
+          const { sendAlert } = await import('./features/alerts/PriceAlerts.tsx');
+          prices.push(...moved.map(({ before, after }): Change => ({
+            run: () => sendAlert('PUT', after.id, after),
+            // El que se haya borrado o cambiado después se queda como esté.
+            back: async () => {
+              const is = (await api.settings()).priceAlerts.find((a) => a.id === after.id);
+              if (is?.price === after.price) await sendAlert('PUT', before.id, before);
+            },
+          })));
+        }
+        left = prices;
       }
       while (left.length && !trace.undone) {
         const c = left[0]!;
         sent.add(c);
-        await api.updateItem(c.id, c.patch);
+        await c.run();
         left.shift();
       }
       if (!sent.size || trace.undone) return;
-      await invalidateUserData(qc, USER_DATA.items);
-      toast('Tus precios de Vigilar, ajustados al split.', { action: { label: 'Deshacer', onClick: restore } });
+      await refresh();
+      toast(`Tus precios${vigilar ? ' de Vigilar' : ''}, ajustados al split.`, { action: { label: 'Deshacer', onClick: restore } });
     });
   };
   const operationUndone = (op: OperationInput) => {
@@ -427,7 +449,8 @@ function AppScreen({ route }: { route: AppRoute }) {
     if (DEMO || !hasTourData || localStorage.getItem(tourKey)) return;
     // Con la pantalla ya pintada: si aún carga, la guía se quedaba con el único paso que encontraba.
     const wait = setInterval(() => {
-      if (!document.querySelector('[data-add-primary]')) return;
+      // Y sin otra ventana delante (los precios que quedan tras la primera compra).
+      if (!document.querySelector('[data-add-primary]') || document.querySelector('dialog[open]')) return;
       clearInterval(wait);
       setTourOpen(true);
     }, 200);
@@ -918,7 +941,7 @@ function AppScreen({ route }: { route: AppRoute }) {
           />
         )}
         </Suspense>
-        {tourOpen && <AppTour key={page} portfolio={onPortfolio} onClose={closeTour} />}
+        {tourOpen && !levelsAfter && <AppTour key={page} portfolio={onPortfolio} onClose={closeTour} />}
         {showSettings && (
           <SettingsDialog
             settings={settings}

@@ -17,12 +17,25 @@ function clampEdge(b: Bands, edge: Edge, v: number, max: number): number {
 }
 
 /** Campo de % con coma decimal: se puede escribir libremente y se ajusta al salir. */
-function PctField({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
+function PctField({ value, onChange, onTyping, label }: { value: number; onChange: (v: number) => void; onTyping: (typing: boolean) => void; label: string }) {
   const [text, setText] = useState(fmt(value));
   const focused = useRef(false);
   useEffect(() => {
     if (!focused.current) setText(fmt(value));
   }, [value]);
+  const commit = () => {
+    focused.current = false;
+    onTyping(false);
+    const n = parseDecimal(text);
+    const next = n != null && n > 0 && n <= 100 ? Math.max(0.1, Math.round(n * 10) / 10) : value;
+    setText(fmt(next));
+    // Al salir y no con cada tecla: a medias, «1» de «12» movería los otros límites.
+    if (next !== value) onChange(next);
+  };
+  // «Atrás» quita el campo sin que pierda el foco.
+  const leave = useRef(commit);
+  useEffect(() => { leave.current = commit; });
+  useEffect(() => () => { if (focused.current) leave.current(); }, []);
   return (
     <span className="bands__pct">
       <input
@@ -34,16 +47,9 @@ function PctField({ value, onChange, label }: { value: number; onChange: (v: num
           focused.current = true;
           e.currentTarget.select();
         }}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => { setText(e.target.value); onTyping(e.target.value !== fmt(value)); }}
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-        onBlur={() => {
-          focused.current = false;
-          const n = parseDecimal(text);
-          const next = n != null && n > 0 && n <= 100 ? Math.max(0.1, Math.round(n * 10) / 10) : value;
-          setText(fmt(next));
-          // Al salir y no con cada tecla: a medias, «1» de «12» movería los otros límites.
-          if (next !== value) onChange(next);
-        }}
+        onBlur={commit}
       />
       <span aria-hidden>%</span>
     </span>
@@ -54,6 +60,8 @@ interface Props {
   bands: Bands;
   names: StatusNames;
   onBands: (b: Bands) => void;
+  /** Hay un límite a medio escribir. */
+  onTyping: (typing: boolean) => void;
   onNames: (n: StatusNames) => void;
   colors: Colors;
   onColor: (key: StatusKey | 'sell', value: string) => void;
@@ -64,7 +72,7 @@ interface Props {
  * Re Pág/Av Pág ±5 %). Debajo, cada estado con su color,
  * su nombre y su tramo.
  */
-export function BandsEditor({ bands, names, onBands, onNames, colors, onColor }: Props) {
+export function BandsEditor({ bands, names, onBands, onTyping, onNames, colors, onColor }: Props) {
   // Escala fija mientras se edita, para que la barra no se mueva bajo el dedo; crece si hace falta.
   const [scaleBase] = useState(() => Math.max(30, Math.ceil((bands.far * 1.5) / 5) * 5));
   const max = Math.max(scaleBase, Math.ceil((bands.far * 1.15) / 5) * 5);
@@ -165,7 +173,7 @@ export function BandsEditor({ bands, names, onBands, onNames, colors, onColor }:
         return (
           <>
             <span className="bands__range-text">Le falta de {fmt(from)}{'\u00a0'}%{'\u00a0'}a</span>
-            <PctField label={`Hasta qué % es «${name(key)}»`} value={bands[key]} onChange={(v) => type(key, v)} />
+            <PctField label={`Hasta qué % es «${name(key)}»`} value={bands[key]} onTyping={onTyping} onChange={(v) => type(key, v)} />
           </>
         );
       }

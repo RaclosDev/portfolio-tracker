@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ApiError, api } from '../../api/client.ts';
 import { Dialog } from '../../components/Dialog.tsx';
-import { errorText, toast } from '../../components/feedback.tsx';
+import { formError, toast } from '../../components/feedback.tsx';
 import { nativeToken } from '../../lib/nativePush.ts';
 import { useRefocus } from '../auth/useRefocus.ts';
 import { MIN_PASSWORD, newPasswordProblem } from '../auth/passwordRules.ts';
@@ -37,7 +37,7 @@ function ChangePasswordDialog({ email, onClose }: { email: string; onClose: () =
     } catch (err) {
       setError(err instanceof ApiError && err.status === 403
         ? 'La contraseña actual no es correcta.'
-        : errorText(err, 'No se pudo cambiar la contraseña. Vuelve a intentarlo.'));
+        : formError(err, 'No se pudo cambiar la contraseña. Vuelve a intentarlo.'));
       refocus.current = err instanceof ApiError && err.status === 403 ? 'change-password-current' : 'change-password-next';
       setBusy(false);
     }
@@ -59,7 +59,7 @@ function ChangePasswordDialog({ email, onClose }: { email: string; onClose: () =
       }
     >
       <p>Se cerrará la sesión en tus otros dispositivos; en este sigue abierta.</p>
-      <form id="change-password-form" className="form" onSubmit={submit}>
+      <form id="change-password-form" className="form" onSubmit={submit} onInput={() => setError(null)}>
         {/* Para que el gestor de contraseñas sepa de qué cuenta es. */}
         <input type="email" name="email" autoComplete="username" value={email} readOnly hidden />
         <div className="field">

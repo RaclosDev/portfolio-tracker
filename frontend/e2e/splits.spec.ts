@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { mockServer, portfolio, TODAY } from './mockServer';
+import { mockServer, portfolio, SETTINGS, TODAY } from './mockServer';
 
 const eur = (s: string) => Number(s.replace(/[^\d,-]/g, '').replace(',', '.'));
 
@@ -76,4 +76,29 @@ test('si falla ajustar Vigilar tras un split, el aviso dice qué se guardó y «
   await expect.poll(() => patches.length).toBe(4);
   expect(patches[3]).toMatchObject({ buyPrices: [0.35] });
   expect(s.ops.filter((o) => o.type === 'split')).toHaveLength(0);
+});
+
+for (const inVigilar of [true, false]) test(`el split ajusta también los avisos de precio, ${inVigilar ? 'con' : 'sin'} precios en Vigilar, y «Deshacer» los devuelve`, async ({ page }) => {
+  const { s } = await reverseSplit(page);
+  const before = s.intercept!;
+  const alert = (id: string, price: number) => ({ id, symbol: 'OHLA.MC', name: 'OHLA', note: null, op: 'below', price, createdAt: '2026-01-10T10:00:00Z' });
+  const alerts = new Map([['a', alert('a', 0.3)], ['b', alert('b', 3.8)]]);
+  const puts: string[] = [];
+  s.intercept = async (route, path, method) => {
+    const id = path.split('/price-alerts/')[1];
+    if (id && method === 'PUT') { alerts.set(id, route.request().postDataJSON()); puts.push(id); }
+    if (id || path === '/api/settings') { await route.fulfill({ json: { ...SETTINGS, priceAlerts: [...alerts.values()] } }); return true; }
+    if (path === '/api/items' && !inVigilar) { await route.fulfill({ json: [] }); return true; }
+    return before(route, path, method);
+  };
+  await page.reload();
+  await page.locator('.split-notice').getByRole('button', { name: 'Aplicar' }).click();
+  await page.getByRole('dialog', { name: 'Nueva operación' }).getByRole('button', { name: 'Guardar', exact: true }).click();
+  const done = page.locator('.toast', { hasText: `Tus precios${inVigilar ? ' de Vigilar' : ''}, ajustados al split.` });
+  await expect(done).toBeVisible();
+  expect(alerts.get('a')!.price).toBe(3);
+  expect(alerts.get('b')!.price).toBe(3.8);
+  await done.getByRole('button', { name: 'Deshacer' }).click();
+  await expect.poll(() => alerts.get('a')!.price).toBe(0.3);
+  expect(puts).toEqual(['a', 'a']);
 });

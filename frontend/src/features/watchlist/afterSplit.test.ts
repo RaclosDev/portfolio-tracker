@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Item } from '@/shared';
-import { afterSplit } from './afterSplit.ts';
+import type { Item, Settings } from '@/shared';
+import { afterSplit, alertsAfterSplit } from './afterSplit.ts';
 
 const item = (over: Partial<Item>): Item => ({ id: 1, symbol: 'OHLA.MC', buyPrices: [], sellPrices: [], orderPrice: null, sellOrderPrice: null, brokerTarget: null, sharesOverride: null, ...over } as Item);
 const D = '2026-12-22';
@@ -21,5 +21,14 @@ describe('precios de Vigilar tras un split', () => {
   it('sin precios, o con un split antiguo, no hay nada que tocar', () => {
     expect(afterSplit(item({ sharesOverride: 10 }), 0.1, 4, D, D)).toBeNull();
     expect(afterSplit(item({ buyPrices: [0.35] }), 0.1, 4, '2020-01-01', D)).toBeNull();
+  });
+});
+
+describe('avisos de precio tras un split', () => {
+  const alert = (id: string, price: number, over = {}) => ({ id, symbol: 'AAPL', name: null, note: null, op: 'below', price, createdAt: '2026-12-01T00:00:00Z', ...over }) as Settings['priceAlerts'][number];
+  it('pasa los de precio fijo de ese valor; ni los ya corregidos, ni los de línea, ni los de otro', () => {
+    const list = [alert('a', 190), alert('b', 48), alert('c', 190, { kind: 'line' }), alert('d', 190, { symbol: 'MSFT' })];
+    expect(alertsAfterSplit(list, 'AAPL', 4, 57, D, D).map((c) => [c.before.price, c.after])).toEqual([[190, { ...list[0], price: 47.5 }]]);
+    expect(alertsAfterSplit(list, 'AAPL', 4, 57, '2020-01-01', D)).toEqual([]);
   });
 });

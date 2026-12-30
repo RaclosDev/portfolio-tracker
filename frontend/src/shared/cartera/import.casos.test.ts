@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
-  amountBoxes, asksCurrency, asksNegativeAmount, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, importOptionsSchema, importMappingProblems, orderRows, previewImport, rememberedOptions, sameTradeOtherFx, signedTypes, typeColumns, withCurrencyColumn, withTypeColumn, writtenAmountCurrency,
+  amountBoxes, asksCurrency, asksNegativeAmount, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, importOptionsSchema, importMappingProblems, orderRows, previewImport, rememberedOptions, sameOperations, signedTypes, typeColumns, withCurrencyColumn, withTypeColumn, writtenAmountCurrency,
   type Cell, type ColumnMap, type DayFx, type ImportOptions,
 } from './import.ts';
+import type { OperationData } from './schemas.ts';
 
 /**
  * Ficheros enteros, sin columna de tipo reconocible por su título. Los dos lados a la vez: un cobro, una comisión o un
@@ -471,9 +472,13 @@ describe('el cambio del día, si el archivo no lo trae', () => {
   });
   it('la misma compra con el cambio de otro momento es una posible duplicada', () => {
     const [today, tomorrow] = [1.0885, 1.09].map((rate) => file(schwab, { dayFx: () => rate }).rows[1]!.operation!);
-    expect(sameTradeOtherFx([today!])(tomorrow!)).toBe(true);
-    expect(sameTradeOtherFx([today!])({ ...tomorrow!, shares: 11 })).toBe(false);
-    expect(sameTradeOtherFx([{ ...today!, broker: 'ING' }])({ ...tomorrow!, broker: 'DEGIRO' })).toBe(false);
+    const same = (registered: OperationData, operation: OperationData) => {
+      const row = { line: 2, label: '', errors: [], operation, proposed: operation };
+      return sameOperations([row], { registered: [registered], existing: [], incoming: [] }).has(row);
+    };
+    expect(same(today!, tomorrow!)).toBe(true);
+    expect(same(today!, { ...tomorrow!, shares: 11 })).toBe(false);
+    expect(same({ ...today!, broker: 'ING' }, { ...tomorrow!, broker: 'DEGIRO' })).toBe(false);
   });
 });
 

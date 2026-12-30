@@ -4,10 +4,14 @@ import { splitRatio, tidy, understood } from './typedNumber.ts';
 describe('cómo se ha entendido un número tecleado', () => {
   it('«1.500» se enseña como 1,5 (el punto es la tecla decimal)', () => {
     expect(understood('1.500', 1.5)).toBe('= 1,5');
-    expect(understood('1.234,5', 1234.5)).toBe('= 1.234,5');
+    expect(understood('0.500', 0.5)).toBe('= 0,5');
+    expect(understood('1,234.5', 1234.5)).toBe('= 1.234,5');
   });
   it('lo que se lee igual que se escribe no se aclara', () => {
     expect(understood('64,2', 64.2)).toBe('');
+    expect(understood('1.500', 1500)).toBe('');
+    expect(understood('1.234,50 €', 1234.5)).toBe('');
+    expect(understood('1.234.567', 1234567)).toBe('');
     expect(understood('150', 150)).toBe('');
     expect(understood('abc', null)).toBe('');
   });

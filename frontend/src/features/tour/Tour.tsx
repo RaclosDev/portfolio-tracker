@@ -93,6 +93,8 @@ export function Tour({ steps: allSteps, onClose }: { steps: TourStep[]; onClose:
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Con una ventana encima, las teclas son suyas.
+      if (document.querySelector('dialog[open]')) return;
       if (e.key === 'Tab') {
         const inside = [...(popRef.current?.querySelectorAll<HTMLElement>('button, a[href]') ?? [])];
         const at = inside.indexOf(document.activeElement as HTMLElement);
