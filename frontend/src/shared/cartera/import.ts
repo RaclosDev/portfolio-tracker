@@ -1302,8 +1302,8 @@ export function ownFileDoubts(rows: readonly ImportPreviewRow[], registered: rea
   }
   const own = rows.filter((r) => r.own && r.proposed).length, fresh = pending.filter(([r]) => r.own).length;
   /** El archivo es de esta cartera, y no el de una cuenta que se está rehaciendo. */
-  // Los cobros repiten importe de un trimestre a otro.
   const edited = fresh * 2 <= own;
+  // Los cobros repiten importe de un trimestre a otro.
   for (const [row, o] of pending) {
     const found = (like.get(value(o)) ?? []).filter((s) => left.has(s) && corrects(o, s, sameBroker(o, s), edited || !isIncome(o.type))).sort((a, b) => Number(a.type !== o.type) - Number(b.type !== o.type) || apart(o, a) - apart(o, b))[0];
     if (found) left.delete(found);
