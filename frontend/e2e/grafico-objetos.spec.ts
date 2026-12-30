@@ -393,6 +393,7 @@ test('ocultar la base no cambia las cifras del de encima, y al quitarla se van l
   await act('Quitar');
   await expect(sma).toHaveCount(0);
   await page.getByRole('button', { name: 'Deshacer' }).last().click();
+  await page.mouse.move(2, 2); // el aviso flota sobre el gráfico: el ratón daría la cifra de esa vela
   await expect(rsi).toBeVisible();
   await expect(sma.locator('b')).toHaveText(before);
 });

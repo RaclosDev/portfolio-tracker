@@ -48,7 +48,7 @@ for (const height of [844, 460]) test(`con ${height} px de alto, los avisos no t
   await expect.poll(() => s.ops.find((o) => o.ticker === 'ALFA')!.notes).toBe(null);
 });
 
-test('en la ficha del buscador, el aviso va debajo: ni tapa la ✕ ni saca la ficha de la pantalla', async ({ page, isMobile }) => {
+test('en la ficha del buscador, el aviso flota abajo: ni tapa la ✕ ni mueve o encoge la ficha', async ({ page, isMobile }) => {
   await page.goto('/demo/cartera/registro');
   await page.locator('tr.row .name-btn').first().click();
   await page.getByRole('dialog').getByRole('button', { name: 'Borrar', exact: true }).click();
@@ -60,10 +60,12 @@ test('en la ficha del buscador, el aviso va debajo: ni tapa la ✕ ni saca la fi
   await expect(sheet.locator('.toast')).toHaveCount(1);
   await expect(sheet.locator('.xp')).toBeVisible();
   const box = async (sel: string) => (await sheet.locator(sel).first().boundingBox())!;
-  const value = await box('.xp'), toasts = await box('.toasts');
-  expect(value.y).toBeGreaterThanOrEqual(0);
-  expect(value.y + value.height).toBeLessThanOrEqual(toasts.y + 1);
-  expect(toasts.y + toasts.height).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
+  const value = await box('.xp'), toasts = await box('.toasts'), tall = page.viewportSize()!.height;
+  expect(toasts.y).toBeGreaterThan(tall / 2);
+  expect(toasts.y + toasts.height).toBeLessThanOrEqual(tall + 1);
   await sheet.locator('.toast__action').click({ timeout: 3000 });
   await expect(page.locator('.toast', { hasText: 'recuperada' })).toBeVisible();
+  // Sin avisos mide y está igual: si no, el gráfico se movería bajo el cursor.
+  await expect(page.locator('.toast')).toHaveCount(0, { timeout: 8000 });
+  expect(await box('.xp')).toEqual(value);
 });
