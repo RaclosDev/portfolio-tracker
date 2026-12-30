@@ -20,6 +20,7 @@ import { usePrompt } from './components/usePrompt.tsx';
 import { openOnArrival } from './features/watchlist/Highlights.tsx';
 import { justPlaced, switchSection } from './lib/sectionScroll.ts';
 import { isHere, useGo } from './lib/useGo.ts';
+import { holdingFinder } from './features/watchlist/HoldingInfo.tsx';
 import { WatchlistPage } from './features/watchlist/WatchlistPage.tsx';
 import { APP_ICON } from './components/appIcon.ts';
 import { Icon } from './components/Icon.tsx';
@@ -236,7 +237,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   };
   const reviewTouched = (o: TouchedOrder) => {
     setBuyDraft({
-      ...touchedDraft(o),
+      ...touchedDraft(o, holdingFinder(carteraModel?.valuation.open ?? [])(o.symbol, o.isin)),
       onSaved: (op) => {
         // La orden ya está en la cartera: se quita de la ficha y de la lista de tocadas.
         const sell = o.side === 'sell';

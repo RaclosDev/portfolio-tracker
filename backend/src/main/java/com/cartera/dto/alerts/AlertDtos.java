@@ -32,7 +32,7 @@ public final class AlertDtos {
 
     public record TouchedOrderResponse(
             long itemId, long listId, String symbol, String ticker, String isin, String name, String currency,
-            double orderPrice, double price, Double shares, String broker, String at, String side) {
+            double orderPrice, double price, Double shares, String at, String side) {
     }
 
     public record PushKey(String publicKey, boolean enabled, boolean nativeEnabled) {
