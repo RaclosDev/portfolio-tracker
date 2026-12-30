@@ -18,6 +18,7 @@ import { readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
 import { toIsoDate } from '../../lib/importTable.ts';
 import { avgPrice, money, qty, shortDate } from '../../lib/format.ts';
 import { HIDDEN, isPrivate, privateText } from '../../lib/privacy.ts';
+import { knownBroker } from './knownBroker.ts';
 import { linkedChange, nextLinks, readImportLinks, saveImportLinks } from './importLinks.ts';
 import { SymbolPicker } from '../items/SymbolPicker.tsx';
 
@@ -341,7 +342,8 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
             {!format && detectedFormat && <button type="button" className="btn btn--small" style={{ marginBottom: 12 }} onClick={() => patch({ manual: false, columns: formatColumns(detectedFormat, header) })}>Usar el formato de {detectedFormat.name}</button>}
             <div className="grid-3">
               {sheets.length > 1 && <div className="field"><label htmlFor="import-sheet">Hoja</label><select id="import-sheet" className="select" value={sheetIndex} onChange={(e) => { const i = Number(e.target.value); setSheetIndex(i); configure(sheets[i]!); }}>{sheets.map((s, i) => <option key={i} value={i}>{s.name}</option>)}</select></div>}
-              <div className="field"><label htmlFor="import-broker">Bróker si no viene en el archivo</label><input id="import-broker" maxLength={40} value={options.defaultBroker} onChange={(e) => patch({ defaultBroker: e.target.value })} placeholder="Opcional" /></div>
+              <div className="field"><label htmlFor="import-broker">Bróker si no viene en el archivo</label><input id="import-broker" maxLength={40} value={options.defaultBroker} onChange={(e) => patch({ defaultBroker: e.target.value })}
+                onBlur={() => patch({ defaultBroker: knownBroker(options.defaultBroker, view.operations.flatMap((o) => o.broker ?? [])) })} placeholder="Opcional" /></div>
               {(format ? format.asksType : options.columns.type == null) && <div className="field"><label htmlFor="import-type">Todas las filas son…</label><select id="import-type" className="select" value={bySign ? '' : options.defaultType ?? ''} onChange={(e) => patch({ defaultType: (e.target.value || undefined) as OperationType | undefined })}><option value="">{bySign ? 'Compra o venta, según el signo' : 'Elige el tipo de operación'}</option>{OPERATION_TYPES.filter((t) => format ? t === 'buy' || t === 'sell' : !bySign || (t !== 'buy' && t !== 'sell')).map((t) => <option key={t} value={t}>{OPERATION_LABELS[t]}</option>)}</select></div>}
               {!format && options.columns.amount != null && <div className="field"><label htmlFor="import-amount-currency">La columna de importe está en… *</label><select id="import-amount-currency" className="select" value={options.amountCurrency ?? ''} onChange={(e) => patch({ amountCurrency: (e.target.value || undefined) as ImportOptions['amountCurrency'] })}><option value="">Indica la divisa del importe</option><option value="EUR">Euros</option><option value="instrument">La divisa de cada valor</option></select></div>}
               {negativeAsked && <div className="field"><label htmlFor="import-negative">Un importe negativo es… *</label><select id="import-negative" className="select" value={options.negativeAmount ?? ''} onChange={(e) => patch({ negativeAmount: (e.target.value || undefined) as ImportOptions['negativeAmount'] })}><option value="">Indica qué es</option><option value="buy">Una compra</option><option value="sell">Una venta</option></select></div>}
