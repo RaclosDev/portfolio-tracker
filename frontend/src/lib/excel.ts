@@ -35,8 +35,8 @@ const date = (iso: string | null | undefined, style: object = {}): Cell =>
 
 
 
-/** Lo que cabe de un nombre en el de una hoja de Excel. */
-const sheetBase = (name: string) => name.replace(/[[\]:*?/\\]/g, ' ').trim().slice(0, 31) || 'Hoja';
+/** Lo que cabe de un nombre en el de una hoja de Excel, que tampoco admite un apóstrofo al principio ni al final. */
+const sheetBase = (name: string) => name.replace(/[[\]:*?/\\]/g, ' ').replace(/^[\s']+/, '').slice(0, 31).replace(/[\s']+$/, '') || 'Hoja';
 
 /** La lista de la que salió una hoja. Con dos que caben igual (o ninguna) no se adivina: importar en otra pisa sus precios. */
 export function listOfSheet<T extends { name: string }>(lists: readonly T[], sheet: string): T | null {
@@ -64,11 +64,14 @@ export function sheetName(name: string, used: Set<string>) {
 /** Hoja de una lista (exportada para comprobar que lo que se exporta se puede volver a importar). */
 export function watchlistSheet(v: WatchlistView, name: string): Sheet<never> {
   const base = v.settings.baseCurrency;
+  // En «Orden», «–» es que no la hay: con un precio al lado es una nueva, y un «No» lo ha escrito la persona.
+  const placed = (active: boolean, style: object) => str(active ? 'Sí' : '–', style);
   const header: Row = [
     'Nombre', 'Ticker', 'Bolsa', 'Divisa', 'Precio', 'Var. día',
     'Compra 1', 'Dist. 1', 'Compra 2', 'Dist. 2', 'Compra 3', 'Dist. 3', 'Estado',
     'Objetivo bróker', 'Bróker', 'Pot. bróker', 'Consenso', 'Pot. consenso', 'Analistas',
-    'Importe a invertir', 'Importe fijado', 'Acciones', 'Acciones fijadas', `Importe (${base})`, `Ahorro (${base})`,
+    // Con el importe por defecto de ahora: al volver, solo se fija el que ya lo estaba o el que se haya cambiado.
+    `Importe a invertir (por defecto ${String(v.settings.defaultInvest).replace('.', ',')})`, 'Importe fijado', 'Acciones', 'Acciones fijadas', `Importe (${base})`, `Ahorro (${base})`,
     'Orden', 'Precio orden', 'Hasta',
     'Venta 1', 'Dist. V1', 'Venta 2', 'Dist. V2', 'Venta 3', 'Dist. V3', 'Estado venta',
     'Orden venta', 'Precio orden venta', 'Venta hasta', 'Notas',
@@ -102,12 +105,12 @@ export function watchlistSheet(v: WatchlistView, name: string): Sheet<never> {
       num(metrics.upsideConsensusPct, PCT, style),
       num(targets?.analysts, '0', style),
       num(metrics.investAmount, money(base), style),
-      num(item.investAmount, money(base), style),
+      str(item.investAmount != null ? 'Sí' : 'No', style),
       num(metrics.shares, metrics.shares != null && !Number.isInteger(metrics.shares) ? '0.########' : '0', style),
       num(item.sharesOverride, '0', style),
       num(metrics.netBase, money(base), style),
       num(metrics.diffBase, money(base), style),
-      str(item.orderActive ? 'Sí' : 'No', style),
+      placed(item.orderActive, style),
       full(item.orderActive ? item.orderPrice : null, style),
       date(item.orderActive ? item.orderUntil : null, style),
       full(sell(0)?.price, style),
@@ -118,7 +121,7 @@ export function watchlistSheet(v: WatchlistView, name: string): Sheet<never> {
       num(sell(2)?.distancePct, PCT, style),
       str(!metrics.sellStatus || metrics.sellStatus === 'unknown' ? null
         : metrics.sellStatus === 'reached' ? 'En zona de venta' : v.settings.statusNames[metrics.sellStatus], style),
-      str(item.sellOrderActive ? 'Sí' : 'No', style),
+      placed(item.sellOrderActive, style),
       full(item.sellOrderActive ? item.sellOrderPrice : null, style),
       date(item.sellOrderActive ? item.sellOrderUntil : null, style),
       str(item.notes, style),
