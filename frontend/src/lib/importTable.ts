@@ -4,7 +4,7 @@
  * Funciones puras: no leen ficheros ni llaman a la API.
  */
 import { buyOrderFields, isIsin, orderToSave, sellOrderFields, type ImportRow, type Item, type Order } from '@/shared';
-import { parseDecimal } from './format.ts';
+import { decimals as decimalsOf, num as formatNumber, parseDecimal } from './format.ts';
 
 export type Cell = string | number | boolean | Date | null | undefined;
 
@@ -183,9 +183,11 @@ function agreed<T extends string>(found: (T | 'doubt' | null)[]): T | null {
 /** Lo que admite el servidor en cada campo (`ItemRequest.java`); `importTable.limites.json` lo prueba en los dos sitios. */
 const MAX = { name: 120, brokerName: 40, notes: 2000, sharesOverride: 2 ** 31 - 1 };
 
-/** Una celda en un aviso: si es larga, su principio. */
+/** Una celda en un aviso, como la enseña la app («0,31746», no «0.31746031746031744»): si es larga, su principio. */
 const shown = (v: Cell) => {
-  const s = v instanceof Date ? (toIsoDate(v) ?? v.toLocaleDateString('es-ES', { timeZone: 'UTC' })) : String(v).trim();
+  const s = v instanceof Date ? (toIsoDate(v) ?? v.toLocaleDateString('es-ES', { timeZone: 'UTC' }))
+    : typeof v === 'number' ? formatNumber(v, decimalsOf(v))
+    : typeof v === 'boolean' ? (v ? 'VERDADERO' : 'FALSO') : String(v).trim();
   return s.length > 40 ? `${s.slice(0, 40)}…` : s;
 };
 
@@ -235,11 +237,16 @@ export function toIsoDate(v: Cell, order: DateOrder = 'dmy'): string | null {
   return null;
 }
 
-const yes = (v: Cell) => {
+const YES = new Set(['si', 's', 'x', 'yes', 'y', 'true', 'verdadero', '1', 'on', 'activa', 'activo', 'activada', 'puesta']);
+const NO = new Set(['no', 'n', 'false', 'falso', '0', 'off', 'inactiva', 'inactivo', 'desactivada', 'cancelada', 'anulada', 'quitada', 'ninguna', 'sin orden']);
+/** Lo que dice una celda de sí o no; null si no se entiende («Pendiente»). */
+const answer = (v: Cell): boolean | null => {
   if (typeof v === 'boolean') return v;
   const n = normalize(v);
-  return ['si', 's', 'x', 'yes', 'true', '1', 'activa', 'activo'].includes(n);
+  if (YES.has(n) || /^[✓✔☑✅]\ufe0f?$/u.test(String(v).trim())) return true;
+  return NO.has(n) || /^[✗✘❌☐]\ufe0f?$/u.test(String(v).trim()) ? false : null;
 };
+const yes = (v: Cell) => answer(v) === true;
 
 /** Un nivel de precio en el archivo: su precio, null si la celda está vacía y 'keep' si no se sabe (sin esa columna, o ilegible). */
 type Level = number | null | 'keep';
@@ -358,13 +365,16 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
     };
     /** Los tres niveles: una celda vacía (o a 0) quita el suyo; la que falta o no se entiende no dice nada de él. */
     const levels = (fields: readonly Field[]) => fields.map((f): Level => num(f) || (columns[f] == null || !(isBlank(get(f)) || number(get(f), 'comma') === 0) ? 'keep' : null));
-    /** ¿Orden puesta? Sin decirlo, o con «–» (así sale de la app sin orden), si al lado hay precio o fecha. Con «No», ninguno cuenta. Sin respuesta, la fila no dice nada de ella. */
+    /** ¿Orden puesta? Sin decirlo, o con «–» (así sale de la app sin orden), si al lado hay precio o fecha. Con «No», ninguno cuenta. Sin respuesta, o si no se entiende, la fila no dice nada de ella. */
     const placed = (active: Field, priceAt: Field, untilAt: Field, filled: boolean): boolean | null => {
-      const says = text(get(active));
-      if (says == null) return filled || null;
+      const says = get(active);
+      if (isError(says)) invalid(active);
+      if (text(says) == null) return filled || null;
       if (isBlank(says)) return filled || (isBlank(get(priceAt)) && isBlank(get(untilAt)) ? false : null);
-      if (filled && !yes(get(active))) warn(`«${FIELD_LABEL[active]}» dice «${says}»: su precio y su fecha no se importan.`);
-      return yes(get(active));
+      const put = answer(says);
+      if (filled && !put) warn(`«${FIELD_LABEL[active]}» dice «${shown(says)}»: su precio y su fecha no se importan.`);
+      else if (put == null) invalid(active);
+      return put;
     };
     const symbol = symbolOf(r);
     if (!symbol) {

@@ -1,5 +1,6 @@
 import { computeMetrics, localToday, type Item, type Settings, type WatchlistRow } from '@/shared';
 import { mergeLevels } from '../../lib/itemMerge.ts';
+import { whileSaving } from '../../lib/saving.ts';
 
 /** Precios cambiados en la tabla que el servidor aún no ha confirmado, por valor. */
 export type LevelEdits = Readonly<Record<number, Partial<Pick<Item, 'buyPrices' | 'sellPrices'>>>>;
@@ -46,7 +47,7 @@ export function createLevelSaver(
     set({ ...edits, [id]: { ...edits[id], [field]: mergeLevels(change.from, change.to, current, change.undo) } });
     const mine = { id, field, change };
     queue.push(mine);
-    const saved = (last.get(id) ?? Promise.resolve()).catch(() => undefined).then(() => send(id, field, change)).catch((e: unknown) => {
+    const saved = whileSaving((last.get(id) ?? Promise.resolve()).catch(() => undefined)).then(() => send(id, field, change)).catch((e: unknown) => {
       lost(change, queue.slice(queue.indexOf(mine) + 1).filter((q) => q.id === id && q.field === field).map((q) => q.change));
       throw e;
     }).finally(() => { queue.splice(queue.indexOf(mine), 1); });

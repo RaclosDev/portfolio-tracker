@@ -54,6 +54,27 @@ describe.each(SIDES)('la orden de $name al importar (394)', ({ header, f: [activ
     // Quitada, no deja nada que pueda volver. Si la fila no dice nada, no se toca.
     if (!result && says != null) expect([after[price], after[until]]).toEqual([null, null]);
   });
+  const fields = (cells: Cell[]) => {
+    const { rows, warnings } = parseTable([['Ticker', ...header], ['SAN.MC', 10, ...cells]])!;
+    return { says: rows[0]![active], price: rows[0]![price], warnings };
+  };
+  it.each([
+    [true, ['VERDADERO', 'Verdadero', 'TRUE', true, 'Sí', 'si', 'S', 'Yes', 'Y', 'x', 1, '1', 'On', 'Activa', '✓', '✔️', '✅']],
+    [false, ['FALSO', 'falso', 'FALSE', false, 'No', 'N', 0, '0', 'Off', 'Inactiva', 'Cancelada', 'Sin orden', '❌', '☐']],
+  ] as [boolean, Cell[]][])('se entiende como %s en Excel español e inglés (512)', (result, cells) => {
+    for (const cell of cells) {
+      expect(fields([cell]), String(cell)).toEqual({ says: result, price: undefined, warnings: [] });
+      const { says, price: at, warnings } = fields([cell, 12]);
+      expect([says, at, warnings.length], String(cell)).toEqual(result ? [true, 12, 0] : [false, undefined, 1]);
+    }
+  });
+  it('lo que no se entiende no quita la orden guardada, y se dice (512)', () => {
+    for (const cell of ['Pendiente', 'Ejecutada', '?', 'n/a', 'Limitada']) {
+      expect(fields([cell]), cell).toEqual({ says: undefined, price: undefined, warnings: [`Fila 2: «${cell}» en «${header[1]}» no es válido y no se importa.`] });
+      expect(fields([cell, 12]), cell).toEqual({ says: undefined, price: undefined, warnings: [`Fila 2: «${header[1]}» dice «${cell}»: su precio y su fecha no se importan.`] });
+    }
+    expect(fields(['#N/A'])).toEqual({ says: undefined, price: undefined, warnings: [`Fila 2: «#N/A» en «${header[1]}» no es válido y no se importa.`] });
+  });
   it('en un valor que no está en la lista, como si no hubiera orden', () => {
     for (const [says, p, d, [result]] of TABLE) {
       const row = overStored(parseTable([['Ticker', ...header], ['SAN.MC', 10, says, p, d]])!.rows[0]!, undefined, { today, defaultInvest: 1500 });

@@ -2,7 +2,9 @@ import type { CarteraView, InstrumentInput, InstrumentPatch, Item, ItemInput, It
 import { keepPreviousData, notifyManager, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { invalidateUserData, reloadRestored } from './bootstrap.ts';
+import { retireToasts } from '../components/feedback.tsx';
 import { mergeItem, needsNow } from '../lib/itemMerge.ts';
+import { onDiscard, whileSaving } from '../lib/saving.ts';
 import { prefetchUnseen, rememberedQuery } from './lastSeen.ts';
 import { beforeAsking, forceRefresh, USER_DATA, withItsPrefs } from './userData.ts';
 import { api, isUnanswered, type SettingsPatch, type Session } from './client.ts';
@@ -80,13 +82,29 @@ export function useForceRefresh() {
   });
 }
 
+/** Lo que lleva en `about` el aviso de un precio sin guardar: el que hay en la cuenta, o ninguno si era uno más. */
+export const unsavedPrice = (id: number, field: 'buyPrices' | 'sellPrices', price?: number) => `failed:${id}:${field}:${price ?? ''}:`;
+
+// Restaurada una copia de seguridad, los de antes tampoco valen.
+onDiscard(() => retireToasts('failed:'));
+
+/** Guarda sobre `now`, lo que hay en la cuenta. «Reintentar» un precio que ha cambiado así pondría el viejo: su aviso se va. */
+export async function putItem(now: Item, data: ItemPatch): Promise<Item> {
+  const saved = await api.updateItem(now.id, data);
+  for (const field of ['buyPrices', 'sellPrices'] as const) {
+    const [was, is] = [now[field] ?? [], data[field]];
+    if (is) for (const p of is.length > was.length ? [...was, undefined] : was) if (p == null || !is.includes(p)) retireToasts(unsavedPrice(now.id, field, p));
+  }
+  return saved;
+}
+
 /** Guarda un cambio pensado sobre `seen` sin deshacer lo que haya cambiado otro dispositivo. `sent`: lo que se manda y sobre qué. */
-export async function patchItem(seen: Item, patch: ItemPatch, { undo, sent }: { undo?: boolean; sent?: (now: Item, patch: ItemPatch) => void } = {}): Promise<Item> {
+export const patchItem = (seen: Item, patch: ItemPatch, { undo, sent }: { undo?: boolean; sent?: (now: Item, patch: ItemPatch) => void } = {}): Promise<Item> => whileSaving((async () => {
   const now = (needsNow(patch) && (await api.items()).find((i) => i.id === seen.id)) || seen;
   const data = mergeItem(seen, patch, now, undo);
   sent?.(now, data);
-  return api.updateItem(seen.id, data);
-}
+  return putItem(now, data);
+})());
 
 /** `settled`: no termina hasta tener ya los datos nuevos (la tabla enseña lo escrito hasta entonces). */
 export function useSaveItem(settled?: boolean) {

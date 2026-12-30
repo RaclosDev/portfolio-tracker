@@ -17,9 +17,15 @@ export const discardAll = () => discards.forEach((discard) => discard());
 
 export const isSaving = () => [...saving.keys()].some((check) => check());
 
+let working = 0;
+/** ¿Hay algún `whileSaving` a medias? */
+export const isWorking = () => working > 0;
+trackSaving(isWorking);
+
 /** Cuenta como guardado en curso hasta que `work` termine, también entre una petición y la siguiente. */
 export function whileSaving<T>(work: Promise<T>): Promise<T> {
-  return work.finally(trackSaving(() => true));
+  working++;
+  return work.finally(() => { working--; });
 }
 
 /** Lo más que se espera a que termine de guardarse. */

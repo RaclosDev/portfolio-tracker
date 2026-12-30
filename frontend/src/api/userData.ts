@@ -50,16 +50,21 @@ const ROUTES: readonly (readonly [string, readonly string[]])[] = [
 /** No guardan nada del usuario: el acceso, lo del propio móvil (la app de Android lo manda justo al volver) y las comprobaciones. */
 const NOT_A_SAVE = /^\/api\/(auth\/|push\/|client-errors|users\/me\/android-app|alerts\/check|orders\/touched\/check)/;
 
-interface Save { only?: readonly string[]; open: boolean }
+/** Recargar no los pierde: se quedan en el navegador hasta que el servidor contesta. Lo visitado no lo escribe nadie. */
+const KEPT = /^\/api\/(prefs|drawings|visited)/;
+
+interface Save { only?: readonly string[]; open: boolean; kept: boolean }
 /** Guardados de esta visita, los que aún no han contestado incluidos. Los apunta `client.ts`, así que no se escapa ninguno. */
 const saves: Save[] = [];
 /** ¿Hay alguno sin contestar? */
 export const isWriting = () => saves.some((s) => s.open);
+/** ¿Y que se pueda perder al recargar? */
+export const isLosing = () => saves.some((s) => s.open && !s.kept);
 
 /** Apunta un guardado que sale ahora; devuelve cómo decir que ya ha contestado. */
 export function noteSave(method: string, url: string): () => void {
   if (method === 'GET' || NOT_A_SAVE.test(url)) return () => undefined;
-  const save: Save = { only: ROUTES.find(([route]) => url.startsWith(route))?.[1], open: true };
+  const save: Save = { only: ROUTES.find(([route]) => url.startsWith(route))?.[1], open: true, kept: KEPT.test(url) };
   saves.push(save);
   return () => { save.open = false; };
 }
