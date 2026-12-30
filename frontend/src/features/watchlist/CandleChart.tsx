@@ -1347,7 +1347,8 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
       }
       down = null;
       const [x, y] = local(e);
-      if (inPane(x, y)) onClick(x, y);
+      // La vela de la repetición se elige en cualquier panel: solo cuenta la fecha.
+      if (inPane(x, replayPickRef.current && y < box.clientHeight - chart.timeScale().height() ? 0 : y)) onClick(x, y);
     };
     // Mientras se arrastra un dibujo o un aviso, la página no se queda el gesto. Aquí y no con `touch-action: none` en
     // todo el gráfico: con algo seleccionado, deslizar por cualquier otro punto tiene que seguir bajando la página.
@@ -2358,13 +2359,15 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
     const stage = stageRef.current?.getBoundingClientRect();
     const box = boxRef.current?.getBoundingClientRect();
     if (!stage || !box) return;
-    const p = seriesRef.current?.coordinateToPrice(clientY - box.top);
+    // Fuera del panel del precio esa altura no es ningún precio.
+    const pane = paneAtY(clientY)?.key;
+    const p = pane === MAIN_PANE ? seriesRef.current?.coordinateToPrice(clientY - box.top) : null;
     setFlyout(null);
     setIndOpen(false);
     // Sobre la escala de precios sale su propio menú, como en TradingView.
     const scaleW = chartRef.current?.priceScale(sideRef.current).width() ?? 0;
     const onScale = sideRef.current === 'left' ? clientX < box.left + scaleW : clientX > box.right - scaleW;
-    setMenu({ x: clientX - stage.left, y: clientY - stage.top, price: p == null || !Number.isFinite(p) ? null : p, scale: onScale });
+    setMenu({ x: clientX - stage.left, y: clientY - stage.top, price: p == null || !Number.isFinite(p) ? null : p, scale: onScale, sub: !!pane && pane !== MAIN_PANE });
   };
   menuAtRef.current = openMenuAt;
   /** Línea horizontal a un precio (desde el «+» de la escala). */
@@ -3454,9 +3457,11 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
                 <ChartIcon name="indicators" /><span>Eliminar {indicators.length === 1 ? 'el indicador' : `${indicators.length} indicadores`}</span>
               </button>
             )}
-            <button type="button" role="menuitem" onClick={pick(() => setAlertAt(menu.price))}>
-              <ChartIcon name="bell" /><span>{menu.price != null ? `Aviso de precio en ${priceText(menu.price)}` : 'Aviso de precio…'}</span>
-            </button>
+            {!menu.sub && (
+              <button type="button" role="menuitem" onClick={pick(() => setAlertAt(menu.price))}>
+                <ChartIcon name="bell" /><span>{menu.price != null ? `Aviso de precio en ${priceText(menu.price)}` : 'Aviso de precio…'}</span>
+              </button>
+            )}
             <hr />
             {shareable && (
               <button type="button" role="menuitem" onClick={pick(() => void share())}>

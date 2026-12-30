@@ -288,6 +288,24 @@ test('un panel maximizado sigue así al pasar a un intervalo sin cargar, y la re
   await expect(chart.locator('.xp-candles__replay')).toBeVisible();
 });
 
+test('el menú de un oscilador no da precios; el del panel del precio, sí', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'Es el menú del botón derecho.');
+  const { chart } = await open(page, false, [RSI]);
+  const menu = page.getByRole('menu', { name: 'Opciones del gráfico' });
+  const items = async (n: number) => {
+    const b = (await chart.locator('.xp-candles__chart tr:has(canvas)').nth(n).boundingBox())!;
+    await page.mouse.click(b.x + 200, b.y + b.height / 2, { button: 'right' });
+    const texts = (await menu.innerText()).replace(/\s+/g, ' ');
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    return texts;
+  };
+  expect(await items(0)).toMatch(/Copiar precio 1\d,.*Aviso de precio en 1\d,/);
+  const sub = await items(1);
+  expect(sub).not.toMatch(/precio/i);
+  expect(sub).toMatch(/Acercar.*Añadir indicador.*Descargar imagen/);
+});
+
 test('con un panel plegado entre dos, tirar de cualquiera de sus bordes cambia el alto del siguiente', async ({ page, isMobile }) => {
   await page.setViewportSize({ width: isMobile ? 412 : 1280, height: 1000 });
   const { chart, prefs } = await open(page, false, [RSI, MACD]);
