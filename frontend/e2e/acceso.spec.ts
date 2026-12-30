@@ -133,3 +133,11 @@ test('una llave borrada se avisa una vez y no se vuelve a pedir en cada visita',
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(calls.filter((c) => c.url === '/api/auth/passkeys/login')).toHaveLength(1);
 });
+
+test('con las cookies bloqueadas, el acceso lo dice en vez de volver a la portada sin más', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { configurable: true, get: () => { throw new DOMException('', 'SecurityError'); } }));
+  await page.route('**/api/**', (route) => new URL(route.request().url()).pathname === '/api/auth/config'
+    ? route.fulfill({ json: { googleClientId: null, registrationEnabled: true } }) : route.fulfill({ status: 401, json: {} }));
+  await page.goto('/login');
+  await expect(page.getByRole('alert')).toHaveText('Tu navegador tiene las cookies bloqueadas. Actívalas para poder entrar.');
+});
