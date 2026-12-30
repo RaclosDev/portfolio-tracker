@@ -729,6 +729,7 @@ function handle(method: string, url: URL, body: unknown): unknown {
       assertLedger([...operations, ...created]);
       operations = [...operations, ...created];
       for (const i of data.instruments) if (created.some((op) => op.ticker === i.ticker) && !instruments.some((x) => x.ticker === i.ticker)) instruments = [...instruments, i];
+      instruments = instruments.map((x) => data.renewed?.includes(x.ticker) ? { ...x, isin: data.instruments.find((i) => i.ticker === x.ticker)?.isin ?? x.isin } : x);
       for (const op of created) ensureInstrument(op.ticker);
       return { imported: created.length, skipped: data.operations.length - created.length, savedTo: null };
     }

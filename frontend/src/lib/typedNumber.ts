@@ -10,7 +10,7 @@ export function understood(raw: string, n: number | null): string {
   if (n == null || !/[.,]/.test(raw)) return '';
   const t = raw.replace(/[\s€$]/g, '');
   if (/^(\d+|\d{1,3}(\.\d{3})+)(,\d+)?$/.test(t) && Number(t.replace(/\./g, '').replace(',', '.')) === n) return '';
-  return `= ${n.toLocaleString(LOCALE, { maximumFractionDigits: 6, useGrouping: 'always' as unknown as boolean })}`;
+  return `= ${n.toLocaleString(LOCALE, { maximumFractionDigits: 8, useGrouping: 'always' as unknown as boolean })}`;
 }
 
 /** Una cantidad que se va a escribir en un campo, sin los restos de sumar decimales: 61,476 y no 61,47599999999999. */
