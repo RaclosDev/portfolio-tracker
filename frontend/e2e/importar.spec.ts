@@ -202,13 +202,16 @@ test('importar operaciones: la duda enseña con qué entraría, y las iguales se
   await expect(dialog.getByRole('button', { name: 'Añadir 3 operaciones' })).toBeEnabled();
 });
 
-test('importar operaciones: una duda que además es duplicada se puede marcar tras confirmar las coincidencias (222)', async ({ page }) => {
+test('importar operaciones: una duda que además es duplicada se puede marcar, sola o con todas las coincidencias (222 y 319)', async ({ page }) => {
   const { dialog, load } = await openImport(page);
   await load('Fecha;Ticker;Tipo;Títulos;Precio;Estado\n14/03/2025;ZZZ;Compra;10;5;Ejecutada\n14/03/2025;ZZZ;Compra;10;5;En estudio');
   await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
   const doubt = dialog.getByRole('checkbox', { name: 'Añadir fila 3' });
   await expect(dialog.getByText('Posible duplicada', { exact: true })).toBeVisible();
-  await expect(doubt).toBeDisabled();
+  await doubt.check();
+  await expect(dialog.getByRole('button', { name: 'Añadir 2 operaciones' })).toBeEnabled();
+  await doubt.uncheck();
+  await expect(dialog.getByRole('button', { name: 'Añadir 1 operación' })).toBeEnabled();
   await dialog.getByLabel(/Añadir también las coincidencias/).check();
   await doubt.check();
   await expect(doubt).toBeChecked();

@@ -1,6 +1,7 @@
 import { z } from '../zod.ts';
 import { cents } from './money.ts';
 import { MINOR_CURRENCIES, MINOR_RATE_FROM } from './ledger.ts';
+import { companyKey } from './exposure.ts';
 import { INSTRUMENT_KINDS, INSTRUMENT_KIND_LABELS } from './kind.ts';
 import { OPERATION_LABELS, OPERATION_TYPES, isIncome, type OperationType } from './operations.ts';
 import { instrumentInputSchema, operationInputSchema, type Instrument, type OperationData } from './schemas.ts';
@@ -1233,6 +1234,35 @@ export function sameTradeOtherFx(registered: readonly OperationData[]) {
   return (o: OperationData) => (known.get(key(o)) ?? []).some((r) => {
     const [a, b] = [normalizeImportText(r.broker), normalizeImportText(o.broker)];
     return (!a || !b || a === b) && Math.abs(o.amountEur - r.amountEur) <= r.amountEur * 0.02;
+  });
+}
+
+type Named = Pick<Instrument, 'ticker' | 'symbol' | 'isin' | 'name'>;
+const ISIN_CODE = /^[A-Z]{2}[A-Z\d]{9}\d$/;
+/** ¿Son el mismo valor con otro identificador? `undefined`, si no hay nada que comparar. */
+function sameValue(a: Named, b: Named): boolean | undefined {
+  if (a.isin && b.isin) return a.isin.toUpperCase() === b.isin.toUpperCase();
+  // «AAPL.US», «AAPL»: el código sin su bolsa.
+  const codes = (i: Named) => [i.ticker, i.symbol].flatMap((c) => c && !ISIN_CODE.test(c.toUpperCase()) ? [c.toUpperCase().replace(/[.:_].*$/, '')] : []);
+  const names = [a, b].map((i) => i.name ? companyKey(i.name) : ''), [x, y] = names as [string, string], ca = codes(a), cb = codes(b);
+  if (ca.some((c) => cb.includes(c)) || (x && y && (x === y || x.startsWith(`${y} `) || y.startsWith(`${x} `)))) return true;
+  return (x && y) || (ca.length && cb.length) ? false : undefined;
+}
+
+/**
+ * Lo del archivo que ya está registrado con otro identificador: se vinculó a mano y aquí no se recuerda. Mismo día, tipo y
+ * cantidad, e importe a menos de un 2 %; sin nombre ni código que comparar, el precio o el importe exactos.
+ */
+export function sameTradeOtherTicker(registered: readonly OperationData[], existing: readonly Named[], incoming: readonly Named[]) {
+  const key = (o: OperationData) => JSON.stringify([o.date, o.type, o.shares, o.splitRatio]), values = new Map(existing.map((i) => [i.ticker, i]));
+  // Si el archivo ya llama a un valor por su identificador, otro valor suyo no es ese.
+  const inFile = new Set(incoming.map((i) => i.ticker)), known = new Map<string, OperationData[]>();
+  for (const o of registered) if (!inFile.has(o.ticker)) { const all = known.get(key(o)); if (all) all.push(o); else known.set(key(o), [o]); }
+  const named = new Map(incoming.map((i) => [i.ticker, i]));
+  return (o: OperationData) => (known.get(key(o)) ?? []).some((r) => {
+    const [a, b] = [normalizeImportText(r.broker), normalizeImportText(o.broker)], i = named.get(o.ticker), k = values.get(r.ticker);
+    if ((a && b && a !== b) || !i || !k || Math.abs(o.amountEur - r.amountEur) > r.amountEur * 0.02) return false;
+    return sameValue(i, k) ?? (cents(o.amountEur - r.amountEur) === 0 || (o.price != null && o.price === r.price));
   });
 }
 
