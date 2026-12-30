@@ -19,7 +19,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import type { ExtraCards } from '../cartera/extraCards.ts';
+import { cardsAfter, type ExtraCards } from '../cartera/extraCards.ts';
 import { useExtraCards } from '../cartera/useExtraCards.ts';
 import { api, DEMO, downloadFile, isUnconfirmed } from '../../api/client.ts';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton.tsx';
@@ -386,11 +386,11 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     };
     try {
       const before: ExtraCards = { wealth: savedCards.wealth, targets: savedCards.targets };
-      if (cardsChanged) await savedCards.save.mutateAsync(() => cards);
+      if (cardsChanged) await savedCards.save.mutateAsync((now) => cardsAfter(now, before, cards));
       // Solo lo que cambia: con el objeto entero se pisaba lo guardado mientras tanto en otro dispositivo.
       const res = await update.mutateAsync(settingsPatch(next, base)).catch((e: unknown) => {
         // O se guarda todo o nada: «Cancelar» tiene que dejarlo como estaba.
-        if (cardsChanged) savedCards.save.mutate(() => before);
+        if (cardsChanged) savedCards.save.mutate((now) => cardsAfter(now, cards, before));
         throw e;
       });
       saved.current = res;

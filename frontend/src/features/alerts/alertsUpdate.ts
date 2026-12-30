@@ -41,3 +41,12 @@ export function applyAlertsUpdate(qc: QueryClient, key: QueryKey, update: Alerts
     remove: before.filter((a) => !kept.has(a.id)).map((a) => a.id),
   };
 }
+
+/** Qué se ha tocado al editar un aviso. La condición va entera: un precio con el sentido de otro sería otro aviso. */
+export interface AlertTouched { note: boolean; condition: boolean }
+
+/** El aviso editado (`mine`) sobre el que tiene ahora la cuenta (`now`): lo que no se ha tocado, como esté allí. */
+export function mergeAlert(mine: PriceAlert, touched: AlertTouched, now: PriceAlert | undefined): PriceAlert {
+  if (!now) return mine;
+  return { ...(touched.condition ? mine : now), note: touched.note ? mine.note : now.note };
+}

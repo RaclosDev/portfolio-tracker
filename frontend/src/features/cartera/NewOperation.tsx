@@ -3,6 +3,11 @@ import type { useCarteraModel } from './model.ts';
 import { OperationDialog, type OperationDraft } from './OperationDialog.tsx';
 import type { ComponentProps } from 'react';
 
+/** Los pasos que van detrás de una operación guardada (ver `App.tsx`): bajan con el formulario, así siempre están. */
+export { LevelsAfterBuy } from '../../components/LevelsAfterBuy.tsx';
+export { sendAlert } from '../alerts/sendAlert.ts';
+export { afterSplit, alertsAfterSplit } from '../watchlist/afterSplit.ts';
+
 type Model = NonNullable<ReturnType<typeof useCarteraModel>>;
 
 /** Lo que el formulario de operaciones necesita saber de la cartera. */
