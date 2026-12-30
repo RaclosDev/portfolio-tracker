@@ -141,6 +141,30 @@ for (const side of ['buy', 'sell'] as const) {
   });
 }
 
+for (const late of [false, true]) test(`la guía de Cartera espera a «Precios de compra»${late ? ', también si ya estaba abierta' : ''}`, async ({ page }) => {
+  await touchedServer(page, 'buy');
+  await page.addInitScript(() => localStorage.removeItem('watchlist.cartera.tourSeen'));
+  const levels = page.getByRole('dialog', { name: 'Precios de compra' });
+  const tour = page.locator('.tour__pop');
+  await page.goto('/cartera');
+  if (late) await page.route('**/api/items', async (route) => {
+    await tour.waitFor();
+    await route.fallback();
+  });
+  await review(page);
+  await expect(levels).toBeVisible();
+  await page.waitForTimeout(700);
+  await expect(tour).toHaveCount(0);
+  await levels.getByLabel('Compra 1 (EUR)').fill('12');
+  await page.keyboard.press('Tab');
+  await expect(levels.getByLabel('Compra 2 (EUR)')).toBeFocused();
+  await levels.getByRole('button', { name: 'Dejar como estaban' }).click();
+  await expect(tour).toContainText('1 / ');
+  await page.goBack();
+  await expect(tour).toHaveCount(0);
+  await expect(page).toHaveURL(/\/cartera$/);
+});
+
 test('si entre tanto se pone otra orden, «Deshacer» no la pisa', async ({ page }) => {
   const { state } = await touchedServer(page, 'buy');
   await review(page);

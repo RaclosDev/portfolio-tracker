@@ -429,7 +429,8 @@ function AppScreen({ route }: { route: AppRoute }) {
     if (DEMO || !hasTourData || localStorage.getItem(tourKey)) return;
     // Con la pantalla ya pintada: si aún carga, la guía se quedaba con el único paso que encontraba.
     const wait = setInterval(() => {
-      if (!document.querySelector('[data-add-primary]')) return;
+      // Y sin otra ventana delante (los precios que quedan tras la primera compra).
+      if (!document.querySelector('[data-add-primary]') || document.querySelector('dialog[open]')) return;
       clearInterval(wait);
       setTourOpen(true);
     }, 200);
@@ -916,7 +917,7 @@ function AppScreen({ route }: { route: AppRoute }) {
           />
         )}
         </Suspense>
-        {tourOpen && <AppTour key={page} portfolio={onPortfolio} onClose={closeTour} />}
+        {tourOpen && !levelsAfter && <AppTour key={page} portfolio={onPortfolio} onClose={closeTour} />}
         {showSettings && (
           <SettingsDialog
             settings={settings}
