@@ -1,10 +1,10 @@
 import {
-  amountBoxes, applyInstrumentChange, asksCurrency, asksNegativeAmount, computeLedger, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, freeCurrencyColumns, IMPORT_FIELDS,
+  amountBoxes, applyInstrumentChange, asksCurrency, asksNegativeAmount, computeLedger, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, freeCurrencyColumns, IMPORT_FIELDS, importChanges, joinInstruments,
   importMappingProblems, importOperationType, importOptionsSchema, instrumentInputSchema,
-  normalizeImportText, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, orderRows, previewImport, rememberedOptions, sameOperations, separateInstrument, signedTypes, typeColumns,
+  normalizeImportText, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, orderRows, previewImport, rememberedOptions, renewedTickers, sameOperations, separateInstrument, signedTypes, typeColumns,
   type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationData, type OperationType, withKinds, withTransferKinds,
 } from '@/shared';
-import { brokerRule, detectImportFormat, formatBroker, formatColumns, formatInstruments, previewFormat, readImportFormat, type ImportFormat } from '@/shared/cartera/importFormats.ts';
+import { brokerRule, detectImportFormat, formatBroker, formatChanges, formatColumns, formatInstruments, previewFormat, readImportFormat, type ImportFormat } from '@/shared/cartera/importFormats.ts';
 import { useQueries, type UseQueryResult } from '@tanstack/react-query';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { api, isUnconfirmed } from '../../api/client.ts';
@@ -156,7 +156,12 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   const linkSource = `${detectedFormat ? detectedFormat.name.split(',')[0]! : templateKey(header)}|${normalizeImportText(options.defaultBroker)}`;
   // `sheets`: con otro archivo se vuelve a leer.
   const links = useMemo(() => sheets.length ? readImportLinks(linkSource) : {}, [sheets, linkSource]);
-  const instruments = useMemo(() => plainInstruments.map((i) => applyInstrumentChange(i, overrides[i.key] ?? linkedChange(links, i.key, view.instruments, view.operations))), [plainInstruments, overrides, links, view.instruments, view.operations]);
+  const changes = useMemo(() => read ? formatChanges(read) : importChanges(rows, headerIndex, options), [read, rows, headerIndex, options]);
+  const instruments = useMemo(() => joinInstruments(plainInstruments.map((i) => applyInstrumentChange(i, overrides[i.key] ?? linkedChange(links, i.key, view.instruments, view.operations))), changes, view.instruments, view.operations, options.defaultBroker),
+    [plainInstruments, overrides, links, changes, view.instruments, view.operations, options.defaultBroker]);
+  const saved = (ticker: string) => view.instruments.some((k) => k.ticker === ticker);
+  /** Los datos de un valor unido a otro son los del otro. */
+  const changeData = (i: ImportInstrument, change: Partial<ImportInstrument>) => { changeInstrument(i.joined ?? i.key, change); };
   const changeInstrument = (key: string, change: Partial<ImportInstrument>) => {
     setOverrides((all) => ({ ...all, [key]: { ...(all[key] ?? linkedChange(links, key, view.instruments, view.operations)), ...change } }));
   };
@@ -245,7 +250,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   const usedInstruments = [...new Map(instruments.filter((i) => activeTickers.has(i.ticker)).map((i) => [i.ticker, i])).values()];
   const instrumentProblems = usedInstruments.flatMap((i) => {
     const known = view.instruments.find((k) => k.ticker === i.ticker);
-    if (known && (known.currency !== i.currency || (known.isin && i.isin && known.isin !== i.isin))) return [`${i.ticker}: la divisa o el ISIN no coincide con el valor guardado.`];
+    if (known && (known.currency !== i.currency || (known.isin && i.isin && known.isin !== i.isin && !i.renewed))) return [`${i.ticker}: la divisa o el ISIN no coincide con el valor guardado.`];
     if (instruments.some((other) => other.ticker === i.ticker && (other.currency !== i.currency || other.isin !== i.isin))) return [`${i.ticker}: has vinculado datos diferentes al mismo identificador.`];
     return [];
   });
@@ -254,7 +259,9 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
     return computeLedger([...view.operations, ...additions.map((o, i) => ({ ...o, id: firstId + i }))],
       withKinds([...view.instruments, ...instruments.filter((i) => !view.instruments.some((k) => k.ticker === i.ticker))], view.quotes));
   }, [view.operations, view.instruments, view.quotes, additions, instruments]);
-  const issues = [...instrumentProblems, ...combined.issues.map((i) => `${i.ticker} · ${i.date}: ${privateText(i.message)}`)];
+  /** Como sale en la lista. */
+  const named = (ticker: string) => { const name = instruments.find((i) => i.ticker === ticker)?.name; return name && name !== ticker ? `${name} · ${ticker}` : ticker; };
+  const issues = [...instrumentProblems, ...combined.issues.map((i) => `${named(i.ticker)} · ${i.date}: ${privateText(i.message)}`)];
   const ready = additions.length > 0 && additions.length <= 20_000 && usedInstruments.length <= 500 && issues.length === 0 && mappingProblems.length === 0;
   const busy = loading || importCartera.isPending;
   const canSubmit = ready && !busy && !fx.loading;
@@ -265,7 +272,11 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
     // Antes de enviarlo: si se corta la respuesta, puede haberse guardado.
     if (remember) try { saveImportLinks(linkSource, nextLinks(links, plainInstruments, instruments, preview.flatMap((r) => r.proposed ?? []), view.operations)); } catch { /* Se dice abajo, con el formato. */ }
     try {
-      const res = await importCartera.mutateAsync({ operations: additions, instruments: withTransferKinds(usedInstruments, additions).map((i) => instrumentInputSchema.parse(i)), allowDuplicates: allowDuplicates || reviewed.some((r) => r.selected && r.duplicate) });
+      const renewed = renewedTickers(instruments, view.instruments, view.operations);
+      // El que estrena ISIN va aunque no traiga operaciones; si el del archivo es el viejo, se queda el guardado.
+      const sent = [...usedInstruments, ...instruments.filter((i, n) => renewed.includes(i.ticker) && !activeTickers.has(i.ticker) && instruments.findIndex((o) => o.ticker === i.ticker) === n)]
+        .map((i) => i.renewed && !renewed.includes(i.ticker) ? { ...i, isin: view.instruments.find((k) => k.ticker === i.ticker)?.isin ?? i.isin } : i);
+      const res = await importCartera.mutateAsync({ operations: additions, instruments: withTransferKinds(sent, additions).map((i) => instrumentInputSchema.parse(i)), ...(renewed.length ? { renewed } : {}), allowDuplicates: allowDuplicates || reviewed.some((r) => r.selected && r.duplicate) });
       let storageNote = '';
       if (remember) {
         try { localStorage.setItem(templateKey(header), JSON.stringify(rememberedOptions(options))); }
@@ -281,7 +292,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   };
 
   const valuesToReview = instrumentProblems.length > 0 || instruments.some((i) => !i.ticker || !!i.problem || !instrumentInputSchema.safeParse(i).success);
-  const status = (r: (typeof reviewed)[number]) => r.errors.length ? <>{r.errors.map((e) => <div key={e}>{rowError(e)}</div>)}{r.duplicate && <div>Posible duplicada</div>}</> : r.skipped ? 'Tipo excluido' : r.duplicate ? 'Posible duplicada' : r.selected ? 'Se añadirá' : 'Excluida';
+  const status = (r: (typeof reviewed)[number]) => r.errors.length ? <>{r.errors.map((e) => <div key={e}>{rowError(e)}</div>)}{r.duplicate && <div>Posible duplicada</div>}</> : r.skipped ? r.why ?? 'Tipo excluido' : r.duplicate ? 'Posible duplicada' : r.selected ? 'Se añadirá' : 'Excluida';
   const pick = (r: (typeof reviewed)[number]) => (
     <input type="checkbox" aria-label={`Añadir fila ${r.line}`} checked={r.selected} disabled={busy || r.skipped || !r.proposed}
       onChange={(e) => {
@@ -391,7 +402,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
               {shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((r) => (
                 <li key={rowKey(r)} className={r.selected || failed(r) ? undefined : 'row--out'}>
                   {pick(r)}
-                  <span className="import-list__name">{instruments.find((i) => i.ticker === r.proposed?.ticker)?.name ?? r.label ?? 'Sin valor'}</span>
+                  <span className="import-list__name">{instruments.find((i) => r.proposed ? i.ticker === r.proposed.ticker : i.key === r.label)?.name ?? r.label ?? 'Sin valor'}</span>
                   <strong className="num">{r.proposed ? money(r.proposed.amountEur, 'EUR', 2) : ''}</strong>
                   <span className="sub">{r.proposed ? `${OPERATION_LABELS[r.proposed.type]} · ${shortDate(r.proposed.date)}${r.doubt && r.proposed.shares != null ? ` · ${qty(r.proposed.shares)}` : ''}` : `Fila ${r.line}`}</span>
                   <div className={`import-row-result small${failed(r) ? ' error-text' : ''}`}>{(r.errors.length > 0 || !r.selected) && status(r)}{detail(r)}</div>
@@ -413,17 +424,23 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
           {issues.length > 0 && <div className="error-box" role="alert"><strong>La cartera resultante necesita revisión:</strong><ul>{issues.slice(0, 20).map((issue, i) => <li key={i}>{issue}</li>)}</ul>{issues.length > 20 && <p>Y {issues.length - 20} incidencias más.</p>}</div>}
           {instruments.length > 0 && <><div className="info-head"><h3>Valores del archivo</h3><InfoTip label="Qué revisar en cada valor">Revisa identificadores y divisas. Un ISIN puede servir de identificador. La cotización es opcional: si no se encuentra, déjala vacía y sus operaciones se guardarán igualmente.</InfoTip></div>
           <details className="import-instruments" open={valuesOpen ?? valuesToReview} onToggle={(e) => setValuesOpen(e.currentTarget.open)}><summary>Revisar {instruments.length === 1 ? 'el valor y su cotización' : `${instruments.length} valores y sus cotizaciones`}</summary>
-            {instruments.map((i, index) => <fieldset key={i.key} className="import-instrument"><legend>{i.name || i.key}</legend><div className="grid-3">
-              <div className="field"><label htmlFor={`existing-${index}`}>Vincular a un valor de mi cartera</label><select id={`existing-${index}`} className="select" value={view.instruments.some((k) => k.ticker === i.ticker) ? i.ticker : ''} onChange={(e) => {
+            {instruments.map((i, index) => <fieldset key={i.key} className="import-instrument"><legend>{(i.joined ? plainInstruments.find((o) => o.key === i.key)?.name : i.name) || i.key}</legend><div className="grid-3">
+              <div className="field"><label htmlFor={`existing-${index}`}>Vincular a un valor de mi cartera</label><select id={`existing-${index}`} className="select" value={i.newIsin && !i.renewed && i.problem ? '?' : saved(i.ticker) ? i.ticker : i.joined ? `file:${i.joined}` : i.newIsin && i.renewed ? '=' : ''} onChange={(e) => {
+                const { value } = e.target;
+                if (value === '=') { changeInstrument(i.key, { renewed: true }); return; }
+                if (value.startsWith('file:')) { setOverrides((all) => ({ ...all, [i.key]: { joins: value.slice(5) } })); return; }
                 const known = view.instruments.find((k) => k.ticker === e.target.value);
                 const own = plainInstruments.find((p) => p.key === i.key);
-                if (known) changeInstrument(i.key, known); else setOverrides((all) => ({ ...all, [i.key]: own ? separateInstrument(own, [...view.instruments, ...instruments].map((k) => k.ticker)) : {} }));
-              }}><option value="">Valor nuevo</option>{view.instruments.map((k) => <option key={k.ticker} value={k.ticker}>{k.name || k.ticker} · {k.ticker}</option>)}</select></div>
-              <div className="field"><label htmlFor={`ticker-${index}`}>Identificador en la cartera</label><input id={`ticker-${index}`} value={i.ticker} maxLength={32} onChange={(e) => changeInstrument(i.key, { ticker: e.target.value.trim().toUpperCase() })} /></div>
-              <div className="field"><label htmlFor={`currency-${index}`}>Divisa del valor</label><input id={`currency-${index}`} value={i.currency} maxLength={3} onChange={(e) => changeInstrument(i.key, { currency: e.target.value.toUpperCase() })} /></div>
-            </div><div className="field field--wide"><label htmlFor={`quote-${index}`}>Cotización (opcional)</label><SymbolPicker inputId={`quote-${index}`} value={i.symbol ?? ''} onChange={(symbol) => changeInstrument(i.key, { symbol: symbol || null })} onPick={(result) => {
+                if (known) changeInstrument(i.key, known); else setOverrides((all) => ({ ...all, [i.key]: { ...(own ? separateInstrument(own, [...view.instruments, ...instruments].map((k) => k.ticker)) : {}), joins: null } }));
+              }}>{i.newIsin && !i.renewed && i.problem && <option value="?" disabled>Elige una opción</option>}<option value="">Valor nuevo</option>
+                {i.newIsin && !saved(i.ticker) && <option value="=">El mismo valor, con ISIN nuevo</option>}
+                {plainInstruments.filter((o) => o.key !== i.key && !saved(o.ticker) && (o.key === i.joined || !instruments.some((x) => x.key === o.key && x.joined))).map((o) => <option key={o.key} value={`file:${o.key}`}>{o.name || o.key} · {o.ticker} (de este archivo)</option>)}
+                {view.instruments.map((k) => <option key={k.ticker} value={k.ticker}>{k.name || k.ticker} · {k.ticker}</option>)}</select></div>
+              <div className="field"><label htmlFor={`ticker-${index}`}>Identificador en la cartera</label><input id={`ticker-${index}`} value={i.ticker} maxLength={32} onChange={(e) => changeData(i, { ticker: e.target.value.trim().toUpperCase() })} /></div>
+              <div className="field"><label htmlFor={`currency-${index}`}>Divisa del valor</label><input id={`currency-${index}`} value={i.currency} maxLength={3} onChange={(e) => changeData(i, { currency: e.target.value.toUpperCase() })} /></div>
+            </div><div className="field field--wide"><label htmlFor={`quote-${index}`}>Cotización (opcional)</label><SymbolPicker inputId={`quote-${index}`} value={i.symbol ?? ''} onChange={(symbol) => changeData(i, { symbol: symbol || null })} onPick={(result) => {
               const known = view.instruments.find((k) => k.symbol === result.symbol);
-              changeInstrument(i.key, known ?? { symbol: result.symbol, ticker: i.ticker || tickerFromSymbol(result.symbol), name: (i.file && (i.problem || !view.instruments.some((k) => k.ticker === i.ticker)) ? i.file.name : i.name) || result.name });
+              changeData(i, known ?? { symbol: result.symbol, ticker: i.ticker || tickerFromSymbol(result.symbol), name: (i.file && (i.problem || !view.instruments.some((k) => k.ticker === i.ticker)) ? i.file.name : i.name) || result.name });
             }} /></div>{i.problem && <p className="error-box">{i.problem}</p>}</fieldset>)}
           </details></>}
           {(additions.length > 20_000 || usedInstruments.length > 500) && <p className="error-box">Divide el archivo: se admiten hasta 20.000 operaciones y 500 valores por importación.</p>}
