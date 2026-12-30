@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { type Session } from '../../api/client.ts';
 import { Dialog } from '../../components/Dialog.tsx';
-import { errorText } from '../../components/feedback.tsx';
+import { formError } from '../../components/feedback.tsx';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton.tsx';
 import { useRefocus } from '../auth/useRefocus.ts';
 
@@ -35,7 +35,7 @@ export function ConfirmIdentityDialog({ session, title, intro, confirmLabel, bus
       await onConfirm(confirmation);
       onClose();
     } catch (err) {
-      setError(errorText(err, 'No se ha podido confirmar. Vuelve a intentarlo.'));
+      setError(formError(err, 'No se ha podido confirmar. Vuelve a intentarlo.'));
       refocus.current = 'confirm-identity-password';
       setBusy(false);
     }
@@ -67,7 +67,7 @@ export function ConfirmIdentityDialog({ session, title, intro, confirmLabel, bus
     >
       <p>{intro}</p>
       {withPassword ? (
-        <form id="confirm-identity-form" className="form" onSubmit={submit}>
+        <form id="confirm-identity-form" className="form" onSubmit={submit} onInput={() => setError(null)}>
           <div className="field">
             <label htmlFor="confirm-identity-password">Tu contraseña</label>
             <input id="confirm-identity-password" type="password" autoComplete="current-password" maxLength={200}
