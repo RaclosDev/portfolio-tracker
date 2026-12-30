@@ -1,3 +1,5 @@
+import type { Go } from './useGo.ts';
+
 /**
  * Lista y Cartera comparten la posición de la página: al pasar de una a otra con los botones de navegación, cada una
  * se abre por donde se dejó (la primera vez, arriba). Solo con esos botones y solo mientras la app está abierta: en
@@ -25,11 +27,14 @@ function scrollTo(top: number) {
 }
 
 /** Va de la pantalla `from` a la `to` y la deja por donde iba. `to` es la ruta que lleva `<main data-path>` al pintarse. */
-export function switchSection(from: string, to: string, navigate: (path: string) => void) {
+export function switchSection(from: string, to: string, go: Go) {
+  go(to, { first: () => follow(from, to) });
+}
+
+function follow(from: string, to: string) {
   stop();
   left.set(from, window.scrollY);
   const y = left.get(to) ?? 0;
-  navigate(to);
 
   const until = performance.now() + WAIT_MS;
   const touched = ['pointerdown', 'touchstart', 'wheel', 'keydown', 'popstate'];
