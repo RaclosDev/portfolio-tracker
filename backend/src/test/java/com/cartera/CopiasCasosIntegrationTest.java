@@ -37,6 +37,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -269,13 +270,61 @@ class CopiasCasosIntegrationTest {
             "{\"version\":3,\"lists\":[]} | La copia es de una versión más nueva de Portfolio Tracker.",
             "{\"version\":2} | La copia está dañada: faltan las listas.",
             "{\"version\":2,\"lists\":[],\"portfolio\":[]} | La copia está dañada: hay un error en la cartera.",
-            "{\"version\":2,\"lists\":[],\"settings\":{\"theme\":\"rosa\"}} | La copia está dañada: hay un error en los ajustes.",
+            "{\"version\":2,\"lists\":[],\"settings\":{\"theme\":\"rosa\"}} | La copia no vale por los ajustes (tema): tiene un valor que no es válido",
             "{\"version\":2,\"lists\":[{\"name\":\"Mía\",\"items\":[{\"symbol\":\"SAN.MC\",\"buyPrices\":[4,-1]}]}]} | La copia no vale por SAN.MC de la lista «Mía» (precios de compra): debe ser mayor que 0",
             "{\"version\":2,\"lists\":[],\"portfolio\":{\"operations\":[{\"date\":\"2026-01-01\",\"ticker\":\"SAN\",\"type\":\"regalo\",\"amountEur\":1}]}} | La copia no vale por la operación 1 (SAN) (tipo): tipo de dato no válido"})
     void elMotivoSeDiceSinNombresTecnicos(String body, String message) throws Exception {
         MockHttpServletResponse res = send(account(), post("/api/backup"), body);
         assertThat(res.getStatus()).isEqualTo(400);
         assertThat(json.readTree(res.getContentAsString(StandardCharsets.UTF_8)).get("error").asString()).isEqualTo(message);
+    }
+
+    /** Cada campo de una copia llena con cada cosa que no puede llevar: o se restaura o el motivo se entiende. */
+    @Test
+    void cadaCampoConUnValorMaloSeDiceSinNombresTecnicos() throws Exception {
+        String copy = copy(full()).toString();
+        List<String> paths = new ArrayList<>();
+        Set<String> names = new TreeSet<>();
+        for (String block : List.of("/settings", "/lists/0/items/0", "/portfolio/instruments/2", "/portfolio/operations/0")) fields(json.readTree(copy).at(block), block, paths, names);
+        assertThat(paths).hasSizeGreaterThan(80).contains("/settings/colors", "/settings/priceAlerts/1/line/t1", "/lists/0/items/0/mutedUntil", "/portfolio/operations/0/amountEur");
+        // Los que se llaman igual en la app.
+        names.removeAll(List.of("ticker", "base", "sector"));
+        Pattern technical = Pattern.compile("\\b(" + String.join("|", names) + ")\\b|always|EQUITY|[|{\\[]|petición", Pattern.UNICODE_CHARACTER_CLASS);
+        Account a = account();
+        int refused = 0;
+        Set<String> escaped = new TreeSet<>();
+        for (String path : paths) {
+            for (String bad : List.of("null", "{\"zz\":1}", "[\"zz\"]", "\"zz\"", "\"2026-02-31\"", "\"2026-02-31T10:00Z\"", "-1", "1.5", "true", "\"" + "z".repeat(3000) + "\"")) {
+                ObjectNode broken = (ObjectNode) json.readTree(copy);
+                int cut = path.lastIndexOf('/');
+                ((ObjectNode) broken.at(path.substring(0, cut))).set(path.substring(cut + 1), json.readTree(bad));
+                MockHttpServletResponse res = send(a, post("/api/backup"), broken.toString());
+                String what = path + " = " + bad.substring(0, Math.min(20, bad.length()));
+                if (res.getStatus() == 200) continue;
+                assertThat(res.getStatus()).as(what).isEqualTo(400);
+                refused++;
+                JsonNode answer = json.readTree(res.getContentAsString(StandardCharsets.UTF_8));
+                List<String> said = new ArrayList<>();
+                if (answer.has("issues")) answer.get("issues").forEach(i -> said.add(i.asString()));
+                else said.add(answer.get("error").asString());
+                for (String s : said) if (!s.startsWith("La copia ") || technical.matcher(s).find()) escaped.add(what + " → " + s);
+            }
+        }
+        assertThat(escaped).isEmpty();
+        assertThat(refused).isGreaterThan(300);
+    }
+
+    /** Los campos de cada objeto, también los de dentro. */
+    private static void fields(JsonNode node, String path, List<String> paths, Set<String> names) {
+        if (node.isArray()) for (int i = 0; i < node.size(); i++) fields(node.get(i), path + "/" + i, paths, names);
+        if (!node.isObject()) return;
+        for (Map.Entry<String, JsonNode> e : node.properties()) {
+            names.add(e.getKey());
+            // De los colores y los nombres basta uno: todos se leen igual.
+            if (path.matches(".*/(colors|statusNames|tagNames)") && paths.getLast().startsWith(path + "/")) continue;
+            paths.add(path + "/" + e.getKey());
+            fields(e.getValue(), path + "/" + e.getKey(), paths, names);
+        }
     }
 
     @Test
