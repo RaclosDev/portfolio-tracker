@@ -69,6 +69,10 @@ export function instrumentKindInfo(instrument: KindInstrument, quoteType?: strin
   return guess('EQUITY');
 }
 
+/** ¿Es un fondo, por tener un traspaso? Solo los fondos se traspasan: sí, si no consta que sea otra cosa (como en `Ledger.java`). */
+export const fundByTransfer = ({ kind, source }: { kind?: InstrumentKind | null; source?: KindSource }, name?: string | null): boolean =>
+  (!kind || source === 'guess') && !/\b(ETF|ETC|ETN)\b/i.test(name ?? '');
+
 /** Tipo de un valor de la cartera (ver `instrumentKindInfo`). */
 export function instrumentKind(instrument: KindInstrument, quoteType?: string | null): InstrumentKind {
   return instrumentKindInfo(instrument, quoteType).kind;
