@@ -5,8 +5,13 @@ let printing = false;
 const printers = new Set<() => void>();
 // Al momento y todos a la vez: el navegador cuenta las hojas en cuanto acaba el aviso.
 const setPrinting = (now: boolean) => { printing = now; flushSync(() => { for (const change of printers) change(); }); };
-const startPrint = () => setPrinting(true);
-const endPrint = () => setPrinting(false);
+let spots: [Element, number][] = [];
+const startPrint = () => {
+  spots = [document.documentElement, ...document.querySelectorAll('.row-expand .xp')].map((e) => [e, e.scrollTop]);
+  setPrinting(true);
+};
+// En el papel la página es más corta y la ficha no sale: después, cada una vuelve a donde estaba.
+const endPrint = () => { setPrinting(false); for (const [e, y] of spots) e.scrollTop = y; };
 function onPrint(change: () => void) {
   if (!printers.size) {
     window.addEventListener('beforeprint', startPrint);

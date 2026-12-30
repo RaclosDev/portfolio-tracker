@@ -80,9 +80,9 @@ export function toast(message: string, opts: { kind?: 'ok' | 'error'; action?: T
   return t.id;
 }
 
-/** `about` ha vuelto a cambiar: se van los avisos que hablan de ello. */
+/** Ha vuelto a cambiar: se van los avisos cuyo `about` empieza así. */
 export function retireToasts(about: string) {
-  toasts = retire(toasts, [about]);
+  toasts = retire(toasts, toasts.flatMap((t) => t.steps.map((s) => s.about)).filter((x) => x?.startsWith(about)));
   emit();
 }
 
@@ -158,6 +158,8 @@ export function FeedbackHost() {
     const el = region.current;
     // El diálogo que la contenía puede haberse cerrado ya: mostrarla suelta tumbaba la app entera.
     if (!el?.showPopover || !el.isConnected) return;
+    // Dentro de un diálogo no flota: tiene su hueco, con el último a la vista.
+    if (el.closest('.dialog')) return void (el.scrollTop = el.scrollHeight);
     if (el.matches(':popover-open')) el.hidePopover();
     if (list.length) el.showPopover();
   }, [list, req, host]);

@@ -228,7 +228,7 @@ export function RegistroView({
         <div className="bulkbar" role="region" aria-label="Operaciones seleccionadas">
           <strong aria-live="polite">{selected.size === 1 ? '1 seleccionada' : `${selected.size} seleccionadas`}</strong>
           <label htmlFor="bulk-broker" className={mobile ? 'sr-only' : undefined}>Cambiar bróker a</label>
-          <input id="bulk-broker" className="search" placeholder={mobile ? 'Cambiar bróker a…' : 'Bróker'} list="bulk-brokers" value={newBroker} onChange={(e) => setNewBroker(e.target.value)} />
+          <input id="bulk-broker" maxLength={40} className="search" placeholder={mobile ? 'Cambiar bróker a…' : 'Bróker'} list="bulk-brokers" value={newBroker} onChange={(e) => setNewBroker(e.target.value)} />
           <datalist id="bulk-brokers">
             {[...new Set([...KNOWN_BROKERS, ...model.brokers])].map((b) => (
               <option key={b} value={b} />

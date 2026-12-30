@@ -161,6 +161,8 @@ const buscador = async (page: Page, name: string) => {
   // Al cerrarse la de antes, el foco vuelve a su sitio y la lista del buscador puede cerrarse.
   await expect(async () => {
     await page.getByPlaceholder('Buscar cualquier valor').click();
+    // Vacío antes: repetir el mismo texto no vuelve a abrir la lista.
+    await page.getByPlaceholder('Buscar cualquier valor').fill('');
     await page.getByPlaceholder('Buscar cualquier valor').fill(name);
     await page.getByRole('option').filter({ hasText: name }).first().click({ timeout: 1500 });
   }).toPass();
@@ -263,4 +265,17 @@ test('abrir un aviso de un valor que los filtros esconden no los quita hasta que
   await expect(page.locator('.xp')).toHaveCount(1);
   await expect(page.locator('.row-expand .xp')).toContainText('Detalle de Acerinox');
   await expect(ask(page)).toHaveCount(0);
+});
+
+test('salir del buscador y volver enseguida no cierra la lista de lo que se escribe', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'en el móvil, salir del buscador lo recoge');
+  await dosListas(page);
+  await page.goto('/lista/1');
+  const box = page.getByPlaceholder('Buscar cualquier valor');
+  await box.click();
+  await box.evaluate((e: HTMLInputElement) => { e.blur(); e.focus(); });
+  await box.fill('Danone');
+  await expect(page.getByRole('option').filter({ hasText: 'Danone' }).first()).toBeVisible();
+  await page.waitForTimeout(200);
+  await expect(page.getByRole('option').filter({ hasText: 'Danone' }).first()).toBeVisible();
 });

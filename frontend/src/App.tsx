@@ -8,7 +8,7 @@ import { EMBED } from './demo/embed.ts';
 import { invalidateUserData, keepListInSnapshot, LS_LIST, LS_PAGE } from './api/bootstrap.ts';
 import { forceRefresh, USER_DATA, withItsPrefs } from './api/userData.ts';
 import { APP_NAME, lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
-import { keys, patchItem, useForceRefresh, useListMutations, useLists, usePortfolio, useSession, useSettings, useWatchlist } from './api/hooks.ts';
+import { keys, patchItem, putItem, useForceRefresh, useListMutations, useLists, usePortfolio, useSession, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
 import { buildModel, heldCount, useCarteraModel } from './features/cartera/model.ts';
 import { dismissToast, toast, toastError } from './components/feedback.tsx';
@@ -28,7 +28,7 @@ import { HoverInfo } from './components/HoverInfo.tsx';
 import { useOnline } from './lib/useOnline.ts';
 import { useSettled } from './lib/useSettled.ts';
 import { PricesOffline } from './lib/pricesOffline.ts';
-import { whileSaving } from './lib/saving.ts';
+import { trackSaving, whileSaving } from './lib/saving.ts';
 import { MOBILE, useMedia } from './lib/useMedia.ts';
 import { backSettled, closeAll, keepingDepth } from './components/backClose.ts';
 import { unlocked } from './lib/openPath.ts';
@@ -216,11 +216,12 @@ function AppScreen({ route }: { route: AppRoute }) {
   /** Compra o venta deshecha: la orden y los precios que cambió vuelven a estar como estaban. */
   const restoreTrade = async (trace: OperationTrace) => {
     if (!trace.changes.length) return;
-    const back = undoPatches(trace.changes, await api.items());
+    const now = await api.items();
+    const back = undoPatches(trace.changes, now);
     const orders = !DEMO && back.some((b) => b.patch.orderActive || b.patch.sellOrderActive);
     // El servidor olvida la orden tocada al pedírselas con ella quitada; si no, la recordaría como ya revisada.
     if (orders) await api.touchedOrders();
-    for (const b of back) await api.updateItem(b.id, b.patch);
+    for (const b of back) await putItem(now.find((i) => i.id === b.id)!, b.patch);
     // Y vuelve a contar como tocada si el precio sigue ahí.
     if (orders) await api.checkTouchedOrders().catch(() => undefined);
     await invalidateUserData(qc, USER_DATA.items);
@@ -230,7 +231,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   const proposeLevels = (trace: OperationTrace, symbol: string | null, op: Pick<OperationInput, 'type' | 'date' | 'price'>, currency: string) => {
     if (op.type !== 'buy' && op.type !== 'sell') return;
     const side = op.type;
-    void whileSaving(qc.fetchQuery({ queryKey: keys.items, queryFn: api.items })).then((items) => {
+    void qc.fetchQuery({ queryKey: keys.items, queryFn: api.items }).finally(trackSaving(() => true)).then((items) => {
       const groups = afterTrade(items, symbol, op);
       if (groups.length && !trace.undone) setLevelsAfter({ groups, named: groups.flat().length > 1, bought: op.price!, currency, side, trace });
     }, () => undefined); // la operación ya está guardada: sin esta ayuda no pasa nada
@@ -246,8 +247,15 @@ function AppScreen({ route }: { route: AppRoute }) {
   const reviewTouched = async (o: TouchedOrder) => {
     const model = await loadedModel();
     if (!model) return;
+    const find = holdingFinder(model.valuation.open);
+    let held = find(o.symbol, o.isin);
+    // Sin ISIN guardado, el de la cotización, como en la tabla: puede que lo tengas en otra bolsa.
+    if (!held && !o.isin) {
+      const quotes = await qc.fetchQuery({ queryKey: ['portfolio-symbol', o.symbol], queryFn: () => api.quotes([o.symbol]), staleTime: 60_000 }).catch(() => []);
+      held = find(o.symbol, quotes[0]?.isin);
+    }
     setBuyDraft({
-      ...touchedDraft(o, holdingFinder(model.valuation.open)(o.symbol, o.isin)),
+      ...touchedDraft(o, held),
       onSaved: (op) => {
         // La orden ya está en la cartera: se quita de la ficha y de la lista de tocadas.
         const sell = o.side === 'sell';
@@ -317,7 +325,7 @@ function AppScreen({ route }: { route: AppRoute }) {
       }
       if (!sent.size || trace.undone) return;
       await refresh();
-      toast(`Tus precios${vigilar ? ' de Vigilar' : ''}, ajustados al split.`, { action: { label: 'Deshacer', onClick: restore } });
+      trace.notice = toast(`Tus precios${vigilar ? ' de Vigilar' : ''}, ajustados al split.`, { action: { label: 'Deshacer', onClick: restore } });
     });
   };
   const operationUndone = (op: OperationInput) => {

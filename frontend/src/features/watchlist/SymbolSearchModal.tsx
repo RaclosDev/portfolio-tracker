@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { api } from '../../api/client.ts';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { useDebounced } from '../../lib/useDebounced.ts';
+import { fromGoogle } from '../../lib/googleTicker.ts';
 import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { ChartIcon } from './chartIcons.tsx';
@@ -58,7 +59,7 @@ export function SymbolSearchModal({ title, onPick, onClose, compare, groups = []
   const [type, setType] = useState('all');
   const boxRef = useRef<HTMLDivElement>(null);
   const host = useModalFocus(boxRef, onClose);
-  const typed = useDebounced(q.trim(), 250);
+  const typed = useDebounced(fromGoogle(q.trim()), 250);
   const search = useQuery({
     queryKey: ['market-search', typed],
     queryFn: () => api.search(typed),

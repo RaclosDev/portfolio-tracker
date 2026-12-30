@@ -48,7 +48,16 @@ describe('lo que admite el servidor en cada campo', () => {
   it('acciones calculadas: enteras, y la que no llega a una no se fija', () => {
     const { rows, warnings } = parseTable([['Ticker', 'Acciones a comprar'], ['SAN', 256.41], ['ASML', 0.32], ['ITX', '0,5']])!;
     expect(rows).toEqual([{ symbol: 'SAN', sharesOverride: 256 }, { symbol: 'ASML' }, { symbol: 'ITX', sharesOverride: 1 }]);
-    expect(warnings).toEqual(['Fila 3: «0.32» en «Acciones fijadas» no es válido y no se importa.']);
+    expect(warnings).toEqual(['Fila 3: «0,32» en «Acciones fijadas» no es válido y no se importa.']);
+  });
+
+  it('el número de un aviso, como lo enseña la app: con coma y sin las cifras que Excel no enseña (511)', () => {
+    const said = (title: string, cell: Cell) => parseTable([['Ticker', title], ['SAN', cell]])!.warnings;
+    expect(said('Acciones a comprar', 200 / 630)).toEqual(['Fila 2: «0,31746» en «Acciones fijadas» no es válido y no se importa.']);
+    expect(said('Compra 1', -12345.5)).toEqual(['Fila 2: «-12.345,5» en «Compra 1» no es válido y no se importa.']);
+    expect(said('Compra 1', true)).toEqual(['Fila 2: «VERDADERO» en «Compra 1» no es válido y no se importa.']);
+    // Lo escrito como texto sale tal cual.
+    expect(said('Acciones a comprar', '0,3200')).toEqual(['Fila 2: «0,3200» en «Acciones fijadas» no es válido y no se importa.']);
   });
 
   it.each(['9'.repeat(400), '-3', Infinity])('un número que no cabe (%s) no es ninguno', (bad) => {
