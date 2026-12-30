@@ -337,7 +337,13 @@
 @media (pointer: coarse) {
   .xp-candles:not(.is-full, :fullscreen) .xp-candles__chart:not(.is-drawing) { touch-action: pan-y; } }
 /* Fuera de pantalla completa, con el dedo y sin dibujar, el gesto vertical baja la página. */
-.xp-candles__range { font-size: var(--fs-xs); color: var(--text-2); white-space: nowrap; }
+/* Solo ocupa el hueco que haya: si no, la barra saltaba a dos líneas al mover la vista y el gráfico perdía alto. */
+.xp-candles__range { flex: 1 1 0; min-width: 0; max-width: 144px; margin-left: -8px; container-type: inline-size; text-align: center; overflow: hidden; font-size: var(--fs-xs); color: var(--text-2); white-space: nowrap; }
+.is-narrow .xp-candles__range { order: 1; }
+.xp-candles__range span { display: none; }
+@container (min-width: 142px) { .xp-candles__range span:first-child { display: inline; } }
+@container (min-width: 108px) and (max-width: 141.9px) { .xp-candles__range span:nth-child(2) { display: inline; } }
+@container (min-width: 64px) and (max-width: 107.9px) { .xp-candles__range span:last-child { display: inline; } }
 
 /* ---------- Comparar con un índice ---------- */
 .xp-set { display: flex; flex-direction: column; width: min(640px, calc(100vw - 24px)); max-height: min(560px, calc(100dvh - 48px)); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 16px 48px rgb(0 0 0 / 0.5); overflow: hidden; }
@@ -468,6 +474,8 @@
 @media (max-width: 1023px) { .xp-grid .xp-candles__lbl { display: none; } }
 .xp-grid__cell.is-active { border-color: var(--accent); }
 .xp-grid .xp-candles__stage { min-height: 0; }
+/* Los gráficos no se imprimen: sin esto, su marco vacío tapaba la página de detrás. */
+@media print { .xp-grid { display: none; } }
 .xp-grid__picker { position: absolute; top: 44px; left: 12px; z-index: 20; }
 
 /* «Cambiar intervalo» al escribir un número sobre el gráfico, como el cuadro de TradingView. */
