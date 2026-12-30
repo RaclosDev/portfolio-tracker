@@ -1,4 +1,4 @@
-import { count } from '../../lib/format.ts';
+import { count, qty } from '../../lib/format.ts';
 
 /** Tiempo desde una fecha AAAA-MM-DD: «2 años y 3 meses», «5 meses», «12 días». */
 export function heldFor(date: string, now = new Date()) {
@@ -10,3 +10,7 @@ export function heldFor(date: string, now = new Date()) {
   const m = months % 12;
   return [y && count(y, 'año', 'años'), m && count(m, 'mes', 'meses')].filter(Boolean).join(' y ');
 }
+
+/** En qué bróker está una posición; si es en varios, con las acciones de cada uno. */
+export const brokerLines = (brokers: [string, number][]) =>
+  brokers.map(([b, n]) => (brokers.length > 1 ? `${b}: ${qty(n)}` : `En ${b}`));

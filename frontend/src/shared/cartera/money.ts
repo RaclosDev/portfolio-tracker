@@ -23,3 +23,6 @@ export function splitCents(total: number, weights: readonly number[]): number[] 
     return part;
   });
 }
+
+/** Número en español con hasta ocho decimales, los de una criptomoneda (igual que `Money.format` en el servidor). */
+export const formatNumber = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 8 });
