@@ -63,7 +63,18 @@ export const TOUCH_SLOP = 10;
 export const COPY_SHIFT = 16;
 
 /** «6 jul 23»: fechas cortas para las que se ven en el gráfico. */
-export const shortDay = (t: string) => new Date(t.length > 10 ? t : `${t}T12:00:00Z`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: '2-digit' });
+const dayText = (t: string, o: Intl.DateTimeFormatOptions) => new Date(t.length > 10 ? t : `${t}T12:00:00Z`).toLocaleDateString('es-ES', o);
+/** Las fechas a la vista, de más larga a más corta: la barra enseña la primera que cabe (`.xp-candles__range`). */
+export function rangeTexts(a: string, b: string): string[] {
+  const two = (o: Intl.DateTimeFormatOptions) => `${dayText(a, o)} – ${dayText(b, o)}`;
+  const month = { month: 'short' } as const, year = { year: '2-digit' } as const, day = { day: 'numeric' } as const;
+  const sameYear = a.slice(0, 4) === b.slice(0, 4);
+  return [
+    two({ ...day, ...month, ...year }),
+    two(sameYear ? { ...day, ...month } : { ...month, ...year }),
+    !sameYear ? two({ year: 'numeric' }) : a.slice(0, 7) === b.slice(0, 7) ? `${dayText(a, day)} – ${dayText(b, { ...day, ...month })}` : two(month),
+  ];
+}
 
 const FIXED = new Map<number, Intl.NumberFormat>();
 /**

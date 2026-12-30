@@ -431,3 +431,54 @@ test('la imagen de la repetición lleva la fecha de la vela que enseña', async 
   // «05 nov '26» en la barra, «5 nov 2026» en la imagen.
   expect(await title()).toContain(shown.replace(/^0/, '').replaceAll("'", '20'));
 });
+
+for (const [layout, width] of [['1', 768], ['2', 1366], ['4', 1440], ['4', 1024]] as const) {
+  test(`mover la vista no cambia el alto del gráfico: disposición ${layout} a ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const { chart } = await open(page, { prefs: { 'watchlist.velas.disposicion': layout } });
+    if (layout !== '1') await expect(page.locator('.xp-grid__cell .xp-candles__ohlc')).toHaveCount(Number(layout));
+    const canvas = chart.locator('.xp-candles__chart');
+    const box = (await canvas.boundingBox())!;
+    const buttons = await chart.locator('.xp-candles__bottom button').count();
+    await page.mouse.move(box.x + 150, box.y + 100);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 220, box.y + 100, { steps: 4 });
+    await page.mouse.up();
+    const range = chart.locator('.xp-candles__range');
+    await expect(range).toContainText('–');
+    expect((await canvas.boundingBox())!.height).toBe(box.height);
+    expect(await chart.locator('.xp-candles__bottom button').count()).toBe(buttons);
+    // Lo que se lee, entero; ningún texto de los tres pide más sitio del que le da su medida.
+    const cut = await range.evaluate((el) => Array.from(el.children).map((s, i) => {
+      const c = s.cloneNode(true) as HTMLElement;
+      c.textContent = ['28 sept 25 – 28 sept 26', '28 sept – 30 sept', 'sept – sept'][i]!;
+      Object.assign(c.style, { display: 'inline', position: 'fixed' });
+      el.append(c);
+      const w = c.getBoundingClientRect().width;
+      c.remove();
+      return [w, [142, 108, 64][i]!] as const;
+    }).filter(([w, room]) => w > room));
+    expect(cut).toEqual([]);
+  });
+}
+
+test('la horizontal del «+» del eje sale con la plantilla predeterminada, como con el atajo', async ({ page }) => {
+  const style = { color: '#e53935', width: 3, style: 'dashed' };
+  const { chart, saved, at } = await open(page, { prefs: { 'watchlist.velas.plantillasDibujo': [{ id: 't', name: 'Soporte', type: 'hline', def: true, ...style }] } });
+  await page.mouse.move(...at(250, 150));
+  await chart.getByRole('button', { name: 'Añadir a este precio' }).click();
+  await page.getByRole('menuitem', { name: /^Línea horizontal en/ }).click();
+  await expect.poll(() => saved.drawings.length).toBe(1);
+  await expect(chart.getByRole('button', { name: 'Eliminar', exact: true })).toBeVisible();
+  await page.keyboard.press('Alt+h');
+  await page.mouse.click(...at(250, 220));
+  await expect.poll(() => saved.drawings.length).toBe(2);
+  for (const d of saved.drawings) expect(d).toMatchObject({ type: 'hline', ...style });
+});
+
+test('al imprimir con varios gráficos sale la página de detrás, no su marco vacío', async ({ page }) => {
+  await open(page, { prefs: { 'watchlist.velas.disposicion': '4' } });
+  await expect(page.locator('.xp-grid')).toBeVisible();
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.xp-grid')).toBeHidden();
+});
