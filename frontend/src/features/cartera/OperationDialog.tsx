@@ -5,7 +5,6 @@ import { HIDDEN, isPrivate, usePrivate } from '../../lib/privacy.ts';
 import {
   instrumentKind,
   isinInSymbol,
-  isIncome,
   KNOWN_BROKERS,
   localToday,
   sharesAt,
@@ -45,7 +44,7 @@ import { tradeTotal } from './tradeTotal.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
 import { currencyCode } from './currencyCode.ts';
 import { knownBroker } from './knownBroker.ts';
-import { shownFields, shownOnly } from './shownOnly.ts';
+import { feesInEuros, shownFields, shownOnly } from './shownOnly.ts';
 import { checkOperation, type OperationField, type OperationProblem } from './operationCheck.ts';
 
 /** Campo del formulario de cada dato que puede rechazar el servidor. */
@@ -154,8 +153,9 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const proposed = useRef(op ? '' : ticker);
   const [symbol, setSymbol] = useState<string | null>(initial?.symbol ?? draft?.symbol ?? null);
   const [name, setName] = useState(initial?.name ?? draft?.name ?? null);
+  // El precio propuesto va con su divisa: 72,66 peniques no son 72,66 libras aunque el valor esté guardado en libras.
   // Tal como se escribe; `currency` es la divisa que se entiende. «GBp» (peniques) no puede acabar en «GBP» (libras).
-  const [currencyRaw, setCurrency] = useState(op ? operationCurrency(op, initial) : initial?.currency ?? draft?.currency ?? 'EUR');
+  const [currencyRaw, setCurrency] = useState(op ? operationCurrency(op, initial) : (usable?.price != null && usable.priceCurrency) || (initial?.currency ?? draft?.currency ?? 'EUR'));
   const currency = currencyCode(currencyRaw);
   const [verifiedSymbol, setVerifiedSymbol] = useState<string | null>(null);
   const [quoteIsin, setQuoteIsin] = useState<string | null>(null);
@@ -171,8 +171,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     if (autoPrice && next !== localToday()) setPrice('', true);
     else if (autoPrice && !priceRaw && livePrice != null && trade) setPrice(priceStr(livePrice), true);
   };
-  // Un cobro importado puede traer las comisiones en su divisa (con su cambio): aquí se ven y se guardan en euros.
-  const [fees, setFees] = useState(str(op && isIncome(op.type) && op.fxRate && op.fxRate !== 1 ? round2(op.fees / op.fxRate) || null : op?.fees || usable?.fees || null));
+  const [fees, setFees] = useState(str((op ? feesInEuros(op) : usable?.fees) || null));
   /**
    * El cambio escrito (o el guardado) y su divisa: con otra ya no vale, se llegue a ella como se llegue. `of` null: un valor
    * en euros con otro cambio; su divisa la dirá la cotización. Un cobro o un split no guardan el cambio de una compra.

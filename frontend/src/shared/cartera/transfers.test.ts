@@ -171,3 +171,15 @@ describe('traspasos de fondos con diferimiento', () => {
     ]);
   });
 });
+
+it('un traspaso dice que es un fondo, si no consta que sea otra cosa (474)', () => {
+  const plain = (ticker: string, x = {}) => ({ ticker, symbol: ticker, isin: null, name: 'VANGUARD GLOBAL STOCK', ...x });
+  const issues = (a: object, b: object) => computeLedger(ops(movements), [plain('A', a), plain('B', b)]).issues.length;
+  expect(issues({}, {})).toBe(0);
+  expect(computeLedger(ops(movements), [plain('A'), plain('B')]).byTicker.get('A')!.kind).toBe('FUND');
+  expect(computeLedger(ops(movements)).issues).toEqual([]);
+  for (const known of [{ kind: 'EQUITY' }, { kind: 'ETF' }, { kind: 'EQUITY', kindSource: 'quote' }, { name: 'ISHARES CORE ETF' }]) {
+    expect(issues(known, {})).toBeGreaterThan(0);
+    expect(issues({}, known)).toBeGreaterThan(0);
+  }
+});

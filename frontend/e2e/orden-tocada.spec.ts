@@ -230,3 +230,80 @@ test('si se pierde la respuesta al deshacer, «Reintentar» termina de devolver 
   await expect.poll(() => state.item.orderActive).toBe(true);
   expect(state.item.orderPrice).toBe(14.5);
 });
+
+/* La orden tocada se apunta con los datos de «Compra» y «Venta» de la ficha: qué valor es, en qué divisa va su precio y en cuántos euros queda. */
+type Listing = { ticker: string; symbol: string; isin?: string; currency: string; now: number };
+type Case = { name: string; order: Listing & { price: number }; held?: Listing; brokers?: string[]; shares?: string; noQuote?: boolean } & Record<Side, [ticker: string, price: number, fxRate: number, amountEur: number, broker?: string]>;
+const FX: Record<string, number> = { EUR: 1, USD: 1.09, GBp: 86, GBP: 0.86 };
+const REP: Listing = { ticker: 'REP', symbol: 'REP.MC', isin: 'ES0173516115', currency: 'EUR', now: 14 };
+const VOD: Listing = { ticker: 'VOD.L', symbol: 'VOD.L', currency: 'GBp', now: 71.2 };
+const BTC: Listing = { ticker: 'BTC-EUR', symbol: 'BTC-EUR', currency: 'EUR', now: 61000 };
+const AIRBUS = 'NL0000235190', FERRARI = 'NL0011585146', NVIDIA = 'US67066G1040';
+const CASES: Case[] = [
+  { name: 'sin posición', order: { ...REP, price: 14.5 }, buy: ['REP', 14.5, 1, 145, 'XTB'], sell: ['REP', 14.5, 1, 145, 'XTB'] },
+  { name: 'misma bolsa', order: { ...REP, price: 14.5 }, held: REP, buy: ['REP', 14.5, 1, 145, 'ING'], sell: ['REP', 14.5, 1, 145, 'ING'] },
+  { name: 'sin ISIN', order: { ...REP, isin: undefined, price: 14.5 }, held: { ...REP, ticker: 'REPSOL' }, buy: ['REPSOL', 14.5, 1, 145, 'ING'], sell: ['REPSOL', 14.5, 1, 145, 'ING'] },
+  { name: 'dos brókeres', order: { ...REP, price: 14.5 }, held: REP, brokers: ['ING', 'DEGIRO'], buy: ['REP', 14.5, 1, 145, 'DEGIRO'], sell: ['REP', 14.5, 1, 145, 'DEGIRO'] },
+  { name: 'otra bolsa', order: { ticker: 'AIR.PA', symbol: 'AIR.PA', isin: AIRBUS, currency: 'EUR', now: 180, price: 176.4 }, held: { ticker: 'AIR.DE', symbol: 'AIR.DE', isin: AIRBUS, currency: 'EUR', now: 181 }, buy: ['AIR.PA', 176.4, 1, 1764], sell: ['AIR.DE', 176.4, 1, 1764, 'ING'] },
+  { name: 'otra divisa, mismo ticker', order: { ticker: 'RACE', symbol: 'RACE', isin: FERRARI, currency: 'USD', now: 400, price: 408 }, held: { ticker: 'RACE', symbol: 'RACE.MI', isin: FERRARI, currency: 'EUR', now: 367 }, buy: ['RACE', 367, 1, 3670, 'ING'], sell: ['RACE', 367, 1, 3670, 'ING'] },
+  { name: 'otra divisa, otro ticker', order: { ticker: 'NVDA', symbol: 'NVDA', isin: NVIDIA, currency: 'USD', now: 180, price: 176.4 }, held: { ticker: 'NVD.DE', symbol: 'NVD.DE', isin: NVIDIA, currency: 'EUR', now: 165 }, buy: ['NVDA', 176.4, 1.09, 1618.35], sell: ['NVD.DE', 165, 1, 1650, 'ING'] },
+  { name: 'peniques', order: { ...VOD, price: 72.66 }, held: VOD, buy: ['VOD.L', 72.66, 86, 8.45, 'ING'], sell: ['VOD.L', 72.66, 86, 8.45, 'ING'] },
+  { name: 'peniques, guardado en libras', order: { ...VOD, price: 72.66 }, held: { ...VOD, currency: 'GBP' }, buy: ['VOD.L', 72.66, 86, 8.45, 'ING'], sell: ['VOD.L', 72.66, 86, 8.45, 'ING'] },
+  { name: 'peniques, guardado en libras y sin cotización', noQuote: true, order: { ...VOD, price: 72.66 }, held: { ...VOD, currency: 'GBP' }, buy: ['VOD.L', 72.66, 86, 8.45, 'ING'], sell: ['VOD.L', 72.66, 86, 8.45, 'ING'] },
+  { name: 'cripto', order: { ...BTC, price: 62460 }, held: BTC, shares: '0,01', buy: ['BTC-EUR', 62460, 1, 624.6, 'ING'], sell: ['BTC-EUR', 62460, 1, 624.6, 'ING'] },
+];
+for (const c of CASES) for (const side of ['buy', 'sell'] as const) {
+  test(`orden de ${side === 'buy' ? 'compra' : 'venta'} tocada: ${c.name}`, async ({ page }) => {
+    const { s } = await touchedServer(page, side, 'normal', []);
+    const [ticker, price, fxRate, amountEur, broker = ''] = c[side];
+    if (c.held) (c.brokers ?? ['ING']).forEach((b, i) => s.ops.push({ id: 50 + i, version: 0, date: '2026-01-10', ticker: c.held!.ticker, type: 'buy', shares: 100 + 100 * i, price: 10, fees: 0, fxRate: FX[c.held!.currency], amountEur: 1000, needsReview: false, source: 'manual', broker: b, notes: null }));
+    // Otro bróker en la cartera: con uno solo saldría siempre ese.
+    s.ops.push({ id: 60, version: 0, date: '2026-01-10', ticker: 'OTRO', type: 'buy', shares: 1, price: 10, fees: 0, fxRate: 1, amountEur: 10, needsReview: false, source: 'manual', broker: 'XTB', notes: null });
+    const quotes = c.noQuote ? [] : [c.order, ...(c.held ? [c.held] : [])].map((l) => ({ symbol: l.symbol, name: c.name, price: l.now, currency: l.symbol === 'VOD.L' ? 'GBp' : l.currency, quoteType: 'EQUITY', isin: l.isin ?? null, fetchedAt: new Date().toISOString(), stale: false }));
+    const before = s.intercept!;
+    s.intercept = async (route, path, method) => {
+      const json = async (data: unknown) => { await route.fulfill({ json: data }); return true; };
+      const { ticker: t, symbol, isin = null, currency } = c.order;
+      if (path === '/api/market/fx') return json(FX);
+      if (path === '/api/market/quotes') return json(quotes);
+      if (path.startsWith('/api/orders/touched') && method !== 'DELETE') return json([{ itemId: 7, listId: 1, symbol, ticker: t, isin, name: c.name, currency, orderPrice: c.order.price, price: c.order.price, shares: side === 'buy' ? 10 : null, at: new Date().toISOString(), side }]);
+      if (path === '/api/portfolio') return json({
+        operations: s.ops, quotes: Object.fromEntries(quotes.map((q) => [q.symbol, q])), fx: FX, fxStale: [], generatedAt: new Date().toISOString(),
+        instruments: [...(c.held ? [c.held] : []), { ticker: 'OTRO', symbol: null, isin: null, currency: 'EUR' }].map((l) => ({ ticker: l.ticker, symbol: l.symbol, name: c.name, sector: null, currency: l.currency, isin: l.isin ?? null, notes: null, kind: null })),
+      });
+      return before(route, path, method);
+    };
+    await page.reload();
+    await pill(page).click();
+    await page.getByRole('button', { name: 'Revisar y apuntar' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Nueva operación' });
+    await expect(dialog.getByLabel('Bróker')).toHaveValue(broker);
+    await dialog.getByLabel('Acciones', { exact: true }).fill(c.shares ?? '10');
+    await expect(dialog.locator('#op-amount')).toHaveValue(amountEur.toFixed(2).replace('.', ','));
+    if (c.noQuote) return;
+    await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    expect(s.ops.at(-1)).toMatchObject({ type: side, ticker, price, fxRate, amountEur, broker: broker || null });
+  });
+}
+
+test('sin la cartera cargada, «Revisar y apuntar» la pide y dice si no llega', async ({ page }) => {
+  const { s } = await touchedServer(page, 'buy');
+  const before = s.intercept!;
+  let down = true;
+  s.intercept = async (route, path, method) => {
+    if (path !== '/api/portfolio' || !down) return before(route, path, method);
+    await route.fulfill({ status: 500, json: {} });
+    return true;
+  };
+  await page.reload();
+  const go = async () => {
+    await pill(page).click();
+    await page.getByRole('button', { name: 'Revisar y apuntar' }).click();
+  };
+  await go();
+  await expect(page.locator('.toast', { hasText: 'No se pudo cargar la cartera.' })).toBeVisible({ timeout: 15_000 });
+  down = false;
+  await go();
+  await expect(page.getByRole('dialog', { name: 'Nueva operación' })).toBeVisible();
+});

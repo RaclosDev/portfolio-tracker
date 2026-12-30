@@ -24,8 +24,8 @@
  */
 import { isIncome, type OperationType } from './operations.ts';
 import type { Instrument, Operation } from './schemas.ts';
-import { cents, splitCents } from './money.ts';
-import { instrumentKindInfo, type InstrumentKind, type KindSource } from './kind.ts';
+import { cents, formatNumber, splitCents } from './money.ts';
+import { fundByTransfer, instrumentKindInfo, type InstrumentKind, type KindSource } from './kind.ts';
 
 const EPS = 1e-6;
 /** Parte de un importe del lote: entero si se toma todo, si no en céntimos (los importes se guardan con céntimos). */
@@ -439,9 +439,14 @@ export function brokerShares(t: Pick<TickerLedger, 'shares' | 'sharesByBroker'>)
   const sum = own.reduce((s, [, n]) => s + n, 0);
   return Math.abs(sum - t.shares) <= EPS ? own : own.map(([b, n]) => [b, (n * t.shares) / sum]);
 }
-/** Las que se pueden vender o traspasar desde `broker`: las suyas o, sin bróker o si ahí no consta ninguna, todas. */
-export const sharesAt = (t: Pick<TickerLedger, 'shares' | 'sharesByBroker'>, broker: string): number =>
-  Math.min(brokerShares(t).find(([b]) => b === broker)?.[1] ?? t.shares, t.shares);
+/**
+ * Las que se proponen para vender o traspasar desde `broker`: las que constan en él, sin pasar del total. Sin bróker o si ahí
+ * no consta ninguna, todas. Sin el reparto de `brokerShares`: con una venta sin bróker salían 93,333333 donde hay 100.
+ */
+export function sharesAt(t: Pick<TickerLedger, 'shares' | 'sharesByBroker'>, broker: string): number {
+  const own = t.sharesByBroker[broker] ?? 0;
+  return own > EPS ? Math.min(own, t.shares) : t.shares;
+}
 const held = (t: TickerLedger) => t.openLots.reduce((s, l) => s + l.shares, 0);
 
 /**
@@ -505,7 +510,11 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
   const kinds = new Map(instruments.map((i) => [i.ticker,
     i.kind ? { kind: i.kind, source: i.kindSource ?? 'stored' as KindSource } : instrumentKindInfo(i)]));
   // El tipo de la posición es el de su ticker canónico; sin datos del valor, lo que no parece un fondo es una acción.
-  const kindOfKey = (key: string) => kinds.get(key) ?? instrumentKindInfo({ ticker: key });
+  const names = new Map(instruments.map((i) => [i.ticker, i.name])), moved = new Set(operations.flatMap((o) => o.transferRef ? [keyOf(o.ticker)] : []));
+  const kindOfKey = (key: string) => {
+    const info = kinds.get(key) ?? instrumentKindInfo({ ticker: key });
+    return moved.has(key) && fundByTransfer(info, names.get(key)) ? { ...info, kind: 'FUND' as const } : info;
+  };
   // Divisa de cada bolsa en las posiciones que las mezclan: ahí el coste en divisa de un lote puede no ser el de la cotización.
   const listed = new Map<string, Set<string>>();
   for (const i of instruments) if (i.currency) listed.set(keyOf(i.ticker), (listed.get(keyOf(i.ticker)) ?? new Set()).add(majorOf(i.currency)));
@@ -746,7 +755,7 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
         // la caja y no se declara de menos; repartir el importe solo entre las acciones que hay escondería parte
         // de lo cobrado. El servidor no deja guardar un registro así: solo se ve en datos antiguos o al previsualizar.
         if (want > available + EPS) {
-          issue(`Se venden ${fmt(want)} acciones pero solo hay ${fmt(available)}.`);
+          issue(`Se venden ${formatNumber(want)} acciones pero solo hay ${formatNumber(available)}.`);
           want = available;
         }
         const sale: Sale = {
@@ -966,5 +975,3 @@ export function pickPositions(ledger: Ledger, operations: readonly Operation[], 
     tickers: ledger.tickers.filter((t) => kept.has(t)), byTicker: new Map([...ledger.byTicker].filter(([, t]) => kept.has(t))),
     sales: ledger.sales.filter(has), issues: ledger.issues.filter(has) } };
 }
-
-const fmt = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 4 });

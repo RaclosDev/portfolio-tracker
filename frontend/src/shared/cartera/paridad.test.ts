@@ -8,7 +8,7 @@ import { computeMetrics, roundUpShares } from '../calc.ts';
 import { DEFAULT_SETTINGS } from '../defaults.ts';
 import type { Item, Quote } from '../types.ts';
 import { computeLedger, type LedgerInstrument } from './ledger.ts';
-import { cents } from './money.ts';
+import { cents, formatNumber } from './money.ts';
 import { operationInputSchema, type Operation, type OperationInput } from './schemas.ts';
 import casos from './paridad.json';
 
@@ -17,6 +17,12 @@ type Num = number | null;
 describe('paridad con el servidor: céntimos', () => {
   it.each(casos.cents)('cents(%s) = %s', (x, want) => {
     expect(cents(x!)).toBe(want);
+  });
+});
+
+describe('paridad con el servidor: números en español', () => {
+  it.each(casos.format)('formatNumber(%s) = %s', (x, want) => {
+    expect(formatNumber(x as number)).toBe(want);
   });
 });
 
