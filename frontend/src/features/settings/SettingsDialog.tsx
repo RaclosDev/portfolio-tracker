@@ -94,8 +94,9 @@ const keysOf = (groups: string[]) => COLOR_DEFS.filter((c) => groups.includes(c.
 const pickDefaults = (keys: ColorKey[]) => Object.fromEntries(keys.map((k) => [k, DEFAULT_COLORS[k]])) as Partial<Colors>;
 
 /** Etiquetas de las filas: color y, si lo tiene, nombre. */
-const TAG_ROWS: { color: ColorKey; name?: keyof TagNames; label: string; hint: string }[] = [
-  { color: 'equity', name: 'equity', label: 'Acción', hint: '' },
+const TAG_ROWS: { color?: ColorKey; name?: keyof TagNames; label: string; hint: string }[] = [
+  // Las acciones no llevan etiqueta en las listas (es lo normal): el nombre sale en los filtros.
+  { name: 'equity', label: 'Acción', hint: '' },
   { color: 'etf', name: 'etf', label: 'ETF', hint: '' },
   { color: 'base', label: 'Divisa base', hint: '' },
   { color: 'fx', label: 'Otra divisa', hint: 'USD, GBP…' },
@@ -105,7 +106,6 @@ const TAG_ROWS: { color: ColorKey; name?: keyof TagNames; label: string; hint: s
 ];
 
 const TAG_CLASS: Partial<Record<ColorKey, string>> = {
-  equity: 'badge--equity',
   etf: 'badge--etf',
   fx: 'badge--fx',
   order: 'badge--order',
@@ -235,7 +235,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
 
   const setColor = (key: ColorKey, value: string) => setColors((prev) => ({ ...prev, [key]: value }));
   const tagSample = (k: ColorKey): string => {
-    if (k === 'equity' || k === 'etf' || k === 'muted') return tagNames[k].trim() || DEFAULT_TAG_NAMES[k];
+    if (k === 'etf' || k === 'muted') return tagNames[k].trim() || DEFAULT_TAG_NAMES[k];
     if (k === 'base') return baseCurrency;
     if (k === 'fx') return baseCurrency === 'USD' ? 'EUR' : 'USD';
     return k === 'order' ? 'Compra @ 64,20' : 'Caducada';
@@ -572,15 +572,15 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
       <>
         <div className="tag-rows">
           {TAG_ROWS.map((t) => (
-            <div key={t.color} className="tag-row">
-              <input
+            <div key={t.label} className="tag-row">
+              {t.color ? <input
                 type="color"
                 className="tag-row__color"
                 aria-label={`Color de la etiqueta «${t.label}»`}
                 title="Cambiar el color"
                 value={colors[t.color]}
-                onChange={(e) => setColor(t.color, e.target.value)}
-              />
+                onChange={(e) => setColor(t.color!, e.target.value)}
+              /> : <i />}
               <span className="tag-row__label">
                 {t.label}
                 {t.hint && <small>{t.hint}</small>}
@@ -598,7 +598,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
               ) : (
                 <span />
               )}
-              <span className={`badge ${TAG_CLASS[t.color] ?? ''}`}>{tagSample(t.color)}</span>
+              {t.color && <span className={`badge ${TAG_CLASS[t.color] ?? ''}`}>{tagSample(t.color)}</span>}
             </div>
           ))}
         </div>
