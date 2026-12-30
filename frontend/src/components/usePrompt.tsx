@@ -54,6 +54,7 @@ function PromptDialog({ req, onDone }: { req: Request; onDone: (v: string | null
     <Dialog
       title={req.title}
       onClose={() => onDone(null)}
+      frozen={busy}
       footer={
         <>
           <span className="spacer" />

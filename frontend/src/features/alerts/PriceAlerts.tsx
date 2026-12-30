@@ -295,6 +295,7 @@ function AlertForm({ symbol, name, current, currency, initial, priceState: asked
       onClose={onClose}
       dirty={dirty}
       busy={busy}
+      frozen={sending}
       footer={
         <>
           <button type="button" className="btn" data-cancel onClick={onClose}>Cancelar</button>

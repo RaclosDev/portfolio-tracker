@@ -3,6 +3,7 @@ import { Icon } from './Icon.tsx';
 import { useBackClose } from './backClose.ts';
 import { askDiscard, useUnloadGuard } from './unsaved.ts';
 import { onOwnCancel, OPEN_POPOVER } from '../lib/ownCancel.ts';
+import { useFrozen } from '../lib/useFrozen.ts';
 
 /** Pantallas donde los diálogos son hojas pegadas abajo (la misma condición que en styles.css). */
 const SHEET = '(max-width: 500px), (max-width: 700px) and (min-height: 501px)';
@@ -20,14 +21,18 @@ interface Props {
   dirty?: boolean;
   /** Guardando: no se cierra hasta saber cómo ha ido. */
   busy?: boolean;
+  /** Lo de dentro no se deja cambiar. Por defecto, mientras `busy`. */
+  frozen?: boolean;
 }
 
 /** Botón que abrió el diálogo que se acaba de quitar: si otro ocupa su sitio en el mismo cambio, lo hereda. */
 let handedOver: HTMLElement | null = null;
 
 /** Modal accesible basado en <dialog> nativo (foco, Escape y fondo gestionados por el navegador). */
-export function Dialog({ title, onBack, onClose, children, footer, wide, className, dirty, busy }: Props) {
+export function Dialog({ title, onBack, onClose, children, footer, wide, className, dirty, busy, frozen = busy }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  useFrozen(body, !!frozen);
   useUnloadGuard(!!dirty);
   const titleId = useId(); // único: puede haber dos abiertos a la vez (la confirmación sobre un formulario)
 
@@ -126,7 +131,7 @@ export function Dialog({ title, onBack, onClose, children, footer, wide, classNa
           <Icon name="close" size={18} />
         </button>
       </header>
-      <div className="dialog__body">{children}</div>
+      <div ref={body} className="dialog__body">{children}</div>
       {footer && (
         <footer
           className="dialog__footer"
