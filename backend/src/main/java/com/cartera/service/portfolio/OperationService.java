@@ -16,6 +16,7 @@ import com.cartera.model.Operation;
 import com.cartera.model.OperationType;
 import com.cartera.repository.InstrumentRepository;
 import com.cartera.repository.OperationRepository;
+import com.cartera.repository.WatchItemRepository;
 import com.cartera.service.backup.BackupService;
 import com.cartera.util.JsonPatches;
 import lombok.RequiredArgsConstructor;
@@ -49,6 +50,7 @@ public class OperationService {
 
     private final OperationRepository operations;
     private final InstrumentRepository instruments;
+    private final WatchItemRepository watchItems;
     private final BackupService backup;
     private final JsonPatches patches;
 
@@ -262,6 +264,7 @@ public class OperationService {
         }
         Set<String> tickers = new HashSet<>();
         additions.forEach(op -> tickers.add(op.ticker()));
+        if (data.renewed() != null) renewIsins(userId, data);
         Set<String> hasSplit = new HashSet<>();
         operations.findAllOrdered(userId).stream().filter(o -> o.getType() == OperationType.SPLIT)
                 .forEach(o -> hasSplit.add(o.getTicker()));
@@ -289,6 +292,24 @@ public class OperationService {
         assertWithinQuotas(userId);
         assertValid(userId);
         return new ImportResponse(additions.size(), skipped, savedTo);
+    }
+
+    /** Un cambio de ISIN vale para todos los tickers que lo comparten y para las listas, como tras un split. */
+    private void renewIsins(UUID userId, ImportRequest data) {
+        Set<String> renewed = new HashSet<>();
+        data.renewed().forEach(t -> renewed.add(t.trim().toUpperCase()));
+        for (InstrumentRequest i : data.instruments()) {
+            Instrument cur = renewed.contains(i.ticker()) && i.isin() != null
+                    ? instruments.findByUserIdAndTicker(userId, i.ticker()).orElse(null) : null;
+            if (cur == null || cur.getIsin() == null || cur.getIsin().equals(i.isin())) continue;
+            String old = cur.getIsin();
+            for (Instrument same : instruments.findByUserIdOrderByTicker(userId)) {
+                if (!old.equals(same.getIsin())) continue;
+                same.setIsin(i.isin());
+                same.setUpdatedAt(Instant.now());
+                if (same.getSymbol() != null) watchItems.renewIsin(userId, same.getSymbol(), old, i.isin());
+            }
+        }
     }
 
     /** Huella para no importar dos veces el mismo movimiento (no cuentan el origen, las notas ni la revisión). */

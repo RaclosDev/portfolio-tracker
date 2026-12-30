@@ -59,10 +59,13 @@ public final class PortfolioDtos {
     public record BulkBrokerResponse(int updated) {
     }
 
-    /** Añade movimientos de un Excel; los duplicados solo entran si se confirma expresamente. */
+    /**
+     * Añade movimientos de un Excel; los duplicados solo entran si se confirma expresamente. En {@code renewed}, los
+     * tickers ya guardados que estrenan el ISIN que traen en {@code instruments}.
+     */
     public record ImportRequest(@NotNull @Size(max = 500) List<@Valid @NotNull InstrumentRequest> instruments,
                                 @NotNull @Size(min = 1, max = 20_000) List<@Valid @NotNull OperationRequest> operations,
-                                Boolean allowDuplicates) {
+                                Boolean allowDuplicates, @Size(max = 500) List<@NotNull String> renewed) {
     }
 
     public record ImportResponse(int imported, int skipped, Long savedTo) {
