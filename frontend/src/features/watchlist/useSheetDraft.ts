@@ -3,7 +3,7 @@ import { MAX_BUY_LEVELS, type ItemPatch, type WatchlistRow } from '@/shared';
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useSaveItem } from '../../api/hooks.ts';
 import { formError, toast } from '../../components/feedback.tsx';
-import { firstInvalidNumber, parseDecimal } from '../../lib/format.ts';
+import { firstInvalidNumber, parseDecimal, parseMoney } from '../../lib/format.ts';
 import { changes } from '../../lib/changes.ts';
 import { useOrderPrice } from './orderPrice.ts';
 import { sellDataOf, sellDraftOf, type SellDraft } from './sell.ts';
@@ -69,7 +69,8 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
   const store = async (): Promise<boolean> => {
     setError(null);
     setInvalid(null);
-    const bad = firstInvalidNumber([...d.levels, d.orderActive ? d.orderPrice : '', ...d.sellLevels, d.sellOrderActive ? d.sellOrderPrice : '', d.brokerTarget, d.invest, d.shares]);
+    const bad = firstInvalidNumber([...d.levels, d.orderActive ? d.orderPrice : '', ...d.sellLevels, d.sellOrderActive ? d.sellOrderPrice : '', d.brokerTarget, d.shares])
+      ?? (numberProblem(d.invest, { money: true }) ? d.invest : null);
     if (bad != null) {
       setInvalid(bad);
       setError(`«${bad}» no es un número válido.`);
@@ -89,7 +90,7 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
       ...sellDataOf(d),
       brokerTarget: parseDecimal(d.brokerTarget),
       brokerName: d.brokerTarget.trim() ? d.brokerName.trim() || null : null,
-      investAmount: parseDecimal(d.invest),
+      investAmount: parseMoney(d.invest),
       sharesOverride: d.shares.trim() ? parseDecimal(d.shares) || null : null,
       notes: d.notes.trim() || null,
     };

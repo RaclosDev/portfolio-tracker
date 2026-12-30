@@ -30,7 +30,7 @@ import { formError, toast } from '../../components/feedback.tsx';
 import { askDiscard } from '../../components/unsaved.ts';
 import { DateField } from '../../components/DateField.tsx';
 import { shortCompany } from '../../lib/companyName.ts';
-import { MINOR_CURRENCY, money, parseDecimal, price } from '../../lib/format.ts';
+import { MINOR_CURRENCY, money, parseDecimal, parseMoney, price } from '../../lib/format.ts';
 import { numberProblem } from '../../lib/numberProblem.ts';
 import { splitRatio, understood } from '../../lib/typedNumber.ts';
 import { QuoteSymbolField } from './QuoteSymbolField.tsx';
@@ -116,8 +116,8 @@ export interface Holding {
 const MAIN_TYPES: OperationType[] = ['buy', 'sell', 'dividend'];
 
 /** Bajo un campo de cifra: cómo se ha entendido lo escrito («1.500» → «= 1,5»), solo si no se lee igual. */
-function Seen({ raw }: { raw: string }) {
-  const text = understood(raw, parseDecimal(raw));
+function Seen({ raw, read = parseDecimal, own }: { raw: string; read?: (raw: string) => number | null; /** El campo va tapado en modo privado: esto también. */ own?: boolean }) {
+  const text = own && isPrivate() ? '' : understood(raw, read(raw));
   return text ? <span className="field__help field__seen num" aria-live="polite">{text}</span> : null;
 }
 // En modo privado tampoco se ve cuántas acciones tienes.
@@ -250,7 +250,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     staleTime: 60 * 60_000,
   }).data?.[currency];
   const impliedFx = (() => {
-    const sh = n(shares), pr = n(priceRaw), total = n(amount);
+    const sh = n(shares), pr = n(priceRaw), total = parseMoney(amount);
     if (!foreign || !amountTouched || !sh || !pr || !total || total <= 0) return null;
     const gross = sh * pr + (type === 'buy' || type === 'transfer_in' ? 1 : -1) * (n(fees) ?? 0);
     return gross > 0 ? Math.round((gross / total) * 10000) / 10000 : null;
@@ -403,9 +403,9 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       price: trade ? n(priceRaw) : null,
       fees: n(fees) ?? 0,
       fxRate: trade ? (fxN ?? 1) : income ? 1 : (op?.fxRate ?? 1),
-      amountEur: type === 'scrip' || type === 'split' ? 0 : (n(amountShown) ?? 0),
-      withholdingEs: income || fundSale ? n(whEs) : null,
-      withholdingForeign: income ? n(whForeign) : null,
+      amountEur: type === 'scrip' || type === 'split' ? 0 : (parseMoney(amountShown) ?? 0),
+      withholdingEs: income || fundSale ? parseMoney(whEs) : null,
+      withholdingForeign: income ? parseMoney(whForeign) : null,
       splitRatio: type === 'split' ? ratioParsed.value : null,
       broker: brokerName || null,
       notes: notes.trim() || null,
@@ -655,7 +655,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                 <label htmlFor="op-shares">{type === 'scrip' ? 'Acciones recibidas' : fund ? 'Participaciones' : 'Acciones'}</label>
                 <input id="op-shares" data-private={hidden || undefined} inputMode="decimal" value={shares} onChange={(e) => setShares(e.target.value)} {...invalid('op-shares')} />
                 {fieldMessage('op-shares')}
-                <Seen raw={shares} />
+                <Seen own raw={shares} />
                 {held && (type === 'sell' || type === 'transfer_out') ? (
                   <span className="field__help">
                     {fieldError?.field !== 'op-shares' && <>Tienes {fmtShares(sellable)}{sellable < held.shares && ` en ${brokerName} (${fmtShares(held.shares)} en total)`}{!op && n(shares) !== sellable && ' · '}</>}
@@ -686,7 +686,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                   <label htmlFor="op-fees">Comisiones ({sign(currency)})</label>
                   <input id="op-fees" data-private={hidden || undefined} inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} {...invalid('op-fees')} />
                   {fieldMessage('op-fees')}
-                  <Seen raw={fees} />
+                  <Seen own raw={fees} />
                 </div>
                 {foreign && (
                   <div className="field">
@@ -716,10 +716,10 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                     {...invalid('op-amount')}
                   />
                   {fieldMessage('op-amount')}
-                  {amountTouched && <Seen raw={amount} />}
+                  {amountTouched && <Seen own raw={amount} read={parseMoney} />}
                   <span className="field__help">
-                    {transfer && pair && n(amountShown) !== op?.amountEur ? `Cambia también en ${instruments.find((i) => i.ticker === pair.ticker)?.name ?? pair.ticker}` : transfer ? 'Lo que pasa al otro fondo' : !(n(fees) ?? 0) ? '' : type === 'buy' ? 'Con comisiones' : 'Ya sin comisiones'}
-                    {amountTouched && suggested != null && n(amount) !== suggested && (fxTouched || impliedFx == null) && (
+                    {transfer && pair && parseMoney(amountShown) !== op?.amountEur ? `Cambia también en ${instruments.find((i) => i.ticker === pair.ticker)?.name ?? pair.ticker}` : transfer ? 'Lo que pasa al otro fondo' : !(n(fees) ?? 0) ? '' : type === 'buy' ? 'Con comisiones' : 'Ya sin comisiones'}
+                    {amountTouched && suggested != null && parseMoney(amount) !== suggested && (fxTouched || impliedFx == null) && (
                       <>
                         {(transfer || !!(n(fees) ?? 0)) && ' · '}
                         <button type="button" className="link" onClick={() => setAmountTouched(false)}>
@@ -741,7 +741,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
             )}
             {/* Con «Orden en el día» la compra puede ir antes que un split o una venta de hoy: ahí no se adivina. */}
             {!op && type === 'buy' && held && !dayOrder.trim() && !numberProblem(shares) && (
-              <AverageAfter holding={held} buy={fxN ? { date, shares: n(shares), price: n(priceRaw), fees: n(fees) ?? 0, amountEur: n(amountShown) ?? 0, fxRate: fxN, currency } : null} />
+              <AverageAfter holding={held} buy={fxN ? { date, shares: n(shares), price: n(priceRaw), fees: n(fees) ?? 0, amountEur: parseMoney(amountShown) ?? 0, fxRate: fxN, currency } : null} />
             )}
           </fieldset>
         )}
@@ -754,23 +754,23 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                 <label htmlFor="op-gross">Importe bruto</label>
                 <input id="op-gross" data-private={hidden || undefined} inputMode="decimal" value={amount} onChange={(e) => { grossTouched.current = true; setAmount(e.target.value); }} {...invalid('op-gross')} />
                 {fieldMessage('op-gross')}
-                <Seen raw={amount} />
+                <Seen own raw={amount} read={parseMoney} />
               </div>
               <div className="field">
                 <label htmlFor="op-fees2">Comisiones (€)</label>
                 <input id="op-fees2" data-private={hidden || undefined} inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} {...invalid('op-fees2')} />
                 {fieldMessage('op-fees2')}
-                <Seen raw={fees} />
+                <Seen own raw={fees} />
               </div>
               <div className="field">
                 <label htmlFor="op-wh-es">Retención España</label>
                 <input id="op-wh-es" data-private={hidden || undefined} inputMode="decimal" value={whEs} onChange={(e) => setWhEs(e.target.value)} {...invalid('op-wh-es')} />
                 {fieldMessage('op-wh-es')}
-                <Seen raw={whEs} />
+                <Seen own raw={whEs} read={parseMoney} />
                 <span className="field__help">
-                  {n(amount) && !whEs ? (
-                    <button type="button" className="link" onClick={() => setWhEs(str(round2(n(amount)! * 0.19)))}>
-                      19 %: {money(round2(n(amount)! * 0.19), 'EUR', 2)}
+                  {parseMoney(amount) && !whEs ? (
+                    <button type="button" className="link" onClick={() => setWhEs(str(round2(parseMoney(amount)! * 0.19)))}>
+                      19 %: {money(round2(parseMoney(amount)! * 0.19), 'EUR', 2)}
                     </button>
                   ) : (
                     ' '
@@ -781,7 +781,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                 <label htmlFor="op-wh-f">Retención en origen</label>
                 <input id="op-wh-f" data-private={hidden || undefined} inputMode="decimal" value={whForeign} onChange={(e) => setWhForeign(e.target.value)} {...invalid('op-wh-f')} />
                 {fieldMessage('op-wh-f')}
-                <Seen raw={whForeign} />
+                <Seen own raw={whForeign} read={parseMoney} />
                 <span className="field__help">Solo extranjeros</span>
               </div>
             </div>
@@ -789,7 +789,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
               <div className="field">
                 <span className="label">Neto</span>
                 <span className="field__value num">
-                  {money((n(amount) ?? 0) - (n(whEs) ?? 0) - (n(whForeign) ?? 0) - (n(fees) ?? 0), 'EUR', 2)}
+                  {money((parseMoney(amount) ?? 0) - (parseMoney(whEs) ?? 0) - (parseMoney(whForeign) ?? 0) - (n(fees) ?? 0), 'EUR', 2)}
                 </span>
               </div>
             </div>

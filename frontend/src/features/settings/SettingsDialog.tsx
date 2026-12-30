@@ -32,7 +32,7 @@ import { askDiscard, hasUnsaved } from '../../components/unsaved.ts';
 import { usePrompt } from '../../components/usePrompt.tsx';
 import { exportExcel, readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
 import { decodeCsv } from '../../lib/importTable.ts';
-import { parseDecimal } from '../../lib/format.ts';
+import { parseDecimal, parseMoney } from '../../lib/format.ts';
 import { savedInTime } from '../../lib/saving.ts';
 import { signOut as signOutHere } from '../../lib/signOut.ts';
 import { ImportDialog } from '../import/ImportDialog.tsx';
@@ -150,7 +150,7 @@ function Switch({ checked, onChange, label, disabled }: { checked: boolean; onCh
 
 function NumberInput({ value, onChange, suffix, label, own }: { /** Un importe tuyo: el modo privado lo tapa. */ own?: boolean; value: string; onChange: (v: string) => void; suffix: string; label: string }) {
   const hidden = usePrivate() && own;
-  const seen = understood(value, parseDecimal(value));
+  const seen = !hidden && understood(value, (own ? parseMoney : parseDecimal)(value));
   return (
     <span className="input-suffix">
       <input inputMode="decimal" aria-label={label} data-private={hidden || undefined} value={value} onChange={(e) => onChange(e.target.value)} />
@@ -345,7 +345,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     if (seconds == null || seconds < 15 || seconds > 3600) {
       return refuse('general', 'Segundos entre actualizaciones', 'Las cotizaciones se actualizan cada 15 a 3600 segundos.');
     }
-    const amount = parseDecimal(invest);
+    const amount = parseMoney(invest);
     if (amount == null) return refuse('general', 'Importe por defecto', 'El importe por defecto no es un número válido.');
     if (amount <= 0) return refuse('general', 'Importe por defecto', 'El importe por defecto tiene que ser mayor que cero.');
     if (notif.quietHours && !notif.quietFrom) return refuse('notificaciones', 'Silencio desde', 'Falta la hora a la que empieza el silencio.');
