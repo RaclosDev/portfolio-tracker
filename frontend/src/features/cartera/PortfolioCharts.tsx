@@ -90,7 +90,8 @@ function History({ first, mode, selection, onSelection, liveValue, tickers, regi
   const saved = useMemo(() => savedHistory(registry, tickersKey?.split(',')), [registry, tickersKey]);
   const data = history.data ?? (isDefault && valid ? saved : undefined);
   const updating = history.isPlaceholderData || (!history.data && !!data && !history.isError);
-  const points = !data ? [] : data.available ? data.available.points : history.isPlaceholderData ? data.points : withLiveToday(data.points, today, liveValue);
+  const closes = data ? (data.available ?? data).points : [];
+  const points = data?.available || history.isPlaceholderData ? closes : withLiveToday(closes, today, liveValue);
   useEffect(() => { if (isDefault && history.data && !history.isPlaceholderData) saveHistory(registry, history.data, tickersKey?.split(',')); }, [isDefault, history.data, history.isPlaceholderData, registry, tickersKey]);
   useEffect(() => onUpdating(updating), [onUpdating, updating]);
   const setDate = (field: 'from' | 'to', value: string) => {
@@ -119,7 +120,7 @@ function History({ first, mode, selection, onSelection, liveValue, tickers, regi
           {' '}El gráfico y su resultado excluyen esos valores y todas sus compras, ventas y cobros.
         </p>}
         {mode === 'twr'
-          ? <TwrChart key={`${from}:${to}`} points={points} shareSlot={shareSlot} />
+          ? <TwrChart key={`${from}:${to}`} points={points} live={points !== closes} shareSlot={shareSlot} />
           : <PortfolioHistoryChart key={`${from}:${to}`} points={points} mode={mode} shareSlot={shareSlot} dateSlot={showDates ? dateSlot : null} />}
         {((data.stale && !updating) || (!history.data && history.isError)) && <p className="small muted">No se han podido actualizar todos los históricos. Se muestran los datos disponibles en caché. <button className="link-btn" onClick={() => void history.refetch()}>Reintentar</button></p>}
         {!data.available && data.missing.length > 0 && <p className="small muted">Hay huecos por falta de datos de {data.missing.join(', ')}. No se suman valores parciales.</p>}
