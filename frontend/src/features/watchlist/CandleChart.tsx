@@ -1591,6 +1591,8 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
+    // La librería no quita el último panel a la vista: con uno maximizado, antes se enseña el del precio.
+    chart.panes()[0]?.setVisible(true);
     for (const r of indSeriesRef.current) for (const se of r.lines.values()) chart.removeSeries(se);
     while (chart.panes().length > 1) chart.removePane(chart.panes().length - 1);
     const order = paneOrder(visibleInd);
@@ -1983,7 +1985,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
     const max = maxPane && order.includes(maxPane) ? maxPane : null;
     const panes = chart.panes();
     const isFold = (i: number) => !max && i > 0 && collapsed.includes(order[i] ?? '');
-    const share = (i: number) => (max ? (order[i] === max ? 1 : 0.0001) : i === 0 ? 1 : (paneHeights[order[i] ?? ''] ?? subStretch(h)));
+    const share = (i: number) => (i === 0 ? 1 : (paneHeights[order[i] ?? ''] ?? subStretch(h)));
     // La franja de un plegado mide lo que su nombre y sus botones: con menos, los tapaban los del panel siguiente.
     const folds = panes.filter((_, i) => isFold(i)).length;
     const room = h - chart.timeScale().height() - panes.length + 1;
@@ -1991,10 +1993,9 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
     const open = panes.reduce((sum, _, i) => sum + (isFold(i) ? 0 : share(i)), 0);
     const fold = room > 0 ? (open * strip) / (room - folds * strip) : 0.0001;
     panes.forEach((p, i) => p.setStretchFactor(isFold(i) ? fold : share(i)));
-    // La librería deja 2 px a cada panel escondido por el maximizado: ni ellos ni sus separadores se pintan.
-    const shownRow = max ? panes[order.indexOf(max)]?.getHTMLElement() : null;
-    const rows = [...(shownRow?.parentElement ?? panes[0]?.getHTMLElement()?.parentElement)?.children ?? []] as HTMLElement[];
-    rows.forEach((el, i) => { el.style.visibility = shownRow && el !== shownRow && i < rows.length - 1 ? 'hidden' : ''; });
+    // Primero el que se queda: la librería no deja esconder el último a la vista.
+    panes[max ? order.indexOf(max) : 0]?.setVisible(true);
+    panes.forEach((p, i) => p.setVisible(!max || order[i] === max));
     // El logo va en el último panel: si está plegado, por encima de las franjas y no sobre su leyenda.
     let last = 0;
     while (isFold(panes.length - 1 - last)) last++;
@@ -2174,27 +2175,13 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
    */
   const buildImage = () => {
     const chart = chartRef.current;
-    let shot = chart?.takeScreenshot(true, false);
+    const shot = chart?.takeScreenshot(true, false);
     if (!chart || !shot) return null;
     const css = getComputedStyle(rootRef.current ?? document.documentElement);
     const color = (v: string, fb: string) => css.getPropertyValue(v).trim() || fb;
     const text = color('--text', '#000');
     const text2 = color('--text-2', '#666');
     const scale = shot.width / Math.max(1, boxRef.current?.clientWidth ?? shot.width);
-    // Con un panel maximizado, solo ese y las fechas: el resto son restos de 2 px.
-    const only = onlyPane && chart.panes()[paneKeysRef.current.indexOf(onlyPane)]?.getHTMLElement();
-    if (only && boxRef.current) {
-      const r = only.getBoundingClientRect();
-      const top = Math.round((r.top - boxRef.current.getBoundingClientRect().top) * scale), h = Math.round(r.height * scale);
-      const axis = Math.ceil(chart.timeScale().height() * scale);
-      const cut = document.createElement('canvas');
-      cut.width = shot.width;
-      cut.height = h + axis;
-      const ctx = cut.getContext('2d');
-      ctx?.drawImage(shot, 0, top, shot.width, h, 0, 0, shot.width, h);
-      ctx?.drawImage(shot, 0, shot.height - axis, shot.width, axis, 0, h, shot.width, axis);
-      shot = cut;
-    }
     const inPane = (key: string) => !onlyPane || onlyPane === key;
     // En la repetición, el día de la última vela a la vista: sus cifras son las que lleva.
     const at = replay && bars.length ? new Date(bars.at(-1)!.t.length > 10 ? bars.at(-1)!.t : `${bars.at(-1)!.t}T12:00:00Z`) : new Date();

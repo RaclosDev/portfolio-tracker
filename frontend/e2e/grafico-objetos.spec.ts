@@ -229,6 +229,24 @@ test('con un panel maximizado no queda nada de los demás, ni en pantalla ni en 
   expect(await texts()).toMatch(/SMA[^]*RSI|RSI[^]*SMA/);
 });
 
+test('con un panel maximizado las fechas no se cortan', async ({ page, isMobile }) => {
+  const { chart } = await open(page, false, [RSI, MACD, ATR]);
+  const layout = () => chart.evaluate((el) => {
+    const rows = Array.from(el.querySelectorAll<HTMLElement>('.xp-candles__chart tr')).filter((r) => r.offsetHeight && r.querySelector('canvas') && getComputedStyle(r).visibility === 'visible');
+    return { rows: rows.length, out: Math.round(rows.at(-1)!.getBoundingClientRect().bottom - el.querySelector('.xp-candles__chart')!.getBoundingClientRect().bottom) };
+  });
+  const maximize = async () => {
+    const bar = chart.getByRole('toolbar', { name: 'Panel 2', exact: true });
+    const more = bar.getByRole('button', { name: 'Opciones del panel' });
+    if (isMobile && (await more.getAttribute('aria-expanded')) === 'false') await more.click();
+    await bar.getByRole('button', { name: 'Maximizar el panel' }).click();
+    await expect.poll(async () => (await layout()).rows).toBe(2);
+  };
+  await expect.poll(async () => (await layout()).rows).toBe(5);
+  await maximize();
+  expect((await layout()).out).toBeLessThanOrEqual(2);
+});
+
 test('lo comparado se vuelve a pedir cada minuto, como el valor, y no durante la repetición', async ({ page, isMobile }) => {
   test.skip(!!isMobile, 'Es la misma consulta en los dos.');
   await page.clock.install();
