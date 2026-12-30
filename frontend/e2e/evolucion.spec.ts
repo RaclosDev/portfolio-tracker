@@ -7,7 +7,7 @@ const history = (value: number) => ({
   from: '', to: TODAY, stale: false, missing: [], available: null,
   points: Array.from({ length: 60 }, (_, i) => ({
     date: new Date(Date.parse(TODAY) - (59 - i) * DAY).toISOString().slice(0, 10), valueEur: 1000 + i * value, resultEur: i * value,
-    constantFxEur: 1000 + i * value, flowEur: 0, missing: [],
+    constantFxEur: 1000 + i * value, startingValueEur: 1000, purchasesEur: 0, salesEur: 0, incomeEur: 0, missing: [],
   })),
 });
 
@@ -214,4 +214,14 @@ test('con ganancias de céntimos, el eje no repite cifras', async ({ page }) => 
   // El modo privado sigue quitando las cifras al momento.
   await page.getByRole('button', { name: 'Modo privado: ocultar mis importes' }).click();
   expect(new Set(await axis())).toEqual(new Set(['']));
+});
+
+test('«vs índice» con un solo día (el 1 de enero) enseña su punto, y un cero no va en verde', async ({ page }) => {
+  await open(page, () => Promise.resolve({ json: { ...history(0), points: history(0).points.slice(-1) } }));
+  await page.goto('/cartera');
+  await page.getByRole('button', { name: 'vs índice' }).click();
+  await expect(chart(page).locator('circle').last()).toBeVisible();
+  const mine = page.locator('.portfolio-history__readout strong').first();
+  await expect(mine).toHaveText(/^0,00\s%$/);
+  await expect(mine).not.toHaveClass(/up|down/);
 });

@@ -8,6 +8,8 @@ import { BENCHMARKS } from '../watchlist/benchmarks.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { candlesQuery } from '../watchlist/candlesQueries.ts';
 import { adjustForDividends } from '../watchlist/dividendAdjust.ts';
+import { pct as percent } from '../../lib/format.ts';
+import { signed } from './model.ts';
 import { niceTicks, percentLabels } from './niceTicks.ts';
 import { ShareImageButton } from './ShareImageButton.tsx';
 import { indexReturns, timeWeighted } from './twr.ts';
@@ -17,8 +19,9 @@ const H = 200;
 const M = { left: 52, right: 12, top: 12, bottom: 26 };
 const KEY = 'watchlist.evolucion.indice';
 const isBenchmark = (v: unknown) => BENCHMARKS.some((b) => b.symbol === v);
-const pct = (v: number | null | undefined) =>
-  v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`;
+const pct = (v: number | null | undefined) => percent(v, 2);
+/** El color, sobre la cifra que se ve: un 0,00 % no es ganancia ni pérdida. */
+const tone = (v: number | null | undefined) => signed(v && v * 100);
 const NO_DIVIDENDS: { date: string; amount: number }[] = [];
 
 /**
@@ -81,7 +84,7 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
   /** Diferencia con el índice, en puntos porcentuales: lo que se gana o se pierde frente a él. */
   const gap = (k: number) => (mine[k] != null && index[k] != null ? mine[k]! - index[k]! : null);
   const pp = (v: number | null) =>
-    v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} p.p.`;
+    v == null ? '–' : `${(v * 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' })} p.p.`;
   /** Imagen de la comparación con su título y el periodo (sin importes: solo porcentajes). */
   const share = async () => {
     const svg = svgRef.current;
@@ -119,9 +122,9 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
         ))}
       </div>
       <div className="portfolio-history__readout">
-        <div><span className="muted small">Tu cartera</span><strong className={`num delta ${(mine[i] ?? 0) >= 0 ? 'up' : 'down'}`}>{pct(mine[i])}</strong></div>
+        <div><span className="muted small">Tu cartera</span><strong className={`num delta ${tone(mine[i])}`}>{pct(mine[i])}</strong></div>
         <div><span className="muted small">{bench.name}</span><strong className="num twr__bench">{candles.isPending ? '…' : pct(index[i])}</strong></div>
-        <div><span className="muted small">Diferencia</span><strong className={`num delta ${(gap(i) ?? 0) >= 0 ? 'up' : 'down'}`}>{candles.isPending ? '…' : pp(gap(i))}</strong></div>
+        <div><span className="muted small">Diferencia</span><strong className={`num delta ${tone(gap(i))}`}>{candles.isPending ? '…' : pp(gap(i))}</strong></div>
         {hover != null && <div className="portfolio-history__asof"><span className="muted small">{dateLabel(points[i]!.date)}</span></div>}
       </div>
       <ShareImageButton slot={shareSlot} onClick={() => void share()} />
@@ -139,6 +142,8 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
         <path d={path(index)} className="portfolio-history__line twr__line--bench" />
         <path d={path(mine)} className="portfolio-history__line" />
         <line x1={x(i)} x2={x(i)} y1={M.top} y2={H - M.bottom} stroke="var(--text-2)" strokeDasharray="3 4" />
+        {index[i] != null && <circle cx={x(i)} cy={y(index[i])} r={4} fill="var(--chart-3)" />}
+        {mine[i] != null && <circle cx={x(i)} cy={y(mine[i])} r={4} fill="var(--accent)" />}
       </svg>
       <div className="portfolio-history__legend twr__legend" aria-label="Leyenda">
         <span>Tu cartera (ponderada por tiempo)</span>
