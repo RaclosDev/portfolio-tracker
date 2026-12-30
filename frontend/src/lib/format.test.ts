@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { avgPrice, consensusDate, decimals, firstInvalidNumber, parseDecimal, price, shortMoney } from './format.ts';
+import CASES from '../../../backend/src/test/resources/precios.json?raw';
 import { HIDDEN } from './privacy.ts';
 
 describe('parseDecimal', () => {
@@ -84,4 +85,11 @@ it('un precio ínfimo enseña tres cifras, igual que en los avisos', () => {
   expect(decimals(20.345)).toBe(3);
   expect(decimals(1200)).toBe(0);
   expect(decimals(0)).toBe(0);
+});
+
+/* Los mismos casos los pasa `PriceAlertRulesTest.java`: un precio se escribe igual en la ficha y en los avisos. */
+it('los precios se escriben como en los avisos del servidor', () => {
+  const cases = JSON.parse(CASES) as Record<'precio' | 'calculado', [number, string | null, string][]>;
+  for (const [v, currency, text] of cases.precio) expect(price(v, currency).replace(/\s/g, ' ')).toBe(text);
+  for (const [v, currency, text] of cases.calculado) expect(avgPrice(v, currency).replace(/\s/g, ' ')).toBe(text);
 });

@@ -4,6 +4,8 @@ import com.cartera.dto.Settings.PriceAlert;
 import com.cartera.dto.alerts.AlertDtos.AlertKind;
 import com.cartera.dto.market.Quote;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -28,18 +30,32 @@ class PriceAlertRulesTest {
                 null, null, null, null, null, false, false);
     }
 
+    /** Los mismos casos que {@code format.test.ts}: un precio se escribe igual en el aviso y en la ficha. */
     @Test
-    void losPreciosInfimosNoSalenComoCero() {
-        assertThat(AlertRules.money(0.0000111, "EUR")).startsWith("0,0000111");
-        assertThat(AlertRules.money(0.411, "EUR")).startsWith("0,411");
-        assertThat(AlertRules.money(64.2, "EUR")).startsWith("64,20");
+    void unPrecioSeEscribeIgualQueEnLaFicha() throws Exception {
+        JsonNode cases;
+        try (var in = PriceAlertRulesTest.class.getResourceAsStream("/precios.json")) {
+            cases = JsonMapper.builder().build().readTree(in);
+        }
+        assertThat(cases.get("precio").size()).isGreaterThan(20);
+        for (JsonNode c : cases.get("precio")) {
+            assertThat(AlertRules.money(c.get(0).asDouble(), currency(c)).replace('\u00a0', ' ')).isEqualTo(c.get(2).asString());
+        }
+        for (JsonNode c : cases.get("calculado")) {
+            assertThat(AlertRules.average(c.get(0).asDouble(), currency(c)).replace('\u00a0', ' ')).isEqualTo(c.get(2).asString());
+        }
+    }
+
+    private static String currency(JsonNode c) {
+        return c.get(1).isNull() ? null : c.get(1).asString();
     }
 
     @Test
-    void losPeniquesSeEscribenComoEnLaApp() {
-        assertThat(AlertRules.money(80, "GBp")).isEqualTo("80,00\u00a0p");
-        assertThat(AlertRules.money(71.234, "GBp")).isEqualTo("71,23\u00a0p");
-        assertThat(AlertRules.money(80, "GBP")).isEqualTo("80,00\u00a0GBP");
+    void elAvisoNoRedondeaElPrecioPuesto() {
+        PriceAlert a = new PriceAlert("a1", "IBE.MC", "Iberdrola", "below", 14.255, null, null);
+        var r = AlertRules.evaluatePrice(List.of(a), Map.of("IBE.MC", q("IBE.MC", 14.245)), new AlertRules.Memory(null, null, null), T0);
+        assertThat(r.alerts().getFirst().title()).isEqualTo("Iberdrola: ha bajado de 14,255\u00a0€");
+        assertThat(r.alerts().getFirst().body()).startsWith("Cotiza a 14,245\u00a0€");
     }
 
     @Test
