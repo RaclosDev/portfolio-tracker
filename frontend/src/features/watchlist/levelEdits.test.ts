@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, computeMetrics, type Item, type Quote, type WatchlistRow } from '@/shared';
 import { describe, expect, it } from 'vitest';
-import { undoLevel } from './sell.ts';
+import { redoLevel, undoLevel } from './sell.ts';
 import { createLevelSaver, withLevelEdits, type LevelEdits } from './levelEdits.ts';
 
 const item = { id: 7, buyPrices: [10, 9], sellPrices: [20] } as unknown as Item;
@@ -71,5 +71,21 @@ describe('deshacer un precio cambiado en la tabla', () => {
   });
   it('uno quitado vuelve a su sitio, y los demás a los suyos', () => {
     expect(undoLevel([7.7], 0, 8.19, null)).toEqual([8.19, 7.7]);
+  });
+});
+
+describe('repetir un precio que no se pudo guardar', () => {
+  it('cambia solo ese, sobre los precios de ahora', () => {
+    expect(redoLevel([10, 8], 0, 10, 11)).toEqual([11, 8]);
+    // Otro dispositivo ha puesto uno delante: sigue siendo el mismo.
+    expect(redoLevel([12, 10, 8], 0, 10, 11)).toEqual([12, 11, 8]);
+    expect(redoLevel([10, 8], 2, null, 7)).toEqual([10, 8, 7]);
+  });
+  it('si ya se había guardado y se perdió la respuesta, no quita ni repite nada', () => {
+    expect(redoLevel([11, 8], 0, 10, 11)).toEqual([11, 8]);
+    expect(redoLevel([10, 7], 1, null, 7)).toEqual([10, 7]);
+    // Quitado el 10: el 8 ocupa su sitio y no se va con él.
+    expect(redoLevel([10, 8], 0, 10, null)).toEqual([8]);
+    expect(redoLevel([8], 0, 10, null)).toEqual([8]);
   });
 });
