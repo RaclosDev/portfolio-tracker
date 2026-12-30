@@ -165,7 +165,7 @@ describe('casos de copias', () => {
 
 describe('P2-9: el Registro exportado vuelve entero', () => {
   const instruments = [
-    { ticker: 'SAN', symbol: 'SAN.MC', currency: 'EUR', isin: 'ES0113900J37', name: 'Santander' },
+    { ticker: 'SAN', symbol: 'SAN.MC', currency: 'EUR', isin: 'ES0113900J37', name: 'Santander', sector: 'Finanzas', notes: 'Largo plazo; sin vender' },
     { ticker: 'KO', currency: 'USD', isin: 'US1912161007', name: 'Coca-Cola', kind: 'EQUITY' },
     { ticker: 'FONA', currency: 'EUR', name: 'Fondo A', kind: 'FUND' }, { ticker: 'FONB', currency: 'EUR', name: 'Fondo B', kind: 'FUND' },
   ].map((i) => instrumentInputSchema.parse(i));
@@ -182,6 +182,8 @@ describe('P2-9: el Registro exportado vuelve entero', () => {
     op({ id: 9, date: '2024-06-12', type: 'rights_sale', shares: null, price: null, amountEur: 7, withholdingEs: 1.33 }),
     op({ id: 10, date: '2024-01-11', ticker: 'KO', type: 'buy', shares: 5, price: 60, fees: 2, fxRate: 1.0853, amountEur: 278.26 }),
     // Los cobros se guardan en euros con cambio 1 también en un valor en dólares: antes, al volver se exigía el cambio.
+    // Lo que sale de la app no se pregunta: una nota «Pendiente», un cambio raro o cifras que no cuadran se guardaron así.
+    op({ id: 16, date: '2024-01-12', ticker: 'KO', type: 'buy', shares: 5, price: 60, fxRate: 1, amountEur: 900, notes: 'Pendiente' }),
     op({ id: 11, date: '2024-07-01', ticker: 'KO', type: 'dividend', shares: null, price: null, amountEur: 10, fees: 0.5, withholdingEs: 1.61, withholdingForeign: 1.5 }),
     op({ id: 12, date: '2024-07-02', ticker: 'KO', type: 'split', shares: null, price: null, amountEur: 0, splitRatio: 2 }),
     op({ id: 13, date: '2024-01-12', ticker: 'FONA', type: 'buy', shares: 10, price: 10, amountEur: 100 }),
@@ -204,10 +206,28 @@ describe('P2-9: el Registro exportado vuelve entero', () => {
     const { found, rows } = await roundTrip(existing as typeof instruments);
     expect(rows.map((r) => r.errors).flat()).toEqual([]);
     expect(rows.map((r) => r.operation)).toEqual(sortOperations(operations).map(({ id: _id, ...o }) => o));
-    const data = (i: (typeof instruments)[number]) => [i.ticker, i.symbol, i.currency, i.isin, i.name, i.kind];
+    const data = (i: (typeof instruments)[number]) => [i.ticker, i.symbol, i.currency, i.isin, i.name, i.kind, i.sector, i.notes];
     expect(found.map(data).sort()).toEqual(instruments.map(data).sort());
     // Con el tipo del valor, los traspasos entre fondos se aceptan también en una cuenta vacía.
     expect(computeLedger(rows.map((r, i) => ({ id: i + 1, ...r.operation! })), found).issues).toEqual([]);
+  });
+
+  it('un Excel de antes, sin sector ni notas del valor, vale igual y no borra los que hay', () => {
+    const { data } = registroSheet(operations, instruments) as unknown as { data: ({ value?: Cell } | null)[][] };
+    const old = data.map((r) => r.slice(0, 24).map((c) => c?.value));
+    const options = importOptionsSchema.parse({ columns: detectImportColumns(old[0]!), amountCurrency: 'EUR' });
+    const san = (existing: typeof instruments) => discoverImportInstruments(old.slice(1), options, existing).find((i) => i.ticker === 'SAN')!;
+    expect(previewImport(old, 0, options, discoverImportInstruments(old.slice(1), options, [])).flatMap((r) => r.errors)).toEqual([]);
+    expect([san([]).sector, san([]).notes]).toEqual([null, null]);
+    expect([san(instruments).sector, san(instruments).notes]).toEqual(['Finanzas', 'Largo plazo; sin vender']);
+  });
+
+  it('los datos de un valor nuevo salen de la fila que los lleve, aunque la primera sea una escrita a mano', () => {
+    const { data } = registroSheet(operations, instruments) as unknown as { data: ({ value?: Cell } | null)[][] };
+    const rows = data.map((r) => r.map((c) => c?.value));
+    rows.splice(1, 0, [new Date('2023-01-01T00:00:00Z'), 'SAN', 'Compra', 1, 4]);
+    const options = importOptionsSchema.parse({ columns: detectImportColumns(rows[0]!), amountCurrency: 'EUR' });
+    expect(discoverImportInstruments(rows.slice(1), options, [])[0]).toMatchObject({ symbol: 'SAN.MC', name: 'Santander', sector: 'Finanzas', notes: 'Largo plazo; sin vender' });
   });
 
   it('y la Renta sale igual', async () => {
