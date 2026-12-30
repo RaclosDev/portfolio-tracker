@@ -89,6 +89,18 @@ test('«Vender todas» desde un bróker sin acciones no escribe un número negat
   }
 });
 
+test('una nota en un cobro importado no borra sus acciones, su precio ni su cambio', async ({ page }) => {
+  const s = await registro(page, [op({}), op({ id: 2, type: 'dividend', shares: 8, price: 2.75, amountEur: 20, fees: 1.1, fxRate: 1.17, source: 'excel' })]);
+  await page.locator('tr.row', { hasText: 'Dividendo' }).locator('.name-btn').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('#op-fees2')).toHaveValue('0,94');
+  await dialog.getByText('Más datos').click();
+  await dialog.locator('#op-notes').fill('revisado');
+  await save(page);
+  await expect(dialog).toHaveCount(0);
+  expect(s.ops[1]).toMatchObject({ notes: 'revisado', shares: 8, price: 2.75, amountEur: 20, fees: 1.1, fxRate: 1.17 });
+});
+
 const HIDDEN = { shares: null, price: null, fees: 0, fxRate: 1, amountEur: 0, withholdingEs: null, withholdingForeign: null, splitRatio: null, transferRef: null };
 test('al cambiar de tipo no se guarda lo que ya no se ve', async ({ page }) => {
   test.slow();
