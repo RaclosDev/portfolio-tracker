@@ -305,8 +305,8 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
     if (isin && isIsin(isin) && (!ticker || (isCode && /^\d+$/.test(ticker)))) return isin;
     return ticker?.toUpperCase().replace(/\s+/g, ' ') ?? null;
   };
-  // «Orden» también es el número de la fila (1, 2, 3…): entonces no dice nada de las órdenes.
-  if (columns.orderActive != null && original.some((r) => Number(r[columns.orderActive!]) > 1)) delete columns.orderActive;
+  // «Orden» también es el número de la fila (1, 2, 3…): entonces no dice nada de las órdenes. Un recuento al final no cuenta.
+  if (columns.orderActive != null && original.some((r) => Number(r[columns.orderActive!]) > 1 && symbolOf(r))) delete columns.orderActive;
   // Los importes, sin la divisa que lleven escrita: al guardarlo como CSV sale «3.000,00 USD».
   const body = original.map((r) => (amounts.some((c) => unitOf(r[c])) ? r.map((v, i) => (amounts.includes(i) && unitOf(v) ? String(v).replace(/[^\d.,+-]/g, '') : v)) : r));
   const decimals = readings(columns, NUMBER_FIELDS, body, (v) => separatorOf(digits(v)), choice.decimal);
