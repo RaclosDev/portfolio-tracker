@@ -49,7 +49,7 @@ export function useTicker(model: CarteraModel, ticker: string) {
   return {
     t,
     row,
-    gone: !!gone,
+    gone,
     inst,
     composition,
     ops,

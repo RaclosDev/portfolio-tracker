@@ -249,7 +249,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
   const small = phone || tiny;
   const figures: [string, number | null | undefined][] = holding
     ? [['Valoración', holding.valueEur], ['Latente', holding.unrealizedEur], ['Ganancia total', totalEur]]
-    : [['Resultado', closedTotal], ['Ventas', t.realizedEur], ['Cobros', income], ['Invertido', t.boughtEur], ['Recibido', st.proceedsEur]];
+    : [['Resultado', closedTotal], ['Ventas', t.realizedEur], ['Cobros', income], ['Invertido', t.boughtEur], ...(gone ? [['En camino', gone.valueEur], ['Latente', gone.unrealizedEur]] as [string, number | null][] : [['Recibido', st.proceedsEur]] as [string, number][])];
   const exact = figures.filter((r): r is [string, number] =>
     r[1] != null && (Math.abs(r[1]) >= (small ? 10_000 : 100_000) || (!small && !fits(r[1]))) && (Math.abs(r[1]) < 1_000_000 ? Math.abs(r[1] - Math.round(r[1])) >= 0.005 : true))
     .map(([label, v]) => <Row key={label} label={label}>{money(v, 'EUR', 2)}</Row>);
@@ -342,7 +342,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                 </>
               ) : (
                 <>
-                  <Kpi box={cardRef} label="Resultado" tone={signed(closedTotal)} sub={pct(totalPct)} title="Ventas + cobros; % sobre todo lo invertido">
+                  <Kpi box={cardRef} label="Resultado" tone={signed(closedTotal)} sub={pct(totalPct)} title={gone ? 'Latente + ventas + cobros; % sobre todo lo invertido' : 'Ventas + cobros; % sobre todo lo invertido'}>
                     {eur(closedTotal)}
                   </Kpi>
                   <Kpi label="Ventas" tone={signed(t.realizedEur)} note={`${st.sells} ${st.sells === 1 ? 'venta' : 'ventas'}`}>
@@ -360,10 +360,19 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                   >
                     {eur(t.boughtEur)}
                   </Kpi>
-                  <Kpi label="Recibido" title="Lo cobrado en las ventas, sin comisiones">
-                    {eur(st.proceedsEur)}
-                  </Kpi>
-                  {tirKpi}
+                  {gone ? (
+                    <>
+                      <Kpi label="En camino">{eur(gone.valueEur)}</Kpi>
+                      <Kpi label="Latente" tone={signed(gone.unrealizedEur)} sub={pct(gone.unrealizedPct)}>{eur(gone.unrealizedEur)}</Kpi>
+                    </>
+                  ) : (
+                    <>
+                      <Kpi label="Recibido" title="Lo cobrado en las ventas, sin comisiones">
+                        {eur(st.proceedsEur)}
+                      </Kpi>
+                      {tirKpi}
+                    </>
+                  )}
                 </>
               )}
             </dl>
