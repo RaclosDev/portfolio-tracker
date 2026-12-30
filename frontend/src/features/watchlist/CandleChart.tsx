@@ -1679,6 +1679,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
   useEffect(() => {
     if (!subPanes.size) return;
     const ro = new ResizeObserver(() => bumpPanes());
+      applyStretchRef.current();
     for (const el of subPanes.values()) ro.observe(el);
     return () => ro.disconnect();
   }, [subPanes]);
@@ -1990,6 +1991,10 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
   useEffect(() => applyStretchRef.current(), [full, landscapePhone, paneHeights, maxPane, collapsed, touch]);
   // La franja va en píxeles: con otro alto de ventana se vuelve a calcular.
   useEffect(() => {
+    // La librería deja 2 px a cada panel escondido por el maximizado: ni ellos ni sus separadores se pintan.
+    const shownRow = max ? panes[order.indexOf(max)]?.getHTMLElement() : null;
+    const rows = [...(shownRow?.parentElement ?? panes[0]?.getHTMLElement()?.parentElement)?.children ?? []] as HTMLElement[];
+    rows.forEach((el, i) => { el.style.visibility = shownRow && el !== shownRow && i < rows.length - 1 ? 'hidden' : ''; });
     if (!boxRef.current || !collapsed.length) return;
     const ro = new ResizeObserver(() => applyStretchRef.current());
     ro.observe(boxRef.current);
@@ -2162,7 +2167,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
    */
   const buildImage = () => {
     const chart = chartRef.current;
-    const shot = chart?.takeScreenshot(true, false);
+    let shot = chart?.takeScreenshot(true, false);
     if (!chart || !shot) return null;
     const css = getComputedStyle(rootRef.current ?? document.documentElement);
     const color = (v: string, fb: string) => css.getPropertyValue(v).trim() || fb;
@@ -2176,7 +2181,22 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
     const bar = bars[i];
     const prev = bars[i - 1];
     const rows: { text: string; color: string }[][] = [];
-    if (bar) {
+    // Con un panel maximizado, solo ese y las fechas: el resto son restos de 2 px.
+    const only = onlyPane && chart.panes()[paneKeysRef.current.indexOf(onlyPane)]?.getHTMLElement();
+    if (only && boxRef.current) {
+      const r = only.getBoundingClientRect();
+      const top = Math.round((r.top - boxRef.current.getBoundingClientRect().top) * scale), h = Math.round(r.height * scale);
+      const axis = Math.ceil(chart.timeScale().height() * scale);
+      const cut = document.createElement('canvas');
+      cut.width = shot.width;
+      cut.height = h + axis;
+      const ctx = cut.getContext('2d');
+      ctx?.drawImage(shot, 0, top, shot.width, h, 0, 0, shot.width, h);
+      ctx?.drawImage(shot, 0, shot.height - axis, shot.width, axis, 0, h, shot.width, axis);
+      shot = cut;
+    }
+    const inPane = (key: string) => !onlyPane || onlyPane === key;
+    if (bar && inPane(MAIN_PANE)) {
       const up = !prev || bar.c >= prev.c;
       const tone = up ? color('--up', '#089981') : color('--down', '#f23645');
       const row = [{ text: `C ${priceText(bar.c)}`, color: tone }];
@@ -2184,7 +2204,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
       rows.push(row);
     }
     for (const ind of indicators) {
-      if (ind.hidden) continue;
+      if (ind.hidden || !inPane(paneOf(ind))) continue;
       const def = INDICATOR_DEFS[ind.kind];
       const d = def.precision ?? precision;
       const values = indData.get(ind.id);
@@ -2197,7 +2217,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
       // Sin cifra en la última vela (p. ej. volumen en un valor que no lo publica) no aporta nada a la imagen.
       if (row.length > 1) rows.push(row);
     }
-    if (comparing) {
+    if (comparing && inPane(MAIN_PANE)) {
       for (const c of cmpSeries) {
         if (c.bars.length) rows.push([{ text: `vs ${c.name} (${c.overlay ? 'superpuesto' : 'en %'}, con dividendos)`, color: c.color }]);
       }
