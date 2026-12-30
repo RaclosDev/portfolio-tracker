@@ -20,7 +20,7 @@ import {
  * Ajustes de un indicador como el diálogo de TradingView: «Entradas» (los parámetros con su nombre, la fuente y sobre
  * qué se calcula) y «Estilo» (color, grosor y visibilidad de cada línea). Nada cambia hasta «Aceptar».
  */
-export function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onClose }: { ind: Indicator; bases: Indicator[]; peers: AlertPeer[]; symbol: string; name: string; onApply: (next: Indicator) => void; onClose: () => void }) {
+export function IndicatorDialog({ ind, bases, peers, symbol, name, current, currency, onApply, onClose }: { ind: Indicator; bases: Indicator[]; peers: AlertPeer[]; symbol: string; name: string; current: number | null; currency?: string | null; onApply: (next: Indicator) => void; onClose: () => void }) {
   const def = INDICATOR_DEFS[ind.kind];
   const [tab, setTab] = useState<'inputs' | 'style' | 'alert'>('inputs');
   const boxRef = useRef<HTMLDivElement>(null);
@@ -50,7 +50,7 @@ export function IndicatorDialog({ ind, bases, peers, symbol, name, onApply, onCl
         </div>
         <div className="xp-inddlg__body">
           {tab === 'alert' ? (
-            <IndicatorAlertForm symbol={symbol} name={name} kind={ind.kind} params={draft.params} label={indicatorLabel(draft)} peers={peers} onDone={() => onApply(draft)} />
+            <IndicatorAlertForm symbol={symbol} name={name} current={current} currency={currency} kind={ind.kind} params={draft.params} label={indicatorLabel(draft)} peers={peers} onDone={() => onApply(draft)} />
           ) : tab === 'inputs' ? (
             <>
               {bases.length > 0 && (

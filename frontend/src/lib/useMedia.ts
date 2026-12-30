@@ -1,35 +1,57 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import { flushSync } from 'react-dom';
 
-/** Si la pantalla cumple la media query, al día cuando cambia (girar el móvil, estrechar la ventana). */
+let printing = false;
+const printers = new Set<() => void>();
+// Al momento y todos a la vez: el navegador cuenta las hojas en cuanto acaba el aviso.
+const setPrinting = (now: boolean) => { printing = now; flushSync(() => { for (const change of printers) change(); }); };
+const startPrint = () => setPrinting(true);
+const endPrint = () => setPrinting(false);
+function onPrint(change: () => void) {
+  if (!printers.size) {
+    window.addEventListener('beforeprint', startPrint);
+    window.addEventListener('afterprint', endPrint);
+  }
+  printers.add(change);
+  return () => {
+    printers.delete(change);
+    if (printers.size) return;
+    window.removeEventListener('beforeprint', startPrint);
+    window.removeEventListener('afterprint', endPrint);
+  };
+}
+
+/** La hoja (A4 con sus márgenes) en píxeles. */
+const PAPER = { width: 703, height: 1016 };
+/** La media query en el papel: el ancho y el alto son los de la hoja; lo demás (dedo, tema), lo del aparato. */
+export const matchesPaper = (query: string) => query.split(',').some((option) => option.split(' and ').every((condition) => {
+  const [, limit, side, px] = /\((min|max)-(width|height): ([\d.]+)px\)/.exec(condition) ?? [];
+  if (!px) return window.matchMedia(condition.trim()).matches;
+  return limit === 'min' ? PAPER[side as 'width'] >= Number(px) : PAPER[side as 'width'] <= Number(px);
+}));
+
+/**
+ * Si la pantalla cumple la media query, al día cuando cambia (girar el móvil, estrechar la ventana). Al imprimir, si la
+ * cumple el papel: el navegador no cambia las consultas de ancho hasta después de contar las hojas, y al recolocarse
+ * entonces sobraba una en blanco y las tablas salían cortadas.
+ */
 export function useMedia(query: string): boolean {
   const subscribe = useCallback(
     (onChange: () => void) => {
       const mq = window.matchMedia(query);
       mq.addEventListener('change', onChange);
-      return () => mq.removeEventListener('change', onChange);
+      const off = onPrint(onChange);
+      return () => {
+        mq.removeEventListener('change', onChange);
+        off();
+      };
     },
     [query],
   );
-  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => false);
+  return useSyncExternalStore(subscribe, () => (printing ? matchesPaper(query) : window.matchMedia(query).matches), () => false);
 }
 
-let printing = false;
-function onPrint(change: () => void) {
-  // Al momento: el navegador cuenta las hojas en cuanto acaba el aviso.
-  const set = (now: boolean) => () => { printing = now; flushSync(change); };
-  const [start, end] = [set(true), set(false)];
-  window.addEventListener('beforeprint', start);
-  window.addEventListener('afterprint', end);
-  return () => {
-    window.removeEventListener('beforeprint', start);
-    window.removeEventListener('afterprint', end);
-  };
-}
-/**
- * Si se está imprimiendo. Lo que se coloca con `useMedia` tiene que ir ya como en el papel: las consultas de ancho no
- * cambian hasta después de contar las hojas, y al recolocarse entonces sobraba una en blanco.
- */
+/** Si se está imprimiendo. */
 export const usePrinting = () => useSyncExternalStore(onPrint, () => printing, () => false);
 
 /**

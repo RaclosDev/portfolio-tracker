@@ -280,6 +280,26 @@ class MarketServiceRetryTest {
         verify(provider, times(1)).getSplits(anyString(), any(LocalDate.class));
     }
 
+    /** La orden puesta el día del split o después no es anterior; un scrip o un split aún por llegar no cuentan. */
+    @Test
+    void losSplitsPublicadosDicenSiUnaOrdenEsDeAntesConUnaSolaPeticion() {
+        LocalDate today = LocalDate.now(java.time.ZoneOffset.UTC);
+        LocalDate split = today.minusDays(100);
+        when(provider.getSplits(eq("SAN.MC"), any())).thenReturn(List.of(new Split(split.toString(), 2),
+                new Split(today.minusDays(3).toString(), 1.03), new Split(today.plusDays(5).toString(), 3)));
+        assertThat(service.splitAfter("SAN.MC", split.minusDays(1), today, true)).isTrue();
+        assertThat(service.splitAfter("SAN.MC", split, today, true)).isFalse();
+        assertThat(service.splitAfter("SAN.MC", split.plusDays(1), today, true)).isFalse();
+        assertThat(service.splitAfter("SAN.MC", split.minusDays(1), today, false)).as("no sube el precio").isFalse();
+        assertThat(service.getSplits("SAN.MC", today.minusDays(90))).extracting(Split::ratio).doesNotContain(2d);
+        verify(provider, times(1)).getSplits(anyString(), any(LocalDate.class));
+
+        when(provider.getSplits(eq("BBVA.MC"), any())).thenReturn(List.of(new Split(split.toString(), 0.1)));
+        assertThat(service.splitAfter("BBVA.MC", split.minusDays(1), today, false)).as("contrasplit").isTrue();
+        when(provider.getSplits(eq("ITX.MC"), any())).thenThrow(MarketSourceException.http(429, "HTTP 429"));
+        assertThat(service.splitAfter("ITX.MC", split.minusDays(1), today, true)).as("sin fuente, como siempre").isFalse();
+    }
+
     @Test
     void unaCaidaRealNoSeConfundeConUnSplit() {
         price(100);

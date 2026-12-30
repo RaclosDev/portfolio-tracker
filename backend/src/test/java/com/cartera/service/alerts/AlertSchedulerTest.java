@@ -48,6 +48,28 @@ class AlertSchedulerTest {
         verify(alerts, times(1)).forgetPrevious();
     }
 
+    /** Lo guardado en la instancia anterior cuando esta ya había leído las cuentas se ve un poco después, una sola vez. */
+    @Test
+    void pocoDespuesDelRelevoSeVuelveALeerTodoUnaVez() {
+        AlertService alerts = mock(AlertService.class);
+        AlertWorkset workset = mock(AlertWorkset.class);
+        AlertLease lease = mock(AlertLease.class);
+        when(lease.claimed()).thenReturn(false, true);
+        when(lease.claim()).thenReturn(true);
+        AlertScheduler scheduler = new AlertScheduler(alerts, workset, new AlertWatchStatus(), lease);
+        scheduler.run();
+        scheduler.run();
+        scheduler.run();
+        verify(workset, never()).reloadAll();
+
+        scheduler = new AlertScheduler(alerts, workset, new AlertWatchStatus(), lease);
+        when(lease.claimed()).thenReturn(false, true);
+        scheduler.settle = Duration.ZERO;
+        for (int i = 0; i < 5; i++) scheduler.run();
+        verify(workset, times(1)).reloadAll();
+        verify(alerts, times(3)).forgetPrevious();
+    }
+
     /** P2-14: una cuenta cuya comprobación no acaba no deja sin avisos a las demás, y no se le encola otra encima. */
     @Test
     void unaCuentaLentaNoParaALasDemas() throws Exception {

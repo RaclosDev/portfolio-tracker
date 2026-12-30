@@ -54,10 +54,10 @@ interface Props {
   /** Sin él la ficha no se edita (valor abierto desde el buscador, que aún no está en la lista). */
   onEdit?: () => void;
   /** «Lo he comprado»: pasa el valor a la cartera con la compra prevista, como desde el lápiz. */
-  onBought?: () => void;
+  onBought?: () => void | Promise<void>;
   /** «Lo he vendido» y «Cobro», solo si lo tienes en cartera. */
-  onSold?: () => void;
-  onIncome?: () => void;
+  onSold?: () => void | Promise<void>;
+  onIncome?: () => void | Promise<void>;
   /** Botones de la cabecera junto a cerrar (p. ej. «Añadir a Vigilar»). */
   actions?: ReactNode;
   onClose: () => void;
@@ -111,6 +111,17 @@ export function ValueExpanded({ row, base, holding, width, onEdit, onBought, onS
   const [fichaView, setFichaView] = useFichaView();
   const view: View = !phone && fund && chosen === 'composicion' ? 'composicion' : 'velas';
 
+  /** La operación que se ha pedido, mientras llega la cartera (ver `openOperation`). */
+  const [opening, setOpening] = useState<string | null>(null);
+  const opens = (what: string, open: () => void | Promise<void>) => ({
+    'aria-busy': opening === what || undefined,
+    onClick: () => {
+      if (opening) return;
+      setOpening(what);
+      void Promise.resolve(open()).finally(() => setOpening(null));
+    },
+  });
+
   const status = (
       <>
         {!phone && metrics.status !== 'unknown' && <span className={`pill pill--${metrics.status}`}>{names[metrics.status]}</span>}
@@ -125,17 +136,17 @@ export function ValueExpanded({ row, base, holding, width, onEdit, onBought, onS
     <>
       {!phone && bell}
       {onBought && (
-        <button type="button" className="btn btn--small" onClick={onBought} title="Lo he comprado: apuntar la compra en la cartera">
+        <button type="button" className="btn btn--small" {...opens('buy', onBought)} title="Lo he comprado: apuntar la compra en la cartera">
           <Icon name="buy" size={14} /> Compra
         </button>
       )}
       {onSold && (
-        <button type="button" className="btn btn--small" onClick={onSold} title="Lo he vendido: apuntar la venta en la cartera">
+        <button type="button" className="btn btn--small" {...opens('sell', onSold)} title="Lo he vendido: apuntar la venta en la cartera">
           <Icon name="sell" size={14} /> Venta
         </button>
       )}
       {onIncome && (
-        <button type="button" className="btn btn--small" onClick={onIncome} title="Apuntar en la cartera un dividendo de este valor">
+        <button type="button" className="btn btn--small" {...opens('income', onIncome)} title="Apuntar en la cartera un dividendo de este valor">
           <Icon name="wallet" size={14} /> Dividendo
         </button>
       )}

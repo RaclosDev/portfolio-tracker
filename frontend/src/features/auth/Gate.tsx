@@ -45,8 +45,8 @@ const RETRY_MAX_MS = 30_000;
 /** Lo que se espera a saber qué cuenta ha entrado en otra pestaña; sin respuesta, se recarga. */
 const CHECK_MS = 5_000;
 
-/** ¿Hay algo que se perdería al quitar la app? Un diálogo abierto (el bloqueo no cuenta), la ficha en edición, el formulario del valor o algo aún sin guardar. */
-const somethingOpen = () => isSaving() || document.querySelector('dialog[open]:not(.app-lock), .sheet--editing, .xp form.form') !== null;
+/** ¿Hay algo que se perdería al quitar la app? Un diálogo abierto (el bloqueo no cuenta), la ficha en edición, un precio a medio escribir en la tabla, el formulario del valor o algo aún sin guardar. */
+const somethingOpen = () => isSaving() || document.querySelector('dialog[open]:not(.app-lock), .sheet--editing, .cell-input, .xp form.form') !== null;
 
 /**
  * Muestra la app solo con la sesión iniciada. Sin sesión, la entrada es la portada (en la web, la web instalada y la

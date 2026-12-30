@@ -39,8 +39,10 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
   const recent = candles.data?.candles;
   // Las recientes son cinco años: si el periodo empieza antes, hacen falta las de toda la historia del índice.
   const first = recent?.[0]?.t.slice(0, 10);
-  const older = useQuery({ ...allCandlesQuery(symbol), enabled: first != null && points.length > 0 && points[0]!.date <= first });
+  const needsOlder = first != null && points.length > 0 && points[0]!.date <= first;
+  const older = useQuery({ ...allCandlesQuery(symbol), enabled: needsOlder });
   const loading = candles.isPending || older.isLoading;
+  const failed = !loading && (!recent?.length || (needsOlder && !older.data));
   const { mine, index } = useMemo(() => {
     const raw = prependOlder(older.data?.candles, recent ?? []);
     return versusIndex(points, raw.length ? adjustForDividends(raw, dividends.data?.dividends ?? NO_DIVIDENDS) : raw);
@@ -158,7 +160,7 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
         <span>Tu cartera (ponderada por tiempo)</span>
         <span>{bench.name} con dividendos</span>
       </div>
-      {((candles.isError && !candles.data) || older.isError) && <p className="small muted">No se han podido cargar los precios de {bench.name}.</p>}
+      {failed && <p className="small muted">No se han podido cargar los precios de {bench.name}.</p>}
     </div>
   );
 }

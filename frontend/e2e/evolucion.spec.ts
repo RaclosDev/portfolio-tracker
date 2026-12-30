@@ -258,3 +258,43 @@ test('«vs índice» de una cartera más vieja que las velas recientes pide las 
   release();
   await expect(index).toHaveText(/^\+10,00\s%$/);
 });
+
+for (const [how, answer] of [['falla', { status: 500, json: {} }], ['llega vacía', { json: { candles: [], stale: true } }]] as const) {
+  test(`«vs índice»: si la historia completa ${how}, se dice solo donde hace falta y al volver se pide otra vez`, async ({ page }) => {
+    const day = (ago: number) => new Date(Date.parse(TODAY) - ago * DAY).toISOString().slice(0, 10);
+    const s = await open(page, () => Promise.resolve({ json: history(1) }));
+    const others = s.intercept!;
+    // Con «Todo» el histórico empieza el mismo día que las velas recientes: solo ese periodo necesita las antiguas.
+    let down = true;
+    let asked = 0;
+    s.intercept = async (route, path, method) => {
+      const url = new URL(route.request().url());
+      if (path.startsWith('/api/portfolio/history')) {
+        const all = history(1);
+        const short = url.searchParams.get('from')! > day(20);
+        await route.fulfill({ json: short ? { ...all, points: all.points.slice(-3) } : all });
+        return true;
+      }
+      if (!path.startsWith('/api/market/candles/')) return others(route, path, method);
+      const max = url.searchParams.get('range') === 'max';
+      if (max) asked++;
+      if (max && down) await route.fulfill(answer);
+      else await route.fulfill({ json: { candles: (max ? [60, 30, 0] : [30, 25, 20, 15, 10, 5, 0]).map((d) => ({ t: day(d), o: 100, h: 110, l: 100, c: d ? 100 : 110, v: 1 })), stale: false } });
+      return true;
+    };
+    await page.goto('/cartera');
+    const index = page.locator('.twr__bench');
+    const notice = page.getByText('No se han podido cargar los precios de MSCI World.');
+    const period = (name: string) => page.getByRole('button', { name, exact: true }).click();
+    await period('vs índice');
+    await expect(notice).toBeVisible();
+    await period('1S');
+    await expect(index).toHaveText(/^\+10,00\s%$/);
+    await expect(notice).toBeHidden();
+    down = false;
+    const before = asked;
+    await period('1A');
+    await expect(index).toHaveText(/^\+10,00\s%$/);
+    expect(asked).toBeGreaterThan(before);
+  });
+}

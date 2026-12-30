@@ -59,7 +59,7 @@ describe('watchlistSheet', () => {
   const item = (o: Partial<Item>): Item => ({
     ...itemInputSchema.parse({ listId: 1, symbol: 'SAN.MC' }), id: 1, createdAt: '', updatedAt: '', ...o,
   } as Item);
-  const roundTrip = (items: Item[]) => {
+  const roundTrip = (items: Item[], edit?: (at: (row: number, title: RegExp, value: Cell) => void) => void) => {
     const quote = { price: 11, currency: 'EUR' } as Quote;
     const view = {
       settings: DEFAULT_SETTINGS,
@@ -69,7 +69,9 @@ describe('watchlistSheet', () => {
       })),
     } as unknown as WatchlistView;
     const { data } = watchlistSheet(view, 'Lista') as unknown as { data: ({ value?: Cell } | null)[][] };
-    return parseTable(data.map((r) => r.map((c) => c?.value)))!.rows;
+    const cells = data.map((r) => r.map((c) => c?.value));
+    edit?.((row, title, value) => { cells[row]![cells[0]!.findIndex((h) => title.test(String(h)))] = value; });
+    return parseTable(cells)!.rows;
   };
 
   it('lo exportado se vuelve a importar igual, con los precios y las órdenes de compra y de venta', () => {
@@ -89,6 +91,16 @@ describe('watchlistSheet', () => {
     expect(fixed!.investAmount).toBe(700);
     // Los exportados antes no traen la columna: vale la de siempre.
     expect(parseTable([['Ticker', 'Importe a invertir'], ['IBE.MC', 700]])!.rows[0]!.investAmount).toBe(700);
+  });
+
+  it('lo que se cambia en el Excel de la app cuenta, y «Acciones», que se calcula, no', () => {
+    const [row, same] = roundTrip([item({ buyPrices: [10] }), item({ symbol: 'IBE.MC', buyPrices: [10] })], (at) => {
+      at(1, /^Importe a invertir/, 5000); at(1, /^Acciones$/, 99); at(1, /^Precio orden$/, 9.8); at(1, /^Precio orden venta$/, 14);
+    });
+    expect(row).toMatchObject({ investAmount: 5000, orderActive: true, orderPrice: 9.8, sellOrderActive: true, sellOrderPrice: 14 });
+    expect(row).not.toHaveProperty('sharesOverride');
+    expect(same).toMatchObject({ orderActive: false, sellOrderActive: false });
+    expect(same).not.toHaveProperty('investAmount');
   });
 
   it('una orden caducada vuelve con su fecha, y una celda borrada no borra nada', () => {
@@ -113,6 +125,10 @@ describe('la lista de cada hoja', () => {
     const sheets = lists.map((l) => sheetName(l.name, new Set()));
     expect(sheets.map((s) => listOfSheet(lists, s)?.id)).toEqual([1, 2, 3]);
     expect(listOfSheet(lists, 'mi lista')?.id).toBe(1);
+    // Excel no admite un apóstrofo en los extremos.
+    const quoted = [{ name: "Valores '26'" }, { name: "''" }, { name: `${'a'.repeat(30)}'b` }];
+    expect(quoted.map((l) => sheetName(l.name, new Set()))).toEqual(["Valores '26", 'Hoja', 'a'.repeat(30)]);
+    for (const l of quoted) expect(listOfSheet(quoted, sheetName(l.name, new Set()))).toBe(l);
     expect(listOfSheet(lists, 'Hoja1')).toBeNull();
   });
   it('dos que quedan iguales no se confunden, ni la segunda con otra que se llame así', () => {

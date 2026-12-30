@@ -501,6 +501,23 @@ class AlertServiceTest {
     }
 
     @Test
+    void trasUnDespliegueElSplitPublicadoDiceQueLaOrdenEsDeAntes() {
+        Instant edited = NOON.minus(Duration.ofDays(20));
+        use(settings(true, false), WITH_ORDER);
+        rows = List.of(new Row(new ItemResponse(1L, 7L, "SAN.MC", "SAN", null, "Santander", List.of(), null, null, null,
+                null, true, 12d, null, List.of(), false, null, null, null, null, edited, edited), row("REGULAR").quote(), null, row("REGULAR").metrics()));
+        when(touched.findByUserIdOrderByTouchedAtAscIdAsc(user)).thenReturn(List.of());
+        java.time.LocalDate day = java.time.LocalDate.parse("2026-11-06");
+        java.time.LocalDate today = java.time.LocalDate.parse("2026-11-26");
+        when(market.splitAfter("SAN.MC", day, today, true)).thenReturn(true);
+        tick(NOON);
+        verify(touched, never()).saveAndFlush(any());
+        when(market.splitAfter("SAN.MC", day, today, true)).thenReturn(false);
+        tick(NOON.plusSeconds(10));
+        verify(touched, times(1)).saveAndFlush(any());
+    }
+
+    @Test
     void anOrderFromBeforeASplitIsNotTouchedByIt() {
         use(settings(true, false), WITH_ORDER);
         rows = List.of(orderRow("REGULAR"));

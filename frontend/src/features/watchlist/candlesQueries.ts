@@ -23,7 +23,12 @@ export const candlesQuery = (symbol: string) => ({
 /** Las de toda la historia del valor: tardan más y solo se piden cuando no bastan los cinco años de `candlesQuery`. */
 export const allCandlesQuery = (symbol: string) => ({
   queryKey: ['candles', symbol, 'max'] as const,
-  queryFn: () => api.allCandles(symbol),
+  queryFn: async () => {
+    const all = await api.allCandles(symbol);
+    // Vacía es que ninguna fuente ha contestado: como fallo, no se queda guardada seis horas.
+    if (!all.candles.length) throw new Error('Sin histórico');
+    return all;
+  },
   staleTime: 6 * 3_600_000,
   retry: false,
 });

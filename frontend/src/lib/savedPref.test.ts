@@ -2,7 +2,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { beforeAsking, noteSave } from '../api/userData.ts';
 
-const server = vi.hoisted(() => ({ prefs: {} as Record<string, unknown> }));
+const server = vi.hoisted(() => ({ prefs: {} as Record<string, unknown>, lost: false }));
 const pending = vi.hoisted(() => ({ values: {} as Record<string, unknown> }));
 vi.mock('../api/client.ts', () => ({
   api: {
@@ -10,7 +10,9 @@ vi.mock('../api/client.ts', () => ({
       const answered = noteSave('PATCH', '/api/prefs');
       await Promise.resolve();
       answered();
-      return { ...Object.assign(server.prefs, patch) };
+      const saved = { ...Object.assign(server.prefs, patch) };
+      if (server.lost) throw new Error('sin respuesta');
+      return saved;
     },
   },
 }));
@@ -24,6 +26,7 @@ describe('guardar el efectivo o los pesos', () => {
     qc = new QueryClient();
     qc.setQueryData(['prefs'], { efectivo: 1, orden: 'viejo' }, { updatedAt: 1 });
     server.prefs = { efectivo: 1, orden: 'de otro dispositivo' };
+    server.lost = false;
     pending.values = {};
   });
   const cached = () => qc.getQueryData(['prefs']);
@@ -41,6 +44,12 @@ describe('guardar el efectivo o los pesos', () => {
     pending.values = { orden: 'pendiente' };
     await savePref(qc, 'efectivo', 2);
     expect(cached()).toEqual({ efectivo: 2, orden: 'pendiente' });
+  });
+
+  it('si la respuesta se pierde, lo dice y se vuelve a pedir lo que hay', async () => {
+    server.lost = true;
+    await expect(savePref(qc, 'efectivo', 2)).rejects.toThrow('sin respuesta');
+    expect(qc.getQueryState(['prefs'])!.isInvalidated).toBe(true);
   });
 
   it('con otro guardado cruzado solo pone lo suyo', async () => {
