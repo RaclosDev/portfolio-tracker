@@ -13,6 +13,9 @@ export function understood(raw: string, n: number | null): string {
   return `= ${n.toLocaleString(LOCALE, { maximumFractionDigits: 6, useGrouping: 'always' as unknown as boolean })}`;
 }
 
+/** Una cantidad que se va a escribir en un campo, sin los restos de sumar decimales: 61,476 y no 61,47599999999999. */
+export const tidy = (v: number) => Number(v.toFixed(8));
+
 /**
  * Proporción de un split escrita a mano: un número (2, 0,5) o «nuevas:antiguas» («1:3» o «1/3» en un contrasplit de
  * 3 a 1), con la misma función que la importación (`importRatio`). Escrita con decimales (0,3333), 300 acciones se

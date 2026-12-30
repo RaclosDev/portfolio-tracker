@@ -48,6 +48,17 @@ class WidgetCalculatorTest {
     }
 
     @Test
+    void itIsOnlyTodaysWhenEverythingThatMovesIs() {
+        List<Operation> ops = List.of(op("2025-01-10", "SAN", OperationType.BUY, 100, 500), op("2025-01-10", "KO", OperationType.BUY, 10, 400));
+        Quote san = quote("EUR", 10, 9.5, "2026-12-22T09:00:00Z");
+        // A las diez de la mañana, lo de EE. UU. es de la sesión de ayer: las cifras no cambian, la palabra sí.
+        WidgetSummary s = compute(ops, Map.of("SAN", san, "KO", quote("USD", 60, 62.5, "2026-12-21T21:00:00Z")));
+        assertThat(s.changeEur()).isEqualTo(30);
+        assertThat(s.today()).isFalse();
+        assertThat(compute(ops, Map.of("SAN", san, "KO", quote("USD", 60, 62.5, "2026-12-22T15:00:00Z"))).today()).isTrue();
+    }
+
+    @Test
     void whatIsLeftIsTheLastThingBought() {
         // Dos compras de hoy, a 10 y a 12, y una venta de diez: quedan las de 12 (FIFO), que valen 13. Antes salía +30.
         WidgetSummary s = compute(List.of(op("2026-12-22", "SAN", OperationType.BUY, 10, 100), op("2026-12-22", "SAN", OperationType.BUY, 10, 120),

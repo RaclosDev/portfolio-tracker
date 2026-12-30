@@ -89,6 +89,9 @@ export function beforeAsking(qc: QueryClient, { own = 0, newest = false } = {}) 
   };
 }
 
+/** Quien no pudo traerlas: se le piden otra vez con la cartera siguiente. */
+const owesPrefs = new WeakSet<QueryClient>();
+
 /**
  * Las preferencias nombran operaciones por su número. Si falta alguna que había (borrada, o todas con otro número tras
  * restaurar una copia en otro dispositivo), se vuelven a pedir antes de enseñar la cartera nueva: con las de antes, el
@@ -96,7 +99,10 @@ export function beforeAsking(qc: QueryClient, { own = 0, newest = false } = {}) 
  */
 export async function withItsPrefs<T extends { operations: readonly { id: number }[] }>(qc: QueryClient, before: T | undefined, next: T, askPrefs: () => Promise<unknown>): Promise<T> {
   const ids = new Set(next.operations.map((o) => o.id));
-  if (before?.operations.some((o) => !ids.has(o.id))) await qc.fetchQuery({ queryKey: ['prefs'], queryFn: askPrefs, staleTime: 0 }).catch(() => undefined);
+  if (owesPrefs.has(qc) || before?.operations.some((o) => !ids.has(o.id))) {
+    owesPrefs.add(qc);
+    await qc.fetchQuery({ queryKey: ['prefs'], queryFn: askPrefs, staleTime: 0 }).then(() => owesPrefs.delete(qc), () => undefined);
+  }
   return next;
 }
 

@@ -99,10 +99,10 @@ export interface SnapshotInfo {
 
 export interface Issue { path: string; message: string }
 
-/** La API manda cada fallo de validación como «campo: mensaje»; la demo, ya separado. */
+/** La API manda cada fallo de validación como «campo: mensaje» (en una operación, «operation · campo: mensaje»); la demo, ya separado. */
 const toIssue = (issue: string | Issue): Issue => {
   if (typeof issue !== 'string') return issue;
-  const [, path = '', message = issue] = /^([\w.[\]]+): (.*)$/s.exec(issue) ?? [];
+  const [, path = '', message = issue] = /^(?:(?:operation|instrument) · )?([\w.[\]]+): (.*)$/s.exec(issue) ?? [];
   return { path, message };
 };
 

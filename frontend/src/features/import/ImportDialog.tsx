@@ -1,9 +1,10 @@
 import { ApiError, DEMO, isUnconfirmed } from '../../api/client.ts';
 import { invalidateUserData } from '@/api/bootstrap.ts';
-import type { ImportRow, Quote, WatchList } from '@/shared';
+import { localToday, type ImportRow, type Item, type Quote, type WatchList } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { api } from '../../api/client.ts';
+import { keys } from '../../api/hooks.ts';
 import { formError } from '../../components/feedback.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
@@ -11,7 +12,7 @@ import { listOfSheet, type ReadSheet } from '../../lib/excel.ts';
 import { price, qty, shortDate } from '../../lib/format.ts';
 import { listCreator } from './ensureList.ts';
 import { quoteLoader } from './quoteBatches.ts';
-import { FIELD_LABEL, normalize, parseTable, symbolCandidates, tickersWithMarket, type DateOrder, type DecimalSeparator, type Field, type ParsedTable } from '../../lib/importTable.ts';
+import { FIELD_LABEL, normalize, overStored, parseTable, symbolCandidates, tickersWithMarket, type DateOrder, type DecimalSeparator, type Field, type ParsedTable } from '../../lib/importTable.ts';
 
 /** Sufijos de Yahoo para tickers que vienen sin mercado (como en el Excel con datos de Microsoft). */
 const SUFFIXES = [
@@ -31,6 +32,7 @@ interface Props {
   defaultListId: number | null;
   /** Importe por defecto de Ajustes: si una fila trae ese mismo importe, no se fija (sigue al de Ajustes). */
   defaultInvest: number;
+  baseCurrency: string;
   onClose: () => void;
   onDone: (listId: number, message: string) => void;
 }
@@ -44,14 +46,14 @@ const proposedSuffix = (s: ReadSheet & { table: ParsedTable | null }) =>
   s.table?.rows.some((r) => !/[.\s]/.test(r.symbol)) && !tickersWithMarket(s.data[s.table.headerRow]!) ? '.MC' : '';
 
 /** Lo que trae la fila además de los precios: cuánto invertir y las órdenes. Bajo el valor, que en su columna quedaba fuera de la vista. */
-const plan = (r: ImportRow, currency?: string | null) => {
+const plan = (r: ImportRow, stored: Item | undefined, currency?: string | null) => {
   const order = (name: string, at?: number | null, until?: string | null) =>
     `Orden de ${name}${at ? ` a ${price(at, currency)}` : ''}${until ? ` hasta ${shortDate(until)}` : ''}`;
   return [
     r.investAmount != null && `Invertir ${qty(r.investAmount)}`,
     r.sharesOverride != null && `Acciones fijadas: ${qty(r.sharesOverride)}`,
-    r.orderActive && order('compra', r.orderPrice, r.orderUntil),
-    r.sellOrderActive && order('venta', r.sellOrderPrice, r.sellOrderUntil),
+    r.orderActive ? order('compra', r.orderPrice, r.orderUntil) : r.orderActive === false && stored?.orderActive && 'Se quita la orden de compra',
+    r.sellOrderActive ? order('venta', r.sellOrderPrice, r.sellOrderUntil) : r.sellOrderActive === false && stored?.sellOrderActive && 'Se quita la orden de venta',
   ].filter((line): line is string => !!line);
 };
 
@@ -80,13 +82,13 @@ function SymbolCell({ label, initial, onCommit }: { label: string; initial: stri
  * Vista previa de la importación: qué columnas se han reconocido, a qué valor de Yahoo corresponde
  * cada ticker (se puede corregir) y a qué lista va. Nada se guarda hasta pulsar «Importar».
  */
-export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultInvest, onClose, onDone }: Props) {
+export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultInvest, baseCurrency, onClose, onDone }: Props) {
   // Lo elegido para los números y las fechas que admiten dos lecturas; sin elegir, decide cada columna.
   const [decimal, setDecimal] = useState<DecimalSeparator | ''>('');
   const [dates, setDates] = useState<DateOrder | ''>('');
   const parsedSheets = useMemo(
-    () => sheets.map((s) => ({ ...s, table: parseTable(s.data, { decimal: decimal || undefined, dates: dates || undefined }) })),
-    [sheets, decimal, dates],
+    () => sheets.map((s) => ({ ...s, table: parseTable(s.data, { decimal: decimal || undefined, dates: dates || undefined, base: baseCurrency }) })),
+    [sheets, decimal, dates, baseCurrency],
   );
   const firstValid = Math.max(0, parsedSheets.findIndex((s) => s.table?.rows.length));
   const [sheetIdx, setSheetIdx] = useState(firstValid);
@@ -107,9 +109,9 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
   /** Lista nueva ya creada en un intento que falló: el reintento la reutiliza en vez de crear otra. */
   const ensureNewList = useMemo(() => listCreator(api.createList, api.deleteList), []);
 
-  const rows = table?.rows ?? [];
+  const parsed = table?.rows ?? [];
   // Para cada fila, los símbolos a probar en orden: el editado, o el del fichero con el sufijo y sin él.
-  const candidates = rows.map((r, i) => {
+  const candidates = parsed.map((r, i) => {
     const edited = edits[i]?.trim().toUpperCase();
     if (edited) return [edited.replace(/\s+/g, '')];
     return symbolCandidates(r.symbol, suffix);
@@ -124,6 +126,13 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
   });
   const found = new Map<string, Quote>((quotesQ.data ?? []).map((q) => [q.symbol, q]));
   const resolved = candidates.map((c) => c.find((s) => found.has(s)) ?? null);
+  // Lo que ya hay en esa lista: lo que se enseña es lo que quedará.
+  const itemsQ = useQuery({ queryKey: keys.items, queryFn: api.items, enabled: listId !== NEW_LIST, staleTime: 0 });
+  const storedOf = new Map(listId === NEW_LIST ? [] : (itemsQ.data ?? []).filter((i) => i.listId === listId).map((i) => [i.symbol, i]));
+  const storedAt = (i: number) => storedOf.get(resolved[i] ?? '');
+  const today = localToday();
+  const rows = parsed.map((r, i) => overStored(r, storedAt(i), { today, defaultInvest, unsure: table?.unsureInvest.get(r.symbol) }));
+  const known = listId === NEW_LIST || (!!itemsQ.data && !itemsQ.isFetching);
   const missing = quotesQ.data ? resolved.filter((s) => !s).length : 0;
   // Lo que no se encuentra, primero. Lo corregido se queda arriba: que la fila no salte al arreglarla.
   const order = rows.map((_, i) => i);
@@ -133,7 +142,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
   }
   const doubts = table?.doubts;
   const doubtful = !!(doubts?.decimal || doubts?.dates);
-  const ready = rows.length > 0 && !doubtful && !quotesQ.isFetching && !!quotesQ.data;
+  const ready = rows.length > 0 && !doubtful && known && !quotesQ.isFetching && !!quotesQ.data;
   const toImport: ImportRow[] = rows.flatMap((r, i) => {
     if (!resolved[i]) return [];
     const { investAmount, ...rest } = r;
@@ -312,6 +321,12 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
               <button type="button" className="btn btn--small" onClick={() => void quotesQ.refetch()}>Reintentar</button>
             </div>
           )}
+          {listId !== NEW_LIST && itemsQ.isError && !itemsQ.isFetching && (
+            <div className="error-box" role="alert">
+              No se pudo leer lo que hay en la lista.{' '}
+              <button type="button" className="btn btn--small" onClick={() => void itemsQ.refetch()}>Reintentar</button>
+            </div>
+          )}
           {missing > 0 && (
             <p className="notice" role="status">
               {DEMO ? `${missing === 1 ? '1 valor no está' : `${missing} valores no están`} en la demo. Con tu cuenta puedes importar cualquiera.`
@@ -359,7 +374,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
                         ) : (
                           DEMO ? <span className="muted">No está en la demo</span> : <span className="error-text">No encontrado</span>
                         )}
-                        {plan(r, q?.currency).map((line) => <span key={line} className="sub import-plan">{line}</span>)}
+                        {plan(r, storedAt(i), q?.currency).map((line) => <span key={line} className="sub import-plan">{line}</span>)}
                       </td>
                       <td className="al-right num">{r.buyPrices?.map((p) => price(p, q?.currency)).join(' · ') ?? '–'}</td>
                       <td className="al-right num">{r.sellPrices?.map((p) => price(p, q?.currency)).join(' · ') ?? '–'}</td>
@@ -373,7 +388,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
           <p className="small">
             <strong>Columnas reconocidas:</strong> {recognized.join(', ')}.
             {calculatedShares && <span className="muted"> «Acciones» se calcula y no se importa: usa «Acciones fijadas».</span>}
-            {table.skipped > 0 && <span className="muted"> {table.skipped} filas sin ticker o repetidas se ignoran.</span>}
+            {table.skipped > 0 && <span className="muted"> {table.skipped === 1 ? '1 fila sin ticker o repetida se ignora' : `${table.skipped} filas sin ticker o repetidas se ignoran`}.</span>}
           </p>
         </>
       )}

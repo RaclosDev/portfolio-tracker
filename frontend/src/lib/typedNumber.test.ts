@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitRatio, understood } from './typedNumber.ts';
+import { splitRatio, tidy, understood } from './typedNumber.ts';
 
 describe('cómo se ha entendido un número tecleado', () => {
   it('«1.500» se enseña como 1,5 (el punto es la tecla decimal)', () => {
@@ -32,4 +32,10 @@ describe('proporción de un split escrita a mano', () => {
     expect(splitRatio('0:3').error).toBeTruthy();
     expect(splitRatio('tres').error).toBeTruthy();
   });
+});
+
+it('una cantidad que se escribe en un campo va sin restos de sumar decimales', () => {
+  expect(tidy(Array.from({ length: 12 }, () => 5.123).reduce((s, x) => s + x, 0))).toBe(61.476);
+  expect(tidy(58 * 0.1)).toBe(5.8);
+  expect(tidy(0.00012345)).toBe(0.00012345);
 });

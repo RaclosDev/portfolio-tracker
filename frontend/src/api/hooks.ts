@@ -216,12 +216,3 @@ export function usePortfolioSplits(enabled: boolean) {
   return useQuery({ enabled, queryKey: [...keys.portfolio, 'splits'], queryFn: api.portfolioSplits, staleTime: 60 * 60_000, retry: false });
 }
 
-/** Minigráficos de 1 año de los valores en cartera. */
-export function useSparklines1y(symbols: string[]) {
-  return useQuery({
-    queryKey: ['sparklines-1y', symbols.join(',')],
-    queryFn: () => api.sparklines(symbols, '1y'),
-    enabled: symbols.length > 0,
-    staleTime: 30 * 60_000,
-  });
-}

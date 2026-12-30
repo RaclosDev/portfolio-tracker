@@ -60,6 +60,9 @@ export function useCarteraModel(view: CarteraView | undefined): CarteraModel | n
   return useMemo(() => (view ? buildModel(view) : null), [view]);
 }
 
+/** Con filtros puestos, lo que sale de la pantalla (el resumen del año, el PDF) dice que no es la cartera entera. */
+export const FILTERED_SCOPE = 'Solo lo que dejan ver los filtros';
+
 /** Cuántos valores se tienen: los abiertos y los que han salido enteros en un traspaso que no ha llegado. */
 export const heldCount = (v: CarteraValuation) => new Set([...v.open, ...v.transit].map((r) => r.ticker)).size;
 

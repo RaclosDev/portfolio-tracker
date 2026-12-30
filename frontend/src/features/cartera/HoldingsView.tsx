@@ -3,12 +3,13 @@ import { averageNativePrice, brokerShares, DEFAULT_SETTINGS, DEFAULT_TAG_NAMES, 
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { useItems, useSettings, useSparklines1y } from '../../api/hooks.ts';
+import { useItems, useSettings } from '../../api/hooks.ts';
+import { useSparklines } from '../../api/sparklines.ts';
 import { sellListing } from './watchItem.ts';
 import type { TypeFilter } from '../watchlist/TagFilters.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
-import { anyQuoteToday, QuoteAge } from '../../components/QuoteAge.tsx';
+import { dayLabel, QuoteAge } from '../../components/QuoteAge.tsx';
 import { avgPrice, MINOR_CURRENCY, money, qty, pct, price, shortDate } from '../../lib/format.ts';
 import { Sparkline } from '../watchlist/Sparkline.tsx';
 import { useEur } from './useEur.ts';
@@ -88,9 +89,9 @@ function NameCell({ r, open, onOpen, onTag, quote, status }: { r: HoldingRow | C
 
 /** «En cartera»: lo que tienes hoy, cuánto vale y cuánto llevas ganado con cada valor. */
 type MobileCol = 'unrealized' | 'day' | 'historic';
-const MOBILE_COLS: [MobileCol, string][] = [['unrealized', 'Latente'], ['day', 'Hoy'], ['historic', 'Total']];
+const MOBILE_COLS: MobileCol[] = ['unrealized', 'day', 'historic'];
 const MOBILE_COL_KEY = 'watchlist.cartera.columnaMovil';
-const isMobileCol = (v: unknown) => MOBILE_COLS.some(([id]) => id === v);
+const isMobileCol = (v: unknown) => MOBILE_COLS.some((id) => id === v);
 
 export function HoldingsView({ model, onOpen, onTag, expanded }: { model: CarteraModel; onOpen: (ticker: string) => void; onTag?: OnTag; expanded?: (ticker: string, rows: CarteraRowBase[]) => ReactNode | null }) {
   const [savedCol, saveMobileCol] = useAccountPref<MobileCol>(MOBILE_COL_KEY, 'unrealized', isMobileCol);
@@ -105,6 +106,8 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
   const pickMobileCol = (col: MobileCol) => { setForced(null); saveMobileCol(col); };
   const eur = useEur();
   const { open, summary: s } = model.valuation;
+  const day = dayLabel(open);
+  const mobileLabels: Record<MobileCol, string> = { unrealized: 'Latente', day, historic: 'Total' };
   // Los precios de venta que tienes puestos en Vigilar: la fila avisa si ya ha llegado o le falta poco.
   const items = useItems().data;
   const bands = (useSettings().data ?? DEFAULT_SETTINGS).bands;
@@ -119,7 +122,7 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
   const second = (r: HoldingRow) => !!r.inTransit && open.some((x) => x.ticker === r.ticker);
   const held = heldCount(model.valuation);
   const symbols = open.map((r) => r.instrument?.symbol).filter((x): x is string => !!x);
-  const sparks = useSparklines1y(symbols);
+  const sparks = useSparklines(symbols, '1y');
   const maxValue = Math.max(0, ...rows.map((r) => r.valueEur ?? 0));
   const maxHist = Math.max(0, ...rows.map((r) => Math.abs(r.historicEur ?? 0)));
   const income = (r: HoldingRow) => r.ledger.dividendsEur + r.ledger.otherIncomeEur;
@@ -245,7 +248,7 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
     },
     {
       id: 'day',
-      label: anyQuoteToday(open.map((r) => r.quote)) ? 'Hoy' : 'Última sesión',
+      label: day,
       align: 'right',
       title: 'Lo que ha ganado o perdido la posición en la sesión, en euros (con el cambio de divisa)',
       sort: (r) => r.dayChangeEur,
@@ -284,11 +287,11 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
   if (!rows.length) return <p className="empty">No tienes ningún valor en cartera ahora mismo.</p>;
   return (
     <>
-      {/* En el móvil caben tres columnas: la tercera la elige uno (Latente, Hoy o Total). Con más ancho salen todas. */}
+      {/* En el móvil caben tres columnas: la tercera la elige uno (Latente, la del día o Total). Con más ancho salen todas. */}
       <div className="segmented segmented--small cartera-open__pick" role="group" aria-label="Qué cifra ver en el móvil">
-        {MOBILE_COLS.map(([id, label]) => (
+        {MOBILE_COLS.map((id) => (
           <button key={id} type="button" className={mobileCol === id ? 'on' : undefined} aria-pressed={mobileCol === id} onClick={() => pickMobileCol(id)}>
-            {label}
+            {mobileLabels[id]}
           </button>
         ))}
       </div>
