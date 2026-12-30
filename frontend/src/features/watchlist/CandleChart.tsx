@@ -1407,6 +1407,15 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
     pickInterval(next.step, next.n);
   };
 
+  /** Las fechas a la vista, en vez del periodo: al mover la vista y cuando entran o salen velas (la repetición). */
+  const readRange = () => {
+    const r = chartRef.current?.timeScale().getVisibleLogicalRange();
+    const d = datesRef.current;
+    const a = r && d[Math.max(0, Math.ceil(r.from))];
+    const b = r && d[Math.min(d.length - 1, Math.floor(r.to))];
+    const next = a && b ? rangeTexts(a, b) : [];
+    setRangeText((prev) => (prev[0] === next[0] ? prev : next));
+  };
   // Al acercarse al principio de lo cargado (o pedir «Máx»), se trae toda la historia del valor.
   useEffect(() => {
     const chart = chartRef.current;
@@ -1414,16 +1423,11 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
     const ts = chart.timeScale();
     let frame = 0;
     const onRange = (r: LogicalRange | null) => {
-      if (r && performance.now() < userMoveRef.current) {
-        setCustom(true);
-        // Las fechas a la vista, en vez del periodo: una vez por fotograma.
+      const moved = !!r && performance.now() < userMoveRef.current;
+      if (moved) setCustom(true);
+      if (moved || customRef.current) {
         cancelAnimationFrame(frame);
-        frame = requestAnimationFrame(() => {
-          const d = datesRef.current;
-          const a = d[Math.max(0, Math.ceil(r.from))];
-          const b = d[Math.min(d.length - 1, Math.floor(r.to))];
-          setRangeText(a && b ? rangeTexts(a, b) : []);
-        });
+        frame = requestAnimationFrame(readRange);
       }
       if (!r || r.from >= 30) return;
       const s = stepRef.current;
@@ -1514,6 +1518,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
       viewRef.current = stepText;
       savedRangeRef.current = null;
     }
+    if (customRef.current) requestAnimationFrame(readRange);
     prim.update();
     breaksRef.current.set(datesRef.current, sessionBreaksRef.current && isIntraday(shown));
     extRef.current.set(bars.map((b) => b.s), isIntraday(shown));
