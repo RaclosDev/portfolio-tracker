@@ -47,7 +47,7 @@ import { checkOperation, type OperationField, type OperationProblem } from './op
 
 /** Campo del formulario de cada dato que puede rechazar el servidor. */
 const ISSUE_FIELDS: Record<string, OperationField[]> = {
-  shares: ['op-shares'], price: ['op-price'], fees: ['op-fees', 'op-fees2'], fxRate: ['op-fx'], amountEur: ['op-amount', 'op-gross'], splitRatio: ['op-ratio'], dayOrder: ['op-dayorder'], transferRef: ['op-transfer-ref'],
+  date: ['op-date'], currency: ['op-currency'], shares: ['op-shares'], price: ['op-price'], fees: ['op-fees', 'op-fees2'], fxRate: ['op-fx'], amountEur: ['op-amount', 'op-gross'], splitRatio: ['op-ratio'], dayOrder: ['op-dayorder'], transferRef: ['op-transfer-ref'],
   withholdingEs: ['op-wh-es', 'op-wh-sale'], withholdingForeign: ['op-wh-f'],
 };
 /** El que está a la vista: el mismo dato va en un campo o en otro según el tipo de operación. */
@@ -661,7 +661,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
             </div>
             <div className="field">
               <label htmlFor="op-broker">Bróker</label>
-              <input id="op-broker" list="op-brokers" value={broker} onChange={(e) => { setBroker(e.target.value); setBrokerTouched(true); }} placeholder="Opcional" />
+              <input id="op-broker" list="op-brokers" maxLength={40} value={broker} onChange={(e) => { setBroker(e.target.value); setBrokerTouched(true); }} placeholder="Opcional" />
               <datalist id="op-brokers">
                 {brokerOptions.map((b) => (
                   <option key={b} value={b} />
@@ -874,7 +874,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
           </div>
           <div className="field field--wide">
             <label htmlFor="op-notes">Notas</label>
-            <input id="op-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <input id="op-notes" maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
           <label className="check">
             <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} /> Marcar para revisar
