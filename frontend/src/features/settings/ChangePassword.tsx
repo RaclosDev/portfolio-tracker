@@ -3,6 +3,7 @@ import { ApiError, api } from '../../api/client.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { errorText, toast } from '../../components/feedback.tsx';
 import { nativeToken } from '../../lib/nativePush.ts';
+import { useRefocus } from '../auth/useRefocus.ts';
 import { MIN_PASSWORD, newPasswordProblem } from '../auth/passwordRules.ts';
 
 /** Cambiar la contraseña con la sesión abierta. El servidor cierra las demás sesiones y deja abierta la de aquí. */
@@ -20,6 +21,7 @@ function ChangePasswordDialog({ email, onClose }: { email: string; onClose: () =
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [busy, setBusy] = useState(false);
+  const refocus = useRefocus(busy);
   const [error, setError] = useState<string | null>(null);
 
   const submit = async (e: FormEvent) => {
@@ -36,6 +38,7 @@ function ChangePasswordDialog({ email, onClose }: { email: string; onClose: () =
       setError(err instanceof ApiError && err.status === 403
         ? 'La contraseña actual no es correcta.'
         : errorText(err, 'No se pudo cambiar la contraseña. Vuelve a intentarlo.'));
+      refocus.current = err instanceof ApiError && err.status === 403 ? 'change-password-current' : 'change-password-next';
       setBusy(false);
     }
   };

@@ -5,6 +5,7 @@ import { errorText } from '../../components/feedback.tsx';
 import { currentSubscription } from '../../lib/push.ts';
 import { leaveAccount } from '../../lib/signOut.ts';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton.tsx';
+import { useRefocus } from '../auth/useRefocus.ts';
 
 /**
  * Borrar la cuenta con todos sus datos (lo exige Google Play a las apps que permiten crear cuentas).
@@ -26,6 +27,7 @@ function DeleteAccountDialog({ session, onClose }: { session: Session; onClose: 
   const withPassword = session.user?.hasPassword !== false;
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const refocus = useRefocus(busy);
   const [error, setError] = useState<string | null>(null);
 
   const remove = async (confirmation: { password?: string; credential?: string }) => {
@@ -39,6 +41,7 @@ function DeleteAccountDialog({ session, onClose }: { session: Session; onClose: 
       await leaveAccount();
     } catch (err) {
       setError(errorText(err, 'No se pudo borrar la cuenta. Vuelve a intentarlo.'));
+      refocus.current = 'delete-account-password';
       setBusy(false);
     }
   };
