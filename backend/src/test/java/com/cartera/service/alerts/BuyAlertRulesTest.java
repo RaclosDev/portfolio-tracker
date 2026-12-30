@@ -102,6 +102,37 @@ class BuyAlertRulesTest {
         }
     }
 
+    @Test
+    void quitarUnValorYDeshacerNoRepiteSusAvisos() {
+        ItemResponse before = item(List.of(12d), List.of(9d));
+        ItemResponse order = orders(12d, TODAY, 9d, TODAY.plusDays(1));
+        for (ItemResponse i : List.of(before, order)) {
+            var first = run(row(i, 10d, false), EMPTY, T0);
+            assertThat(first.alerts()).hasSize(i == before ? 2 : 4);
+            var gone = AlertRules.evaluate(List.of(), first.memory(), ALL, T0.plusSeconds(10));
+            ItemResponse back = withId(i, 2L);
+            var again = run(row(back, 10d, false), gone.memory(), T0.plusSeconds(20));
+            assertThat(again.alerts()).isEmpty();
+            // Y tampoco cuando se olvida lo de la fila de antes.
+            assertThat(run(row(back, 10d, false), again.memory(), T0.plus(Duration.ofHours(13))).alerts()).isEmpty();
+            // Otro precio sí es nuevo.
+            assertThat(run(row(withId(item(List.of(11d), List.of()), 3L), 10d, false), gone.memory(), T0.plusSeconds(20)).alerts()).hasSize(1);
+        }
+    }
+
+    @Test
+    void enDosListasSeAvisaDeCadaUnaComoSiempre() {
+        ItemResponse i = item(List.of(12d), List.of());
+        var r = AlertRules.evaluate(List.of(row(i, 10d, false), row(withId(i, 2L), 10d, false)), EMPTY, ALL, T0);
+        assertThat(r.alerts()).hasSize(2);
+    }
+
+    private static ItemResponse withId(ItemResponse i, long id) {
+        return new ItemResponse(id, 1L, i.symbol(), i.ticker(), i.isin(), i.name(), i.buyPrices(), null, null, null, null,
+                i.orderActive(), i.orderPrice(), i.orderUntil(), i.sellPrices(), i.sellOrderActive(), i.sellOrderPrice(), i.sellOrderUntil(),
+                null, null, null, null);
+    }
+
     // --- P2-24: precio que no es reciente
 
     @Test
@@ -145,7 +176,8 @@ class BuyAlertRulesTest {
                     assertThat(a.body()).contains("quítala de la app");
                 });
         // Renovada: la fecha antigua se olvida.
-        assertThat(run(row(orders(null, null, 20d, TODAY.plusDays(30)), 12d, false), first.memory(), T0).memory().notified()).isEmpty();
+        assertThat(run(row(orders(null, null, 20d, TODAY.plusDays(30)), 12d, false), first.memory(), T0).memory().notified())
+                .allSatisfy((key, at) -> assertThat(key).startsWith("v:"));
     }
 
     // --- P2-24: valores silenciados

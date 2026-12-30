@@ -113,6 +113,14 @@ public final class AlertRules {
             return at != null && Duration.between(Instant.parse(at), now).compareTo(COOLDOWN) < 0;
         };
         java.util.function.Consumer<Pending> push = p -> {
+            // Quitado de la lista y recuperado («Deshacer»), o pasado a otra: es otra fila con lo mismo ya avisado.
+            String told = toldKey(p, symbols.getOrDefault(p.itemId(), ""));
+            String at = memory.notified().get(told);
+            if (at != null && Duration.between(Instant.parse(at), now).compareTo(COOLDOWN) < 0) {
+                notified.put(p.key(), at);
+                return;
+            }
+            notified.put(told, nowIso);
             notified.put(p.key(), nowIso);
             alerts.add(new Alert(p.kind(), p.itemId(), symbols.getOrDefault(p.itemId(), ""), p.title(), p.body()));
         };
@@ -242,6 +250,11 @@ public final class AlertRules {
             return Duration.between(Instant.parse(e.getValue()), now).compareTo(COOLDOWN) >= 0;
         });
         return new Evaluation(alerts, new Memory(levels, notified, memory.bands()));
+    }
+
+    /** La clave de un aviso con el símbolo en vez del número de la fila: {@code v:SAN.MC:12:reached}. */
+    private static String toldKey(Pending p, String symbol) {
+        return "v:" + symbol + ":" + p.key().replaceFirst("(^|:)" + p.itemId() + ":", "$1");
     }
 
     /** Un aviso decidido, con la clave con la que se recuerda. */
