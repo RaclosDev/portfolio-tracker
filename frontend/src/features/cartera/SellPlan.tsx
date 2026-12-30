@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { api } from '../../api/client.ts';
 import { invalidateUserData } from '../../api/bootstrap.ts';
-import { ifUnanswered, useSettings } from '../../api/hooks.ts';
+import { ifUnanswered, patchItem, useSettings } from '../../api/hooks.ts';
 import { USER_DATA } from '../../api/userData.ts';
 import { errorText, toast } from '../../components/feedback.tsx';
 import { BackClose } from '../../components/backClose.ts';
@@ -84,8 +84,9 @@ export function SellPlan({ symbol, isin, name, price, stale, average, currency, 
     setError(null);
     try {
       if (item) {
-        const patch = changes(openedItem ?? NO_SELL, data);
-        if (Object.keys(patch).length) await api.updateItem(item.id, patch);
+        const seen = openedItem ?? { ...item, ...NO_SELL };
+        const patch = changes(seen, data);
+        if (Object.keys(patch).length) await patchItem(seen, patch);
       }
       else {
         const lists = await api.lists();

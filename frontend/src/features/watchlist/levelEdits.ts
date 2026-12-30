@@ -1,28 +1,31 @@
 import { computeMetrics, localToday, type Item, type Settings, type WatchlistRow } from '@/shared';
-import { nextLevels } from './sell.ts';
+import { mergeLevels } from '../../lib/itemMerge.ts';
 
 /** Precios cambiados en la tabla que el servidor aún no ha confirmado, por valor. */
 export type LevelEdits = Readonly<Record<number, Partial<Pick<Item, 'buyPrices' | 'sellPrices'>>>>;
 
+/** De los precios que se vieron a los que se dejan. `undo`: al deshacer, lo que ya no está como se dejó no se toca. */
+export interface LevelChange { from: readonly number[]; to: readonly number[]; undo?: boolean }
+
 /**
- * Guarda los precios cambiados en la tabla. Cada guardado manda la lista entera de compra (o de venta), así que el
- * segundo cambio tiene que partir de lo que dejó el primero aunque el servidor no haya contestado: antes partía de la
- * fila de siempre y lo deshacía. Los envíos de un mismo valor van en orden, de uno en uno.
+ * Guarda los precios cambiados en la tabla y los enseña desde ya. El segundo cambio parte de lo que dejó el primero aunque
+ * el servidor no haya contestado: antes partía de la fila de siempre y lo deshacía. Los envíos de un mismo valor van en
+ * orden, de uno en uno, y cada uno manda solo su cambio (ver `mergeLevels`).
  */
 export function createLevelSaver(
-  send: (id: number, data: LevelEdits[number]) => Promise<unknown>,
+  send: (id: number, field: 'buyPrices' | 'sellPrices', change: LevelChange) => Promise<unknown>,
   onChange: (edits: LevelEdits) => void,
 ) {
   let edits: LevelEdits = {};
   const last = new Map<number, Promise<unknown>>();
   const set = (next: LevelEdits) => onChange((edits = next));
-  return (item: Pick<Item, 'id' | 'buyPrices' | 'sellPrices'>, side: 'buy' | 'sell', index: number, value: number | null | ((current: readonly number[]) => number[])): Promise<unknown> => {
+  return (item: Pick<Item, 'id' | 'buyPrices' | 'sellPrices'>, side: 'buy' | 'sell', make: (shown: readonly number[]) => LevelChange): Promise<unknown> => {
     const { id } = item;
     const field = side === 'sell' ? 'sellPrices' : 'buyPrices';
     const current = edits[id]?.[field] ?? item[field] ?? [];
-    const next = typeof value === 'function' ? value(current) : nextLevels(current, index, value);
-    set({ ...edits, [id]: { ...edits[id], [field]: next } });
-    const saved = (last.get(id) ?? Promise.resolve()).catch(() => undefined).then(() => send(id, { [field]: next }));
+    const change = make(current);
+    set({ ...edits, [id]: { ...edits[id], [field]: mergeLevels(change.from, change.to, current, change.undo) } });
+    const saved = (last.get(id) ?? Promise.resolve()).catch(() => undefined).then(() => send(id, field, change));
     last.set(id, saved);
     return saved.finally(() => {
       if (last.get(id) !== saved) return; // hay otro detrás: lo pintado sigue siendo lo suyo
