@@ -15,7 +15,8 @@ import {
   type TickerLedger,
 } from '@/shared';
 import { InfoTip } from '../../components/HoverInfo.tsx';
-import { useCallback, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { isUnanswered } from '../../api/client.ts';
 import { useOperationMutations, usePortfolioComposition } from '../../api/hooks.ts';
 import { avgPrice, money, pct, qty, price, share, shortDate, shortMoney } from '../../lib/format.ts';
 import { signed, type CarteraModel } from './model.ts';
@@ -24,7 +25,7 @@ import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { formError } from '../../components/feedback.tsx';
 import { BackClose } from '../../components/backClose.ts';
 import { askDiscard, useUnsaved } from '../../components/unsaved.ts';
-import { changes } from '../../lib/changes.ts';
+import { Attempts } from '../../lib/changes.ts';
 import { instrumentData, rebaseFields, storedFields } from './instrumentFields.ts';
 import { heldFor } from './heldFor.ts';
 import { fixedCurrency, inOther, ratioLabel } from './operationCurrency.ts';
@@ -320,6 +321,8 @@ function InstrumentFields({ model, ticker, compact, onDiscard }: { model: Carter
   /** Lo que tiene la cuenta, y lo que tenía la última vez que se miró. */
   const now = storedFields(inst);
   const [was, setWas] = useState(now);
+  const [attempts] = useState(() => new Attempts());
+  useEffect(() => attempts.forget(), [attempts, was]);
   /** Lo guardado, con lo que rellena su cotización: dejarlo todo como estaba no es un cambio. */
   const [saved, setSaved] = useState(form);
   // Lo cambiado en otro dispositivo se ve aquí, salvo en el campo que se está escribiendo.
@@ -347,12 +350,15 @@ function InstrumentFields({ model, ticker, compact, onDiscard }: { model: Carter
     setMsg(null);
     try {
       // Solo lo que cambia: con todo se deshacía lo cambiado en otro dispositivo, y con el tipo el servidor repasa el registro.
-      const patch = changes(instrumentData(was), instrumentData(form));
+      const patch = attempts.changes(instrumentData(was), instrumentData(form));
+      attempts.sent(patch);
       if (Object.keys(patch).length) await updateInstrument.mutateAsync({ ticker, patch });
+      attempts.answered();
       // Solo lo escrito aquí: mientras se guardaba ha podido llegar lo de otro dispositivo.
       setSaved((now) => now.map((v, i) => (form[i] !== saved[i] ? form[i]! : v)));
       setMsg('Guardado.');
     } catch (err) {
+      if (isUnanswered(err)) attempts.lost();
       setMsg(formError(err, 'No se pudo guardar.'));
     }
   };

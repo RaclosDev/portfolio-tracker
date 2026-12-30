@@ -10,33 +10,28 @@ import type {
 
 const pct = (to: number, from: number) => (to - from) / from;
 
+/** Estado de un nivel. El tramo es el del % que se ve, con un decimal: dos «-5,0 %» no pueden ser «Muy cerca» y «Cerca». */
+function statusOf(level: number, price: number | null, bands: Bands, reached: boolean): LevelStatus {
+  if (!price || price <= 0) return 'unknown';
+  if (reached) return 'reached';
+  const shown = Math.round(Math.abs(pct(level, price)) * 1000) / 10;
+  const near = Math.max(bands.near, bands.veryNear);
+  if (shown <= bands.veryNear) return 'veryNear';
+  if (shown <= near) return 'near';
+  return shown <= Math.max(bands.far, near) ? 'far' : 'veryFar';
+}
+
 /**
  * Estado de un nivel de compra respecto al precio actual:
- * en zona (precio ≤ nivel) · muy cerca (≤ veryNear %) · cerca (≤ near %) · lejos (≤ far %) · muy lejos.
+ * en zona (precio ≤ nivel, sin redondear) · muy cerca (≤ veryNear %) · cerca (≤ near %) · lejos (≤ far %) · muy lejos.
  */
-export function levelStatus(level: number, price: number | null, bands: Bands): LevelStatus {
-  if (price == null || price <= 0) return 'unknown';
-  if (price <= level) return 'reached';
-  const dist = -pct(level, price) * 100; // % que tiene que caer
-  const near = Math.max(bands.near, bands.veryNear);
-  if (dist <= bands.veryNear) return 'veryNear';
-  if (dist <= near) return 'near';
-  return dist <= Math.max(bands.far, near) ? 'far' : 'veryFar';
-}
+export const levelStatus = (level: number, price: number | null, bands: Bands) => statusOf(level, price, bands, price! <= level);
 
 /**
  * Estado de un nivel de venta, en espejo del de compra: en zona cuando el precio sube hasta el nivel (precio ≥ nivel);
  * cerca o lejos según el % que le falta por subir, con los mismos tramos.
  */
-export function sellLevelStatus(level: number, price: number | null, bands: Bands): LevelStatus {
-  if (price == null || price <= 0) return 'unknown';
-  if (price >= level) return 'reached';
-  const dist = pct(level, price) * 100; // % que tiene que subir
-  const near = Math.max(bands.near, bands.veryNear);
-  if (dist <= bands.veryNear) return 'veryNear';
-  if (dist <= near) return 'near';
-  return dist <= Math.max(bands.far, near) ? 'far' : 'veryFar';
-}
+export const sellLevelStatus = (level: number, price: number | null, bands: Bands) => statusOf(level, price, bands, price! >= level);
 
 /** Mayor = más urgente. */
 export const STATUS_RANK: Record<LevelStatus, number> = { reached: 5, veryNear: 4, near: 3, far: 2, veryFar: 1, unknown: 0 };

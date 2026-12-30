@@ -34,7 +34,7 @@ const ROWS: { quotes: Quote[]; seconds: number; reverse?: boolean }[] = [
     reverse: true,
     quotes: [
       ['Apple', 'AAPL', '$', 228.5, 205, 'US0378331005'],
-      ['iShares Core MSCI World', 'IWDA.AS', '€', 98.7, 94, 'IE00B4L5Y983'],
+      ['iShares Core MSCI World', 'IWDA.AS', '€', 98.7, 93, 'IE00B4L5Y983'],
       ['Telefónica', 'TEF.MC', '€', 4.31, 4.1, 'ES0178430E18'],
       ['Nestlé', 'NESN.SW', 'CHF', 76.4, 78, 'CH0038863350'],
       ['LVMH', 'MC.PA', '€', 612, 560, 'FR0000121014'],

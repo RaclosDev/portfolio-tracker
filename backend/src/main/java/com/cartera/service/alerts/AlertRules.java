@@ -7,6 +7,7 @@ import com.cartera.dto.WatchlistView.LevelView;
 import com.cartera.dto.WatchlistView.Row;
 import com.cartera.dto.alerts.AlertDtos.Alert;
 import com.cartera.dto.alerts.AlertDtos.AlertKind;
+import com.cartera.service.watchlist.Metrics;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.math.BigDecimal;
@@ -623,8 +624,9 @@ public final class AlertRules {
 
     /** Porcentaje (de una fracción) en positivo con un decimal como mucho: {@code 3,5 %}. */
     static String pct(double v) {
+        double shown = Metrics.shownPct(Math.abs(v));
         DecimalFormat f = new DecimalFormat("0.#", DecimalFormatSymbols.getInstance(ES));
-        if (Math.abs(v * 100) >= 1000) {
+        if (shown >= 1000) {
             f.setGroupingUsed(true);
             f.setGroupingSize(3);
         }

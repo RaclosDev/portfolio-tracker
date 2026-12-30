@@ -98,11 +98,15 @@ export async function putItem(now: Item, data: ItemPatch): Promise<Item> {
   return saved;
 }
 
-/** Guarda un cambio pensado sobre `seen` sin deshacer lo que haya cambiado otro dispositivo. `sent`: lo que se manda y sobre qué. */
-export const patchItem = (seen: Item, patch: ItemPatch, { undo, sent }: { undo?: boolean; sent?: (now: Item, patch: ItemPatch) => void } = {}): Promise<Item> => whileSaving((async () => {
+interface PatchOptions { undo?: boolean; sent?: (patch: ItemPatch, now: Item) => void; base?: (seen: Item, now: Item) => Item }
+/**
+ * Guarda un cambio pensado sobre `seen` sin deshacer lo que haya cambiado otro dispositivo. `sent`: lo que se manda y sobre
+ * qué. `base`: lo que se vio, si ha cambiado con un intento anterior (ver `lib/changes.ts`).
+ */
+export const patchItem = (seen: Item, patch: ItemPatch, { undo, sent, base }: PatchOptions = {}): Promise<Item> => whileSaving((async () => {
   const now = (needsNow(patch) && (await api.items()).find((i) => i.id === seen.id)) || seen;
-  const data = mergeItem(seen, patch, now, undo);
-  sent?.(now, data);
+  const data = mergeItem(base?.(seen, now) ?? seen, patch, now, undo);
+  sent?.(data, now);
   return putItem(now, data);
 })());
 
@@ -111,8 +115,8 @@ export function useSaveItem(settled?: boolean) {
   const invalidate = useInvalidateAll(USER_DATA.items, settled);
   return useMutation({
     /** `seen`: el valor que se cambia, como se vio; sin él, uno nuevo. */
-    mutationFn: ({ seen, data, undo }: { seen?: Item; data: ItemInput | ItemPatch; undo?: boolean }) =>
-      seen ? patchItem(seen, data, { undo }) : api.createItem(data as ItemInput),
+    mutationFn: ({ seen, data, ...options }: { seen?: Item; data: ItemInput | ItemPatch } & PatchOptions) =>
+      seen ? patchItem(seen, data, options) : api.createItem(data as ItemInput),
     onSuccess: invalidate,
     onError: ifUnanswered(invalidate),
   });
