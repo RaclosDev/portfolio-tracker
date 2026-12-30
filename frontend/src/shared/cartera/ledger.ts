@@ -25,7 +25,7 @@
 import { isIncome, type OperationType } from './operations.ts';
 import type { Instrument, Operation } from './schemas.ts';
 import { cents, formatNumber, splitCents } from './money.ts';
-import { instrumentKindInfo, type InstrumentKind, type KindSource } from './kind.ts';
+import { fundByTransfer, instrumentKindInfo, type InstrumentKind, type KindSource } from './kind.ts';
 
 const EPS = 1e-6;
 /** Parte de un importe del lote: entero si se toma todo, si no en céntimos (los importes se guardan con céntimos). */
@@ -510,7 +510,11 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
   const kinds = new Map(instruments.map((i) => [i.ticker,
     i.kind ? { kind: i.kind, source: i.kindSource ?? 'stored' as KindSource } : instrumentKindInfo(i)]));
   // El tipo de la posición es el de su ticker canónico; sin datos del valor, lo que no parece un fondo es una acción.
-  const kindOfKey = (key: string) => kinds.get(key) ?? instrumentKindInfo({ ticker: key });
+  const names = new Map(instruments.map((i) => [i.ticker, i.name])), moved = new Set(operations.flatMap((o) => o.transferRef ? [keyOf(o.ticker)] : []));
+  const kindOfKey = (key: string) => {
+    const info = kinds.get(key) ?? instrumentKindInfo({ ticker: key });
+    return moved.has(key) && fundByTransfer(info, names.get(key)) ? { ...info, kind: 'FUND' as const } : info;
+  };
   // Divisa de cada bolsa en las posiciones que las mezclan: ahí el coste en divisa de un lote puede no ser el de la cotización.
   const listed = new Map<string, Set<string>>();
   for (const i of instruments) if (i.currency) listed.set(keyOf(i.ticker), (listed.get(keyOf(i.ticker)) ?? new Set()).add(majorOf(i.currency)));

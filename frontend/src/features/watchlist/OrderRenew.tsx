@@ -23,7 +23,7 @@ export function OrderRenew({ item, side }: { item: Item; side: 'buy' | 'sell' })
   const run = (data: ItemPatch, done: () => void) => {
     if (save.isPending) return;
     const next = (box.current?.closest('.sheet__section:has(.sheet__edit)') ?? box.current?.closest('form'))?.querySelector<HTMLElement>('.sheet__edit');
-    save.mutateAsync({ id: item.id, data }).then(() => { next?.focus({ preventScroll: true }); done(); }, toastError('No se pudo guardar.'));
+    save.mutateAsync({ seen: item, data }).then(() => { next?.focus({ preventScroll: true }); done(); }, toastError('No se pudo guardar.'));
   };
   /** La orden entera: si otro dispositivo la ha quitado mientras tanto, una fecha suelta no la devolvería. */
   const order = (until: string | null): ItemPatch => (sell
