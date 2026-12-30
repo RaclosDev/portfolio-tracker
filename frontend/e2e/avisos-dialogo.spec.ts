@@ -47,3 +47,23 @@ for (const height of [844, 460]) test(`con ${height} px de alto, los avisos no t
   await page.locator('.toast', { hasText: 'Cambios' }).getByRole('button', { name: 'Deshacer' }).click({ timeout: 3000 });
   await expect.poll(() => s.ops.find((o) => o.ticker === 'ALFA')!.notes).toBe(null);
 });
+
+test('en la ficha del buscador, el aviso va debajo: ni tapa la ✕ ni saca la ficha de la pantalla', async ({ page, isMobile }) => {
+  await page.goto('/demo/cartera/registro');
+  await page.locator('tr.row .name-btn').first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Borrar', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  if (isMobile) await page.locator('.bottombar').getByRole('button', { name: 'Buscar' }).click();
+  await page.locator('#buscar-cualquier-valor').fill('vanguard');
+  await page.locator('.topbar__search').getByRole('option').first().click();
+  const sheet = page.locator('.dialog--preview');
+  await expect(sheet.locator('.toast')).toHaveCount(1);
+  await expect(sheet.locator('.xp')).toBeVisible();
+  const box = async (sel: string) => (await sheet.locator(sel).first().boundingBox())!;
+  const value = await box('.xp'), toasts = await box('.toasts');
+  expect(value.y).toBeGreaterThanOrEqual(0);
+  expect(value.y + value.height).toBeLessThanOrEqual(toasts.y + 1);
+  expect(toasts.y + toasts.height).toBeLessThanOrEqual(page.viewportSize()!.height + 1);
+  await sheet.locator('.toast__action').click({ timeout: 3000 });
+  await expect(page.locator('.toast', { hasText: 'recuperada' })).toBeVisible();
+});
