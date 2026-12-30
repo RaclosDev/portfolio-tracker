@@ -311,6 +311,22 @@ class CopiasCasosIntegrationTest {
         assertThat(comparable(copy(a))).isEqualTo(before);
     }
 
+    /** Sin valores ni operaciones también hay algo que perder: los ajustes, los avisos de precio, los dibujos… */
+    @Test
+    void conSoloAjustesODibujosTambienSeGuardaLaCopiaPrevia() throws Exception {
+        for (String[] own : new String[][]{{"/api/settings", "{\"theme\":\"dark\"}"}, {"/api/prefs", "{\"x\":1}"}}) {
+            Account a = account();
+            ok(a, patch(own[0]), own[1]);
+            JsonNode before = comparable(copy(a));
+            assertThat(json.readTree(ok(a, post("/api/backup"), only("UNO"))).get("savedTo").isNull()).as(own[0]).isFalse();
+            ok(a, post("/api/snapshots/" + read(a, "/api/snapshots").get(0).get("id") + "/restore"), "");
+            assertThat(copy(a).get("settings")).isEqualTo(before.get("settings"));
+        }
+        Account b = account();
+        jdbc.update("INSERT INTO cartera.chart_drawings (user_id, symbol, drawings) VALUES (?, 'KO', ?::jsonb)", b.id, LINE);
+        assertThat(json.readTree(ok(b, post("/api/backup"), only("UNO"))).get("savedTo").isNull()).isFalse();
+    }
+
     @Test
     void dosRestauracionesALaVezDejanUnaEntera() throws Exception {
         Account a = full();

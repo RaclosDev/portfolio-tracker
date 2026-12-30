@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { QueryClient } from '@tanstack/react-query';
-import { beforeAsking, forceRefresh, isAffected, isWriting, noteSave, USER_DATA } from './userData.ts';
+import { beforeAsking, forceRefresh, isAffected, isWriting, noteSave, USER_DATA, withItsPrefs } from './userData.ts';
 
 describe('qué se vuelve a pedir tras guardar', () => {
   it('guardar un valor refresca las listas, no la cartera ni los dibujos del gráfico', () => {
@@ -24,6 +24,24 @@ describe('qué se vuelve a pedir tras guardar', () => {
     expect(isAffected('drawings')).toBe(true);
     expect(isAffected('session')).toBe(false);
     expect(isAffected('candles')).toBe(false);
+  });
+});
+
+describe('la cartera que llega con otras operaciones', () => {
+  const view = (...ids: number[]) => ({ operations: ids.map((id) => ({ id })) });
+  const run = async (before: ReturnType<typeof view> | undefined, next: ReturnType<typeof view>, prefs: () => Promise<unknown> = async () => 'nuevas') => {
+    const qc = new QueryClient();
+    qc.setQueryData(['prefs'], 'viejas');
+    expect(await withItsPrefs(qc, before, next, prefs)).toBe(next);
+    return qc.getQueryData(['prefs']);
+  };
+  it('si falta alguna de las de antes (copia restaurada en otro dispositivo) no se enseña sin sus preferencias', async () => {
+    expect(await run(view(1, 2), view(1001, 1002))).toBe('nuevas');
+    expect(await run(view(1, 2), view(1))).toBe('nuevas');
+    expect(await run(view(1, 2), view(1001), () => Promise.reject(new Error('sin red')))).toBe('viejas');
+  });
+  it('con las mismas, una más o la primera vez, no se piden', async () => {
+    for (const before of [view(1, 2), view(1), undefined]) expect(await run(before, view(1, 2))).toBe('viejas');
   });
 });
 

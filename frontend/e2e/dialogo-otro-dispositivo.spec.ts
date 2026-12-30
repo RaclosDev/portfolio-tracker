@@ -55,6 +55,27 @@ test('guardar el efectivo de un bróker no toca el de otro, y la compra llegada 
   await expect(page.locator('.portfolio-wealth')).toContainText('1.450');
 });
 
+test('con una copia restaurada en otro dispositivo, el efectivo no vuelve a contar lo que ya contaba', async ({ page }) => {
+  const { account, s, release } = await start(page);
+  release();
+  await page.waitForLoadState('networkidle');
+  const wealth = page.locator('.portfolio-wealth');
+  await expect(wealth).toContainText('1.000');
+  // Los pesos se abren con lo de antes; el efectivo, también.
+  await page.getByRole('button', { name: 'Editar efectivo' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Efectivo por bróker' });
+  await dialog.getByLabel('Efectivo en IBKR (€)').fill('60');
+  s.ops.splice(0, 1, buy(1001) as never);
+  const restored = { ING: { eur: 1000, date: today, lastOpId: 0, included: [1001] }, IBKR: { eur: 50, date: today, lastOpId: 0 } };
+  account.prefs['cartera.efectivo'] = restored;
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect((account.prefs['cartera.efectivo'] as typeof restored).ING).toEqual(restored.ING);
+  await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");
+  await page.reload();
+  await expect(wealth).toContainText('1.000');
+});
+
 test('guardar un peso no deshace los demás; si juntos pasan del 100 %, se enseñan antes de guardar', async ({ page }) => {
   const { account, release } = await start(page);
   const card = page.getByRole('region', { name: 'Pesos objetivo' });
