@@ -41,6 +41,10 @@ class SchemaIndependenceTest {
     @Autowired private MarketCacheRepository cache;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private jakarta.persistence.EntityManager em;
+    @Autowired private com.cartera.repository.UserRepository users;
+    @Autowired private com.cartera.service.watchlist.WatchListService lists;
+    @Autowired private com.cartera.repository.WatchItemRepository items;
+    @Autowired private com.cartera.service.SettingsService settings;
     @Autowired private org.springframework.transaction.support.TransactionTemplate tx;
 
     @Test
@@ -69,6 +73,20 @@ class SchemaIndependenceTest {
         assertThat(cache.findAll("quote", List.of(symbol))).containsKey(symbol);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM cartera.market_cache WHERE symbol = ?", Integer.class, symbol))
                 .isEqualTo(1);
+    }
+
+    /** Dos instancias: lo guardado en la anterior no llega a la memoria de la nueva hasta que esta vuelve a leer. */
+    @Test
+    void loGuardadoEnLaInstanciaAnteriorSeVeAlVolverALeer() {
+        UUID id = UUID.randomUUID();
+        users.saveAndFlush(com.cartera.model.User.builder().id(id).email(id + "@relevo.test").passwordHash("x").build());
+        var fresh = new com.cartera.service.alerts.AlertWorkset(users, lists, items, settings, tx);
+        assertThat(fresh.get(id).settings().priceAlerts()).isEmpty();
+        settings.putPriceAlert(id, "a1", new tools.jackson.databind.ObjectMapper()
+                .readTree("{\"symbol\":\"SAN.MC\",\"op\":\"above\",\"price\":5}"));
+        assertThat(fresh.get(id).settings().priceAlerts()).as("no se entera sola").isEmpty();
+        fresh.reloadAll();
+        assertThat(fresh.get(id).settings().priceAlerts()).hasSize(1);
     }
 
     /**

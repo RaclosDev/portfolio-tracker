@@ -52,6 +52,14 @@ public class AlertScheduler {
     Duration budget = BUDGET;
     /** Acaba de tomar el relevo: la anterior ya ha terminado su última vuelta cuando llega la siguiente de esta. */
     private boolean relieving;
+    /**
+     * Cuánto después del relevo se vuelve a leer todo, una vez: la instancia anterior aún atiende la web unos segundos, y
+     * lo que se guarde en ella (un aviso, una orden) no llega aquí hasta la recarga de cada seis horas.
+     */
+    static final Duration SETTLE = Duration.ofMinutes(2);
+    /** {@link #SETTLE}; los tests lo acortan. */
+    Duration settle = SETTLE;
+    private Instant settledAt;
     private final Set<UUID> inFlight = ConcurrentHashMap.newKeySet();
     private final Semaphore slots = new Semaphore(MAX_AT_ONCE);
     /** Los hilos se reutilizan de una vuelta a otra; {@link #slots} les pone tope. */
@@ -70,6 +78,11 @@ public class AlertScheduler {
         }
         if (relieving) {
             relieving = false;
+            settledAt = Instant.now().plus(settle);
+            alerts.forgetPrevious();
+        } else if (settledAt != null && !Instant.now().isBefore(settledAt)) {
+            settledAt = null;
+            workset.reloadAll();
             alerts.forgetPrevious();
         }
         // Los precios pueden tener como mucho lo que dura una vuelta: así cada vuelta trae precios nuevos.
