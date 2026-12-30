@@ -52,6 +52,8 @@ const plan = (r: ImportRow, stored: Item | undefined, currency?: string | null) 
   return [
     r.investAmount != null && `Invertir ${qty(r.investAmount)}`,
     r.sharesOverride != null && `Acciones fijadas: ${qty(r.sharesOverride)}`,
+    r.buyPrices?.length === 0 && 'Se quitan los precios de compra',
+    r.sellPrices?.length === 0 && 'Se quitan los precios de venta',
     r.orderActive ? order('compra', r.orderPrice, r.orderUntil) : r.orderActive === false && stored?.orderActive && 'Se quita la orden de compra',
     r.sellOrderActive ? order('venta', r.sellOrderPrice, r.sellOrderUntil) : r.sellOrderActive === false && stored?.sellOrderActive && 'Se quita la orden de venta',
   ].filter((line): line is string => !!line);

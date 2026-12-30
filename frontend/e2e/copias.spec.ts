@@ -149,4 +149,7 @@ test('importar solo «Compra 1» deja los demás niveles como estaban, y la vist
   expect(item).toMatchObject({ buyPrices: [9.5, 9, 8], sellPrices: [15], brokerTarget: 14 });
   await load('Ticker;Compra 1;Compra 2;Compra 3\nSAN.MC;#N/D;;8\n', ['9,50 € · 8,00 €', '15,00 €', '14,00 €']);
   await expect(page.getByText('Fila 2: «#N/D» en «Compra 1» no es válido y no se importa.')).toBeVisible();
+  await page.locator('.import-dialog').getByRole('button', { name: 'Cancelar' }).click();
+  await load('Ticker;Compra 1;Compra 2;Compra 3\nSAN.MC;;;\n', ['–', '15,00 €', '14,00 €']);
+  await expect(page.locator('.import-plan')).toHaveText('Se quitan los precios de compra');
 });
