@@ -44,7 +44,7 @@ const MAX_ROWS = 1000;
 
 /** Sufijo propuesto para los tickers sin mercado: Madrid, salvo que el fichero diga que ya están como en Yahoo. */
 const proposedSuffix = (s: ReadSheet & { table: ParsedTable | null }) =>
-  s.table?.rows.some((r) => !/[.:\s]/.test(r.symbol)) && !tickersWithMarket(s.data[s.table.headerRow]!) ? '.MC' : '';
+  s.table?.rows.some((r) => !/[.:\s]/.test(r.symbol) && !s.table!.abroad.has(r.symbol)) && !tickersWithMarket(s.data[s.table.headerRow]!) ? '.MC' : '';
 
 /** Lo que trae la fila además de los precios: cuánto invertir y las órdenes. Bajo el valor, que en su columna quedaba fuera de la vista. */
 const plan = (r: ImportRow, stored: Item | undefined, currency?: string | null) => {
@@ -103,7 +103,6 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
     ?? (s.table && tickersWithMarket(s.data[s.table.headerRow]!) ? NEW_LIST : defaultListId ?? lists[0]?.id ?? NEW_LIST);
   const [listId, setListId] = useState<number>(() => proposedList(sheet));
   const [newName, setNewName] = useState(sheet.name);
-  const bareCount = table?.rows.filter((r) => !/[.:\s]/.test(r.symbol)).length ?? 0;
   const [suffix, setSuffix] = useState(proposedSuffix(sheet));
   const [edits, setEdits] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -117,6 +116,9 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
   const itemsQ = useQuery({ queryKey: keys.items, queryFn: api.items, enabled: listId !== NEW_LIST, staleTime: 0 });
   const storedItems = listId === NEW_LIST ? [] : (itemsQ.data ?? []).filter((i) => i.listId === listId);
   const storedOf = new Map(storedItems.map((i) => [i.symbol, i]));
+  /** El que ya está en la lista tal como lo escribe el archivo manda sobre el de otra bolsa. */
+  const storedAs = (symbol: string) => symbolCandidates(symbol, '').find((s) => storedOf.has(s));
+  const bareCount = parsed.filter((r) => !/[.:\s]/.test(r.symbol) && !storedAs(r.symbol)).length;
   /** El ISIN de cada fila que solo trae eso; en el Excel de la app es el símbolo de un fondo y se deja como está. */
   const fromApp = !!table && table.columns.isin == null && tickersWithMarket(sheet.data[table.headerRow]!);
   const isinOf = parsed.map((r, i) => {
@@ -140,7 +142,8 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
     }
     const edited = edits[i]?.trim().toUpperCase();
     if (edited) return [fromGoogle(edited).replace(/\s+/g, '')];
-    return symbolCandidates(r.symbol, suffix);
+    const own = storedAs(r.symbol);
+    return own ? [own] : symbolCandidates(r.symbol, suffix === '.MC' && table!.abroad.has(r.symbol) ? '' : suffix);
   });
   const allSymbols = [...new Set(candidates.flat())].sort();
   const loadQuotes = useMemo(() => quoteLoader(api.quotes), []);

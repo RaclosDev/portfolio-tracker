@@ -123,10 +123,15 @@ export function detectColumns(header: Cell[]): Partial<Record<Field, number>> {
   return out;
 }
 
-/** Con «Bolsa» y «Divisa», como en el Excel que exporta la app, los tickers ya van como en Yahoo: «SAN» es el de Nueva York. */
+/** Títulos que solo escribe la app: con dos de ellos, el archivo es suyo aunque le falten columnas. */
+const APP_TITLES = [/^dist v?[123]$/, /^pot (broker|consenso)$/, /^estado venta$/, /^importe fijado$/, /^ahorro [a-z]{3}$/];
+
+/** El Excel que exporta la app, entero o con columnas borradas: los tickers ya van como en Yahoo («SAN» es el de Nueva York). */
 export const tickersWithMarket = (header: Cell[]) => {
   const titles = header.map(normalize);
-  return titles.includes('bolsa') && titles.includes('divisa');
+  return (titles.includes('bolsa') && titles.includes('divisa'))
+    || titles.some((t) => /^importe a invertir por defecto \d/.test(t))
+    || APP_TITLES.filter((re) => titles.some((t) => re.test(t))).length > 1;
 };
 
 /** El importe por defecto que había al exportar, escrito en el título de la columna. */
@@ -254,6 +259,15 @@ type Level = number | null | 'keep';
 /** Lo que hay que saber de cada lado de una fila para dejarla sobre lo guardado. */
 interface Side { levels: Level[]; untilKnown: boolean }
 
+/** ¿Dice la fila que no es de Madrid? Por su divisa o por su bolsa; lo que no se reconoce no dice nada. */
+const notMadrid = (currency: Cell, market: Cell) => {
+  const money = String(currency ?? '').trim().toUpperCase();
+  const unit = UNITS[money] ?? money;
+  const place = String(market ?? '').trim().toUpperCase();
+  const suffix = EXCHANGE_WORDS[place] ?? googleMarket(place);
+  return (/^[A-Z]{3}$/.test(unit) && unit !== 'EUR') || /^(NASDAQ|NYSE|AMEX)/.test(place) || (suffix != null && suffix !== '.MC');
+};
+
 export interface ParsedTable {
   /** Columnas reconocidas (para enseñarlas antes de importar). */
   columns: Partial<Record<Field, number>>;
@@ -269,6 +283,8 @@ export interface ParsedTable {
   warnings: string[];
   /** Importes de filas sin fijar cuando el archivo no dice cuál era el de por defecto: solo cuentan si no son lo guardado (`overStored`). */
   unsureInvest: Map<string, number>;
+  /** Los que, por su divisa o su bolsa, no son de Madrid. */
+  abroad: Set<string>;
   /** Compras y ventas de cada valor, celda a celda (`overStored`). */
   sides: Map<string, { buy: Side; sell: Side }>;
 }
@@ -327,7 +343,24 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
     return ticker?.toUpperCase().replace(/\s+/g, ' ') ?? null;
   };
   // «Orden» también es el número de la fila (1, 2, 3…): entonces no dice nada de las órdenes. Un recuento al final no cuenta.
-  if (columns.orderActive != null && original.some((r) => Number(r[columns.orderActive!]) > 1 && symbolOf(r))) delete columns.orderActive;
+  // Con varias, manda la que diga sí o no con palabras; si ninguna, la que lleve guiones, como la de la app sin órdenes.
+  const valued = original.filter(symbolOf);
+  for (const field of ['orderActive', 'sellOrderActive'] as const) {
+    const says = header.flatMap((h, i) => {
+      if (detectColumns([h])[field] == null) return [];
+      const cells = valued.map((r) => r[i]);
+      if (cells.some((v) => answer(v) != null && !/^\d$/.test(String(v)))) return { i, score: 2 };
+      if (cells.some((v) => Number(v) > 1 && Number.isInteger(Number(v)))) return [];
+      return { i, score: cells.some((v) => text(v) != null && isBlank(v)) ? 1 : 0 };
+    });
+    const best = says.sort((a, b) => b.score - a.score)[0];
+    if (best) columns[field] = best.i;
+    else delete columns[field];
+  }
+  const titles = header.map(normalize);
+  const currencyAt = titles.findIndex((t) => /^(divisa|moneda)$/.test(t));
+  const marketAt = titles.findIndex((t) => /^(bolsa|mercado)$/.test(t));
+  const abroad = new Set<string>();
   // Los importes, sin la divisa que lleven escrita: al guardarlo como CSV sale «3.000,00 USD».
   const body = original.map((r) => (amounts.some((c) => unitOf(r[c])) ? r.map((v, i) => (amounts.includes(i) && unitOf(v) ? String(v).replace(/[^\d.,+-]/g, '') : v)) : r));
   const decimals = readings(columns, NUMBER_FIELDS, body, (v) => separatorOf(digits(v)), choice.decimal);
@@ -387,6 +420,7 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
       continue;
     }
     seen.add(symbol);
+    if (notMadrid(r[currencyAt], r[marketAt])) abroad.add(symbol);
 
     const row: ImportRow = { symbol };
     const name = text(get('name'));
@@ -463,7 +497,7 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
     rows.push(row);
     lines.push(line);
   }
-  return { columns, headerRow, rows, lines, skipped, doubts: { decimal: decimals.doubt, dates: dates.doubt }, warnings, unsureInvest, sides };
+  return { columns, headerRow, rows, lines, skipped, doubts: { decimal: decimals.doubt, dates: dates.doubt }, warnings, unsureInvest, abroad, sides };
 }
 
 /** «Fila 2 · buyPrices[0]: debe…», que cuenta lo enviado, con la fila del archivo y el título de la columna. */

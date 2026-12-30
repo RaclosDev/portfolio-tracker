@@ -85,6 +85,20 @@ describe('títulos de las columnas', () => {
     expect(table([['Santander', 'SAN', 1, null], ['Inditex', 'ITX', 2, null]]).columns).not.toHaveProperty('orderActive');
   });
 
+  it.each([['Orden', 'orderActive'], ['Orden venta', 'sellOrderActive']] as const)('con varias columnas «%s», la que dice sí o no (523)', (title, field) => {
+    const read = (a: Cell[], b: Cell[]) => parseTable([[title, 'Ticker', title], ...a.map((v, i) => [v, `V${i}`, b[i]])])!;
+    const numbers = [1, 2, 3], app = ['Sí', 'No', '–'], none = ['–', '–', '–'];
+    expect(read(numbers, app).rows.map((r) => r[field])).toEqual([true, false, false]);
+    expect(read(app, numbers).rows.map((r) => r[field])).toEqual([true, false, false]);
+    expect(read(numbers, none).columns[field]).toBe(2);
+    expect(read([1], ['–']).columns[field]).toBe(2);
+    expect(read([null, null, null], [true, false, null]).columns[field]).toBe(2);
+    expect(read(app, app).columns[field]).toBe(0);
+    expect(read(numbers, numbers).columns).not.toHaveProperty(field);
+    // Un número suelto entre los síes se avisa: no descarta la columna.
+    expect(read(['Sí', 7, 'No'], numbers)).toMatchObject({ columns: { [field]: 0 }, warnings: [`Fila 3: «7» en «${title}» no es válido y no se importa.`] });
+  });
+
   it('el ISIN solo vale si no hay ticker: sin su columna o con la celda vacía', () => {
     const isin = 'ES0113900J37';
     for (const swap of [false, true]) {
