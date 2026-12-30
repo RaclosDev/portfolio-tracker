@@ -78,6 +78,19 @@ test('si falla ajustar Vigilar tras un split, el aviso dice qué se guardó y «
   expect(s.ops.filter((o) => o.type === 'split')).toHaveLength(0);
 });
 
+test('con otra versión recién publicada, apuntar el split también ajusta Vigilar', async ({ page }) => {
+  const { patches } = await reverseSplit(page);
+  await page.locator('.split-notice').getByRole('button', { name: 'Aplicar' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nueva operación' });
+  await expect(dialog.getByLabel('Acciones nuevas por cada antigua')).toHaveValue('1:10');
+  await page.evaluate(() => Object.assign(window, { viva: true }));
+  await page.route(/\/assets\/.*\.js/, (route) => route.fulfill({ status: 404, json: {} }));
+  await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.locator('.toast', { hasText: 'Tus precios de Vigilar, ajustados al split.' })).toBeVisible();
+  expect(patches[0]).toMatchObject({ buyPrices: [3.5] });
+  expect(await page.evaluate(() => 'viva' in window)).toBe(true);
+});
+
 for (const inVigilar of [true, false]) test(`el split ajusta también los avisos de precio, ${inVigilar ? 'con' : 'sin'} precios en Vigilar, y «Deshacer» los devuelve`, async ({ page }) => {
   const { s } = await reverseSplit(page);
   const before = s.intercept!;

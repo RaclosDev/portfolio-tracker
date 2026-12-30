@@ -308,3 +308,16 @@ test('sin la cartera cargada, «Revisar y apuntar» la pide y dice si no llega',
   await go();
   await expect(page.getByRole('dialog', { name: 'Nueva operación' })).toBeVisible();
 });
+
+test('con otra versión recién publicada, la compra apuntada sigue proponiendo los precios', async ({ page }) => {
+  await touchedServer(page, 'buy');
+  await pill(page).click();
+  await page.getByRole('button', { name: 'Revisar y apuntar' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nueva operación' });
+  await expect(dialog.getByLabel('Acciones', { exact: true })).toHaveValue('10');
+  await page.evaluate(() => Object.assign(window, { viva: true }));
+  await page.route(/\/assets\/.*\.js/, (route) => route.fulfill({ status: 404, json: {} }));
+  await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Precios de compra' })).toBeVisible();
+  expect(await page.evaluate(() => 'viva' in window)).toBe(true);
+});

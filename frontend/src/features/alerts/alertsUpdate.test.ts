@@ -1,7 +1,7 @@
 import { DEFAULT_SETTINGS, type Settings } from '@/shared';
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
-import { applyAlertsUpdate, undoAlertsUpdate } from './alertsUpdate.ts';
+import { applyAlertsUpdate, mergeAlert, undoAlertsUpdate } from './alertsUpdate.ts';
 
 type PriceAlert = Settings['priceAlerts'][number];
 const alert = (id: string, price: number): PriceAlert =>
@@ -47,4 +47,13 @@ describe('cambios en los avisos de precio', () => {
     expect(applyAlertsUpdate(qc, key, [])).toEqual({ put: [], remove: ['a'] });
     expect(prices(qc)).toEqual([]);
   });
+});
+
+it('al editar un aviso, lo que no se ha tocado se queda como lo tenga ahora la cuenta', () => {
+  const now = { ...alert('a', 12), note: 'suya' };
+  const mine = { ...alert('a', 9), op: 'below' as const, note: 'mía' };
+  expect(mergeAlert(mine, { note: true, condition: false }, now)).toEqual({ ...now, note: 'mía' });
+  expect(mergeAlert(mine, { note: false, condition: true }, now)).toEqual({ ...mine, note: 'suya' });
+  expect(mergeAlert(mine, { note: true, condition: true }, now)).toEqual(mine);
+  expect(mergeAlert(mine, { note: true, condition: false }, undefined)).toEqual(mine);
 });
