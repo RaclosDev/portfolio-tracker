@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseCsv } from '../../lib/importTable.ts';
 import { applyInstrumentChange, detectImportColumns, importOptionsSchema, sameOperations, type Cell, type DayFx, type ImportInstrument, type ImportOptions } from './import.ts';
 import { detectImportFormat, formatBroker, formatColumns, formatInstruments, IMPORT_FORMATS, previewFormat, readImportFormat } from './importFormats.ts';
-import type { Instrument, OperationData } from './schemas.ts';
+import { instrumentInputSchema, type Instrument, type OperationData } from './schemas.ts';
 
 /** Cambios por 1 € para todos los días: con ellos están hechas a mano las cuentas de abajo. */
 const RATES: Record<string, number> = { USD: 1.0885, GBP: 0.84, CHF: 0.95, SEK: 11 };
@@ -434,6 +434,17 @@ describe('formatos conocidos: lo que se sale de la muestra', () => {
     expect(op(read(DEGIRO_EN, { accepted: new Set([5]) }), 3).operation).toMatchObject({ type: 'split', splitRatio: 10, amountEur: 0, shares: null, price: null, fxRate: 1, fees: 0 });
     const reverse = DEGIRO_EN.replace('-10,1000.0000', '-100,100.0000').replace(',100,100.0000,USD,-10000', ',10,1000.0000,USD,-10000');
     expect(op(read(reverse, { accepted: new Set([5]) }), 3).operation).toMatchObject({ type: 'split', splitRatio: 0.1 });
+  });
+  it('las «corp action» de eToro: el split entra una vez con su ratio, y lo demás se dice (453)', () => {
+    const row = (day: string, type: string, details: string, id: number, kind = 'Stocks') => `${day} 06:17:00,${type},${details},0.00 ,-,0.00 ,"3,308.94 ",0.53 ,${id},${kind},0.00 `;
+    const csv = [ETORO_ACTIVITY.split('\n')[0], row('09/06/2024', 'corp action: Split', 'NVDA/USD 10:1', 1), row('09/06/2024', 'corp action: Split', 'NVDA/USD 10:1', 2), row('02/07/2024', 'corp action: Split', 'SPCE/USD 1:20', 3), row('03/07/2024', 'corp action: Merger', 'VMW/USD', 4), row('04/07/2024', 'corp action: Split', 'TSLA/USD', 5), row('05/07/2024', 'corp action: Split', 'NVDA/USD 10:1', 6, 'CFD')].join('\n');
+    const { rows } = read(csv);
+    expect(rows.map((r) => r.operation ? [r.operation.type, r.operation.ticker, r.operation.date, r.operation.splitRatio, r.operation.shares, r.operation.amountEur] : r.skipped ? 'omitida' : `${r.label}: ${r.errors.join()}`)).toEqual([
+      ['split', 'NVDA', '2024-06-09', 10, null, 0], 'omitida', ['split', 'SPCE', '2024-07-02', 0.05, null, 0],
+      expect.stringMatching(/^VMW: «corp action: Merger» no se importa/), expect.stringMatching(/^TSLA: «corp action: Split» no se importa/), expect.stringContaining('Opciones')]);
+    // Ya aplicado desde el aviso de la app, al día siguiente.
+    const saved = [{ ...rows[0]!.operation!, date: '2024-06-10', broker: null, source: 'manual' as const }], mine = [instrumentInputSchema.parse({ ticker: 'NVDA', currency: 'USD', isin: 'US67066G1040' })];
+    expect(sameOperations(rows, { registered: saved, existing: mine, incoming: [instrumentInputSchema.parse({ ticker: 'NVDA', currency: 'USD' })] }).has(rows[0]!)).toBe(true);
   });
   it('una venta y una compra de verdad el mismo día no son un split', () => {
     const csv = DEGIRO_EN.replace('9200.00,EUR,\n', '9198.00,EUR,b1b1\n').replace(/,,,-9200.00,EUR,$/, ',-2.00,EUR,-9202.00,EUR,b2b2').replace('-10,1000.0000,USD,10000.00', '-100,100.0000,USD,10000.00').replace(',,,9198', ',-2.00,EUR,9198');
