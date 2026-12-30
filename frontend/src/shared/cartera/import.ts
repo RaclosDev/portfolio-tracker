@@ -2,7 +2,8 @@ import { z } from '../zod.ts';
 import { cents } from './money.ts';
 import { identityByTicker, MINOR_CURRENCIES, MINOR_RATE_FROM, paidFor } from './ledger.ts';
 import { companyKey } from './exposure.ts';
-import { INSTRUMENT_KINDS, INSTRUMENT_KIND_LABELS } from './kind.ts';
+import { ES_WITHHOLDING_RATE } from './tax.ts';
+import { fundByTransfer, INSTRUMENT_KINDS, INSTRUMENT_KIND_LABELS } from './kind.ts';
 import { OPERATION_LABELS, OPERATION_TYPES, isIncome, type OperationType } from './operations.ts';
 import { instrumentInputSchema, operationInputSchema, type Instrument, type OperationData } from './schemas.ts';
 
@@ -816,6 +817,7 @@ const UNDONE = /\b(?:anulacion|anulad[ao]|cancelacion|cancelad[ao]|cancell?ed|re
 /** Unidades por 1 € que ha valido cada divisa: fuera de ahí, el cambio está al revés o es de otra. */
 export const FX_RANGE: Record<string, [number, number]> = { USD: [0.9, 1.7], GBP: [0.5, 1], CHF: [0.85, 1.7], JPY: [80, 200], CAD: [1.2, 1.8], AUD: [1.2, 2.2], SEK: [7.5, 13], NOK: [7, 14], DKK: [7.3, 7.6], PLN: [3, 5.2], HKD: [6, 13.5] };
 
+const NO_TOTAL = 'La cantidad por el precio no da el importe.';
 /** Lo que las cifras de una compra o una venta desmienten: la divisa del precio o del importe, el sentido del cambio o la cantidad. */
 export function contraryFigures({ shares, price, amount, fees, fx, fileFx, currency, amountCurrency }: {
   shares: number | null; price: number | null; amount: number | null; fees: number; fx: number; fileFx: number | null; currency: string; amountCurrency: ImportOptions['amountCurrency'];
@@ -832,7 +834,33 @@ export function contraryFigures({ shares, price, amount, fees, fx, fileFx, curre
     if (near(total, fees)) return `El importe parece estar en ${currency}, no en euros.`;
   }
   const expected = total / rate, ratio = paid / expected;
-  return (ratio > 1.5 || ratio < 1 / 1.5) && Math.abs(paid - expected) > 30 + fees / rate ? 'La cantidad por el precio no da el importe.' : undefined;
+  return (ratio > 1.5 || ratio < 1 / 1.5) && Math.abs(paid - expected) > 30 + fees / rate ? NO_TOTAL : undefined;
+}
+
+export const MAYBE_NET = 'El archivo no dice la retención: el cobro puede ser neto.';
+/**
+ * El bruto de un cobro que trae títulos y precio: si el importe es ya lo cobrado, se le suman la retención y la comisión, y si va en
+ * la otra divisa, se cambia. Un texto, si nada lo explica. `euros`: el importe se toma en euros; `held`, la retención, en euros, o nulo.
+ */
+export function incomeFigures({ date, shares, price, paid, fees, held, fx, currency, euros, net }: {
+  date: string; shares: number; price: number; paid: number; fees: number; held: number | null; fx: number; currency: string; euros: boolean; net: boolean;
+}): { gross: number; euros: boolean; heldEs?: number } | string | undefined {
+  const own = shares * price, all = euros ? own / fx : own, other = euros ? own : own / fx;
+  // Un precio muy por encima del cobro es la cotización de la acción.
+  if (paid < Math.min(all, other) / 10) return undefined;
+  const fee = euros ? fees / fx : fees, tax = (held ?? 0) * (euros ? 1 : fx), sums = [paid, paid + tax, paid + fee, paid + tax + fee];
+  if (net) sums.unshift(sums[3]!);
+  // Primero lo que cuadra al céntimo; luego, lo que da el redondeo del precio. Con otra divisa, el cambio puede ser de otra hora.
+  const round = 0.5 / 10 ** Math.max(2, String(price).split('.')[1]?.length ?? 0) / price;
+  const near = (v: number, total: number, loose: number) => Math.abs(v - total) <= 0.011 + total * ((fx === 1 ? 0 : 0.02) + loose);
+  const spain = currency === 'EUR' && held == null && !fee && date >= '2016' ? paid / (1 - ES_WITHHOLDING_RATE) : 0;
+  for (const loose of [0, round]) {
+    const gross = sums.find((v) => near(v, all, loose));
+    if (gross != null) return { gross, euros };
+    if (spain && near(spain, all, loose)) return { gross: cents(spain), euros, heldEs: cents(spain - paid) };
+  }
+  if (near(paid, other, round)) return tax || fee ? (euros ? `El importe parece estar en ${currency}, no en euros.` : NO_TOTAL) : { gross: paid, euros: !euros };
+  return paid < all && held == null ? MAYBE_NET : NO_TOTAL;
 }
 
 /** `currency` y `negative`: hay que preguntar la divisa (`asksCurrency`) o qué es un importe negativo (`asksNegativeAmount`). */
@@ -852,6 +880,12 @@ export function importMappingProblems(options: ImportOptions, bySign = false, ty
   const selected = Object.values(c);
   if (new Set(selected).size !== selected.length) errors.push('Una columna está asignada a varios campos. Revisa la correspondencia.');
   return errors;
+}
+
+/** Los fondos que lo son por sus traspasos, con su tipo: el servidor lo guarda con el valor. */
+export function withTransferKinds<T extends Pick<Instrument, 'ticker' | 'kind' | 'name'>>(instruments: readonly T[], operations: readonly OperationData[]): T[] {
+  const moved = new Set(operations.flatMap((o) => o.transferRef ? [o.ticker] : []));
+  return instruments.map((i) => moved.has(i.ticker) && fundByTransfer({ kind: i.kind }, i.name) ? { ...i, kind: 'FUND' as const } : i);
 }
 
 export interface ImportPreviewRow { line: number; /** La que distingue dos operaciones de la misma fila. */ key?: number; /** Fila de sus títulos, si no es la del archivo. */ header?: number; label: string; operation?: OperationData; errors: string[]; skipped?: boolean; /** Algo de la fila no cuadra: se aparta y la persona decide. El motivo. */ doubt?: string; /** La operación que se añadirá si se marca. */ proposed?: OperationData;
@@ -1120,7 +1154,7 @@ export function previewImport(data: Cell[][], headerIndex: number, options: Impo
         else if (options.columns.fees != null || Math.abs(implied - 1) < 0.01 || Math.abs(paid - gross / fx) > 15) doubts.push(`El precio y el importe dan un cambio de ${String(Math.round(implied * 10000) / 10000).replace('.', ',')} y el de ese día es ${String(fx).replace('.', ',')}. Márcala si es correcta.`);
       }
     }
-    const fxRate = inEuros ? 1 : fx ?? (instrument?.currency === 'EUR' || noFx ? 1 : null);
+    let fxRate = inEuros ? 1 : fx ?? (instrument?.currency === 'EUR' || noFx ? 1 : null);
     if (!fxRate || fxRate <= 0) result.errors.push(NO_FX);
     if (instrument?.currency === 'EUR' && fxRate !== 1) result.errors.push('Para un valor en EUR, el tipo de cambio debe ser 1. Elige los importes en euros, corrige la divisa del valor o deja el cambio sin asignar.');
     // La divisa que el archivo dice de cada cifra tiene que ser la que se le va a poner.
@@ -1148,7 +1182,8 @@ export function previewImport(data: Cell[][], headerIndex: number, options: Impo
       else if (!rate && !result.errors.includes(NO_FX)) result.errors.push(NO_FX);
       return rate ? cents(value / rate) : null;
     };
-    const withholdingEs = withholding('withholdingEs'), withholdingForeign = withholding('withholdingForeign');
+    let withholdingEs = withholding('withholdingEs');
+    const withholdingForeign = withholding('withholdingForeign');
     if (instrument && fx && !result.fxFrom && currency !== 'EUR' && !noFx) {
       const range = FX_RANGE[currency];
       if (fx === 1 || (range && (fx < range[0] || fx > range[1]))) checks.push(`El cambio ${String(fx).replace('.', ',')} no parece el de ${currency} por 1 €. Márcala si es correcto.`);
@@ -1164,6 +1199,16 @@ export function previewImport(data: Cell[][], headerIndex: number, options: Impo
     } else if (type && type !== 'scrip' && type !== 'split' && amount == null && !unread.has('amount')) result.errors.push('Falta el importe del cobro.');
     if (undoes)
       result.errors.push('El importe lleva el signo contrario al de los demás cobros del archivo: parece la anulación de un cobro. Excluye esta fila y la del cobro anulado, o corrige ese cobro a mano.');
+    let figures: ReturnType<typeof incomeFigures>;
+    if (income && !own && shares && price && amount && currency && !result.errors.length) {
+      const rate = currency === 'EUR' ? 1 : fx ?? marketFx(), euros = options.amountCurrency === 'EUR';
+      if (rate) figures = incomeFigures({ date, shares: Math.abs(shares), price: Math.abs(price), paid: Math.abs(amount), fees, held: withholdingEs == null && withholdingForeign == null ? null : Math.abs(withholdingEs ?? 0) + Math.abs(withholdingForeign ?? 0), fx: rate, currency, euros, net: options.incomeIsNet });
+      if (typeof figures === 'string') doubts.push(`${figures} Márcala si es correcta.`);
+      else if (figures) {
+        withholdingEs = figures.heldEs ?? withholdingEs;
+        if (euros && !figures.euros) { fxRate = rate; if (fileFx == null) result.fxFrom = 'day'; }
+      }
+    }
     let amountEur = amount == null ? 0 : Math.abs(amount) / (options.amountCurrency === 'EUR' ? 1 : (fxRate ?? 1));
     if (type === 'buy' || type === 'sell') {
       const signedFee = type === 'buy' ? fees : -fees;
@@ -1172,6 +1217,7 @@ export function previewImport(data: Cell[][], headerIndex: number, options: Impo
     } else if (transfer) {
       if (amount == null) amountEur = Math.abs(shares ?? 0) * (price ?? 0) / (fxRate ?? 1);
     } else if (type === 'scrip' || type === 'split') amountEur = 0;
+    else if (figures && typeof figures !== 'string') amountEur = figures.gross / (figures.euros ? 1 : (fxRate ?? 1));
     else if (options.incomeIsNet) amountEur += Math.abs(withholdingEs ?? 0) + Math.abs(withholdingForeign ?? 0) + fees / (fxRate ?? 1);
     // Un importe en euros lleva céntimos: 100 $ a 1,0853 no son 92,140422… €.
     amountEur = cents(amountEur);
@@ -1318,10 +1364,14 @@ const ISIN_CODE = /^[A-Z]{2}[A-Z\d]{9}\d$/;
 /** ¿Son el mismo valor con otro identificador? `undefined`, si no hay nada que comparar. */
 function sameValue(a: Named, b: Named): boolean | undefined {
   if (a.isin && b.isin) return a.isin.toUpperCase() === b.isin.toUpperCase();
-  // «AAPL.US», «AAPL»: el código sin su bolsa.
-  const codes = (i: Named) => [i.ticker, i.symbol].flatMap((c) => c && !ISIN_CODE.test(c.toUpperCase()) ? [c.toUpperCase().replace(/[.:_].*$/, '')] : []);
+  const [m, n] = [a, b].map((i) => i.name?.match(/\b(?:class|clase|cl|series?)\s+([a-z])\b/i)?.[1]!.toUpperCase());
+  if (m && n && m !== n) return false;
+  // «AAPL.US», «AAPL»: el código sin su bolsa; «BRK.B» lleva su clase.
+  const codes = (i: Named) => [i.ticker, i.symbol].flatMap((c) => c && !ISIN_CODE.test(c.toUpperCase()) ? [c.toUpperCase().replace(/[.:_](?![AB]$).*$/, '')] : []);
   const names = [a, b].map((i) => i.name ? companyKey(i.name) : ''), [x, y] = names as [string, string], ca = codes(a), cb = codes(b);
-  if (ca.some((c) => cb.includes(c)) || (x && y && (x === y || x.startsWith(`${y} `) || y.startsWith(`${x} `)))) return true;
+  if (ca.some((c) => cb.includes(c))) return true;
+  // El mismo nombre con otro código puede ser otra clase de acciones (GOOG y GOOGL): lo dicen sus operaciones.
+  if (x && y && (x === y || x.startsWith(`${y} `) || y.startsWith(`${x} `))) return ca.length && cb.length ? undefined : true;
   return (x && y) || (ca.length && cb.length) ? false : undefined;
 }
 
@@ -1360,8 +1410,8 @@ function samePrice(o: OperationData, s: OperationData): boolean {
   return Math.abs(a - b) <= 0.011 / Math.max(o.shares || 1, s.shares || 1) + (o.fxRate === 1 && s.fxRate === 1 ? 0 : b * 0.001);
 }
 const held = (o: OperationData) => (o.withholdingEs ?? 0) + (o.withholdingForeign ?? 0);
-/** El mismo cobro del mismo día, en bruto en un extracto y neto en el otro. */
-const sameNet = (o: OperationData, s: OperationData) => o.date === s.date && !!held(o) !== !!held(s) && cents(o.amountEur - held(o) - s.amountEur + held(s)) === 0;
+/** El mismo cobro del mismo día: en bruto y neto, o en euros y con la cifra de su divisa. */
+const sameNet = (o: OperationData, s: OperationData) => o.date === s.date && [[o, s], [s, o]].some(([a, b]) => cents(a!.amountEur - held(a!) - b!.amountEur) === 0 || (a!.fxRate !== 1 && Math.abs(a!.amountEur * a!.fxRate - b!.amountEur) <= 0.006 * a!.fxRate));
 /**
  * Los valores del archivo que ya están con otro identificador (unos extractos ponen el código y otros, el ISIN), por lo que coincide
  * en sus operaciones. `sure`: a falta de dos compras o ventas iguales, o de una y el mismo nombre, solo se puede preguntar.

@@ -1,5 +1,5 @@
-import { displayTicker, type HoldingRow, type Settings, type WatchlistRow, type WatchlistView } from '@/shared';
-import { createLevelSaver, withLevelEdits, type LevelEdits } from './levelEdits.ts';
+import { displayTicker, type HoldingRow, type Item, type Settings, type WatchlistRow, type WatchlistView } from '@/shared';
+import { createLevelSaver, withLevelEdits, type LevelChange, type LevelEdits } from './levelEdits.ts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, DEMO } from '../../api/client.ts';
@@ -9,7 +9,7 @@ import { beforeAsking } from '../../api/userData.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { Dialog } from '../../components/Dialog.tsx';
-import { redoLevel, undoLevel } from './sell.ts';
+import { nextLevels } from './sell.ts';
 import { errorText, toast } from '../../components/feedback.tsx';
 import { confirmLeave, letGo, mustAsk } from '../../components/unsaved.ts';
 import { HighlightsSkeleton, TableSkeleton } from '../../components/Skeleton.tsx';
@@ -125,31 +125,28 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   const { mutateAsync: saveItem } = useSaveItem(true);
   const save = useRef(saveItem);
   useLayoutEffect(() => { save.current = saveItem; });
-  const [saveLevel] = useState(() => createLevelSaver((id, data) => whileSaving(save.current({ id, data })), setEdits));
-  const onSaveLevel = (row: WatchlistRow, index: number, value: number | null, side: 'buy' | 'sell' = 'buy', retry = false) => {
-    const field = side === 'sell' ? 'sellPrices' : 'buyPrices';
-    const was = row.item[field]?.[index];
-    // Al reintentar, sobre los precios de ahora: con los de la fila de entonces se deshacía lo cambiado después.
-    const saving = retry ? api.items().then((all) => {
-      const now = all.find((i) => i.id === row.item.id);
-      if (!now) throw new Error();
-      return saveLevel(now, side, index, (current) => redoLevel(current, index, was, value));
-    }) : saveLevel(row.item, side, index, value);
-    saving.then(() => {
+  const [saveLevel] = useState(() => createLevelSaver((id, field, { from, to, undo, known = from }) =>
+    whileSaving(save.current({ seen: { id, [field]: known } as unknown as Item, data: { [field]: to }, undo })), setEdits));
+  /** El valor como está ahora en pantalla (si sigue): para deshacer o reintentar, el de entonces ya no vale. */
+  const shown = useRef((item: Item) => item);
+  useLayoutEffect(() => { shown.current = (item) => served?.rows.find((r) => r.item.id === item.id)?.item ?? item; });
+  /** `retry`: el cambio que no se pudo guardar. */
+  const onSaveLevel = (row: WatchlistRow, index: number, value: number | null, side: 'buy' | 'sell' = 'buy', retry?: LevelChange) => {
+    const was = row.item[side === 'sell' ? 'sellPrices' : 'buyPrices']?.[index];
+    let done!: LevelChange;
+    saveLevel(retry ? shown.current(row.item) : row.item, side, (from) => (done = retry ?? { from, to: nextLevels(from, index, value) })).then(() => {
       if (was == null) return;
       toast(`${side === 'sell' ? 'Venta' : 'Compra'} ${index + 1} de ${row.item.name ?? row.item.symbol}: ${value == null ? 'quitada' : 'cambiada'}.`, {
-        action: { label: 'Deshacer', about: `level:${row.item.id}:${side}:${index}`, onClick: async () => {
-          // Los precios de ahora, del servidor: puede haber otro cambio posterior y estar ya en otra lista o en Cartera.
-          const now = (await api.items()).find((i) => i.id === row.item.id);
-          if (now) await saveLevel(now, side, index, (current) => undoLevel(current, index, was, value));
-        } },
+        action: { label: 'Deshacer', about: `level:${row.item.id}:${side}:${index}`, onClick: () =>
+          saveLevel(shown.current(row.item), side, () => ({ from: done.to, to: done.from, undo: true })) as Promise<void> },
       });
     }, (e) => {
-      const again = () => onSaveLevel(row, index, value, side, true);
+      if (done.over) return; // ya va otro precio detrás
+      const again = () => onSaveLevel(row, index, value, side, done);
       // Con la sesión caducada se guarda solo al volver a entrar: «Reintentar» se iba antes de escribir la contraseña.
       if (e instanceof ApiError && e.status === 401) return afterSignIn(again);
       toast(errorText(e, `No se pudo guardar el precio de ${side === 'sell' ? 'venta' : 'compra'}.`),
-        { kind: 'error', action: { label: 'Reintentar', onClick: again } });
+        { kind: 'error', action: e instanceof ApiError && e.status === 404 ? undefined : { label: 'Reintentar', onClick: again } });
     });
   };
 
@@ -192,14 +189,19 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   // Con listas largas, escribir va por delante de pintar las filas.
   const typed = useDeferredValue(search);
   const sided = useMemo(() => tagged.filter(filterSide(side)), [tagged, side]);
+  /** La ficha abierta: si otro dispositivo quita el valor con algo escrito en ella, sigue hasta cerrarla (al guardar se dice). */
+  const [lastOpen, setLastOpen] = useState<WatchlistRow | null>(null);
+  const openRow = openId == null ? null : view?.rows.find((r) => r.item.id === openId) ?? lastOpen;
+  if (openRow !== lastOpen) setLastOpen(openRow);
   const rows = useMemo(() => {
     const q = fold(typed.trim());
     const match = sided
       .filter(filterRow(filter, side))
       .filter((r) => !q || rowText(r).includes(q));
-    const opened = openId == null || match.some((r) => r.item.id === openId) ? undefined : view?.rows.find((r) => r.item.id === openId);
+    const opened = openId == null || match.some((r) => r.item.id === openId) ? undefined
+      : view?.rows.find((r) => r.item.id === openId) ?? (lastOpen?.item.id === openId && lastOpen.item.listId === listId && mustAsk() ? lastOpen : undefined);
     return opened ? [...match, opened] : match;
-  }, [sided, side, filter, typed, view, openId]);
+  }, [sided, side, filter, typed, view, openId, lastOpen, listId]);
   /** La búsqueda no encuentra nada y solo queda la ficha abierta. */
   const unfound = !!typed.trim() && rows.length === 1 && rows[0]!.item.id === openId && !rowText(rows[0]!).includes(fold(typed.trim()));
   // «Compra 9 · Venta 6» cuentan lo que se vería con el estado y la búsqueda puestos.
@@ -248,7 +250,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   }, [locate, view]);
 
   const sides = !isVisited && !!view && view.rows.length > 0;
-  const empty = !!view && view.rows.length === 0;
+  const empty = !!view && view.rows.length === 0 && rows.length === 0;
   // Con algo escrito no se esconde: parecería que faltan valores.
   const searchOpen = mobile && (searching || !!search);
 
@@ -358,7 +360,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
           </div>
         </div>
       )}
-      {view && view.rows.length > 0 && (
+      {view && (view.rows.length > 0 || rows.length > 0) && (
         <>
           {/* Con una ficha abierta, encima de la tabla: debajo de ella no se veía. */}
           {unfound && nothing}

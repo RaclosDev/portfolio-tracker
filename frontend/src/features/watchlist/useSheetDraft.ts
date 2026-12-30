@@ -98,7 +98,7 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
       return true;
     }
     try {
-      await save.mutateAsync({ id: item.id, data: patch });
+      await save.mutateAsync({ seen: opened, data: patch });
       toast(`${item.name ?? item.symbol}: cambios guardados.`);
       onDone();
       return true;

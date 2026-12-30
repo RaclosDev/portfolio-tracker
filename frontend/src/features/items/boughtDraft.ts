@@ -1,8 +1,15 @@
-import { brokerShares, NO_BROKER, sharesAt, displayTicker, localToday, type HoldingRow, type TickerLedger, type WatchlistRow } from '@/shared';
+import { brokerShares, NO_BROKER, sharesAt, displayTicker, localToday, type HoldingRow, type Quote, type TickerLedger, type WatchlistRow } from '@/shared';
 import type { OperationDraft } from '../cartera/OperationDialog.tsx';
 
+/** De la fila, lo que hace falta para cada borrador: una orden tocada no trae más. */
+type Part<I extends keyof WatchlistRow['item'], Q extends keyof Quote, M extends keyof WatchlistRow['metrics']> = {
+  item: Pick<WatchlistRow['item'], I>; quote: Partial<Pick<Quote, Q>> | null; metrics: Pick<WatchlistRow['metrics'], M>;
+};
+type BoughtRow = Part<'symbol' | 'ticker' | 'isin' | 'name', 'isin' | 'currency', 'shares' | 'entryPrice'>;
+type SoldRow = Part<'symbol' | 'isin' | 'sellOrderActive' | 'sellOrderPrice', 'price' | 'currency', 'sellOrderExpired'>;
+
 /** «Lo he comprado»: el alta en la cartera con la compra prevista (acciones y precio de entrada) y fecha de hoy. */
-export function boughtDraft(row: WatchlistRow, isin?: string | null): OperationDraft {
+export function boughtDraft(row: BoughtRow, isin?: string | null): OperationDraft {
   const { item, metrics } = row;
   return {
     type: 'buy',
@@ -26,7 +33,7 @@ export function mainBroker(t: Pick<TickerLedger, 'shares' | 'sharesByBroker'>): 
 }
 
 /** El valor de la cartera: el de la bolsa de la fila si lo tienes en ella (mismo ISIN en dos bolsas) y, si no, el que tengas. */
-function heldDraft(row: WatchlistRow, h: HoldingRow): OperationDraft {
+function heldDraft(row: { item: Pick<WatchlistRow['item'], 'symbol' | 'isin'> }, h: HoldingRow): OperationDraft {
   const own = h.listings.find((i) => sameSymbol(i.symbol, row.item.symbol)) ?? h.instrument;
   return {
     ticker: own?.ticker ?? h.ticker,
@@ -44,7 +51,7 @@ function heldDraft(row: WatchlistRow, h: HoldingRow): OperationDraft {
  * orden de venta si sigue en vigor o, sin ella, al de ahora. Si lo tienes solo en otra bolsa (mismo ISIN), el precio de
  * esta no vale y se deja por escribir.
  */
-export function soldDraft(row: WatchlistRow, h: HoldingRow): OperationDraft {
+export function soldDraft(row: SoldRow, h: HoldingRow): OperationDraft {
   const { item, quote, metrics } = row;
   const draft = heldDraft(row, h);
   const order = item.sellOrderActive && !metrics.sellOrderExpired ? item.sellOrderPrice : null;

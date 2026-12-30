@@ -8,9 +8,9 @@ import { EMBED } from './demo/embed.ts';
 import { invalidateUserData, keepListInSnapshot, LS_LIST, LS_PAGE } from './api/bootstrap.ts';
 import { forceRefresh, USER_DATA, withItsPrefs } from './api/userData.ts';
 import { APP_NAME, lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
-import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSession, useSettings, useWatchlist } from './api/hooks.ts';
+import { keys, patchItem, useForceRefresh, useListMutations, useLists, usePortfolio, useSession, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
-import { heldCount, useCarteraModel } from './features/cartera/model.ts';
+import { buildModel, heldCount, useCarteraModel } from './features/cartera/model.ts';
 import { dismissToast, toast, toastError } from './components/feedback.tsx';
 import { confirmLeave } from './components/unsaved.ts';
 import { offlineHint } from './lib/errorMessage.ts';
@@ -208,8 +208,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   /** Cambia un valor de Vigilar dejando apuntado cómo estaba (también si la respuesta no llega: pudo guardarse). */
   const changeItem = (trace: OperationTrace, item: Item, patch: ItemPatch): Promise<unknown> => {
     if (trace.undone) return Promise.resolve();
-    trace.changes.push({ item, patch });
-    const sent = api.updateItem(item.id, patch);
+    const sent = patchItem(item, patch, { sent: (now, data) => trace.changes.push({ item: now, patch: data }) });
     trace.pending.push(sent);
     return sent;
   };
@@ -235,9 +234,19 @@ function AppScreen({ route }: { route: AppRoute }) {
       if (groups.length && !trace.undone) setLevelsAfter({ groups, named: groups.flat().length > 1, bought: op.price!, currency, side, trace });
     }, () => undefined); // la operación ya está guardada: sin esta ayuda no pasa nada
   };
-  const reviewTouched = (o: TouchedOrder) => {
+  /** La cartera para apuntar en ella; sin ella todavía (cargando o con error), antes se pide, y luego quizá ya no se quiera. */
+  const loadedModel = async (wanted = () => true) => {
+    if (carteraModel) return carteraModel;
+    const { data, error } = await pf.refetch({ cancelRefetch: false });
+    if (!wanted()) return;
+    if (!data) toastError('No se pudo cargar la cartera.')(error);
+    return data && buildModel(data);
+  };
+  const reviewTouched = async (o: TouchedOrder) => {
+    const model = await loadedModel();
+    if (!model) return;
     setBuyDraft({
-      ...touchedDraft(o, holdingFinder(carteraModel?.valuation.open ?? [])(o.symbol, o.isin)),
+      ...touchedDraft(o, holdingFinder(model.valuation.open)(o.symbol, o.isin)),
       onSaved: (op) => {
         // La orden ya está en la cartera: se quita de la ficha y de la lista de tocadas.
         const sell = o.side === 'sell';
@@ -284,7 +293,7 @@ function AppScreen({ route }: { route: AppRoute }) {
         if (!now) return;
         const prices = items.flatMap((i): Change[] => {
           const c = afterSplit(i, ratio, now, date);
-          return c ? [{ run: () => api.updateItem(i.id, c.patch), back: () => api.updateItem(i.id, c.before) }] : [];
+          return c ? [{ run: () => patchItem(i, c.patch), back: () => patchItem({ ...i, ...c.patch } as Item, c.before, { undo: true }) }] : [];
         });
         vigilar = prices.length > 0;
         const moved = alertsAfterSplit(alerts, sym, ratio, now, date);
@@ -359,13 +368,8 @@ function AppScreen({ route }: { route: AppRoute }) {
   /** Apuntar una operación de un valor abierto. Sin la cartera todavía (cargando o con error), antes se pide. */
   const openOperation = async (draft: OperationDraft) => {
     const from = peekNow.current;
-    if (!pf.data) {
-      const { data, error } = await pf.refetch({ cancelRefetch: false });
-      // La ficha se ha cerrado o ha pasado a otro valor mientras tanto.
-      if (peekNow.current !== from) return;
-      if (!data) return toastError('No se pudo cargar la cartera.')(error);
-    }
-    setBuyDraft(draft);
+    // La ficha se ha cerrado o ha pasado a otro valor mientras tanto.
+    if (await loadedModel(() => peekNow.current === from)) setBuyDraft(draft);
   };
   /** Valor ya elegido al añadirlo desde esa ficha. */
   const [prefill, setPrefill] = useState<PreviewPick | undefined>();
@@ -773,7 +777,7 @@ function AppScreen({ route }: { route: AppRoute }) {
             disabled={onPortfolio ? pfRefreshing : !listId || refresh.isPending}
             onRefresh={() => (onPortfolio ? void refreshPortfolio() : listId && refresh.mutate(listId, { onError: refreshError }))}
           />
-          {!DEMO && <TouchedOrdersButton onReview={reviewTouched} />}
+          {!DEMO && <TouchedOrdersButton onReview={(o) => void reviewTouched(o)} />}
           <button
             type="button"
             className={`btn btn--ghost btn--icon topbar__private${privateMode ? ' is-on' : ''}`}

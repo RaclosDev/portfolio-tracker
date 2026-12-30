@@ -1,7 +1,8 @@
-import type { CarteraView, InstrumentInput, InstrumentPatch, ItemInput, ItemPatch, OperationInput } from '@/shared';
+import type { CarteraView, InstrumentInput, InstrumentPatch, Item, ItemInput, ItemPatch, OperationInput } from '@/shared';
 import { keepPreviousData, notifyManager, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { invalidateUserData, reloadRestored } from './bootstrap.ts';
+import { mergeItem, needsNow } from '../lib/itemMerge.ts';
 import { prefetchUnseen, rememberedQuery } from './lastSeen.ts';
 import { beforeAsking, forceRefresh, USER_DATA, withItsPrefs } from './userData.ts';
 import { api, isUnanswered, type SettingsPatch, type Session } from './client.ts';
@@ -79,12 +80,21 @@ export function useForceRefresh() {
   });
 }
 
+/** Guarda un cambio pensado sobre `seen` sin deshacer lo que haya cambiado otro dispositivo. `sent`: lo que se manda y sobre qué. */
+export async function patchItem(seen: Item, patch: ItemPatch, { undo, sent }: { undo?: boolean; sent?: (now: Item, patch: ItemPatch) => void } = {}): Promise<Item> {
+  const now = (needsNow(patch) && (await api.items()).find((i) => i.id === seen.id)) || seen;
+  const data = mergeItem(seen, patch, now, undo);
+  sent?.(now, data);
+  return api.updateItem(seen.id, data);
+}
+
 /** `settled`: no termina hasta tener ya los datos nuevos (la tabla enseña lo escrito hasta entonces). */
 export function useSaveItem(settled?: boolean) {
   const invalidate = useInvalidateAll(USER_DATA.items, settled);
   return useMutation({
-    mutationFn: ({ id, data }: { id?: number; data: ItemInput | ItemPatch }) =>
-      id ? api.updateItem(id, data) : api.createItem(data as ItemInput),
+    /** `seen`: el valor que se cambia, como se vio; sin él, uno nuevo. */
+    mutationFn: ({ seen, data, undo }: { seen?: Item; data: ItemInput | ItemPatch; undo?: boolean }) =>
+      seen ? patchItem(seen, data, { undo }) : api.createItem(data as ItemInput),
     onSuccess: invalidate,
     onError: ifUnanswered(invalidate),
   });
