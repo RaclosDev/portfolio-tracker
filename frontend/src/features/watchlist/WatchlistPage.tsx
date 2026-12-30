@@ -90,6 +90,8 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
     requestAnimationFrame(() => searchBtn.current?.focus());
   };
   const [locateId, setLocateId] = useState<number | null>(null);
+  /** El valor con la ficha abierta: sigue en la tabla aunque deje de cumplir los filtros, que se la llevaban con lo escrito. */
+  const [openId, setOpenId] = useState<number | null>(null);
 
   const clearFilters = () => {
     setFilter('all');
@@ -189,10 +191,12 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   const sided = useMemo(() => tagged.filter(filterSide(side)), [tagged, side]);
   const rows = useMemo(() => {
     const q = fold(typed.trim());
-    return sided
+    const match = sided
       .filter(filterRow(filter, side))
       .filter((r) => !q || rowText(r).includes(q));
-  }, [sided, side, filter, typed]);
+    const opened = openId == null || match.some((r) => r.item.id === openId) ? undefined : view?.rows.find((r) => r.item.id === openId);
+    return opened ? [...match, opened] : match;
+  }, [sided, side, filter, typed, view, openId]);
   // «Compra 9 · Venta 6» cuentan lo que se vería con el estado y la búsqueda puestos.
   const counted = useMemo(() => {
     const q = fold(typed.trim());
@@ -342,6 +346,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
             onIncome={isVisited ? undefined : onIncome}
             onTag={onTag}
             onOpen={isVisited ? onPeek : undefined}
+            onOpened={setOpenId}
             onSaveLevel={onSaveLevel}
             holdings={isVisited ? undefined : holdings}
             allRows={locate !== null}

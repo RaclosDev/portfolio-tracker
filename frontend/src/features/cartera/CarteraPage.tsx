@@ -10,6 +10,7 @@ import { privateText } from '../../lib/privacy.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { anyQuoteToday } from '../../components/QuoteAge.tsx';
 import { errorText } from '../../components/feedback.tsx';
+import { backSettled, keepingDepth } from '../../components/backClose.ts';
 import { confirmLeave } from '../../components/unsaved.ts';
 import { tabListKeys } from '../../lib/tabs.ts';
 import { PortfolioCharts, PortfolioMix } from './PortfolioCharts.tsx';
@@ -326,19 +327,40 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
   const searchable = tab === 'abiertas' || tab === 'cerradas';
   const typed = useDeferredValue(search);
   const q = searchable ? norm(typed.trim()) : '';
+  /** Valor desplegado bajo su fila en «En cartera» y «Cerradas», como en Vigilar. */
+  const [openTicker, setOpenTicker] = useState<string | null>(null);
+  /** La pestaña donde está ese valor ahora: cambia al vender lo último que queda o al deshacerlo. */
+  const openIn = useMemo(() => {
+    const v = full?.valuation;
+    return !openTicker || !v ? null : [...v.open, ...v.transit].some((r) => r.ticker === openTicker) ? 'abiertas' : v.closed.some((r) => r.ticker === openTicker) ? 'cerradas' : null;
+  }, [full, openTicker]);
+  // Con la ficha abierta, su fila no se va por dejar de cumplir la búsqueda o los filtros: se cerraba con lo escrito.
+  const kept = openIn === tab ? openTicker : null;
   const model = useMemo(() => {
     if (!full || (!filtered && !q)) return full;
     const byTicker = new Map(tagged.map((t) => [t.ticker, t]));
     // Una posición puede juntar dos bolsas: basta con que una pase, y sale entera.
-    return filterModel(full, (p) => p.members.some((m) => {
+    return filterModel(full, (p) => (kept != null && p.ticker === kept) || p.members.some((m) => {
       const t = byTicker.get(m);
       return t && (filters.type === 'all' || matchesKind(t.kind, filters.type)) && (filters.currency === 'all' || t.currency === filters.currency)
         && (!q || t.text.includes(q));
     }));
-  }, [full, filtered, filters, tagged, q]);
+  }, [full, filtered, filters, tagged, q, kept]);
   const [ticker, setTicker] = useState<string | null>(null);
-  /** Valor desplegado bajo su fila en «En cartera» y «Cerradas», como en Vigilar. */
-  const [openTicker, setOpenTicker] = useState<string | null>(null);
+  // La ficha va con su valor cuando este cambia de pestaña; al pasar de una a otra a mano, no.
+  const wasIn = useRef({ openTicker, openIn });
+  useEffect(() => {
+    const was = wasIn.current;
+    wasIn.current = { openTicker, openIn };
+    if (openIn && was.openTicker === openTicker && was.openIn === tab && openIn !== tab) {
+      // Con la ventana de la venta (y la de ajustar precios, si sale) ya cerrada: su vuelta atrás en el historial devolvía a esta pestaña.
+      const follow = async () => {
+        do await backSettled(); while (document.querySelector('dialog[open]'));
+        if (openNow.current === openTicker) keepingDepth(() => void navigate(carteraPath(openIn), { replace: true }));
+      };
+      void follow();
+    }
+  }, [openTicker, openIn, tab, navigate]);
   const openNow = useRef(openTicker);
   useLayoutEffect(() => { openNow.current = openTicker; });
   // Antes de cambiar de ficha, lo que se esté editando en la abierta.
