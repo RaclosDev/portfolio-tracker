@@ -153,3 +153,41 @@ test('importar solo «Compra 1» deja los demás niveles como estaban, y la vist
   await load('Ticker;Compra 1;Compra 2;Compra 3\nSAN.MC;;;\n', ['–', '15,00 €', '14,00 €']);
   await expect(page.locator('.import-plan')).toHaveText('Se quitan los precios de compra');
 });
+
+test('un Excel con el ISIN antes del ticker usa el ticker, y la fila que solo trae ISIN se busca por él (467)', async ({ page }) => {
+  const s = await mockServer(page);
+  const asked: string[] = [];
+  let sent: unknown;
+  let down = true;
+  const prices: Record<string, number> = { 'SAN.MC': 4, 'ITX.MC': 48, AAPL: 250 };
+  s.intercept = async (route, path) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (path === '/api/market/listings') {
+      asked.push(query.get('isin')!);
+      if (down) await route.fulfill({ status: 500, json: { error: 'x' } });
+      else await route.fulfill({ json: [{ symbol: query.get('isin') === 'US0378331005' ? 'AAPL' : 'ITX.MC', name: 'x', exchange: 'x', type: 'EQUITY', currency: 'EUR', price: 1, priceOnly: false }] });
+    } else if (path === '/api/market/quotes') {
+      await route.fulfill({ json: query.get('symbols')!.split(',').filter((x) => prices[x]).map((symbol) => ({ symbol, name: symbol, price: prices[symbol], currency: 'EUR', quoteType: 'EQUITY' })) });
+    } else if (path === '/api/lists/1/import') {
+      sent = (route.request().postDataJSON() as { items: unknown }).items;
+      await route.fulfill({ json: { created: 3, updated: 0 } });
+    } else return false;
+    return true;
+  };
+  await openCopies(page);
+  await page.locator('input[type=file][accept*="csv"]').first().setInputFiles({ name: 'Silvia.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('Empresa;ISIN;Ticker;Compra 1;Objetivo %;Objetivo venta\nSantander;ES0113900J37;SAN;3,5;5;6\nInditex;ES0148396007;;40;5;\nApple;US0378331005;-;200;5;\n') });
+  const dialog = page.locator('.import-dialog');
+  await expect(dialog.getByText('No se pudieron comprobar las cotizaciones.')).toBeVisible({ timeout: 20_000 });
+  await expect(dialog.getByRole('button', { name: 'Importar', exact: true })).toBeDisabled();
+  down = false;
+  await dialog.getByRole('button', { name: 'Reintentar' }).click();
+  await dialog.getByRole('button', { name: 'Importar 3' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(new Set(asked)).toEqual(new Set(['ES0148396007', 'US0378331005']));
+  expect(sent).toEqual([
+    { symbol: 'SAN.MC', name: 'Santander', buyPrices: [3.5], brokerTarget: 6 },
+    { symbol: 'ITX.MC', name: 'Inditex', buyPrices: [40] },
+    { symbol: 'AAPL', name: 'Apple', buyPrices: [200] },
+  ]);
+});

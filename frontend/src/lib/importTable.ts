@@ -3,13 +3,14 @@
  * el que exporta esta app u otros parecidos) y convierte cada fila en un valor para importar.
  * Funciones puras: no leen ficheros ni llaman a la API.
  */
-import { buyOrderFields, orderToSave, sellOrderFields, type ImportRow, type Item, type Order } from '@/shared';
+import { buyOrderFields, isIsin, orderToSave, sellOrderFields, type ImportRow, type Item, type Order } from '@/shared';
 import { parseDecimal } from './format.ts';
 
 export type Cell = string | number | boolean | Date | null | undefined;
 
 export type Field =
   | 'symbol'
+  | 'isin'
   | 'name'
   | 'buy1'
   | 'buy2'
@@ -32,6 +33,7 @@ export type Field =
 
 export const FIELD_LABEL: Record<Field, string> = {
   symbol: 'Ticker',
+  isin: 'ISIN',
   name: 'Nombre',
   buy1: 'Compra 1',
   buy2: 'Compra 2',
@@ -62,37 +64,60 @@ export const normalize = (h: unknown) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
-const RULES: [Field, RegExp][] = [
-  ['symbol', /^(ticker|simbolo|symbol|codigo|isin)$/],
-  ['name', /^(accion|acciones nombre|nombre|valor|empresa|compania|name)$/],
+/** Los títulos de cada campo, del que mejor encaja al que peor: con dos columnas posibles gana la mejor, no la primera. */
+const RULES: [Field, ...RegExp[]][] = [
+  ['symbol', /^(ticker|simbolo|symbol)$/, /^codigo$/],
+  ['isin', /^isin$/],
+  ['name', /^(nombre|empresa|compania|name)$/, /^(accion|acciones nombre)$/, /^valor$/],
   ['buy1', /^(p|precio)? ?(de )?com(pra)? ?1$/],
   ['buy2', /^(p|precio)? ?(de )?com(pra)? ?2$/],
   ['buy3', /^(p|precio)? ?(de )?com(pra)? ?3$/],
-  ['brokerTarget', /^(p o|po|precio objetivo|objetivo)( broker| [a-z0-9]+)?$/],
   ['brokerName', /^broker$/],
   ['investAmount', /^(importe a invertir|a invertir|invertir|importe invertir)( por defecto [\d ]+)?$/],
   ['investFixed', /^importe fijado$/],
   ['sharesOverride', /^(acc compr|acciones fijadas|acc fijadas|acciones a comprar)$/],
   ['orderActive', /^(orden|orden activa)$/],
-  ['orderPrice', /^(precio (de )?orden|orden precio|precio limite)$/],
-  ['orderUntil', /^(hasta|valida hasta|orden hasta|vencimiento|caducidad)$/],
+  ['orderPrice', /^(precio (de )?orden|orden precio)$/, /^precio limite$/],
+  ['orderUntil', /^(hasta|valida hasta|orden hasta)$/, /^(vencimiento|caducidad)$/],
   ['sell1', /^(p|precio)? ?(de )?venta ?1$/],
   ['sell2', /^(p|precio)? ?(de )?venta ?2$/],
   ['sell3', /^(p|precio)? ?(de )?venta ?3$/],
   ['sellOrderActive', /^orden (de )?venta( activa)?$/],
   ['sellOrderPrice', /^(precio (de )?orden (de )?venta|precio limite venta)$/],
   ['sellOrderUntil', /^(venta hasta|orden (de )?venta hasta)$/],
-  ['notes', /^(notas?|observaciones|comentarios)$/],
+  ['notes', /^notas?$/, /^(observaciones|comentarios)$/],
 ];
 
-/** Qué columna corresponde a cada campo (la primera que encaje). */
+/** Tras «Objetivo», lo que no es el nombre de un bróker: sigue siendo un precio («Objetivo venta»)… */
+const NOT_BROKER = /^(venta|medio|bajo|alto|minimo|maximo|final|consenso|analistas?|eur|euros?|usd|dolares|gbp|accion|\d+)$/;
+/** …o es otra cosa («Objetivo peso», «Objetivo compra»). */
+const NOT_TARGET = /^(peso|pesos|cartera|porcentaje|pct|ponderacion|asignacion|acciones|titulos|participaciones|cantidad|importe|inversion|capital|valor|total|compra|fecha|plazo|ano|anual|mensual|dividendos?|rentabilidad|potencial|beneficio|ganancia|cumplido|alcanzado)$/;
+
+/** Un título de precio objetivo: lo bien que encaja (0, el mejor) y el bróker que nombra («P.O. R4» → Renta 4). */
+function targetTitle(n: string): { fit: number; broker: string | null } | null {
+  const m = n.match(/^(?:p o|po|precio objetivo|objetivo)(?: ([a-z0-9]+))?$/);
+  const word = m?.[1];
+  if (!m || (word && NOT_TARGET.test(word))) return null;
+  if (!word || word === 'broker') return { fit: 0, broker: null };
+  if (NOT_BROKER.test(word)) return { fit: 2, broker: null };
+  return { fit: 1, broker: word === 'r4' ? 'Renta 4' : word.toUpperCase() };
+}
+
+/** Qué columna corresponde a cada campo: la que mejor encaje y, entre iguales, la primera. */
 export function detectColumns(header: Cell[]): Partial<Record<Field, number>> {
   const out: Partial<Record<Field, number>> = {};
+  const best: Partial<Record<Field, number>> = {};
   header.forEach((h, i) => {
     const n = normalize(h);
-    if (!n) return;
-    const rule = RULES.find(([field, re]) => out[field] == null && re.test(n));
-    if (rule) out[rule[0]] = i;
+    // Un porcentaje no es ninguno de estos campos: «Compra 1 (%)» es la distancia, no el precio.
+    if (!n || String(h).includes('%')) return;
+    const take = (field: Field, fit: number) => {
+      if (fit < 0 || fit >= (best[field] ?? Infinity)) return;
+      best[field] = fit;
+      out[field] = i;
+    };
+    take('brokerTarget', targetTitle(n)?.fit ?? -1);
+    for (const [field, ...titles] of RULES) take(field, titles.findIndex((re) => re.test(n)));
   });
   return out;
 }
@@ -102,13 +127,6 @@ export const tickersWithMarket = (header: Cell[]) => {
   const titles = header.map(normalize);
   return titles.includes('bolsa') && titles.includes('divisa');
 };
-
-/** Nombre del bróker implícito en el título («P.O. R4» → Renta 4). */
-function brokerFromHeader(h: Cell): string | null {
-  const m = normalize(h).match(/^(?:p o|po|precio objetivo|objetivo) ([a-z0-9]+)$/);
-  if (!m || m[1] === 'broker') return null;
-  return m[1] === 'r4' ? 'Renta 4' : m[1]!.toUpperCase();
-}
 
 /** El importe por defecto que había al exportar, escrito en el título de la columna. */
 const defaultFromHeader = (h: Cell) => parseDecimal(String(h ?? '').match(/por defecto ([\d.,]+)/i)?.[1] ?? '');
@@ -258,16 +276,19 @@ function readings<T extends string>(
 }
 
 /**
- * Busca la fila de títulos (la primera, entre las 15 primeras, que tenga columna de ticker) y
+ * Busca la fila de títulos (la primera, entre las 15 primeras, que tenga columna de ticker o de ISIN) y
  * convierte las filas siguientes. Las celdas vacías no se envían: así no se borra nada al importar.
  * `choice` es lo que ha elegido el usuario para los números y las fechas dudosos (ver `doubts`); `base`, su divisa base.
  */
 export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator; dates?: DateOrder; base?: string } = {}): ParsedTable | null {
-  const headerRow = data.slice(0, 15).findIndex((r) => detectColumns(r).symbol != null);
+  const headerRow = data.slice(0, 15).findIndex((r) => {
+    const found = detectColumns(r);
+    return found.symbol != null || found.isin != null;
+  });
   if (headerRow < 0) return null;
   const header = data[headerRow]!;
   const columns = detectColumns(header);
-  const impliedBroker = columns.brokerTarget != null ? brokerFromHeader(header[columns.brokerTarget]) : null;
+  const impliedBroker = columns.brokerTarget != null ? targetTitle(normalize(header[columns.brokerTarget]))?.broker : null;
   const usualInvest = columns.investAmount != null ? defaultFromHeader(header[columns.investAmount]) : null;
   const seen = new Set<string>();
   const rows: ImportRow[] = [];
@@ -275,6 +296,8 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
   const base = choice.base ?? 'EUR';
   const amounts = [columns.investAmount, columns.investFixed].filter((c): c is number => c != null);
   const original = data.slice(headerRow + 1);
+  // «Orden» también es el número de la fila (1, 2, 3…): entonces no dice nada de las órdenes.
+  if (columns.orderActive != null && original.some((r) => Number(r[columns.orderActive!]) > 1)) delete columns.orderActive;
   // Los importes, sin la divisa que lleven escrita: al guardarlo como CSV sale «3.000,00 USD».
   const body = original.map((r) => (amounts.some((c) => unitOf(r[c])) ? r.map((v, i) => (amounts.includes(i) && unitOf(v) ? String(v).replace(/[^\d.,+-]/g, '') : v)) : r));
   const decimals = readings(columns, NUMBER_FIELDS, body, (v) => separatorOf(digits(v)), choice.decimal);
@@ -319,7 +342,10 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
       if (filled && !yes(get(active))) warn(`«${FIELD_LABEL[active]}» dice «${says}»: su precio y su fecha no se importan.`);
       return yes(get(active));
     };
-    const symbol = text(get('symbol'))?.toUpperCase().replace(/\s+/g, ' ');
+    const isin = text(get('isin'))?.toUpperCase().replace(/\s+/g, '');
+    const ticker = isBlank(get('symbol')) ? null : text(get('symbol'));
+    // El ISIN, solo si la fila no trae ticker.
+    const symbol = ticker?.toUpperCase().replace(/\s+/g, ' ') ?? (isin && isIsin(isin) ? isin : null);
     if (!symbol) {
       if (r.some((c) => text(c))) skipped++;
       continue;
@@ -332,7 +358,8 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
 
     const row: ImportRow = { symbol };
     const name = text(get('name'));
-    if (name) row.name = name;
+    // «Valor» también es lo que vale: una cifra no es un nombre.
+    if (name && !(normalize(header[columns.name!]) === 'valor' && !/\p{L}/u.test(name))) row.name = name;
     const buyLevels = levels(['buy1', 'buy2', 'buy3']);
     const buys = pricesOf(buyLevels);
     if (buys.length) row.buyPrices = buys;
