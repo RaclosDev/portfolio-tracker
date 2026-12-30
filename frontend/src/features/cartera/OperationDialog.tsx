@@ -518,7 +518,11 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
           const half = otherHalf(now(), gone);
           const back = await api.createOperation(operationInputSchema.parse(half ? { ...gone, amountEur: half.amountEur } : gone), undefined, undoId, currentIds(later));
           recovered(op.id, back.id);
-          await keepInCash(qc, gone, back.id).catch(() => undefined); // la operación ya está; solo faltaría el efectivo
+          // La operación ya está: si falla el efectivo, se dice y se repite solo eso, que si no la contaría otra vez.
+          const cash = (): Promise<void> => keepInCash(qc, gone, back.id).catch(() => {
+            toast('La operación ha vuelto, pero no se pudo ajustar el efectivo.', { kind: 'error', action: { label: 'Reintentar', onClick: cash } });
+          });
+          await cash();
           await invalidateUserData(qc, USER_DATA.operations);
           // Al volver a su puesto puede numerar las de su día: lo guardado antes en ellas ya no se puede deshacer.
           toast('Operación recuperada.', { changed: now().filter((o) => before.has(o.id) && before.get(o.id) !== o.version).map((o) => `operation:${o.id}`) });
