@@ -1,6 +1,7 @@
 import { dismissToast, toast } from '../components/feedback.tsx';
 import { hasUnsaved } from '../components/unsaved.ts';
 import { reloadWhenSaved } from './saving.ts';
+import { serverPage } from './serverPage.ts';
 
 let shown = 0;
 let quiet = 0;
@@ -28,19 +29,29 @@ export function offerReload(message = 'No se ha podido cargar una parte de la ap
 
 /**
  * Tras una publicación los trozos de la versión anterior dejan de existir: si uno no carga, se
- * recarga para coger la nueva (una vez por minuto como mucho, para no entrar en bucle). Sin conexión no: la recarga
- * dejaba la pestaña en la página de error del navegador (no se guarda nada en caché) y se perdía lo que hubiera a
+ * recarga para coger la nueva (una vez por minuto como mucho, para no entrar en bucle). Sin conexión, o si el servidor
+ * no contesta aunque el navegador diga que hay red, no: la recarga no arreglaba nada y se perdía lo que hubiera a
  * medias. El fallo llega al límite de errores de esa parte, que avisa y deja reintentar (App.tsx).
  */
 export function onMissingChunk(event?: Event & { payload?: unknown }): void {
   const error = event?.payload;
-  if (!quiet || !(error instanceof Object)) return recover();
+  if (!quiet || !(error instanceof Object)) return void recover();
   // Con algo bajando por adelantado hay que saber cuál ha fallado: el aviso llega antes que el error a quien lo pidió.
-  setTimeout(() => { if (!quietFailures.has(error)) recover(); });
+  setTimeout(() => { if (!quietFailures.has(error)) void recover(); });
 }
 
-function recover(): void {
-  if (navigator.onLine === false) return;
+let checking = false;
+
+async function recover(): Promise<void> {
+  if (checking || navigator.onLine === false) return;
+  checking = true;
+  const there = await serverPage();
+  checking = false;
+  if (!there) {
+    // Con algo a medias, el límite de errores de esa parte no dice nada (ver `sectionBoundary.tsx`).
+    if (hasUnsaved()) toast('No se ha podido cargar una parte de la app.', { kind: 'error' });
+    return;
+  }
   if (hasUnsaved()) return offerReload();
   const last = Number(sessionStorage.getItem('watchlist.chunkReload') ?? 0);
   if (Date.now() - last < 60_000) return;

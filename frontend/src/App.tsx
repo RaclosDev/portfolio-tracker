@@ -24,6 +24,7 @@ import { APP_ICON } from './components/appIcon.ts';
 import { Icon } from './components/Icon.tsx';
 import { HoverInfo } from './components/HoverInfo.tsx';
 import { useOnline } from './lib/useOnline.ts';
+import { useSettled } from './lib/useSettled.ts';
 import { PricesOffline } from './lib/pricesOffline.ts';
 import { whileSaving } from './lib/saving.ts';
 import { MOBILE, useMedia } from './lib/useMedia.ts';
@@ -502,6 +503,8 @@ function AppScreen({ route }: { route: AppRoute }) {
     else if (listId) void wl.refetch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tooOld, now]);
+  // Precios viejos a la vista y los de ahora sin llegar (la copia de ayer con el servidor lento): se dice, tras un momento.
+  const waitingLong = useSettled(tooOld, 3_000);
   const throttledUntil = onPortfolio ? pf.data?.throttledUntil : view?.throttledUntil;
   // Las pausas cortas (1–2 min, suelen pasar tras publicar una versión) no merecen aviso.
   const throttleLeftMs = throttledUntil ? Date.parse(throttledUntil) - now : 0;
@@ -722,11 +725,11 @@ function AppScreen({ route }: { route: AppRoute }) {
           </button>
           {fxBadges.length > 0 && <div className="topbar__fx">{fxBadges}</div>}
           {/* Un corte de segundos lo dice el botón de actualizar; el texto, cuando los precios ya son viejos. */}
-          {(outdated || !online || (refetchFailed && now - Date.parse(generatedAt ?? '') > 60_000)) && <span className={`updated updated--${online && !refetchFailed ? 'partial' : 'stale'}`} data-short={shortLabel}><span>{updateLabel}</span></span>}
+          {(outdated || waitingLong || !online || (refetchFailed && now - Date.parse(generatedAt ?? '') > 60_000)) && <span className={`updated updated--${online && !refetchFailed ? 'partial' : 'stale'}`} data-short={shortLabel}><span>{updateLabel}</span></span>}
           <span className="sr-only" role="status">{offlineAnnouncement}</span>
           <SyncStatus
             label={updateLabel}
-            tone={refetchFailed || !online ? 'stale' : outdated ? 'partial' : 'ok'}
+            tone={refetchFailed || !online ? 'stale' : outdated || waitingLong ? 'partial' : 'ok'}
             quotes={shownQuotes}
             missing={missingQuotes}
             spinning={manualRefreshing}

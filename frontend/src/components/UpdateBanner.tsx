@@ -4,6 +4,7 @@ import { healthQuery } from './healthQuery.ts';
 import { APP_NAME } from '../routes.ts';
 import { isWriting } from '../api/userData.ts';
 import { isSaving, reloadWhenSaved, trackSaving } from '../lib/saving.ts';
+import { serverPage } from '../lib/serverPage.ts';
 import { hasUnsaved } from './unsaved.ts';
 
 trackSaving(isWriting);
@@ -25,10 +26,12 @@ const canReload = () => document.visibilityState === 'hidden' && navigator.onLin
 /** El servidor ya da otra app: su página no nombra el fichero principal de esta. */
 async function isOutdated(): Promise<boolean> {
   const entry = document.querySelector('script[type="module"][src^="/assets/"]')?.getAttribute('src');
-  const res = await fetch('/', { cache: 'no-cache' });
-  const page = res.ok ? await res.text() : '';
-  return !!entry && page.includes('src="/assets/') && !page.includes(entry);
+  const page = await serverPage();
+  return !!entry && page !== null && !page.includes(entry);
 }
+
+/** La página ha tardado tanto que puede ser la app guardada (public/sw.js deja de esperar a los cinco segundos). */
+const openedSlowly = () => ((performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.responseStart ?? 0) > 4_000;
 
 /**
  * Versión nueva: cada publicación cambia la versión del servidor. Instalada como app (PWA, en el
@@ -47,7 +50,7 @@ export function UpdateBanner() {
   const first = useRef<string | null>(null);
   if (health.data && first.current == null) first.current = health.data.version;
   // Abierta sin conexión sale la app guardada, y la primera versión que se conoce puede ser ya la siguiente.
-  const late = useRef(navigator.onLine === false);
+  const late = useRef(navigator.onLine === false || openedSlowly());
   if (!health.data && health.failureCount > 0) late.current = true;
   const [outdated, setOutdated] = useState(false);
   const arrived = !!health.data;
@@ -64,7 +67,7 @@ export function UpdateBanner() {
       if (asking || !canReload()) return;
       asking = true;
       // Con una wifi sin salida el navegador dice que hay red: antes de soltar la pantalla se comprueba.
-      const reachable = await fetch('/', { cache: 'no-cache', signal: AbortSignal.timeout(10_000) }).then((r) => r.ok, () => false);
+      const reachable = await serverPage() !== null;
       asking = false;
       if (reachable && !stopped && canReload()) location.reload();
     };
