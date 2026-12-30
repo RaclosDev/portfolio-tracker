@@ -167,7 +167,7 @@ const brokerId = (broker: string | null | undefined) => (broker ?? '').trim().to
 
 /** Acciones de cada bróker antes de `date`, en la escala de hoy. `operations`, ya en orden. */
 function heldBefore(operations: readonly Operation[], date: string) {
-  const shares: Record<string, number> = {};
+  let shares: Record<string, number> = {};
   const last = new Map<string, Operation>();
   for (const o of operations) {
     if (o.date >= date) break;
@@ -177,6 +177,8 @@ function heldBefore(operations: readonly Operation[], date: string) {
     const b = brokerId(o.broker);
     shares[b] = (shares[b] ?? 0) + sign * (o.shares ?? 0);
     last.set(b, o);
+    // Vendido todo, se empieza de cero, como en el libro.
+    if (Object.values(shares).reduce((s, n) => s + n, 0) <= 1e-6) shares = {};
   }
   // Los splits de después no cambian lo que había, pero sí la escala en la que se cuenta.
   const scale = operations.reduce((r, o) => (o.type === 'split' && o.date >= date ? r * (o.splitRatio ?? 1) : r), 1);

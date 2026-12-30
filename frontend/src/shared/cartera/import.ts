@@ -267,6 +267,14 @@ export interface ImportInstrument extends Instrument {
   problem?: string;
   /** Lo que dice el archivo de un valor que se ha tomado por uno de la cartera; la divisa, vacía si no la dice. */
   file?: { ticker: string; isin: string; name: string | null; symbol: string | null; kind: Instrument['kind']; currency: string };
+  /** Su ISIN más reciente en el archivo, si no es el único o no es el guardado, y el último día que sale. */
+  newIsin?: { isin: string; date: string };
+  /** Con `newIsin` o un cambio de ISIN demostrado: es el mismo valor y estrena ISIN. */
+  renewed?: boolean;
+  /** Elegido a mano: es este otro valor del archivo; nulo, ninguno. Sin elegir, lo que demuestre el archivo. */
+  joins?: string | null;
+  /** El valor del archivo del que toma los datos. */
+  joined?: string;
 }
 const getCell = (row: Cell[], columns: ColumnMap, field: ImportField) => columns[field] == null ? null : row[columns[field]!];
 export const importInstrumentKey = (row: Cell[], columns: ColumnMap) => text(getCell(row, columns, 'ticker') || getCell(row, columns, 'isin') || getCell(row, columns, 'name')).toUpperCase();
@@ -410,7 +418,7 @@ export function discoverImportInstruments(rows: Cell[][], options: ImportOptions
       else if (written && previous.currency !== currency) previous.problem = 'Este valor tiene varias divisas en el archivo. Revisa qué columna identifica la divisa del valor.';
       // Con el ticker en conflicto cuenta el ISIN del archivo: dos filas de empresas distintas no se resuelven cambiando el identificador.
       const seen = previous.file?.isin || previous.isin;
-      if (isin && seen && seen !== isin) previous.problem = 'El mismo identificador tiene varios ISIN en el archivo. Revisa la columna que identifica cada valor.';
+      if (isin && seen && seen !== isin) previous.problem = SEVERAL_ISIN;
       if (!previous.isin && isin) previous.isin = isin;
       if (previous.file) previous.file.isin ||= isin;
       continue;
@@ -428,13 +436,24 @@ export function discoverImportInstruments(rows: Cell[][], options: ImportOptions
     found.set(key, instrument);
     if (!written) unstated.add(instrument);
   }
+  for (const i of found.values()) {
+    if (i.problem !== IDENTITY_CONFLICT && i.problem !== SEVERAL_ISIN) continue;
+    let last = { isin: i.file?.isin || i.isin || '', date: '' };
+    for (const row of rows) {
+      const isin = text(getCell(row, options.columns, 'isin')).toUpperCase();
+      if (!isin || importInstrumentKey(row, options.columns) !== i.key) continue;
+      try { const date = importDate(getCell(row, options.columns, 'date'), options.dateFormat); if (date > last.date) last = { isin, date }; } catch { /* Se avisa al leer su fila. */ }
+    }
+    i.newIsin = last;
+  }
   // Con la columna de divisa vacía en todas sus filas y otras divisas en el archivo, no se supone que sean euros.
   if (foreign && !options.currencyChosen) for (const i of unstated) if (!existing.some((k) => k.ticker === i.ticker)) i.problem ??= NO_CURRENCY;
   return [...found.values()];
 }
 
 export const NO_CURRENCY = 'El archivo no dice la divisa de este valor. Escríbela en «Divisa del valor».';
-const IDENTITY_CONFLICT = 'Este ticker ya es de otro valor de tu cartera (el ISIN no coincide). Cámbiale el identificador; si es el mismo valor tras un split, deja la columna ISIN sin asignar.';
+const IDENTITY_CONFLICT = 'Este ticker ya es de otro valor de tu cartera (el ISIN no coincide). Si es el mismo con ISIN nuevo, elígelo en «Vincular a un valor de mi cartera»; si es otro, elige «Valor nuevo».';
+const SEVERAL_ISIN = 'Este identificador trae varios ISIN en el archivo. Si es el mismo valor con ISIN nuevo, elígelo en «Vincular a un valor de mi cartera».';
 
 /**
  * Los cambios hechos a mano sobre un valor del archivo. Con otro identificador ya no es el de la cartera por el que se tomó:
@@ -442,12 +461,56 @@ const IDENTITY_CONFLICT = 'Este ticker ya es de otro valor de tu cartera (el ISI
  */
 export function applyInstrumentChange(i: ImportInstrument, change: Partial<ImportInstrument> | undefined): ImportInstrument {
   const next = { ...i, ...change, ...(i.problem === NO_CURRENCY && change?.currency ? { problem: undefined } : {}) };
+  // Es el mismo, con ISIN nuevo: lo ha dicho la persona.
+  if (i.newIsin && next.ticker === i.ticker && (change?.renewed || change?.isin !== undefined)) return { ...next, isin: i.newIsin.isin, problem: undefined, renewed: true };
   if (!i.file || next.ticker === i.ticker || !next.ticker) return next;
   // Vinculado a otro de la cartera, sus datos.
   if (change?.isin !== undefined) return i.problem === IDENTITY_CONFLICT ? { ...next, isin: i.file.isin, problem: undefined } : next;
   const { file } = i, currency = change?.currency ?? file.currency, problem = i.problem === IDENTITY_CONFLICT ? undefined : next.problem;
   return { ...next, isin: file.isin || null, name: change?.name ?? file.name, symbol: change?.symbol ?? file.symbol, sector: null, notes: null, kind: file.kind, currency, problem: problem ?? (currency ? undefined : NO_CURRENCY) };
 }
+
+/**
+ * Los valores del archivo que son uno solo comparten datos: los que la persona une y los que estrenan ISIN, si el archivo lo
+ * demuestra (`IsinChange.sure`) y salen justo las acciones que había. Nunca por parecido.
+ */
+export function joinInstruments(all: readonly ImportInstrument[], changes: readonly IsinChange[], existing: readonly Instrument[], registered: readonly OperationData[], broker = ''): ImportInstrument[] {
+  const byKey = new Map(all.map((i) => [i.key, i])), saved = new Set(existing.map((i) => i.ticker)), root = new Map<string, string>(), newest = new Map<string, IsinChange>();
+  const top = (key: string) => { let k = key; while (root.has(k)) k = root.get(k)!; return k; };
+  /** Manda el que ya está en la cartera; si no, el primero. */
+  const join = (a: ImportInstrument, b: ImportInstrument) => {
+    const [x, y] = [top(a.key), top(b.key)], swap = !saved.has(byKey.get(x)!.ticker) && saved.has(byKey.get(y)!.ticker);
+    if (x !== y) root.set(swap ? x : y, swap ? y : x);
+  };
+  const had = (ticker: string, date: string) => registered.filter((o) => o.ticker === ticker && o.date <= date && (!o.broker || normalizeImportText(o.broker) === normalizeImportText(broker)))
+    .sort((a, b) => a.date < b.date ? -1 : 1).reduce((n, o) => o.type === 'split' ? n * (o.splitRatio ?? 1) : n + (o.type === 'buy' || o.type === 'scrip' || o.type === 'transfer_in' ? 1 : o.type === 'sell' || o.type === 'transfer_out' ? -1 : 0) * (o.shares ?? 0), 0);
+  const proven = (c: IsinChange, from: ImportInstrument) => { const mine = saved.has(from.ticker) ? had(from.ticker, c.date) : 0; return c.sure && [c.held, mine, c.held + mine].some((n) => Math.abs(n - c.shares) < 1e-6); };
+  for (const c of [...changes].sort((a, b) => a.date < b.date ? -1 : 1)) {
+    const from = byKey.get(c.from), to = byKey.get(c.to);
+    if (!from || !to) continue;
+    if (from === to) { if (from.newIsin && !from.renewed && proven(c, from)) byKey.set(c.from, applyInstrumentChange(from, { renewed: true })); continue; }
+    const told = to.joins === c.from || from.joins === c.to || from.ticker === to.ticker, open = to.joins === undefined && from.joins === undefined && to.ticker !== '' && !(saved.has(from.ticker) && saved.has(to.ticker));
+    if (!told && !(open && !from.problem && !to.problem && proven(c, from))) continue;
+    join(from, to); newest.set(c.to, c);
+  }
+  for (const i of all) if (i.joins && byKey.has(i.joins) && i.joins !== i.key) join(byKey.get(i.joins)!, i);
+  if (!root.size) return [...byKey.values()];
+  const latest = new Map<string, IsinChange>();
+  for (const c of newest.values()) latest.set(top(c.to), c);
+  return [...byKey.values()].map((i) => {
+    const key = top(i.key), base = byKey.get(key)!, change = latest.get(key);
+    if (key === i.key && ![...root.values()].includes(key)) return i;
+    const { ticker, symbol, name, sector, notes, kind, currency } = base;
+    return { ...i, ticker, symbol, name, sector, notes, kind, currency, isin: change?.isin ?? base.isin, problem: base.problem ?? i.problem, ...(change ? { renewed: true } : {}), ...(key === i.key ? {} : { joined: key }) };
+  });
+}
+
+/** Los valores que estrenan ISIN y ya estaban guardados con el de antes. No, si lo último del archivo es anterior a lo registrado: trae el viejo. */
+export const renewedTickers = (instruments: readonly ImportInstrument[], existing: readonly Instrument[], registered: readonly OperationData[]): string[] => [...new Set(instruments.flatMap((i) => {
+  const known = i.renewed && existing.find((k) => k.ticker === i.ticker);
+  if (!known || !known.isin || !i.isin || known.isin === i.isin) return [];
+  return i.newIsin && registered.some((o) => o.ticker === i.ticker && o.date > i.newIsin!.date) ? [] : [i.ticker];
+}))];
 
 /** «Valor nuevo»: lo que separa un valor del archivo del de la cartera por el que se ha tomado. `taken`: los identificadores que ya hay. */
 export function separateInstrument(i: ImportInstrument, taken: readonly string[]): Partial<ImportInstrument> {
@@ -888,7 +951,7 @@ export function withTransferKinds<T extends Pick<Instrument, 'ticker' | 'kind' |
   return instruments.map((i) => moved.has(i.ticker) && fundByTransfer({ kind: i.kind }, i.name) ? { ...i, kind: 'FUND' as const } : i);
 }
 
-export interface ImportPreviewRow { line: number; /** La que distingue dos operaciones de la misma fila. */ key?: number; /** Fila de sus títulos, si no es la del archivo. */ header?: number; label: string; operation?: OperationData; errors: string[]; skipped?: boolean; /** Algo de la fila no cuadra: se aparta y la persona decide. El motivo. */ doubt?: string; /** La operación que se añadirá si se marca. */ proposed?: OperationData;
+export interface ImportPreviewRow { line: number; /** La que distingue dos operaciones de la misma fila. */ key?: number; /** Fila de sus títulos, si no es la del archivo. */ header?: number; label: string; operation?: OperationData; errors: string[]; skipped?: boolean; /** Por qué no se añade, si no es por su tipo. */ why?: string; /** Algo de la fila no cuadra: se aparta y la persona decide. El motivo. */ doubt?: string; /** La operación que se añadirá si se marca. */ proposed?: OperationData;
   /** Al archivo solo le falta el cambio de ese día. */ missingFx?: { currency: string; date: string }; /** Los demás cambios que faltan, si la fila lleva varias divisas. */ moreFx?: { currency: string; date: string }[]; /** De dónde sale el cambio, si no viene en el archivo. */ fxFrom?: 'day' | 'amount';
   /** Salió del Excel de esta app. */ own?: boolean; /** Lo que se le preguntaría si viniera de otro archivo: solo cuenta si se ha retocado (`ownFileDoubts`). */ check?: string }
 
@@ -951,13 +1014,25 @@ export const simpleRatio = (r: number): number => {
   return whole > 0 && Math.abs(r / whole - 1) < 0.002 ? whole : part > 0 && Math.abs(r * part - 1) < 0.002 ? 1 / part : r;
 };
 /** Un movimiento para `splitPairs`: la cantidad en negativo si sale, y el importe sin signo. `bare`: sin orden ni comisión. */
-export interface SplitLeg { line: number; id: string; date: string; shares: number; amount: number; bare: boolean }
+export interface SplitLeg { line: number; id: string; date: string; shares: number; amount: number; bare: boolean; /** Con qué se identifica el valor en el archivo. */ key?: string; name?: string }
+/**
+ * Unas acciones que cambian de ISIN. `held`: las que había según el archivo. `sure`: mismo nombre, proporción limpia, sin otro
+ * movimiento parecido ese día, nada del nuevo antes ni del viejo después. Falta que salgan todas: lo mira `joinInstruments`.
+ */
+export interface IsinChange { from: string; to: string; isin: string; date: string; shares: number; held: number; ratio: number; sure: boolean }
+type SplitPair = { message: string; ratio?: number; half?: boolean; /** La otra fila de un cambio de ISIN. */ other?: number; change?: IsinChange };
+export const ISIN_CHANGED = 'Cambio de ISIN';
+/** Los derechos de suscripción, por su nombre o por el ISIN que les da la CNMV. */
+export const isRights = (isin: string, name: string): boolean => /^ES06/.test(isin) || /\b(?:rts|rights?|derechos?|drchos?|dchos?)\b/i.test(name);
+/** Las dos filas de un cambio de ISIN, si sus valores son ya uno solo: no son operaciones o, con otra cantidad, un split. */
+export const splitOfChange = (c: IsinChange): string => `Parece un split de ${ratioText(c.ratio)}, no una venta y una compra.`;
+const ratioText = (ratio: number) => (ratio >= 1 ? `${Math.round(ratio * 1000) / 1000} por 1` : `1 por ${Math.round(1000 / ratio) / 1000}`).replace(/\./g, ',');
 /**
  * Un split apuntado como una venta y una compra del mismo valor, el mismo día y por lo mismo; con dos valores y sin orden ni
  * comisión, un cambio de ISIN. Por posición en la lista: el split que se propone, su otra mitad o solo la duda.
  */
-export function splitPairs(legs: SplitLeg[]): Map<number, { message: string; ratio?: number; half?: boolean }> {
-  const found = new Map<number, { message: string; ratio?: number; half?: boolean }>(), into = new Map<string, number[]>();
+export function splitPairs(legs: SplitLeg[], /** Días con entradas sin importe: puede ser una escisión. */ odd: ReadonlySet<string> = new Set()): Map<number, SplitPair> {
+  const found = new Map<number, SplitPair>(), into = new Map<string, number[]>();
   const step = (amount: number) => Math.floor(Math.log(amount) / 0.01);
   const usable = (l: SplitLeg) => l.amount > 0 && l.id && l.date;
   const add = (key: string, i: number) => { const all = into.get(key); if (all) all.push(i); else into.set(key, [i]); };
@@ -972,15 +1047,21 @@ export function splitPairs(legs: SplitLeg[]): Map<number, { message: string; rat
     const split = near(out.id, (l) => l.shares / -out.shares >= 1.2 || l.shares / -out.shares <= 1 / 1.2);
     if (split != null) {
       const ratio = simpleRatio(legs[split]!.shares / -out.shares);
-      const says = ratio >= 1 ? `${Math.round(ratio * 1000) / 1000} por 1` : `1 por ${Math.round(1000 / ratio) / 1000}`;
-      found.set(split, { ratio, message: `Parece un split de ${says.replace(/\./g, ',')}, no una venta y una compra.` });
+      found.set(split, { ratio, message: `Parece un split de ${ratioText(ratio)}, no una venta y una compra.` });
       found.set(i, { half: true, message: `Va con el split de la fila ${legs[split]!.line}.` });
       return;
     }
     const other = out.bare ? near('', () => true) : undefined;
     if (other == null) return;
     const message = legs[other]!.id === out.id ? 'Venta y compra iguales, sin orden ni comisión: se anulan entre sí.' : 'Sin orden ni comisión y por lo mismo que otra fila: parece un cambio de ISIN, y daría una ganancia que no existe.';
-    found.set(i, { message }).set(other, { message });
+    const next = legs[other]!, name = normalizeImportText(out.name).trim(), change = next.id === out.id || !out.key || !next.key ? undefined : (() => {
+      const ratio = simpleRatio(next.shares / -out.shares), whole = Number.isInteger(ratio) || Number.isInteger(Math.round(1e9 / ratio) / 1e9);
+      const alone = !odd.has(out.date) && legs.every((l, k) => k === i || k === other || !l.bare || l.date !== out.date);
+      const sure = alone && whole && !!name && name === normalizeImportText(next.name).trim() && ISIN_CODE.test(out.id) && ISIN_CODE.test(next.id) && !isRights(out.id, name) && !isRights(next.id, name)
+        && legs.every((l, k) => k === i || k === other || !((l.id === out.id && l.date > out.date) || (l.id === next.id && l.date < out.date)));
+      return { from: out.key, to: next.key, isin: next.id, date: out.date, shares: -out.shares, held: legs.reduce((n, l, k) => k !== i && l.id === out.id && l.date <= out.date ? n + l.shares : n, 0), ratio, sure };
+    })();
+    found.set(i, { message, other, change }).set(other, { message, other: i, change });
   });
   return found;
 }
@@ -1030,20 +1111,8 @@ function unusedColumns(header: Cell[], rows: Cell[][], options: ImportOptions, e
   };
 }
 
-/** `accepted`: filas en duda que la persona ha marcado. `dayFx`: el cambio de mercado, para las filas que no lo traen. */
-export function previewImport(data: Cell[][], headerIndex: number, options: ImportOptions, instruments: ImportInstrument[], accepted?: ReadonlySet<number>, dayFx?: DayFx): ImportPreviewRow[] {
-  const byKey = new Map(instruments.map((i) => [i.key, i])), valid = new Set(instruments.filter((i) => instrumentInputSchema.safeParse(i).success)), rows = orderRows(data, headerIndex);
-  const header = rows[headerIndex] ?? [], body = rows.slice(headerIndex + 1);
-  // Signo con el que el archivo apunta los cobros. Unos extractos los traen en positivo y otros en negativo (la caja
-  // vista desde la inversión, como el Excel propio), y por eso el importe se toma sin signo. Pero un cobro con el
-  // signo contrario al de la mayoría es su anulación, no otro cobro.
-  let incomeSign = 0;
-  for (const row of body) {
-    const type = importOperationType(getCell(row, options.columns, 'type'), options);
-    if (!type || type === 'skip' || !isIncome(type)) continue;
-    try { incomeSign += Math.sign(importNumber(getCell(row, options.columns, 'amount'), options.numberFormat) ?? 0); }
-    catch { /* El número ilegible se avisa al leer su fila. */ }
-  }
+/** De qué tipo es cada fila, y de dónde sale. */
+function rowTypes(body: Cell[][], options: ImportOptions) {
   const signed = signedTypes(body, options);
   // Una respuesta para todas las filas con el tipo vacío no puede hacer compras de las ventas: si el archivo lleva signo, manda.
   const unwritten = options.columns.type != null ? bySigns(body, options) : null;
@@ -1058,6 +1127,32 @@ export function previewImport(data: Cell[][], headerIndex: number, options: Impo
     const own = (type === 'buy' || type === 'sell') && unwritten?.(row);
     return own ? { type: own, from: 'sign' } : { type, from: 'chosen' };
   };
+  return { signed, texts, typeOf };
+}
+/** Las filas que escribe la app llevan su origen; las añadidas a mano en su Excel, no, y se miran como las de cualquier archivo. */
+const isOwnRow = (row: Cell[], options: ImportOptions) => !!text(getCell(row, options.columns, 'source'));
+/** Los cambios de ISIN de un archivo sin formato conocido. */
+export function importChanges(data: Cell[][], headerIndex: number, options: ImportOptions): IsinChange[] {
+  const rows = orderRows(data, headerIndex), body = rows.slice(headerIndex + 1), { typeOf } = rowTypes(body, options);
+  return changesOf(generalPairs(body, rows[headerIndex] ?? [], options, (row) => isOwnRow(row, options) ? { type: undefined, from: 'text' } : typeOf(row), headerIndex).values());
+}
+export const changesOf = (pairs: Iterable<{ change?: IsinChange }>): IsinChange[] => [...new Set([...pairs].flatMap((p) => p.change ?? []))];
+
+/** `accepted`: filas en duda que la persona ha marcado. `dayFx`: el cambio de mercado, para las filas que no lo traen. */
+export function previewImport(data: Cell[][], headerIndex: number, options: ImportOptions, instruments: ImportInstrument[], accepted?: ReadonlySet<number>, dayFx?: DayFx): ImportPreviewRow[] {
+  const byKey = new Map(instruments.map((i) => [i.key, i])), valid = new Set(instruments.filter((i) => instrumentInputSchema.safeParse(i).success)), rows = orderRows(data, headerIndex);
+  const header = rows[headerIndex] ?? [], body = rows.slice(headerIndex + 1);
+  // Signo con el que el archivo apunta los cobros. Unos extractos los traen en positivo y otros en negativo (la caja
+  // vista desde la inversión, como el Excel propio), y por eso el importe se toma sin signo. Pero un cobro con el
+  // signo contrario al de la mayoría es su anulación, no otro cobro.
+  let incomeSign = 0;
+  for (const row of body) {
+    const type = importOperationType(getCell(row, options.columns, 'type'), options);
+    if (!type || type === 'skip' || !isIncome(type)) continue;
+    try { incomeSign += Math.sign(importNumber(getCell(row, options.columns, 'amount'), options.numberFormat) ?? 0); }
+    catch { /* El número ilegible se avisa al leer su fila. */ }
+  }
+  const { signed, texts, typeOf } = rowTypes(body, options);
   const oddSign = contrarySign(body, options, typeOf, (row) => typeOf(row).from === 'sign' && !!texts?.contrary(row, undefined, true)), unexecuted = notExecuted(header, body, options.columns), signOf = signIn(options);
   const evidence = currencyEvidence(header, body, options.columns), twins = annulled(body, options, typeOf, (row) => {
     const kind = typeOf(row), type = kind.type === 'skip' ? undefined : kind.type;
@@ -1069,8 +1164,7 @@ export function previewImport(data: Cell[][], headerIndex: number, options: Impo
   // Si el signo lleva la contraria a todas las compras y ventas escritas, es la forma del archivo y no una duda.
   const paid = mixed(body.map((row) => signOf(row, 'amount')));
   const agrees = !!signed && body.some((row) => { const { type, from } = typeOf(row); return from === 'text' && type === signed(row); });
-  // Las filas que escribe la app llevan su origen; las añadidas a mano en su Excel, no, y se miran como las de cualquier archivo.
-  const isOwn = (row: Cell[]) => !!text(getCell(row, options.columns, 'source'));
+  const isOwn = (row: Cell[]) => isOwnRow(row, options);
   const latest = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
   const sharesTell = !!signed && mixed(body.map((row) => signOf(row, 'shares')));
   const cut = cutLastRow(data, headerIndex);
@@ -1236,7 +1330,13 @@ export function previewImport(data: Cell[][], headerIndex: number, options: Impo
     if (instrument) checks.push(...unused(row, type, currency).map((d) => `${d} Márcala si es correcta.`));
     if (withholdingForeign && instrument?.isin?.startsWith('ES')) checks.push('Es un valor español: su retención es de España, no de origen. Márcala si es correcta.');
     if (result.line === cut) doubts.push(`${CUT_ROW} Márcala si está entera.`);
-    const pair = pairs.get(index);
+    let pair = pairs.get(index);
+    const mate = pair?.other == null ? undefined : byKey.get(importInstrumentKey(body[pair.other]!, options.columns));
+    if (pair?.change && instrument && !instrument.problem && mate?.ticker === instrument.ticker) {
+      const { ratio } = pair.change;
+      if (ratio === 1) return [{ ...result, errors: [], skipped: true, why: ISIN_CHANGED }];
+      pair = type === 'buy' ? { ratio, message: splitOfChange(pair.change) } : { half: true, message: `Va con el split de la fila ${headerIndex + pair.other! + 2}.` };
+    }
     if (pair) {
       doubts.splice(0, Infinity, `${pair.message} Márcala si es correcta.`);
       if (pair.half) { delete result.proposed; return [{ ...result, errors: [pair.message] }]; }
@@ -1255,7 +1355,7 @@ export function previewImport(data: Cell[][], headerIndex: number, options: Impo
 function generalPairs(body: Cell[][], header: Cell[], options: ImportOptions, typeOf: (row: Cell[]) => RowType, headerIndex: number) {
   const n = (row: Cell[], field: ImportField) => { try { return Math.abs(importNumber(getCell(row, options.columns, field), options.numberFormat) ?? 0); } catch { return 0; } };
   const trades = body.map((row) => { const { type } = typeOf(row); return type === 'buy' || type === 'sell' ? type : null; });
-  if (!trades.includes('buy') || !trades.includes('sell')) return new Map<number, never>();
+  if (!trades.includes('buy') || !trades.includes('sell')) return new Map<number, SplitPair>();
   const total = trades.filter(Boolean).length, filled = (i: number) => body.filter((row, k) => trades[k] && text(row[i])).length;
   const find = (title: RegExp, least: number) => header.flatMap((v, i) => title.test(headerText(v)) && filled(i) > least ? [i] : []);
   const orders = find(ORDER_TITLE, 0), marks = orders.length ? orders : find(FEE_TITLE, total / 2);
@@ -1263,7 +1363,7 @@ function generalPairs(body: Cell[][], header: Cell[], options: ImportOptions, ty
     const type = trades[i], shares = type ? n(row, 'shares') : 0, price = type ? n(row, 'price') : 0;
     let date = '';
     if (type) try { date = importDate(getCell(row, options.columns, 'date'), options.dateFormat); } catch { /* Se avisa al leer su fila. */ }
-    return { line: headerIndex + i + 2, id: text(getCell(row, options.columns, 'isin')) || importInstrumentKey(row, options.columns), date, shares: type === 'sell' ? -shares : shares, amount: price ? shares * price : n(row, 'amount'), bare: marks.length > 0 && marks.every((m) => !text(row[m])) };
+    return { line: headerIndex + i + 2, id: text(getCell(row, options.columns, 'isin')) || importInstrumentKey(row, options.columns), date, shares: type === 'sell' ? -shares : shares, amount: price ? shares * price : n(row, 'amount'), bare: marks.length > 0 && marks.every((m) => !text(row[m])), key: importInstrumentKey(row, options.columns), name: text(getCell(row, options.columns, 'name')) };
   }));
 }
 

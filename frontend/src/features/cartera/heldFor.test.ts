@@ -11,6 +11,6 @@ it('dice el tiempo con palabras, sin que parezca un intervalo', () => {
 
 it('las acciones de cada bróker llevan sus decimales: con cuatro, un poco de Bitcoin salía a cero', () => {
   expect(brokerLines([['Coinbase', 0.00004], ['Kraken', 0.0123]])).toEqual(['Coinbase: 0,00004', 'Kraken: 0,0123']);
-  expect(brokerLines([['ING', 233.3333333], ['MyInvestor', 61.476]])).toEqual(['ING: 233,3333', 'MyInvestor: 61,476']);
+  expect(brokerLines([['ING', 700 / 3], ['MyInvestor', 61.476]])).toEqual(['ING: 233,3333', 'MyInvestor: 61,476']);
   expect(brokerLines([['ING', 100]])).toEqual(['En ING']);
 });

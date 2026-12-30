@@ -2766,7 +2766,9 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
   .print-head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #999; font-size: 12px; }
   .print-head strong { font-size: 15px; }
   .print-legal { margin-top: 16px; padding-top: 8px; border-top: 1px solid #999; font-size: 9px; color: #444; }
-  .bottombar, .cartera-tabs, .cartera-filters, .cartera-open__pick, .row-expand,
+  .bottombar, .bulkbar, .update-banner, .registro-table .col-check, #cartera-panel :is(.btn, .icon-btn, .note-btn, .link-btn, .mix-nav__dots, .dividend-row__do),
+  :is(.portfolio-periods, .portfolio-chart-tabs) button:not([aria-pressed='true']), .portfolio-periods__dates,
+  .cartera-tabs, .cartera-filters, .cartera-open__pick, .row-expand,
   .portfolio-dates, .portfolio-history__share, .twr__pick, .xp-candles, .demo-banner, [role='tablist'] { display: none !important; }
   .row--open { box-shadow: none !important; background: none !important; }
   .pcard, .table-wrap { break-inside: avoid; box-shadow: none; }
@@ -2778,6 +2780,8 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
   .cartera-open.cartera-open.cartera-open > :is(thead, tbody, tfoot) > :is(tr, tr.row):not(.row-expand) > .col-shares:not(#x) { display: table-cell; padding: 7px 6px; vertical-align: middle; border-bottom: 1px solid var(--border); }
   .table-wrap { overflow: visible !important; }
   .wl-table tr { break-inside: avoid; }
+  /* Con letra grande ya va debajo del nombre. */
+  :root:not([data-font='large'], [data-font='xlarge']) .many-brokers .col-broker { display: table-cell !important; }
   .pcard__head button { display: none !important; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

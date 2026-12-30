@@ -264,6 +264,13 @@ describe('hoja «Cartera»', () => {
     const total = (first as unknown as Rows).data.at(-1)!.map((c) => c?.value);
     expect(total.slice(6, 13)).toEqual([150, 20, 10, undefined, 4, 8, 23].map((v, i) => (i === 3 ? total[9] : v)));
   });
+  it('las acciones, con ocho decimales y sin «####»', () => {
+    const row = (shares: number) => ({ name: 'X', ticker: 'X', price: 1, currency: 'EUR', ledger: { shares, costEur: 10, realizedEur: 0, dividendsEur: 0, otherIncomeEur: 0, cycleStart: null } });
+    const sheetOf = (...shares: number[]) => carteraSheets({ open: shares.map(row), transit: [], closed: [] } as never, [], [], new Set())[0] as unknown as { data: ({ format?: string } | null)[][]; columns: { width: number }[] };
+    expect(sheetOf(100, 1.5).columns[3]!.width).toBe(10);
+    const crypto = sheetOf(0.051234560000000005);
+    expect([crypto.data[1]![3]!.format, crypto.columns[3]!.width]).toEqual(['#,##0.########', 12]);
+  });
 });
 
 describe('readSpreadsheet', () => {

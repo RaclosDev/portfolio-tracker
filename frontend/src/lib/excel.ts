@@ -16,8 +16,8 @@ const money = (cur: string) => `#,##0.00" ${cur === 'EUR' ? '€' : cur}"`;
 
 const num = (v: number | null | undefined, format: string, style: object = {}): Cell =>
   v == null ? { value: undefined, ...style } : { value: v, type: Number, format, ...style };
-/** Hasta seis decimales, como en la app; los enteros, aparte: con decimales opcionales Excel deja la coma suelta («100,»). */
-const sharesFormat = (v: number | null | undefined) => (v == null || Number.isInteger(v) ? '#,##0' : '#,##0.######');
+/** Hasta ocho decimales, los de una criptomoneda; los enteros, aparte: con decimales opcionales Excel deja la coma suelta («100,»). */
+const sharesFormat = (v: number | null | undefined) => (v == null || Number.isInteger(v) ? '#,##0' : '#,##0.########');
 const str = (v: string | null | undefined, style: object = {}): Cell => ({ value: v ?? undefined, type: String, ...style });
 /** Con los decimales que tiene la cifra (y dos como poco si `min`): en un CSV Excel guarda lo que se ve, y con menos volvía otra operación. */
 const exact = (v: number, min = 0, group = true) => {
@@ -30,6 +30,8 @@ const full = (v: number | null | undefined, style: object = {}, min = 2, suffix 
 /** Ancho para que se lea entera la cifra más larga de la columna: si no cabe, Excel pinta «####». */
 const fit = (width: number, values: (number | null | undefined)[]) =>
   Math.max(width, ...values.map((v) => (v == null ? 0 : v.toLocaleString('es-ES', { maximumFractionDigits: 15 }).length + 2)));
+/** Ancho de una columna de acciones, sin contar el ruido de sumar decimales. */
+const sharesWidth = (values: number[]) => fit(10, values.map((v) => Number(v.toFixed(8))));
 const date = (iso: string | null | undefined, style: object = {}): Cell =>
   iso ? { value: new Date(`${iso.slice(0, 10)}T00:00:00Z`), type: Date, format: 'dd/mm/yyyy', ...style } : { value: undefined, ...style };
 
@@ -184,7 +186,7 @@ export function carteraSheets(v: CarteraValuation, operations: Operation[], inst
     sheet(
       sheetName('Cartera', used),
       [head(['Nombre', 'Ticker', 'Sector', 'Acciones', 'Precio', 'Divisa', 'Valor', 'Coste', 'Latente', 'Latente %', 'Realizado', 'Cobros', 'Total histórico', 'Peso', 'Desde']), ...open],
-      [30, 10, 16, 10, 10, 7, 13, 13, 13, 10, 13, 12, 14, 8, 11],
+      [30, 10, 16, sharesWidth(held.map((r) => r.ledger.shares)), 10, 7, 13, 13, 13, 10, 13, 12, 14, 8, 11],
     ),
     sheet(
       sheetName('Cerradas', used),
@@ -320,7 +322,7 @@ export async function exportRenta(y: TaxYear, names: Map<string, string>) {
   ];
   await writeXlsxFile([
     sheet('Resumen', summary, [48, 14]),
-    sheet('Ganancias y pérdidas', sales, [28, 10, 12, 10, 13, 13, 13, 12, 13, 30]),
+    sheet('Ganancias y pérdidas', sales, [28, 10, 12, sharesWidth(y.sales.map((s) => s.shares)), 13, 13, 13, 12, 13, 30]),
     sheet('Dividendos', rcm, [28, 10, 12, 20, 12, 11, 12, 9, 12, 13]),
   ]).toFile(`renta-${y.year}.xlsx`);
 }

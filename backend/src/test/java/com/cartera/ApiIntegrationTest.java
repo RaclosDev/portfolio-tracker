@@ -224,6 +224,33 @@ class ApiIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    /** Un valor que estrena ISIN: el extracto siguiente trae el nuevo. Solo si el cliente dice que es el mismo (495). */
+    @Test
+    void importRenewsTheIsinWhenAsked() throws Exception {
+        String token = register("isin-" + UUID.randomUUID() + "@test.invalid");
+        String req = """
+                {"instruments":[{"ticker":"LIN","currency":"USD","isin":"IE00BZ12WP82"},{"ticker":"KO","currency":"USD","isin":"US1912161007"}],
+                 "operations":[{"date":"2026-01-05","ticker":"LIN","type":"buy","shares":3,"price":320,"fxRate":1.1,"amountEur":872.73},
+                               {"date":"2026-01-05","ticker":"KO","type":"buy","shares":3,"price":70,"fxRate":1.1,"amountEur":190.91}]}""";
+        mvc.perform(auth(post("/api/portfolio/import"), token).contentType(MediaType.APPLICATION_JSON).content(req)).andExpect(status().isOk());
+        String next = """
+                {"instruments":[{"ticker":"LIN","currency":"USD","isin":"IE000S9YS762"}],
+                 "operations":[{"date":"2026-02-05","ticker":"LIN","type":"dividend","fxRate":1.1,"amountEur":4}]}""";
+        mvc.perform(auth(post("/api/portfolio/import"), token).contentType(MediaType.APPLICATION_JSON).content(next))
+                .andExpect(status().isBadRequest());
+        mvc.perform(auth(post("/api/portfolio/import"), token).contentType(MediaType.APPLICATION_JSON)
+                        .content(next.replace("\"instruments\"", "\"renewed\":[\"LIN\"],\"instruments\"")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.imported").value(1));
+        // También si de ese valor no se añade nada: el cambio venía con operaciones de otros.
+        mvc.perform(auth(post("/api/portfolio/import"), token).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"renewed":["KO"],"instruments":[{"ticker":"KO","currency":"USD","isin":"US1912161999"}],
+                         "operations":[{"date":"2026-02-06","ticker":"LIN","type":"dividend","fxRate":1.1,"amountEur":5}]}"""))
+                .andExpect(status().isOk());
+        mvc.perform(auth(get("/api/portfolio"), token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.instruments[?(@.ticker == 'LIN')].isin").value("IE000S9YS762"))
+                .andExpect(jsonPath("$.instruments[?(@.ticker == 'KO')].isin").value("US1912161999"));
+    }
+
     /** B14: una pestaña que abrió la operación antes de que otra la cambiara no la pisa. */
     @Test
     void operationsRefuseToOverwriteWhatAnotherTabSaved() throws Exception {
