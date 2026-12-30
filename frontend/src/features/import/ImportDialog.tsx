@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { api } from '../../api/client.ts';
 import { keys } from '../../api/hooks.ts';
-import { formError } from '../../components/feedback.tsx';
+import { formError, retireToasts } from '../../components/feedback.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { listOfSheet, type ReadSheet } from '../../lib/excel.ts';
@@ -201,6 +201,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
         res.created += part.created;
         res.updated += part.updated;
       }
+      retireToasts('failed:');
       await invalidateUserData(qc);
       onDone(
         target,

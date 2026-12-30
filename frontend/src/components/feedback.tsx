@@ -80,9 +80,9 @@ export function toast(message: string, opts: { kind?: 'ok' | 'error'; action?: T
   return t.id;
 }
 
-/** `about` ha vuelto a cambiar: se van los avisos que hablan de ello. */
+/** Ha vuelto a cambiar: se van los avisos cuyo `about` empieza así. */
 export function retireToasts(about: string) {
-  toasts = retire(toasts, [about]);
+  toasts = retire(toasts, toasts.flatMap((t) => t.steps.map((s) => s.about)).filter((x) => x?.startsWith(about)));
   emit();
 }
 

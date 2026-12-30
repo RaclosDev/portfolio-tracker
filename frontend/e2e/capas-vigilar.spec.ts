@@ -262,6 +262,79 @@ test('con dos precios sin guardar, «Reintentar» guarda los dos; y el aviso se 
   await expect(retry).toHaveCount(0);
 });
 
+for (const by of ['la ficha', '«Editar»', 'la ficha, quitándolo'] as const) test(`el aviso de un precio sin guardar se va al guardar ese precio desde ${by}`, async ({ page, isMobile }) => {
+  test.skip(isMobile, 'en el móvil se edita en la ficha');
+  const { s, state } = await own(page);
+  state.item.buyPrices = [9, 8];
+  const answer = s.intercept!;
+  let fail = true;
+  s.intercept = async (route, path, method) => {
+    if (fail && method === 'PATCH' && path === '/api/items/7') { await route.abort(); return true; }
+    if (path === '/api/market/quote/SAN.MC') { await route.fulfill({ json: { symbol: 'SAN.MC', name: 'Banco Santander', price: 10, currency: 'EUR', quoteType: 'EQUITY', fetchedAt: new Date().toISOString(), stale: false } }); return true; }
+    return answer(route, path, method);
+  };
+  await page.goto('/lista/1');
+  await page.getByRole('button', { name: /^Cambiar compra 1/ }).click();
+  await page.locator('.cell-input').fill('8,5');
+  await page.keyboard.press('Enter');
+  const retry = page.locator('.toast').getByRole('button', { name: 'Reintentar' });
+  await expect(retry).toBeVisible();
+  fail = false;
+  /** Guarda desde la ficha (o el diálogo) el precio de esa casilla. */
+  const put = async (n: number, value: string) => {
+    if (by === '«Editar»') {
+      await page.getByRole('button', { name: 'Editar Banco Santander' }).click();
+      await page.locator(`#lvl${n}`).fill(value);
+      await page.getByRole('dialog').getByRole('button', { name: 'Guardar', exact: true }).click();
+    } else {
+      if (!await page.locator('.xp').count()) await page.locator('.name-btn').first().click();
+      await page.getByRole('button', { name: /^Editar precios/ }).click();
+      await page.locator(`[data-field="l${n}"]`).fill(value);
+      await page.locator('.sheet__save').click();
+    }
+  };
+  // Otro precio del mismo valor no lo quita: el primero sigue sin guardarse.
+  await put(1, '7');
+  await expect.poll(() => state.item.buyPrices).toEqual([9, 7]);
+  await expect(retry).toBeVisible();
+  if (by === 'la ficha, quitándolo') {
+    await put(0, '');
+    await expect.poll(() => state.item.buyPrices).toEqual([7]);
+  } else {
+    await put(0, '8,8');
+    await expect.poll(() => state.item.buyPrices).toEqual([8.8, 7]);
+  }
+  await expect(retry).toHaveCount(0);
+});
+
+test('recargar mientras se guarda un precio de la tabla lo pregunta el navegador, y ya guardado no', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'en el móvil se edita en la ficha');
+  const { s, state } = await own(page);
+  const answer = s.intercept!;
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  let hold = false;
+  s.intercept = async (route, path, method) => {
+    if (hold && path === '/api/items') await held;
+    return answer(route, path, method);
+  };
+  const asked: string[] = [];
+  page.on('dialog', (d) => { asked.push(d.type()); void d.dismiss(); });
+  await page.goto('/lista/1');
+  await page.getByRole('button', { name: /^Cambiar compra 1/ }).click();
+  await page.locator('.cell-input').fill('8,5');
+  hold = true;
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => { location.reload(); });
+  await expect.poll(() => asked).toEqual(['beforeunload']);
+  release();
+  await expect.poll(() => state.item.buyPrices).toEqual([8.5]);
+  await expect(page.locator('.toast', { hasText: 'cambiada' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^Cambiar compra 1: 8,50/ })).toBeVisible();
+  expect(asked).toHaveLength(1);
+});
+
 test('mientras se reintenta un precio se ve el nuevo; si el valor ya no está, se dice sin ofrecer otro intento', async ({ page, isMobile }) => {
   test.skip(isMobile, 'en el móvil se edita en la ficha');
   const { s, state } = await own(page);
