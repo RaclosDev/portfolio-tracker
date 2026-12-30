@@ -1,6 +1,6 @@
 import { ApiError, DEMO, isUnconfirmed } from '../../api/client.ts';
 import { invalidateUserData } from '@/api/bootstrap.ts';
-import { localToday, type ImportRow, type Item, type Quote, type WatchList } from '@/shared';
+import { isIsin, localToday, type ImportRow, type Item, type Quote, type WatchList } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { api } from '../../api/client.ts';
@@ -11,7 +11,7 @@ import { InfoTip } from '../../components/HoverInfo.tsx';
 import { listOfSheet, type ReadSheet } from '../../lib/excel.ts';
 import { price, qty, shortDate } from '../../lib/format.ts';
 import { listCreator } from './ensureList.ts';
-import { quoteLoader } from './quoteBatches.ts';
+import { isinCandidates, listingLoader, quoteLoader } from './quoteBatches.ts';
 import { FIELD_LABEL, normalize, overStored, parseTable, symbolCandidates, tickersWithMarket, type DateOrder, type DecimalSeparator, type Field, type ParsedTable } from '../../lib/importTable.ts';
 
 /** Sufijos de Yahoo para tickers que vienen sin mercado (como en el Excel con datos de Microsoft). */
@@ -52,6 +52,8 @@ const plan = (r: ImportRow, stored: Item | undefined, currency?: string | null) 
   return [
     r.investAmount != null && `Invertir ${qty(r.investAmount)}`,
     r.sharesOverride != null && `Acciones fijadas: ${qty(r.sharesOverride)}`,
+    r.buyPrices?.length === 0 && 'Se quitan los precios de compra',
+    r.sellPrices?.length === 0 && 'Se quitan los precios de venta',
     r.orderActive ? order('compra', r.orderPrice, r.orderUntil) : r.orderActive === false && stored?.orderActive && 'Se quita la orden de compra',
     r.sellOrderActive ? order('venta', r.sellOrderPrice, r.sellOrderUntil) : r.sellOrderActive === false && stored?.sellOrderActive && 'Se quita la orden de venta',
   ].filter((line): line is string => !!line);
@@ -110,8 +112,31 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
   const ensureNewList = useMemo(() => listCreator(api.createList, api.deleteList), []);
 
   const parsed = table?.rows ?? [];
+  // Lo que ya hay en esa lista: lo que se enseña es lo que quedará.
+  const itemsQ = useQuery({ queryKey: keys.items, queryFn: api.items, enabled: listId !== NEW_LIST, staleTime: 0 });
+  const storedItems = listId === NEW_LIST ? [] : (itemsQ.data ?? []).filter((i) => i.listId === listId);
+  const storedOf = new Map(storedItems.map((i) => [i.symbol, i]));
+  /** El ISIN de cada fila que solo trae eso; en el Excel de la app es el símbolo de un fondo y se deja como está. */
+  const fromApp = !!table && table.columns.isin == null && tickersWithMarket(sheet.data[table.headerRow]!);
+  const isinOf = parsed.map((r, i) => {
+    const code = (edits[i]?.trim() || (fromApp ? '' : r.symbol)).toUpperCase().replace(/\s+/g, '');
+    return isIsin(code) ? code : null;
+  });
+  const isins = [...new Set(isinOf.filter((c) => c != null))].sort();
+  const loadListings = useMemo(() => listingLoader(api.listings), []);
+  const isinsQ = useQuery({
+    queryKey: ['import-listings', isins.join(',')],
+    queryFn: () => loadListings(isins),
+    enabled: isins.length > 0,
+    staleTime: 5 * 60_000,
+  });
   // Para cada fila, los símbolos a probar en orden: el editado, o el del fichero con el sufijo y sin él.
   const candidates = parsed.map((r, i) => {
+    const isin = isinOf[i];
+    if (isin) {
+      const own = storedOf.get(isin) ?? storedItems.find((item) => item.isin === isin);
+      return own ? [own.symbol] : isinCandidates(isin, isinsQ.data?.get(isin) ?? [], suffix);
+    }
     const edited = edits[i]?.trim().toUpperCase();
     if (edited) return [edited.replace(/\s+/g, '')];
     return symbolCandidates(r.symbol, suffix);
@@ -121,28 +146,28 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
   const quotesQ = useQuery({
     queryKey: ['import-quotes', allSymbols.join(',')],
     queryFn: () => loadQuotes(allSymbols),
-    enabled: allSymbols.length > 0,
+    enabled: allSymbols.length > 0 && (!isins.length || !!isinsQ.data),
     staleTime: 5 * 60_000,
   });
-  const found = new Map<string, Quote>((quotesQ.data ?? []).map((q) => [q.symbol, q]));
+  const quotes = !isins.length || isinsQ.data ? quotesQ.data : undefined;
+  const checking = isinsQ.isFetching || quotesQ.isFetching;
+  const failed = [isinsQ, quotesQ].find((q) => q.isError && !q.data);
+  const found = new Map<string, Quote>((quotes ?? []).map((q) => [q.symbol, q]));
   const resolved = candidates.map((c) => c.find((s) => found.has(s)) ?? null);
-  // Lo que ya hay en esa lista: lo que se enseña es lo que quedará.
-  const itemsQ = useQuery({ queryKey: keys.items, queryFn: api.items, enabled: listId !== NEW_LIST, staleTime: 0 });
-  const storedOf = new Map(listId === NEW_LIST ? [] : (itemsQ.data ?? []).filter((i) => i.listId === listId).map((i) => [i.symbol, i]));
   const storedAt = (i: number) => storedOf.get(resolved[i] ?? '');
   const today = localToday();
-  const rows = parsed.map((r, i) => overStored(r, storedAt(i), { today, defaultInvest, unsure: table?.unsureInvest.get(r.symbol) }));
+  const rows = parsed.map((r, i) => overStored(r, storedAt(i), { today, defaultInvest, unsure: table?.unsureInvest.get(r.symbol), sides: table?.sides.get(r.symbol) }));
   const known = listId === NEW_LIST || (!!itemsQ.data && !itemsQ.isFetching);
-  const missing = quotesQ.data ? resolved.filter((s) => !s).length : 0;
+  const missing = quotes ? resolved.filter((s) => !s).length : 0;
   // Lo que no se encuentra, primero. Lo corregido se queda arriba: que la fila no salte al arreglarla.
   const order = rows.map((_, i) => i);
-  if (quotesQ.data) {
+  if (quotes) {
     const attention = (i: number) => Number(!resolved[i] || edits[i] != null);
     order.sort((a, b) => attention(b) - attention(a));
   }
   const doubts = table?.doubts;
   const doubtful = !!(doubts?.decimal || doubts?.dates);
-  const ready = rows.length > 0 && !doubtful && known && !quotesQ.isFetching && !!quotesQ.data;
+  const ready = rows.length > 0 && !doubtful && known && !checking && !!quotes;
   const toImport: ImportRow[] = rows.flatMap((r, i) => {
     if (!resolved[i]) return [];
     const { investAmount, ...rest } = r;
@@ -196,7 +221,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
         <>
           <span className="muted small">
             {ready && `${toImport.length} de ${rows.length} valores listos`}
-            {quotesQ.isFetching && 'Comprobando las cotizaciones…'}
+            {checking && 'Comprobando las cotizaciones…'}
           </span>
           <span className="spacer" />
           <button type="button" className="btn" onClick={onClose}>
@@ -315,10 +340,10 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
               {table.warnings.length > 5 && <div>Y {table.warnings.length - 5} avisos más.</div>}
             </div>
           )}
-          {quotesQ.isError && !quotesQ.data && !quotesQ.isFetching && (
+          {failed && !checking && (
             <div className="error-box" role="alert">
               No se pudieron comprobar las cotizaciones.{' '}
-              <button type="button" className="btn btn--small" onClick={() => void quotesQ.refetch()}>Reintentar</button>
+              <button type="button" className="btn btn--small" onClick={() => void failed.refetch()}>Reintentar</button>
             </div>
           )}
           {listId !== NEW_LIST && itemsQ.isError && !itemsQ.isFetching && (
@@ -349,8 +374,12 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
                   const r = rows[i]!;
                   const sym = resolved[i];
                   const q = sym ? found.get(sym) : undefined;
+                  const stored = storedAt(i);
+                  /** Los que quedan: los del archivo o, si no los trae, los que ya había. */
+                  const prices = (left: number[] | undefined) => left?.map((p) => price(p, q?.currency)).join(' · ') || '–';
+                  const target = r.brokerTarget ?? stored?.brokerTarget;
                   return (
-                    <tr key={i} className={`row${quotesQ.data && !sym ? ' row--missing' : ''}`}>
+                    <tr key={i} className={`row${quotes && !sym ? ' row--missing' : ''}`}>
                       <td>
                         <SymbolCell
                           key={sym ?? r.symbol}
@@ -367,18 +396,18 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
                               {q.exchange} · {price(q.price)} {q.currency}
                             </span>
                           </span>
-                        ) : quotesQ.isFetching ? (
+                        ) : checking ? (
                           '…'
-                        ) : !quotesQ.data ? (
+                        ) : !quotes ? (
                           '–'
                         ) : (
                           DEMO ? <span className="muted">No está en la demo</span> : <span className="error-text">No encontrado</span>
                         )}
-                        {plan(r, storedAt(i), q?.currency).map((line) => <span key={line} className="sub import-plan">{line}</span>)}
+                        {plan(r, stored, q?.currency).map((line) => <span key={line} className="sub import-plan">{line}</span>)}
                       </td>
-                      <td className="al-right num">{r.buyPrices?.map((p) => price(p, q?.currency)).join(' · ') ?? '–'}</td>
-                      <td className="al-right num">{r.sellPrices?.map((p) => price(p, q?.currency)).join(' · ') ?? '–'}</td>
-                      <td className="al-right num">{r.brokerTarget ? price(r.brokerTarget, q?.currency) : '–'}</td>
+                      <td className="al-right num">{prices(r.buyPrices ?? stored?.buyPrices)}</td>
+                      <td className="al-right num">{prices(r.sellPrices ?? stored?.sellPrices)}</td>
+                      <td className="al-right num">{target ? price(target, q?.currency) : '–'}</td>
                     </tr>
                   );
                 })}

@@ -424,7 +424,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   };
   const onPickTable = async (file: File) => {
     try {
-      setImporting({ fileName: file.name, sheets: await readSpreadsheet(file) });
+      setImporting({ fileName: file.name, sheets: await readSpreadsheet(file, { errors: true }) });
     } catch (e) {
       toastError('No se pudo leer el fichero. Tiene que ser un Excel .xlsx o un CSV.')(e);
     }

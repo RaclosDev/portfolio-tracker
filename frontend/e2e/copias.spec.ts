@@ -125,3 +125,69 @@ test('una orden puesta desde el Excel sin fecha no hereda la de una quitada ante
   await load('–;12,5;', 'Orden de compra a 12,50 €');
   expect(item).toMatchObject({ orderActive: true, orderPrice: 12.5, orderUntil: null });
 });
+
+test('importar solo «Compra 1» deja los demás niveles como estaban, y la vista previa los enseña (435)', async ({ page }) => {
+  const s = await mockServer(page);
+  const item: Record<string, unknown> = { id: 9, listId: 1, symbol: 'SAN.MC', ticker: 'SAN', isin: null, name: 'Banco Santander', buyPrices: [10, 9, 8], sellPrices: [15], brokerTarget: 14, brokerName: null, investAmount: null, sharesOverride: null, notes: null, mutedUntil: null,
+    orderActive: false, orderPrice: null, orderUntil: null, sellOrderActive: false, sellOrderPrice: null, sellOrderUntil: null };
+  s.intercept = async (route, path, method) => {
+    if (path === '/api/items' && method === 'GET') await route.fulfill({ json: [item] });
+    else if (path === '/api/lists/1/import') {
+      Object.assign(item, (route.request().postDataJSON() as { items: object[] }).items[0]);
+      await route.fulfill({ json: { created: 0, updated: 1 } });
+    } else return false;
+    return true;
+  };
+  await openCopies(page);
+  const load = async (csv: string, prices: string[]) => {
+    await page.locator('input[type=file][accept*="csv"]').first().setInputFiles({ name: 'Mi lista.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+    await expect(page.locator('.import-preview tbody td.num')).toHaveText(prices);
+  };
+  await load('Ticker;Compra 1\nSAN.MC;9,5\n', ['9,50 € · 9,00 € · 8,00 €', '15,00 €', '14,00 €']);
+  await page.getByRole('button', { name: 'Importar 1' }).click();
+  await expect(page.locator('.import-dialog')).toHaveCount(0);
+  expect(item).toMatchObject({ buyPrices: [9.5, 9, 8], sellPrices: [15], brokerTarget: 14 });
+  await load('Ticker;Compra 1;Compra 2;Compra 3\nSAN.MC;#N/D;;8\n', ['9,50 € · 8,00 €', '15,00 €', '14,00 €']);
+  await expect(page.getByText('Fila 2: «#N/D» en «Compra 1» no es válido y no se importa.')).toBeVisible();
+  await page.locator('.import-dialog').getByRole('button', { name: 'Cancelar' }).click();
+  await load('Ticker;Compra 1;Compra 2;Compra 3\nSAN.MC;;;\n', ['–', '15,00 €', '14,00 €']);
+  await expect(page.locator('.import-plan')).toHaveText('Se quitan los precios de compra');
+});
+
+test('un Excel con el ISIN antes del ticker usa el ticker, y la fila que solo trae ISIN se busca por él (467)', async ({ page }) => {
+  const s = await mockServer(page);
+  const asked: string[] = [];
+  let sent: unknown;
+  let down = true;
+  const prices: Record<string, number> = { 'SAN.MC': 4, 'ITX.MC': 48, AAPL: 250 };
+  s.intercept = async (route, path) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (path === '/api/market/listings') {
+      asked.push(query.get('isin')!);
+      if (down) await route.fulfill({ status: 500, json: { error: 'x' } });
+      else await route.fulfill({ json: [{ symbol: query.get('isin') === 'US0378331005' ? 'AAPL' : 'ITX.MC', name: 'x', exchange: 'x', type: 'EQUITY', currency: 'EUR', price: 1, priceOnly: false }] });
+    } else if (path === '/api/market/quotes') {
+      await route.fulfill({ json: query.get('symbols')!.split(',').filter((x) => prices[x]).map((symbol) => ({ symbol, name: symbol, price: prices[symbol], currency: 'EUR', quoteType: 'EQUITY' })) });
+    } else if (path === '/api/lists/1/import') {
+      sent = (route.request().postDataJSON() as { items: unknown }).items;
+      await route.fulfill({ json: { created: 3, updated: 0 } });
+    } else return false;
+    return true;
+  };
+  await openCopies(page);
+  await page.locator('input[type=file][accept*="csv"]').first().setInputFiles({ name: 'Silvia.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('Empresa;ISIN;Ticker;Compra 1;Objetivo %;Objetivo venta\nSantander;ES0113900J37;SAN;3,5;5;6\nInditex;ES0148396007;;40;5;\nApple;US0378331005;-;200;5;\n') });
+  const dialog = page.locator('.import-dialog');
+  await expect(dialog.getByText('No se pudieron comprobar las cotizaciones.')).toBeVisible({ timeout: 20_000 });
+  await expect(dialog.getByRole('button', { name: 'Importar', exact: true })).toBeDisabled();
+  down = false;
+  await dialog.getByRole('button', { name: 'Reintentar' }).click();
+  await dialog.getByRole('button', { name: 'Importar 3' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(new Set(asked)).toEqual(new Set(['ES0148396007', 'US0378331005']));
+  expect(sent).toEqual([
+    { symbol: 'SAN.MC', name: 'Santander', buyPrices: [3.5], brokerTarget: 6 },
+    { symbol: 'ITX.MC', name: 'Inditex', buyPrices: [40] },
+    { symbol: 'AAPL', name: 'Apple', buyPrices: [200] },
+  ]);
+});

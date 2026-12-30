@@ -636,7 +636,7 @@ th.col-name { z-index: 2; background: var(--surface-2); }
 /* Avisos breves (components/feedback.tsx): abajo en el centro, encima de todo, también de los diálogos. */
 .toasts {
   inset: auto; margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; /* reinicia el estilo de popover */
-  position: fixed; left: 50%; bottom: 16px;
+  position: fixed; left: 50%; bottom: calc(var(--under-toasts, 4px) + 12px);
   transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px;
   width: min(440px, calc(100vw - 24px)); pointer-events: none;
 }
@@ -2599,9 +2599,10 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   /* Lo que ya está abajo sale de la cabecera, y el contenido deja sitio a la barra. */
   .topbar .tabs .tab, .topbar .tabs__sep, .topbar .topbar__search-toggle, .topbar [data-tour='alerts'] { display: none; }
   .content { padding-bottom: calc(var(--nav-bottom) + 80px); }
-  .toasts { bottom: calc(var(--nav-bottom) + 68px) !important; }
+  :root { --under-toasts: calc(var(--nav-bottom) + 56px); }
   /* Registro: al elegir varias, la barra de la selección ocupa el sitio de la de navegación. */
   html.has-bulkbar .bottombar { display: none; }
+  html.has-bulkbar { --under-toasts: calc(var(--nav-bottom) + env(safe-area-inset-bottom, 0px) + 106px); }
   .bulkbar { position: fixed; top: auto; left: 12px; right: 12px; bottom: calc(var(--nav-bottom) + env(safe-area-inset-bottom, 0px)); z-index: 40; margin: 0; flex-wrap: wrap; border-radius: 16px; }
   .bulkbar > strong { flex: 1 0 calc(100% - 60px); }
   .bulkbar__close { order: 1; width: 44px; height: 44px; margin: -6px -6px -6px 0; }
@@ -3407,7 +3408,7 @@ dialog select:not([multiple]) {
   .dialog--preview .xp { max-height: 100dvh; height: 100dvh; padding-inline: 14px; }
 }
 /* Con un diálogo abierto, los avisos salen arriba: abajo tapaban los campos y los botones. */
-dialog .toasts { bottom: auto !important; top: calc(8px + env(safe-area-inset-top, 0px)); }
+dialog .toasts { bottom: auto; top: calc(8px + env(safe-area-inset-top, 0px)); }
 .op-pair + .op-pair { margin-top: 12px; }
 .sort-ind:empty { display: none; }
 .sheet-level__add { grid-column: 3 / -1; justify-self: end; }
@@ -3446,6 +3447,7 @@ dialog .toasts { bottom: auto !important; top: calc(8px + env(safe-area-inset-to
 :root .renta-list li > .sub.num:nth-child(3) { white-space: normal !important; }
 /* Marcar operaciones no mueve la tabla: la barra flota abajo. */
 @media (min-width: 701px) {
+  html.has-bulkbar { --under-toasts: 82px; }
   .bulkbar { position: fixed; top: auto; bottom: 20px; left: 50%; translate: -50%; z-index: 40; margin: 0; max-width: calc(100vw - 32px); box-shadow: 0 6px 24px rgb(0 0 0 / 0.18); }
 }
 .row--sell:not(.row--reached, .row--order) td.col-name { box-shadow: inset 4px 0 0 var(--sell-fg); }

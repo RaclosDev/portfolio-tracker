@@ -3,13 +3,14 @@
  * el que exporta esta app u otros parecidos) y convierte cada fila en un valor para importar.
  * Funciones puras: no leen ficheros ni llaman a la API.
  */
-import { buyOrderFields, orderToSave, sellOrderFields, type ImportRow, type Item, type Order } from '@/shared';
+import { buyOrderFields, isIsin, orderToSave, sellOrderFields, type ImportRow, type Item, type Order } from '@/shared';
 import { parseDecimal } from './format.ts';
 
 export type Cell = string | number | boolean | Date | null | undefined;
 
 export type Field =
   | 'symbol'
+  | 'isin'
   | 'name'
   | 'buy1'
   | 'buy2'
@@ -32,6 +33,7 @@ export type Field =
 
 export const FIELD_LABEL: Record<Field, string> = {
   symbol: 'Ticker',
+  isin: 'ISIN',
   name: 'Nombre',
   buy1: 'Compra 1',
   buy2: 'Compra 2',
@@ -62,37 +64,60 @@ export const normalize = (h: unknown) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
-const RULES: [Field, RegExp][] = [
-  ['symbol', /^(ticker|simbolo|symbol|codigo|isin)$/],
-  ['name', /^(accion|acciones nombre|nombre|valor|empresa|compania|name)$/],
+/** Los títulos de cada campo, del que mejor encaja al que peor: con dos columnas posibles gana la mejor, no la primera. */
+const RULES: [Field, ...RegExp[]][] = [
+  ['symbol', /^(ticker|simbolo|symbol)$/, /^codigo$/],
+  ['isin', /^isin$/],
+  ['name', /^(nombre|empresa|compania|name)$/, /^(accion|acciones nombre)$/, /^valor$/],
   ['buy1', /^(p|precio)? ?(de )?com(pra)? ?1$/],
   ['buy2', /^(p|precio)? ?(de )?com(pra)? ?2$/],
   ['buy3', /^(p|precio)? ?(de )?com(pra)? ?3$/],
-  ['brokerTarget', /^(p o|po|precio objetivo|objetivo)( broker| [a-z0-9]+)?$/],
   ['brokerName', /^broker$/],
   ['investAmount', /^(importe a invertir|a invertir|invertir|importe invertir)( por defecto [\d ]+)?$/],
   ['investFixed', /^importe fijado$/],
   ['sharesOverride', /^(acc compr|acciones fijadas|acc fijadas|acciones a comprar)$/],
   ['orderActive', /^(orden|orden activa)$/],
-  ['orderPrice', /^(precio (de )?orden|orden precio|precio limite)$/],
-  ['orderUntil', /^(hasta|valida hasta|orden hasta|vencimiento|caducidad)$/],
+  ['orderPrice', /^(precio (de )?orden|orden precio)$/, /^precio limite$/],
+  ['orderUntil', /^(hasta|valida hasta|orden hasta)$/, /^(vencimiento|caducidad)$/],
   ['sell1', /^(p|precio)? ?(de )?venta ?1$/],
   ['sell2', /^(p|precio)? ?(de )?venta ?2$/],
   ['sell3', /^(p|precio)? ?(de )?venta ?3$/],
   ['sellOrderActive', /^orden (de )?venta( activa)?$/],
   ['sellOrderPrice', /^(precio (de )?orden (de )?venta|precio limite venta)$/],
   ['sellOrderUntil', /^(venta hasta|orden (de )?venta hasta)$/],
-  ['notes', /^(notas?|observaciones|comentarios)$/],
+  ['notes', /^notas?$/, /^(observaciones|comentarios)$/],
 ];
 
-/** Qué columna corresponde a cada campo (la primera que encaje). */
+/** Tras «Objetivo», lo que no es el nombre de un bróker: sigue siendo un precio («Objetivo venta»)… */
+const NOT_BROKER = /^(venta|medio|bajo|alto|minimo|maximo|final|consenso|analistas?|eur|euros?|usd|dolares|gbp|accion|\d+)$/;
+/** …o es otra cosa («Objetivo peso», «Objetivo compra»). */
+const NOT_TARGET = /^(peso|pesos|cartera|porcentaje|pct|ponderacion|asignacion|acciones|titulos|participaciones|cantidad|importe|inversion|capital|valor|total|compra|fecha|plazo|ano|anual|mensual|dividendos?|rentabilidad|potencial|beneficio|ganancia|cumplido|alcanzado)$/;
+
+/** Un título de precio objetivo: lo bien que encaja (0, el mejor) y el bróker que nombra («P.O. R4» → Renta 4). */
+function targetTitle(n: string): { fit: number; broker: string | null } | null {
+  const m = n.match(/^(?:p o|po|precio objetivo|objetivo)(?: ([a-z0-9]+))?$/);
+  const word = m?.[1];
+  if (!m || (word && NOT_TARGET.test(word))) return null;
+  if (!word || word === 'broker') return { fit: 0, broker: null };
+  if (NOT_BROKER.test(word)) return { fit: 2, broker: null };
+  return { fit: 1, broker: word === 'r4' ? 'Renta 4' : word.toUpperCase() };
+}
+
+/** Qué columna corresponde a cada campo: la que mejor encaje y, entre iguales, la primera. */
 export function detectColumns(header: Cell[]): Partial<Record<Field, number>> {
   const out: Partial<Record<Field, number>> = {};
+  const best: Partial<Record<Field, number>> = {};
   header.forEach((h, i) => {
     const n = normalize(h);
-    if (!n) return;
-    const rule = RULES.find(([field, re]) => out[field] == null && re.test(n));
-    if (rule) out[rule[0]] = i;
+    // Un porcentaje no es ninguno de estos campos: «Compra 1 (%)» es la distancia, no el precio.
+    if (!n || String(h).includes('%')) return;
+    const take = (field: Field, fit: number) => {
+      if (fit < 0 || fit >= (best[field] ?? Infinity)) return;
+      best[field] = fit;
+      out[field] = i;
+    };
+    take('brokerTarget', targetTitle(n)?.fit ?? -1);
+    for (const [field, ...titles] of RULES) take(field, titles.findIndex((re) => re.test(n)));
   });
   return out;
 }
@@ -103,24 +128,20 @@ export const tickersWithMarket = (header: Cell[]) => {
   return titles.includes('bolsa') && titles.includes('divisa');
 };
 
-/** Nombre del bróker implícito en el título («P.O. R4» → Renta 4). */
-function brokerFromHeader(h: Cell): string | null {
-  const m = normalize(h).match(/^(?:p o|po|precio objetivo|objetivo) ([a-z0-9]+)$/);
-  if (!m || m[1] === 'broker') return null;
-  return m[1] === 'r4' ? 'Renta 4' : m[1]!.toUpperCase();
-}
-
 /** El importe por defecto que había al exportar, escrito en el título de la columna. */
 const defaultFromHeader = (h: Cell) => parseDecimal(String(h ?? '').match(/por defecto ([\d.,]+)/i)?.[1] ?? '');
 
-/** Qué divisa lleva escrita un importe («1.500,00 €», «USD 3000»); '' si ninguna. */
+/** Qué divisa lleva escrita un importe («1.500,00 €», «USD 3000»); '' si ninguna, o si lo escrito no es una divisa. */
 const UNITS: Record<string, string> = { '€': 'EUR', EURO: 'EUR', EUROS: 'EUR', $: 'USD', US$: 'USD', '£': 'GBP' };
 const unitOf = (v: Cell) => {
   const unit = typeof v === 'string' && /\d/.test(v) && !isError(v) ? v.replace(/[\d.,+\-\s]/g, '').toUpperCase() : '';
-  return UNITS[unit] ?? unit;
+  return UNITS[unit] ?? (/^[A-Z]{3}$/.test(unit) ? unit : '');
 };
 
-const isError = (v: Cell) => typeof v === 'string' && /^#(VALUE|N\/A|DIV\/0|REF|NAME|NUM|NULL)/i.test(v.trim());
+/** «#N/A», «#REF!»… y como los escribe Excel en español: «#N/D», «#¡REF!», «#¿NOMBRE?». */
+const isError = (v: Cell) => typeof v === 'string' && /^#(N\/[AD]|[¡¿]?[A-ZÁÉÍÓÚ/0]+[!?])$/.test(v.trim());
+/** Sin nada escrito, o con un guion. */
+const isBlank = (v: Cell) => v == null || /^[\s–—-]*$/.test(String(v));
 
 const text = (v: Cell): string | null => {
   if (v == null || isError(v)) return null;
@@ -210,6 +231,11 @@ const yes = (v: Cell) => {
   return ['si', 's', 'x', 'yes', 'true', '1', 'activa', 'activo'].includes(n);
 };
 
+/** Un nivel de precio en el archivo: su precio, null si la celda está vacía y 'keep' si no se sabe (sin esa columna, o ilegible). */
+type Level = number | null | 'keep';
+/** Lo que hay que saber de cada lado de una fila para dejarla sobre lo guardado. */
+interface Side { levels: Level[]; untilKnown: boolean }
+
 export interface ParsedTable {
   /** Columnas reconocidas (para enseñarlas antes de importar). */
   columns: Partial<Record<Field, number>>;
@@ -219,10 +245,12 @@ export interface ParsedTable {
   skipped: number;
   /** Ejemplos de números y fechas con dos lecturas que ni su columna ni el resto del fichero aclaran: hay que elegir. */
   doubts: { decimal: string | null; dates: string | null };
-  /** Lo que se queda fuera: fechas que no existen, el precio de una orden que dice que no y los importes en otra divisa. */
+  /** Lo que se queda fuera: números y fechas que no lo son, el precio de una orden que dice que no y los importes en otra divisa. */
   warnings: string[];
   /** Importes de filas sin fijar cuando el archivo no dice cuál era el de por defecto: solo cuentan si no son lo guardado (`overStored`). */
   unsureInvest: Map<string, number>;
+  /** Compras y ventas de cada valor, celda a celda (`overStored`). */
+  sides: Map<string, { buy: Side; sell: Side }>;
 }
 
 const NUMBER_FIELDS: readonly Field[] = ['buy1', 'buy2', 'buy3', 'brokerTarget', 'investAmount', 'sharesOverride', 'orderPrice', 'sell1', 'sell2', 'sell3', 'sellOrderPrice'];
@@ -248,16 +276,19 @@ function readings<T extends string>(
 }
 
 /**
- * Busca la fila de títulos (la primera, entre las 15 primeras, que tenga columna de ticker) y
+ * Busca la fila de títulos (la primera, entre las 15 primeras, que tenga columna de ticker o de ISIN) y
  * convierte las filas siguientes. Las celdas vacías no se envían: así no se borra nada al importar.
  * `choice` es lo que ha elegido el usuario para los números y las fechas dudosos (ver `doubts`); `base`, su divisa base.
  */
 export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator; dates?: DateOrder; base?: string } = {}): ParsedTable | null {
-  const headerRow = data.slice(0, 15).findIndex((r) => detectColumns(r).symbol != null);
+  const headerRow = data.slice(0, 15).findIndex((r) => {
+    const found = detectColumns(r);
+    return found.symbol != null || found.isin != null;
+  });
   if (headerRow < 0) return null;
   const header = data[headerRow]!;
   const columns = detectColumns(header);
-  const impliedBroker = columns.brokerTarget != null ? brokerFromHeader(header[columns.brokerTarget]) : null;
+  const impliedBroker = columns.brokerTarget != null ? targetTitle(normalize(header[columns.brokerTarget]))?.broker : null;
   const usualInvest = columns.investAmount != null ? defaultFromHeader(header[columns.investAmount]) : null;
   const seen = new Set<string>();
   const rows: ImportRow[] = [];
@@ -265,12 +296,15 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
   const base = choice.base ?? 'EUR';
   const amounts = [columns.investAmount, columns.investFixed].filter((c): c is number => c != null);
   const original = data.slice(headerRow + 1);
+  // «Orden» también es el número de la fila (1, 2, 3…): entonces no dice nada de las órdenes.
+  if (columns.orderActive != null && original.some((r) => Number(r[columns.orderActive!]) > 1)) delete columns.orderActive;
   // Los importes, sin la divisa que lleven escrita: al guardarlo como CSV sale «3.000,00 USD».
   const body = original.map((r) => (amounts.some((c) => unitOf(r[c])) ? r.map((v, i) => (amounts.includes(i) && unitOf(v) ? String(v).replace(/[^\d.,+-]/g, '') : v)) : r));
   const decimals = readings(columns, NUMBER_FIELDS, body, (v) => separatorOf(digits(v)), choice.decimal);
   const dates = readings(columns, DATE_FIELDS, body, dateOrderOf, choice.dates);
   const warnings: string[] = [];
   const unsureInvest = new Map<string, number>();
+  const sides: ParsedTable['sides'] = new Map();
   /** Sin el importe por defecto en el título (otro título, o un Excel de antes), el que se repite en las filas sin fijar. */
   const repeated = () => {
     const times = new Map<number, number>();
@@ -285,20 +319,33 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
 
   for (const [index, r] of body.entries()) {
     const get = (f: Field) => (columns[f] == null ? undefined : r[columns[f]!]);
-    const num = (f: Field) => number(get(f), decimals.of[f] ?? 'comma');
+    const warn = (what: string) => { warnings.push(`Fila ${headerRow + index + 2}: ${what}`); };
+    const num = (f: Field) => {
+      const cell = get(f);
+      const n = number(cell, decimals.of[f] ?? 'comma');
+      if (n != null && n >= 0) return n;
+      if (!isBlank(cell)) warn(`«${cell instanceof Date ? toIsoDate(cell) : String(cell).trim()}» en «${FIELD_LABEL[f]}» no es válido y no se importa.`);
+      return null;
+    };
     const day = (f: Field) => {
       const iso = toIsoDate(get(f), dates.of[f]);
-      if (!iso && /\d/.test(text(get(f)) ?? '')) warnings.push(`Fila ${headerRow + index + 2}: la fecha «${text(get(f))}» no es válida y no se importa.`);
+      if (!iso && !isBlank(get(f))) warn(`la fecha «${String(get(f)).trim()}» no es válida y no se importa.`);
       return iso;
     };
-    /** ¿Orden puesta? «–» (así sale de la app sin orden) o vacía: si al lado hay precio o fecha. Con «No», ninguno cuenta. */
-    const placed = (f: 'orderActive' | 'sellOrderActive', filled: boolean) => {
-      const says = text(get(f));
-      if (says == null || /^[-–—]+$/.test(says)) return filled;
-      if (filled && !yes(get(f))) warnings.push(`Fila ${headerRow + index + 2}: «${FIELD_LABEL[f]}» dice «${says}»: su precio y su fecha no se importan.`);
-      return yes(get(f));
+    /** Los tres niveles: una celda vacía (o a 0) quita el suyo; la que falta o no se entiende no dice nada de él. */
+    const levels = (fields: readonly Field[]) => fields.map((f): Level => num(f) || (columns[f] == null || !(isBlank(get(f)) || number(get(f), 'comma') === 0) ? 'keep' : null));
+    /** ¿Orden puesta? Sin decirlo, o con «–» (así sale de la app sin orden), si al lado hay precio o fecha. Con «No», ninguno cuenta. Sin respuesta, la fila no dice nada de ella. */
+    const placed = (active: Field, priceAt: Field, untilAt: Field, filled: boolean): boolean | null => {
+      const says = text(get(active));
+      if (says == null) return filled || null;
+      if (isBlank(says)) return filled || (isBlank(get(priceAt)) && isBlank(get(untilAt)) ? false : null);
+      if (filled && !yes(get(active))) warn(`«${FIELD_LABEL[active]}» dice «${says}»: su precio y su fecha no se importan.`);
+      return yes(get(active));
     };
-    const symbol = text(get('symbol'))?.toUpperCase().replace(/\s+/g, ' ');
+    const isin = text(get('isin'))?.toUpperCase().replace(/\s+/g, '');
+    const ticker = isBlank(get('symbol')) ? null : text(get('symbol'));
+    // El ISIN, solo si la fila no trae ticker.
+    const symbol = ticker?.toUpperCase().replace(/\s+/g, ' ') ?? (isin && isIsin(isin) ? isin : null);
     if (!symbol) {
       if (r.some((c) => text(c))) skipped++;
       continue;
@@ -311,8 +358,10 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
 
     const row: ImportRow = { symbol };
     const name = text(get('name'));
-    if (name) row.name = name;
-    const buys = (['buy1', 'buy2', 'buy3'] as const).map((f) => num(f)).filter((n): n is number => n != null && n > 0);
+    // «Valor» también es lo que vale: una cifra no es un nombre.
+    if (name && !(normalize(header[columns.name!]) === 'valor' && !/\p{L}/u.test(name))) row.name = name;
+    const buyLevels = levels(['buy1', 'buy2', 'buy3']);
+    const buys = pricesOf(buyLevels);
     if (buys.length) row.buyPrices = buys;
     const target = num('brokerTarget');
     if (target && target > 0) {
@@ -323,14 +372,14 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
     let invest = num('investAmount');
     if (columns.investFixed != null) {
       // El Excel de la app enseña también el importe por defecto: ese no se fija, salvo que la persona lo haya cambiado.
-      const written = num('investFixed');
+      const written = number(get('investFixed'), decimals.of.investAmount ?? 'comma');
       const changed = invest != null && usualInvest != null && Math.abs(invest - usualInvest) >= 0.005;
       if (written != null) invest = written;
       else if (!changed && !yes(get('investFixed'))) {
         if (invest && invest > 0 && usualInvest == null && invest !== likelyInvest) unsureInvest.set(symbol, invest);
         invest = null;
       }
-    }
+    } else if (invest === usualInvest) invest = null; // Sin esa columna no se sabe si estaba fijado.
     if (invest && invest > 0) row.investAmount = invest;
     if (row.investAmount != null || unsureInvest.has(symbol)) {
       const foreign = amounts.map((c) => original[index]![c]).find((v) => unitOf(v) && unitOf(v) !== base);
@@ -346,54 +395,66 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
     const orderPrice = num('orderPrice');
     // Una fecha «hasta» o un precio de orden implican orden puesta (en el Excel eran las filas amarillas).
     // La columna con la celda vacía no dice nada: el valor que ya esté en la lista conserva su orden.
-    const said = text(get('orderActive')) != null;
-    const active = placed('orderActive', !!until || !!orderPrice);
-    if (said || until || orderPrice) {
+    const active = placed('orderActive', 'orderPrice', 'orderUntil', !!until || !!orderPrice);
+    if (active != null) {
       row.orderActive = active;
       if (active && orderPrice && orderPrice > 0) row.orderPrice = orderPrice;
       if (active && until) row.orderUntil = until;
     }
-    const sells = (['sell1', 'sell2', 'sell3'] as const).map((f) => num(f)).filter((n): n is number => n != null && n > 0);
+    const sellLevels = levels(['sell1', 'sell2', 'sell3']);
+    const sells = pricesOf(sellLevels);
     if (sells.length) row.sellPrices = sells;
     const sellUntil = day('sellOrderUntil');
     const sellOrderPrice = num('sellOrderPrice');
     // Igual que la de compra: una fecha o un precio de orden de venta implican orden puesta.
-    const sellSaid = text(get('sellOrderActive')) != null;
-    const sellActive = placed('sellOrderActive', !!sellUntil || !!sellOrderPrice);
-    if (sellSaid || sellUntil || sellOrderPrice) {
+    const sellActive = placed('sellOrderActive', 'sellOrderPrice', 'sellOrderUntil', !!sellUntil || !!sellOrderPrice);
+    if (sellActive != null) {
       row.sellOrderActive = sellActive;
       if (sellActive && sellOrderPrice && sellOrderPrice > 0) row.sellOrderPrice = sellOrderPrice;
       if (sellActive && sellUntil) row.sellOrderUntil = sellUntil;
     }
     const notes = text(get('notes'));
     if (notes) row.notes = notes.slice(0, 2000);
+    const untilKnown = (f: Field) => columns[f] != null && (!!toIsoDate(get(f), dates.of[f]) || isBlank(get(f)));
+    sides.set(symbol, { buy: { levels: buyLevels, untilKnown: untilKnown('orderUntil') }, sell: { levels: sellLevels, untilKnown: untilKnown('sellOrderUntil') } });
     rows.push(row);
   }
-  return { columns, headerRow, rows, skipped, doubts: { decimal: decimals.doubt, dates: dates.doubt }, warnings, unsureInvest };
+  return { columns, headerRow, rows, skipped, doubts: { decimal: decimals.doubt, dates: dates.doubt }, warnings, unsureInvest, sides };
 }
 
 type StoredOrder = Order & { levels: readonly number[] };
 
+const pricesOf = (levels: readonly (Level | undefined)[]) => levels.filter((v): v is number => typeof v === 'number');
+/** Los precios que quedan sobre los que había; undefined si el archivo no dice nada de ellos. */
+const levelsLeft = (levels: Level[], had: readonly number[] = []) => {
+  const left = pricesOf(levels.map((v, i) => (v === 'keep' ? had[i] : v)));
+  return levels.every((v) => v === 'keep') || (!left.length && !had.length) ? undefined : left;
+};
+
 /**
  * La orden que queda al importar una fila sobre lo guardado; null si la fila no dice nada de ella. Un precio nuevo es otra
- * orden, y no hereda la fecha de la anterior; repetir el que había la conserva, si no ha pasado ya.
+ * orden, y no hereda la fecha de la anterior; repetir el que había la conserva, si no ha pasado ya o si el archivo no la dice.
  */
-function importedOrder(says: boolean | undefined, price: number | null | undefined, until: string | null | undefined, stored: StoredOrder | null, levels: readonly number[] | undefined, today: string): Order | null {
+function importedOrder(says: boolean | undefined, price: number | null | undefined, until: string | null | undefined, stored: StoredOrder | null, levels: readonly number[] | undefined, today: string, untilKnown = true): Order | null {
   if (says == null) return null;
   const old = stored?.active ? stored : null;
   if (says && old && price == null && until == null) return old;
-  const same = price == null || (price === old?.price && old.until != null && old.until >= today);
+  const same = price == null || (price === old?.price && (!untilKnown || (old.until != null && old.until >= today)));
   return orderToSave(says, price ?? old?.price, until ?? (same ? old?.until : null), levels ?? stored?.levels);
 }
 
 /** La fila como quedará guardada sobre el valor que ya está en la lista (`stored`), si está: es lo que se enseña y lo que se manda. */
-export function overStored(row: ImportRow, stored: Item | undefined, { today, defaultInvest, unsure }: { today: string; defaultInvest: number; unsure?: number }): ImportRow {
+export function overStored(row: ImportRow, stored: Item | undefined, { today, defaultInvest, unsure, sides }: { today: string; defaultInvest: number; unsure?: number; sides?: { buy: Side; sell: Side } }): ImportRow {
+  const buyPrices = sides ? levelsLeft(sides.buy.levels, stored?.buyPrices) : row.buyPrices;
+  const sellPrices = sides ? levelsLeft(sides.sell.levels, stored?.sellPrices) : row.sellPrices;
   const buy = importedOrder(row.orderActive, row.orderPrice, row.orderUntil, stored
-    ? { active: stored.orderActive, price: stored.orderPrice, until: stored.orderUntil, levels: stored.buyPrices } : null, row.buyPrices, today);
+    ? { active: stored.orderActive, price: stored.orderPrice, until: stored.orderUntil, levels: stored.buyPrices } : null, buyPrices, today, sides?.buy.untilKnown);
   const sell = importedOrder(row.sellOrderActive, row.sellOrderPrice, row.sellOrderUntil, stored
-    ? { active: stored.sellOrderActive, price: stored.sellOrderPrice, until: stored.sellOrderUntil, levels: stored.sellPrices } : null, row.sellPrices, today);
+    ? { active: stored.sellOrderActive, price: stored.sellOrderPrice, until: stored.sellOrderUntil, levels: stored.sellPrices } : null, sellPrices, today, sides?.sell.untilKnown);
   return {
     ...row,
+    ...(buyPrices && { buyPrices }),
+    ...(sellPrices && { sellPrices }),
     ...(buy && buyOrderFields(buy)),
     ...(sell && sellOrderFields(sell)),
     ...(unsure != null && unsure !== (stored?.investAmount ?? defaultInvest) ? { investAmount: unsure } : {}),

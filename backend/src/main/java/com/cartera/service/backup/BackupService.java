@@ -62,6 +62,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -80,6 +82,16 @@ public class BackupService {
     private static final int MAX_SYMBOL_LENGTH = 32;
     /** El largo de la columna, que es también lo que admite el alta de una lista (ListRequest). */
     private static final int MAX_LIST_NAME = 60;
+    private static final Pattern FIELD_ISSUE = Pattern.compile("(\\w+)[\\w.\\[\\]<> ]*: (.*)", Pattern.DOTALL);
+    private static final Map<String, String> FIELD_NAMES = Map.ofEntries(
+            Map.entry("symbol", "símbolo"), Map.entry("ticker", "ticker"), Map.entry("isin", "ISIN"), Map.entry("name", "nombre"),
+            Map.entry("notes", "notas"), Map.entry("buyPrices", "precios de compra"), Map.entry("sellPrices", "precios de venta"),
+            Map.entry("brokerTarget", "objetivo"), Map.entry("brokerName", "bróker"), Map.entry("broker", "bróker"),
+            Map.entry("investAmount", "importe a invertir"), Map.entry("sharesOverride", "acciones fijadas"),
+            Map.entry("orderPrice", "precio de la orden"), Map.entry("orderUntil", "fecha de la orden"),
+            Map.entry("sellOrderPrice", "precio de la orden de venta"), Map.entry("sellOrderUntil", "fecha de la orden de venta"),
+            Map.entry("date", "fecha"), Map.entry("type", "tipo"), Map.entry("shares", "acciones"), Map.entry("price", "precio"),
+            Map.entry("fees", "comisiones"), Map.entry("fxRate", "cambio"), Map.entry("amountEur", "importe"), Map.entry("currency", "divisa"));
     private static final String DEFAULT_LIST = "Vigilar nuevas";
     private static final DateTimeFormatter SAVED_AT = DateTimeFormatter.ofPattern("d/M/yyyy, H:mm:ss")
             .withZone(ZoneId.of("Europe/Madrid"));
@@ -151,14 +163,14 @@ public class BackupService {
         Set<String> known = null;
         int i = 0;
         for (OperationRequest o : portfolio.operations()) {
-            String prefix = "portfolio.operations." + i++ + " · ";
+            String where = operationName(i++, o.ticker());
             List<String> wrong = o.outOfRange();
             if (wrong.isEmpty()) continue;
             if (known == null) {
                 known = operations.findAllOrdered(userId).stream()
                         .map(op -> OperationService.fingerprint(OperationResponse.of(op).toRequest())).collect(Collectors.toSet());
             }
-            if (!known.contains(OperationService.fingerprint(o))) wrong.forEach(w -> issues.add(prefix + w));
+            if (!known.contains(OperationService.fingerprint(o))) wrong.forEach(w -> issues.add("La copia no vale por " + spoken(where, w)));
         }
         if (!issues.isEmpty()) throw new InvalidDataException(issues);
     }
@@ -177,7 +189,13 @@ public class BackupService {
 
         lists.deleteByUser(userId);
         lists.flush();
-        if (data.settings() != null) settings.restore(userId, data.settings());
+        if (data.settings() != null) {
+            try {
+                settings.restore(userId, data.settings());
+            } catch (InvalidDataException e) {
+                throw damaged("hay un error en los ajustes");
+            }
+        }
         if (data.drawings() != null) restoreDrawings(userId, data.drawings());
         int count = 0;
         List<ItemResponse> created = new ArrayList<>();
@@ -394,17 +412,18 @@ public class BackupService {
         if (raw == null || !raw.isObject()) throw ApiException.badRequest("La copia no es válida.");
         int version = raw.path("version").asInt(0);
         if (version < 1 || version > FORMAT) {
-            throw ApiException.badRequest("version: la copia debe ser de la versión 1 o " + FORMAT);
+            throw ApiException.badRequest(version > FORMAT ? "La copia es de una versión más nueva de Portfolio Tracker."
+                    : "El fichero no es una copia de Portfolio Tracker.");
         }
         JsonNode rawLists = raw.get("lists");
-        if (rawLists == null || !rawLists.isArray()) throw ApiException.badRequest("lists: falta la lista de listas");
+        if (rawLists == null || !rawLists.isArray()) throw damaged("faltan las listas");
         List<ParsedList> parsedLists = new ArrayList<>();
         Set<String> names = new HashSet<>();
         int li = 0;
         for (JsonNode l : rawLists) {
-            String prefix = "lists." + li++;
+            li++;
             String name = l.path("name").asString("").trim();
-            if (name.isEmpty()) throw ApiException.badRequest(prefix + ".name: falta el nombre");
+            if (name.isEmpty()) throw damaged("la lista " + li + " no tiene nombre");
             // Sin comprobarlo aquí fallaba al guardar, con «Ya tienes una lista con ese nombre».
             if (name.codePointCount(0, name.length()) > MAX_LIST_NAME) {
                 throw ApiException.badRequest("El nombre de la lista «" + name.substring(0, name.offsetByCodePoints(0, 20))
@@ -413,14 +432,17 @@ public class BackupService {
             if (!names.add(name)) throw ApiException.badRequest("La copia tiene dos listas con el mismo nombre: «" + name + "».");
             List<ObjectNode> rows = new ArrayList<>();
             int ii = 0;
-            for (JsonNode it : array(l, "items", prefix + ".items")) {
-                if (!it.isObject()) throw ApiException.badRequest(prefix + ".items." + ii + ": no es un valor");
+            for (JsonNode it : array(l, "items", "los valores de la lista «" + name + "»")) {
+                ii++;
+                String where = it.path("symbol").asString("").trim();
+                where = (where.isEmpty() ? "el valor " + ii : where) + " de la lista «" + name + "»";
+                if (!it.isObject()) throw damaged("hay un error en " + where);
                 ObjectNode row = ((ObjectNode) it).deepCopy();
                 row.remove("listId");
                 // Se valida ya con una lista cualquiera; al restaurar se pone la nueva.
                 ObjectNode probe = row.deepCopy();
                 probe.put("listId", 1);
-                patches.convert(probe, ItemRequest.class, prefix + ".items." + ii++);
+                read(probe, ItemRequest.class, where);
                 rows.add(row);
             }
             parsedLists.add(new ParsedList(id(l), name, rows));
@@ -428,15 +450,16 @@ public class BackupService {
         // Una copia que no cabe en los topes de la cuenta se rechaza entera antes de tocar nada.
         Quotas.check(parsedLists.size(), Quotas.MAX_LISTS, "listas");
         Quotas.check(parsedLists.stream().mapToInt(l -> l.items().size()).sum(), Quotas.MAX_WATCH_ITEMS, "valores vigilados");
-        JsonNode settingsNode = object(raw, "settings");
+        JsonNode settingsNode = object(raw, "settings", "los ajustes");
         ParsedPortfolio portfolio = null;
-        ObjectNode p = object(raw, "portfolio");
+        ObjectNode p = object(raw, "portfolio", "la cartera");
         if (p != null) {
             List<InstrumentRequest> ins = new ArrayList<>();
             int i = 0;
             Set<String> tickers = new HashSet<>();
-            for (JsonNode n : array(p, "instruments", "portfolio.instruments")) {
-                InstrumentRequest instrument = patches.convert(n, InstrumentRequest.class, "portfolio.instruments." + i++);
+            for (JsonNode n : array(p, "instruments", "los valores de la cartera")) {
+                InstrumentRequest instrument = read(n, InstrumentRequest.class,
+                        "el valor " + n.path("ticker").asString(String.valueOf(++i)) + " de la cartera");
                 // Sin comprobarlo aquí fallaba al guardar, con «Otra petición ha cambiado estos datos».
                 if (!tickers.add(instrument.ticker())) {
                     throw ApiException.badRequest("La copia tiene dos veces el valor «" + instrument.ticker() + "» en la cartera.");
@@ -446,15 +469,43 @@ public class BackupService {
             List<OperationRequest> ops = new ArrayList<>();
             List<Long> ids = new ArrayList<>();
             i = 0;
-            for (JsonNode n : array(p, "operations", "portfolio.operations")) {
-                ops.add(patches.convert(n, OperationRequest.class, "portfolio.operations." + i++));
+            for (JsonNode n : array(p, "operations", "las operaciones")) {
+                ops.add(read(n, OperationRequest.class, operationName(i++, n.path("ticker").asString(""))));
                 ids.add(id(n));
             }
             Quotas.check(ins.size(), Quotas.MAX_INSTRUMENTS, "valores de la cartera");
             Quotas.check(ops.size(), Quotas.MAX_OPERATIONS, "operaciones");
             portfolio = new ParsedPortfolio(ins, ops, ids);
         }
-        return new Parsed(settingsNode, parsedLists, portfolio, object(raw, "prefs"), parseDrawings(raw.get("drawings")));
+        return new Parsed(settingsNode, parsedLists, portfolio, object(raw, "prefs", "las preferencias"), parseDrawings(raw.get("drawings")));
+    }
+
+    private static ApiException damaged(String why) {
+        return ApiException.badRequest("La copia está dañada: " + why + ".");
+    }
+
+    /** {@code index}: desde 0. */
+    private static String operationName(int index, String ticker) {
+        return "la operación " + (index + 1) + (ticker.isBlank() ? "" : " (" + ticker.trim() + ")");
+    }
+
+    /** Convierte y valida una fila; si no vale, dice cuál es en vez de su sitio en el fichero («lists.0.items.3»). */
+    private <T> T read(JsonNode node, Class<T> type, String where) {
+        try {
+            return patches.convert(node, type, null);
+        } catch (InvalidDataException e) {
+            throw ApiException.badRequest("La copia no vale por " + spoken(where, e.getIssues().getFirst()));
+        } catch (ApiException e) {
+            throw ApiException.badRequest("La copia no vale por " + spoken(where, e.getMessage()));
+        }
+    }
+
+    /** «buyPrices[0]: debe ser mayor que 0» → «SAN (precios de compra): debe ser mayor que 0»; un campo sin nombre para la gente se calla. */
+    private static String spoken(String where, String issue) {
+        Matcher m = FIELD_ISSUE.matcher(issue);
+        if (!m.matches()) return where + ": " + issue;
+        String field = FIELD_NAMES.get(m.group(1));
+        return where + (field == null ? "" : " (" + field + ")") + ": " + m.group(2);
     }
 
     private static Long id(JsonNode node) {
@@ -463,32 +514,32 @@ public class BackupService {
     }
 
     /** El bloque {@code field}: null si la copia no lo trae. Con otra forma se rechaza: se quedaba sin restaurar sin decirlo. */
-    private static ObjectNode object(JsonNode raw, String field) {
+    private static ObjectNode object(JsonNode raw, String field, String what) {
         JsonNode node = raw.get(field);
         if (node == null || node.isNull()) return null;
         if (node instanceof ObjectNode o) return o;
-        throw ApiException.badRequest(field + ": la copia no es válida");
+        throw damaged("hay un error en " + what);
     }
 
     /**
      * La lista {@code field}: si falta, vacía (como siempre); si llega y no es una lista, la copia no vale. Sin esto se
      * leía como vacía y restaurarla borraba lo que había.
      */
-    private static JsonNode array(JsonNode parent, String field, String where) {
+    private static JsonNode array(JsonNode parent, String field, String what) {
         JsonNode node = parent.get(field);
-        if (node != null && !node.isArray()) throw ApiException.badRequest(where + ": debe ser una lista");
+        if (node != null && !node.isArray()) throw damaged("hay un error en " + what);
         return parent.path(field);
     }
 
     /** Dibujos por símbolo, ya comprobados y listos para guardar (ver {@link ChartDrawingsService#restorable}). */
     private Map<String, String> parseDrawings(JsonNode node) {
         if (node == null || node.isNull()) return null;
-        if (!node.isObject()) throw ApiException.badRequest("drawings: deben ir por símbolo");
+        if (!node.isObject()) throw damaged("hay un error en los dibujos");
         Map<String, String> out = new LinkedHashMap<>();
         for (Map.Entry<String, JsonNode> e : node.properties()) {
             String symbol = e.getKey().trim().toUpperCase(Locale.ROOT);
             if (symbol.isEmpty() || symbol.length() > MAX_SYMBOL_LENGTH) {
-                throw ApiException.badRequest("drawings." + e.getKey() + ": símbolo no válido");
+                throw damaged("hay dibujos de un símbolo que no es válido");
             }
             out.put(symbol, drawingsService.restorable(symbol, e.getValue()));
         }

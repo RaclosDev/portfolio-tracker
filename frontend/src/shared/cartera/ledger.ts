@@ -439,6 +439,9 @@ export function brokerShares(t: Pick<TickerLedger, 'shares' | 'sharesByBroker'>)
   const sum = own.reduce((s, [, n]) => s + n, 0);
   return Math.abs(sum - t.shares) <= EPS ? own : own.map(([b, n]) => [b, (n * t.shares) / sum]);
 }
+/** Las que se pueden vender o traspasar desde `broker`: las suyas o, sin bróker o si ahí no consta ninguna, todas. */
+export const sharesAt = (t: Pick<TickerLedger, 'shares' | 'sharesByBroker'>, broker: string): number =>
+  Math.min(brokerShares(t).find(([b]) => b === broker)?.[1] ?? t.shares, t.shares);
 const held = (t: TickerLedger) => t.openLots.reduce((s, l) => s + l.shares, 0);
 
 /**

@@ -742,7 +742,7 @@ const ETORO: ImportFormat = {
           const m = title(row[kind]) === 'deposit' && t.s(row, details).match(/^(?:([\d.,]+)\s*)?([A-Z]{3})\b/);
           return m && m[2] !== 'USD' && (!m[1] || m[1].replace(/\D/g, '') === t.s(row, amount).replace(/\D/g, ''));
         });
-        const costs = new Map<number, Figure[]>(), joined = new Set<number>(), trades = new Map<string, number[]>(), charges: number[] = [];
+        const costs = new Map<number, Figure[]>(), joined = new Set<number>(), trades = new Map<string, number[]>(), charges: number[] = [], splits = new Set<string>();
         const keyOf = (row: Cell[]) => `${t.s(row, position)}|${sideOf(row)}`;
         for (let i = at + 1; i < to; i++) {
           const row = file.rows[i]!, side = sideOf(row);
@@ -763,6 +763,14 @@ const ETORO: ImportFormat = {
         out.push(...each(file, at, to, (row, index) => {
           const type = title(row[kind]), m = t.s(row, details).match(/^(.+)\/([A-Z]{3})$/i), what = title(row[asset < 0 ? row.length : asset]);
           if (type === 'commission' && !joined.has(index)) return problem('Comisión sin su operación en el archivo.');
+          if (type.startsWith('corp action')) {
+            // «NVDA/USD 10:1», una vez por cada posición abierta.
+            const [, code = '', cur = '', to, from] = t.s(row, details).match(/^(.+?)\/([A-Z]{3})(?: (\d+(?:\.\d+)?):(\d+(?:\.\d+)?))?$/i) ?? [], ticker = code.toUpperCase(), day = t.d(row, date), key = `${ticker} ${day} ${to}:${from}`;
+            if (!/split/.test(type) || !+to! || !+from! || what === 'cfd') return problem(what === 'cfd' ? PROBLEM.options : PROBLEM.corporate(t.s(row, kind)), ticker || t.s(row, details));
+            if (splits.has(key)) return { ...skip, label: ticker };
+            splits.add(key);
+            return { op: { type: 'split', date: day, ticker, isin: '', name: '', currency: cur.toUpperCase(), splitRatio: +to! / +from! } };
+          }
           if (!m) return skip;
           const ticker = m[1]!.toUpperCase(), quoted = m[2]!.toUpperCase();
           if (what === 'cfd') return problem(PROBLEM.options, ticker);
