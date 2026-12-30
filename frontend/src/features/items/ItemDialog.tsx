@@ -9,7 +9,7 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { formError, toast } from '../../components/feedback.tsx';
 import { DateField } from '../../components/DateField.tsx';
 import { Icon } from '../../components/Icon.tsx';
-import { decimals, MINOR_CURRENCY, money, num, parseDecimal, pct, price, shortDate } from '../../lib/format.ts';
+import { decimals, MINOR_CURRENCY, money, num, parseDecimal, parseMoney, pct, price, shortDate } from '../../lib/format.ts';
 import { usePrivate } from '../../lib/privacy.ts';
 import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
@@ -138,7 +138,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
       : (fx[currency] ?? fxQ.data?.[currency]);
 
   // Vista previa del cálculo de acciones, igual que en la tabla.
-  const investN = parseDecimal(invest) ?? settings.defaultInvest;
+  const investN = parseMoney(invest) ?? settings.defaultInvest;
   const orderLive = orderActive && (!orderUntil || orderUntil >= localToday());
   const entry = (orderLive ? parseDecimal(orderPrice) : null) ?? parseDecimal(levels[0] ?? '');
   const sharesCalc = entry && fxRate && isBuyable(quote?.quoteType) ? (investN * fxRate) / entry : null;
@@ -201,7 +201,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
       ['bt', brokerTarget], ['inv', invest], ['sh', shares],
     ];
     for (const [id, v] of numbers) {
-      const message = numberProblem(v, { integer: id === 'sh' });
+      const message = numberProblem(v, { integer: id === 'sh', money: id === 'inv' });
       if (message) return setFieldError({ id, message });
     }
     const buyPrices = levels.map((v) => parseDecimal(v)).filter((v): v is number => v != null && v > 0);
@@ -215,7 +215,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
       buyPrices,
       brokerTarget: parseDecimal(brokerTarget),
       brokerName: brokerTarget.trim() ? brokerName.trim() || null : null,
-      investAmount: parseDecimal(invest),
+      investAmount: parseMoney(invest),
       sharesOverride: parseDecimal(shares),
       orderActive,
       orderPrice: orderActive ? (parseDecimal(orderPrice) ?? buyPrices[0] ?? null) : null,
@@ -402,7 +402,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
           <div className="field">
             <label htmlFor="inv">Importe ({settings.baseCurrency})</label>
             <input id="inv" {...invalid('inv')} inputMode="decimal" value={invest} data-private={hidden || undefined} placeholder={hidden ? '' : num(settings.defaultInvest)} onChange={(e) => setInvest(e.target.value)} />
-            {help('inv', hidden ? '' : understood(invest, parseDecimal(invest)))}
+            {help('inv', hidden ? '' : understood(invest, parseMoney(invest)))}
           </div>
           <div className="field">
             <label htmlFor="sh">{instrumentKind({ ticker: ticker || symbol, symbol, name }, quote?.quoteType) === 'FUND' ? 'Participaciones' : 'Acciones'}</label>
@@ -420,7 +420,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
           <div className="field field--readonly">
             <span className="label">Total</span>
             <span className="field__value">
-              {entry && fxRate && !numberProblem(shares) && !numberProblem(invest)
+              {entry && fxRate && !numberProblem(shares) && !numberProblem(invest, { money: true })
                 ? money(((parseDecimal(shares) ?? (planned ?? 0)) * entry) / fxRate, settings.baseCurrency)
                 : '–'}
             </span>

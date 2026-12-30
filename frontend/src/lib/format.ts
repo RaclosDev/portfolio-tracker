@@ -152,6 +152,9 @@ export function parseDecimal(input: string, opts: { thousandsDot?: boolean } = {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Un importe de dinero (no un precio, una cantidad ni una comisión): «1.500» son mil quinientos. */
+export const parseMoney = (input: string) => parseDecimal(input, { thousandsDot: true });
+
 /** El primer texto escrito que no es un número mayor que cero («45,2 USD»), o null si todos valen o están vacíos. */
 export function firstInvalidNumber(values: readonly string[]): string | null {
   return values.find((v) => v.trim() && !((parseDecimal(v) ?? 0) > 0)) ?? null;

@@ -7,7 +7,7 @@ import { shortCompany } from '../../lib/companyName.ts';
 import { formError, toast } from '../../components/feedback.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { Icon } from '../../components/Icon.tsx';
-import { money, parseDecimal, qty, share } from '../../lib/format.ts';
+import { money, parseDecimal, parseMoney, qty, share } from '../../lib/format.ts';
 import { usePrivate } from '../../lib/privacy.ts';
 import { useSavedPref } from '../../lib/savedPref.ts';
 import type { CarteraModel } from './model.ts';
@@ -136,7 +136,7 @@ export function TargetsCard({ model, withCash }: { model: CarteraModel; /** Con 
   const amount = typedAmount ?? (cashEur && cashEur > 0 ? String(Math.floor(cashEur)) : '');
   // Lo que sale solo es el efectivo libre: con el modo privado no se enseña hasta escribir otra cifra.
   const hiddenCash = usePrivate() && typedAmount == null && !!amount;
-  const n = parseDecimal(amount, { thousandsDot: true });
+  const n = parseMoney(amount);
   const plan = n && n > 0 && !missing.length ? splitContribution(rows, valueEur, n) : null;
   // En acciones, lo que cuestan las enteras; lo que no llega a otra más se suma a lo que sobra.
   const buys = (plan?.parts ?? []).filter((p) => p.eur >= 0.01).sort((a, b) => b.eur - a.eur);

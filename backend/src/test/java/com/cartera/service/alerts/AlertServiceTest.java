@@ -625,6 +625,38 @@ class AlertServiceTest {
         verify(push, times(1)).sendAll(eq(other), any());
     }
 
+    /** De viernes noche a lunes con las dos cosas puestas: nada hasta que acaba el silencio del lunes, y una sola vez. */
+    @Test
+    void quietHoursAndWeekendTogetherWaitUntilMondayMorning() {
+        when(push.sendAll(any(), any())).thenReturn(new SendResult(1, 0));
+        use(custom(new Settings.Notifications(true, true, true, true, true, true, "22:00", "08:00", true, "22:30")));
+        rows = List.of(row("REGULAR"));
+        tick(Instant.parse("2026-11-27T20:59:00Z")); // viernes, 21:59: el resumen del día
+        verify(push, times(1)).sendAll(any(), any());
+        rows = List.of(reachedRow());
+        everyMinute(Instant.parse("2026-11-27T21:00:00Z"), Duration.ofHours(58)); // hasta el lunes a las 07:59
+        verify(push, times(1)).sendAll(any(), any());
+        everyMinute(Instant.parse("2026-11-30T07:00:00Z"), Duration.ofHours(12));
+        verify(push, times(3)).sendAll(any(), any()); // el aviso y el resumen del lunes
+    }
+
+    /** Los días de 23 y de 25 horas: el silencio acaba a su hora de España y el resumen sale una vez, también a las 02:30. */
+    @Test
+    void theClockChangeNeitherSkipsNorRepeatsTheSummary() {
+        when(push.sendAll(any(), any())).thenReturn(new SendResult(1, 0));
+        rows = List.of(row("REGULAR"));
+        useSummaryAt("02:30", false, "22:00", "08:00");
+        everyMinute(Instant.parse("2027-03-27T23:00:00Z"), Duration.ofHours(23));
+        verify(push, times(1)).sendAll(any(), any());
+        everyMinute(Instant.parse("2027-10-30T22:00:00Z"), Duration.ofHours(25));
+        verify(push, times(2)).sendAll(any(), any());
+        useSummaryAt("22:30", true, "22:00", "08:00");
+        everyMinute(Instant.parse("2028-03-25T23:00:00Z"), Duration.ofHours(7)); // hasta las 07:59, con una hora menos
+        verify(push, times(2)).sendAll(any(), any());
+        tick(Instant.parse("2028-03-26T06:00:00Z"));
+        verify(push, times(3)).sendAll(any(), any());
+    }
+
     @Test
     void changingTheBandsDoesNotAnnounceNearButDoesAnnounceReached() {
         Row base = reachedRow();
