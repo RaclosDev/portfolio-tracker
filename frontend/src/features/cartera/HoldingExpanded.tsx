@@ -6,6 +6,7 @@ import { avgPrice, money, pct, qty, share, shortDate, shortMoney } from '../../l
 import { useSize } from '../../lib/useSize.ts';
 import { CandleChart } from '../watchlist/LazyCandleChart.tsx';
 import { useEscape } from '../../lib/useEscape.ts';
+import { dayLabel } from '../../components/QuoteAge.tsx';
 import { LANDSCAPE_PHONE, MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { startUnder, useFichaView } from '../../components/FichaSwitch.tsx';
 import { PanelTabs, ValueShell } from '../../components/ValueShell.tsx';
@@ -333,7 +334,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                   <Kpi label="Total" tone={signed(totalEur)} sub={pct(totalPct)} title="Latente + ventas + cobros; % sobre todo lo invertido">
                     {eur(totalEur)}
                   </Kpi>
-                  <Kpi label="Hoy" tone={signed(holding.dayChangeEur)} sub={pct(dayPct, 2)}>
+                  <Kpi label={dayLabel([holding])} tone={signed(holding.dayChangeEur)} sub={pct(dayPct, 2)}>
                     {eur(holding.dayChangeEur)}
                   </Kpi>
                   <Kpi label="Precio medio" title="Precio medio de compra y cuánto está por encima o por debajo el precio actual">

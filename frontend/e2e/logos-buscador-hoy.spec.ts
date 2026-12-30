@@ -21,12 +21,12 @@ test('los logos de la lista llegan en una sola petición y a la siguiente visita
 });
 
 /** Cartera con dos valores vinculados: uno sube hoy y el otro baja. */
-async function withQuotes(page: Page) {
+async function withQuotes(page: Page, times: Record<string, string> = {}) {
   const s = await mockServer(page);
   const op = (id: number, ticker: string) => ({ id, version: 0, ticker, type: 'buy', date: '2026-01-05', shares: 10, price: 5, currency: 'EUR', fees: 0, taxes: 0 });
   const quote = (symbol: string, name: string, price: number, changePct: number) => ({
     symbol, name, currency: 'EUR', price, changePct, previousClose: price / (1 + changePct), low52: null, high52: null, quoteType: 'EQUITY', exchange: 'BME', isin: null,
-    fetchedAt: new Date().toISOString(), marketTime: new Date().toISOString(), stale: false, source: 'x' });
+    priceTime: times[symbol], fetchedAt: new Date().toISOString(), marketTime: new Date().toISOString(), stale: false, source: 'x' });
   const quotes = { 'SAN.MC': quote('SAN.MC', 'Banco Santander', 10, 0.01), 'TEF.MC': quote('TEF.MC', 'Telefónica', 4, 0.05) };
   const portfolio = {
     operations: [op(1, 'SAN'), op(2, 'TEF')], quotes, fx: { EUR: 1 }, fxStale: [], generatedAt: new Date().toISOString(),
@@ -60,6 +60,24 @@ test('«Variación de hoy» abre En cartera por lo que más ha movido el día, s
   await page.getByRole('tab', { name: /^En cartera/ }).click();
   await expect(names).toHaveText(['Banco Santander', 'Telefónica']);
   expect(s.calls.filter((c) => c.path === '/api/prefs' && c.method !== 'GET')).toHaveLength(0);
+});
+
+test('con un valor aún en la sesión de ayer, ninguna suma dice que es de hoy', async ({ page }, info) => {
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString();
+  await withQuotes(page, { 'TEF.MC': yesterday });
+  await page.goto('/cartera');
+  await expect(page.getByRole('button', { name: /^Última sesión/ })).toBeVisible();
+  await expect(page.getByText('Variación de hoy')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Última sesión/ }).click();
+  await expect(page.locator('.cartera-open th.col-day')).toContainText('Última sesión');
+  if (info.project.name === 'movil') await expect(page.locator('.cartera-open__pick button')).toHaveText(['Latente', 'Última sesión', 'Total']);
+  // En la ficha manda su propia fila.
+  for (const [name, label, other] of [['Telefónica', 'Última sesión', 'Hoy'], ['Banco Santander', 'Hoy', 'Última sesión']] as const) {
+    await page.locator('.cartera-open').getByRole('button', { name, exact: true }).click();
+    await expect(page.locator('.sheet-kpis').getByText(label, { exact: true })).toBeVisible();
+    await expect(page.locator('.sheet-kpis').getByText(other, { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Cerrar el detalle' }).click();
+  }
 });
 
 test('el buscador ofrece los tuyos al momento, aunque el servidor no conteste', async ({ page }, info) => {
