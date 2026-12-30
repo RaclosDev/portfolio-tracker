@@ -125,3 +125,28 @@ test('una orden puesta desde el Excel sin fecha no hereda la de una quitada ante
   await load('–;12,5;', 'Orden de compra a 12,50 €');
   expect(item).toMatchObject({ orderActive: true, orderPrice: 12.5, orderUntil: null });
 });
+
+test('importar solo «Compra 1» deja los demás niveles como estaban, y la vista previa los enseña (435)', async ({ page }) => {
+  const s = await mockServer(page);
+  const item: Record<string, unknown> = { id: 9, listId: 1, symbol: 'SAN.MC', ticker: 'SAN', isin: null, name: 'Banco Santander', buyPrices: [10, 9, 8], sellPrices: [15], brokerTarget: 14, brokerName: null, investAmount: null, sharesOverride: null, notes: null, mutedUntil: null,
+    orderActive: false, orderPrice: null, orderUntil: null, sellOrderActive: false, sellOrderPrice: null, sellOrderUntil: null };
+  s.intercept = async (route, path, method) => {
+    if (path === '/api/items' && method === 'GET') await route.fulfill({ json: [item] });
+    else if (path === '/api/lists/1/import') {
+      Object.assign(item, (route.request().postDataJSON() as { items: object[] }).items[0]);
+      await route.fulfill({ json: { created: 0, updated: 1 } });
+    } else return false;
+    return true;
+  };
+  await openCopies(page);
+  const load = async (csv: string, prices: string[]) => {
+    await page.locator('input[type=file][accept*="csv"]').first().setInputFiles({ name: 'Mi lista.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+    await expect(page.locator('.import-preview tbody td.num')).toHaveText(prices);
+  };
+  await load('Ticker;Compra 1\nSAN.MC;9,5\n', ['9,50 € · 9,00 € · 8,00 €', '15,00 €', '14,00 €']);
+  await page.getByRole('button', { name: 'Importar 1' }).click();
+  await expect(page.locator('.import-dialog')).toHaveCount(0);
+  expect(item).toMatchObject({ buyPrices: [9.5, 9, 8], sellPrices: [15], brokerTarget: 14 });
+  await load('Ticker;Compra 1;Compra 2;Compra 3\nSAN.MC;#N/D;;8\n', ['9,50 € · 8,00 €', '15,00 €', '14,00 €']);
+  await expect(page.getByText('Fila 2: «#N/D» en «Compra 1» no es válido y no se importa.')).toBeVisible();
+});
