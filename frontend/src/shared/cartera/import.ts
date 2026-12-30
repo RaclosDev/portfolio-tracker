@@ -1,6 +1,6 @@
 import { z } from '../zod.ts';
 import { cents } from './money.ts';
-import { MINOR_CURRENCIES, MINOR_RATE_FROM } from './ledger.ts';
+import { identityByTicker, MINOR_CURRENCIES, MINOR_RATE_FROM } from './ledger.ts';
 import { companyKey } from './exposure.ts';
 import { INSTRUMENT_KINDS, INSTRUMENT_KIND_LABELS } from './kind.ts';
 import { OPERATION_LABELS, OPERATION_TYPES, isIncome, type OperationType } from './operations.ts';
@@ -264,8 +264,8 @@ export function importDate(value: Cell, format: ImportOptions['dateFormat']): st
 export interface ImportInstrument extends Instrument {
   key: string;
   problem?: string;
-  /** Lo que dice el archivo, cuando su ticker ya es de otro valor de la cartera. */
-  file?: { ticker: string; isin: string; name: string | null; kind: Instrument['kind'] };
+  /** Lo que dice el archivo de un valor que se ha tomado por uno de la cartera; la divisa, vacía si no la dice. */
+  file?: { ticker: string; isin: string; name: string | null; symbol: string | null; kind: Instrument['kind']; currency: string };
 }
 const getCell = (row: Cell[], columns: ColumnMap, field: ImportField) => columns[field] == null ? null : row[columns[field]!];
 export const importInstrumentKey = (row: Cell[], columns: ColumnMap) => text(getCell(row, columns, 'ticker') || getCell(row, columns, 'isin') || getCell(row, columns, 'name')).toUpperCase();
@@ -404,12 +404,14 @@ export function discoverImportInstruments(rows: Cell[][], options: ImportOptions
         previous.name ??= said('name'); previous.kind ??= kind; previous.sector ??= said('sector'); previous.notes ??= said('instrumentNotes');
       }
       // La fila que no dice la divisa lleva la de las demás filas de su valor.
+      if (previous.file) { previous.file.currency ||= written ?? ''; previous.file.name ??= said('name'); }
       if (written && unstated.delete(previous)) previous.currency = currency;
       else if (written && previous.currency !== currency) previous.problem = 'Este valor tiene varias divisas en el archivo. Revisa qué columna identifica la divisa del valor.';
       // Con el ticker en conflicto cuenta el ISIN del archivo: dos filas de empresas distintas no se resuelven cambiando el identificador.
-      const seen = previous.file?.isin ?? previous.isin;
+      const seen = previous.file?.isin || previous.isin;
       if (isin && seen && seen !== isin) previous.problem = 'El mismo identificador tiene varios ISIN en el archivo. Revisa la columna que identifica cada valor.';
       if (!previous.isin && isin) previous.isin = isin;
+      if (previous.file) previous.file.isin ||= isin;
       continue;
     }
     const identityConflict = known && ticker && isin && known.isin && known.isin.toUpperCase() !== isin;
@@ -419,7 +421,8 @@ export function discoverImportInstruments(rows: Cell[][], options: ImportOptions
       name: known?.name ?? said('name'),
       sector: known ? known.sector : said('sector'), isin: known?.isin ?? (isin || null), notes: known ? known.notes : said('instrumentNotes'), currency,
       kind: known ? known.kind : kind,
-      ...(identityConflict ? { problem: IDENTITY_CONFLICT, file: { ticker, isin, name: said('name'), kind } } : {}),
+      ...(identityConflict ? { problem: IDENTITY_CONFLICT } : {}),
+      ...(known ? { file: { ticker, isin, name: said('name'), symbol: text(getCell(row, options.columns, 'symbol')).toUpperCase() || null, kind, currency: written ?? (options.currencyChosen ? options.defaultCurrency : '') } } : {}),
     };
     found.set(key, instrument);
     if (!written) unstated.add(instrument);
@@ -432,13 +435,25 @@ export function discoverImportInstruments(rows: Cell[][], options: ImportOptions
 export const NO_CURRENCY = 'El archivo no dice la divisa de este valor. Escríbela en «Divisa del valor».';
 const IDENTITY_CONFLICT = 'Este ticker ya es de otro valor de tu cartera (el ISIN no coincide). Cámbiale el identificador; si es el mismo valor tras un split, deja la columna ISIN sin asignar.';
 
-/** Los cambios hechos a mano sobre un valor del archivo. Con otro identificador, el choque de ticker e ISIN queda resuelto y manda lo del archivo. */
+/**
+ * Los cambios hechos a mano sobre un valor del archivo. Con otro identificador ya no es el de la cartera por el que se tomó:
+ * vuelve a lo que dice el archivo (ISIN, nombre, cotización y divisa), sin heredar nada.
+ */
 export function applyInstrumentChange(i: ImportInstrument, change: Partial<ImportInstrument> | undefined): ImportInstrument {
   const next = { ...i, ...change, ...(i.problem === NO_CURRENCY && change?.currency ? { problem: undefined } : {}) };
-  if (!i.file || next.ticker === i.file.ticker || !next.ticker) return next;
-  const own = { ...next, isin: i.file.isin, ...(next.problem === IDENTITY_CONFLICT ? { problem: undefined } : {}) };
-  // Vinculado a otro de la cartera, sus datos; si es nuevo, los del archivo y no los del valor con el que chocaba.
-  return change?.isin !== undefined ? own : { ...own, name: change?.name ?? i.file.name, symbol: change?.symbol ?? null, sector: null, notes: null, kind: i.file.kind };
+  if (!i.file || next.ticker === i.ticker || !next.ticker) return next;
+  // Vinculado a otro de la cartera, sus datos.
+  if (change?.isin !== undefined) return i.problem === IDENTITY_CONFLICT ? { ...next, isin: i.file.isin, problem: undefined } : next;
+  const { file } = i, currency = change?.currency ?? file.currency, problem = i.problem === IDENTITY_CONFLICT ? undefined : next.problem;
+  return { ...next, isin: file.isin || null, name: change?.name ?? file.name, symbol: change?.symbol ?? file.symbol, sector: null, notes: null, kind: file.kind, currency, problem: problem ?? (currency ? undefined : NO_CURRENCY) };
+}
+
+/** «Valor nuevo»: lo que separa un valor del archivo del de la cartera por el que se ha tomado. `taken`: los identificadores que ya hay. */
+export function separateInstrument(i: ImportInstrument, taken: readonly string[]): Partial<ImportInstrument> {
+  if (!i.file) return {};
+  const { ticker, isin, currency } = i.file, base = (ticker || i.ticker).slice(0, 24), used = new Set(taken.map((t) => t.toUpperCase()));
+  const options = [ticker, isin, currency && `${base}-${currency}`, ...Array.from({ length: taken.length + 1 }, (_, n) => `${base}-${n + 2}`)];
+  return { ticker: options.find((t) => t && !used.has(t))! };
 }
 
 /** ¿La celda es, entera, el nombre de un tipo de operación? Los textos se repiten en miles de filas: se recuerdan. */
@@ -840,7 +855,7 @@ export function importMappingProblems(options: ImportOptions, bySign = false, ty
 }
 
 export interface ImportPreviewRow { line: number; /** La que distingue dos operaciones de la misma fila. */ key?: number; /** Fila de sus títulos, si no es la del archivo. */ header?: number; label: string; operation?: OperationData; errors: string[]; skipped?: boolean; /** Algo de la fila no cuadra: se aparta y la persona decide. El motivo. */ doubt?: string; /** La operación que se añadirá si se marca. */ proposed?: OperationData;
-  /** Al archivo solo le falta el cambio de ese día. */ missingFx?: { currency: string; date: string }; /** Los demás cambios que faltan, si la fila lleva varias divisas. */ moreFx?: { currency: string; date: string }[]; /** De dónde sale el cambio, si no viene en el archivo. */ fxFrom?: 'day' | 'amount'; /** Lleva un coste que antes no se sumaba. */ lateCost?: boolean;
+  /** Al archivo solo le falta el cambio de ese día. */ missingFx?: { currency: string; date: string }; /** Los demás cambios que faltan, si la fila lleva varias divisas. */ moreFx?: { currency: string; date: string }[]; /** De dónde sale el cambio, si no viene en el archivo. */ fxFrom?: 'day' | 'amount'; /** Lleva un coste que antes no se sumaba. */ lateCost?: boolean; /** El precio se ha pasado de otra divisa con el cambio de ese día. */ converted?: boolean;
   /** Salió del Excel de esta app. */ own?: boolean; /** Lo que se le preguntaría si viniera de otro archivo: solo cuenta si se ha retocado (`ownFileDoubts`). */ check?: string }
 
 /** El cambio por 1 € de una divisa en un día. */
@@ -1219,17 +1234,22 @@ export function operationFingerprint(o: OperationData): string {
 /** Sin el bróker, que se pudo asignar después, ni la comisión: lo importado antes pudo guardarla en euros, y ahora va en la divisa del valor. */
 const movement = (o: OperationData) => operationFingerprint({ ...o, broker: null, fees: 0 });
 
-/** Operaciones ya vistas, para avisar de «Posible duplicada». Sin bróker en una de las dos, coincide con cualquiera: se pudo asignar después. */
-export function seenOperations(operations: readonly OperationData[] = []) {
-  const brokers = new Map<string, Set<string>>();
+/** ¿Puede ser el mismo bróker? El de la guardada y el de la del archivo. */
+export type SameBroker = (saved: string | null, incoming: string | null) => boolean;
+/** Sin bróker en una de las dos, coincide con cualquiera: se pudo asignar después. */
+const sameBrokerName: SameBroker = (saved, incoming) => {
+  const [a, b] = [normalizeImportText(saved), normalizeImportText(incoming)];
+  return !a || !b || a === b;
+};
+
+/** Operaciones ya vistas, con las mismas cifras. */
+export function seenOperations(operations: readonly OperationData[] = [], sameBroker = sameBrokerName) {
+  const brokers = new Map<string, Set<string | null>>();
   const seen = {
-    has(o: OperationData): boolean {
-      const known = brokers.get(movement(o)), broker = normalizeImportText(o.broker);
-      return !!known && (!broker || known.has('') || known.has(broker));
-    },
+    has: (o: OperationData): boolean => [...brokers.get(movement(o)) ?? []].some((saved) => sameBroker(saved, o.broker)),
     add(o: OperationData) {
       const key = movement(o), known = brokers.get(key);
-      if (known) known.add(normalizeImportText(o.broker)); else brokers.set(key, new Set([normalizeImportText(o.broker)]));
+      if (known) known.add(o.broker); else brokers.set(key, new Set([o.broker]));
     },
   };
   operations.forEach(seen.add);
@@ -1238,16 +1258,28 @@ export function seenOperations(operations: readonly OperationData[] = []) {
 
 /**
  * Compras y ventas del archivo que ya están registradas con otro cambio: el del día se pide al importar y puede variar un
- * poco (el de hoy aún se mueve). Mismo valor, día, cantidad y precio, y un importe a menos de un 2 %.
+ * poco (el de hoy aún se mueve). Mismo valor, día, cantidad y precio, y un importe a menos de un 2 %. `converted`: el precio
+ * también lleva ese cambio.
  */
-export function sameTradeOtherFx(registered: readonly OperationData[]) {
-  const key = (o: OperationData) => JSON.stringify([o.date, o.ticker.toUpperCase(), o.type, o.shares, o.price]);
+export function sameTradeOtherFx(registered: readonly OperationData[], sameBroker = sameBrokerName) {
+  const key = (o: OperationData) => JSON.stringify([o.date, o.ticker.toUpperCase(), o.type, o.shares]);
   const known = new Map<string, OperationData[]>();
   for (const o of registered) known.set(key(o), [...(known.get(key(o)) ?? []), o]);
-  return (o: OperationData) => (known.get(key(o)) ?? []).some((r) => {
-    const [a, b] = [normalizeImportText(r.broker), normalizeImportText(o.broker)];
-    return (!a || !b || a === b) && Math.abs(o.amountEur - r.amountEur) <= r.amountEur * 0.02;
-  });
+  const near = (a: number, b: number) => Math.abs(a - b) <= b * 0.02;
+  return (o: OperationData, converted = false) => (known.get(key(o)) ?? []).some((r) => sameBroker(r.broker, o.broker) && near(o.amountEur, r.amountEur)
+    && (o.price === r.price || (converted && o.price != null && r.price != null && near(o.price, r.price))));
+}
+
+/** Los mismos días que `SplitDetector` en el servidor: IBKR fecha un split la víspera y otros brókeres, el lunes siguiente. */
+const SPLIT_DAYS = 20;
+/** Splits ya vistos: mismo valor y ratio en días cercanos. Sin mirar el bróker, porque vale para todas las acciones del valor. */
+function seenSplits(registered: readonly OperationData[], valueOf: (ticker: string) => string) {
+  const all = registered.filter((o) => o.type === 'split');
+  return {
+    has: (o: OperationData) => o.type === 'split' && all.some((s) => valueOf(s.ticker) === valueOf(o.ticker) && Math.abs((s.splitRatio ?? 1) / (o.splitRatio ?? 1) - 1) < 0.002
+      && Math.abs(Date.parse(s.date) - Date.parse(o.date)) <= SPLIT_DAYS * 86_400_000),
+    add: (o: OperationData) => { if (o.type === 'split') all.push(o); },
+  };
 }
 
 const day = (iso: string) => iso.split('-').reverse().join('/');
@@ -1259,25 +1291,27 @@ export function ownFileDoubts(rows: readonly ImportPreviewRow[], registered: rea
   const out = new Map<ImportPreviewRow, string>();
   if (!rows.some((r) => r.own)) return out;
   const broker = (o: OperationData) => normalizeImportText(o.broker);
-  const sameBroker = (a: OperationData, b: OperationData) => !broker(a) || !broker(b) || broker(a) === broker(b);
+  const sameBroker = (a: OperationData, b: OperationData) => sameBrokerName(a.broker, b.broker);
   // Cada guardada se empareja con una sola fila: de dos iguales, si se cambia una, la otra sigue en el archivo.
   const left = new Set(registered), saved = new Map<string, OperationData[]>(), like = new Map<string, OperationData[]>();
   const put = (m: Map<string, OperationData[]>, key: string, o: OperationData) => { const all = m.get(key); if (all) all.push(o); else m.set(key, [o]); };
-  const kind = (o: OperationData) => `${o.ticker.toUpperCase()}|${o.type}`;
-  for (const o of registered) { put(saved, movement(o), o); put(like, kind(o), o); }
+  const value = (o: OperationData) => o.ticker.toUpperCase();
+  const differ = (a: number | null, b: number | null) => Number((a ?? 0).toPrecision(12)) !== Number((b ?? 0).toPrecision(12));
+  for (const o of registered) { put(saved, movement(o), o); put(like, value(o), o); }
   const pending: [ImportPreviewRow, OperationData][] = [];
   for (const row of rows) {
     if (!row.proposed || row.skipped) continue;
-    const o = row.proposed, same = (saved.get(movement(o)) ?? []).filter((s) => left.has(s) && sameBroker(s, o));
+    const o = row.proposed, same = (saved.get(movement(o)) ?? []).filter((s) => left.has(s) && sameBroker(s, o) && !(row.own && differ(o.fees, s.fees)));
     const twin = same.find((s) => broker(s) === broker(o)) ?? same[0];
     if (twin) left.delete(twin); else pending.push([row, o]);
   }
   const own = rows.filter((r) => r.own && r.proposed).length, fresh = pending.filter(([r]) => r.own).length;
   /** El archivo es de esta cartera, y no el de una cuenta que se está rehaciendo. */
   const edited = fresh * 2 <= own;
-  const differ = (a: number | null, b: number | null) => Number((a ?? 0).toPrecision(12)) !== Number((b ?? 0).toPrecision(12));
   const corrects = (o: OperationData, s: OperationData) => {
     const changes = [differ(o.shares, s.shares), differ(o.price, s.price), differ(o.splitRatio, s.splitRatio), !sameBroker(o, s)].filter(Boolean).length;
+    // Con otro tipo, todo lo demás igual: una compra que era una venta.
+    if (o.type !== s.type) return o.date === s.date && changes === 0 && cents(o.amountEur - s.amountEur) === 0;
     // Al cambiar la cantidad o el precio cambia el importe; con otra fecha, todo lo demás tiene que ser igual.
     if (o.date === s.date) return changes <= 1;
     // Los cobros repiten importe de un trimestre a otro.
@@ -1285,7 +1319,7 @@ export function ownFileDoubts(rows: readonly ImportPreviewRow[], registered: rea
   };
   const apart = (o: OperationData, s: OperationData) => Math.abs(Date.parse(o.date) - Date.parse(s.date));
   for (const [row, o] of pending) {
-    const found = (like.get(kind(o)) ?? []).filter((s) => left.has(s) && corrects(o, s)).sort((a, b) => apart(o, a) - apart(o, b))[0];
+    const found = (like.get(value(o)) ?? []).filter((s) => left.has(s) && corrects(o, s)).sort((a, b) => Number(a.type !== o.type) - Number(b.type !== o.type) || apart(o, a) - apart(o, b))[0];
     if (found) left.delete(found);
     const doubt = [found && `Parece corregir la del ${day(found.date)}, ya guardada. Corrígela en el Registro, o márcala si es otra.`, row.own && edited && row.check].filter(Boolean).join(' ');
     if (doubt) out.set(row, doubt);
@@ -1309,15 +1343,15 @@ function sameValue(a: Named, b: Named): boolean | undefined {
  * Lo del archivo que ya está registrado con otro identificador: se vinculó a mano y aquí no se recuerda. Mismo día, tipo y
  * cantidad, e importe a menos de un 2 %; sin nombre ni código que comparar, el precio o el importe exactos.
  */
-export function sameTradeOtherTicker(registered: readonly OperationData[], existing: readonly Named[], incoming: readonly Named[]) {
+export function sameTradeOtherTicker(registered: readonly OperationData[], existing: readonly Named[], incoming: readonly Named[], sameBroker = sameBrokerName) {
   const key = (o: OperationData) => JSON.stringify([o.date, o.type, o.shares, o.splitRatio]), values = new Map(existing.map((i) => [i.ticker, i]));
   // Si el archivo ya llama a un valor por su identificador, otro valor suyo no es ese.
   const inFile = new Set(incoming.map((i) => i.ticker)), known = new Map<string, OperationData[]>();
   for (const o of registered) if (!inFile.has(o.ticker)) { const all = known.get(key(o)); if (all) all.push(o); else known.set(key(o), [o]); }
   const named = new Map(incoming.map((i) => [i.ticker, i]));
   return (o: OperationData) => (known.get(key(o)) ?? []).some((r) => {
-    const [a, b] = [normalizeImportText(r.broker), normalizeImportText(o.broker)], i = named.get(o.ticker), k = values.get(r.ticker);
-    if ((a && b && a !== b) || !i || !k || Math.abs(o.amountEur - r.amountEur) > r.amountEur * 0.02) return false;
+    const i = named.get(o.ticker), k = values.get(r.ticker);
+    if (!sameBroker(r.broker, o.broker) || !i || !k || Math.abs(o.amountEur - r.amountEur) > r.amountEur * 0.02) return false;
     return sameValue(i, k) ?? (cents(o.amountEur - r.amountEur) === 0 || (o.price != null && o.price === r.price));
   });
 }
@@ -1331,8 +1365,8 @@ const SAME_INCOME_RATIO = 0.05;
  * valor, mismo bróker o sin él en una parte, y fecha e importe parecidos. Cada registrado vale para uno solo, y el que
  * ya tiene su copia exacta en el archivo no cuenta. `valueOf`: el ticker de la posición, para casar dos bolsas.
  */
-export function similarIncome(registered: readonly OperationData[], incoming: readonly OperationData[], valueOf: (ticker: string) => string = (t) => t): Set<OperationData> {
-  const exact = seenOperations(registered), inFile = seenOperations(incoming);
+export function similarIncome(registered: readonly OperationData[], incoming: readonly OperationData[], valueOf: (ticker: string) => string = (t) => t, sameBroker = sameBrokerName): Set<OperationData> {
+  const exact = seenOperations(registered, sameBroker), inFile = seenOperations(incoming, (theirs, mine) => sameBroker(mine, theirs));
   const free = new Map<string, Set<OperationData>>();
   for (const o of registered) {
     if (!isIncome(o.type) || inFile.has(o)) continue;
@@ -1344,11 +1378,9 @@ export function similarIncome(registered: readonly OperationData[], incoming: re
   for (const o of incoming) {
     const candidates = isIncome(o.type) ? free.get(valueOf(o.ticker.toUpperCase())) : undefined;
     if (!candidates || exact.has(o)) continue;
-    const broker = normalizeImportText(o.broker);
     let best: OperationData | undefined;
     for (const r of candidates) {
-      const other = normalizeImportText(r.broker);
-      if (broker && other && broker !== other) continue;
+      if (!sameBroker(r.broker, o.broker)) continue;
       if (days(o, r) > SAME_INCOME_DAYS || Math.abs(cents(o.amountEur - r.amountEur)) > r.amountEur * SAME_INCOME_RATIO + 1e-9) continue;
       if (!best || days(o, r) < days(o, best)) best = r;
     }
@@ -1357,4 +1389,30 @@ export function similarIncome(registered: readonly OperationData[], incoming: re
     found.add(o);
   }
   return found;
+}
+
+/**
+ * ¿Está ya una fila del archivo en la cartera, o más arriba en el mismo archivo? La única regla de «Posible duplicada»; lo de
+ * arriba son sus partes. `asked`: lo que hay que preguntar de las filas del Excel propio. `add`: la fila que se va a añadir.
+ */
+export function sameOperations(rows: readonly ImportPreviewRow[], { registered, existing, incoming, sameBroker = sameBrokerName }: {
+  registered: readonly OperationData[]; existing: readonly Instrument[]; incoming: readonly Instrument[]; sameBroker?: SameBroker;
+}) {
+  const identity = identityByTicker([...existing, ...incoming.filter((i) => !existing.some((k) => k.ticker === i.ticker))]);
+  const valueOf = (ticker: string) => identity.get(ticker)?.key ?? ticker, read = (r: ImportPreviewRow) => r.operation ?? r.proposed;
+  const seen = seenOperations(registered, sameBroker), splits = seenSplits(registered, valueOf);
+  const otherFx = sameTradeOtherFx(registered, sameBroker), otherTicker = sameTradeOtherTicker(registered, existing, incoming, sameBroker);
+  // Lo que está en duda, al final: cada cobro guardado vale para uno, y antes para el que es seguro.
+  const income = [...rows].sort((a, b) => Number(!!a.doubt) - Number(!!b.doubt)).flatMap((r) => !r.skipped && read(r) ? [read(r)!] : []);
+  const similar = similarIncome(registered, income, valueOf, sameBroker);
+  const asked = ownFileDoubts(rows, registered);
+  return {
+    asked,
+    has: (r: ImportPreviewRow): boolean => {
+      const o = read(r);
+      // La corrección de una guardada se pregunta: no es otra vez la misma.
+      return !!o && !asked.has(r) && (seen.has(o) || splits.has(o) || similar.has(o) || ((!!r.fxFrom || !!r.lateCost || !!r.converted) && otherFx(o, r.converted)) || otherTicker(o));
+    },
+    add: (o: OperationData) => { seen.add(o); splits.add(o); },
+  };
 }
