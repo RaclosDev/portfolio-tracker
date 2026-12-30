@@ -821,11 +821,15 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
   const [saved, changeSort] = useAccountPref<{ id?: string; dir?: SortDir }>(sortKey(listId), NO_SORT, isSavedSort);
   const sort = useMemo(() => savedSort(saved), [saved]);
 
+  // Valores desplegados (vista ampliada bajo su fila). Un clic en la fila la abre o la cierra.
+  const [open, setOpen] = useState<Set<number>>(() => new Set());
   // Con una ficha abierta las filas no se mueven: guardar un precio en ella la mandaba a otra parte de la lista.
   const [frozen, setFrozen] = useState<number[] | null>(null);
+  // Solo mientras esa ficha esté en la lista: con su valor quitado, o en otra lista, manda el orden elegido.
+  const held = frozen != null && rows.some((r) => open.has(r.item.id)) ? frozen : null;
   const sorted = useMemo(() => {
-    if (frozen) {
-      const at = new Map(frozen.map((id, i) => [id, i]));
+    if (held) {
+      const at = new Map(held.map((id, i) => [id, i]));
       return [...rows].sort((a, b) => (at.get(a.item.id) ?? Infinity) - (at.get(b.item.id) ?? Infinity) || 0);
     }
     // El orden de siempre no es de ninguna columna: lo más cerca de uno de tus precios, arriba.
@@ -833,7 +837,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
       : sort.id === 'near2' ? (r: WatchlistRow) => secondGap(r, side) : columns.find((c) => c.id === sort.id)?.sort;
     if (!getValue) return rows;
     return [...rows].sort((a, b) => compare(getValue(a), getValue(b), sort.dir));
-  }, [rows, sort, side, frozen]);
+  }, [rows, sort, side, held]);
 
   const toggle = (id: string) => {
     setFrozen(null);
@@ -863,8 +867,6 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
   }, [visible]);
   const hasGroups = groups.some((g) => g.label);
 
-  // Valores desplegados (vista ampliada bajo su fila). Un clic en la fila la abre o la cierra.
-  const [open, setOpen] = useState<Set<number>>(() => new Set());
   const openNow = useRef(open);
   useLayoutEffect(() => { openNow.current = open; });
   // El último valor abierto: es el que muestra el carril y el que se transforma al saltar a otro.
