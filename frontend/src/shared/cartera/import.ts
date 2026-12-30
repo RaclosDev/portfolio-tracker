@@ -1340,6 +1340,33 @@ function tradeGap(o: OperationData, saved: OperationData): number | undefined {
 }
 
 /**
+ * ¿Es la misma ejecución? Por el precio en la divisa del valor, que se repite en los extractos de un bróker aunque el cambio y los
+ * costes varíen, y no en otro bróker. Si a uno le falta el precio, por el importe sin costes en esa divisa.
+ */
+function samePrice(o: OperationData, s: OperationData): boolean {
+  if (o.price != null && s.price != null) return Math.abs(o.price - s.price) < 0.00051;
+  const each = (t: OperationData) => (t.amountEur * (t.fxRate || 1) - (t.type === 'buy' ? 1 : -1) * t.fees) / (t.shares || 1);
+  const [a, b] = [each(o), each(s)];
+  return Math.abs(a - b) <= 0.011 / Math.max(o.shares || 1, s.shares || 1) + (o.fxRate === 1 && s.fxRate === 1 ? 0 : b * 0.001);
+}
+/** De `items`, los dos o más que suman `total`; de varias formas, la de menos `gap`. */
+function piecesOf<T>(items: readonly T[], shares: (v: T) => number, total: number, gap: (found: T[]) => number | undefined, budget: { left: number }): T[] | undefined {
+  // Los trozos de una orden vienen seguidos y salen pronto; con muchas sueltas el mismo día, probarlo todo no acaba.
+  const all = items.filter((v) => shares(v) < total);
+  let best: T[] | undefined, least = Infinity, tries = Math.min(1500, budget.left);
+  budget.left -= tries;
+  const look = (from: number, found: T[], left: number) => {
+    if (Math.abs(left) <= total * 1e-6) {
+      const d = found.length > 1 ? gap(found) : undefined;
+      if (d != null && d < least) { best = found; least = d; }
+    } else if (left > 0) for (let i = from; i < all.length && tries-- > 0; i++) look(i + 1, [...found, all[i]!], left - shares(all[i]!));
+  };
+  look(0, [], total);
+  budget.left += Math.max(0, tries);
+  return best;
+}
+
+/**
  * ¿Está ya una fila del archivo en la cartera, o más arriba en el mismo archivo? La única regla de «Posible duplicada»: empareja
  * una a una las filas con las guardadas, de lo más seguro a lo menos. `asked`: lo que hay que preguntar de las que parecen una
  * guardada con otros datos. `add`: la fila que se va a añadir.
@@ -1374,7 +1401,8 @@ export function sameOperations(rows: readonly ImportPreviewRow[], { registered, 
   // En otro extracto del mismo bróker cambian el cambio, los costes o la forma de dar el precio.
   match(order, (o, s) => same(o, s) ? tradeGap(o, s) : undefined);
   // Se le cambió el bróker en la app: el archivo sigue diciendo el suyo.
-  match((o) => isTrade(o) ? exact(o) : null, () => 0);
+  const other = (o: OperationData, s: OperationData) => !same(o, s) && samePrice(o, s);
+  match(order, (o, s) => other(o, s) ? tradeGap(o, s) : undefined);
   // Se vinculó a mano a un valor con otro identificador y aquí no se recuerda. Si el archivo ya llama a un valor por el suyo, otro no es ese.
   const inFile = new Set(incoming.map((i) => i.ticker)), names = new Map([...existing, ...incoming].map((i) => [i.ticker, i])), fromFile = new Map(incoming.map((i) => [i.ticker, i]));
   match((o) => JSON.stringify([o.date, o.type, o.shares, o.splitRatio]), (o, s) => {
@@ -1383,32 +1411,79 @@ export function sameOperations(rows: readonly ImportPreviewRow[], { registered, 
     // Sin nombre ni código que comparar, el precio o el importe exactos.
     return sameValue(theirs, mine) ?? (cents(gap) === 0 || (o.price != null && o.price === s.price)) ? gap : undefined;
   });
-  // Una orden que en un extracto va entera y en otro, partida en sus ejecuciones.
-  const saved = groups(free, trade), sum = (all: OperationData[], f: (o: OperationData) => number) => all.reduce((total, o) => total + f(o), 0);
-  for (const [key, all] of groups(rest(), ({ o }) => trade(o))) {
-    const theirs = all.map(({ o }) => o), mine = (saved.get(key) ?? []).filter((s) => same(theirs[0]!, s));
-    if (!mine.length || mine.length + all.length < 3 || Math.abs(sum(theirs, (o) => o.shares ?? 0) / sum(mine, (o) => o.shares ?? 0) - 1) > 1e-6) continue;
-    const whole = (list: OperationData[]) => ({ ...list[0]!, amountEur: sum(list, (o) => o.amountEur), fees: sum(list, (o) => o.fees) });
-    if (tradeGap(whole(theirs), whole(mine)) == null) continue;
-    for (const { row } of all) pairs.set(row, mine[0]!);
-    for (const s of mine) free.delete(s);
-  }
-  // Si las compras y ventas del archivo están ahora en otro bróker, sus cobros guardados allí también son suyos. No basta que una
-  // coincida: lo de otro bróker que se importa por primera vez trae además otras de antes que no están.
-  const trades = open.filter(({ o }) => isTrade(o)).map(({ row, o }) => ({ o, s: pairs.get(row) })), own = new Set(trades.flatMap(({ o, s }) => s && same(o, s) ? [valueOf(o.ticker)] : []));
-  const proof = (broker: string, list: typeof trades) => {
-    const there = list.filter(({ o, s }) => s && !same(o, s) && normalizeImportText(s.broker) === broker), last = there.reduce((max, { o }) => o.date > max ? o.date : max, '');
-    return there.length > list.filter(({ o, s }) => !s && o.date <= last).length;
+  // Una orden que en un extracto va entera y en otro, partida en sus ejecuciones; ese día puede haber además otras sueltas.
+  type Open = (typeof open)[number];
+  const sum = (all: OperationData[], f: (o: OperationData) => number) => all.reduce((total, o) => total + f(o), 0), shares = (o: OperationData) => o.shares ?? 0;
+  const whole = (list: OperationData[]) => ({ ...list[0]!, shares: sum(list, shares), price: list.some((o) => o.price == null) ? null : sum(list, (o) => shares(o) * o.price!) / sum(list, shares), amountEur: sum(list, (o) => o.amountEur), fees: sum(list, (o) => o.fees) });
+  const join = (file: Open[], mine: OperationData[]) => { for (const { row } of file) pairs.set(row, mine[0]!); for (const s of mine) free.delete(s); };
+  const budget = { left: 200_000 };
+  const splitOrders = (can: (o: OperationData, s: OperationData) => boolean, exactPrice = false, joined = join) => {
+    const gapOf = (file: Open[], mine: OperationData[]) => { const [a, b] = [whole(file.map(({ o }) => o)), whole(mine)]; return exactPrice && !samePrice(a, b) ? undefined : tradeGap(a, b); };
+    const saved = groups(free, trade);
+    for (const [key, all] of groups(rest(), ({ o }) => trade(o))) {
+      const mine = (saved.get(key) ?? []).filter((s) => all.some(({ o }) => can(o, s)));
+      if (!mine.length) continue;
+      if (mine.length + all.length > 2 && all.every(({ o }) => mine.every((s) => can(o, s))) && Math.abs(sum(all.map(({ o }) => o), shares) / sum(mine, shares) - 1) <= 1e-6 && gapOf(all, mine) != null) { joined(all, mine); continue; }
+      for (const s of mine) {
+        const found = piecesOf(all.filter(({ row, o }) => !pairs.has(row) && can(o, s)), ({ o }) => shares(o), shares(s), (list) => gapOf(list, [s]), budget);
+        if (found) joined(found, [s]);
+      }
+      for (const one of all.filter(({ row }) => !pairs.has(row))) {
+        const found = piecesOf(mine.filter((s) => free.has(s) && can(one.o, s)), shares, shares(one.o), (list) => gapOf([one], list), budget);
+        if (found) joined([one], found);
+      }
+    }
   };
-  const byValue = groups(trades, ({ o }) => valueOf(o.ticker)), known = new Map<string, boolean>();
-  const moved = (o: OperationData, s: OperationData) => {
-    const value = valueOf(o.ticker), broker = normalizeImportText(s.broker), key = JSON.stringify([value, broker]);
-    if (!known.has(key)) known.set(key, proof(broker, byValue.get(value) ?? []) || (!own.has(value) && proof(broker, trades)));
-    return known.get(key)!;
+  /** Las posiciones cerradas solo traen los trozos vendidos de una compra: la guardada vale para varias filas mientras le queden acciones. */
+  const soldPieces = (can: (o: OperationData, s: OperationData) => boolean, found: (file: Open[], s: OperationData) => void) => {
+    const saved = groups(free, trade);
+    for (const [key, all] of groups(rest(), ({ o }) => trade(o))) for (const s of saved.get(key) ?? []) {
+      let left = shares(s);
+      const fit = all.filter(({ row, o }) => !pairs.has(row) && !asked.has(row) && can(o, s) && samePrice(o, s)).sort((a, b) => shares(b.o) - shares(a.o)).filter(({ o }) => { if (shares(o) > left + 1e-9) return false; left -= shares(o); return true; });
+      // Una sola con otra cantidad puede ser una corregida a mano: se pregunta más abajo.
+      if (fit.length > 1) found(fit, s);
+    }
   };
+  splitOrders(same);
+  soldPieces(same, (file, s) => join(file, [s]));
+  splitOrders(other);
+  // En otro bróker y a varios precios, solo la media es la misma: no demuestra nada, pero se tiene en cuenta.
+  const averaged = new Map<ImportPreviewRow, { o: OperationData; s: OperationData }>();
+  splitOrders((o, s) => !same(o, s), true, (file, mine) => { join(file, mine); for (const { row, o } of file) averaged.set(row, { o, s: mine[0]! }); });
+
+  // ¿Se cambió de bróker, o tiene lo mismo en los dos? A favor, las ejecuciones que están allí; en contra, las del mismo día y
+  // cantidad a otro precio y las anteriores que no están en ninguno. Con una sola, o sin una mayoría clara, no se sabe.
+  const trades = open.filter(({ row, o }) => isTrade(o) && !averaged.has(row)).map(({ row, o }) => ({ o, s: pairs.get(row) })), own = new Set(trades.flatMap(({ o, s }) => s && same(o, s) ? [valueOf(o.ticker)] : []));
+  const savedTrades = groups(registered, trade), brokerOf = (s: OperationData) => normalizeImportText(s.broker);
+  const count = (broker: string, list: typeof trades) => {
+    const there = list.filter(({ o, s }) => s && !same(o, s) && brokerOf(s) === broker), last = there.reduce((max, { o }) => o.date > max ? o.date : max, '');
+    const against = list.filter(({ o, s }) => {
+      if (s) return false;
+      const near = (savedTrades.get(trade(o)!) ?? []).filter((k) => brokerOf(k) === broker);
+      return (o.date <= last || near.some((k) => k.shares === o.shares && tradeGap(o, k) != null)) && !near.some((k) => shares(k) > shares(o) && samePrice(o, k));
+    });
+    return { yes: new Set(there.map(({ s }) => s)).size, no: against.length };
+  };
+  const NO = 0, MAYBE = 1, YES = 2, verdict = ({ yes, no }: { yes: number; no: number }) => yes > 1 && yes > no * 2 ? YES : yes > 0 && yes >= no ? MAYBE : NO;
+  const byValue = groups(trades, ({ o }) => valueOf(o.ticker)), known = new Map<string, number>();
+  const moved = (o: OperationData, s: OperationData): number => {
+    const value = valueOf(o.ticker), broker = brokerOf(s), key = JSON.stringify([value, broker]);
+    let is = known.get(key);
+    if (is == null) {
+      const mine = count(broker, byValue.get(value) ?? []);
+      is = verdict(mine);
+      // Con una o ninguna de ese valor, lo que digan las demás del archivo.
+      if (mine.yes < 2 && !mine.no && !own.has(value)) is = Math.max(is, verdict(count(broker, trades)));
+      known.set(key, is);
+    }
+    return is;
+  };
+  const ask = (row: ImportPreviewRow, s: OperationData) => asked.set(row, `Parece la del ${day(s.date)}, que está guardada con otros datos. Márcala si es otra.`);
+  for (const [row, { o, s }] of averaged) if (moved(o, s) !== YES) { pairs.delete(row); ask(row, s); }
+  soldPieces((o, s) => !same(o, s) && moved(o, s) === YES, (file, s) => join(file, [s]));
+  soldPieces((o, s) => !same(o, s) && moved(o, s) === MAYBE, (file, s) => { for (const { row } of file) ask(row, s); free.delete(s); });
   match(income, (o, s) => same(o, s) ? incomeGap(o, s) : undefined);
-  match(order, (o, s) => moved(o, s) ? tradeGap(o, s) : undefined);
-  match(income, (o, s) => moved(o, s) ? incomeGap(o, s) : undefined);
+  match(income, (o, s) => !same(o, s) && moved(o, s) === YES ? incomeGap(o, s) : undefined);
 
   // Lo ya visto con las mismas cifras: también la segunda de dos filas iguales, y los splits, que valen para todos los brókeres.
   const seen = seenOperations(registered, sameBroker), splits = seenSplits(registered, valueOf);
@@ -1420,7 +1495,8 @@ export function sameOperations(rows: readonly ImportPreviewRow[], { registered, 
   // El precio que falta o que baila por el cambio no es un dato corregido.
   const priced = (o: OperationData, s: OperationData) => ({ ...o, price: o.price == null || s.price == null || Math.abs(o.price - s.price) <= s.price * 0.02 ? s.price : o.price });
   const fixed = rest().filter(({ row }) => !row.own && !has(row)).flatMap(({ row, o }) => (loose.get(valueOf(o.ticker)) ?? [])
-    .filter((s) => o.broker && (same(o, s) || moved(o, s)) && apart(o, s) <= MOVED_DAYS && corrects(priced(o, s), s, true, !isIncome(o.type))).map((s) => ({ row, s, d: Number(o.type !== s.type) * 100 + apart(o, s) })));
-  for (const { row, s } of fixed.sort((a, b) => a.d - b.d)) if (!asked.has(row) && free.delete(s)) asked.set(row, `Parece la del ${day(s.date)}, que está guardada con otros datos. Márcala si es otra.`);
+    .filter((s) => o.broker && apart(o, s) <= MOVED_DAYS && (same(o, s) || (isIncome(o.type) && moved(o, s) === MAYBE ? incomeGap(o, s) != null : moved(o, s)))
+      && (corrects(priced(o, s), s, true, !isIncome(o.type)) || (isIncome(o.type) && !same(o, s) && incomeGap(o, s) != null))).map((s) => ({ row, s, d: Number(o.type !== s.type) * 100 + apart(o, s) })));
+  for (const { row, s } of fixed.sort((a, b) => a.d - b.d)) if (!asked.has(row) && free.delete(s)) ask(row, s);
   return { asked, has, add: (o: OperationData) => { seen.add(o); splits.add(o); } };
 }

@@ -117,3 +117,70 @@ describe('dos extractos distintos del mismo bróker (413)', () => {
     }
   });
 });
+
+/** Lo que sale: entran / repetidas / se preguntan. */
+const tally = ({ entra, repetida, pregunta }: { entra: number; repetida: number; pregunta: number }) => `${entra}/${repetida}/${pregunta}`;
+const MANY: Trade[] = [['2024-01-10', 7, 171.33], ['2024-02-12', 5, 189.72], ['2024-03-11', 6, 180.5], ['2024-04-10', -4, 190.1]].map(([date, s, price]) => ({ type: (s as number) > 0 ? 'buy' : 'sell', date: date as string, usd: false, shares: Math.abs(s as number), price: price as number }));
+const PAYS: Trade[] = ['2024-03-20', '2024-06-20'].map((date) => ({ type: 'dividend', date, usd: false, shares: 14, price: 0.25 }));
+
+describe('se cambió de bróker (430)', () => {
+  const NEW: Trade = { ...BUY, date: '2024-08-01', shares: 3, price: 201 };
+  // De cada extracto se importa todo (con sus cobros, si los trae), se cambia el bróker y llega el mismo u otro, con una compra más.
+  const files = [['DEGIRO transacciones', 'DEGIRO transacciones'], ['DEGIRO cuenta', 'DEGIRO cuenta'], ['DEGIRO transacciones', 'DEGIRO cuenta'], ['DEGIRO cuenta', 'DEGIRO transacciones'], ['IBKR actividad', 'IBKR Flex'], ['IBKR actividad', 'IBKR historial'], ['XTB cerradas', 'XTB efectivo']] as const;
+  it.each(files.flatMap(([a, b]) => [false, true].flatMap((usd) => (['todas', 'una parte', 'un valor'] as const).map((which) => [a, b, usd ? 'USD' : 'EUR', which] as const))))('%s y luego %s, en %s, %s', (a, b, currency, which) => {
+    const usd = currency === 'USD', of = (all: Trade[], x: boolean) => all.map((t) => ({ ...t, usd: x })), can = (f: string, all: Trade[]) => all.filter((t) => FILES[f]!.can.includes(t.type));
+    const old = a === 'XTB cerradas' ? of([MANY[0]!, { ...MANY[3]!, shares: 7 }], usd) : [...of([...MANY, ...PAYS], usd), ...(which === 'un valor' ? of(MANY, !usd) : [])];
+    const first = importFile(EMPTY, FILES[a]!.csv(can(a, old))).cartera, value = first.inst.find((i) => i.currency === currency)!.ticker;
+    const ops = first.ops.map((o) => (which === 'todas' || (which === 'un valor' ? o.ticker === value : o.date < '2024-03-01')) ? { ...o, broker: 'MyInvestor' } : o);
+    const file = can(b, [...old, { ...NEW, usd }]), known = can(b, can(a, old)).length;
+    expect(tally(importFile({ ...first, ops }, FILES[b]!.csv(file)))).toBe(`${file.length - known}/${known}/0`);
+  });
+});
+
+describe('lo mismo en dos brókeres (432)', () => {
+  const near = (k: number): Trade[] => MANY.map((t, i) => i < k ? t : { ...t, price: t.price + 0.05 });
+  it.each([
+    ['ningún precio igual', 0, '6/0/0'], ['uno igual', 1, '5/1/0'],
+    // No se sabe si es el mismo: lo demás se pregunta.
+    ['la mitad', 2, '0/2/4'], ['todos, y no se puede distinguir', 4, '0/6/0'],
+  ] as const)('%s', (_name, k, expected) => {
+    for (const usd of [false, true]) {
+      const set = (all: Trade[]) => all.map((t) => ({ ...t, usd })), mine = importFile(EMPTY, FILES['DEGIRO cuenta']!.csv(set([...MANY, ...PAYS]))).cartera;
+      expect(tally(importFile(mine, FILES['IBKR actividad']!.csv(set([...near(k), ...PAYS]))))).toBe(expected);
+    }
+  });
+});
+
+describe('una orden entera y partida, con otras del mismo día (431)', () => {
+  const buys = (...all: [number, number][]) => all.map(([shares, price]): Trade => ({ ...BUY, shares, price })), sale = (shares: number, date: string): Trade => ({ ...SELL, shares, date });
+  const flex = FILES['IBKR Flex']!.csv, whole = FILES['IBKR actividad']!.csv, moved = (c: Cartera): Cartera => ({ ...c, ops: c.ops.map((o) => ({ ...o, broker: 'MyInvestor' })) });
+  it.each([
+    ['entera; luego partida', whole, buys([10, 100]), flex, buys([4, 100], [6, 100]), '0/2/0'],
+    ['partida; luego entera', flex, buys([4, 100], [6, 100]), whole, buys([10, 100]), '0/1/0'],
+    ['entera; luego partida y otra al mismo precio', whole, buys([10, 100]), flex, buys([5, 100], [4, 100], [6, 100]), '1/2/0'],
+    ['entera; luego partida a dos precios y otra', whole, buys([10, 100.12]), flex, buys([4, 100], [5, 103], [6, 100.2]), '1/2/0', '1/0/2'],
+    ['partida; luego entera y otra', flex, buys([4, 100], [6, 100]), whole, buys([5, 100.5], [10, 100]), '1/1/0'],
+    ['dos enteras; luego partidas', whole, buys([10, 100], [7, 101]), flex, buys([4, 100], [3, 101], [6, 100], [4, 101]), '0/4/0'],
+  ] as const)('%s', (_name, a, first, b, then, expected, elsewhere: string = expected) => {
+    for (const usd of [false, true]) {
+      const set = (all: readonly Trade[]) => all.map((t) => ({ ...t, usd })), saved = importFile(EMPTY, a(set(first))).cartera;
+      expect(tally(importFile(saved, b(set(then))))).toBe(expected);
+      // En otro bróker, a varios precios y sin nada más que lo diga, se pregunta.
+      expect(tally(importFile(moved(saved), b(set(then))))).toBe(elsewhere);
+    }
+  });
+  it.each([
+    ['vendida en dos trozos y con acciones aún', [4, 3], '0/4/0'], ['vendida entera', [4, 6], '0/4/0'], ['un trozo solo: pudo corregirse a mano', [4], '0/1/1'],
+  ] as const)('XTB efectivo y luego cerradas: %s', (_name, sold, expected) => {
+    const days = ['2024-06-04', '2024-07-04'], sales = sold.map((s, i) => sale(s, days[i]!)), [buy] = buys([10, 100]);
+    const saved = importFile(EMPTY, FILES['XTB efectivo']!.csv([buy!, ...sales])).cartera, [head, ...tail] = FILES['XTB cerradas']!.csv([buy!, sales[0]!]).split('\n');
+    const at = (iso: string) => dmy(iso).replaceAll('-', '.'), rows = sold.map((s, i) => `${i + 1},ASML.NL,BUY,${s},${at(buy!.date)} 14:21:03,100,${at(days[i]!)} 14:21:03,${SELL.price},x,x,${s * 100},${n(s * SELL.price, 2)},0,0,0,0,0,0,1,`);
+    const closedFile = [head, ...rows, tail.at(-1)].join('\n');
+    expect(tally(importFile(saved, closedFile))).toBe(expected);
+    // Movida de bróker, lo mismo o, sin bastantes para saberlo, se pregunta; nunca entra callada.
+    expect(importFile(moved(saved), closedFile).entra).toBe(0);
+    // Al revés falta lo que sigue abierto: se pregunta, porque ni sobra ni está entera.
+    const back = importFile(importFile(EMPTY, closedFile).cartera, FILES['XTB efectivo']!.csv([buy!, ...sales]));
+    expect(tally(back)).toBe(sold.reduce((a, b) => a + b, 0) === 10 ? '0/3/0' : `0/${sold.length}/1`);
+  });
+});

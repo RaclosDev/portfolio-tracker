@@ -48,7 +48,8 @@ describe('¿es la misma operación?', () => {
   });
   it('una compra con otro cambio, otro precio o sin él, a un 2 % del importe (361 y 413)', () => {
     expect([{ amountEur: 1008, fxRate: 1.09 }, { price: 100.8 }, { price: null }, { price: 91.6, fxRate: 1 }, { amountEur: 1030 }, { amountEur: 1030, fees: 30 }, { shares: 11 }, { date: '2024-06-11' }].map((x) => is(buy(), buy(x)))).toEqual([true, true, true, true, false, true, false, false]);
-    expect(is(buy({ broker: 'Interactive Brokers' }), buy({ broker: APP, amountEur: 1008 }))).toBe(false);
+    // En otro bróker, solo al mismo precio (430 y 432).
+    expect([{ amountEur: 1008, fxRate: 1.09 }, { price: 100.01, amountEur: 1000.1 }, { price: 100.8, amountEur: 1008 }].map((x) => is(buy({ broker: 'Interactive Brokers' }), buy({ broker: APP, ...x })))).toEqual([true, false, false]);
   });
   it('un cobro parecido, a 10 días y un 5 %, si el bróker puede ser el mismo', () => {
     const near = { date: '2024-06-14', amountEur: 20.5 };
@@ -142,9 +143,11 @@ describe('cada guardada vale para una fila (413 a 415)', () => {
     expect(all([buy({ ...T212, shares: 7, price: 80, amountEur: 560 })], [buy(T212)])).toEqual(['entra']);
     expect(all([buy({ ...T212, date: '2024-05-10' })], [buy({ ...T212, date: '2024-05-01', shares: 1, amountEur: 100 }), buy(T212)])).toEqual(['entra', 'entra']);
   });
-  it('con el bróker cambiado, sus cobros también son suyos; sin una compra que lo demuestre, son de otro (359 y 414)', () => {
+  it('con el bróker cambiado, sus cobros también son suyos; con una sola compra se pregunta, y sin ninguna son de otro (359, 414 y 432)', () => {
     const file = [buy({ ...T212, date: '2024-01-10' }), dividend(T212)], there = file.map((o) => ({ ...o, ...IBKR }));
-    expect(all(there, file)).toEqual(['repetida', 'repetida']);
+    expect(all(there, file)).toEqual(['repetida', 'pregunta']);
+    const two = [...file, buy({ ...T212, date: '2024-01-20', shares: 4, amountEur: 400 })];
+    expect(all(two.map((o) => ({ ...o, ...IBKR })), two)).toEqual(['repetida', 'repetida', 'repetida']);
     expect(all(there, [file[1]!])).toEqual(['entra']);
     // La primera vez que se importa otro bróker, una compra igual no basta: trae otras de antes que no están.
     const early = [1, 2].map((d) => buy({ ...T212, date: `2024-01-0${d}`, shares: 3, amountEur: 300 }));
