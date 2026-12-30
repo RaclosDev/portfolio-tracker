@@ -3,6 +3,10 @@
  * dependencias: solo convierte los campos binarios que usa el servidor.
  */
 
+import { base64UrlToBuffer, bufferToBase64Url, passkeysSupported } from './webauthnBase.ts';
+
+export { base64UrlToBuffer, bufferToBase64Url, passkeysSupported } from './webauthnBase.ts';
+
 type Json = Record<string, unknown>;
 
 /** Opciones tal como las manda el servidor: `{ publicKey: {...} }`. */
@@ -10,33 +14,8 @@ export interface BrowserOptions {
   publicKey: Json;
 }
 
-export function base64UrlToBuffer(value: string): ArrayBuffer {
-  const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
-  const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes.buffer;
-}
-
-export function bufferToBase64Url(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
 const withBinaryIds = (list: unknown) =>
   Array.isArray(list) ? list.map((item: Json) => ({ ...item, id: base64UrlToBuffer(item.id as string) })) : undefined;
-
-/** El navegador admite llaves de acceso. */
-export function passkeysSupported(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.PublicKeyCredential === 'function' &&
-    typeof navigator.credentials?.get === 'function'
-  );
-}
 
 /** Pide al dispositivo que cree una llave y devuelve su respuesta en JSON para el servidor. */
 export async function createPasskey({ publicKey }: BrowserOptions): Promise<Json> {

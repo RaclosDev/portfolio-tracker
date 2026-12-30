@@ -855,7 +855,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
           <div className="op-pair">
             <div className="field">
               <label htmlFor="op-ticker">Ticker en tu cartera</label>
-              <input id="op-ticker" list="op-tickers" value={ticker} onChange={(e) => { chooseTicker(e.target.value); }} autoComplete="off" />
+              <input id="op-ticker" list="op-tickers" maxLength={32} value={ticker} onChange={(e) => { chooseTicker(e.target.value); }} autoComplete="off" />
               <datalist id="op-tickers">
                 {instruments.map((i) => (
                   <option key={i.ticker} value={i.ticker}>

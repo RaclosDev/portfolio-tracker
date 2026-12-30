@@ -6,7 +6,7 @@
  */
 import { AUTH_CHANGED } from '../api/client.ts';
 import type { AppLockSettings } from './appLockRules.ts';
-import { base64UrlToBuffer, bufferToBase64Url, passkeysSupported } from '../features/auth/webauthn.ts';
+import { base64UrlToBuffer, bufferToBase64Url, passkeysSupported } from '../features/auth/webauthnBase.ts';
 
 const LOCK_KEY = 'cartera.bloqueo';
 /** Última vez que se usó la app en esta ventana: recargar la página no vuelve a pedir la huella. */

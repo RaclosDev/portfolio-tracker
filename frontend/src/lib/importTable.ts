@@ -5,6 +5,7 @@
  */
 import { buyOrderFields, isIsin, orderToSave, sellOrderFields, type ImportRow, type Item, type Order } from '@/shared';
 import { decimals as decimalsOf, num as formatNumber, parseDecimal } from './format.ts';
+import { fromGoogle, googleMarket } from './googleTicker.ts';
 
 export type Cell = string | number | boolean | Date | null | undefined;
 
@@ -475,10 +476,20 @@ export const inFileTerms = (error: string, lines: readonly number[]) => error.re
 type StoredOrder = Order & { levels: readonly number[] };
 
 const pricesOf = (levels: readonly (Level | undefined)[]) => levels.filter((v): v is number => typeof v === 'number');
-/** Los precios que quedan sobre los que había; undefined si el archivo no dice nada de ellos. */
+/**
+ * Los precios que quedan sobre los que había; undefined si el archivo no dice nada de ellos. Subirlo otra vez deja lo mismo:
+ * una celda vacía quita su nivel, salvo que detrás haya otro guardado del que el archivo no dice nada (correría un sitio, y
+ * la siguiente subida lo quitaría), y lo que ya se puso por delante de su columna, porque faltaba el anterior, no se repite.
+ */
 const levelsLeft = (levels: Level[], had: readonly number[] = []) => {
-  const left = pricesOf(levels.map((v, i) => (v === 'keep' ? had[i] : v)));
-  return levels.every((v) => v === 'keep') || (!left.length && !had.length) ? undefined : left;
+  if (levels.every((v) => v === 'keep')) return undefined;
+  const lastKept = had.findLastIndex((_, i) => levels[i] === 'keep');
+  const prices = pricesOf(levels);
+  const lastPrice = levels.findLastIndex((v) => typeof v === 'number');
+  const alreadyIn = had.length <= lastPrice && levels.slice(0, lastPrice).includes('keep')
+    && prices.every((p, i) => p === had[had.length - prices.length + i]);
+  const left = alreadyIn ? [...had] : pricesOf(levels.map((v, i) => (v === 'keep' || (v == null && i < lastKept) ? had[i] : v)));
+  return !left.length && !had.length ? undefined : left;
 };
 
 /**
@@ -590,23 +601,24 @@ export function parseCsv(input: string): string[][] {
   return out;
 }
 
-/** Bolsa escrita junto al ticker («4COP XETRA») → sufijo de Yahoo. */
+/** Bolsa escrita junto al ticker («4COP XETRA») → sufijo de Yahoo; valen también las de Google Finance («SAN BME»). */
 const EXCHANGE_WORDS: Record<string, string> = {
-  XETRA: '.DE', FRANKFURT: '.F', MADRID: '.MC', BME: '.MC', MCE: '.MC', PARIS: '.PA', EPA: '.PA',
-  LONDON: '.L', LONDRES: '.L', LSE: '.L', AMSTERDAM: '.AS', AMS: '.AS', MILAN: '.MI', MILANO: '.MI',
-  NYSE: '', NASDAQ: '',
+  XETRA: '.DE', FRANKFURT: '.F', MADRID: '.MC', MCE: '.MC', PARIS: '.PA',
+  LONDON: '.L', LONDRES: '.L', LSE: '.L', AMSTERDAM: '.AS', MILAN: '.MI', MILANO: '.MI',
 };
 /** Sufijos de Yahoo de una letra: no se confunden con la clase de acción («GRF.P»). */
 const ONE_LETTER_MARKETS = new Set(['L', 'F', 'V', 'T', 'K', 'S']);
 
 /**
  * Símbolos de Yahoo a probar para un ticker del fichero, en orden de preferencia:
- * «4COP XETRA» → 4COP.DE · «GRF.P» → GRF-P.MC, GRF-P · «ALM» con Madrid → ALM.MC, ALM.
+ * «4COP XETRA» → 4COP.DE · «BME:SAN» → SAN.MC · «GRF.P» → GRF-P.MC, GRF-P · «ALM» con Madrid → ALM.MC, ALM.
  */
 export function symbolCandidates(raw: string, defaultSuffix: string): string[] {
+  const google = fromGoogle(raw);
+  if (google !== raw) return [google];
   const sym = raw.trim().toUpperCase();
   const words = sym.split(/[\s.]+/);
-  const exch = words.length === 2 ? EXCHANGE_WORDS[words[1]!] : undefined;
+  const exch = words.length === 2 ? EXCHANGE_WORDS[words[1]!] ?? googleMarket(words[1]!) : undefined;
   if (exch !== undefined) return [words[0]! + exch];
   const compact = sym.replace(/\s+/g, '');
   if (/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(compact) || /^0P[A-Z0-9]{8}$/.test(compact)) return [compact];

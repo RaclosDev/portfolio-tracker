@@ -309,3 +309,17 @@ test('el PDF del Registro lleva todas las operaciones y su bróker, sin casillas
   await paper();
   await expect(table.locator('td.col-broker').first()).toBeHidden();
 });
+
+test('los campos de texto no dejan pasar de lo que admite el servidor', async ({ page, isMobile }) => {
+  await registro(page, [op({})]);
+  const max = (id: string) => page.locator(id).getAttribute('maxlength');
+  await mark(page, isMobile, 'ALFA');
+  expect(await max('#bulk-broker')).toBe('40');
+  await page.getByRole('button', { name: 'Quitar selección' }).click();
+  await page.locator('tr.row .name-btn').click();
+  expect([await max('#op-ticker'), await max('#op-broker'), await max('#op-notes')]).toEqual(['32', '40', '1000']);
+  await page.goto('/cartera/abiertas');
+  await page.locator('#cartera-panel tr.row .name-btn').click();
+  await page.getByRole('button', { name: 'Datos', exact: true }).or(page.getByRole('tab', { name: 'Datos', exact: true })).last().click();
+  expect([await max('[id^=tk-name]'), await max('[id^=tk-sector-]'), await max('[id^=tk-notes]')]).toEqual(['120', '80', '1000']);
+});

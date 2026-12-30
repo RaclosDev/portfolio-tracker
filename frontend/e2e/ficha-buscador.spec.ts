@@ -12,6 +12,11 @@ const tools = (page: Page) => page.locator('.dialog--preview .xp__tools');
 const button = (page: Page, name: string) => tools(page).getByRole('button', { name, exact: true });
 const operation = (page: Page) => page.locator('dialog[open]:has(#op-date)');
 
+test('el buscador entiende un ticker pegado de Google Finance (516)', async ({ page, isMobile }) => {
+  await open(page, isMobile, '/demo/lista/1', 'NASDAQ:AAPL');
+  await expect(page.locator('.dialog--preview')).toContainText('Apple');
+});
+
 for (const url of ['/demo/lista/1', '/demo/cartera']) {
   test(`desde ${url}, un valor en cartera sin vigilar: comprar encima de la ficha, deshacer y volver a ella`, async ({ page, isMobile }) => {
     await open(page, isMobile, url, 'vanguard');

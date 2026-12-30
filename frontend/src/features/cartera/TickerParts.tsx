@@ -380,14 +380,14 @@ function InstrumentFields({ model, ticker, compact, onDiscard }: { model: Carter
       <div className={grid}>
         <div className={compact ? 'field field--wide' : 'field'}>
           <label htmlFor={`tk-name-${ticker}`}>Nombre</label>
-          <input id={`tk-name-${ticker}`} value={name} onChange={(e) => setName(e.target.value)} />
+          <input id={`tk-name-${ticker}`} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div className={compact ? 'field field--wide' : 'field'}>
           <QuoteSymbolField inputId={`tk-symbol-${ticker}`} value={symbol} onChange={setSymbol} onPick={(r) => { setTouched(true); if (!name) setName(r.name); }} onQuote={acceptQuote} />
         </div>
         <div className="field">
           <label htmlFor={`tk-sector-${ticker}`}>Sector</label>
-          <input id={`tk-sector-${ticker}`} list={`tk-sectors-${ticker}`} value={sector} onChange={(e) => setSector(e.target.value)} />
+          <input id={`tk-sector-${ticker}`} list={`tk-sectors-${ticker}`} maxLength={80} value={sector} onChange={(e) => setSector(e.target.value)} />
           <datalist id={`tk-sectors-${ticker}`}>
             {sectors.map((s) => (
               <option key={s} value={s} />
@@ -403,9 +403,9 @@ function InstrumentFields({ model, ticker, compact, onDiscard }: { model: Carter
         <div className={compact ? 'field field--wide' : 'field'}>
           <label htmlFor={`tk-notes-${ticker}`}>Notas</label>
           {compact ? (
-            <textarea id={`tk-notes-${ticker}`} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <textarea id={`tk-notes-${ticker}`} rows={3} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
           ) : (
-            <input id={`tk-notes-${ticker}`} value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <input id={`tk-notes-${ticker}`} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
           )}
         </div>
       </div>

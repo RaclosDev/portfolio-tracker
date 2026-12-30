@@ -158,6 +158,8 @@ export function FeedbackHost() {
     const el = region.current;
     // El diálogo que la contenía puede haberse cerrado ya: mostrarla suelta tumbaba la app entera.
     if (!el?.showPopover || !el.isConnected) return;
+    // En un formulario no flota: tiene su hueco, con el último a la vista.
+    if (el.closest('.dialog:not(.dialog--preview)')) return void (el.scrollTop = el.scrollHeight);
     if (el.matches(':popover-open')) el.hidePopover();
     if (list.length) el.showPopover();
   }, [list, req, host]);

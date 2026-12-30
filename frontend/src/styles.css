@@ -3411,8 +3411,10 @@ dialog select:not([multiple]) {
   .dialog--preview { width: 100vw; height: 100dvh; margin: 0; border: 0; border-radius: 0; }
   .dialog--preview .xp { max-height: 100dvh; height: 100dvh; padding-inline: 14px; }
 }
-/* Con un diálogo abierto, los avisos salen arriba: abajo tapaban los campos y los botones. */
-dialog .toasts { bottom: auto; top: calc(8px + env(safe-area-inset-top, 0px)); }
+/* Con un formulario abierto, los avisos ocupan su sitio entre lo escrito y los botones: flotando tapaban unos u otros. En la ficha flotan: encogerían el gráfico. */
+.dialog:not(.dialog--preview) > .toasts { order: 1; position: sticky; bottom: 0; display: flex; flex: none; transform: none; width: auto; max-width: none; max-height: 20dvh; margin: 0 12px 8px; overflow-y: auto; }
+.dialog > .toasts > .toast { flex: none; }
+.dialog > .dialog__footer { order: 2; }
 .op-pair + .op-pair { margin-top: 12px; }
 .sort-ind:empty { display: none; }
 .sheet-level__add { grid-column: 3 / -1; justify-self: end; }
