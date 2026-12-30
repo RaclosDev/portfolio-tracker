@@ -12,6 +12,7 @@ import {
   PriceScaleMode,
   type AutoscaleInfo,
   type IChartApi,
+  type IPaneApi,
   type IPriceLine,
   type ISeriesApi,
   type Logical,
@@ -96,7 +97,7 @@ import { alignCompare } from './chart/compareAlign.ts';
 import { linePoints, loadPoints, type Point } from './chart/seriesUpdate.ts';
 import { useRovingToolbar } from './chart/useRovingToolbar.ts';
 import { legible } from './chart/legible.ts';
-import { heightsAfterDrag } from './chart/paneHeights.ts';
+import { dragPair, heightsAfterDrag, moveBorder, staysMaximized } from './chart/paneHeights.ts';
 import {
   defaultParams,
   IND_COLORS,
@@ -713,6 +714,15 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const live2 = useRef({ maxPane, collapsed, paneHeights, indicators });
   live2.current = { maxPane, collapsed, paneHeights, indicators };
+  // Se suelta cuando algo nuevo queda detrás (un indicador, una plantilla) o cuando el suyo ya no está.
+  const shownPanesRef = useRef<ReadonlyMap<string, string>>(new Map());
+  useLayoutEffect(() => {
+    const before = shownPanesRef.current;
+    const now = new Map(visibleInd.map((i) => [i.id, paneOf(i)]));
+    shownPanesRef.current = now;
+    setMaxPane((max) => (max && staysMaximized(max, before, now) ? max : null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [indKey]);
   /** El panel de cada oscilador visible (id → su elemento): su leyenda va dentro de él, no arriba del todo. */
   const [subPanes, setSubPanes] = useState<Map<string, HTMLElement>>(() => new Map());
   /** Cambia cuando un panel cambia de alto (al girar, al arrastrar el separador): recoloca las leyendas. */
@@ -1591,6 +1601,8 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
+    // La librería no quita el último panel a la vista: con uno maximizado, antes se enseña el del precio.
+    chart.panes()[0]?.setVisible(true);
     for (const r of indSeriesRef.current) for (const se of r.lines.values()) chart.removeSeries(se);
     while (chart.panes().length > 1) chart.removePane(chart.panes().length - 1);
     const order = paneOrder(visibleInd);
@@ -1983,7 +1995,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
     const max = maxPane && order.includes(maxPane) ? maxPane : null;
     const panes = chart.panes();
     const isFold = (i: number) => !max && i > 0 && collapsed.includes(order[i] ?? '');
-    const share = (i: number) => (max ? (order[i] === max ? 1 : 0.0001) : i === 0 ? 1 : (paneHeights[order[i] ?? ''] ?? subStretch(h)));
+    const share = (i: number) => (i === 0 ? 1 : (paneHeights[order[i] ?? ''] ?? subStretch(h)));
     // La franja de un plegado mide lo que su nombre y sus botones: con menos, los tapaban los del panel siguiente.
     const folds = panes.filter((_, i) => isFold(i)).length;
     const room = h - chart.timeScale().height() - panes.length + 1;
@@ -1991,10 +2003,9 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
     const open = panes.reduce((sum, _, i) => sum + (isFold(i) ? 0 : share(i)), 0);
     const fold = room > 0 ? (open * strip) / (room - folds * strip) : 0.0001;
     panes.forEach((p, i) => p.setStretchFactor(isFold(i) ? fold : share(i)));
-    // La librería deja 2 px a cada panel escondido por el maximizado: ni ellos ni sus separadores se pintan.
-    const shownRow = max ? panes[order.indexOf(max)]?.getHTMLElement() : null;
-    const rows = [...(shownRow?.parentElement ?? panes[0]?.getHTMLElement()?.parentElement)?.children ?? []] as HTMLElement[];
-    rows.forEach((el, i) => { el.style.visibility = shownRow && el !== shownRow && i < rows.length - 1 ? 'hidden' : ''; });
+    // Primero el que se queda: la librería no deja esconder el último a la vista.
+    panes[max ? order.indexOf(max) : 0]?.setVisible(true);
+    panes.forEach((p, i) => p.setVisible(!max || order[i] === max));
     // El logo va en el último panel: si está plegado, por encima de las franjas y no sobre su leyenda.
     let last = 0;
     while (isFold(panes.length - 1 - last)) last++;
@@ -2021,8 +2032,42 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
       // Tirar del borde de un plegado no lo abre: vuelve a su franja.
       if (state.collapsed.length) applyStretchRef.current();
     });
-    box.addEventListener('pointerup', save);
-    return () => box.removeEventListener('pointerup', save);
+    // El borde de un plegado reparte entre los abiertos de cada lado; la librería solo mueve los dos que lo tocan.
+    let border: { y: number; pair: [number, number]; panes: IPaneApi<Time>[]; factors: number[]; heights: number[] } | null = null;
+    let mine = false;
+    const onDown = (e: PointerEvent) => {
+      const row = e.target instanceof Element && e.isPrimary && e.button === 0 ? e.target.closest('tr') : null;
+      const panes = chartRef.current?.panes() ?? [];
+      const at = row ? panes.findIndex((p, i) => i > 0 && p.getHTMLElement()?.previousElementSibling === row) : -1;
+      const folded = panes.map((_, i) => i > 0 && live2.current.collapsed.includes(paneKeysRef.current[i] ?? ''));
+      mine = at > 0 && (!!folded[at] || !!folded[at - 1]);
+      const pair = mine ? dragPair(folded, at) : null;
+      if (!pair) return;
+      border = { y: e.clientY, pair, panes, factors: panes.map((p) => p.getStretchFactor()), heights: panes.map((p) => p.getHeight()) };
+      (e.target as Element).setPointerCapture(e.pointerId);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!border) return;
+      const { y, pair, panes, factors, heights } = border;
+      moveBorder(pair, factors, heights, e.clientY - y).forEach((f, k) => panes[pair[k]!]!.setStretchFactor(f));
+    };
+    const onEnd = () => { border = null; };
+    const onCancel = () => { if (border) { border = null; applyStretchRef.current(); } };
+    const block = (e: Event) => {
+      if (!mine) return;
+      e.stopPropagation();
+      if (e.cancelable) e.preventDefault();
+    };
+    const off = new AbortController();
+    const capture = { capture: true, passive: false, signal: off.signal };
+    box.addEventListener('pointerdown', onDown, capture);
+    box.addEventListener('mousedown', block, capture);
+    box.addEventListener('touchstart', block, capture);
+    box.addEventListener('pointermove', onMove, { signal: off.signal });
+    box.addEventListener('pointerup', onEnd, { signal: off.signal });
+    box.addEventListener('pointerup', save, { signal: off.signal });
+    box.addEventListener('pointercancel', onCancel, { signal: off.signal });
+    return () => off.abort();
   }, [hasData, setPaneHeights]);
 
   // Al salir de pantalla completa, el gráfico vuelve a quedar donde estaba (antes caía fuera de la vista tras girar).
@@ -2174,27 +2219,13 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
    */
   const buildImage = () => {
     const chart = chartRef.current;
-    let shot = chart?.takeScreenshot(true, false);
+    const shot = chart?.takeScreenshot(true, false);
     if (!chart || !shot) return null;
     const css = getComputedStyle(rootRef.current ?? document.documentElement);
     const color = (v: string, fb: string) => css.getPropertyValue(v).trim() || fb;
     const text = color('--text', '#000');
     const text2 = color('--text-2', '#666');
     const scale = shot.width / Math.max(1, boxRef.current?.clientWidth ?? shot.width);
-    // Con un panel maximizado, solo ese y las fechas: el resto son restos de 2 px.
-    const only = onlyPane && chart.panes()[paneKeysRef.current.indexOf(onlyPane)]?.getHTMLElement();
-    if (only && boxRef.current) {
-      const r = only.getBoundingClientRect();
-      const top = Math.round((r.top - boxRef.current.getBoundingClientRect().top) * scale), h = Math.round(r.height * scale);
-      const axis = Math.ceil(chart.timeScale().height() * scale);
-      const cut = document.createElement('canvas');
-      cut.width = shot.width;
-      cut.height = h + axis;
-      const ctx = cut.getContext('2d');
-      ctx?.drawImage(shot, 0, top, shot.width, h, 0, 0, shot.width, h);
-      ctx?.drawImage(shot, 0, shot.height - axis, shot.width, axis, 0, h, shot.width, axis);
-      shot = cut;
-    }
     const inPane = (key: string) => !onlyPane || onlyPane === key;
     // En la repetición, el día de la última vela a la vista: sus cifras son las que lleva.
     const at = replay && bars.length ? new Date(bars.at(-1)!.t.length > 10 ? bars.at(-1)!.t : `${bars.at(-1)!.t}T12:00:00Z`) : new Date();
