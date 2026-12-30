@@ -271,6 +271,19 @@ describe('readSpreadsheet', () => {
     await expect(readSpreadsheet(new File(['hola'], 'foto.xlsx'))).rejects.toThrow('no es un Excel .xlsx válido');
   });
 
+  it('una celda de error no es una vacía, si se pide', async () => {
+    const { strFromU8, strToU8, unzipSync, zipSync } = await import('fflate');
+    const made = (await writeXlsxFile([{ sheet: 'Ñ', data: [[{ value: 'Compañía', type: String }, { value: 7, type: Number }, { value: 8, type: Number }]] }] as never).toBuffer()) as unknown as Uint8Array;
+    const parts = unzipSync(new Uint8Array(made)), path = 'xl/worksheets/sheet1.xml';
+    const xml = strFromU8(parts[path]!);
+    expect(xml).toMatch(/<v>7<\/v>/);
+    parts[path] = strToU8(xml.replace(/<c r="B1"[^>]*><v>7<\/v>/, '<c r="B1" t="e"><v>#N/A</v>'));
+    const file = new File([zipSync(parts) as Uint8Array<ArrayBuffer>], 'error.xlsx');
+    expect((await readSpreadsheet(file, { errors: true }))[0]).toEqual({ name: 'Ñ', data: [['Compañía', '#N/A', 8]] });
+    expect((await readSpreadsheet(file))[0]!.data).toEqual([['Compañía', null, 8]]);
+    await expect(readSpreadsheet(new File(['hola'], 'foto.xlsx'), { errors: true })).rejects.toThrow('no es un Excel .xlsx válido');
+  });
+
   it('uno con contraseña (o un .xls antiguo) dice qué hacer', async () => {
     const file = new File([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0])], 'clave.xlsx');
     await expect(readSpreadsheet(file)).rejects.toThrow('Tiene contraseña o es un .xls antiguo');

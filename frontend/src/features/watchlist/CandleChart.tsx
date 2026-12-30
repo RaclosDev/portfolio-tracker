@@ -165,6 +165,9 @@ import {
   LEVEL_COLOR,
   INTRADAY_MINUTES,
   subStretch,
+  FOLD_PX,
+  FOLD_TOUCH_PX,
+  NO_FOLDS,
   fold,
   alpha,
   type ChartLayout,
@@ -1407,6 +1410,15 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
     pickInterval(next.step, next.n);
   };
 
+  /** Las fechas a la vista, en vez del periodo: al mover la vista y cuando entran o salen velas (la repetición). */
+  const readRange = () => {
+    const r = chartRef.current?.timeScale().getVisibleLogicalRange();
+    const d = datesRef.current;
+    const a = r && d[Math.max(0, Math.ceil(r.from))];
+    const b = r && d[Math.min(d.length - 1, Math.floor(r.to))];
+    const next = a && b ? rangeTexts(a, b) : [];
+    setRangeText((prev) => (prev[0] === next[0] ? prev : next));
+  };
   // Al acercarse al principio de lo cargado (o pedir «Máx»), se trae toda la historia del valor.
   useEffect(() => {
     const chart = chartRef.current;
@@ -1414,16 +1426,11 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
     const ts = chart.timeScale();
     let frame = 0;
     const onRange = (r: LogicalRange | null) => {
-      if (r && performance.now() < userMoveRef.current) {
-        setCustom(true);
-        // Las fechas a la vista, en vez del periodo: una vez por fotograma.
+      const moved = !!r && performance.now() < userMoveRef.current;
+      if (moved) setCustom(true);
+      if (moved || customRef.current) {
         cancelAnimationFrame(frame);
-        frame = requestAnimationFrame(() => {
-          const d = datesRef.current;
-          const a = d[Math.max(0, Math.ceil(r.from))];
-          const b = d[Math.min(d.length - 1, Math.floor(r.to))];
-          setRangeText(a && b ? rangeTexts(a, b) : []);
-        });
+        frame = requestAnimationFrame(readRange);
       }
       if (!r || r.from >= 30) return;
       const s = stepRef.current;
@@ -1514,6 +1521,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
       viewRef.current = stepText;
       savedRangeRef.current = null;
     }
+    if (customRef.current) requestAnimationFrame(readRange);
     prim.update();
     breaksRef.current.set(datesRef.current, sessionBreaksRef.current && isIntraday(shown));
     extRef.current.set(bars.map((b) => b.s), isIntraday(shown));
@@ -1963,15 +1971,30 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
     if (!chart) return;
     const h = boxRef.current?.clientHeight ?? 0;
     const order = paneKeysRef.current;
-    chart.panes().forEach((p, i) => {
-      const k = order[i] ?? '';
-      let f = i === 0 ? 1 : (paneHeights[k] ?? subStretch(h));
-      if (maxPane && order.includes(maxPane)) f = k === maxPane ? 1 : 0.0001;
-      else if (collapsed.includes(k)) f = 0.0001;
-      p.setStretchFactor(f);
-    });
+    const max = maxPane && order.includes(maxPane) ? maxPane : null;
+    const panes = chart.panes();
+    const isFold = (i: number) => !max && i > 0 && collapsed.includes(order[i] ?? '');
+    const share = (i: number) => (max ? (order[i] === max ? 1 : 0.0001) : i === 0 ? 1 : (paneHeights[order[i] ?? ''] ?? subStretch(h)));
+    // La franja de un plegado mide lo que su nombre y sus botones: con menos, los tapaban los del panel siguiente.
+    const folds = panes.filter((_, i) => isFold(i)).length;
+    const room = h - chart.timeScale().height() - panes.length + 1;
+    const strip = Math.min(touch ? FOLD_TOUCH_PX : FOLD_PX, room / 2 / (folds || 1));
+    const open = panes.reduce((sum, _, i) => sum + (isFold(i) ? 0 : share(i)), 0);
+    const fold = room > 0 ? (open * strip) / (room - folds * strip) : 0.0001;
+    panes.forEach((p, i) => p.setStretchFactor(isFold(i) ? fold : share(i)));
+    // El logo va en el último panel: si está plegado, por encima de las franjas y no sobre su leyenda.
+    let last = 0;
+    while (isFold(panes.length - 1 - last)) last++;
+    boxRef.current?.style.setProperty('--folds', `${Math.round(last * (strip + 1))}px`);
   };
-  useEffect(() => applyStretchRef.current(), [full, landscapePhone, paneHeights, maxPane, collapsed]);
+  useEffect(() => applyStretchRef.current(), [full, landscapePhone, paneHeights, maxPane, collapsed, touch]);
+  // La franja va en píxeles: con otro alto de ventana se vuelve a calcular.
+  useEffect(() => {
+    if (!boxRef.current || !collapsed.length) return;
+    const ro = new ResizeObserver(() => applyStretchRef.current());
+    ro.observe(boxRef.current);
+    return () => ro.disconnect();
+  }, [collapsed.length, hasData]);
   // Tras arrastrar un separador se guardan los altos (relativos al del precio), como TradingView.
   useEffect(() => {
     const box = boxRef.current;
@@ -2381,6 +2404,8 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
     if (k === 0 || !alone) out.push(['Panel nuevo debajo', () => setIndicators(moveToNewPane(indicators, ind.id, 'below'))]);
     return out;
   };
+  /** El panel maximizado, si sigue en el gráfico: de los demás no se enseñan ni la leyenda ni los botones. */
+  const onlyPane = maxPane && paneBoxes.some((p) => p.key === maxPane) ? maxPane : null;
   // Arrastrar un indicador de la leyenda: se ilumina el panel bajo el puntero y al soltar va a ese panel.
   const [dropPane, setDropPane] = useState<{ top: number; height: number } | null>(null);
   const paneAtY = (y: number) => {
@@ -3160,7 +3185,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
               plegar y quitar. El del precio solo se maximiza. */}
           {paneBoxes.length > 1 && paneBoxes.map((p, i) => {
             // En el móvil tapaban los valores del indicador: van detrás de un solo botón (el del precio ya tiene pantalla completa).
-            if (phone && i === 0 && maxPane !== p.key) return null;
+            if (onlyPane ? onlyPane !== p.key : phone && i === 0) return null;
             const closed = phone && i > 0 && paneMenu !== p.key;
             const isMax = maxPane === p.key;
             const isMin = collapsed.includes(p.key);
@@ -3213,7 +3238,8 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
               paneGen={paneGen}
               moves={indMoves}
               onDrag={dragIndicator}
-              maxPane={maxPane && paneBoxes.some((p) => p.key === maxPane) ? maxPane : null}
+              maxPane={onlyPane}
+              folds={onlyPane ? NO_FOLDS : collapsed}
               exchange={tvSymbol?.includes(':') ? tvSymbol.split(':')[0]! : null}
               marketState={liveQuote?.marketState ?? null}
               extTitle={quoteExtTitle(liveQuote) ?? null}

@@ -7,6 +7,7 @@ import com.cartera.service.backup.BackupService;
 import com.cartera.service.market.composition.IsinLookup;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -255,9 +256,26 @@ class CopiasCasosIntegrationTest {
         int copies = read(a, "/api/snapshots").size();
         MockHttpServletResponse res = send(a, post("/api/backup"), body);
         assertThat(res.getStatus()).as(res.getContentAsString()).isEqualTo(400);
-        assertThat(json.readTree(res.getContentAsString(StandardCharsets.UTF_8)).get("error").asString()).isNotBlank();
+        JsonNode answer = json.readTree(res.getContentAsString(StandardCharsets.UTF_8));
+        assertThat(answer.toString()).contains("\"error\"")
+                .doesNotContainPattern("\\b(version|lists|items|portfolio|operations|instruments|prefs|settings|drawings|buyPrices|orderUntil|amountEur|theme)\\b");
         assertThat(comparable(copy(a))).isEqualTo(before);
         assertThat(read(a, "/api/snapshots").size()).as("ni una copia de más").isEqualTo(copies);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+            "{\"app\":\"Otra\"} | El fichero no es una copia de Portfolio Tracker.",
+            "{\"version\":3,\"lists\":[]} | La copia es de una versión más nueva de Portfolio Tracker.",
+            "{\"version\":2} | La copia está dañada: faltan las listas.",
+            "{\"version\":2,\"lists\":[],\"portfolio\":[]} | La copia está dañada: hay un error en la cartera.",
+            "{\"version\":2,\"lists\":[],\"settings\":{\"theme\":\"rosa\"}} | La copia está dañada: hay un error en los ajustes.",
+            "{\"version\":2,\"lists\":[{\"name\":\"Mía\",\"items\":[{\"symbol\":\"SAN.MC\",\"buyPrices\":[4,-1]}]}]} | La copia no vale por SAN.MC de la lista «Mía» (precios de compra): debe ser mayor que 0",
+            "{\"version\":2,\"lists\":[],\"portfolio\":{\"operations\":[{\"date\":\"2026-01-01\",\"ticker\":\"SAN\",\"type\":\"regalo\",\"amountEur\":1}]}} | La copia no vale por la operación 1 (SAN) (tipo): tipo de dato no válido"})
+    void elMotivoSeDiceSinNombresTecnicos(String body, String message) throws Exception {
+        MockHttpServletResponse res = send(account(), post("/api/backup"), body);
+        assertThat(res.getStatus()).isEqualTo(400);
+        assertThat(json.readTree(res.getContentAsString(StandardCharsets.UTF_8)).get("error").asString()).isEqualTo(message);
     }
 
     @Test

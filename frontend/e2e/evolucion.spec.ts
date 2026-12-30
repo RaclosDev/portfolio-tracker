@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from '@playwright/test';
-import { mockServer, TODAY, type Server } from './mockServer';
+import { mockServer, portfolio, SETTINGS, TODAY, type Server } from './mockServer';
 
 const DAY = 86_400_000;
 const history = (value: number) => ({
@@ -257,6 +257,46 @@ test('«vs índice» de una cartera más vieja que las velas recientes pide las 
   await expect(index).toHaveText('…');
   release();
   await expect(index).toHaveText(/^\+10,00\s%$/);
+});
+
+test('«vs índice» con la página abierta: el índice se renueva con la cartera, y no si la pestaña está oculta', async ({ page }) => {
+  const day = (ago: number) => new Date(Date.parse(TODAY) - ago * DAY).toISOString().slice(0, 10);
+  await page.clock.install();
+  const s = await open(page, () => Promise.resolve({ json: history(1) }));
+  const answer = s.intercept!;
+  let close = 110;
+  let asked = 0;
+  s.intercept = async (route, path, method) => {
+    if (['/api/portfolio', '/api/portfolio/quotes', '/api/bootstrap'].includes(path)) {
+      const p = portfolio(s);
+      const view = { ...p, instruments: p.instruments.map((i) => ({ ...i, symbol: 'SAN.MC' })),
+        quotes: { 'SAN.MC': { symbol: 'SAN.MC', name: 'Santander', price: 106, currency: 'EUR', quoteType: 'EQUITY', marketState: 'REGULAR', fetchedAt: new Date().toISOString(), stale: false } } };
+      await route.fulfill({ json: path !== '/api/bootstrap' ? view : { settings: SETTINGS, lists: [], visited: [], touchedOrders: [], listId: null, watchlist: null, portfolio: view, prefs: {} } });
+      return true;
+    }
+    if (!path.startsWith('/api/market/candles/')) return answer(route, path, method);
+    asked++;
+    await route.fulfill({ json: { candles: [90, 60, 30, 0].map((d) => ({ t: day(d), o: 100, h: 120, l: 100, c: d ? 100 : close, v: 1 })), stale: false } });
+    return true;
+  };
+  await page.goto('/cartera');
+  await page.getByRole('button', { name: 'vs índice' }).click();
+  const index = page.locator('.twr__bench');
+  await expect(index).toHaveText(/^\+10,00\s%$/);
+  close = 115;
+  await page.clock.runFor(61_000);
+  await expect(index).toHaveText(/^\+15,00\s%$/);
+  // Una por minuto, no al ritmo de los precios.
+  expect(asked).toBeLessThanOrEqual(3);
+
+  const show = (state: string) => page.evaluate((v) => {
+    Object.defineProperty(document, 'visibilityState', { value: v, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+  }, state);
+  await show('hidden');
+  const before = asked;
+  await page.clock.runFor(180_000);
+  expect(asked).toBe(before);
 });
 
 for (const [how, answer] of [['falla', { status: 500, json: {} }], ['llega vacía', { json: { candles: [], stale: true } }]] as const) {
