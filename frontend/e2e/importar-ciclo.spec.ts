@@ -148,11 +148,75 @@ test('vincular un valor a mano se recuerda, y una repetida se añade sola (315, 
   await expect(dialog.locator('.import-done')).toBeVisible();
   expect(tickers()).toEqual(['AAPL', 'VWCE', 'AAPL', 'MSFT', 'AAPL']);
   await dialog.getByRole('button', { name: 'Cerrar' }).last().click();
+  // Sin lo que se apuntó con él, el vínculo se olvida.
+  s.ops.splice(2);
+  await page.reload();
+  await load(next);
+  await dialog.getByText('Revisar 2 valores y sus cotizaciones').click();
+  await expect(dialog.getByRole('group', { name: 'APC' }).getByLabel('Identificador en la cartera')).toHaveValue('APC');
+  await dialog.getByRole('button', { name: 'Cerrar' }).first().click();
+  await page.getByRole('button', { name: /Descartar|Salir/ }).click();
   // Un mes sin operaciones.
   await load(HEAD);
   await expect(dialog.getByText('El archivo no trae operaciones.')).toBeVisible();
   await expect(dialog.getByText('Valores del archivo')).toHaveCount(0);
   await shot(page, 'sin-operaciones');
+});
+
+test('dos brókeres: el split, una vez; el dividendo de cada uno, y otra empresa con el mismo código, aparte (358, 359, 360 y 363)', async ({ page }) => {
+  const { s, dialog, load, add } = await start(page);
+  await load(`${HEAD}
+Market buy,2024-03-12 14:30:03+00:00,US67066G1040,NVDA,Nvidia,2,900.00,USD,1.0885,1653.65,EUR,,
+Stock split close,2024-06-10 07:00:00+00:00,US67066G1040,NVDA,Nvidia,2,1208.88,USD,1.0885,2221.18,EUR,,
+Stock split open,2024-06-10 07:00:00+00:00,US67066G1040,NVDA,Nvidia,20,120.89,USD,1.0885,2221.18,EUR,,
+Dividend (Dividend),2024-06-28 12:05:25+00:00,US67066G1040,NVDA,Nvidia,20,0.01,USD,Not available,0.16,EUR,0.03,USD
+Market buy,2024-07-01 09:30:03+00:00,FR0000120073,AI,Air Liquide,10,160.00,EUR,1.00,1600.00,EUR,,`);
+  await add(4);
+  await load(`Trades,Header,DataDiscriminator,Asset Category,Currency,Symbol,Date/Time,Quantity,T. Price,C. Price,Proceeds,Comm/Fee,Basis,Realized P/L,MTM P/L,Code
+Trades,Data,Order,Stocks,USD,NVDA,"2024-05-15, 10:15:22",2,940.50,940.50,-1881.00,-1,0,0,0,O
+Corporate Actions,Header,Asset Category,Currency,Report Date,Date/Time,Description,Quantity,Proceeds,Value,Realized P/L,Code
+Corporate Actions,Data,Stocks,USD,2024-06-10,"2024-06-07, 20:25:00","NVDA(US67066G1040) Split 10 for 1 (NVDA, NVIDIA CORP, US67066G1040)",18,0,0,0,
+Dividends,Header,Currency,Date,Description,Amount
+Dividends,Data,USD,2024-06-28,NVDA(US67066G1040) Cash Dividend USD 0.01 per Share (Ordinary Dividend),0.20`);
+  await expect(dialog.getByText('1 posible duplicada')).toBeVisible();
+  await expect(dialog.getByRole('checkbox', { name: 'Añadir fila 4' })).not.toBeChecked();
+  await shot(page, 'split-dos-brokeres');
+  await add(2);
+  const revolut = `Date,Ticker,Type,Quantity,Price per share,Total Amount,Currency,FX Rate
+2024-09-10T14:30:45.123Z,AI,BUY - MARKET,20,USD 24.10,USD 482.00,USD,1.0885
+2024-09-12T14:30:45.123Z,KO,DIVIDEND,,,USD 2.00,USD,1.0885`;
+  await load(revolut);
+  // Con algo que revisar, los valores salen abiertos.
+  const air = dialog.locator('.import-instrument').first();
+  await expect(air.getByLabel('Divisa del valor')).toBeVisible();
+  await air.getByLabel('Vincular a un valor de mi cartera').selectOption({ label: 'Valor nuevo' });
+  await expect(air.getByLabel('Identificador en la cartera')).toHaveValue('AI-USD');
+  await expect(air.locator('legend')).toHaveText('AI');
+  await shot(page, 'valor-nuevo');
+  await dialog.getByRole('checkbox', { name: 'Añadir fila 3' }).check();
+  await add(2);
+  const ops = s.ops as unknown as { ticker: string; type: string }[];
+  expect(ops.filter((o) => o.type === 'split')).toHaveLength(1);
+  expect(ops.filter((o) => o.type === 'dividend').map((o) => o.ticker)).toEqual(['NVDA', 'NVDA', 'KO']);
+  expect(ops.filter((o) => o.ticker.startsWith('AI')).map((o) => o.ticker)).toEqual(['AI', 'AI-USD']);
+  // Al volver a subirlo, lo que estaba en duda y ya se apuntó no es un error, y lo nuevo sale primero.
+  await load(`${revolut}\n2024-10-10T14:30:45.123Z,AI,BUY - MARKET,5,USD 25.00,USD 125.00,USD,1.0885`);
+  await expect(dialog.getByText('1 correcta · 2 omitidas · 2 posibles duplicadas')).toBeVisible();
+  await expect(dialog.getByRole('checkbox', { name: /^Añadir fila/ }).first()).toHaveAccessibleName('Añadir fila 4');
+  await shot(page, 'mes-siguiente');
+});
+
+test('un fondo sin ISIN y con el nombre largo: el identificador se pide a la vista y no se cierra al escribirlo (364)', async ({ page }) => {
+  const { s, dialog, load } = await start(page);
+  await load(`Fecha;Nombre;Tipo;Cantidad;Precio;Divisa
+10/01/2024;Fondo Inventado Standard & Poor's 500 Clase A;Compra;12,5;24,30;EUR`);
+  const id = dialog.getByLabel('Identificador en la cartera');
+  await expect(id).toBeVisible();
+  await id.fill('FONDO500');
+  await expect(id).toBeVisible();
+  await dialog.getByRole('button', { name: 'Añadir 1 operación' }).click();
+  await expect(dialog.locator('.import-done')).toBeVisible();
+  expect(s.ops).toHaveLength(1);
 });
 
 test('importar a 390 px, en oscuro y con la letra más grande: nada se sale', async ({ page }) => {

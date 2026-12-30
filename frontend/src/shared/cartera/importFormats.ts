@@ -4,7 +4,7 @@ import type { OperationType } from './operations.ts';
 import { instrumentInputSchema, operationInputSchema, type Instrument } from './schemas.ts';
 import {
   cellTextOf as text, contraryFigures, CUT_ROW, cutLastRow, discoverImportInstruments, FX_RANGE, importCurrency, importDate, importInstrumentKey, importNumber, importOptionsSchema, NO_CURRENCY, NO_FX, normalizeImportText, simpleRatio, splitPairs,
-  type Cell, type ColumnMap, type DayFx, type ImportInstrument, type ImportOptions, type ImportPreviewRow,
+  type SameBroker, type Cell, type ColumnMap, type DayFx, type ImportInstrument, type ImportOptions, type ImportPreviewRow,
 } from './import.ts';
 
 /**
@@ -53,8 +53,24 @@ export interface ImportFormat {
 
 /** El bróker del extracto, escrito como ya esté en la cartera («Trading212»). */
 export function formatBroker(format: ImportFormat, known: readonly (string | null | undefined)[]): string {
-  const name = format.name.split(',')[0]!, bare = (v: string) => normalizeImportText(v).replace(/[^a-z0-9]/g, '');
-  return known.find((b) => b && bare(b) === bare(name)) ?? name;
+  const name = format.name.split(',')[0]!;
+  return known.find((b) => b && bareBroker(b) === bareBroker(name)) ?? name;
+}
+
+const bareBroker = (v: string) => normalizeImportText(v).replace(/[^a-z0-9]/g, '');
+/** Otros nombres de los brókeres con formato propio. */
+const BROKER_ALIAS: Record<string, string> = { ibkr: 'interactivebrokers', ib: 'interactivebrokers', t212: 'trading212', tr: 'traderepublic', schwab: 'charlesschwab' };
+/**
+ * El bróker de un archivo cuando lo ha puesto la app y no la persona: la operación guardada con un nombre que no se conoce puede
+ * ser suya, y la de otro bróker conocido, no.
+ */
+export function brokerRule(own: string | null): SameBroker {
+  const id = (v: string) => { const bare = bareBroker(v); return BROKER_ALIAS[bare] ?? bare; };
+  const known = new Set([...IMPORT_FORMATS.map((f) => id(f.name.split(',')[0]!)), 'ing', 'renta4', 'openbank', 'coinbase', 'bbva', 'caixabank', 'bankinter', 'santander', 'sabadell', 'scalablecapital']);
+  return (saved, incoming) => {
+    const [a, b] = [id(saved ?? ''), id(incoming ?? '')];
+    return !a || !b || a === b || (own != null && incoming === own && !known.has(a));
+  };
 }
 
 type Title = string | RegExp;
@@ -884,7 +900,7 @@ export function formatInstruments(rows: FormatRow[], existing: Instrument[]): Im
     else if (stored.has(key)) table[i]![3] = stored.get(key);
     else if (!isTrade(o) || !o.currency) table[i]![3] = traded.get(key) ?? known.get(key) ?? paid.get(key) ?? '';
   });
-  return discoverImportInstruments(table, CANONICAL, existing).map((i) => traded.has(i.key) || known.get(i.key) || paid.has(i.key) ? i : { ...i, problem: i.problem ?? NO_CURRENCY });
+  return discoverImportInstruments(table, CANONICAL, existing).map((i) => i.file ? { ...i, file: { ...i.file, currency: importCurrency(traded.get(i.key) ?? paid.get(i.key)).currency } } : i).map((i) => traded.has(i.key) || known.get(i.key) || paid.has(i.key) ? i : { ...i, problem: i.problem ?? NO_CURRENCY });
 }
 
 /** La vista previa de un formato conocido: cada cifra se pasa a su divisa con el cambio del archivo o el de su día. */
@@ -942,7 +958,11 @@ export function previewFormat(rows: FormatRow[], instruments: ImportInstrument[]
     const euros = (f: { value: number; currency: string }) => { if (!f.value || f.currency === 'EUR') return f.value; const rate = f.currency === own ? fx ?? day(own) : day(f.currency); return rate ? f.value / rate : null; };
     const total = (all: { value: number; currency: string }[]) => all.reduce<number | null>((sum, f) => { const v = euros(f); return sum == null || v == null ? null : sum + v; }, 0);
     const feesEur = total(fees), heldEur = total(held);
-    if (price != null && quoted.currency !== own) { const from = day(quoted.currency), to = own === 'EUR' ? 1 : fx ?? day(own); price = from && to ? price / from * to : null; }
+    if (price != null && quoted.currency !== own) {
+      const from = day(quoted.currency), to = own === 'EUR' ? 1 : fx ?? day(own);
+      price = from && to ? price / from * to : null;
+      result.converted = true;
+    }
     let amountEur: number | null = 0;
     if (trade) {
       const before = o.amount ? euros(paid!) : price == null ? null : euros({ value: Math.abs((o.shares ?? 0) * price), currency: own });
