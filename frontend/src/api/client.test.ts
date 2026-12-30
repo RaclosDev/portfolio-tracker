@@ -252,7 +252,44 @@ describe('cliente de la API: tope de tiempo', () => {
   });
 });
 
+describe('cliente de la API: la hora del servidor', () => {
+  afterEach(() => { vi.useRealTimers(); });
+  const NOW = Date.parse('2026-12-30T10:00:00Z');
+  const HOUR = 3600_000;
+  it.each([
+    ['5 min adelantado', 300_000, 0], ['un día adelantado', 24 * HOUR, 0], ['5 min atrasado', -300_000, 0],
+    ['adelantado y con precios de hace 14 h', 300_000, 14 * HOUR], ['en hora y con precios de hace 14 h', 0, 14 * HOUR],
+  ])('reloj %s: la edad de los precios es la de verdad', async (_, ahead, age) => {
+    const { api } = await load();
+    vi.useFakeTimers({ now: NOW + ahead, toFake: ['Date'] });
+    const view = { operations: [], instruments: [], quotes: {}, generatedAt: new Date(NOW - age).toISOString() };
+    const answer = (body: unknown) => new Response(JSON.stringify(body), { headers: { Date: new Date(NOW).toUTCString() } });
+    handler = (url) => answer(url.includes('bootstrap') ? { settings: {}, lists: [], portfolio: view, watchlist: null } : { ...view, throttledUntil: new Date(NOW + 60_000).toISOString() });
+    const portfolio = await api.portfolio();
+    for (const { generatedAt } of [portfolio, (await api.bootstrap(null, 'cartera')).portfolio]) expect(Date.now() - Date.parse(generatedAt)).toBe(age);
+    expect(Date.parse(portfolio.throttledUntil!) - Date.now()).toBe(60_000);
+  });
+
+  it('una respuesta lenta no es un reloj cambiado, y sin cabecera no se toca nada', async () => {
+    const { api } = await load();
+    const generatedAt = new Date(NOW - 5_000).toISOString();
+    vi.useFakeTimers({ now: NOW + 20_000, toFake: ['Date'] });
+    for (const headers of [{ Date: new Date(NOW).toUTCString() }, undefined]) {
+      handler = () => new Response(JSON.stringify({ operations: [], instruments: [], quotes: {}, generatedAt }), { headers });
+      expect((await api.portfolio()).generatedAt).toBe(generatedAt);
+    }
+  });
+});
+
 describe('cliente de la API: escrituras', () => {
+  it('borrar lo que ya no está es haberlo borrado', async () => {
+    const { api } = await load();
+    handler = () => json(404, { error: 'No encontrado.' });
+    for (const gone of [api.deleteItem(1), api.deleteList(1), api.deleteOperation(1)]) await expect(gone).resolves.toBeUndefined();
+    handler = () => json(409, { error: 'Ha cambiado.' });
+    await expect(api.deleteItem(1)).rejects.toThrow('Ha cambiado.');
+  });
+
   const timeout = () => { throw Object.assign(new Error('signal timed out'), { name: 'TimeoutError' }); };
 
   it('sin respuesta no afirma que no se ha guardado; una lectura conserva su error', async () => {
