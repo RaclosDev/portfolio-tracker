@@ -3203,7 +3203,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
                 {i > 0 && btn('up', 'Subir el panel', () => setIndicators(movePane(indicators, p.key, -1)), i === 1)}
                 {i > 0 && btn('down', 'Bajar el panel', () => setIndicators(movePane(indicators, p.key, 1)), i === paneBoxes.length - 1)}
                 {btn(isMax ? 'restore' : 'maximize', isMax ? 'Restaurar el panel' : 'Maximizar el panel', () => setMaxPane(isMax ? null : p.key))}
-                {i > 0 && btn(isMin ? 'maximize' : 'minimize', isMin ? 'Desplegar el panel' : 'Plegar el panel', () => setCollapsed(isMin ? collapsed.filter((k) => k !== p.key) : [...collapsed, p.key]))}
+                {i > 0 && btn(isMin ? 'unfold' : 'minimize', isMin ? 'Desplegar el panel' : 'Plegar el panel', () => setCollapsed(isMin ? collapsed.filter((k) => k !== p.key) : [...collapsed, p.key]))}
                 {i > 0 && btn('close', 'Quitar el panel', () => removeIndicators(indicators.filter((i) => paneOf(i) === p.key).map((i) => i.id)))}
                 </>}
               </div>
