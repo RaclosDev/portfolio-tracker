@@ -486,6 +486,8 @@ button.chip { border: 0; cursor: help; }
 .th-btn { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
 .th-btn:focus-visible { outline: 2px solid var(--accent); border-radius: 3px; }
 .al-right .th-btn { flex-direction: row; }
+/* «Última sesión», en dos líneas: la columna no crece y las demás no se mueven. */
+.wl-table--watchlist th:is(.col-price, .col-mobile-price) .th-btn > span:first-child { width: min-content; line-height: 1.2; white-space: normal; }
 .sort-ind { font-size: var(--fs-3xs); width: 8px; }
 .wl-table--watchlist th[aria-sort] {
   color: var(--text);

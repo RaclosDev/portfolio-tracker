@@ -9,12 +9,13 @@ import { beforeAsking } from '../../api/userData.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { Dialog } from '../../components/Dialog.tsx';
-import { undoLevel } from './sell.ts';
+import { redoLevel, undoLevel } from './sell.ts';
 import { errorText, toast } from '../../components/feedback.tsx';
 import { HighlightsSkeleton, TableSkeleton } from '../../components/Skeleton.tsx';
 import { touchedKey, useTouchedOrders } from '../../components/TouchedOrders.tsx';
 import { Highlights, goToRow } from './Highlights.tsx';
 import { SideFilter, StatusFilter, filterRow, type Filter } from './StatusFilter.tsx';
+import { dayLabel } from '../../components/QuoteAge.tsx';
 import { TagFilters, filterMarket, rowType, type MarketFilter, type TypeFilter } from './TagFilters.tsx';
 import { WatchlistTable, type Tag } from './WatchlistTable.tsx';
 import { filterSide, type Side } from './side.ts';
@@ -124,10 +125,16 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   const save = useRef(saveItem);
   useLayoutEffect(() => { save.current = saveItem; });
   const [saveLevel] = useState(() => createLevelSaver((id, data) => whileSaving(save.current({ id, data })), setEdits));
-  const onSaveLevel = (row: WatchlistRow, index: number, value: number | null, side: 'buy' | 'sell' = 'buy') => {
+  const onSaveLevel = (row: WatchlistRow, index: number, value: number | null, side: 'buy' | 'sell' = 'buy', retry = false) => {
     const field = side === 'sell' ? 'sellPrices' : 'buyPrices';
     const was = row.item[field]?.[index];
-    saveLevel(row.item, side, index, value).then(() => {
+    // Al reintentar, sobre los precios de ahora: con los de la fila de entonces se deshacía lo cambiado después.
+    const saving = retry ? api.items().then((all) => {
+      const now = all.find((i) => i.id === row.item.id);
+      if (!now) throw new Error();
+      return saveLevel(now, side, index, (current) => redoLevel(current, index, was, value));
+    }) : saveLevel(row.item, side, index, value);
+    saving.then(() => {
       if (was == null) return;
       toast(`${side === 'sell' ? 'Venta' : 'Compra'} ${index + 1} de ${row.item.name ?? row.item.symbol}: ${value == null ? 'quitada' : 'cambiada'}.`, {
         action: { label: 'Deshacer', about: `level:${row.item.id}:${side}:${index}`, onClick: async () => {
@@ -137,7 +144,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
         } },
       });
     }, (e) => {
-      const again = () => onSaveLevel(row, index, value, side);
+      const again = () => onSaveLevel(row, index, value, side, true);
       // Con la sesión caducada se guarda solo al volver a entrar: «Reintentar» se iba antes de escribir la contraseña.
       if (e instanceof ApiError && e.status === 401) return afterSignIn(again);
       toast(errorText(e, `No se pudo guardar el precio de ${side === 'sell' ? 'venta' : 'compra'}.`),
@@ -192,6 +199,8 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
     const opened = openId == null || match.some((r) => r.item.id === openId) ? undefined : view?.rows.find((r) => r.item.id === openId);
     return opened ? [...match, opened] : match;
   }, [sided, side, filter, typed, view, openId]);
+  /** La búsqueda no encuentra nada y solo queda la ficha abierta. */
+  const unfound = !!typed.trim() && rows.length === 1 && rows[0]!.item.id === openId && !rowText(rows[0]!).includes(fold(typed.trim()));
   // «Compra 9 · Venta 6» cuentan lo que se vería con el estado y la búsqueda puestos.
   const counted = useMemo(() => {
     const q = fold(typed.trim());
@@ -238,6 +247,20 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
       {view && <StatusFilter rows={sided} side={side} bands={settings.bands} names={settings.statusNames} value={filter} onChange={setFilter} />}
       <TagFilters type={typeFilter} onType={setTypeFilter} currency={currencyFilter} currencies={currencies} onCurrency={setCurrencyFilter} market={marketFilter} onMarket={setMarketFilter} names={settings.tagNames} />
     </>
+  );
+
+  const day = dayLabel((view?.rows ?? []).map(({ quote }) => ({ quote, dayChangeEur: quote?.changePct ?? null })));
+  const nothing = (
+    <div className="empty">
+      <p>{search.trim() ? `Sin resultados para «${search.trim()}»` : 'Ningún valor con estos filtros'}</p>
+      <button
+        type="button"
+        className="btn"
+        onClick={showAll}
+      >
+        {search.trim() && !activeFilters && side === 'all' ? 'Borrar la búsqueda' : 'Ver todos'}
+      </button>
+    </div>
   );
 
   return (
@@ -327,6 +350,8 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
       )}
       {view && view.rows.length > 0 && (
         <>
+          {/* Con una ficha abierta, encima de la tabla: debajo de ella no se veía. */}
+          {unfound && nothing}
           <WatchlistTable
             rows={rows}
             listId={listId!}
@@ -346,19 +371,9 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
             holdings={isVisited ? undefined : holdings}
             allRows={locate !== null}
             side={side}
+            day={day}
           />
-          {rows.length === 0 && (
-            <div className="empty">
-              <p>{search.trim() ? `Sin resultados para «${search.trim()}»` : 'Ningún valor con estos filtros'}</p>
-              <button
-                type="button"
-                className="btn"
-                onClick={showAll}
-              >
-                {search.trim() && !activeFilters && side === 'all' ? 'Borrar la búsqueda' : 'Ver todos'}
-              </button>
-            </div>
-          )}
+          {rows.length === 0 && nothing}
         </>
       )}
     </>

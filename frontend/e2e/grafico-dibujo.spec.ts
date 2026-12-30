@@ -482,3 +482,47 @@ test('al imprimir con varios gráficos sale la página de detrás, no su marco v
   await page.emulateMedia({ media: 'print' });
   await expect(page.locator('.xp-grid')).toBeHidden();
 });
+
+test.describe('con otro dispositivo', () => {
+  const flat = (id: string, p: number): Drawing => ({ id, type: 'hline', points: [{ t: days.at(-30)!, p }] });
+  /** Se vuelve a la app hasta que se cumpla: lo leído hace menos de cinco segundos no se vuelve a pedir. */
+  const back = (page: Page, check: () => Promise<void>) => expect(async () => {
+    await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange', { bubbles: true })); });
+    await check();
+  }).toPass({ timeout: 15_000, intervals: [500] });
+
+  test('al volver se ve lo que ha dibujado y lo que ha borrado, y «Deshacer» no lo devuelve', async ({ page }) => {
+    const { chart, saved, line } = await open(page);
+    const trash = chart.getByRole('button', { name: 'Eliminar dibujos' });
+    const undo = chart.getByRole('button', { name: 'Deshacer', exact: true }).first();
+    await line();
+    saved.drawings = [];
+    await back(page, () => expect(trash).toBeDisabled({ timeout: 400 }));
+    await undo.click();
+    await expect(undo).toBeDisabled();
+    await expect(trash).toBeDisabled();
+    expect(saved.drawings).toEqual([]);
+    saved.drawings = [flat('otro', 10)];
+    await back(page, () => expect(trash).toBeEnabled({ timeout: 400 }));
+  });
+
+  test('lo suyo no entra a mitad de un arrastre, y al soltar quedan los dos', async ({ page }) => {
+    const { chart, saved, at, line } = await open(page);
+    await line();
+    const mine = saved.drawings[0]!;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(5_200);
+    await page.mouse.move(...at(265, 225));
+    await page.mouse.down();
+    await page.mouse.move(...at(275, 235), { steps: 3 });
+    saved.drawings = [mine, flat('otro', 10)];
+    const read = page.waitForResponse((r) => r.url().includes('/drawings') && r.request().method() === 'GET');
+    await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange', { bubbles: true })); });
+    await read;
+    await page.mouse.move(...at(300, 260), { steps: 3 });
+    await page.mouse.up();
+    await expect.poll(() => saved.drawings.find((d) => d.id === mine.id)?.points[0]!.p).not.toBe(mine.points[0]!.p);
+    expect(saved.drawings.map((d) => d.id)).toEqual([mine.id, 'otro']);
+    await expect(chart.getByRole('button', { name: 'Eliminar dibujos' })).toBeEnabled();
+  });
+});

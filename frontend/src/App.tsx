@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, localToday, type CarteraView, type Item, type ItemPatch, type OperationInput, type TouchedOrder, type SymbolSearchResult, type WatchlistRow, type WatchlistView } from '@/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, DEMO, sessionHinted } from './api/client.ts';
@@ -19,6 +19,7 @@ import { applyAppearance, applyColors } from './lib/theme.ts';
 import { usePrompt } from './components/usePrompt.tsx';
 import { openOnArrival } from './features/watchlist/Highlights.tsx';
 import { justPlaced, switchSection } from './lib/sectionScroll.ts';
+import { isHere, useGo } from './lib/useGo.ts';
 import { WatchlistPage } from './features/watchlist/WatchlistPage.tsx';
 import { APP_ICON } from './components/appIcon.ts';
 import { Icon } from './components/Icon.tsx';
@@ -34,12 +35,10 @@ import { keptSearch, valueParam } from './lib/valueParam.ts';
 import { setPrivate, usePrivate } from './lib/privacy.ts';
 import { usePullToRefresh } from './lib/usePullToRefresh.ts';
 import { ListMenu } from './components/ListMenu.tsx';
-import { PushBanner } from './components/PushBanner.tsx';
 import { PortfolioSkeleton } from './components/Skeleton.tsx';
 import { SyncStatus } from './components/SyncStatus.tsx';
 import { TouchedOrdersButton, touchedDraft } from './components/TouchedOrders.tsx';
 import { UpdateBanner } from './components/UpdateBanner.tsx';
-import { AndroidAppBanner } from './components/AndroidAppBanner.tsx';
 import { SymbolPicker } from './features/items/SymbolPicker.tsx';
 import { boughtDraft, incomeDraft, soldDraft } from './features/items/boughtDraft.ts';
 import { afterSplit, alertsAfterSplit } from './features/watchlist/afterSplit.ts';
@@ -103,6 +102,7 @@ export function App() {
 
 function AppScreen({ route }: { route: AppRoute }) {
   const navigate = useNavigate();
+  const go = useGo();
   const { pathname, search } = useLocation();
   const settingsQ = useSettings();
   const listsQ = useLists();
@@ -156,8 +156,8 @@ function AppScreen({ route }: { route: AppRoute }) {
   const onPortfolio = page === 'cartera';
   /** Ir a la cartera: se queda en la pestaña abierta si ya se está en ella; si no, en la última que se usó. */
   const goCartera = useCallback(() => {
-    if (route.page !== 'cartera') switchSection(pathname, lastCarteraPath(), navigate);
-  }, [route.page, pathname, navigate]);
+    if (route.page !== 'cartera') switchSection(pathname, lastCarteraPath(), go);
+  }, [route.page, pathname, go]);
   // La cartera es el destino más probable: su trozo se descarga solo, poco después de arrancar.
   useEffect(() => {
     if (slowConnection()) return;
@@ -492,6 +492,11 @@ function AppScreen({ route }: { route: AppRoute }) {
     ? (pf.data?.instruments ?? []).filter((i) => i.symbol && pf.data!.quotes[i.symbol]?.stale).map((i) => i.name ?? i.symbol!)
     : (view?.rows ?? []).filter((r) => !r.quote || r.quote.stale).map((r) => r.item.name ?? r.quote?.name ?? r.item.symbol);
   const online = useOnline();
+  // Si no se pudo bajar (sin conexión), se vuelve a pedir al volver la red.
+  const [Banners, setBanners] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    if (!EMBED && online && !Banners) void preloadQuietly(() => import('./components/DeviceBanners.tsx').then((m) => setBanners(() => m.default)));
+  }, [online, Banners]);
   const updateLabel = manualRefreshing ? 'Actualizando…'
     : !online ? `Sin conexión · precios de ${timeAgo(generatedAt, now)}`
     : refetchFailed ? `Sin conexión con el servidor · precios de ${timeAgo(generatedAt, now)}`
@@ -538,7 +543,7 @@ function AppScreen({ route }: { route: AppRoute }) {
     const name = await ask('Nueva lista', 'Nombre de la lista', '', 'Crear lista', async (n) => { ({ id } = await createList.mutateAsync(n)); });
     if (!name || id == null) return;
     await backSettled();
-    navigate(listPath(id));
+    go(listPath(id));
     return id;
   };
 
@@ -563,7 +568,7 @@ function AppScreen({ route }: { route: AppRoute }) {
     ...recent,
   ];
 
-  const openList = (id: number) => (onPortfolio ? switchSection(pathname, listPath(id), navigate) : navigate(listPath(id)));
+  const openList = (id: number) => (onPortfolio ? switchSection(pathname, listPath(id), go) : go(listPath(id)));
 
   const renameCurrentList = async () => {
     if (!selectedList || isVisited) return;
@@ -643,6 +648,16 @@ function AppScreen({ route }: { route: AppRoute }) {
     setTimeout(run, 0);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Va a la fila de un valor en su lista y, con `open`, abre su ficha. */
+  const goToValue = (item: { id: number; listId: number }, open = false) => {
+    const first = () => {
+      if (open) openOnArrival();
+      setLocate(item.id);
+    };
+    if (isHere(listPath(item.listId))) first();
+    else go(listPath(item.listId), { first });
+  };
+
   /** Abre la ficha de un valor desde un aviso (la campana o la notificación): en su lista o, si no está en ninguna, la previa. */
   const lastOpen = useRef(0);
   const openValue = async (symbol: string, fromNotification = false) => {
@@ -660,9 +675,7 @@ function AppScreen({ route }: { route: AppRoute }) {
     if (!item) return setPeek({ symbol });
     await backSettled();
     if (mine !== lastOpen.current) return;
-    openOnArrival();
-    setLocate(item.id);
-    if (window.location.pathname !== `${DEMO ? '/demo' : ''}${listPath(item.listId)}`) navigate(listPath(item.listId));
+    goToValue(item, true);
   };
   // Notificación tocada, con la app cerrada o abierta: `/lista/4?valor=IBE.MC`.
   useEffect(() => {
@@ -812,8 +825,7 @@ function AppScreen({ route }: { route: AppRoute }) {
       <main className="content" id="contenido" tabIndex={-1} data-path={pathname}>
         <h1 className="sr-only">{title}</h1>
         <UpdateBanner />
-        {!EMBED && !DEMO && <AndroidAppBanner />}
-        {!EMBED && <PushBanner />}
+        {Banners && <Banners />}
         {throttleMin != null && (
           <p className="notice" role="status">
             La fuente de precios ha pedido ir más despacio. Mientras tanto ves los últimos precios guardados; se vuelve a consultar en{' '}
@@ -834,8 +846,7 @@ function AppScreen({ route }: { route: AppRoute }) {
               onOperationUndone={operationUndone}
               onWatch={(value, item) => {
                 if (!item) return setPeek(value);
-                setLocate(item.id);
-                navigate(listPath(item.listId));
+                goToValue(item);
               }}
             />
           </Suspense>
@@ -887,8 +898,8 @@ function AppScreen({ route }: { route: AppRoute }) {
               // Tras cerrarse del todo el diálogo: su vuelta atrás en el historial repone el desplazamiento.
               const to = addTo ?? ownListId;
               void backSettled().then(() => {
-                if (to != null && (onPortfolio || to !== listId)) navigate(listPath(to));
-                setLocate(id);
+                if (to != null) goToValue({ id, listId: to });
+                else setLocate(id);
               });
             }}
           />

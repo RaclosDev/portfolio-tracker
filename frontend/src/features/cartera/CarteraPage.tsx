@@ -13,6 +13,7 @@ import { dayLabel } from '../../components/QuoteAge.tsx';
 import { backSettled, keepingDepth } from '../../components/backClose.ts';
 import { confirmLeave } from '../../components/unsaved.ts';
 import { tabListKeys } from '../../lib/tabs.ts';
+import { useGo } from '../../lib/useGo.ts';
 import { PortfolioCharts, PortfolioMix } from './PortfolioCharts.tsx';
 import { ExposureView } from './ExposureView.tsx';
 import { SplitNotice } from './SplitNotice.tsx';
@@ -84,11 +85,11 @@ function Breakdown({ model, className = '' }: { model: CarteraModel; className?:
 }
 
 function Totals({ model, mobile }: { model: CarteraModel; mobile: boolean }) {
-  const navigate = useNavigate();
+  const go = useGo();
   const s = model.valuation.summary;
   const complete = s.missing.length === 0;
   /** Qué valores han movido el día: «En cartera» por lo de hoy, solo en esta visita (el orden guardado no se toca). */
-  const openDay = () => navigate(carteraPath('abiertas'), { state: { daySort: s.dayChangeEur != null && s.dayChangeEur < 0 ? 'asc' : 'desc' } });
+  const openDay = () => go(carteraPath('abiertas'), { state: { daySort: s.dayChangeEur != null && s.dayChangeEur < 0 ? 'asc' : 'desc' } });
   // En el móvil, dos cifras por línea: desde 100.000 € van sin céntimos para no tocarse.
   const head = (v: number | null) => (mobile ? shortMoney(v, { cents: 100_000 }) : money(v, 'EUR', 2));
   return (
@@ -305,9 +306,10 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
   // La pestaña va en la URL (/cartera, /cartera/registro…): se puede enlazar y «Atrás» vuelve a la anterior.
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const go = useGo();
   const parsed = parseRoute(pathname);
   const tab: Tab = parsed?.page === 'cartera' ? parsed.tab : 'resumen';
-  const setTab = useCallback((next: Tab) => { if (next !== tab) navigate(carteraPath(next)); }, [navigate, tab]);
+  const setTab = useCallback((next: Tab) => { if (next !== tab) go(carteraPath(next)); }, [go, tab]);
   useEffect(() => localStorage.setItem(LS_CARTERA_TAB, tab), [tab]);
   /** Buscador común a todas las pestañas, siempre en el mismo sitio. En «En cartera» y «Cerradas» filtra los valores; Exposición y Registro lo aplican a sus filas. */
   const [search, setSearch] = useState('');
@@ -394,7 +396,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
     // Un filtro que ya deja ver ese valor se queda puesto.
     if (![...(model?.valuation.open ?? []), ...(model?.valuation.transit ?? []), ...(model?.valuation.closed ?? [])].some((r) => r.ticker === t)) setFilters(NO_FILTERS);
     setOpenTicker(t);
-    navigate(carteraPath([...(full?.valuation.open ?? []), ...(full?.valuation.transit ?? [])].some((r) => r.ticker === t) ? 'abiertas' : 'cerradas'));
+    go(carteraPath([...(full?.valuation.open ?? []), ...(full?.valuation.transit ?? [])].some((r) => r.ticker === t) ? 'abiertas' : 'cerradas'));
   };
   // El foco entra en ella en cuanto está puesta, también si para eso se ha cambiado de pestaña.
   useEffect(() => {

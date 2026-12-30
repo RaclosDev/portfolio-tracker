@@ -8,6 +8,12 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Cartera
 
+- Un valor comprado en euros que cotiza en otra divisa ya enseña bien su precio medio, y se pueden apuntar más compras y guardar sus datos (#382).
+- Al cambiar de valor en una operación nueva, el ticker cambia con él (#382).
+- «Vender todas» escribe la cantidad exacta (#382).
+- El Registro no se queda vacío por un filtro que ya no existe (#382).
+- Una compra a 0 € explica cómo apuntar acciones gratis (#382).
+- Al guardar una operación, los errores del servidor salen junto a su campo y sin nombres técnicos (#381).
 - Una venta sin precio ni total ya no se guarda con 0 €: se pide el importe. Un 0 escrito a propósito sigue valiendo (#373).
 - Al cambiar una operación a un valor en otra divisa, el cambio es el de ese día y no un 1 (#373).
 - Una compra guardada en euros sigue en euros al abrirla, aunque la cotización sea de otra bolsa (#373).
@@ -20,6 +26,9 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Importar
 
+- Dos extractos distintos del mismo bróker, o uno repetido tras cambiar el bróker en el Registro, ya no duplican operaciones (#385).
+- Si corregiste a mano una operación importada, al volver a importar el archivo se pregunta en vez de añadirla otra vez (#385).
+- DEGIRO: el coste de una orden ejecutada en varias partes se cuenta una sola vez (#385).
 - Importar de varios brókeres: un split ya no se apunta dos veces, el dividendo de cada bróker entra y dos empresas con el mismo código se pueden separar (#374).
 - Lo repetido sale al final, y en tu Excel se pregunta también al cambiar la comisión o el tipo (#374).
 - Si vinculas un valor del archivo a uno de tu cartera, se recuerda en ese navegador y al mes siguiente no se duplica (#363).
@@ -31,6 +40,10 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Copias y Excel
 
+- Al quitar una orden desde el Excel ya no queda su fecha: la siguiente no nace caducada (#383).
+- La vista previa enseña cómo quedará cada orden y avisa si se quita (#383).
+- Los importes a invertir cambiados en el Excel cuentan aunque se cambie el título, y se avisa si están en otra divisa (#383).
+- Tras restaurar en otro dispositivo, el efectivo se corrige solo aunque falle la conexión (#383).
 - Excel de listas: cuentan los importes y las órdenes que cambies, y la vista previa los enseña bajo cada valor (#372).
 - Un apóstrofo en el nombre de una lista ya no impide exportar (#372).
 - Excel propio: si una fila corrige una operación ya guardada, se avisa en vez de añadirla otra vez; lo escrito a mano se comprueba (#367).
@@ -44,6 +57,11 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Evolución y renta
 
+- «Hoy» solo aparece si todo lo que suma es de la sesión de hoy; si no, «Última sesión». Igual en el Resumen, En cartera, la ficha y el widget (#380).
+- La ficha de un fondo dice de qué día es su variación (#380).
+- El PDF lleva la hora en que se imprime, el nombre de la pestaña y avisa si hay filtros puestos (#380).
+- Un bróker o un sector llamado «Otros» sale bien en Reparto (#380).
+- Textos corregidos en la ayuda de retenciones y en la imagen de Evolución (#380).
 - El PDF hecho desde el móvil sale igual que desde el ordenador, sin columnas cortadas ni hojas en blanco (#371).
 - Renta: un nombre largo ya no esconde columnas en tableta (#371).
 - «vs índice» avisa solo cuando faltan precios del índice, y los vuelve a pedir (#371).
@@ -54,6 +72,10 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Vigilar y avisos
 
+- Las listas y carteras de más de 100 valores ya enseñan la tendencia de todos (#381).
+- La ficha ya no se cierra sola al cambiar el precio con un filtro puesto ni al vender todo: va con su valor (#378).
+- En la cabecera de la ficha, la variación indica su día si no es de hoy (#378).
+- Un índice ya no ofrece «Compra», el consenso sale con dos decimales y los símbolos largos no pisan el precio (#378).
 - Una orden anterior a un split ya no sale como «Orden completada» tras actualizarse la app (#369).
 - Un aviso o una orden guardados mientras la app se actualiza se vigilan a los dos minutos, no horas después (#369).
 - Quitar un valor y deshacerlo ya no repite sus avisos (#368).
@@ -64,12 +86,20 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Gráfico
 
+- Al apuntar un split se ajustan también tus avisos de precio, y «Deshacer» los devuelve (#384).
+- Con varios gráficos, mover la vista ya no encoge el gráfico (#384).
+- La línea horizontal del «+» del eje sale con tu plantilla predeterminada (#384).
+- Imprimir con varios gráficos abiertos ya no saca una hoja casi vacía (#384).
 - Una línea horizontal con aviso se puede elegir, mover y borrar; al moverla, el aviso va con ella (#375).
 - La repetición ya no enseña compras, ventas ni avisos posteriores, y su imagen lleva la fecha de la vela (#375).
 - En valores recién salidos a bolsa, las líneas hacia el futuro van al ritmo correcto (#375).
 
 ### Sin conexión
 
+- Con el reloj del móvil o del ordenador cambiado, la app ya no dice que los precios recién llegados son de hace rato, ni pide la cartera cada diez segundos (#379).
+- Si se corta la conexión al cambiar o borrar algo, la pantalla se pone al día con lo que de verdad quedó guardado (#379).
+- Si al abrir no se puede comprobar si hay una versión nueva, se vuelve a mirar más tarde (#379).
+- Sin conexión y con la app guardada incompleta, sale el aviso con «Reintentar» en vez de una pantalla en blanco (#379).
 - Con mala cobertura la app se abre a los cinco segundos con lo último guardado, y ya no se recarga sola (#370).
 - Lo que falló al cargar se actualiza en cuanto vuelve la red (#370).
 - Si los precios tardan en llegar, se dice de cuándo son los que se ven (#370).
