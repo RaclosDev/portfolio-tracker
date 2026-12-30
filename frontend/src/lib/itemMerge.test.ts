@@ -36,6 +36,46 @@ describe('mergeLevels', () => {
     expect(undo([48, 45], [45], [45, 44, 43])).toEqual([45, 44, 43]);
   });
 
+  const lists = (prices: number[]): number[][] => [[], ...prices.flatMap((a) => [[a], ...prices.filter((b) => b !== a).flatMap((b) => [[a, b], ...prices.filter((c) => c !== a && c !== b).map((c) => [a, b, c])])])];
+
+  it('sin nadie más, exactamente lo escrito: todas las listas de 0 a 3 precios, también deshacer y repetir', () => {
+    const all = lists([4.7, 40, 43, 45, 47, 49, 490]);
+    expect(all).toHaveLength(260);
+    const wrong: string[] = [];
+    for (const seen of all) for (const mine of all) {
+      for (const got of [mergeLevels(seen, mine, seen), mergeLevels(seen, mine, seen, true), mergeLevels(seen, mine, mine)]) if (`${got}` !== `${mine}`) wrong.push(`${seen} | ${mine} → ${got}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('con otro dispositivo: lo escrito está siempre, no aparece nada que nadie haya puesto y repetirlo no quita ni añade', () => {
+    const few = lists([4.7, 45, 47, 49]);
+    const cases = few.flatMap((seen) => few.flatMap((mine) => few.map((now) => [seen, mine, now] as const)));
+    // Con más precios, al azar: todos los casos serían millones.
+    const many = lists([4.7, 40, 41, 43, 45, 47, 49, 490]);
+    let seed = 7;
+    const any = () => many[((seed = (seed * 1103515245 + 12345) & 0x7fffffff) >> 8) % many.length]!;
+    for (let i = 0; i < 50_000; i++) cases.push([any(), any(), any()]);
+    const wrong: string[] = [];
+    for (const [seen, mine, now] of cases) {
+      const got = mergeLevels(seen, mine, now);
+      const back = mergeLevels(seen, mine, now, true);
+      const typed = mine.filter((p, i) => !seen.includes(p) || (seen.length === mine.length && seen[i] !== p));
+      const theirs = now.filter((p) => !seen.includes(p));
+      const bad = got.length > 3 || new Set(got).size < got.length
+        || typed.some((p) => !got.includes(p))
+        || [...got, ...back].some((p) => !mine.includes(p) && !now.includes(p))
+        // Quitado aquí, no vuelve; quitado allí y sin tocar aquí, tampoco.
+        || got.some((p) => seen.includes(p) && !mine.includes(p))
+        || mine.some((p) => !typed.includes(p) && got.includes(p) !== now.includes(p))
+        // Al deshacer, lo del otro se queda.
+        || theirs.some((p) => !back.includes(p)) || back.length > 3
+        || `${mergeLevels(seen, mine, got).sort()}` !== `${[...got].sort()}`;
+      if (bad) wrong.push(`${seen} | ${mine} | ${now} → ${got} ; ${back} ; otra vez ${mergeLevels(seen, mine, got)}`);
+    }
+    expect(wrong.slice(0, 20)).toEqual([]);
+  });
+
   /** Dos dispositivos que miran, cambian y guardan cuando les parece, con respuestas perdidas que se repiten. */
   it('dos dispositivos al azar: a nadie le desaparece un nivel que el otro no ha tocado', () => {
     let seed = 7;
@@ -76,6 +116,13 @@ describe('mergeLevels', () => {
 });
 
 describe('mergeItem', () => {
+  it('deshacer deja como esté lo que se ha vuelto a cambiar (un split)', () => {
+    const after = { buyPrices: [48], sellPrices: [], orderActive: true, orderPrice: 48, brokerTarget: 60 } as unknown as Item;
+    const before = { buyPrices: [480], sellPrices: [], orderPrice: 480, brokerTarget: 600 };
+    expect(mergeItem(after, before, after, true)).toEqual(before);
+    expect(mergeItem(after, before, { ...after, buyPrices: [47], orderPrice: null }, true)).toEqual({ buyPrices: [47], sellPrices: [], brokerTarget: 600 });
+  });
+
   const seen = { buyPrices: [48, 45], sellPrices: [60], orderActive: true, orderPrice: 48, orderUntil: '2027-01-15' } as Item;
   it('compras y ventas, y lo demás tal cual', () => {
     expect(mergeItem(seen, { buyPrices: [47, 45], sellPrices: [61], notes: 'n' }, { ...seen, buyPrices: [48, 44], sellPrices: [60, 65] }))

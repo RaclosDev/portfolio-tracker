@@ -186,6 +186,42 @@ test('en la ficha, lo mismo; y si el otro quita el valor, lo escrito sigue y se 
   await expect(page.locator('.name-btn')).toHaveCount(0);
 });
 
+test('en la ficha, bajar los tres precios dos puestos guarda lo escrito', async ({ page }) => {
+  const { state } = await own(page);
+  state.item.buyPrices = [9, 8, 7];
+  await page.goto('/lista/1');
+  await page.locator('.name-btn').first().click();
+  const sheet = page.locator('form.sheet');
+  await sheet.getByRole('button', { name: /^Editar precios/ }).click();
+  for (const [i, v] of ['7', '6', '5'].entries()) await sheet.locator(`[data-field="l${i}"]`).fill(v);
+  await sheet.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.locator('.toast', { hasText: 'cambios guardados' })).toBeVisible();
+  expect(state.item.buyPrices).toEqual([7, 6, 5]);
+});
+
+test('una errata corregida enseguida, con el primer envío perdido, no deja un precio de más ni un error', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'en el móvil se edita en la ficha');
+  const { s, state } = await own(page);
+  const answer = s.intercept!;
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  let first = true;
+  s.intercept = async (route, path, method) => {
+    if (first && method === 'PATCH' && path === '/api/items/7') { first = false; await held; await route.abort(); return true; }
+    return answer(route, path, method);
+  };
+  await page.goto('/lista/1');
+  for (const value of ['0,85', '8,5']) {
+    await page.getByRole('button', { name: /^Cambiar compra 1/ }).click();
+    await page.locator('.cell-input').fill(value);
+    await page.keyboard.press('Enter');
+  }
+  release();
+  await expect(page.locator('.toast', { hasText: 'cambiada' })).toBeVisible();
+  await expect(page.locator('.toast')).toHaveCount(1);
+  expect(state.item.buyPrices).toEqual([8.5]);
+});
+
 test('mientras se reintenta un precio se ve el nuevo; si el valor ya no está, se dice sin ofrecer otro intento', async ({ page, isMobile }) => {
   test.skip(isMobile, 'en el móvil se edita en la ficha');
   const { s, state } = await own(page);

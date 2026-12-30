@@ -125,8 +125,8 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   const { mutateAsync: saveItem } = useSaveItem(true);
   const save = useRef(saveItem);
   useLayoutEffect(() => { save.current = saveItem; });
-  const [saveLevel] = useState(() => createLevelSaver((id, field, { from, to, undo }) =>
-    whileSaving(save.current({ seen: { id, [field]: from } as unknown as Item, data: { [field]: to }, undo })), setEdits));
+  const [saveLevel] = useState(() => createLevelSaver((id, field, { from, to, undo, known = from }) =>
+    whileSaving(save.current({ seen: { id, [field]: known } as unknown as Item, data: { [field]: to }, undo })), setEdits));
   /** El valor como está ahora en pantalla (si sigue): para deshacer o reintentar, el de entonces ya no vale. */
   const shown = useRef((item: Item) => item);
   useLayoutEffect(() => { shown.current = (item) => served?.rows.find((r) => r.item.id === item.id)?.item ?? item; });
@@ -141,6 +141,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
           saveLevel(shown.current(row.item), side, () => ({ from: done.to, to: done.from, undo: true })) as Promise<void> },
       });
     }, (e) => {
+      if (done.over) return; // ya va otro precio detrás
       const again = () => onSaveLevel(row, index, value, side, done);
       // Con la sesión caducada se guarda solo al volver a entrar: «Reintentar» se iba antes de escribir la contraseña.
       if (e instanceof ApiError && e.status === 401) return afterSignIn(again);

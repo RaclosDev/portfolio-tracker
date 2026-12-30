@@ -5,50 +5,48 @@ function pairs(from: readonly number[], to: readonly number[]): number[] {
   const walk = (i: number, j: number): { cost: number; at: number[] } => {
     if (i === from.length) return { cost: to.length - j, at: [] };
     const gone = walk(i + 1, j);
-    const options = [{ cost: gone.cost + 1, at: [-1, ...gone.at] }];
+    let best = { cost: gone.cost + 1, at: [-1, ...gone.at] };
     for (let k = j; k < to.length; k++) {
+      const [a, b] = [from[i]!, to[k]!];
+      // El que sigue en la otra lista no es otro cambiado: ha cambiado de puesto.
+      if (a !== b && (to.includes(a) || from.includes(b))) continue;
       const rest = walk(i + 1, k + 1);
-      options.push({ cost: rest.cost + k - j + (from[i] === to[k] ? 0 : 1 + Math.abs(Math.log(to[k]! / from[i]!))), at: [k, ...rest.at] });
+      const cost = rest.cost + k - j + (a === b ? 0 : 1 + Math.min(0.9, Math.abs(Math.log(b / a)) / 10));
+      if (cost < best.cost) best = { cost, at: [k, ...rest.at] };
     }
-    return options.reduce((a, b) => (b.cost < a.cost ? b : a));
+    return best;
   };
   return walk(0, 0).at;
 }
 
 /**
- * Precios de compra (o de venta) que hay que guardar cuando otro dispositivo ha podido cambiarlos: lo que va de `seen` (lo
- * que se vio) a `mine` (lo que se ha puesto), hecho sobre `now`. El servidor sustituye la lista entera, y mandar la de aquí
- * deshacía el nivel que había tocado el otro. Si los dos han tocado el mismo, queda el de aquí;
- * quitar uno que el otro ha cambiado lo deja. Repetirlo no cambia nada.
+ * Precios de compra (o de venta) que hay que guardar cuando otro dispositivo ha podido cambiarlos: `mine` (lo que se ha
+ * puesto, partiendo de `seen`), con lo que el otro haya hecho en los demás (`now`). El servidor sustituye la lista entera, y
+ * mandar la de aquí deshacía el nivel que había tocado el otro. Sin nadie más es `mine` tal cual, en su orden; lo escrito
+ * aquí está siempre, y si los dos han tocado el mismo nivel, queda. Quitar uno que el otro ha cambiado lo deja.
  *
  * `undo`: al deshacer, lo que ya no está como se dejó no se toca.
  */
 export function mergeLevels(seen: readonly number[], mine: readonly number[], now: readonly number[], undo = false): number[] {
   const toMine = pairs(seen, mine);
   const toNow = pairs(seen, now);
-  /** Los que se han añadido justo detrás del nivel `i` de `seen` (con -1, delante de todos). */
-  const added = (list: readonly number[], at: number[], i: number) => {
-    if (at[i] === -1) return [];
-    const from = Math.max(-1, ...at.slice(0, i + 1)) + 1;
-    const to = at.slice(i + 1).find((k) => k >= 0) ?? list.length;
-    return list.slice(from, to);
-  };
-  let out: { price: number; from?: 'mine' | 'now' }[] = [];
-  for (let i = -1; i < seen.length; i++) {
-    if (i >= 0) {
-      const my = mine[toMine[i]!];
-      const its = now[toNow[i]!];
-      const touched = my !== seen[i] && (my === undefined || undo ? its === seen[i] : !now.includes(my));
-      const price = touched ? my : its;
-      if (price !== undefined) out.push({ price });
-    }
-    const theirs = added(now, toNow, i);
-    out.push(...theirs.map((price) => ({ price, from: 'now' as const })));
-    out.push(...added(mine, toMine, i).map((price) => ({ price, from: 'mine' as const })));
-  }
-  out = out.filter((l, i) => out.findIndex((x) => x.price === l.price) === i);
-  // Los dos han llenado el mismo hueco y no caben todos.
-  while (out.length > MAX_BUY_LEVELS) out.splice(out.findLastIndex((l) => l.from === (undo ? 'mine' : 'now')), 1);
+  /** `at`: su puesto en `now`. `extra`: el que se va si no caben todos. */
+  const out: { price: number; at: number; extra?: boolean }[] = [];
+  mine.forEach((price, i) => {
+    const was = seen.includes(price) ? seen.indexOf(price) : toMine.indexOf(i);
+    const at = toNow[was] ?? -1;
+    const written = !seen.includes(price) || (seen.length === mine.length && seen[i] !== price);
+    if (now.includes(price)) out.push({ price, at: now.indexOf(price) });
+    else if (written && (!undo || was < 0 || now.includes(seen[was]!))) out.push({ price, at, extra: undo && was < 0 });
+    else if (at >= 0 && !mine.includes(now[at]!)) out.push({ price: now[at]!, at });
+  });
+  now.forEach((price, at) => {
+    if (seen.includes(price) || out.some((l) => l.price === price)) return;
+    // Los dos han cambiado el mismo.
+    if (out.some((l) => l.at === at)) return;
+    out.splice(out.findLastIndex((l) => l.at >= 0 && l.at < at) + 1, 0, { price, at, extra: !undo });
+  });
+  while (out.length > MAX_BUY_LEVELS) out.splice(out.findLastIndex((l) => l.extra), 1);
   return out.map((l) => l.price);
 }
 
@@ -60,6 +58,8 @@ const SIDES = [
 /** Un cambio pensado sobre `seen`, hecho sobre `now`: los niveles, uno a uno; de una orden que sigue puesta, solo lo cambiado. */
 export function mergeItem(seen: Partial<Item>, patch: ItemPatch, now: Partial<Item>, undo = false): ItemPatch {
   const out: ItemPatch = { ...patch };
+  // Al deshacer, lo que se ha vuelto a cambiar se queda como esté.
+  if (undo) for (const key of Object.keys(patch) as (keyof Item & keyof ItemPatch)[]) if (!Array.isArray(patch[key]) && (now[key] ?? null) !== (seen[key] ?? null)) delete out[key];
   for (const [levels, active, ...rest] of SIDES) {
     const mine = patch[levels];
     if (mine) out[levels] = mergeLevels(seen[levels] ?? [], mine, now[levels] ?? [], undo);
