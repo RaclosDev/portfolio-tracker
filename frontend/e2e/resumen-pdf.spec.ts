@@ -16,3 +16,21 @@ test('el Resumen se coloca como en el papel antes de imprimir y vuelve a su siti
   expect(await cards()).toEqual(screen);
   expect(screen).not.toEqual(during);
 });
+
+test('desde el móvil, la gráfica sale a la medida del papel y no ampliada', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/demo/cartera');
+  for (const view of ['Resultado', 'vs índice']) {
+    await page.getByRole('button', { name: view }).click();
+    const box = page.locator('.portfolio-history__svg');
+    await expect(box).toBeVisible();
+    const screen = await box.getAttribute('viewBox');
+    const paper = await page.evaluate(() => {
+      window.dispatchEvent(new Event('beforeprint'));
+      return document.querySelector('.portfolio-history__svg')!.getAttribute('viewBox');
+    });
+    expect(Number(paper!.split(' ')[2])).toBeGreaterThan(600);
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    await expect(box).toHaveAttribute('viewBox', screen!);
+  }
+});

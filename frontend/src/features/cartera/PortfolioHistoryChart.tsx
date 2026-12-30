@@ -1,4 +1,4 @@
-import { axisEnds, dateLabel, NO_HISTORY, rangeLabel } from './historyRange.ts';
+import { axisEnds, dateLabel, NO_HISTORY, PAPER_WIDTH, rangeLabel } from './historyRange.ts';
 import { compactLabels, niceTicks } from './niceTicks.ts';
 import { type PortfolioHistoryPoint } from '@/shared';
 import { createPortal } from 'react-dom';
@@ -31,7 +31,8 @@ export function PortfolioHistoryChart({ points, mode, shareSlot, dateSlot }: {
   const field = mode === 'result' ? 'resultEur' : 'valueEur';
   const container = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const [width, setWidth] = useState(720);
+  const [measured, setWidth] = useState(720);
+  const width = printing ? PAPER_WIDTH : measured;
   useLayoutEffect(() => {
     const element = container.current;
     if (!element) return;

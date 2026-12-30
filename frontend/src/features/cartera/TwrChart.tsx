@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { api } from '../../api/client.ts';
 import { toast } from '../../components/feedback.tsx';
+import { usePrinting } from '../../lib/useMedia.ts';
 import { composeImage, shareImage, svgToCanvas } from '../../lib/shareImage.ts';
 import { BENCHMARKS } from '../watchlist/benchmarks.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
@@ -13,7 +14,7 @@ import { signed } from './model.ts';
 import { niceTicks, percentLabels } from './niceTicks.ts';
 import { ShareImageButton } from './ShareImageButton.tsx';
 import { versusIndex } from './twr.ts';
-import { axisEnds, dateLabel, NO_HISTORY, rangeLabel } from './historyRange.ts';
+import { axisEnds, dateLabel, NO_HISTORY, PAPER_WIDTH, rangeLabel } from './historyRange.ts';
 
 const H = 200;
 const M = { left: 52, right: 12, top: 12, bottom: 26 };
@@ -40,7 +41,8 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
   }, [candles.data, dividends.data, points]);
 
   const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(720);
+  const [measured, setWidth] = useState(720);
+  const width = usePrinting() ? PAPER_WIDTH : measured;
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;

@@ -29,6 +29,8 @@ export function periodStart(period: HistoryPeriod, today: string, first: string)
   return [first, date.toISOString().slice(0, 10)].sort()[1]!;
 }
 
+/** Ancho de una gráfica en el papel: la hoja no se mide a tiempo y, con el del móvil, salía ampliada. */
+export const PAPER_WIDTH = 660;
 export const NO_HISTORY = 'Faltan cotizaciones históricas para estas fechas. Revisa las cotizaciones de los valores o elige otro periodo.';
 
 export const dateLabel = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('es-ES');
