@@ -167,10 +167,10 @@ export function useOperationMutations() {
        * `clientId`: el del formulario, igual en cada reintento. `edited`: un intento anterior sin respuesta llevaba otros
        * datos; si fue ese el que se guardó, el alta devuelve el viejo y se corrige con lo que hay ahora.
        */
-      mutationFn: async ({ id, data, instrument, clientId, edited }: {
-        id?: number; data: OperationInput; instrument?: Partial<InstrumentInput>; clientId?: string; edited?: boolean;
+      mutationFn: async ({ id, data, instrument, clientId, edited, linked }: {
+        id?: number; data: OperationInput; instrument?: Partial<InstrumentInput>; clientId?: string; edited?: boolean; linked?: { id: number; version: number };
       }) => {
-        if (id) return api.updateOperation(id, data, instrument);
+        if (id) return api.updateOperation(id, data, instrument, linked);
         const saved = await api.createOperation(data, instrument, clientId);
         return edited ? api.updateOperation(saved.id, { ...data, version: saved.version }, instrument) : saved;
       },
