@@ -10,6 +10,8 @@ import { hasUnsaved } from './unsaved.ts';
 trackSaving(isWriting);
 
 const RECHECK_MS = 10_000;
+/** Si no se ha podido saber si la app abierta es la de ahora, cuándo se vuelve a mirar. */
+const UNKNOWN_MS = [15_000, 60_000, 5 * 60_000];
 
 /** Hay algo a medio hacer (un diálogo abierto, un campo con el cursor dentro o un aviso con su botón): no se recarga sola. */
 function busy() {
@@ -23,11 +25,11 @@ function busy() {
 /** Nadie la está usando y recargar no pierde nada. */
 const canReload = () => document.visibilityState === 'hidden' && navigator.onLine !== false && !busy() && !hasUnsaved() && !isSaving();
 
-/** El servidor ya da otra app: su página no nombra el fichero principal de esta. */
-async function isOutdated(): Promise<boolean> {
+/** El servidor ya da otra app: su página no nombra el fichero principal de esta. `null`: no se ha podido saber. */
+async function isOutdated(): Promise<boolean | null> {
   const entry = document.querySelector('script[type="module"][src^="/assets/"]')?.getAttribute('src');
   const page = await serverPage();
-  return !!entry && page !== null && !page.includes(entry);
+  return page === null ? null : !!entry && !page.includes(entry);
 }
 
 /** La página ha tardado tanto que puede ser la app guardada (public/sw.js deja de esperar a los cinco segundos). */
@@ -55,7 +57,16 @@ export function UpdateBanner() {
   const [outdated, setOutdated] = useState(false);
   const arrived = !!health.data;
   useEffect(() => {
-    if (arrived && late.current) void isOutdated().then(setOutdated, () => undefined);
+    if (!arrived || !late.current) return;
+    let timer: number | undefined;
+    let tries = 0;
+    const look = async () => {
+      const is = await isOutdated();
+      if (is === null && tries < UNKNOWN_MS.length) timer = window.setTimeout(look, UNKNOWN_MS[tries++]);
+      setOutdated(!!is);
+    };
+    void look();
+    return () => window.clearTimeout(timer);
   }, [arrived]);
   const changed = outdated || !!health.data && first.current != null && health.data.version !== first.current;
 
