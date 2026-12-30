@@ -209,4 +209,20 @@ test('en el efectivo y al importar, el bróker escrito es el que ya hay', async 
   await broker.fill('degiro');
   await broker.blur();
   await expect(broker).toHaveValue('DEGIRO');
+
+  // La columna del archivo, igual: con los que ya hay y entre sus filas. La repetida se sigue reconociendo.
+  await page.locator('input[type=file]').setInputFiles({ name: 'b.csv', mimeType: 'text/csv', buffer: Buffer.from(
+    'Fecha;Ticker;Tipo;Acciones;Precio;Importe €;Bróker\n10/01/2025;ALFA;Compra;100;10;1000;Degiro\n10/11/2025;ALFA;Compra;5;8;40;degiro\n11/11/2025;ALFA;Compra;6;8;48;Renta 4\n12/11/2025;ALFA;Compra;7;8;56;RENTA 4\n') });
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
+  await expect(dialog.locator('.import-row-result').filter({ hasText: 'Posible duplicada' })).toHaveCount(1);
+  let sent: { broker: string | null }[] = [];
+  s.intercept = async (route, path) => {
+    if (path !== '/api/portfolio/import') return false;
+    sent = (route.request().postDataJSON() as { operations: typeof sent }).operations;
+    await route.fulfill({ json: { imported: sent.length, skipped: 1, savedTo: null } });
+    return true;
+  };
+  await dialog.getByRole('button', { name: /^Añadir 3/ }).click();
+  await expect.poll(() => sent.map((o) => o.broker)).toEqual(['DEGIRO', 'Renta 4', 'Renta 4']);
 });
