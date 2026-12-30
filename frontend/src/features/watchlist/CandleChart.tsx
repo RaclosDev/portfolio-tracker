@@ -145,7 +145,7 @@ import {
   HANDLE_PX,
   TOUCH_SLOP,
   COPY_SHIFT,
-  shortDay,
+  rangeTexts,
   esFixed,
   RIGHT_OFFSET,
   STEPS,
@@ -481,7 +481,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
   const [short, setShort] = useState(false);
   /** Primera vela del periodo encuadrado y si faltaba historia: al cambiar (otra sesión, llega lo antiguo) se encuadra otra vez. */
   const periodKeyRef = useRef('');
-  const [rangeText, setRangeText] = useState('');
+  const [rangeText, setRangeText] = useState<string[]>([]);
   /** Desplazamiento de la página al entrar en pantalla completa, para volver al mismo sitio al salir. */
   const enterTopRef = useRef<number | null>(null);
   /** La pantalla completa la abrió el giro del móvil (y el giro de vuelta la cierra). */
@@ -789,7 +789,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
     }
     commit([...drawings, d]);
     setPending([]);
-    if (!stay || TEXT_TYPES.has(type)) {
+    if (!stay || tool === 'cursor' || TEXT_TYPES.has(type)) {
       setTool('cursor');
       setSelected(d.id);
     }
@@ -1423,7 +1423,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
           const d = datesRef.current;
           const a = d[Math.max(0, Math.ceil(r.from))];
           const b = d[Math.min(d.length - 1, Math.floor(r.to))];
-          setRangeText(a && b ? `${shortDay(a)} – ${shortDay(b)}` : '');
+          setRangeText(a && b ? rangeTexts(a, b) : []);
         });
       }
       if (!r || r.from >= 30) return;
@@ -2290,10 +2290,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
   /** Línea horizontal a un precio (desde el «+» de la escala). */
   const addHLine = (p: number) => {
     const last = bars.at(-1);
-    if (!last || !drawingsReady) return;
-    const d: ChartDrawing = { id: newDrawingId(), type: 'hline', points: [{ t: last.t, p: round7(p) }] };
-    commit([...drawings, d]);
-    setSelected(d.id);
+    if (last && drawingsReady) create('hline', [{ t: last.t, p: round7(p) }]);
   };
   const openPlus = (e: React.MouseEvent<HTMLButtonElement>) => {
     const stage = stageRef.current?.getBoundingClientRect();
@@ -2604,7 +2601,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
             );
           })}
         </div>
-        {custom && rangeText && !phone && <span className="xp-candles__range num" title="Fechas a la vista">{rangeText}</span>}
+        {custom && rangeText.length > 0 && !phone && <span className="xp-candles__range num" title={`Fechas a la vista: ${rangeText[0]}`}>{rangeText.map((t, i) => <span key={i}>{t}</span>)}</span>}
         {row ? null : phone ? (
           <ScaleMenu scale={scale} onScale={setScale} auto={autoOn} onAuto={autoScaleNow} onGo={goToDate} from={candles[0]?.t} />
         ) : (<>
