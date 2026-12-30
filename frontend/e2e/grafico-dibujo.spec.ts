@@ -543,3 +543,11 @@ test.describe('con otro dispositivo', () => {
     await expect(chart.getByRole('button', { name: 'Eliminar dibujos' })).toBeEnabled();
   });
 });
+
+test('el aviso de una línea dice dónde está con los decimales de una cotización', async ({ page }) => {
+  const { chart, line } = await open(page);
+  await line();
+  await chart.getByRole('button', { name: 'Más opciones del dibujo' }).click();
+  await page.getByText('Aviso al cruzar la línea').click();
+  await expect(page.getByRole('dialog', { name: /^Aviso en la línea/ })).toContainText(/La línea está ahora en \d+,\d{2,3}\s/);
+});

@@ -18,7 +18,7 @@ import { formError, toast, toastError } from '../../components/feedback.tsx';
 import { askDiscard } from '../../components/unsaved.ts';
 import { PushHint } from './PushHint.tsx';
 import { sendAlert } from './sendAlert.ts';
-import { parseDecimal, price as fmtPrice } from '../../lib/format.ts';
+import { avgPrice, parseDecimal, price as fmtPrice } from '../../lib/format.ts';
 
 export type PriceAlert = Settings['priceAlerts'][number];
 
@@ -468,7 +468,7 @@ export function TrendAlertDialog({ symbol, name, drawing, chart, quote, current,
       <form id="trend-alert-form" className="price-alert" onSubmit={submit}>
         {now != null && (
           <p className="muted">
-            La línea está ahora en <strong className="num">{fmtPrice(now, currency ?? undefined)}</strong>
+            La línea está ahora en <strong className="num">{avgPrice(now, currency ?? undefined)}</strong>
             {current != null && <> y el precio en <strong className="num">{fmtPrice(current, currency ?? undefined)}</strong></>}.
           </p>
         )}
