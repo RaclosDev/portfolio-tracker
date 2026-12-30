@@ -3,21 +3,21 @@ import { LOCALE } from '../../lib/locale.ts';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Settings } from '@/shared';
-import { api, ApiError, authorizedFetch } from '../../api/client.ts';
+import { api } from '../../api/client.ts';
 import { keys, useSettings } from '../../api/hooks.ts';
-import { parseBody } from '../../api/responseBody.ts';
 import { beforeAsking } from '../../api/userData.ts';
 import { parseAlertPrice, typedPrice } from './alertPrice.ts';
 import { alertLine, priceMoment, trendValueAt, type LineChart, type PriceMoment } from './trendLine.ts';
 import { tickRound } from './quickPrice.ts';
 import { ALERT_INDICATORS, ALERT_KINDS, ALERT_SCALE, buildInd, defaultOther, draftParams, indDraft, KIND_ORDER, type AlertIndKind, type AlertIndLine, type IndDraft, type IndTarget } from './indicatorAlert.ts';
 import { QuickPrices } from './QuickPrices.tsx';
-import { applyAlertsUpdate, undoAlertsUpdate, type AlertChanges, type AlertsUpdate } from './alertsUpdate.ts';
+import { applyAlertsUpdate, mergeAlert, undoAlertsUpdate, type AlertChanges, type AlertTouched, type AlertsUpdate } from './alertsUpdate.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { formError, toast, toastError } from '../../components/feedback.tsx';
 import { askDiscard } from '../../components/unsaved.ts';
 import { PushHint } from './PushHint.tsx';
+import { sendAlert } from './sendAlert.ts';
 import { parseDecimal, price as fmtPrice } from '../../lib/format.ts';
 
 export type PriceAlert = Settings['priceAlerts'][number];
@@ -28,15 +28,6 @@ const QUICK = [-0.1, -0.05, 0.05, 0.1];
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 const ALERTS_MUTATION = ['settings', 'priceAlerts'] as const;
-
-/** Un aviso suelto, por su id: el servidor cambia ese y deja los demás como estén. Devuelve los ajustes al día. */
-export async function sendAlert(method: 'PUT' | 'DELETE', id: string, alert?: PriceAlert): Promise<Settings> {
-  const res = await authorizedFetch(method, `/api/settings/price-alerts/${encodeURIComponent(id)}`, alert);
-  const parsed = parseBody(await res.text(), res.ok, (data) => Array.isArray((data as Settings | null)?.priceAlerts));
-  if (!parsed.ok) throw new ApiError(res.status, parsed.message);
-  if (!res.ok) throw new ApiError(res.status, (parsed.data as { error?: string }).error ?? `Error ${res.status}`);
-  return parsed.data as Settings;
-}
 
 /**
  * Los avisos de precio del usuario (en sus ajustes: los vigila el servidor y llegan por push con la app cerrada).
@@ -90,8 +81,14 @@ export function usePriceAlerts() {
       if (draftId.current === id) draftId.current = newId();
       return true;
     },
-    /** Cambia un aviso ya puesto, con su mismo id. Si otro dispositivo lo borró mientras, vuelve a quedar puesto. */
-    edit: (a: PriceAlert) => save((cur) => (cur.some((x) => x.id === a.id) ? cur.map((x) => (x.id === a.id ? a : x)) : [...cur, a])),
+    /**
+     * Cambia un aviso ya puesto, con su mismo id; `touched`: qué se ha cambiado, que lo demás se queda como lo tenga ahora la
+     * cuenta. Si otro dispositivo lo borró mientras, vuelve a quedar puesto.
+     */
+    edit: async (mine: PriceAlert, touched: AlertTouched) => {
+      const a = mergeAlert(mine, touched, (await api.settings()).priceAlerts.find((x) => x.id === mine.id));
+      return save((cur) => (cur.some((x) => x.id === a.id) ? cur.map((x) => (x.id === a.id ? a : x)) : [...cur, a]));
+    },
     remove: async (id: string) => {
       const current = qc.getQueryData<Settings>(keys.settings)?.priceAlerts ?? alerts;
       const gone = current.find((a) => a.id === id);
@@ -207,6 +204,8 @@ function AlertForm({ symbol, name, current, currency, initial, priceState: asked
   // Sin precio no se sabe si el aviso es de subida o de bajada.
   const priceState = asked === 'ready' && current == null ? 'missing' : asked;
   const pa = usePriceAlerts();
+  const [sending, setSending] = useState(false);
+  const busy = pa.pending || sending;
   const ind = edit?.kind === 'indicator' ? edit.ind : null;
   const [first] = useState(() => {
     const watch = watchOf(edit);
@@ -270,12 +269,16 @@ function AlertForm({ symbol, name, current, currency, initial, priceState: asked
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!ready || pa.pending) return;
+    if (!ready || busy) return;
     setError(null);
+    setSending(true);
     const fail = (err: unknown) => { setError(formError(err, 'No se pudo guardar el aviso.')); return false; };
     const ok = edit
-      ? await pa.edit({ ...ready, id: edit.id, createdAt: edit.createdAt }).then(() => true, fail)
+      ? await pa.edit({ ...ready, id: edit.id, createdAt: edit.createdAt }, {
+        note: note !== first.note, condition: JSON.stringify({ ...form, note: '' }) !== JSON.stringify({ ...first, note: '' }),
+      }).then(() => true, fail)
       : await pa.add(ready).catch(fail);
+    setSending(false);
     if (!ok) return;
     toast(edit ? `Aviso de ${name} cambiado`
       : watch === 'fixed' ? `Te avisaremos si ${name} ${ready.op === 'above' ? 'sube' : 'baja'} de ${fmtPrice(ready.price, currency ?? undefined)}`
@@ -291,11 +294,11 @@ function AlertForm({ symbol, name, current, currency, initial, priceState: asked
       onBack={onBack && (() => void leave(onBack)())}
       onClose={onClose}
       dirty={dirty}
-      busy={pa.pending}
+      busy={busy}
       footer={
         <>
           <button type="button" className="btn" data-cancel onClick={onClose}>Cancelar</button>
-          <button type="submit" form="price-alert-form" className="btn btn--primary" disabled={!ready || pa.pending || (!!edit && !dirty)}>
+          <button type="submit" form="price-alert-form" className="btn btn--primary" disabled={!ready || busy || (!!edit && !dirty)}>
             {edit ? 'Guardar' : 'Crear aviso'}
           </button>
         </>

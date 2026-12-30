@@ -285,7 +285,8 @@ test('un valor en euros que cotiza en dólares: su precio medio, otra compra y s
   await expect(dialog).toHaveCount(0);
   const sent = s.calls.findLast((c) => c.method === 'POST' && c.path === '/api/operations')!.body as { operation: object; instrument: object };
   expect(sent.operation).toMatchObject({ amountEur: 2200, fxRate: 1 });
-  expect(sent.instrument).toMatchObject({ currency: 'EUR' });
+  // Solo va lo que cambia del valor: sin divisa, sigue la suya (euros).
+  expect({ currency: 'EUR', ...sent.instrument }).toMatchObject({ currency: 'EUR' });
   await expect(ficha.locator('.sheet-kpi', { hasText: 'Precio medio' })).toContainText('245,70');
 
   await ficha.getByRole('tab', { name: 'Datos' }).click();
