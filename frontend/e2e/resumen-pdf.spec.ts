@@ -21,7 +21,7 @@ test('desde el móvil, la gráfica sale a la medida del papel y no ampliada', as
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/demo/cartera');
   for (const view of ['Resultado', 'vs índice']) {
-    await page.getByRole('button', { name: view }).click();
+    await page.getByRole('button', { name: view, exact: true }).click();
     const box = page.locator('.portfolio-history__svg');
     await expect(box).toBeVisible();
     const screen = await box.getAttribute('viewBox');
