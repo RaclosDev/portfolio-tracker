@@ -202,7 +202,7 @@ test('sin conexión, el gráfico que no se había abierto lo dice, y sale solo a
   // La ficha y lo que necesita, ya bajados en esta página (la de antes de recargar también los pedía).
   await page.waitForFunction(() => {
     const got = new Set(performance.getEntriesByType('resource').map((r) => r.name));
-    const asked = [...document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]')].map((l) => l.href);
+    const asked = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]')).map((l) => l.href);
     return asked.some((u) => u.includes('/ValueExpanded-')) && asked.every((u) => got.has(u) || u.includes('/ChartGrid-'));
   });
   await context.setOffline(true);
