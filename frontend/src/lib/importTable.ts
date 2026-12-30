@@ -4,7 +4,7 @@
  * Funciones puras: no leen ficheros ni llaman a la API.
  */
 import { buyOrderFields, isIsin, orderToSave, sellOrderFields, type ImportRow, type Item, type Order } from '@/shared';
-import { parseDecimal } from './format.ts';
+import { decimals as decimalsOf, num as formatNumber, parseDecimal } from './format.ts';
 
 export type Cell = string | number | boolean | Date | null | undefined;
 
@@ -183,9 +183,11 @@ function agreed<T extends string>(found: (T | 'doubt' | null)[]): T | null {
 /** Lo que admite el servidor en cada campo (`ItemRequest.java`); `importTable.limites.json` lo prueba en los dos sitios. */
 const MAX = { name: 120, brokerName: 40, notes: 2000, sharesOverride: 2 ** 31 - 1 };
 
-/** Una celda en un aviso: si es larga, su principio. */
+/** Una celda en un aviso, como la enseña la app («0,31746», no «0.31746031746031744»): si es larga, su principio. */
 const shown = (v: Cell) => {
-  const s = v instanceof Date ? (toIsoDate(v) ?? v.toLocaleDateString('es-ES', { timeZone: 'UTC' })) : String(v).trim();
+  const s = v instanceof Date ? (toIsoDate(v) ?? v.toLocaleDateString('es-ES', { timeZone: 'UTC' }))
+    : typeof v === 'number' ? formatNumber(v, decimalsOf(v))
+    : typeof v === 'boolean' ? (v ? 'VERDADERO' : 'FALSO') : String(v).trim();
   return s.length > 40 ? `${s.slice(0, 40)}…` : s;
 };
 
