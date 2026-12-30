@@ -215,10 +215,15 @@ public class WatchItemService {
         item.setSellOrderPrice(r.sellOrderPrice());
         item.setSellOrderUntil(r.sellOrderUntil());
         item.setNotes(r.notes());
-        boolean forever = ItemRequest.MUTED_FOREVER.equals(r.mutedUntil());
-        item.setMutedForever(forever);
+        item.setMutedForever(ItemRequest.MUTED_FOREVER.equals(r.mutedUntil()));
+        item.setMutedUntil(mutedUntil(r));
+    }
+
+    /** Hasta qué día calla sus avisos, o null (nunca o siempre). La forma ya está comprobada; que el día exista, no. */
+    public static LocalDate mutedUntil(ItemRequest r) {
+        if (r.mutedUntil() == null || ItemRequest.MUTED_FOREVER.equals(r.mutedUntil())) return null;
         try {
-            item.setMutedUntil(forever || r.mutedUntil() == null ? null : LocalDate.parse(r.mutedUntil()));
+            return LocalDate.parse(r.mutedUntil());
         } catch (DateTimeParseException e) {
             throw ApiException.badRequest("mutedUntil: la fecha no existe");
         }

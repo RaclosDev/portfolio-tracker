@@ -3,8 +3,8 @@ import { type Cell, detectColumns, type Field, parseTable } from './importTable.
 
 /* Qué columna es cada título, solo o junto a otro que se le parece (467 y 468). */
 const TITLES: Record<Field | 'ninguno', string[]> = {
-  symbol: ['Ticker', 'TICKER', 'Símbolo', 'Symbol', 'Código'],
-  isin: ['ISIN', 'Isin'],
+  symbol: ['Ticker', 'TICKER', 'Símbolo', 'Symbol', 'Código', 'Código valor', 'Código del valor'],
+  isin: ['ISIN', 'Isin', 'Código ISIN', 'Cód. ISIN', 'Cod ISIN', 'ISIN code', 'ISIN valor', 'ISIN del valor', 'Código ISIN del valor'],
   name: ['Nombre', 'Empresa', 'Compañía', 'Name', 'Acción', 'Valor'],
   buy1: ['Compra 1', 'Compra 1 (€)', 'P. Compra 1', 'Precio de compra 1', 'P Com 1'],
   buy2: ['Compra 2', 'Precio compra 2'],
@@ -30,7 +30,7 @@ const TITLES: Record<Field | 'ninguno', string[]> = {
 };
 /** El que manda cuando el archivo trae los dos, en cualquier orden. */
 const PAIRS: [Field, string, string][] = [
-  ['symbol', 'Ticker', 'Código'], ['symbol', 'Símbolo', 'Código'],
+  ['symbol', 'Ticker', 'Código'], ['symbol', 'Símbolo', 'Código'], ['symbol', 'Ticker', 'Código valor'], ['isin', 'ISIN', 'Código ISIN'],
   ['name', 'Empresa', 'Valor'], ['name', 'Nombre', 'Acción'], ['name', 'Acción', 'Valor'],
   ['brokerTarget', 'Precio objetivo', 'Objetivo venta'], ['brokerTarget', 'Precio objetivo', 'P.O. R4'], ['brokerTarget', 'P.O. R4', 'Objetivo 2026'],
   ['brokerTarget', 'Precio objetivo', 'Objetivo %'], ['brokerTarget', 'Precio objetivo', 'Objetivo peso'],
@@ -70,7 +70,8 @@ describe('títulos de las columnas', () => {
       expect(symbols('SAN', null)).toEqual(['SAN']);
       expect(symbols(null, 'pendiente')).toEqual([]);
     }
-    expect(read(['Empresa', 'ISIN'], ['Santander', isin])).toEqual({ symbol: isin, name: 'Santander' });
+    for (const title of ['ISIN', 'Código ISIN', 'Cód. ISIN', 'ISIN code', 'Código valor']) expect(read(['Empresa', title], ['Santander', isin]), title).toEqual({ symbol: isin, name: 'Santander' });
+    expect(read(['Código ISIN', 'Ticker'], [isin, 'SAN'])).toEqual({ symbol: 'SAN' });
   });
 
   it('el bróker sale del título solo si es el nombre de uno', () => {
