@@ -40,6 +40,8 @@ const SHELL = 'app-sin-conexion';
 const BY_PATH = { ignoreVary: true, ignoreSearch: true };
 /** Páginas abiertas con la app guardada: solo ellas buscan aquí los ficheros que la red no da. */
 const offlineClients = new Set();
+/** Lo que se espera a una red que no contesta antes de abrir con la app guardada. */
+const NETWORK_WAIT_MS = 5000;
 
 /** La respuesta es de la app y no, por ejemplo, la página de acceso de una wifi. */
 const ours = (res) => res.status === 200 && res.type === 'basic' && !res.redirected;
@@ -78,6 +80,17 @@ async function savedShell(event) {
   return page;
 }
 
+/** La app guardada, solo si están todos los ficheros con los que arranca. Las páginas legales no son la app. */
+async function completeShell(event) {
+  if (!self.caches || /\.html$|^\/api\//.test(new URL(event.request.url).pathname)) return null;
+  const cache = await self.caches.open(SHELL);
+  const page = await cache.match('/', BY_PATH);
+  if (!page) return null;
+  const files = [...(await page.text()).matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(([, url]) => url);
+  const there = await Promise.all(files.map((url) => cache.match(url, BY_PATH)));
+  return files.length && there.every(Boolean) ? savedShell(event) : null;
+}
+
 let saving = Promise.resolve();
 self.addEventListener('message', (event) => {
   if (event.data?.type !== 'save-shell' || !self.caches) return;
@@ -89,15 +102,24 @@ self.addEventListener('fetch', (event) => {
   const request = event.request;
   // Sin red también las demás: si el navegador ha parado el service worker, la lista de páginas se ha perdido.
   if ((offlineClients.has(event.clientId) || self.navigator?.onLine === false) && new URL(request.url).pathname.startsWith('/assets/')) {
-    event.respondWith(fetch(request).catch(async () => (await (await self.caches.open(SHELL)).match(request, BY_PATH)) || Response.error()));
+    // Primero lo guardado (el nombre cambia con cada versión): con una red que no contesta, pedirlo dejaba la app en blanco.
+    const kept = async () => (await self.caches.open(SHELL)).match(request, BY_PATH);
+    event.respondWith(kept().catch(() => null).then((res) => res || fetch(request)).catch(() => Response.error()));
     return;
   }
   if (request.mode !== 'navigate' || request.method !== 'GET') return; // el resto, como si no hubiera service worker
   event.respondWith(
     (async () => {
+      const network = (async () => (await event.preloadResponse) || fetch(request))();
+      let timer;
+      const slow = new Promise((resolve) => { timer = setTimeout(resolve, NETWORK_WAIT_MS); });
       try {
-        return (await event.preloadResponse) || (await fetch(request));
+        // Recargar a mano espera a la red: es como se coge la versión nueva.
+        const res = await (request.cache === 'no-cache' ? network : Promise.race([network, slow]));
+        clearTimeout(timer);
+        return res || (await completeShell(event).catch(() => null)) || (await network);
       } catch {
+        clearTimeout(timer);
         const shell = await savedShell(event).catch(() => null);
         if (shell) return shell;
         return new Response(OFFLINE_PAGE, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
