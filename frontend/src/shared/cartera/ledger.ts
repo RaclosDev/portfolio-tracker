@@ -919,7 +919,10 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
       }
     }
     if (op.type === 'buy') st.buyDates.push(op.date);
-    st.heldAfter.push({ date: op.date, shares: held(t) });
+    const left = held(t);
+    st.heldAfter.push({ date: op.date, shares: left });
+    // Sin nada en cartera, ningún bróker tiene nada: lo vendido sin bróker o desde otro no pasa a la compra siguiente.
+    if (left <= EPS) t.sharesByBroker = {};
   }
 
   const tickers = [...states.values()].map(({ t }) => {
