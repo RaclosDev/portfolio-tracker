@@ -209,7 +209,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   /** Cambia un valor de Vigilar dejando apuntado cómo estaba (también si la respuesta no llega: pudo guardarse). */
   const changeItem = (trace: OperationTrace, item: Item, patch: ItemPatch): Promise<unknown> => {
     if (trace.undone) return Promise.resolve();
-    const sent = patchItem(item, patch, { sent: (now, data) => trace.changes.push({ item: now, patch: data }) });
+    const sent = patchItem(item, patch, { sent: (data, now) => trace.changes.push({ item: now, patch: data }) });
     trace.pending.push(sent);
     return sent;
   };
