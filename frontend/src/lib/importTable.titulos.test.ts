@@ -61,6 +61,19 @@ describe('títulos de las columnas', () => {
     }
   });
 
+  it('un código que es solo un número (el del banco) no quita el ISIN; con letras, o sin ISIN bueno, manda el código (497)', () => {
+    const isin = 'ES0113900J37';
+    for (const title of ['Código valor', 'Código', 'Código del valor']) for (const code of ['ISIN', 'Código ISIN']) for (const swap of [false, true]) {
+      const symbol = (a: Cell, b: Cell) => parseTable([swap ? [code, title] : [title, code], swap ? [b, a] : [a, b]])!.rows[0]?.symbol;
+      for (const number of [11390, '11390', '0045']) expect(symbol(number, isin)).toBe(isin);
+      expect(symbol('SAN', isin)).toBe('SAN');
+      expect(symbol(11390, null)).toBe('11390');
+      expect(symbol(11390, 'nada')).toBe('11390');
+    }
+    // En «Ticker», un número sí es un ticker (Tokio, Hong Kong).
+    expect(read(['Ticker', 'ISIN'], ['7203', 'JP3633400001'])!.symbol).toBe('7203');
+  });
+
   it('el ISIN solo vale si no hay ticker: sin su columna o con la celda vacía', () => {
     const isin = 'ES0113900J37';
     for (const swap of [false, true]) {

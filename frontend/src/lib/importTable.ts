@@ -296,6 +296,15 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
   const base = choice.base ?? 'EUR';
   const amounts = [columns.investAmount, columns.investFixed].filter((c): c is number => c != null);
   const original = data.slice(headerRow + 1);
+  const isCode = columns.symbol != null && /^codigo/.test(normalize(header[columns.symbol]));
+  /** De qué valor es una fila; null si de ninguno (un total). El ISIN, solo si no trae ticker: el código numérico de un banco no lo es. */
+  const symbolOf = (r: Cell[]): string | null => {
+    const cell = columns.symbol == null ? null : r[columns.symbol];
+    const ticker = isBlank(cell) ? null : text(cell);
+    const isin = columns.isin == null ? null : text(r[columns.isin])?.toUpperCase().replace(/\s+/g, '');
+    if (isin && isIsin(isin) && (!ticker || (isCode && /^\d+$/.test(ticker)))) return isin;
+    return ticker?.toUpperCase().replace(/\s+/g, ' ') ?? null;
+  };
   // «Orden» también es el número de la fila (1, 2, 3…): entonces no dice nada de las órdenes.
   if (columns.orderActive != null && original.some((r) => Number(r[columns.orderActive!]) > 1)) delete columns.orderActive;
   // Los importes, sin la divisa que lleven escrita: al guardarlo como CSV sale «3.000,00 USD».
@@ -342,10 +351,7 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
       if (filled && !yes(get(active))) warn(`«${FIELD_LABEL[active]}» dice «${says}»: su precio y su fecha no se importan.`);
       return yes(get(active));
     };
-    const isin = text(get('isin'))?.toUpperCase().replace(/\s+/g, '');
-    const ticker = isBlank(get('symbol')) ? null : text(get('symbol'));
-    // El ISIN, solo si la fila no trae ticker.
-    const symbol = ticker?.toUpperCase().replace(/\s+/g, ' ') ?? (isin && isIsin(isin) ? isin : null);
+    const symbol = symbolOf(r);
     if (!symbol) {
       if (r.some((c) => text(c))) skipped++;
       continue;
