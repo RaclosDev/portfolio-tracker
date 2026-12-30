@@ -15,7 +15,8 @@ import {
   type TickerLedger,
 } from '@/shared';
 import { InfoTip } from '../../components/HoverInfo.tsx';
-import { useCallback, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { isUnanswered } from '../../api/client.ts';
 import { useOperationMutations, usePortfolioComposition } from '../../api/hooks.ts';
 import { avgPrice, money, pct, qty, price, share, shortDate, shortMoney } from '../../lib/format.ts';
 import { signed, type CarteraModel } from './model.ts';
@@ -24,7 +25,7 @@ import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { formError } from '../../components/feedback.tsx';
 import { BackClose } from '../../components/backClose.ts';
 import { askDiscard, useUnsaved } from '../../components/unsaved.ts';
-import { changes } from '../../lib/changes.ts';
+import { Attempts } from '../../lib/changes.ts';
 import { instrumentData, rebaseFields, storedFields } from './instrumentFields.ts';
 import { heldFor } from './heldFor.ts';
 import { fixedCurrency, inOther, ratioLabel } from './operationCurrency.ts';
@@ -320,6 +321,8 @@ function InstrumentFields({ model, ticker, compact, onDiscard }: { model: Carter
   /** Lo que tiene la cuenta, y lo que tenía la última vez que se miró. */
   const now = storedFields(inst);
   const [was, setWas] = useState(now);
+  const [attempts] = useState(() => new Attempts());
+  useEffect(() => attempts.forget(), [attempts, was]);
   /** Lo guardado, con lo que rellena su cotización: dejarlo todo como estaba no es un cambio. */
   const [saved, setSaved] = useState(form);
   // Lo cambiado en otro dispositivo se ve aquí, salvo en el campo que se está escribiendo.
@@ -347,12 +350,15 @@ function InstrumentFields({ model, ticker, compact, onDiscard }: { model: Carter
     setMsg(null);
     try {
       // Solo lo que cambia: con todo se deshacía lo cambiado en otro dispositivo, y con el tipo el servidor repasa el registro.
-      const patch = changes(instrumentData(was), instrumentData(form));
+      const patch = attempts.changes(instrumentData(was), instrumentData(form));
+      attempts.sent(patch);
       if (Object.keys(patch).length) await updateInstrument.mutateAsync({ ticker, patch });
+      attempts.answered();
       // Solo lo escrito aquí: mientras se guardaba ha podido llegar lo de otro dispositivo.
       setSaved((now) => now.map((v, i) => (form[i] !== saved[i] ? form[i]! : v)));
       setMsg('Guardado.');
     } catch (err) {
+      if (isUnanswered(err)) attempts.lost();
       setMsg(formError(err, 'No se pudo guardar.'));
     }
   };
@@ -380,14 +386,14 @@ function InstrumentFields({ model, ticker, compact, onDiscard }: { model: Carter
       <div className={grid}>
         <div className={compact ? 'field field--wide' : 'field'}>
           <label htmlFor={`tk-name-${ticker}`}>Nombre</label>
-          <input id={`tk-name-${ticker}`} value={name} onChange={(e) => setName(e.target.value)} />
+          <input id={`tk-name-${ticker}`} maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div className={compact ? 'field field--wide' : 'field'}>
           <QuoteSymbolField inputId={`tk-symbol-${ticker}`} value={symbol} onChange={setSymbol} onPick={(r) => { setTouched(true); if (!name) setName(r.name); }} onQuote={acceptQuote} />
         </div>
         <div className="field">
           <label htmlFor={`tk-sector-${ticker}`}>Sector</label>
-          <input id={`tk-sector-${ticker}`} list={`tk-sectors-${ticker}`} value={sector} onChange={(e) => setSector(e.target.value)} />
+          <input id={`tk-sector-${ticker}`} list={`tk-sectors-${ticker}`} maxLength={80} value={sector} onChange={(e) => setSector(e.target.value)} />
           <datalist id={`tk-sectors-${ticker}`}>
             {sectors.map((s) => (
               <option key={s} value={s} />
@@ -403,9 +409,9 @@ function InstrumentFields({ model, ticker, compact, onDiscard }: { model: Carter
         <div className={compact ? 'field field--wide' : 'field'}>
           <label htmlFor={`tk-notes-${ticker}`}>Notas</label>
           {compact ? (
-            <textarea id={`tk-notes-${ticker}`} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <textarea id={`tk-notes-${ticker}`} rows={3} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
           ) : (
-            <input id={`tk-notes-${ticker}`} value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <input id={`tk-notes-${ticker}`} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
           )}
         </div>
       </div>

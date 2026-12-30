@@ -1,10 +1,11 @@
 import { numberProblem } from '../../lib/numberProblem.ts';
 import { buyOrderFields, MAX_BUY_LEVELS, orderToSave, type ItemPatch, type WatchlistRow } from '@/shared';
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { isUnanswered } from '../../api/client.ts';
 import { useSaveItem } from '../../api/hooks.ts';
 import { formError, toast } from '../../components/feedback.tsx';
 import { firstInvalidNumber, parseDecimal, parseMoney } from '../../lib/format.ts';
-import { changes } from '../../lib/changes.ts';
+import { Attempts } from '../../lib/changes.ts';
 import { useOrderPrice } from './orderPrice.ts';
 import { sellDataOf, sellDraftOf, type SellDraft } from './sell.ts';
 
@@ -42,6 +43,7 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
   }));
   const [initial] = useState(() => JSON.stringify(d));
   const [opened] = useState(item);
+  const [attempts] = useState(() => new Attempts());
   const [error, setError] = useState<string | null>(null);
   /** Lo escrito que no es un número: la ficha marca ese campo. */
   const [invalid, setInvalid] = useState<string | null>(null);
@@ -92,17 +94,18 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
       sharesOverride: d.shares.trim() ? parseDecimal(d.shares) || null : null,
       notes: d.notes.trim() || null,
     };
-    const patch = changes(opened, data);
+    const patch = attempts.changes(opened, data);
     if (!Object.keys(patch).length) {
       onDone();
       return true;
     }
     try {
-      await save.mutateAsync({ seen: opened, data: patch });
+      await save.mutateAsync({ seen: opened, data: patch, sent: attempts.sent, base: attempts.base });
       toast(`${item.name ?? item.symbol}: cambios guardados.`);
       onDone();
       return true;
     } catch (err) {
+      if (isUnanswered(err)) attempts.lost();
       setError(formError(err, 'No se pudo guardar.', true));
       return false;
     }

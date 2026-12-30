@@ -54,8 +54,7 @@ if (typeof window !== "undefined") {
 import { installTooltips } from "./components/tooltips.ts";
 import { scrollBehavior } from "./lib/motion.ts";
 import { installErrorReporting } from "./lib/errorReporting.ts";
-import { installWebVitals } from "./lib/webVitals.ts";
-import { onMissingChunk } from "./lib/missingChunk.ts";
+import { onMissingChunk, preloadQuietly } from "./lib/missingChunk.ts";
 import { openPath } from "./lib/openPath.ts";
 import { registerServiceWorker } from "./lib/push.ts";
 import { rememberAndroidApp } from "./lib/androidApp.ts";
@@ -103,7 +102,8 @@ if (location.pathname === "/" && !localStorage.getItem("cartera.session")) {
 if (!EMBED) registerServiceWorker((path) => void openPath(path));
 installTooltips();
 installErrorReporting();
-if (!EMBED) installWebVitals();
+// Medir no hace falta para pintar: baja después, y el navegador guarda lo que ha pasado entre medias.
+if (!EMBED) void preloadQuietly(async () => (await import("./lib/webVitals.ts")).installWebVitals());
 trackKeyboardInset();
 trackTyping();
 

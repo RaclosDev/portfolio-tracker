@@ -153,6 +153,8 @@ AccessProps & {
     const rejected = entryState?.[PASSKEY_ERROR_STATE];
     return typeof rejected === 'string' ? rejected : null;
   });
+  // Con las cookies bloqueadas (lo está todo el almacenamiento, ver `browserStorage.ts`) se entraba y se volvía a la portada sin decir nada.
+  const shownError = localStorage instanceof Storage ? error : 'Tu navegador tiene las cookies bloqueadas. Actívalas para poder entrar.';
   const [busy, setBusy] = useState(false);
   const refocus = useRefocus(busy);
   // App de Android: selector de cuentas nativo; si falla, el botón de Google de la web. Con algo a medio escribir, el
@@ -367,7 +369,7 @@ AccessProps & {
             ¿Has olvidado tu contraseña?
           </button>
         )}
-        {error && <p className="fam-access__error" role="alert">{error}</p>}
+        {shownError && <p className="fam-access__error" role="alert">{shownError}</p>}
         <button type="submit" className="fam-access__btn fam-access__btn--primary" disabled={busy}>
           {busy ? 'Un momento…' : 'Continuar'}
         </button>

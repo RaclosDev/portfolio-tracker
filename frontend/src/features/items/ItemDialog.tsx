@@ -2,7 +2,7 @@ import { invalidateUserData } from '@/api/bootstrap.ts';
 import { buyOrderFields, displayTicker, instrumentKind, isinInSymbol, isMuted, itemInputSchema, localToday, tickerFromSymbol, MAX_BUY_LEVELS, orderToSave, plannedShares, sellOrderFields, isBuyable, type ItemInput, type Settings, type WatchlistRow, type WatchlistView } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ApiError, api } from '../../api/client.ts';
+import { ApiError, api, isUnanswered } from '../../api/client.ts';
 import { keys, useDeleteItem, useSaveItem } from '../../api/hooks.ts';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
@@ -14,7 +14,7 @@ import { usePrivate } from '../../lib/privacy.ts';
 import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
 import { useOrderPrice } from '../watchlist/orderPrice.ts';
-import { changes } from '../../lib/changes.ts';
+import { Attempts } from '../../lib/changes.ts';
 import { numberProblem } from '../../lib/numberProblem.ts';
 import { understood } from '../../lib/typedNumber.ts';
 import { QuickPrices } from '../alerts/QuickPrices.tsx';
@@ -99,6 +99,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
   const formState = JSON.stringify([query, symbol, ticker, isin, name, levels, brokerTarget, brokerName, invest, shares, orderActive, orderPrice, orderUntil, sellLevels, sellOrderActive, sellOrderPrice, sellOrderUntil, notes, muted]);
   const [initialForm] = useState(formState);
   const [opened] = useState(item);
+  const [attempts] = useState(() => new Attempts());
   // Una búsqueda a medias no es nada que perder.
   const dirty = !!symbol && formState !== initialForm;
 
@@ -226,17 +227,18 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
     // Al editar se envían solo los campos cambiados: si otra persona tocó el valor mientras esta ventana
     // estaba abierta (p. ej. quitó la orden), sus cambios no se pisan con los datos viejos de aquí.
     const payload = item
-      ? changes(opened ?? item, data)
+      ? attempts.changes(opened ?? item, data)
       : data;
     if (item && !Object.keys(payload).length) return onClose();
     try {
-      const saved = await save.mutateAsync({ seen: opened, data: payload });
+      const saved = await save.mutateAsync({ seen: opened, data: payload, sent: attempts.sent, base: attempts.base });
       onClose();
       if (!item && saved?.id) {
         toast(`${name || symbol} añadido.`);
         onAdded?.(saved.id);
       }
     } catch (err) {
+      if (isUnanswered(err)) attempts.lost();
       setError(formError(err, 'No se pudo guardar.', true));
     }
   };

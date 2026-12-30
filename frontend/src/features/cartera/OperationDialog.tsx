@@ -22,14 +22,14 @@ import {
 } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { api, ApiError, isUnconfirmed } from '../../api/client.ts';
+import { api, ApiError, isUnanswered, isUnconfirmed } from '../../api/client.ts';
 import { keys, useOperationMutations } from '../../api/hooks.ts';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { formError, toast } from '../../components/feedback.tsx';
 import { askDiscard } from '../../components/unsaved.ts';
 import { DateField } from '../../components/DateField.tsx';
-import { changes } from '../../lib/changes.ts';
+import { Attempts } from '../../lib/changes.ts';
 import { shortCompany } from '../../lib/companyName.ts';
 import { MINOR_CURRENCY, money, parseDecimal, parseMoney, price } from '../../lib/format.ts';
 import { numberProblem } from '../../lib/numberProblem.ts';
@@ -156,6 +156,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const [name, setName] = useState(initial?.name ?? draft?.name ?? null);
   /** El valor del que salen el nombre, el símbolo y la divisa, como estaba al elegirlo. */
   const [seenInstrument, setSeenInstrument] = useState(initial);
+  const [attempts] = useState(() => new Attempts());
+  useEffect(() => attempts.forget(), [attempts, seenInstrument]);
   // El precio propuesto va con su divisa: 72,66 peniques no son 72,66 libras aunque el valor esté guardado en libras.
   // Tal como se escribe; `currency` es la divisa que se entiende. «GBp» (peniques) no puede acabar en «GBP» (libras).
   const [currencyRaw, setCurrency] = useState(op ? operationCurrency(op, initial) : (usable?.price != null && usable.priceCurrency) || (initial?.currency ?? draft?.currency ?? 'EUR'));
@@ -445,10 +447,11 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     const own = withRate && fixedCurrency(registered, known, op.id);
     const all = { symbol: quoteSymbol.trim() || null, name, ...(withShares || !known ? { currency: own || currency } : {}), ...(isin ? { isin } : {}) };
     // De un valor que ya está, solo lo que cambia: con todo se deshacía el nombre o el símbolo puestos en otro dispositivo.
-    const instrument = known && seenInstrument?.ticker === t ? changes(seenInstrument, all) : all;
+    const instrument = known && seenInstrument?.ticker === t ? attempts.changes(seenInstrument, all) : all;
     const payload = JSON.stringify([data, instrument]);
     sent.current.add(payload);
     sending.current = true;
+    attempts.sent(instrument);
     const before = stored.current;
     // Solo el importe va a la par: el servidor lo cambia en la otra mitad, si nadie la ha tocado.
     const linked = pair?.version != null && before && data.type === before.type && data.transferRef === before.transferRef && data.amountEur !== before.amountEur
@@ -482,6 +485,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     } catch (err) {
       // Rechazada por el servidor o sin red desde el principio: seguro que no se ha guardado.
       if (!isUnconfirmed(err)) sent.current.delete(payload);
+      if (isUnanswered(err)) attempts.lost();
       // Cambiada en otro dispositivo: se dice y, con otro «Guardar», queda lo de aquí. No hace falta recargar.
       if (await changedElsewhere(err)) return setError('Ha cambiado en otro dispositivo. Pulsa «Guardar» otra vez para quedarte con lo de aquí.');
       if (op && err instanceof ApiError && err.status === 0) unanswered.current.push(data);
@@ -855,7 +859,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
           <div className="op-pair">
             <div className="field">
               <label htmlFor="op-ticker">Ticker en tu cartera</label>
-              <input id="op-ticker" list="op-tickers" value={ticker} onChange={(e) => { chooseTicker(e.target.value); }} autoComplete="off" />
+              <input id="op-ticker" list="op-tickers" maxLength={32} value={ticker} onChange={(e) => { chooseTicker(e.target.value); }} autoComplete="off" />
               <datalist id="op-tickers">
                 {instruments.map((i) => (
                   <option key={i.ticker} value={i.ticker}>

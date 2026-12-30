@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type ComponentProps } from '
 import { createPortal } from 'react-dom';
 import { api } from '../../api/client.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
+import { fromGoogle } from '../../lib/googleTicker.ts';
 import { useDebounced } from '../../lib/useDebounced.ts';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { BENCHMARKS, type CompareWith } from './benchmarks.ts';
@@ -93,7 +94,7 @@ function SymbolPicker({ onPick, onClose }: { onPick: (c: CompareWith) => void; o
   useEffect(() => () => {
     if (opener instanceof HTMLElement && opener.isConnected && document.activeElement === document.body) opener.focus();
   }, [opener]);
-  const typed = useDebounced(q.trim(), 300);
+  const typed = useDebounced(fromGoogle(q.trim()), 300);
   const searchQ = useQuery({
     queryKey: ['market-search', typed],
     queryFn: () => api.search(typed),

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { fromGoogle } from './googleTicker.ts';
 import { type Cell, decodeCsv, parseCsv, parseTable, symbolCandidates, tickersWithMarket, toIsoDate } from './importTable.ts';
 
 describe('parseTable', () => {
@@ -139,6 +140,18 @@ describe('symbolCandidates', () => {
     expect(symbolCandidates('0P0001OJNQ', '.MC')).toEqual(['0P0001OJNQ']);
     expect(symbolCandidates('IE00B3VXGD32', '.MC')).toEqual(['IE00B3VXGD32']);
     expect(symbolCandidates('MCD', '')).toEqual(['MCD']);
+  });
+  it('lee los de Google Finance, y deja los propios y los de un prefijo desconocido como estaban (516)', () => {
+    const read = (s: string) => symbolCandidates(s, '.MC');
+    for (const [google, yahoo] of [['BME:SAN', 'SAN.MC'], ['NASDAQ:AAPL', 'AAPL'], ['nyse: brk.b', 'BRK-B'], ['EPA:MC', 'MC.PA'], ['AMS:ASML', 'ASML.AS'], ['ETR:SAP', 'SAP.DE'], ['LON:RR.', 'RR.L'],
+      ['LON:BT.A', 'BT-A.L'], ['STO:VOLV-B', 'VOLV-B.ST'], ['HKG:0700', '0700.HK'], ['TSE:BBD.B', 'BBD-B.TO'], ['TYO:7203', '7203.T'], ['SAN BME', 'SAN.MC'], ['SAP ETR', 'SAP.DE'], ['KO NYSE', 'KO']] as const) {
+      expect(read(google), google).toEqual([yahoo]);
+    }
+    for (const own of ['FT:SEC0:GER:EUR', 'FT:IE00B4L5Y983:EUR', 'XETRA:IE00B4L5Y983', 'TRADEGATE:IE00B4L5Y983', 'FRANKFURT:IE00B4L5Y983', 'GETTEX:IE00B4L5Y983', 'LSX:IE00B4L5Y983', 'STUTTGART:IE00B4L5Y983',
+      'BORSA:XS0123456789', 'INDEXBME:IB', 'CURRENCY:EURUSD', 'OTRA:SAN', 'BME:', ':SAN']) {
+      expect(fromGoogle(own), own).toBe(own);
+      expect(read(own), own).toContain(own);
+    }
   });
 });
 

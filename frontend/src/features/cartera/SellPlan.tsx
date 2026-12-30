@@ -1,7 +1,7 @@
 import { DEFAULT_SETTINGS, DEFAULT_STATUS_NAMES, localToday, sellMetrics, type Item } from '@/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
-import { api } from '../../api/client.ts';
+import { api, isUnanswered } from '../../api/client.ts';
 import { invalidateUserData } from '../../api/bootstrap.ts';
 import { ifUnanswered, patchItem, useSettings } from '../../api/hooks.ts';
 import { USER_DATA } from '../../api/userData.ts';
@@ -9,7 +9,7 @@ import { errorText, toast } from '../../components/feedback.tsx';
 import { BackClose } from '../../components/backClose.ts';
 import { askDiscard, useUnsaved } from '../../components/unsaved.ts';
 import { Icon } from '../../components/Icon.tsx';
-import { changes } from '../../lib/changes.ts';
+import { Attempts } from '../../lib/changes.ts';
 import { pct } from '../../lib/format.ts';
 import { SellLevelsFields, SellLevelsView } from '../watchlist/SellLevels.tsx';
 import { badSellNumber, sellDataOf, sellDraftOf, type SellDraft } from '../watchlist/sell.ts';
@@ -48,6 +48,7 @@ export function SellPlan({ symbol, isin, name, price, stale, average, currency, 
   const [opened, setOpened] = useState('');
   /** El valor tal como estaba al abrir la edición: solo se guarda lo que se ha tocado. */
   const [openedItem, setOpenedItem] = useState(item);
+  const [attempts, setAttempts] = useState(() => new Attempts());
   const dirty = editing && JSON.stringify(draft) !== opened;
   useUnsaved(dirty);
 
@@ -65,6 +66,7 @@ export function SellPlan({ symbol, isin, name, price, stale, average, currency, 
     const start = sellDraftOf(item);
     setOpened(JSON.stringify(start));
     setOpenedItem(item);
+    setAttempts(new Attempts());
     setDraft(start);
   };
   const close = () => setDraft(null);
@@ -85,12 +87,13 @@ export function SellPlan({ symbol, isin, name, price, stale, average, currency, 
     try {
       if (item) {
         const seen = openedItem ?? { ...item, ...NO_SELL };
-        const patch = changes(seen, data);
-        if (Object.keys(patch).length) await patchItem(seen, patch);
+        const patch = attempts.changes(seen, data);
+        if (Object.keys(patch).length) await patchItem(seen, patch, { sent: attempts.sent, base: attempts.base });
       }
       else {
         const lists = await api.lists();
         const list = lists.find((l) => l.name.trim().toLowerCase() === HELD_LIST.toLowerCase()) ?? (await api.createList(HELD_LIST));
+        attempts.sent(data);
         await api.createItem({ listId: list.id, symbol, isin, name, ...data });
       }
       // Con los datos nuevos ya puestos al cerrar: si no, por un momento se verían los de antes.
@@ -98,6 +101,7 @@ export function SellPlan({ symbol, isin, name, price, stale, average, currency, 
       toast(item ? `${name}: precios de venta guardados.` : `${name}: precios de venta guardados. Lo tienes en la lista «${HELD_LIST}» de Vigilar.`);
       close();
     } catch (err) {
+      if (isUnanswered(err)) attempts.lost();
       ifUnanswered(() => invalidateUserData(qc, USER_DATA.items))(err);
       setError(errorText(err, 'No se pudo guardar.'));
     } finally {
