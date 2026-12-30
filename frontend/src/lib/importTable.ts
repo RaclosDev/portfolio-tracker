@@ -145,7 +145,7 @@ const isBlank = (v: Cell) => v == null || /^[\s–—-]*$/.test(String(v));
 
 const text = (v: Cell): string | null => {
   if (v == null || isError(v)) return null;
-  const s = String(v).trim();
+  const s = String(v).replaceAll('\0', '').trim();
   return s || null;
 };
 
@@ -180,6 +180,15 @@ function agreed<T extends string>(found: (T | 'doubt' | null)[]): T | null {
   return clear.size === 1 ? [...clear][0]! : null;
 }
 
+/** Lo que admite el servidor en cada campo (`ItemRequest.java`); `importTable.limites.json` lo prueba en los dos sitios. */
+const MAX = { name: 120, brokerName: 40, notes: 2000, sharesOverride: 2 ** 31 - 1 };
+
+/** Una celda en un aviso: si es larga, su principio. */
+const shown = (v: Cell) => {
+  const s = v instanceof Date ? (toIsoDate(v) ?? v.toLocaleDateString('es-ES', { timeZone: 'UTC' })) : String(v).trim();
+  return s.length > 40 ? `${s.slice(0, 40)}…` : s;
+};
+
 /** Número de una celda; `decimal` solo decide en los textos dudosos. */
 const number = (v: Cell, decimal: DecimalSeparator): number | null => {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
@@ -198,6 +207,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 
 /** La fecha en AAAA-MM-DD, o null si no existe (31/02/2027, mes 31). */
 function validDate(y: number, m: number, d: number): string | null {
+  if (y < 1000 || y > 9999) return null;
   const date = new Date(Date.UTC(y, m - 1, d));
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d ? `${y}-${pad(m)}-${pad(d)}` : null;
 }
@@ -209,7 +219,7 @@ function validDate(y: number, m: number, d: number): string | null {
 export function toIsoDate(v: Cell, order: DateOrder = 'dmy'): string | null {
   if (v instanceof Date && !Number.isNaN(v.getTime())) {
     // Las fechas de Excel llegan a medianoche UTC.
-    return `${v.getUTCFullYear()}-${pad(v.getUTCMonth() + 1)}-${pad(v.getUTCDate())}`;
+    return validDate(v.getUTCFullYear(), v.getUTCMonth() + 1, v.getUTCDate());
   }
   if (typeof v === 'number' && v > 20000 && v < 80000) return toIsoDate(new Date(Math.round((v - 25569) * 86_400_000)));
   const s = text(v);
@@ -241,6 +251,8 @@ export interface ParsedTable {
   columns: Partial<Record<Field, number>>;
   headerRow: number;
   rows: ImportRow[];
+  /** La fila del archivo de cada una de `rows`, contando desde 1. */
+  lines: number[];
   /** Filas descartadas: sin ticker o duplicadas. */
   skipped: number;
   /** Ejemplos de números y fechas con dos lecturas que ni su columna ni el resto del fichero aclaran: hay que elegir. */
@@ -292,12 +304,22 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
   const usualInvest = columns.investAmount != null ? defaultFromHeader(header[columns.investAmount]) : null;
   const seen = new Set<string>();
   const rows: ImportRow[] = [];
+  const lines: number[] = [];
   let skipped = 0;
   const base = choice.base ?? 'EUR';
   const amounts = [columns.investAmount, columns.investFixed].filter((c): c is number => c != null);
   const original = data.slice(headerRow + 1);
-  // «Orden» también es el número de la fila (1, 2, 3…): entonces no dice nada de las órdenes.
-  if (columns.orderActive != null && original.some((r) => Number(r[columns.orderActive!]) > 1)) delete columns.orderActive;
+  const isCode = columns.symbol != null && /^codigo/.test(normalize(header[columns.symbol]));
+  /** De qué valor es una fila; null si de ninguno (un total). El ISIN, solo si no trae ticker: el código numérico de un banco no lo es. */
+  const symbolOf = (r: Cell[]): string | null => {
+    const cell = columns.symbol == null ? null : r[columns.symbol];
+    const ticker = isBlank(cell) ? null : text(cell);
+    const isin = columns.isin == null ? null : text(r[columns.isin])?.toUpperCase().replace(/\s+/g, '');
+    if (isin && isIsin(isin) && (!ticker || (isCode && /^\d+$/.test(ticker)))) return isin;
+    return ticker?.toUpperCase().replace(/\s+/g, ' ') ?? null;
+  };
+  // «Orden» también es el número de la fila (1, 2, 3…): entonces no dice nada de las órdenes. Un recuento al final no cuenta.
+  if (columns.orderActive != null && original.some((r) => Number(r[columns.orderActive!]) > 1 && symbolOf(r))) delete columns.orderActive;
   // Los importes, sin la divisa que lleven escrita: al guardarlo como CSV sale «3.000,00 USD».
   const body = original.map((r) => (amounts.some((c) => unitOf(r[c])) ? r.map((v, i) => (amounts.includes(i) && unitOf(v) ? String(v).replace(/[^\d.,+-]/g, '') : v)) : r));
   const decimals = readings(columns, NUMBER_FIELDS, body, (v) => separatorOf(digits(v)), choice.decimal);
@@ -319,17 +341,19 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
 
   for (const [index, r] of body.entries()) {
     const get = (f: Field) => (columns[f] == null ? undefined : r[columns[f]!]);
-    const warn = (what: string) => { warnings.push(`Fila ${headerRow + index + 2}: ${what}`); };
+    const line = headerRow + index + 2;
+    const warn = (what: string) => { warnings.push(`Fila ${line}: ${what}`); };
+    const invalid = (f: Field, v: Cell = get(f)) => warn(`«${shown(v)}» en «${FIELD_LABEL[f]}» no es válido y no se importa.`);
     const num = (f: Field) => {
       const cell = get(f);
       const n = number(cell, decimals.of[f] ?? 'comma');
       if (n != null && n >= 0) return n;
-      if (!isBlank(cell)) warn(`«${cell instanceof Date ? toIsoDate(cell) : String(cell).trim()}» en «${FIELD_LABEL[f]}» no es válido y no se importa.`);
+      if (!isBlank(cell)) invalid(f);
       return null;
     };
     const day = (f: Field) => {
       const iso = toIsoDate(get(f), dates.of[f]);
-      if (!iso && !isBlank(get(f))) warn(`la fecha «${String(get(f)).trim()}» no es válida y no se importa.`);
+      if (!iso && !isBlank(get(f))) warn(`la fecha «${shown(get(f))}» no es válida y no se importa.`);
       return iso;
     };
     /** Los tres niveles: una celda vacía (o a 0) quita el suyo; la que falta o no se entiende no dice nada de él. */
@@ -342,10 +366,7 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
       if (filled && !yes(get(active))) warn(`«${FIELD_LABEL[active]}» dice «${says}»: su precio y su fecha no se importan.`);
       return yes(get(active));
     };
-    const isin = text(get('isin'))?.toUpperCase().replace(/\s+/g, '');
-    const ticker = isBlank(get('symbol')) ? null : text(get('symbol'));
-    // El ISIN, solo si la fila no trae ticker.
-    const symbol = ticker?.toUpperCase().replace(/\s+/g, ' ') ?? (isin && isIsin(isin) ? isin : null);
+    const symbol = symbolOf(r);
     if (!symbol) {
       if (r.some((c) => text(c))) skipped++;
       continue;
@@ -359,7 +380,10 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
     const row: ImportRow = { symbol };
     const name = text(get('name'));
     // «Valor» también es lo que vale: una cifra no es un nombre.
-    if (name && !(normalize(header[columns.name!]) === 'valor' && !/\p{L}/u.test(name))) row.name = name;
+    if (name && !(normalize(header[columns.name!]) === 'valor' && !/\p{L}/u.test(name))) {
+      if (name.length > MAX.name) invalid('name');
+      else row.name = name;
+    }
     const buyLevels = levels(['buy1', 'buy2', 'buy3']);
     const buys = pricesOf(buyLevels);
     if (buys.length) row.buyPrices = buys;
@@ -367,7 +391,8 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
     if (target && target > 0) {
       row.brokerTarget = target;
       const broker = text(get('brokerName')) ?? impliedBroker;
-      if (broker) row.brokerName = broker;
+      if (broker && broker.length > MAX.brokerName) invalid('brokerName', broker);
+      else if (broker) row.brokerName = broker;
     }
     let invest = num('investAmount');
     if (columns.investFixed != null) {
@@ -384,13 +409,18 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
     if (row.investAmount != null || unsureInvest.has(symbol)) {
       const foreign = amounts.map((c) => original[index]![c]).find((v) => unitOf(v) && unitOf(v) !== base);
       if (foreign != null) {
-        warnings.push(`Fila ${headerRow + index + 2}: «${text(foreign)}» no está en ${base} y no se importa.`);
+        warn(`«${shown(foreign)}» no está en ${base} y no se importa.`);
         delete row.investAmount;
         unsureInvest.delete(symbol);
       }
     }
     const shares = num('sharesOverride');
-    if (shares && shares > 0) row.sharesOverride = Math.round(shares);
+    if (shares) {
+      // Enteras, como las guarda la app: 0,3 no llega a ninguna.
+      const whole = Math.round(shares);
+      if (whole < 1 || whole > MAX.sharesOverride) invalid('sharesOverride');
+      else row.sharesOverride = whole;
+    }
     const until = day('orderUntil');
     const orderPrice = num('orderPrice');
     // Una fecha «hasta» o un precio de orden implican orden puesta (en el Excel eran las filas amarillas).
@@ -414,13 +444,23 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
       if (sellActive && sellUntil) row.sellOrderUntil = sellUntil;
     }
     const notes = text(get('notes'));
-    if (notes) row.notes = notes.slice(0, 2000);
+    // Sin dejar medio emoji al final.
+    if (notes) row.notes = notes.slice(0, MAX.notes).replace(/[\ud800-\udbff]$/, '');
+    if (notes && notes.length > MAX.notes) warn(`«${FIELD_LABEL.notes}» se corta en ${MAX.notes} caracteres.`);
     const untilKnown = (f: Field) => columns[f] != null && (!!toIsoDate(get(f), dates.of[f]) || isBlank(get(f)));
     sides.set(symbol, { buy: { levels: buyLevels, untilKnown: untilKnown('orderUntil') }, sell: { levels: sellLevels, untilKnown: untilKnown('sellOrderUntil') } });
     rows.push(row);
+    lines.push(line);
   }
-  return { columns, headerRow, rows, skipped, doubts: { decimal: decimals.doubt, dates: dates.doubt }, warnings, unsureInvest, sides };
+  return { columns, headerRow, rows, lines, skipped, doubts: { decimal: decimals.doubt, dates: dates.doubt }, warnings, unsureInvest, sides };
 }
+
+/** «Fila 2 · buyPrices[0]: debe…», que cuenta lo enviado, con la fila del archivo y el título de la columna. */
+export const inFileTerms = (error: string, lines: readonly number[]) => error.replace(/Fila (\d+) · (?:(\w+)(?:\[(\d)\])?[^:·]*: )?/g, (_, n: string, field?: string, level?: string) => {
+  const key = field === 'buyPrices' ? `buy${+(level ?? 0) + 1}` : field === 'sellPrices' ? `sell${+(level ?? 0) + 1}` : field;
+  const label = FIELD_LABEL[key as Field] as string | undefined;
+  return `Fila ${lines[+n - 1] ?? n}${label ? `, «${label}»` : ''}: `;
+});
 
 type StoredOrder = Order & { levels: readonly number[] };
 

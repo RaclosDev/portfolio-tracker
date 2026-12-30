@@ -61,6 +61,30 @@ describe('títulos de las columnas', () => {
     }
   });
 
+  it('un código que es solo un número (el del banco) no quita el ISIN; con letras, o sin ISIN bueno, manda el código (497)', () => {
+    const isin = 'ES0113900J37';
+    for (const title of ['Código valor', 'Código', 'Código del valor']) for (const code of ['ISIN', 'Código ISIN']) for (const swap of [false, true]) {
+      const symbol = (a: Cell, b: Cell) => parseTable([swap ? [code, title] : [title, code], swap ? [b, a] : [a, b]])!.rows[0]?.symbol;
+      for (const number of [11390, '11390', '0045']) expect(symbol(number, isin)).toBe(isin);
+      expect(symbol('SAN', isin)).toBe('SAN');
+      expect(symbol(11390, null)).toBe('11390');
+      expect(symbol(11390, 'nada')).toBe('11390');
+    }
+    // En «Ticker», un número sí es un ticker (Tokio, Hong Kong).
+    expect(read(['Ticker', 'ISIN'], ['7203', 'JP3633400001'])!.symbol).toBe('7203');
+  });
+
+  it('«Orden» se decide con las filas que tienen valor: el recuento del final no la descarta (498)', () => {
+    const table = (rows: Cell[][]) => parseTable([['Empresa', 'Ticker', 'Orden', 'Precio orden'], ...rows])!;
+    const rows: Cell[][] = [['Santander', 'SAN', 'Sí', null], ['Inditex', 'ITX', 'No', 38], ['Repsol', 'REP', 1, null]];
+    for (const total of [[], [['Total', null, 2, null]], [[null, '–', '14', null]]] as Cell[][][]) {
+      const { rows: read, columns } = table([...rows, ...total]);
+      expect(columns.orderActive).toBe(2);
+      expect(read.map((r) => r.orderActive)).toEqual([true, false, true]);
+    }
+    expect(table([['Santander', 'SAN', 1, null], ['Inditex', 'ITX', 2, null]]).columns).not.toHaveProperty('orderActive');
+  });
+
   it('el ISIN solo vale si no hay ticker: sin su columna o con la celda vacía', () => {
     const isin = 'ES0113900J37';
     for (const swap of [false, true]) {

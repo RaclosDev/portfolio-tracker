@@ -128,11 +128,12 @@ export const instrumentPatchSchema = z.object({
 }).partial();
 export type InstrumentPatch = z.input<typeof instrumentPatchSchema>;
 
-/** Añade operaciones; los duplicados solo se incluyen si se confirma expresamente. */
+/** Añade operaciones; los duplicados solo se incluyen si se confirma expresamente. `renewed`: los valores que estrenan ISIN. */
 export const carteraImportSchema = z.object({
   instruments: z.array(instrumentInputSchema).max(500),
   operations: z.array(operationInputSchema).min(1).max(20_000),
   allowDuplicates: z.boolean().default(false),
+  renewed: z.array(z.string()).optional(),
 });
 export type CarteraImport = z.input<typeof carteraImportSchema>;
 

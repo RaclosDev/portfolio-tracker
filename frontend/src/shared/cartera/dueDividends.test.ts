@@ -54,6 +54,13 @@ describe('dividendos por apuntar', () => {
     expect(seen(due([...ops, paid(20, { broker: ' myinvestor ' })], [[30, 0.5]]))).toEqual([[ago(30), 'ING', 70]]);
   });
 
+  it('tras venderlo todo sin bróker o desde otro, solo en el que se volvió a comprar', () => {
+    for (const broker of [null, 'ING', 'DEGIRO']) {
+      const ops = [buy(400, 70), buy(390, 30, { broker: 'MyInvestor' }), op(200, 'sell', { shares: 100, amountEur: 6000, broker }), buy(100, 20)];
+      expect(seen(due(ops, [[30, 0.5]])), `${broker}`).toEqual([[ago(30), 'ING', 20]]);
+    }
+  });
+
   it('sin bróker en una de las dos partes, el cobro tapa, y solo uno', () => {
     expect(due([buy(300, 70), paid(20, { broker: null })], [[30, 0.5]])).toEqual([]);
     expect(due([buy(300, 70, { broker: null }), paid(20)], [[30, 0.5]])).toEqual([]);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { avgPrice, consensusDate, decimals, firstInvalidNumber, parseDecimal, price, shortMoney } from './format.ts';
+import { avgPrice, consensusDate, decimals, firstInvalidNumber, parseDecimal, price, qty, shortMoney } from './format.ts';
 import CASES from '../../../backend/src/test/resources/precios.json?raw';
 import { HIDDEN } from './privacy.ts';
 
@@ -86,6 +86,13 @@ it('un precio ínfimo enseña tres cifras, igual que en los avisos', () => {
   expect(decimals(1200)).toBe(0);
   expect(decimals(0)).toBe(0);
 });
+
+it.each([
+  // Siete u ocho decimales: enteras, sin ceros de relleno ni el ruido de sumar.
+  [0.05123456, '0,05123456'], [0.051234560000000005, '0,05123456'], [0.0012345, '0,0012345'], [6.4516129, '6,4516129'], [1234.00000001, '1.234,00000001'], [0.00000123, '0,00000123'],
+  // Hasta seis, y lo que sale de una división: como siempre.
+  [100, '100'], [1234.5, '1.234,5'], [12.3456, '12,3456'], [61.47599999999999, '61,476'], [5.800000000000001, '5,8'], [10.123456, '10,12346'], [22.22222222222222, '22,22222'], [1 / 3, '0,333333'], [0, '0'],
+] as const)('acciones: %s se lee «%s»', (v, text) => expect(qty(v)).toBe(text));
 
 /* Los mismos casos los pasa `PriceAlertRulesTest.java`: un precio se escribe igual en la ficha y en los avisos. */
 it('los precios se escriben como en los avisos del servidor', () => {

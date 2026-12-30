@@ -89,6 +89,17 @@ test('«Vender todas» desde un bróker sin acciones no escribe un número negat
   }
 });
 
+test('ocho decimales en un solo bróker: «Tienes» no repite el total y la cantidad se lee entera', async ({ page }) => {
+  // 0,05 + 0,00123456 da 0,051234560000000005.
+  await registro(page, [op({ shares: 0.05, amountEur: 1500 }), op({ id: 2, date: '2025-02-10', shares: 0.00123456, amountEur: 86.92 })]);
+  await expect(page.locator('tr.row .col-shares').first()).toHaveText('0,00123456');
+  await page.getByRole('button', { name: /^Añadir( operación)?$/ }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('.op-quick button').click();
+  await dialog.getByRole('button', { name: 'Venta', exact: true }).click();
+  await expect(dialog.getByText(/^Tienes/)).toHaveText('Tienes 0,05123456 · Vender todas');
+});
+
 test('una nota en un cobro importado no borra sus acciones, su precio ni su cambio', async ({ page }) => {
   const s = await registro(page, [op({}), op({ id: 2, type: 'dividend', shares: 8, price: 2.75, amountEur: 20, fees: 1.1, fxRate: 1.17, source: 'excel' })]);
   await page.locator('tr.row', { hasText: 'Dividendo' }).locator('.name-btn').click();
@@ -269,4 +280,31 @@ test('recuperar una operación con el efectivo sin guardar lo dice y repite solo
   await failed.getByRole('button', { name: 'Reintentar' }).click();
   await expect.poll(() => (prefs['cartera.efectivo'] as { DEGIRO: { included?: number[] } }).DEGIRO.included).toHaveLength(1);
   expect(s.calls.filter((c) => c.method === 'POST' && c.path === '/api/operations')).toHaveLength(1);
+
+test('el PDF del Registro lleva todas las operaciones y su bróker, sin casillas ni la barra de selección', async ({ page, isMobile }) => {
+  const s = await registro(page, Array.from({ length: 205 }, (_, i) => op({ id: i + 1, broker: i % 2 ? 'Interactive Brokers' : 'ING', shares: 1234.567891, amountEur: 225734.12 })));
+  if (isMobile) {
+    await page.locator('.registro__count').getByRole('button', { name: 'Más opciones' }).click();
+    await page.getByRole('menuitem', { name: 'Seleccionar varias' }).click();
+  }
+  await page.locator('tr.row').first().getByRole('checkbox').check();
+  const paper = async () => {
+    // El ancho del A4 vertical con sus márgenes.
+    await page.setViewportSize({ width: 703, height: 1016 });
+    await page.emulateMedia({ media: 'print' });
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
+  };
+  await paper();
+  const table = page.locator('.registro-table');
+  await expect(table.locator('tr.row')).toHaveCount(205);
+  await expect(table.locator('td.col-broker').nth(1)).toBeVisible();
+  for (const out of [table.getByRole('checkbox'), page.locator('.bulkbar'), page.locator('#cartera-panel .btn')]) await expect(out.filter({ visible: true })).toHaveCount(0);
+  expect(await table.evaluate((t) => t.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // Con un solo bróker, la columna sobra.
+  s.ops.forEach((o) => { o.broker = 'ING'; });
+  await page.emulateMedia({ media: 'screen' });
+  await page.reload();
+  await expect(table).toBeVisible();
+  await paper();
+  await expect(table.locator('td.col-broker').first()).toBeHidden();
 });

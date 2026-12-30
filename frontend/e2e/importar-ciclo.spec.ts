@@ -251,3 +251,24 @@ test('importar a 390 px, en oscuro y con la letra más grande: nada se sale', as
   await shot(page, 'oscuro-grande-5-registro');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
+
+test('importar: el cambio de ISIN y los derechos vendidos no impiden añadir lo demás, y los dos valores se unen a mano (493 y 494)', async ({ page }) => {
+  const { s, dialog, load, add } = await start(page);
+  const row = (date: string, name: string, isin: string, n: number, price: number, order = true) =>
+    `${date},10:00,${name},${isin},EAM,XAMS,${n},${price}.00,EUR,${-n * price}.00,EUR,${-n * price}.00,,,${order ? '-2.00' : ''},${-n * price - (order ? 2 : 0)}.00,${order ? 'a1b2c3d4-e5f6-7890-abcd-111111111111' : ''},`;
+  await load(['Fecha,Hora,Producto,ISIN,Bolsa de referencia,Centro de ejecución,Número,Precio,,Valor local,,Valor EUR,Tipo de cambio,Comisión AutoFX,Costes de transacción y/o externos EUR,Total EUR,ID Orden,',
+    row('17-03-2025', 'SHELL PLC', 'GB00BP6MXD84', -4, 31), row('16-01-2025', 'IBERDROLA RTS', 'ES06445809V5', -100, 1), row('08-01-2025', 'IBERDROLA RTS', 'ES06445809V5', 100, 0, false),
+    row('31-01-2022', 'SHELL PLC', 'GB00BP6MXD84', 10, 25, false), row('31-01-2022', 'ROYAL DUTCH SHELL', 'GB00B03MLX29', -10, 25, false), row('10-02-2021', 'ROYAL DUTCH SHELL', 'GB00B03MLX29', 10, 15)].join('\n'));
+  const issue = dialog.locator('.error-box').last(), submit = dialog.getByRole('button', { name: 'Añadir 2 operaciones' });
+  // El aviso nombra el valor como la lista; los derechos no salen en él.
+  await expect(issue).toContainText('SHELL PLC · GB00BP6MXD84');
+  await expect(issue).not.toContainText('IBERDROLA');
+  await expect(dialog.getByText('Venta de derechos recibidos gratis').first()).toBeAttached();
+  await expect(submit).toBeDisabled();
+  await dialog.locator('.import-instruments summary').click();
+  await dialog.locator('.import-instrument', { has: page.locator('legend', { hasText: 'SHELL PLC' }) }).locator('select').first().selectOption('file:GB00B03MLX29');
+  await expect(submit).toBeEnabled();
+  await expect(dialog.getByText('Cambio de ISIN', { exact: false }).first()).toBeAttached();
+  await add(2);
+  expect(s.ops.map((o) => (o as unknown as { ticker: string }).ticker)).toEqual(['GB00B03MLX29', 'GB00B03MLX29']);
+});
