@@ -430,7 +430,7 @@ function AppScreen({ route }: { route: AppRoute }) {
         setPeek({ symbol: r.symbol, name: r.name, isin: r.isin ?? null });
       };
       // Sobre la ficha de otro valor, la sustituye: lo que se esté escribiendo en ella se guarda o se pregunta.
-      if (peekNow.current) void confirmLeave().then((ok) => { if (ok) show(); });
+      if (peekNow.current) void confirmLeave('preview').then((ok) => { if (ok) show(); });
       else show();
     };
     window.addEventListener('chart:search', onSearch);

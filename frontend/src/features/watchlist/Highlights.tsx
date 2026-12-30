@@ -17,6 +17,8 @@ const when = (days: number) => (days <= 0 ? 'hoy' : days === 1 ? 'mañana' : `en
 let openNext = false;
 /** La próxima fila a la que se llegue se abre (al tocar un aviso, aunque antes haya que cambiar de lista). */
 export const openOnArrival = () => { openNext = true; };
+export const opensOnArrival = () => openNext;
+export const stayPut = () => { openNext = false; };
 
 export function goToRow(id: number) {
   const el = document.getElementById(`fila-${id}`);
