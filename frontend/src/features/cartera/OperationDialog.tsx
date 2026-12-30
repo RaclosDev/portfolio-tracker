@@ -47,7 +47,7 @@ import { checkOperation, type OperationField, type OperationProblem } from './op
 
 /** Campo del formulario de cada dato que puede rechazar el servidor. */
 const ISSUE_FIELDS: Record<string, OperationField[]> = {
-  shares: ['op-shares'], price: ['op-price'], fees: ['op-fees', 'op-fees2'], fxRate: ['op-fx'], amountEur: ['op-amount', 'op-gross'], splitRatio: ['op-ratio'], dayOrder: ['op-dayorder'],
+  shares: ['op-shares'], price: ['op-price'], fees: ['op-fees', 'op-fees2'], fxRate: ['op-fx'], amountEur: ['op-amount', 'op-gross'], splitRatio: ['op-ratio'], dayOrder: ['op-dayorder'], transferRef: ['op-transfer-ref'],
   withholdingEs: ['op-wh-es', 'op-wh-sale'], withholdingForeign: ['op-wh-f'],
 };
 /** El que está a la vista: el mismo dato va en un campo o en otro según el tipo de operación. */
@@ -164,9 +164,17 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   };
   // Un cobro importado puede traer las comisiones en su divisa (con su cambio): aquí se ven y se guardan en euros.
   const [fees, setFees] = useState(str(op && isIncome(op.type) && op.fxRate && op.fxRate !== 1 ? round2(op.fees / op.fxRate) || null : op?.fees || draft?.fees || null));
-  const [fx, setFxRaw] = useState(str(op?.fxRate));
-  const [fxTouched, setFxTouched] = useState(!!op);
-  const setFx = (v: string) => { setFxRaw(v); setFxTouched(v !== ''); };
+  /**
+   * El cambio escrito (o el guardado) y su divisa: con otra ya no vale, se llegue a ella como se llegue. `of` null: un valor
+   * en euros con otro cambio; su divisa la dirá la cotización. Un cobro o un split no guardan el cambio de una compra.
+   */
+  const [fxTyped, setFxTyped] = useState(() => ({
+    value: op && ['buy', 'sell', 'transfer_out', 'transfer_in'].includes(op.type) ? str(op.fxRate) : '',
+    of: currency === 'EUR' && op && op.fxRate !== 1 ? null : currency as string | null,
+  }));
+  const fx = fxTyped.value;
+  const fxTouched = fx !== '' && (fxTyped.of == null ? ticker === op?.ticker : fxTyped.of === currency);
+  const setFx = (value: string) => setFxTyped({ value, of: currency });
   const grossDraft = draft?.gross != null ? draft.gross.toFixed(2).replace('.', ',') : '';
   const [amount, setAmount] = useState(op ? str(op.amountEur) : grossDraft);
   const [amountTouched, setAmountTouched] = useState(!!op);
@@ -213,7 +221,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const fieldMessage = (id: OperationField) =>
     fieldError?.field === id ? <span id={`${id}-error`} className="field__error">{fieldError.message}</span> : null;
   // Cambios sin guardar: solo lo que escribe el usuario (el símbolo y la divisa también los rellena la búsqueda de cotización).
-  const formState = JSON.stringify([type, date, ticker, shares, autoPrice ? '' : priceRaw, fees, fx, amount === grossDraft ? 'propuesto' : amount, whEs, whForeign, ratio, brokerTouched && broker, notes, dayOrder, transferRef, review]);
+  const formState = JSON.stringify([type, date, ticker, shares, autoPrice ? '' : priceRaw, fees, fxTouched ? fx : '', amount === grossDraft ? 'propuesto' : amount, whEs, whForeign, ratio, brokerTouched && broker, notes, dayOrder, transferRef, review]);
   const [initialForm] = useState(formState);
   const dirty = formState !== initialForm;
   const qc = useQueryClient();
@@ -253,7 +261,9 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     const sh = n(shares), pr = n(priceRaw), total = n(amount);
     if (!foreign || !amountTouched || !sh || !pr || !total || total <= 0) return null;
     const gross = sh * pr + (type === 'buy' || type === 'transfer_in' ? 1 : -1) * (n(fees) ?? 0);
-    return gross > 0 ? Math.round((gross / total) * 10000) / 10000 : null;
+    const rate = gross > 0 ? Math.round((gross / total) * 10000) / 10000 : null;
+    // Un 1 justo es el mismo total en las dos divisas (lo apuntado en euros), no un cambio.
+    return rate === 1 ? null : rate;
   })();
   const fxAuto = fxTouched ? null : (impliedFx ?? (marketFx ? Math.round(marketFx * 10000) / 10000 : null));
   const fxShown = fxTouched ? fx : fxAuto != null ? str(fxAuto) : '';
@@ -267,6 +277,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const quoteVerified = !!quoteSymbol && verifiedSymbol === quoteSymbol.trim().toUpperCase();
   const needsQuote = !(op && op.ticker === t && quoteSymbol === (initial?.symbol ?? ''));
   const savedFx = op?.fxRate;
+  /** Guardada en euros, y sigue siendo del mismo valor. */
+  const inEuros = !!op && op.ticker === t && savedFx === 1 && (initial?.currency ?? 'EUR') === 'EUR' && !isIncome(op.type);
   const priceEmpty = useRef(!priceRaw);
   useEffect(() => { priceEmpty.current = !priceRaw; });
   const fillPrice = useCallback((value: number) => {
@@ -277,15 +289,17 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const acceptQuote = useCallback((quote: Quote | null) => {
     setVerifiedSymbol(quote?.symbol ?? null);
     setQuoteIsin(quote?.isin ?? null);
-    setLivePrice(quote?.price ?? null);
+    // Tampoco pasa a dólares por abrirla, con una cotización de otra bolsa: su precio aquí no serviría.
+    const other = inEuros && quote?.currency != null && quote.currency !== 'EUR';
+    setLivePrice(other ? null : quote?.price ?? null);
     if (quote) {
       setName((current) => current || quote.name);
       // Una operación guardada en libras (cambio 0,86) no pasa a peniques (86) por abrirla.
-      if (quote.currency && !(quote.currency === 'GBp' && savedFx != null && savedFx > 0 && savedFx < 10)) setCurrency(quote.currency);
+      if (quote.currency && !other && !(quote.currency === 'GBp' && savedFx != null && savedFx > 0 && savedFx < 10)) setCurrency(quote.currency);
       // Precio de hoy como punto de partida en una compra o venta de hoy; en fechas pasadas no vale.
-      if (quote.price && dateRef.current.date === localToday() && ['buy', 'sell'].includes(dateRef.current.type)) fillPrice(quote.price);
+      if (quote.price && !other && dateRef.current.date === localToday() && ['buy', 'sell'].includes(dateRef.current.type)) fillPrice(quote.price);
     }
-  }, [savedFx, fillPrice]);
+  }, [savedFx, inEuros, fillPrice]);
   // Con el buscador plegado, la cotización se comprueba aquí (misma consulta y caché que el buscador).
   const checkSymbol = quoteSymbol.trim().toUpperCase();
   const summaryQuote = useQuery({
@@ -335,7 +349,6 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       setCurrency(next?.currency ?? 'EUR');
       setVerifiedSymbol(null);
       setWithoutQuote(false);
-      setFx('');
       forgetPrice();
     }
     return next;
@@ -386,7 +399,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     setFieldError(null);
     const problem = checkOperation({
       date,
-      type, ticker: t, shares, price: priceRaw, fees, ratio, currency, quoteVerified, withoutQuote, needsQuote, fx: fxN, dayOrder,
+      type, ticker: t, shares, price: priceRaw, fees, ratio, currency, quoteVerified, withoutQuote, needsQuote, fx: fxN, dayOrder, transferRef,
       amounts: income ? [['op-gross', amount], ['op-wh-es', whEs], ['op-wh-f', whForeign]] : trade ? [['op-amount', amountShown], ...(fundSale ? [['op-wh-sale', whEs] as [OperationField, string]] : [])] : [],
     });
     if (problem) {
@@ -492,11 +505,16 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
         about: `operation:${op.id}`,
         group: { key: 'operation', text: (n) => `${n} operaciones borradas.` },
         onClick: async () => {
-          const back = await api.createOperation(operationInputSchema.parse(gone), undefined, undoId, currentIds(later));
+          // Media pareja de un traspaso vuelve con el importe que tenga ahora la otra: es el mismo en las dos.
+          const now = () => qc.getQueryData<CarteraView>(keys.portfolio)?.operations ?? [];
+          const before = new Map(now().map((o) => [o.id, o.version]));
+          const half = otherHalf(now(), gone);
+          const back = await api.createOperation(operationInputSchema.parse(half ? { ...gone, amountEur: half.amountEur } : gone), undefined, undoId, currentIds(later));
           recovered(op.id, back.id);
           await keepInCash(qc, gone, back.id).catch(() => undefined); // la operación ya está; solo faltaría el efectivo
           await invalidateUserData(qc, USER_DATA.operations);
-          toast('Operación recuperada.');
+          // Al volver a su puesto puede numerar las de su día: lo guardado antes en ellas ya no se puede deshacer.
+          toast('Operación recuperada.', { changed: now().filter((o) => before.has(o.id) && before.get(o.id) !== o.version).map((o) => `operation:${o.id}`) });
         },
       },
     });
@@ -644,7 +662,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
         </fieldset>
         {transfer && <div className="field">
           <label htmlFor="op-transfer-ref">Referencia del traspaso</label>
-          <input id="op-transfer-ref" value={transferRef} onChange={(e) => setTransferRef(e.target.value)} maxLength={100} />
+          <input id="op-transfer-ref" value={transferRef} onChange={(e) => setTransferRef(e.target.value)} maxLength={100} {...invalid('op-transfer-ref')} />
+          {fieldMessage('op-transfer-ref')}
           <span className="field__help">La misma en la salida y en la entrada. Apunta primero la salida.</span>
         </div>}
         {(trade || type === 'scrip') && (
@@ -830,7 +849,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
             </div>
             {(trade || type === 'scrip') && <div className="field">
               <label htmlFor="op-currency">Divisa del precio</label>
-              <input id="op-currency" list="op-currencies" maxLength={3} value={currencyRaw} onChange={(e) => { setCurrency(e.target.value); setFx(''); }} onBlur={() => setCurrency(currency)} {...invalid('op-currency')} />
+              <input id="op-currency" list="op-currencies" maxLength={3} value={currencyRaw} onChange={(e) => { setCurrency(e.target.value); }} onBlur={() => setCurrency(currency)} {...invalid('op-currency')} />
               {fieldMessage('op-currency')}
               <datalist id="op-currencies">{['EUR', 'USD', 'GBP', 'GBp', 'CHF', 'JPY', 'CAD'].map((c) => <option key={c} value={c} />)}</datalist>
               <span className="field__help">{MINOR_CURRENCY[currency] ? `${MINOR_CURRENCY[currency]}. Escribe el precio en esa unidad.` : ''}</span>
