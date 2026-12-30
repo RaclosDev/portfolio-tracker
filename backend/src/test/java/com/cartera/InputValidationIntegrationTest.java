@@ -68,7 +68,7 @@ class InputValidationIntegrationTest {
                 "{\"version\":2,\"lists\":[],\"portfolio\":{\"operations\":null}}",
                 "{\"version\":2,\"lists\":[{\"name\":\"x\",\"items\":5}]}",
                 "{\"version\":2,\"lists\":[{\"name\":\"x\",\"items\":null}]}"}) {
-            restore(token, body).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value(containsString("lista")));
+            restore(token, body).andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value(containsString("dañada")));
         }
         assertThat(read(token, "/api/backup").path("portfolio").path("operations").size()).isEqualTo(1);
         // Un campo que falta se sigue aceptando, como antes.
