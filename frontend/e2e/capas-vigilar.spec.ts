@@ -26,6 +26,8 @@ test('con un aviso flotante a la vista, Escape cierra solo la ventana de encima'
   await expect(alertForm(page)).toHaveCount(0);
   await expect(preview(page)).toBeVisible();
 
+  // En el móvil, dos avisos apilados tapan la campanita.
+  await expect(page.locator('.toast')).toHaveCount(0);
   await create('6');
   await bell(page).click();
   await alertForm(page).locator('#price-alert-price').fill('7');

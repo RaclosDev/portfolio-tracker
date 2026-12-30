@@ -20,7 +20,8 @@ import { filterSide, type Side } from './side.ts';
 import { activeFilterCount } from './filterState.ts';
 import { fold } from '../../lib/fold.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
-import { afterSignIn, whileSaving } from '../../lib/saving.ts';
+import { afterSignIn } from '../../lib/afterSignIn.ts';
+import { whileSaving } from '../../lib/saving.ts';
 
 interface Props {
   view: WatchlistView | undefined;
