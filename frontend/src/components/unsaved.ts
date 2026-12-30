@@ -21,6 +21,9 @@ export const askDiscard = (action?: { message: string; confirmLabel: string }) =
     danger: true,
   });
 
+/** ¿Hay algo por lo que preguntar antes de cerrar la ficha? */
+export const mustAsk = () => pending.size > 0;
+
 /** ¿Se puede cerrar? Verdadero si no hay nada a medias o se acepta perderlo (o se ha guardado). */
 export async function confirmLeave(): Promise<boolean> {
   for (const leave of [...pending]) if (!(await leave())) return false;
