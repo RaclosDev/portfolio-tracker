@@ -8,7 +8,7 @@ import { EMBED } from './demo/embed.ts';
 import { invalidateUserData, keepListInSnapshot, LS_LIST, LS_PAGE } from './api/bootstrap.ts';
 import { forceRefresh, USER_DATA, withItsPrefs } from './api/userData.ts';
 import { APP_NAME, lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
-import { keys, patchItem, useForceRefresh, useListMutations, useLists, usePortfolio, useSession, useSettings, useWatchlist } from './api/hooks.ts';
+import { keys, patchItem, putItem, useForceRefresh, useListMutations, useLists, usePortfolio, useSession, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
 import { buildModel, heldCount, useCarteraModel } from './features/cartera/model.ts';
 import { dismissToast, toast, toastError } from './components/feedback.tsx';
@@ -214,11 +214,12 @@ function AppScreen({ route }: { route: AppRoute }) {
   /** Compra o venta deshecha: la orden y los precios que cambió vuelven a estar como estaban. */
   const restoreTrade = async (trace: OperationTrace) => {
     if (!trace.changes.length) return;
-    const back = undoPatches(trace.changes, await api.items());
+    const now = await api.items();
+    const back = undoPatches(trace.changes, now);
     const orders = !DEMO && back.some((b) => b.patch.orderActive || b.patch.sellOrderActive);
     // El servidor olvida la orden tocada al pedírselas con ella quitada; si no, la recordaría como ya revisada.
     if (orders) await api.touchedOrders();
-    for (const b of back) await api.updateItem(b.id, b.patch);
+    for (const b of back) await putItem(now.find((i) => i.id === b.id)!, b.patch);
     // Y vuelve a contar como tocada si el precio sigue ahí.
     if (orders) await api.checkTouchedOrders().catch(() => undefined);
     await invalidateUserData(qc, USER_DATA.items);

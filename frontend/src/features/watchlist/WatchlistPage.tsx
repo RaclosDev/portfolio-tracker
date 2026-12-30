@@ -3,7 +3,7 @@ import { createLevelSaver, withLevelEdits, type LevelChange, type LevelEdits } f
 import { useQueryClient } from '@tanstack/react-query';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, DEMO } from '../../api/client.ts';
-import { useSaveItem } from '../../api/hooks.ts';
+import { unsavedPrice, useSaveItem } from '../../api/hooks.ts';
 import { useSparklines } from '../../api/sparklines.ts';
 import { beforeAsking } from '../../api/userData.ts';
 import { Icon } from '../../components/Icon.tsx';
@@ -131,9 +131,9 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   useLayoutEffect(() => { shown.current = (item) => served?.rows.find((r) => r.item.id === item.id)?.item ?? item; });
   /** `retry`: el cambio que no se pudo guardar. */
   const onSaveLevel = (row: WatchlistRow, index: number, value: number | null, side: 'buy' | 'sell' = 'buy', retry?: LevelChange) => {
-    const was = row.item[side === 'sell' ? 'sellPrices' : 'buyPrices']?.[index];
-    const failed = `failed:${row.item.id}:${side}:${index}`;
-    retireToasts(failed);
+    const field = side === 'sell' ? 'sellPrices' : 'buyPrices';
+    const was = row.item[field]?.[index];
+    retireToasts(unsavedPrice(row.item.id, field, was));
     let done!: LevelChange;
     saveLevel(retry ? shown.current(row.item) : row.item, side, (from) => (done = retry ?? { from, to: nextLevels(from, index, value) })).then(() => {
       if (was == null) return;
@@ -148,7 +148,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
       if (e instanceof ApiError && e.status === 401) return afterSignIn(again);
       const text = errorText(e, `No se pudo guardar el precio de ${side === 'sell' ? 'venta' : 'compra'}.`);
       toast(text, { kind: 'error', action: e instanceof ApiError && e.status === 404 ? undefined
-        : { label: 'Reintentar', onClick: again, about: failed, group: { key: 'failed', text: () => text, forward: true } } });
+        : { label: 'Reintentar', onClick: again, about: unsavedPrice(row.item.id, field, done.from[index]), group: { key: 'failed', text: () => text, forward: true } } });
     });
   };
 
