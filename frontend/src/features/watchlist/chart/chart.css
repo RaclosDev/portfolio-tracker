@@ -186,6 +186,8 @@
 .xp-candles__panebar button:focus-visible { outline: 2px solid var(--accent); }
 .xp-candles__panebar svg { width: 16px; height: 16px; }
 @media (pointer: coarse) { .xp-candles__panebar { opacity: 1; } .xp-candles__panebar button { width: 28px; height: 28px; } }
+/* Con el último panel plegado, el logo sube por encima de las franjas. */
+#tv-attr-logo { transform: translateY(calc(-1 * var(--folds, 0px))); }
 /* «Mover a» de un indicador. */
 .xp-candles__legend-menu { position: absolute; z-index: 6; margin-top: 22px; display: flex; flex-direction: column; min-width: 190px; padding: 4px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.3); pointer-events: auto; color: var(--text); }
 .xp-candles__legend-menu-title { padding: 4px 12px; font-size: 11px; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.04em; }
@@ -418,6 +420,7 @@
 
 /* ---------- Leyenda de cada oscilador dentro de su panel ---------- */
 .xp-candles__legend-ind.is-sub { position: absolute; left: 0; }
+.xp-candles__legend-ind.is-fold { background: color-mix(in srgb, var(--surface) 85%, transparent); }
 /* ---------- Gráfico con el dedo (móvil y tableta): las opciones en una sola barra ---------- */
 @media (pointer: coarse) {
   .xp-candles.is-compact .xp-candles__top { padding: 2px; border-radius: 10px; background: var(--surface-2); }
