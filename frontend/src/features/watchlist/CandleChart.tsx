@@ -390,7 +390,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
   const [groupTool, setGroupTool] = useState<Record<string, DrawTool>>({});
   const [flyout, setFlyout] = useState<{ group: string; top: number } | null>(null);
   /** Menú del clic derecho: posición dentro del gráfico y precio bajo el cursor. */
-  const [menu, setMenu] = useState<{ x: number; y: number; price: number | null; scale?: boolean; plus?: boolean } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; price: number | null; scale?: boolean; plus?: boolean; /** Sobre un oscilador. */ sub?: boolean } | null>(null);
   /** «+» que sigue al cursor junto a la escala de precios (aviso o línea horizontal a ese precio). */
   const plusRef = useRef<HTMLButtonElement>(null);
   const sideRef = useRef(side);
@@ -718,11 +718,11 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
   const shownPanesRef = useRef<ReadonlyMap<string, string>>(new Map());
   useLayoutEffect(() => {
     const before = shownPanesRef.current;
-    const now = new Map(visibleInd.map((i) => [i.id, paneOf(i)]));
+    // Los encendidos, no los pintados: mientras carga otro intervalo el volumen no se pinta, y al llegar no es nuevo.
+    const now = new Map(indicators.filter((i) => !i.hidden).map((i) => [i.id, paneOf(i)]));
     shownPanesRef.current = now;
     setMaxPane((max) => (max && staysMaximized(max, before, now) ? max : null));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [indKey]);
+  }, [indicators]);
   /** El panel de cada oscilador visible (id → su elemento): su leyenda va dentro de él, no arriba del todo. */
   const [subPanes, setSubPanes] = useState<Map<string, HTMLElement>>(() => new Map());
   /** Cambia cuando un panel cambia de alto (al girar, al arrastrar el separador): recoloca las leyendas. */

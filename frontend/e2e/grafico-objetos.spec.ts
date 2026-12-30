@@ -9,6 +9,7 @@ const candles = days.map((t, i) => {
   const p = 10 + Math.sin(i / 9);
   return { t, o: p, h: p + 0.1, l: p - 0.1, c: p + 0.05, v: 1_000_000 };
 });
+const hours = days.slice(-40).flatMap((t) => [8, 9, 10, 11, 12, 13, 14, 15].map((h) => ({ t: `${t}T${String(h).padStart(2, '0')}:00Z`, o: 11, h: 11.1, l: 10.9, c: 11.05, v: 100_000 })));
 const INDICATORS = [
   { id: 'v', kind: 'volume', params: { n: 20 }, color: '#2962FF' },
   { id: 'r', kind: 'rsi', params: { n: 14, ma: 14, src: 0 }, color: '#7E57C2' },
@@ -34,7 +35,7 @@ async function open(page: Page, listed = false, indicators: object[] = INDICATOR
       if (method !== 'GET') Object.assign(prefs, route.request().postDataJSON());
       return json(prefs);
     }
-    if (path.startsWith('/api/market/candles/')) return json({ candles, stale: false });
+    if (path.startsWith('/api/market/candles/')) return json({ candles: route.request().url().includes('interval=') ? hours : candles, stale: false });
     if (path.startsWith('/api/market/dividends/')) return json({ dividends: [], stale: false });
     if (path.includes('/drawings')) {
       if (method !== 'GET') {
@@ -261,6 +262,30 @@ test('con un panel maximizado las fechas no se cortan, y añadir un indicador o 
   await expect.poll(async () => (await layout()).rows).toBe(2); // el precio y las fechas
   await template('Semanal');
   await expect.poll(async () => (await layout()).rows).toBe(4);
+});
+
+test('un panel maximizado sigue así al pasar a un intervalo sin cargar, y la repetición se empieza desde él', async ({ page, isMobile }) => {
+  const { chart } = await open(page, false, [INDICATORS[0]!, RSI, MACD]);
+  const rows = () => chart.evaluate((el) => Array.from(el.querySelectorAll<HTMLElement>('.xp-candles__chart tr')).filter((r) => r.offsetHeight && r.querySelector('canvas')).length);
+  const bar = chart.getByRole('toolbar', { name: 'Panel 2', exact: true });
+  if (isMobile) await bar.getByRole('button', { name: 'Opciones del panel' }).click();
+  await bar.getByRole('button', { name: 'Maximizar el panel' }).click();
+  await expect.poll(rows).toBe(2);
+  const loaded = page.waitForResponse((r) => r.url().includes('interval='));
+  await chart.focus();
+  await page.keyboard.press('1');
+  await page.keyboard.type('h');
+  await page.keyboard.press('Enter');
+  await loaded;
+  await page.waitForTimeout(600);
+  expect(await rows()).toBe(2);
+  await expect(bar.getByRole('button', { name: 'Restaurar el panel' })).toBeVisible();
+  await chart.getByRole('button', { name: 'Más opciones', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Repetición de barras' }).click();
+  const box = (await chart.locator('.xp-candles__chart').boundingBox())!;
+  const at = [box.x + box.width / 3, box.y + box.height / 2] as const;
+  await (isMobile ? page.touchscreen.tap(...at) : page.mouse.click(...at));
+  await expect(chart.locator('.xp-candles__replay')).toBeVisible();
 });
 
 test('con un panel plegado entre dos, tirar de cualquiera de sus bordes cambia el alto del siguiente', async ({ page, isMobile }) => {
