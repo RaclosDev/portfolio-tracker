@@ -1,5 +1,5 @@
 import type { ItemInput } from '@/shared';
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 /* Una escritura que se queda sin respuesta (alta, cambio o borrado) puede haberse hecho, así que se vuelve a pedir lo que hay. */
@@ -38,4 +38,14 @@ it.each(writes)('%s sin respuesta: se vuelve a pedir lo que hay; sin red, que no
     await mutation.onError?.(await mutation.mutationFn(input).catch((e: unknown) => e));
     expect(qc.getQueryState([key])!.isInvalidated).toBe(onLine);
   }
+});
+
+it('el error de un guardado sin respuesta sale ya, sin esperar a lo que se vuelve a pedir', async () => {
+  const { useSaveItem } = await import('./hooks.ts');
+  const { ApiError } = await import('./client.ts');
+  const stop = new QueryObserver(qc, { queryKey: ['items'], queryFn: () => new Promise(() => {}), initialData: [], staleTime: Infinity }).subscribe(() => {});
+  const mutation = useSaveItem(true) as unknown as Mutation;
+  expect(await Promise.race([mutation.onError?.(new ApiError(0, 'x')), new Promise((r) => setTimeout(r, 50, 'esperando'))])).toBeUndefined();
+  expect(qc.getQueryState(['items'])!.fetchStatus).toBe('fetching');
+  stop();
 });
