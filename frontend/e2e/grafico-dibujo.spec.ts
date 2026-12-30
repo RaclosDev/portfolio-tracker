@@ -417,7 +417,7 @@ test('en la repetición, las fechas a la vista avanzan con las velas', async ({ 
   await chart.getByRole('button', { name: 'Más opciones', exact: true }).click();
   await page.getByRole('menuitemcheckbox', { name: 'Repetición de barras' }).click();
   await page.mouse.click(...at(300, 250));
-  const day = async () => (await chart.locator('.xp-candles__replay .num').innerText()).trim().replace(/^0/, '').replace("'", '');
+  const day = async () => (await chart.locator('.xp-candles__replay .num').innerText()).trim().replace(/^0/, '').replaceAll("'", '');
   const range = () => chart.locator('.xp-candles__range').getAttribute('title');
   await expect.poll(range).toContain(`– ${await day()}`);
   const first = await day();
