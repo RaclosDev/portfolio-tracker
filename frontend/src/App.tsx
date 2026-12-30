@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, localToday, type CarteraView, type Item, type ItemPatch, type OperationInput, type TouchedOrder, type SymbolSearchResult, type WatchlistRow, type WatchlistView } from '@/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, DEMO, sessionHinted } from './api/client.ts';
@@ -34,12 +34,10 @@ import { keptSearch, valueParam } from './lib/valueParam.ts';
 import { setPrivate, usePrivate } from './lib/privacy.ts';
 import { usePullToRefresh } from './lib/usePullToRefresh.ts';
 import { ListMenu } from './components/ListMenu.tsx';
-import { PushBanner } from './components/PushBanner.tsx';
 import { PortfolioSkeleton } from './components/Skeleton.tsx';
 import { SyncStatus } from './components/SyncStatus.tsx';
 import { TouchedOrdersButton, touchedDraft } from './components/TouchedOrders.tsx';
 import { UpdateBanner } from './components/UpdateBanner.tsx';
-import { AndroidAppBanner } from './components/AndroidAppBanner.tsx';
 import { SymbolPicker } from './features/items/SymbolPicker.tsx';
 import { boughtDraft, incomeDraft, soldDraft } from './features/items/boughtDraft.ts';
 import { afterSplit, alertsAfterSplit } from './features/watchlist/afterSplit.ts';
@@ -492,6 +490,11 @@ function AppScreen({ route }: { route: AppRoute }) {
     ? (pf.data?.instruments ?? []).filter((i) => i.symbol && pf.data!.quotes[i.symbol]?.stale).map((i) => i.name ?? i.symbol!)
     : (view?.rows ?? []).filter((r) => !r.quote || r.quote.stale).map((r) => r.item.name ?? r.quote?.name ?? r.item.symbol);
   const online = useOnline();
+  // Si no se pudo bajar (sin conexión), se vuelve a pedir al volver la red.
+  const [Banners, setBanners] = useState<ComponentType | null>(null);
+  useEffect(() => {
+    if (!EMBED && online && !Banners) void preloadQuietly(() => import('./components/DeviceBanners.tsx').then((m) => setBanners(() => m.default)));
+  }, [online, Banners]);
   const updateLabel = manualRefreshing ? 'Actualizando…'
     : !online ? `Sin conexión · precios de ${timeAgo(generatedAt, now)}`
     : refetchFailed ? `Sin conexión con el servidor · precios de ${timeAgo(generatedAt, now)}`
@@ -812,8 +815,7 @@ function AppScreen({ route }: { route: AppRoute }) {
       <main className="content" id="contenido" tabIndex={-1} data-path={pathname}>
         <h1 className="sr-only">{title}</h1>
         <UpdateBanner />
-        {!EMBED && !DEMO && <AndroidAppBanner />}
-        {!EMBED && <PushBanner />}
+        {Banners && <Banners />}
         {throttleMin != null && (
           <p className="notice" role="status">
             La fuente de precios ha pedido ir más despacio. Mientras tanto ves los últimos precios guardados; se vuelve a consultar en{' '}

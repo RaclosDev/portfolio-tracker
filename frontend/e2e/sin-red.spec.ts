@@ -195,12 +195,16 @@ test('sin conexión, el gráfico que no se había abierto lo dice, y sale solo a
   const missing = /\/assets\/ChartGrid-[^/]*\.js/;
   await context.route(missing, (route) => route.abort('internetdisconnected'));
   const early = page.waitForEvent('requestfailed', (r) => missing.test(r.url()));
-  const sheet = page.waitForEvent('requestfinished', (r) => /\/assets\/ValueExpanded-[^/]*\.js/.test(r.url()));
   await page.reload();
   const value = page.getByRole('button', { name: 'Banco Santander' }).first();
   await expect(value).toBeVisible();
   await early;
-  await sheet;
+  // La ficha y lo que necesita, ya bajados en esta página (la de antes de recargar también los pedía).
+  await page.waitForFunction(() => {
+    const got = new Set(performance.getEntriesByType('resource').map((r) => r.name));
+    const asked = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]')).map((l) => l.href);
+    return asked.some((u) => u.includes('/ValueExpanded-')) && asked.every((u) => got.has(u) || u.includes('/ChartGrid-'));
+  });
   await context.setOffline(true);
   await value.click();
   if (isMobile) await page.locator('.xp__switch').getByText('Gráfico').click();
