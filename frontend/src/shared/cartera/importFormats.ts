@@ -3,7 +3,7 @@ import { MINOR_RATE_FROM } from './ledger.ts';
 import type { OperationType } from './operations.ts';
 import { instrumentInputSchema, operationInputSchema, type Instrument } from './schemas.ts';
 import {
-  cellTextOf as text, contraryFigures, CUT_ROW, cutLastRow, discoverImportInstruments, FX_RANGE, importCurrency, importDate, importInstrumentKey, importNumber, importOptionsSchema, NO_CURRENCY, NO_FX, normalizeImportText, simpleRatio, splitPairs,
+  cellTextOf as text, contraryFigures, CUT_ROW, cutLastRow, discoverImportInstruments, FX_RANGE, importCurrency, importDate, importInstrumentKey, importNumber, importOptionsSchema, MAYBE_NET, NO_CURRENCY, NO_FX, normalizeImportText, simpleRatio, splitPairs,
   type SameBroker, type Cell, type ColumnMap, type DayFx, type ImportInstrument, type ImportOptions, type ImportPreviewRow,
 } from './import.ts';
 
@@ -507,7 +507,7 @@ const TRADING_212: ImportFormat = {
         const withheld = held < 0 ? [] : list(fig(t.n(row, held), heldCur(row)));
         // El total es neto: la retención de la fila se le suma. En los extractos nuevos va en su propia fila.
         return { op: { ...base, type: 'dividend', date, shares: null, price: null, amount, net: withheld.length > 0, withheld, fx: base.currency === amount?.currency ? rate : null, checkFx: true,
-          ...(RETURNED.test(type) ? { doubt: capital } : withheld.length || taxRows || held >= 0 ? {} : { doubt: 'El archivo no dice la retención: el cobro puede ser neto.' }) } };
+          ...(RETURNED.test(type) ? { doubt: capital } : withheld.length || taxRows || held >= 0 ? {} : { doubt: MAYBE_NET }) } };
       }
       if (type === 'stock split close') return skip;
       const old = type === 'stock split open' ? closes.get(`${id}|${date}`) : undefined;
@@ -805,7 +805,7 @@ const REVOLUT: ImportFormat = {
       const base = { ticker, isin: '', name: '', date: day, currency, fx: currency === 'EUR' ? null : t.n(row, fx), checkFx: true };
       if (trade) return { op: { ...base, type: trade, shares: t.n(row, shares), price: t.n(row, price), amount: list(fig(paid, currency))[0] } };
       if (type.startsWith('dividend tax')) return { label: ticker, tax: { id: ticker, date: day, figure: { value: paid ?? 0, currency } } };
-      if (type === 'dividend') return { op: { ...base, type: 'dividend', amount: fig(paid, currency), doubt: 'El archivo no dice la retención: el cobro puede ser neto.' } };
+      if (type === 'dividend') return { op: { ...base, type: 'dividend', amount: fig(paid, currency), doubt: MAYBE_NET } };
       return problem(PROBLEM.corporate(t.s(row, kind)), ticker);
     }));
   },
