@@ -1,4 +1,4 @@
-import { axisEnds, dateLabel, rangeLabel } from './historyRange.ts';
+import { axisEnds, dateLabel, NO_HISTORY, PAPER_WIDTH, rangeLabel } from './historyRange.ts';
 import { compactLabels, niceTicks } from './niceTicks.ts';
 import { type PortfolioHistoryPoint } from '@/shared';
 import { createPortal } from 'react-dom';
@@ -31,7 +31,8 @@ export function PortfolioHistoryChart({ points, mode, shareSlot, dateSlot }: {
   const field = mode === 'result' ? 'resultEur' : 'valueEur';
   const container = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const [width, setWidth] = useState(720);
+  const [measured, setWidth] = useState(720);
+  const width = printing ? PAPER_WIDTH : measured;
   useLayoutEffect(() => {
     const element = container.current;
     if (!element) return;
@@ -111,6 +112,7 @@ export function PortfolioHistoryChart({ points, mode, shareSlot, dateSlot }: {
         { text: `${title}: ${money(last[field], 'EUR', 2)}`, color: color('--text', '#000'), weight: 650 },
         { text: rangeLabel(first.date, last.date).replace(/^./, (c) => c.toUpperCase()), color: color('--text-2', '#666') },
       ],
+      rows: compare ? [[{ text: '— Con efecto divisa', color: color('--accent', '#000') }, { text: '- - Sin efecto divisa', color: color('--chart-3', '#000') }]] : [],
       footer: { text: 'Cálculo propio con precios de cierre', color: color('--text-2', '#666') },
     });
     if (!canvas) return;
@@ -148,7 +150,7 @@ export function PortfolioHistoryChart({ points, mode, shareSlot, dateSlot }: {
       <line x1={geo.x(index)} x2={geo.x(index)} y1={M.top} y2={H - M.bottom} stroke="var(--text-2)" strokeDasharray="3 4" />
       {compare && selected.constantFxEur != null && <circle cx={geo.x(index)} cy={geo.y(selected.constantFxEur)} r={4} fill="var(--chart-3)" />}
       {selected[field] != null && <circle cx={geo.x(index)} cy={geo.y(selected[field])} r={4} fill="var(--accent)" />}
-    </svg> : <p className="chart-empty muted">Faltan cotizaciones históricas para estas fechas. Revisa las cotizaciones de los valores o elige otro periodo.</p>}
+    </svg> : <p className="chart-empty muted">{NO_HISTORY}</p>}
     {compare && <div className="portfolio-history__legend" aria-label="Leyenda"><span>Con efecto divisa</span><span>Sin efecto divisa</span></div>}
     {dateSlot && createPortal(
       <label>Ver el día <DateField min={first.date} max={points[points.length - 1]!.date} value={points[pinnedIndex]!.date}

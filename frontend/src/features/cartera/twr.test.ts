@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PortfolioHistoryPoint } from '@/shared';
-import { indexReturns, timeWeighted } from './twr.ts';
+import { indexReturns, timeWeighted, versusIndex } from './twr.ts';
 
 const pt = (date: string, valueEur: number | null, purchasesEur = 0, salesEur = 0, incomeEur = 0, startingValueEur = 1000): PortfolioHistoryPoint => ({
   date, valueEur, constantFxEur: null, fxEffectEur: null, startingValueEur, resultEur: null, purchasesEur, salesEur, incomeEur, missing: [],
@@ -54,8 +54,14 @@ describe('rentabilidad ponderada por tiempo', () => {
     expect(r[0]).toBeCloseTo(0.01);
   });
 
-  it('un día sin precios corta la serie', () => {
-    expect(timeWeighted([pt('2026-01-01', 1000), pt('2026-01-02', null), pt('2026-01-03', 1100)])[1]).toBeNull();
+  it('un día sin precios no tiene cifra y el siguiente cuenta lo pasado en el hueco', () => {
+    // 1.000 € → hueco con una compra de 1.000 € → 2.200 €: 200 € con 2.000 € trabajando, un +10 %.
+    expect(timeWeighted([pt('2026-01-01', 1000), pt('2026-01-02', null, 1000), pt('2026-01-03', 2200, 1000)])).toEqual([0, null, expect.closeTo(0.1)]);
+  });
+
+  it('sin el valor de partida no hay cifra en todo el periodo, como en Resultado', () => {
+    const late = (date: string, value: number | null) => ({ ...pt(date, value), startingValueEur: null });
+    expect(timeWeighted([late('2026-01-01', null), late('2026-01-02', 1000), late('2026-01-03', 1100)])).toEqual([null, null, null]);
   });
 });
 
@@ -74,8 +80,27 @@ describe('el índice en el periodo', () => {
     expect(r).toEqual([0, expect.closeTo(0.02)]);
   });
 
-  it('un periodo anterior a la primera vela no tiene dato hasta que la hay', () => {
-    expect(indexReturns(candles, on('2022-01-02', '2022-01-03'))).toEqual([null, 0]);
+  it('si el índice empieza dentro del periodo no hay cifra: contaría menos días que la cartera', () => {
+    expect(indexReturns(candles, on('2022-01-02', '2022-01-03'))).toEqual([null, null]);
     expect(indexReturns([], on('2027-01-01'))).toEqual([null]);
+  });
+});
+
+describe('la cartera frente al índice', () => {
+  const candles = [{ t: '2025-12-31', c: 100 }, { t: '2026-01-02', c: 110 }, { t: '2026-01-05', c: 121 }];
+
+  it('con un hueco en medio, los dos cuentan el periodo entero y ninguno tiene cifra en el hueco', () => {
+    const r = versusIndex([pt('2026-01-01', 1000), pt('2026-01-02', null), pt('2026-01-05', 1210)], candles);
+    expect(r).toEqual({ mine: [0, null, expect.closeTo(0.21)], index: [0, null, expect.closeTo(0.21)] });
+  });
+
+  it('un valor con precios solo desde mitad del periodo deja a los dos sin cifra', () => {
+    const late = (date: string, value: number | null) => ({ ...pt(date, value), startingValueEur: null });
+    const r = versusIndex([late('2026-01-01', null), late('2026-01-02', 1000), late('2026-01-05', 1010)], candles);
+    expect(r).toEqual({ mine: [null, null, null], index: [null, null, null] });
+  });
+
+  it('sin las velas del índice, la cartera se sigue viendo', () => {
+    expect(versusIndex([pt('2026-01-01', 1100)], [])).toEqual({ mine: [expect.closeTo(0.1)], index: [null] });
   });
 });
