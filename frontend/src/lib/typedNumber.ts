@@ -17,6 +17,18 @@ export function understood(raw: string, n: number | null): string {
 export const tidy = (v: number) => Number(v.toFixed(8));
 
 /**
+ * La parte `f` (de 0 a 1) de una posición, para venderla: en acciones enteras si se tienen enteras y, si no, con hasta
+ * ocho decimales. Con 1, justo lo que hay.
+ */
+export function positionPart(held: number, f: number): number {
+  if (f >= 1) return held;
+  return Number.isInteger(held) ? Math.max(1, Math.round(held * f)) : tidy(held * f);
+}
+
+/** Una cantidad de acciones escrita en un campo: con coma y sin exponente (0,0000005 y no 5e-7). */
+export const typedShares = (v: number) => v.toFixed(8).replace(/\.?0+$/, '').replace('.', ',');
+
+/**
  * Proporción de un split escrita a mano: un número (2, 0,5) o «nuevas:antiguas» («1:3» o «1/3» en un contrasplit de
  * 3 a 1), con la misma función que la importación (`importRatio`). Escrita con decimales (0,3333), 300 acciones se
  * quedaban en 99,99 y la venta de las 100 de verdad no cuadraba.
