@@ -1,4 +1,4 @@
-import { MAX_BUY_LEVELS, type Item, type LevelStatus } from '@/shared';
+import { MAX_BUY_LEVELS, orderToSave, sellOrderFields, type Item, type LevelStatus } from '@/shared';
 import { firstInvalidNumber, parseDecimal } from '../../lib/format.ts';
 
 /**
@@ -54,13 +54,11 @@ export const sellDraftOf = (item?: Partial<SellItem> | null): SellDraft => ({
 /** El primer número mal escrito, si lo hay: no se trata como «vacío», que borraría el dato que ya había. */
 export const badSellNumber = (d: SellDraft) => firstInvalidNumber([...d.sellLevels, d.sellOrderActive ? d.sellOrderPrice : '']);
 
-/** Lo escrito, como se guarda. Una orden sin precio toma el de la primera venta. */
+/** Lo escrito, como se guarda. */
 export function sellDataOf(d: SellDraft): SellItem {
   const sellPrices = d.sellLevels.map((v) => parseDecimal(v)).filter((v): v is number => v != null && v > 0);
   return {
     sellPrices,
-    sellOrderActive: d.sellOrderActive,
-    sellOrderPrice: d.sellOrderActive ? (parseDecimal(d.sellOrderPrice) ?? sellPrices[0] ?? null) : null,
-    sellOrderUntil: d.sellOrderActive && d.sellOrderUntil ? d.sellOrderUntil : null,
+    ...sellOrderFields(orderToSave(d.sellOrderActive, parseDecimal(d.sellOrderPrice), d.sellOrderUntil, sellPrices)),
   };
 }
