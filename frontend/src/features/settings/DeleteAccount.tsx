@@ -4,6 +4,7 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { errorText } from '../../components/feedback.tsx';
 import { currentSubscription } from '../../lib/push.ts';
 import { leaveAccount } from '../../lib/signOut.ts';
+import { forgetDevicePasskey } from '../auth/passkeyDevice.ts';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton.tsx';
 import { useRefocus } from '../auth/useRefocus.ts';
 
@@ -35,6 +36,8 @@ function DeleteAccountDialog({ session, onClose }: { session: Session; onClose: 
     setError(null);
     try {
       await api.deleteAccount(confirmation);
+      // Sus llaves se han borrado con ella: el acceso no vuelve a pedir la huella solo.
+      forgetDevicePasskey();
       // Después y no antes: con la contraseña mal escrita, la cuenta seguía pero sin avisos aquí. Los dispositivos
       // guardados se han borrado con la cuenta: solo falta la suscripción de este navegador.
       await currentSubscription().then((s) => s?.unsubscribe()).catch(() => undefined);

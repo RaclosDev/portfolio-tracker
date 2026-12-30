@@ -5,6 +5,7 @@ import { ApiError, api, reloadSession } from '../../api/client.ts';
 import { AccessShell, usePageTitle } from './AccessShell.tsx';
 import { EyeIcon, EyeOffIcon } from './eyeIcons.tsx';
 import { RECOVERY_EMAIL } from './safeNext.ts';
+import { forgetDevicePasskey } from './passkeyDevice.ts';
 import { useRefocus } from './useRefocus.ts';
 import { MIN_PASSWORD, newPasswordProblem } from './passwordRules.ts';
 
@@ -135,6 +136,8 @@ export function ResetPasswordPage({ signedIn }: { signedIn: boolean }) {
       await api.resetPassword(token, password);
       setPassword('');
       if (signedIn) {
+      // El servidor ha quitado también las llaves: la de este dispositivo ya no vale.
+      forgetDevicePasskey();
         // El servidor ya ha cerrado todas las sesiones: se olvida la de aquí y se vuelve a entrar con la nueva.
         await api.logout().catch(() => undefined);
         reloadSession('/reset-password?cambiada');
