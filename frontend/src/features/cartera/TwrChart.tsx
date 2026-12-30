@@ -12,8 +12,8 @@ import { pct as percent } from '../../lib/format.ts';
 import { signed } from './model.ts';
 import { niceTicks, percentLabels } from './niceTicks.ts';
 import { ShareImageButton } from './ShareImageButton.tsx';
-import { indexReturns, timeWeighted } from './twr.ts';
-import { axisEnds, dateLabel, rangeLabel } from './historyRange.ts';
+import { versusIndex } from './twr.ts';
+import { axisEnds, dateLabel, NO_HISTORY, rangeLabel } from './historyRange.ts';
 
 const H = 200;
 const M = { left: 52, right: 12, top: 12, bottom: 26 };
@@ -34,10 +34,9 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
   const candles = useQuery({ ...candlesQuery(symbol), refetchInterval: false });
   const dividends = useQuery({ queryKey: ['dividends', symbol], queryFn: () => api.dividends(symbol), staleTime: 6 * 3_600_000, retry: false });
 
-  const mine = useMemo(() => timeWeighted(points), [points]);
-  const index = useMemo(() => {
+  const { mine, index } = useMemo(() => {
     const raw = candles.data?.candles ?? [];
-    return indexReturns(raw.length ? adjustForDividends(raw, dividends.data?.dividends ?? NO_DIVIDENDS) : raw, points);
+    return versusIndex(points, raw.length ? adjustForDividends(raw, dividends.data?.dividends ?? NO_DIVIDENDS) : raw);
   }, [candles.data, dividends.data, points]);
 
   const box = useRef<HTMLDivElement>(null);
@@ -110,6 +109,7 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
     const how = await shareImage(canvas, `cartera-vs-indice-${points[last]!.date}.png`, 'Mi cartera frente al índice');
     if (how === 'downloaded') toast('Imagen descargada');
   };
+  const hasValues = mine.some((v) => v != null);
   if (!points.length) return <p className="chart-empty muted">No hay fechas en este periodo.</p>;
 
   return (
@@ -127,8 +127,8 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
         <div><span className="muted small">Diferencia</span><strong className={`num delta ${tone(gap(i))}`}>{candles.isPending ? '…' : pp(gap(i))}</strong></div>
         {hover != null && <div className="portfolio-history__asof"><span className="muted small">{dateLabel(points[i]!.date)}</span></div>}
       </div>
-      <ShareImageButton slot={shareSlot} onClick={() => void share()} />
-      <svg ref={svgRef} className="portfolio-history__svg" viewBox={`0 0 ${width} ${H}`} role="img"
+      {hasValues && <ShareImageButton slot={shareSlot} onClick={() => void share()} />}
+      {hasValues ? <svg ref={svgRef} className="portfolio-history__svg" viewBox={`0 0 ${width} ${H}`} role="img"
         aria-label={`Tu cartera ${pct(mine.at(-1))} frente a ${bench.name} ${pct(index.at(-1))} ${rangeLabel(points[0]!.date, points.at(-1)!.date)}`}
         onPointerMove={(e) => setHover(at(e))} onPointerDown={(e) => setHover(at(e))} onPointerLeave={() => setHover(null)}>
         {ticks.map((v, k) => (
@@ -144,7 +144,7 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
         <line x1={x(i)} x2={x(i)} y1={M.top} y2={H - M.bottom} stroke="var(--text-2)" strokeDasharray="3 4" />
         {index[i] != null && <circle cx={x(i)} cy={y(index[i])} r={4} fill="var(--chart-3)" />}
         {mine[i] != null && <circle cx={x(i)} cy={y(mine[i])} r={4} fill="var(--accent)" />}
-      </svg>
+      </svg> : <p className="chart-empty muted">{NO_HISTORY}</p>}
       <div className="portfolio-history__legend twr__legend" aria-label="Leyenda">
         <span>Tu cartera (ponderada por tiempo)</span>
         <span>{bench.name} con dividendos</span>

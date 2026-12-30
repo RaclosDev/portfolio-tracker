@@ -29,6 +29,8 @@ export function periodStart(period: HistoryPeriod, today: string, first: string)
   return [first, date.toISOString().slice(0, 10)].sort()[1]!;
 }
 
+export const NO_HISTORY = 'Faltan cotizaciones históricas para estas fechas. Revisa las cotizaciones de los valores o elige otro periodo.';
+
 export const dateLabel = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleDateString('es-ES');
 /** «del 1/1/2027 al 2/1/2027» o, si es un solo día, «el 1/1/2027». */
 export const rangeLabel = (from: string, to: string) => (from === to ? `el ${dateLabel(to)}` : `del ${dateLabel(from)} al ${dateLabel(to)}`);
