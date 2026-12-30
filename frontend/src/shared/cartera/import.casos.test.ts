@@ -478,7 +478,9 @@ describe('el cambio del día, si el archivo no lo trae', () => {
     };
     expect(same(today!, tomorrow!)).toBe(true);
     expect(same(today!, { ...tomorrow!, shares: 11 })).toBe(false);
-    expect(same({ ...today!, broker: 'ING' }, { ...tomorrow!, broker: 'DEGIRO' })).toBe(false);
+    // En otro bróker, la misma ejecución por su precio (430); a otro precio, no.
+    expect(same({ ...today!, broker: 'ING' }, { ...tomorrow!, broker: 'DEGIRO' })).toBe(true);
+    expect(same({ ...today!, broker: 'ING' }, { ...tomorrow!, broker: 'DEGIRO', price: tomorrow!.price! + 0.01 })).toBe(false);
   });
 });
 
