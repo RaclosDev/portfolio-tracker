@@ -227,14 +227,16 @@ export function registroSheet(operations: Operation[], instruments: readonly Ins
       str(o.source === 'manual' ? 'Manual' : 'Excel'),
       str(instrument?.symbol),
       str(instrument?.kind && INSTRUMENT_KIND_LABELS[instrument.kind]),
+      str(instrument?.sector),
+      str(instrument?.notes),
     ];
   });
   return sheet(
     name,
     [head(['Fecha', 'Ticker', 'Tipo', 'Acciones', 'Precio', 'Comisiones', 'Cambio', 'Importe €', 'Ret. España', 'Ret. origen', 'Split', 'Bróker', 'Notas', 'Referencia del traspaso',
-      'Divisa', 'ISIN', 'Nombre', IMPORT_FIELDS.dayOrder, IMPORT_FIELDS.sourceRef, IMPORT_FIELDS.lotRef, IMPORT_FIELDS.needsReview, IMPORT_FIELDS.source, IMPORT_FIELDS.symbol, IMPORT_FIELDS.kind]), ...ops],
+      'Divisa', 'ISIN', 'Nombre', IMPORT_FIELDS.dayOrder, IMPORT_FIELDS.sourceRef, IMPORT_FIELDS.lotRef, IMPORT_FIELDS.needsReview, IMPORT_FIELDS.source, IMPORT_FIELDS.symbol, IMPORT_FIELDS.kind, IMPORT_FIELDS.sector, IMPORT_FIELDS.instrumentNotes]), ...ops],
     [11, 10, 22, fit(10, operations.map((o) => o.shares)), fit(10, operations.map((o) => o.price)), fit(11, operations.map((o) => o.fees)),
-      fit(9, operations.map((o) => o.fxRate)), 13, 11, 11, fit(7, operations.map((o) => o.splitRatio)), 12, 40, 28, 7, 14, 28, 13, 21, 22, 11, 8, 18, 18],
+      fit(9, operations.map((o) => o.fxRate)), 13, 11, 11, fit(7, operations.map((o) => o.splitRatio)), 12, 40, 28, 7, 14, 28, 13, 21, 22, 11, 8, 18, 18, 18, 28],
   );
 }
 

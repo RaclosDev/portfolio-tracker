@@ -50,6 +50,8 @@ async function start(page: Page, look: object = {}) {
     if (await direct.isVisible()) await direct.click();
     else { await more.click(); await page.getByRole('menuitem', { name: 'Importar operaciones' }).click(); }
     await dialog.locator('#cartera-file').setInputFiles({ name: 'extracto.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+    // El Excel propio no es de un bróker: pasa antes por las columnas.
+    if (csv.startsWith('Fecha;')) await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
     await expect(dialog.locator('[aria-current="step"]')).toHaveText('3. Vista previa');
   };
   const add = async (n: number) => {
@@ -60,6 +62,31 @@ async function start(page: Page, look: object = {}) {
   };
   return { s, dialog, load, add };
 }
+
+test('el Excel propio con una fila corregida: lo que se añade sale primero y la corrección se pregunta', async ({ page }) => {
+  const { s, dialog, load, add } = await start(page);
+  const head = 'Fecha;Ticker;Tipo;Acciones;Precio;Importe €;Divisa;Nombre;Origen';
+  const rows = Array.from({ length: 60 }, (_, i) => `2025-01-${String(1 + i % 28).padStart(2, '0')};AAA;Compra;${i + 1};5;${(i + 1) * 5};EUR;Prueba;Manual`);
+  await load([head, ...rows].join('\n'));
+  await add(60);
+  const fixed = [rows[0]!.replace('2025-01-01', '2025-01-02'), ...rows.slice(1), '2025-03-01;AAA;Compra;3;6;18;EUR;Prueba;'];
+  await load([head, ...fixed].join('\n'));
+  const line = (n: number) => dialog.getByRole('checkbox', { name: `Añadir fila ${n}`, exact: true });
+  await expect(dialog.getByText('Parece corregir la del 01/01/2025, ya guardada.').first()).toBeVisible();
+  const boxes = dialog.getByRole('checkbox', { name: /^Añadir fila/ });
+  await expect(boxes.nth(0)).toHaveAccessibleName('Añadir fila 2');
+  await expect(boxes.nth(1)).toHaveAccessibleName('Añadir fila 62');
+  await shot(page, 'corregida');
+  await expect(line(2)).not.toBeChecked();
+  await expect(line(62)).toBeChecked();
+  await line(2).check();
+  await expect(line(2)).toBeChecked();
+  await expect(dialog.getByRole('button', { name: 'Añadir 2 operaciones' })).toBeEnabled();
+  await line(2).uncheck();
+  await dialog.getByRole('button', { name: 'Añadir 1 operación' }).click();
+  await expect(dialog.locator('.import-done')).toBeVisible();
+  expect(s.ops).toHaveLength(61);
+});
 
 test('importar, ver el Registro, importar el mes siguiente y deshacer con la copia', async ({ page }) => {
   const { s, dialog, load, add } = await start(page), main = page.locator('main');
