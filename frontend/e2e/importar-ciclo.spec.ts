@@ -94,6 +94,40 @@ test('importar, ver el Registro, importar el mes siguiente y deshacer con la cop
   await expect(dialog.getByRole('button', { name: 'Añadir 2 operaciones' })).toBeEnabled();
 });
 
+test('vincular un valor a mano se recuerda, y una repetida se añade sola (315, 318 y 319)', async ({ page }) => {
+  const { s, dialog, load, add } = await start(page);
+  await load(MARCH);
+  await add(2);
+  const revolut = `Date,Ticker,Type,Quantity,Price per share,Total Amount,Currency,FX Rate
+2025-05-12T14:30:45.123Z,APC,BUY - MARKET,2,USD 200.00,USD 400.00,USD,1.0885
+2025-05-13T14:30:45.123Z,MSFT,BUY - MARKET,1,USD 400.00,USD 400.00,USD,1.0885`;
+  const next = `${revolut}\n2025-06-12T14:30:45.123Z,APC,BUY - MARKET,3,USD 200.00,USD 600.00,USD,1.0885`;
+  await load(revolut);
+  await dialog.getByText('Revisar 2 valores y sus cotizaciones').click();
+  await dialog.getByRole('group', { name: 'APC' }).getByLabel('Vincular a un valor de mi cartera').selectOption('AAPL');
+  await add(2);
+  const tickers = () => s.ops.map((o) => (o as unknown as { ticker: string }).ticker);
+  expect(tickers()).toEqual(['AAPL', 'VWCE', 'AAPL', 'MSFT']);
+  // El mes siguiente, tras recargar, sigue vinculado: lo repetido se reconoce y lo nuevo va a su valor.
+  await page.reload();
+  await load(next);
+  await expect(dialog.getByText('2 posibles duplicadas')).toBeVisible();
+  // Una repetida se puede añadir sin las demás.
+  await dialog.getByRole('checkbox', { name: 'Añadir fila 3' }).check();
+  await expect(dialog.getByRole('button', { name: 'Añadir 2 operaciones' })).toBeEnabled();
+  await dialog.getByRole('checkbox', { name: 'Añadir fila 3' }).uncheck();
+  await shot(page, 'vinculo-recordado');
+  await dialog.getByRole('button', { name: 'Añadir 1 operación' }).click();
+  await expect(dialog.locator('.import-done')).toBeVisible();
+  expect(tickers()).toEqual(['AAPL', 'VWCE', 'AAPL', 'MSFT', 'AAPL']);
+  await dialog.getByRole('button', { name: 'Cerrar' }).last().click();
+  // Un mes sin operaciones.
+  await load(HEAD);
+  await expect(dialog.getByText('El archivo no trae operaciones.')).toBeVisible();
+  await expect(dialog.getByText('Valores del archivo')).toHaveCount(0);
+  await shot(page, 'sin-operaciones');
+});
+
 test('importar a 390 px, en oscuro y con la letra más grande: nada se sale', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { dialog, load } = await start(page, { theme: 'dark', fontSize: 'xlarge' });

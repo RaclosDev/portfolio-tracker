@@ -36,7 +36,7 @@ import { canShareFiles, composeImage, downloadImage, shareImage } from '../../li
 import { inverse, type DrawingsChange } from './drawingsChange.ts';
 import { drawingsQuery, useDrawingsSave } from './drawingsQuery.ts';
 import { readCandles, saveCandles, type CandlesData } from './savedCandles.ts';
-import { candlesQuery, intradayQuery, isIntradayInterval } from './candlesQueries.ts';
+import { allCandlesQuery, candlesQuery, intradayQuery, isIntradayInterval } from './candlesQueries.ts';
 import { ExtendedHoursPrimitive } from './ExtendedHoursPrimitive.ts';
 import { extTitle as quoteExtTitle } from '../../components/SessionMark.tsx';
 import { Icon } from '../../components/Icon.tsx';
@@ -291,13 +291,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
   /** Toda la historia del valor: se pide solo al alejar el gráfico hasta el principio de los cinco años. */
   const [wantAllOf, setWantAllOf] = useState<string | null>(null);
   const wantAll = wantAllOf === symbol;
-  const allQ = useQuery({
-    queryKey: ['candles', symbol, 'max'],
-    queryFn: () => api.allCandles(symbol),
-    enabled: wantAll,
-    staleTime: 6 * 3_600_000,
-    retry: false,
-  });
+  const allQ = useQuery({ ...allCandlesQuery(symbol), enabled: wantAll });
   const older = allQ.data?.candles;
   // Lo antiguo se antepone a las velas recientes, que son las que se actualizan en directo.
   const candles = useMemo(() => prependOlder(older, recent), [older, recent]);

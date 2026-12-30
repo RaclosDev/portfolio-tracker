@@ -477,6 +477,10 @@ export function identityByTicker(instruments: readonly Pick<Instrument, 'ticker'
   return out;
 }
 
+/** El aviso de vender de más con su fecha: al apuntar una venta antigua, «solo hay 0» no casa con lo que se tiene hoy. */
+export const datedIssue = (i: LedgerIssue) =>
+  i.message.replace(/^Se venden/, `El ${i.date.slice(8, 10)}/${i.date.slice(5, 7)}/${i.date.slice(2, 4)} se venden`);
+
 /** `instruments` da el ISIN de cada ticker: sin él (o sin ISIN), cada ticker es una posición aparte. */
 export function computeLedger(operations: Operation[], instruments: readonly LedgerInstrument[] = []): Ledger {
   const identity = identityByTicker(instruments);

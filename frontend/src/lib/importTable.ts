@@ -17,6 +17,7 @@ export type Field =
   | 'brokerTarget'
   | 'brokerName'
   | 'investAmount'
+  | 'investFixed'
   | 'sharesOverride'
   | 'orderActive'
   | 'orderPrice'
@@ -38,6 +39,7 @@ export const FIELD_LABEL: Record<Field, string> = {
   brokerTarget: 'Objetivo bróker',
   brokerName: 'Bróker',
   investAmount: 'Importe a invertir',
+  investFixed: 'Importe fijado',
   sharesOverride: 'Acciones fijadas',
   orderActive: 'Orden',
   orderPrice: 'Precio orden',
@@ -69,6 +71,7 @@ const RULES: [Field, RegExp][] = [
   ['brokerTarget', /^(p o|po|precio objetivo|objetivo)( broker| [a-z0-9]+)?$/],
   ['brokerName', /^broker$/],
   ['investAmount', /^(importe a invertir|a invertir|invertir|importe invertir)$/],
+  ['investFixed', /^importe fijado$/],
   ['sharesOverride', /^(acc compr|acciones fijadas|acc fijadas|acciones a comprar)$/],
   ['orderActive', /^(orden|orden activa)$/],
   ['orderPrice', /^(precio (de )?orden|orden precio|precio limite)$/],
@@ -210,7 +213,7 @@ export interface ParsedTable {
   warnings: string[];
 }
 
-const NUMBER_FIELDS: readonly Field[] = ['buy1', 'buy2', 'buy3', 'brokerTarget', 'investAmount', 'sharesOverride', 'orderPrice', 'sell1', 'sell2', 'sell3', 'sellOrderPrice'];
+const NUMBER_FIELDS: readonly Field[] = ['buy1', 'buy2', 'buy3', 'brokerTarget', 'investAmount', 'investFixed', 'sharesOverride', 'orderPrice', 'sell1', 'sell2', 'sell3', 'sellOrderPrice'];
 const DATE_FIELDS: readonly Field[] = ['orderUntil', 'sellOrderUntil'];
 
 /**
@@ -281,7 +284,8 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
       const broker = text(get('brokerName')) ?? impliedBroker;
       if (broker) row.brokerName = broker;
     }
-    const invest = num('investAmount');
+    // Con las dos columnas (el Excel de la app), la otra puede ser solo el importe por defecto de Ajustes.
+    const invest = num(columns.investFixed != null ? 'investFixed' : 'investAmount');
     if (invest && invest > 0) row.investAmount = invest;
     const shares = num('sharesOverride');
     if (shares && shares > 0) row.sharesOverride = Math.round(shares);

@@ -55,6 +55,8 @@ export const LS_PENDING_PREFS = 'watchlist.preferencias.pendientes';
 export const LS_PENDING_DRAWINGS = 'watchlist.dibujos.pendientes';
 /** Últimos dividendos y composición de los fondos (ver `api/lastSeen.ts`); se borra con las anteriores. */
 export const LS_SEEN = 'watchlist.visto';
+/** Valores vinculados a mano al importar (ver `features/cartera/importLinks.ts`); se borra con las anteriores. */
+export const LS_IMPORT_LINKS = 'watchlist.importar.vinculos';
 
 /** Al salir: lo guardado en este navegador para pintar antes (primera pantalla, Evolución, velas de `savedCandles.ts` y logos de `lib/logos.ts`: dicen qué valores se siguen). */
 export function forgetSavedData() {
@@ -62,6 +64,7 @@ export function forgetSavedData() {
   localStorage.removeItem(LS_HISTORY);
   localStorage.removeItem(LS_HISTORY_FILTERED);
   localStorage.removeItem(LS_SEEN);
+  localStorage.removeItem(LS_IMPORT_LINKS);
   localStorage.removeItem(LS_PENDING_PREFS);
   localStorage.removeItem(LS_PENDING_DRAWINGS);
   localStorage.removeItem('logo-isin');
@@ -476,8 +479,9 @@ export const api = {
    *  `before`: al recuperar una borrada, las que iban detrás ese día, para que vuelva a su puesto. */
   createOperation: (operation: OperationInput, instrument?: Partial<InstrumentInput>, clientId?: string, before?: number[]) =>
     request<Operation>('POST', '/api/operations', { operation, instrument, clientId, before }),
-  updateOperation: (id: number, operation: OperationInput, instrument?: Partial<InstrumentInput>) =>
-    request<Operation>('PUT', `/api/operations/${id}`, { operation, instrument }),
+  /** `linked`: la otra mitad de un traspaso, como se conoce aquí. Si cambia el importe, cambia en las dos (o 409 si ya es otra). */
+  updateOperation: (id: number, operation: OperationInput, instrument?: Partial<InstrumentInput>, linked?: { id: number; version: number }) =>
+    request<Operation>('PUT', `/api/operations/${id}`, { operation, instrument, linked }),
   /** Con `version`, responde 409 si otro dispositivo la ha cambiado desde que se abrió aquí. */
   deleteOperation: async (id: number, version?: number) => {
     await requestWithHeaders<void>('DELETE', `/api/operations/${id}`, undefined, version == null ? undefined : { 'If-Match': `"${version}"` })

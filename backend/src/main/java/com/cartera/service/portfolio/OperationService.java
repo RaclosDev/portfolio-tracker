@@ -120,6 +120,8 @@ public class OperationService {
      * llega en {@code ifMatch} (cabecera If-Match, como los dibujos) o en {@code operation.version}; si ya no es la
      * actual, otra pestaña o dispositivo la ha cambiado después y no se pisa (409). Sin versión no se comprueba
      * (clientes de antes de esta comprobación).
+     * <p>El importe de un traspaso completo es el mismo en sus dos mitades: al cambiarlo en una, cambia en la otra. En
+     * {@code linked} ({@code {id, version}}) llega la otra como la conoce el cliente; si ya no es esa, 409.
      */
     @Transactional
     public OperationResponse update(UUID userId, Long id, JsonNode body, String ifMatch) {
@@ -143,6 +145,7 @@ public class OperationService {
         rejectOutOfRange(outOfRange);
         assertCurrencyUnchanged(userId, data.ticker(), currencyIn(instrument), id);
         if (changed) {
+            matchTransferAmount(userId, op, data, wrapped ? body.path("linked") : null);
             PortfolioMapper.apply(op, data);
             op.setUpdatedAt(Instant.now());
         }
@@ -152,6 +155,23 @@ public class OperationService {
         // La respuesta lleva la versión nueva: el cliente la usa en el siguiente cambio.
         operations.flush();
         return OperationResponse.of(op);
+    }
+
+    /** Solo el importe: es lo único que las dos mitades comparten además de la referencia, que es lo que las une. */
+    private void matchTransferAmount(UUID userId, Operation op, OperationRequest data, JsonNode linked) {
+        OperationType other = op.getType() == OperationType.TRANSFER_OUT ? OperationType.TRANSFER_IN
+                : op.getType() == OperationType.TRANSFER_IN ? OperationType.TRANSFER_OUT : null;
+        if (other == null || op.getTransferRef() == null || data.type() != op.getType()
+                || !op.getTransferRef().equals(data.transferRef()) || op.getAmountEur() == data.amountEur()) return;
+        Operation half = operations.findAllOrdered(userId).stream()
+                .filter(o -> o.getType() == other && op.getTransferRef().equals(o.getTransferRef())).findFirst().orElse(null);
+        if (half == null) return;
+        if (linked != null && linked.path("version").isIntegralNumber()
+                && (linked.path("id").asLong() != half.getId() || linked.path("version").asLong() != half.getVersion())) {
+            throw ApiException.conflict("La otra mitad del traspaso ha cambiado en otra pestaña o dispositivo. Recarga y vuelve a hacer el cambio.");
+        }
+        half.setAmountEur(data.amountEur());
+        half.setUpdatedAt(Instant.now());
     }
 
     public void delete(UUID userId, Long id) {

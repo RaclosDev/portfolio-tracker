@@ -127,7 +127,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
     saveLevel(row.item, side, index, value).then(() => {
       if (was == null) return;
       toast(`${side === 'sell' ? 'Venta' : 'Compra'} ${index + 1} de ${row.item.name ?? row.item.symbol}: ${value == null ? 'quitada' : 'cambiada'}.`, {
-        action: { label: 'Deshacer', onClick: async () => {
+        action: { label: 'Deshacer', about: `level:${row.item.id}:${side}:${index}`, onClick: async () => {
           // Los precios de ahora, del servidor: puede haber otro cambio posterior y estar ya en otra lista o en Cartera.
           const now = (await api.items()).find((i) => i.id === row.item.id);
           if (now) await saveLevel(now, side, index, (current) => undoLevel(current, index, was, value));

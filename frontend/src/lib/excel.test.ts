@@ -5,7 +5,7 @@ import {
 import readXlsxFile from 'read-excel-file/node';
 import { describe, expect, it } from 'vitest';
 import writeXlsxFile from 'write-excel-file/node';
-import { carteraSheets, readSpreadsheet, registroSheet, watchlistSheet } from './excel.ts';
+import { carteraSheets, listOfSheet, readSpreadsheet, registroSheet, sheetName, watchlistSheet } from './excel.ts';
 import { parseTable, type Cell } from './importTable.ts';
 
 const op = (o: Partial<Operation> & Pick<Operation, 'id' | 'date' | 'type'>): Operation => ({
@@ -43,10 +43,15 @@ describe('importes en euros', () => {
     const sheet = registroSheet([op({ id: 1, date: '2024-01-02', type: 'buy', shares: 1.125, price: 4.0155, amountEur: 4.52 })]);
     const format = (col: number) => (sheet as unknown as { data: ({ format?: string } | null)[][] }).data[1]![col]?.format;
     expect(format(7)).toBe('#,##0.00" €"');
-    expect(format(3)).toBe('#,##0.######');
+    expect(format(3)).toBe('#,##0.000');
     const whole = registroSheet([op({ id: 1, date: '2024-01-02', type: 'buy', shares: 100 })]);
     expect((whole as unknown as { data: ({ format?: string } | null)[][] }).data[1]![3]?.format).toBe('#,##0');
-    expect(format(4)).toBe('#,##0.00##');
+    expect(format(4)).toBe('#,##0.0000');
+    // Lo que se ve es lo que Excel guarda en un CSV: entero, sin la coma suelta de «2,» y sin restos de sumar decimales.
+    const long = registroSheet([op({ id: 1, date: '2024-01-02', type: 'buy', shares: 1e-8, price: 0.1 + 0.2, fees: 1.255, fxRate: 1.085432 }), op({ id: 2, date: '2024-01-03', type: 'split', splitRatio: 2, shares: null })]) as unknown as { data: ({ format?: string } | null)[][]; columns: { width: number }[] };
+    expect([3, 4, 5, 6].map((c) => long.data[1]![c]?.format)).toEqual(['#,##0.00000000', '#,##0.00', '#,##0.000', '0.000000']);
+    expect(long.data[2]![10]?.format).toBe('#,##0');
+    expect(long.columns[3]!.width).toBeGreaterThanOrEqual(12);
   });
 });
 
@@ -78,12 +83,42 @@ describe('watchlistSheet', () => {
     });
   });
 
+  it('el importe a invertir solo vuelve fijado si lo estaba, aunque el de Ajustes haya cambiado', () => {
+    const [free, fixed] = roundTrip([item({ buyPrices: [10] }), item({ symbol: 'IBE.MC', investAmount: 700 })]);
+    expect(free!.investAmount).toBeUndefined();
+    expect(fixed!.investAmount).toBe(700);
+    // Los exportados antes no traen la columna: vale la de siempre.
+    expect(parseTable([['Ticker', 'Importe a invertir'], ['IBE.MC', 700]])!.rows[0]!.investAmount).toBe(700);
+  });
+
+  it('una orden caducada vuelve con su fecha, y una celda borrada no borra nada', () => {
+    const [row] = roundTrip([item({ buyPrices: [10], orderActive: true, orderPrice: 10, orderUntil: '2024-01-15' })]);
+    expect(row).toMatchObject({ orderActive: true, orderPrice: 10, orderUntil: '2024-01-15' });
+    expect(row).not.toHaveProperty('notes');
+    expect(row).not.toHaveProperty('brokerTarget');
+  });
+
   it('sin venta no aparecen precios ni órdenes que no había, y solo con venta tampoco se inventa una compra', () => {
     const [none, onlySell] = roundTrip([item({ buyPrices: [10] }), item({ symbol: 'IBE.MC', sellPrices: [20] })]);
     expect(none).toMatchObject({ buyPrices: [10], orderActive: false, sellOrderActive: false });
     expect(none!.sellPrices).toBeUndefined();
     expect(onlySell).toMatchObject({ sellPrices: [20], orderActive: false, sellOrderActive: false });
     expect(onlySell!.buyPrices).toBeUndefined();
+  });
+});
+
+describe('la lista de cada hoja', () => {
+  const lists = ['Mi lista', 'España / Europa', 'Empresas de dividendo creciente a largo plazo'].map((name, i) => ({ id: i + 1, name }));
+  it('se reconoce aunque el nombre no quepa en el de la hoja', () => {
+    const sheets = lists.map((l) => sheetName(l.name, new Set()));
+    expect(sheets.map((s) => listOfSheet(lists, s)?.id)).toEqual([1, 2, 3]);
+    expect(listOfSheet(lists, 'mi lista')?.id).toBe(1);
+    expect(listOfSheet(lists, 'Hoja1')).toBeNull();
+  });
+  it('dos que quedan iguales no se confunden, ni la segunda con otra que se llame así', () => {
+    const twins = [...lists, { id: 4, name: 'Empresas de dividendo creciente en dólares' }, { id: 5, name: 'España : Europa' }, { id: 6, name: 'España Europa 2' }, { id: 7, name: 'Lista 2' }];
+    for (const s of ['Empresas de dividendo creciente', 'Empresas de dividendo creci 2', 'España   Europa', 'España   Europa 2']) expect(listOfSheet(twins, s), s).toBeNull();
+    expect(listOfSheet(twins, 'Lista 2')?.id).toBe(7);
   });
 });
 

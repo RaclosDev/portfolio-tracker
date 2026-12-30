@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, localToday, type Item, type ItemPatch, type OperationInput, type TouchedOrder, type SymbolSearchResult, type WatchlistRow, type WatchlistView } from '@/shared';
+import { DEFAULT_SETTINGS, VISITED_LIST_ID, VISITED_LIST_NAME, localToday, type CarteraView, type Item, type ItemPatch, type OperationInput, type TouchedOrder, type SymbolSearchResult, type WatchlistRow, type WatchlistView } from '@/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { flushSync } from 'react-dom';
@@ -6,7 +6,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router';
 import { api, DEMO, sessionHinted } from './api/client.ts';
 import { EMBED } from './demo/embed.ts';
 import { invalidateUserData, keepListInSnapshot, LS_LIST, LS_PAGE } from './api/bootstrap.ts';
-import { forceRefresh, USER_DATA } from './api/userData.ts';
+import { forceRefresh, USER_DATA, withItsPrefs } from './api/userData.ts';
 import { APP_NAME, lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
 import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSession, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
@@ -175,7 +175,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   const refreshPortfolio = async () => {
     setPfRefreshing(true);
     try {
-      await forceRefresh(qc, keys.portfolio, () => api.portfolio(true));
+      await forceRefresh(qc, keys.portfolio, async () => withItsPrefs(qc, qc.getQueryData<CarteraView>(keys.portfolio), await api.portfolio(true), api.prefs));
     } catch (e) {
       refreshError(e);
     } finally {
