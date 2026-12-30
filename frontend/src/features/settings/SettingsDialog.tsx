@@ -18,6 +18,7 @@ import {
 } from '@/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import type { ExtraCards } from '../cartera/extraCards.ts';
 import { useExtraCards } from '../cartera/useExtraCards.ts';
 import { api, DEMO, downloadFile, isUnconfirmed } from '../../api/client.ts';
@@ -896,7 +897,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                         unsure.current = isUnconfirmed(e);
                         if (unsure.current) await reloadRestored(qc);
                       } finally {
-                        setRestoring(null);
+                        flushSync(() => setRestoring(null)); // Aún desactivado no podría recibir el foco.
                         refocus(button);
                       }
                     }}

@@ -81,12 +81,24 @@ test('«Vender todas» desde un bróker sin acciones no escribe un número negat
   const dialog = page.getByRole('dialog');
   await dialog.locator('.op-quick button').click();
   await dialog.getByRole('button', { name: 'Venta', exact: true }).click();
-  // Como en la ficha: 90 en total, repartidas según lo comprado en cada uno.
-  for (const [broker, shares] of [['MyInvestor', '90'], ['degiro', '60'], ['ING', '30']]) {
+  // Las que constan en cada uno, sin pasar de las 90 que hay.
+  for (const [broker, shares] of [['MyInvestor', '90'], ['ING', '50'], ['degiro', '90']]) {
     await dialog.locator('#op-broker').fill(broker!);
     await dialog.getByRole('button', { name: 'Vender todas' }).click();
     await expect(dialog.locator('#op-shares')).toHaveValue(shares!);
   }
+});
+
+test('una nota en un cobro importado no borra sus acciones, su precio ni su cambio', async ({ page }) => {
+  const s = await registro(page, [op({}), op({ id: 2, type: 'dividend', shares: 8, price: 2.75, amountEur: 20, fees: 1.1, fxRate: 1.17, source: 'excel' })]);
+  await page.locator('tr.row', { hasText: 'Dividendo' }).locator('.name-btn').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.locator('#op-fees2')).toHaveValue('0,94');
+  await dialog.getByText('Más datos').click();
+  await dialog.locator('#op-notes').fill('revisado');
+  await save(page);
+  await expect(dialog).toHaveCount(0);
+  expect(s.ops[1]).toMatchObject({ notes: 'revisado', shares: 8, price: 2.75, amountEur: 20, fees: 1.1, fxRate: 1.17 });
 });
 
 const HIDDEN = { shares: null, price: null, fees: 0, fxRate: 1, amountEur: 0, withholdingEs: null, withholdingForeign: null, splitRatio: null, transferRef: null };
@@ -197,4 +209,20 @@ test('en el efectivo y al importar, el bróker escrito es el que ya hay', async 
   await broker.fill('degiro');
   await broker.blur();
   await expect(broker).toHaveValue('DEGIRO');
+
+  // La columna del archivo, igual: con los que ya hay y entre sus filas. La repetida se sigue reconociendo.
+  await page.locator('input[type=file]').setInputFiles({ name: 'b.csv', mimeType: 'text/csv', buffer: Buffer.from(
+    'Fecha;Ticker;Tipo;Acciones;Precio;Importe €;Bróker\n10/01/2025;ALFA;Compra;100;10;1000;Degiro\n10/11/2025;ALFA;Compra;5;8;40;degiro\n11/11/2025;ALFA;Compra;6;8;48;Renta 4\n12/11/2025;ALFA;Compra;7;8;56;RENTA 4\n') });
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
+  await expect(dialog.locator('.import-row-result').filter({ hasText: 'Posible duplicada' })).toHaveCount(1);
+  let sent: { broker: string | null }[] = [];
+  s.intercept = async (route, path) => {
+    if (path !== '/api/portfolio/import') return false;
+    sent = (route.request().postDataJSON() as { operations: typeof sent }).operations;
+    await route.fulfill({ json: { imported: sent.length, skipped: 1, savedTo: null } });
+    return true;
+  };
+  await dialog.getByRole('button', { name: /^Añadir 3/ }).click();
+  await expect.poll(() => sent.map((o) => o.broker)).toEqual(['DEGIRO', 'Renta 4', 'Renta 4']);
 });

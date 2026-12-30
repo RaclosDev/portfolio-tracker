@@ -40,6 +40,8 @@ describe('soldDraft', () => {
 
 it('mainBroker: «Vender» propone las acciones del bróker principal, no todas', () => {
   expect(mainBroker({ shares: 30, sharesByBroker: { 'Renta 4': 10, MyInvestor: 20 } })).toEqual({ broker: 'MyInvestor', shares: 20 });
+  // Con una venta sin bróker, las que constan en él y no un reparto con decimales.
+  expect(mainBroker({ shares: 140, sharesByBroker: { DEGIRO: 100, ING: 50, 'Sin bróker': -10 } })).toEqual({ broker: 'DEGIRO', shares: 100 });
 });
 
 it('el precio de ahora se marca como tal; el de la orden, no: es el que se decidió', () => {

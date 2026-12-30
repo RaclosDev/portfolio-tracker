@@ -12,6 +12,7 @@ import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { dayLabel, QuoteAge } from '../../components/QuoteAge.tsx';
 import { avgPrice, MINOR_CURRENCY, money, qty, pct, price, shortDate } from '../../lib/format.ts';
 import { Sparkline } from '../watchlist/Sparkline.tsx';
+import { brokerLines } from './heldFor.ts';
 import { useEur } from './useEur.ts';
 import { heldCount, signed, type CarteraModel } from './model.ts';
 import { DataBar, SortTable, type Column } from './SortTable.tsx';
@@ -166,7 +167,7 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
         const brokers = brokerShares(r.ledger);
         // Desde cuándo y en qué bróker: al pasar el ratón y en la ficha. En la fila, dos líneas.
         const detail = [
-          ...brokers.map(([b, n]) => (brokers.length > 1 ? `${b}: ${qty(Math.round(n * 1e4) / 1e4)}` : `En ${b}`)),
+          ...brokerLines(brokers),
           ...(r.ledger.cycleStart ? [`Desde ${shortDate(r.ledger.cycleStart)}`] : []),
         ].join('\n');
         return (

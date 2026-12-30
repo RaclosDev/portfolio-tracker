@@ -1,5 +1,7 @@
 const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/;
 
+export const isIsin = (code: string) => ISIN.test(code);
+
 /** ISIN escrito dentro de un símbolo de cotización (`XETRA:IE00B4L5Y983`, `FT:IE00B4L5Y983:EUR`) o el propio ISIN. */
 export const isinInSymbol = (symbol: string | null | undefined) =>
   symbol?.trim().toUpperCase().split(':').find((part) => ISIN.test(part)) ?? null;

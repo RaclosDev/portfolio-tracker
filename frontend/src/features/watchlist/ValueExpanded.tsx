@@ -1,6 +1,6 @@
 import { PriceAlertButton } from '../alerts/PriceAlerts.tsx';
 import { DEFAULT_STATUS_NAMES, displayTicker, isBuyable, isFundType, tradingViewSymbol, type FundComposition, type HoldingRow, type WatchlistRow } from '@/shared';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/client.ts';
 import { useSettings } from '../../api/hooks.ts';
@@ -9,7 +9,7 @@ import { useEscape } from '../../lib/useEscape.ts';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { FichaSwitch, useFichaView } from '../../components/FichaSwitch.tsx';
 import { PanelTabs, ValueShell } from '../../components/ValueShell.tsx';
-import { confirmLeave } from '../../components/unsaved.ts';
+import { confirmLeave, LeaveLayer } from '../../components/unsaved.ts';
 import type { Neighbours } from '../../lib/valueSwipe.ts';
 import { watchlistLines } from './chartLines.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
@@ -75,7 +75,8 @@ interface Props {
 export function ValueExpanded({ row, base, holding, width, onEdit, onBought, onSold, onIncome, onClose, rail, near, active, actions }: Props) {
   const settings = useSettings().data;
   /** Cerrar la ficha sin llevarse por delante lo que se esté editando en ella. */
-  const close = () => void confirmLeave().then((ok) => { if (ok) onClose(); });
+  const layer = useContext(LeaveLayer);
+  const close = () => void confirmLeave(layer).then((ok) => { if (ok) onClose(); });
   useEscape(close);
   const names = settings?.statusNames ?? DEFAULT_STATUS_NAMES;
   /** La ficha de la derecha en edición: todo (lápiz) o el campo pulsado (clic para editar). */
