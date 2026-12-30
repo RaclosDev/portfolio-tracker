@@ -1,5 +1,5 @@
 import { shortCompany } from '../../lib/companyName.ts';
-import { averageNativePrice, brokerShares, dayLabel, DEFAULT_SETTINGS, DEFAULT_TAG_NAMES, instrumentKind, localToday, sellMetrics, type CarteraRowBase, type ClosedRow, type HoldingRow } from '@/shared';
+import { averageNativePrice, brokerShares, DEFAULT_SETTINGS, DEFAULT_TAG_NAMES, instrumentKind, localToday, sellMetrics, type CarteraRowBase, type ClosedRow, type HoldingRow } from '@/shared';
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
@@ -8,7 +8,7 @@ import { sellListing } from './watchItem.ts';
 import type { TypeFilter } from '../watchlist/TagFilters.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
-import { QuoteAge } from '../../components/QuoteAge.tsx';
+import { dayLabel, QuoteAge } from '../../components/QuoteAge.tsx';
 import { avgPrice, MINOR_CURRENCY, money, qty, pct, price, shortDate } from '../../lib/format.ts';
 import { Sparkline } from '../watchlist/Sparkline.tsx';
 import { useEur } from './useEur.ts';

@@ -1,11 +1,12 @@
 import { operationCurrency } from './operationCurrency.ts';
 import { PriceAlertButton } from '../alerts/PriceAlerts.tsx';
-import { brokerShares, dayLabel, DEFAULT_SETTINGS, OPERATION_LABELS, instrumentKind, localToday, positionStats, sellMetrics, tradingViewSymbol, type Item, type Operation } from '@/shared';
+import { brokerShares, DEFAULT_SETTINGS, OPERATION_LABELS, instrumentKind, localToday, positionStats, sellMetrics, tradingViewSymbol, type Item, type Operation } from '@/shared';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { avgPrice, money, pct, qty, share, shortDate, shortMoney } from '../../lib/format.ts';
 import { useSize } from '../../lib/useSize.ts';
 import { CandleChart } from '../watchlist/LazyCandleChart.tsx';
 import { useEscape } from '../../lib/useEscape.ts';
+import { dayLabel } from '../../components/QuoteAge.tsx';
 import { LANDSCAPE_PHONE, MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { startUnder, useFichaView } from '../../components/FichaSwitch.tsx';
 import { PanelTabs, ValueShell } from '../../components/ValueShell.tsx';

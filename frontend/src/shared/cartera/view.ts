@@ -1,5 +1,5 @@
 /** Valoración de la cartera con los precios de hoy: lo que se ve en Resumen, En cartera y Cerradas. */
-import { localToday, quoteSession } from '../calc.ts';
+import { quoteSession } from '../calc.ts';
 import type { Quote } from '../types.ts';
 import type { Ledger, TickerLedger } from './ledger.ts';
 import { cents } from './money.ts';
@@ -152,15 +152,6 @@ export function shownReturn(rate: number | null, days: number): { value: number 
   if (rate == null) return { value: null, annual };
   const value = annual ? rate : (1 + rate) ** (Math.max(days, 1) / 365) - 1;
   return { value: value >= RETURN_SHOWN_MIN && value <= RETURN_SHOWN_MAX ? value : null, annual };
-}
-
-/**
- * Cómo se llama lo que suman estas filas en el día: «Hoy» solo si todo es de la sesión de hoy; por la mañana, lo de
- * EE. UU. y los fondos aún es de otro día. Lo que no tiene variación no cuenta, y un precio sin fecha se toma por el de hoy.
- */
-export function dayLabel(rows: readonly Pick<HoldingRow, 'quote' | 'dayChangeEur'>[], today = localToday()): 'Hoy' | 'Última sesión' {
-  const moved = rows.filter((r) => r.dayChangeEur != null);
-  return moved.length > 0 && moved.every((r) => (quoteSession(r.quote) ?? today) >= today) ? 'Hoy' : 'Última sesión';
 }
 
 /** Momento del precio de una cotización (el más fiable que traiga). */

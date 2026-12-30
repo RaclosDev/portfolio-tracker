@@ -1,4 +1,4 @@
-import { dayLabel, DEFAULT_TAG_NAMES, instrumentKind, matchesKind, yearTotals, type CarteraRowBase, type Item, type Operation, type OperationInput } from '@/shared';
+import { DEFAULT_TAG_NAMES, instrumentKind, matchesKind, yearTotals, type CarteraRowBase, type Item, type Operation, type OperationInput } from '@/shared';
 import type { PreviewPick } from '../search/SymbolPreview.tsx';
 import { LOCALE } from '../../lib/locale.ts';
 import { fold } from '../../lib/fold.ts';
@@ -9,6 +9,7 @@ import { money, pct, shortDate, shortMoney } from '../../lib/format.ts';
 import { privateText } from '../../lib/privacy.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { errorText } from '../../components/feedback.tsx';
+import { dayLabel } from '../../components/QuoteAge.tsx';
 import { backSettled, keepingDepth } from '../../components/backClose.ts';
 import { confirmLeave } from '../../components/unsaved.ts';
 import { tabListKeys } from '../../lib/tabs.ts';
