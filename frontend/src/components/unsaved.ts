@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
 import { confirmAction } from './feedback.tsx';
 
 /**
@@ -8,7 +8,11 @@ import { confirmAction } from './feedback.tsx';
  */
 type Leave = () => Promise<boolean>;
 
-const pending = new Set<Leave>();
+/** Dónde está lo que se edita: en la página o en la ficha del buscador, que se abre encima y se cierra sin tocar la página. */
+type Layer = 'page' | 'preview';
+export const LeaveLayer = createContext<Layer>('page');
+
+const pending = new Map<Leave, Layer>();
 
 /** La pregunta de siempre antes de perder lo escrito. Con `action`, dice también qué se hace al aceptar. */
 export const askDiscard = (action?: { message: string; confirmLabel: string }) =>
@@ -24,15 +28,18 @@ export const askDiscard = (action?: { message: string; confirmLabel: string }) =
 /** ¿Hay algo por lo que preguntar antes de cerrar la ficha? */
 export const mustAsk = () => pending.size > 0;
 
-/** ¿Se puede cerrar? Verdadero si no hay nada a medias o se acepta perderlo (o se ha guardado). */
-export async function confirmLeave(): Promise<boolean> {
-  for (const leave of [...pending]) if (!(await leave())) return false;
+/** ¿Se puede cerrar? Verdadero si no hay nada a medias o se acepta perderlo (o se ha guardado). Con `layer`, solo lo de ahí. */
+export async function confirmLeave(layer?: Layer): Promise<boolean> {
+  for (const [leave, at] of [...pending]) if ((!layer || at === layer) && !(await leave())) return false;
   return true;
 }
 
+/** Ya se ha aceptado perder lo que hay a medias: cerrarlo enseguida no lo vuelve a preguntar. */
+export const letGo = () => pending.clear();
+
 /** Apunta `leave` (por defecto, preguntar) mientras haya cambios. Devuelve cómo quitarlo. */
-export function trackUnsaved(leave: Leave = () => askDiscard()): () => void {
-  pending.add(leave);
+export function trackUnsaved(leave: Leave = () => askDiscard(), layer: Layer = 'page'): () => void {
+  pending.set(leave, layer);
   return () => { pending.delete(leave); };
 }
 
@@ -62,5 +69,6 @@ export function useUnsaved(dirty: boolean, leave: Leave = () => askDiscard()): v
   const latest = useRef(leave);
   useEffect(() => { latest.current = leave; });
   useUnloadGuard(dirty);
-  useEffect(() => (dirty ? trackUnsaved(() => latest.current()) : undefined), [dirty]);
+  const layer = useContext(LeaveLayer);
+  useEffect(() => (dirty ? trackUnsaved(() => latest.current(), layer) : undefined), [dirty, layer]);
 }

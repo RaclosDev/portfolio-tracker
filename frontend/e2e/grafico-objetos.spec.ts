@@ -18,9 +18,9 @@ const INDICATORS = [
 const ITEM = { id: 9, listId: 1, position: 0, version: 0, symbol: 'SAN.MC', ticker: 'SAN', isin: null, name: 'Banco Santander', buyPrices: [10], sellPrices: [], brokerTarget: null, brokerName: null, investAmount: null, sharesOverride: null, notes: null, muted: false, orderActive: false, orderPrice: null, orderUntil: null, sellOrderActive: false, sellOrderPrice: null, sellOrderUntil: null };
 
 /** `listed`: el valor está en la lista y su ficha se abre en la tabla; si no, en un diálogo. */
-async function open(page: Page, listed = false, indicators: object[] = INDICATORS) {
+async function open(page: Page, listed = false, indicators: object[] = INDICATORS, extra: Record<string, unknown> = {}) {
   const s = await mockServer(page);
-  const prefs: Record<string, unknown> = { 'watchlist.velas.indicadores': indicators, 'watchlist.velas.volumenPuesto': true, 'watchlist.ficha.movil': 'grafico' };
+  const prefs: Record<string, unknown> = { 'watchlist.velas.indicadores': indicators, 'watchlist.velas.volumenPuesto': true, 'watchlist.ficha.movil': 'grafico', ...extra };
   const saved = { drawings: ['a', 'b', 'c'].map((id, i) => ({ id, type: 'text', text: `Un texto muy largo que no cabe en el panel ${id}`, points: [{ t: days.at(-9 * (i + 1))!, p: 10 }] })) as Record<string, unknown>[] };
   s.intercept = async (route, path, method) => {
     const json = async (data: unknown) => { await route.fulfill({ json: data }); return true; };
@@ -51,7 +51,7 @@ async function open(page: Page, listed = false, indicators: object[] = INDICATOR
   await expect(chart.locator('canvas').first().or(tab).first()).toBeVisible();
   if (!(await chart.isVisible())) await tab.click();
   await expect(chart.getByRole('button', { name: 'RSI 14 14: acciones' })).toBeVisible();
-  return { chart, saved, ids: () => saved.drawings.map((d) => d.id).join('') };
+  return { chart, saved, prefs, ids: () => saved.drawings.map((d) => d.id).join('') };
 }
 
 async function objects(page: Page, chart: ReturnType<Page['locator']>) {
@@ -144,6 +144,112 @@ test('paneles plegados: cada uno con su leyenda y sus botones a la vista, sin ta
   await expect.poll(crossed).toEqual([4, 0, 0]);
   for (const n of [2, 3, 4, 5]) await press(n, 'Desplegar el panel');
   await expect.poll(tops).toEqual(before);
+});
+
+const MACD = { id: 'm', kind: 'macd', params: { fast: 12, slow: 26, signal: 9, src: 0 }, color: '#2962FF' };
+const ATR = { id: 'a', kind: 'atr', params: { n: 14 }, color: '#B71C1C' };
+const RSI = INDICATORS[1]!;
+
+test('los altos arrastrados se guardan siempre, y los paneles plegados y ocultos conservan el suyo', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'Los separadores se arrastran con ratón.');
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  const { chart, prefs } = await open(page, false, [RSI, MACD, ATR], { 'watchlist.velas.alturas': { r: 0.5, m: 0.4, a: 0.4 } });
+  const heights = () => prefs['watchlist.velas.alturas'] as Record<string, number>;
+  const bar = (n: number) => chart.getByRole('toolbar', { name: `Panel ${n}`, exact: true });
+  const panes = () => chart.evaluate((el) => Array.from(el.querySelectorAll<HTMLElement>('.xp-candles__chart tr')).filter((e) => e.offsetHeight > 12 && e.querySelector('canvas')).map((e) => { const b = e.getBoundingClientRect(); return { x: b.x, top: b.top, h: b.height }; }));
+  const drag = async (n: number, dy: number) => {
+    const p = (await panes())[n - 1]!;
+    await page.mouse.move(p.x + 200, p.top - 1);
+    await page.mouse.down();
+    await page.mouse.move(p.x + 200, p.top - 1 + dy, { steps: 6 });
+    await page.mouse.up();
+  };
+  await expect(bar(4)).toBeAttached();
+  // Con el RSI plegado se guardan los de los otros, el suyo no cambia, y tirar de su borde no lo abre.
+  await bar(2).getByRole('button', { name: 'Plegar el panel' }).click();
+  await drag(4, -40);
+  await expect.poll(() => heights().a).toBeGreaterThan(0.45);
+  expect(heights().r).toBe(0.5);
+  const strip = async () => (await panes())[1]!.h;
+  await drag(2, -60);
+  await expect.poll(strip).toBeLessThan(32);
+  expect(heights().r).toBe(0.5);
+  // Maximizar y plegar llevan iconos distintos.
+  const icons = await bar(2).locator('button svg').evaluateAll((l) => l.map((e) => e.innerHTML));
+  expect(new Set(icons).size).toBe(icons.length);
+  // Oculto, conserva el suyo.
+  const legend = chart.locator('.xp-candles__legend-ind', { hasText: 'RSI' });
+  await legend.getByRole('button', { name: 'RSI 14 14: acciones' }).click();
+  await legend.getByRole('button', { name: /^Ocultar/ }).click();
+  await expect(bar(4)).toHaveCount(0);
+  let before = heights().m!;
+  await drag(2, -40);
+  await expect.poll(() => heights().m).toBeGreaterThan(before);
+  expect(heights().r).toBe(0.5);
+  // Quitar el maximizado: los demás se siguen guardando y el suyo se olvida.
+  await bar(2).getByRole('button', { name: 'Maximizar el panel' }).click();
+  await bar(2).getByRole('button', { name: 'Quitar el panel' }).click();
+  await expect(bar(3)).toHaveCount(0);
+  before = heights().a!;
+  await drag(2, -40);
+  await expect.poll(() => heights().a).toBeGreaterThan(before);
+  expect(Object.keys(heights()).sort()).toEqual(['a', 'r']);
+});
+
+test('con un panel maximizado no queda nada de los demás, ni en pantalla ni en la imagen', async ({ page, isMobile }) => {
+  const { chart } = await open(page, false, [RSI, MACD, { id: 'e', kind: 'sma', params: { n: 5, src: 0, off: 0 }, color: '#e040fb' }]);
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    const write = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (...a) { seen.push(a[0]); return write.apply(this, a); };
+  });
+  const bar = chart.getByRole('toolbar', { name: 'Panel 3', exact: true });
+  if (isMobile) await bar.getByRole('button', { name: 'Opciones del panel' }).click();
+  const shown = () => chart.evaluate((el) => {
+    const rows = Array.from(el.querySelectorAll<HTMLElement>('.xp-candles__chart tr')).filter((e) => e.offsetHeight);
+    return rows.filter((e) => getComputedStyle(e).visibility === 'visible').length;
+  });
+  const all = await shown();
+  await bar.getByRole('button', { name: 'Maximizar el panel' }).click();
+  await expect.poll(shown).toBe(2); // el panel y las fechas
+  const texts = async () => {
+    await page.evaluate(() => { (window as unknown as { seen: string[] }).seen.length = 0; });
+    const down = page.waitForEvent('download');
+    await chart.getByRole('button', { name: 'Más opciones', exact: true }).click();
+    await page.getByText('Descargar imagen', { exact: true }).click();
+    await down;
+    return page.evaluate(() => (window as unknown as { seen: string[] }).seen.join('|'));
+  };
+  const alone = await texts();
+  expect(alone).toContain('MACD 12 26 9');
+  expect(alone).not.toMatch(/RSI|SMA/);
+  await bar.getByRole('button', { name: 'Restaurar el panel' }).click();
+  await expect.poll(shown).toBe(all);
+  expect(await texts()).toMatch(/SMA[^]*RSI|RSI[^]*SMA/);
+});
+
+test('lo comparado se vuelve a pedir cada minuto, como el valor, y no durante la repetición', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'Es la misma consulta en los dos.');
+  await page.clock.install();
+  const asked: string[] = [];
+  page.on('request', (r) => { const m = /\/market\/candles\/([^?]+)/.exec(r.url()); if (m) asked.push(decodeURIComponent(m[1]!)); });
+  const { chart } = await open(page, false, INDICATORS, { 'watchlist.velas.comparar': [{ symbol: 'BBVA.MC', name: 'BBVA' }] });
+  await expect.poll(() => asked).toContain('BBVA.MC');
+  await page.clock.runFor(5_000);
+  const minute = async () => {
+    asked.length = 0;
+    await page.clock.runFor(61_000);
+    await expect.poll(() => asked).toContain('SAN.MC');
+    return asked.filter((s) => s === 'BBVA.MC').length;
+  };
+  expect(await minute()).toBe(1);
+  await chart.getByRole('button', { name: 'Más opciones', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Repetición de barras' }).click();
+  const box = (await chart.locator('.xp-candles__chart').boundingBox())!;
+  await page.mouse.click(box.x + 300, box.y + 200);
+  await expect(chart.locator('.xp-candles__replay')).toBeVisible();
+  expect(await minute()).toBe(0);
 });
 
 test('«Aceptar» cabe en los ajustes de un indicador, también a 360 px', async ({ page, isMobile }) => {
