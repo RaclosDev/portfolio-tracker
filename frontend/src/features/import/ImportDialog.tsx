@@ -52,6 +52,8 @@ const plan = (r: ImportRow, stored: Item | undefined, currency?: string | null) 
   return [
     r.investAmount != null && `Invertir ${qty(r.investAmount)}`,
     r.sharesOverride != null && `Acciones fijadas: ${qty(r.sharesOverride)}`,
+    r.buyPrices?.length === 0 && 'Se quitan los precios de compra',
+    r.sellPrices?.length === 0 && 'Se quitan los precios de venta',
     r.orderActive ? order('compra', r.orderPrice, r.orderUntil) : r.orderActive === false && stored?.orderActive && 'Se quita la orden de compra',
     r.sellOrderActive ? order('venta', r.sellOrderPrice, r.sellOrderUntil) : r.sellOrderActive === false && stored?.sellOrderActive && 'Se quita la orden de venta',
   ].filter((line): line is string => !!line);
@@ -131,7 +133,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
   const storedOf = new Map(listId === NEW_LIST ? [] : (itemsQ.data ?? []).filter((i) => i.listId === listId).map((i) => [i.symbol, i]));
   const storedAt = (i: number) => storedOf.get(resolved[i] ?? '');
   const today = localToday();
-  const rows = parsed.map((r, i) => overStored(r, storedAt(i), { today, defaultInvest, unsure: table?.unsureInvest.get(r.symbol) }));
+  const rows = parsed.map((r, i) => overStored(r, storedAt(i), { today, defaultInvest, unsure: table?.unsureInvest.get(r.symbol), sides: table?.sides.get(r.symbol) }));
   const known = listId === NEW_LIST || (!!itemsQ.data && !itemsQ.isFetching);
   const missing = quotesQ.data ? resolved.filter((s) => !s).length : 0;
   // Lo que no se encuentra, primero. Lo corregido se queda arriba: que la fila no salte al arreglarla.
@@ -349,6 +351,10 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
                   const r = rows[i]!;
                   const sym = resolved[i];
                   const q = sym ? found.get(sym) : undefined;
+                  const stored = storedAt(i);
+                  /** Los que quedan: los del archivo o, si no los trae, los que ya había. */
+                  const prices = (left: number[] | undefined) => left?.map((p) => price(p, q?.currency)).join(' · ') || '–';
+                  const target = r.brokerTarget ?? stored?.brokerTarget;
                   return (
                     <tr key={i} className={`row${quotesQ.data && !sym ? ' row--missing' : ''}`}>
                       <td>
@@ -374,11 +380,11 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
                         ) : (
                           DEMO ? <span className="muted">No está en la demo</span> : <span className="error-text">No encontrado</span>
                         )}
-                        {plan(r, storedAt(i), q?.currency).map((line) => <span key={line} className="sub import-plan">{line}</span>)}
+                        {plan(r, stored, q?.currency).map((line) => <span key={line} className="sub import-plan">{line}</span>)}
                       </td>
-                      <td className="al-right num">{r.buyPrices?.map((p) => price(p, q?.currency)).join(' · ') ?? '–'}</td>
-                      <td className="al-right num">{r.sellPrices?.map((p) => price(p, q?.currency)).join(' · ') ?? '–'}</td>
-                      <td className="al-right num">{r.brokerTarget ? price(r.brokerTarget, q?.currency) : '–'}</td>
+                      <td className="al-right num">{prices(r.buyPrices ?? stored?.buyPrices)}</td>
+                      <td className="al-right num">{prices(r.sellPrices ?? stored?.sellPrices)}</td>
+                      <td className="al-right num">{target ? price(target, q?.currency) : '–'}</td>
                     </tr>
                   );
                 })}

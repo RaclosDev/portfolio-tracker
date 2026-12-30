@@ -330,13 +330,33 @@ export interface ReadSheet {
   data: InCell[][];
 }
 
-/** Lee un .xlsx (todas las hojas) o un .csv/.txt (una hoja). */
-export async function readSpreadsheet(file: File): Promise<ReadSheet[]> {
+/** El .xlsx con sus celdas de error («#N/A») como texto: la librería las lee como vacías, y vacía es otra cosa. */
+async function withErrorsAsText(file: File): Promise<File> {
+  const { strFromU8, strToU8, unzipSync, zipSync } = await import('fflate');
+  try {
+    const parts = unzipSync(new Uint8Array(await file.arrayBuffer()));
+    let found = false;
+    for (const name of Object.keys(parts)) {
+      if (!/worksheets\/[^/]+\.xml$/.test(name)) continue;
+      const xml = strFromU8(parts[name]!, true);
+      const marked = xml.replace(/(<(?:\w+:)?c\s(?:[^>]*\s)?t=)(["'])e\2/g, '$1$2str$2');
+      if (marked === xml) continue;
+      parts[name] = strToU8(marked, true);
+      found = true;
+    }
+    return found ? new File([zipSync(parts, { level: 0 }) as Uint8Array<ArrayBuffer>], file.name) : file;
+  } catch {
+    return file; // No es un .xlsx: lo dice quien lo lee.
+  }
+}
+
+/** Lee un .xlsx (todas las hojas) o un .csv/.txt (una hoja). Con `errors`, las celdas de error llegan con su texto. */
+export async function readSpreadsheet(file: File, { errors = false } = {}): Promise<ReadSheet[]> {
   if (/\.(csv|txt|tsv)$/i.test(file.name)) {
     return [{ name: file.name.replace(/\.[^.]+$/, ''), data: parseCsv(decodeCsv(await file.arrayBuffer())) }];
   }
   const { default: readXlsxFile } = await import('read-excel-file/browser');
-  const sheets = await readXlsxFile(file).catch(async () => {
+  const sheets = await readXlsxFile(errors ? await withErrorsAsText(file) : file).catch(async () => {
     // Un Excel con contraseña y uno de los antiguos (.xls) empiezan igual, y no como un .xlsx.
     const start = new DataView(await file.slice(0, 4).arrayBuffer());
     if (start.byteLength === 4 && start.getUint32(0) === 0xd0cf11e0)

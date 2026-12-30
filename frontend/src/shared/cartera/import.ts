@@ -1344,10 +1344,49 @@ function tradeGap(o: OperationData, saved: OperationData): number | undefined {
  * costes varíen, y no en otro bróker. Si a uno le falta el precio, por el importe sin costes en esa divisa.
  */
 function samePrice(o: OperationData, s: OperationData): boolean {
-  if (o.price != null && s.price != null) return Math.abs(o.price - s.price) < 0.00051;
+  if ((o.fxRate === 1) !== (s.fxRate === 1) && normalizeImportText(o.broker) === normalizeImportText(s.broker)) {
+    // Un valor guardado en euros y en su divisa: con el cambio de ese día.
+    const [a, b] = [o, s].map((t) => (t.amountEur - (t.type === 'buy' ? 1 : -1) * t.fees / t.fxRate) / (t.shares || 1)) as [number, number];
+    return Math.abs(a - b) <= 0.011 / Math.min(o.shares || 1, s.shares || 1) + b * 0.0005;
+  }
+  if (o.price != null && s.price != null) {
+    const [a, b] = [o, s].map((t) => String(t.price).split('.')[1]?.length ?? 0) as [number, number];
+    // Con más de cuatro decimales sale de dividir el importe: vale lo que diga el otro, y el céntimo del importe repartido.
+    const slack = Math.max(a, b) > 4 ? 0.5 / 10 ** Math.max(2, Math.min(a, b)) + 0.0055 / ((a > b ? o : s).shares || 1) : 0.00051;
+    return Math.abs(o.price - s.price) < slack;
+  }
   const each = (t: OperationData) => (t.amountEur * (t.fxRate || 1) - (t.type === 'buy' ? 1 : -1) * t.fees) / (t.shares || 1);
   const [a, b] = [each(o), each(s)];
   return Math.abs(a - b) <= 0.011 / Math.max(o.shares || 1, s.shares || 1) + (o.fxRate === 1 && s.fxRate === 1 ? 0 : b * 0.001);
+}
+const held = (o: OperationData) => (o.withholdingEs ?? 0) + (o.withholdingForeign ?? 0);
+/** El mismo cobro del mismo día, en bruto en un extracto y neto en el otro. */
+const sameNet = (o: OperationData, s: OperationData) => o.date === s.date && !!held(o) !== !!held(s) && cents(o.amountEur - held(o) - s.amountEur + held(s)) === 0;
+/**
+ * Los valores del archivo que ya están con otro identificador (unos extractos ponen el código y otros, el ISIN), por lo que coincide
+ * en sus operaciones. `sure`: a falta de dos compras o ventas iguales, o de una y el mismo nombre, solo se puede preguntar.
+ */
+function otherNames(rows: readonly OperationData[], registered: readonly OperationData[], keyOf: (ticker: string) => string, saved: Map<string, Named>, file: Map<string, Named>, same: (o: OperationData, s: OperationData) => boolean) {
+  const inFile = new Set([...file.keys()].map(keyOf)), days = new Map<string, OperationData[]>(), found = new Map<string, Map<string, { alike: boolean | undefined; equal: Set<OperationData>; near: number; own: boolean }>>();
+  const at = (o: OperationData) => `${o.date} ${o.type}`;
+  for (const s of registered) if (!inFile.has(keyOf(s.ticker))) { const all = days.get(at(s)); if (all) all.push(s); else days.set(at(s), [s]); }
+  for (const o of rows) for (const s of days.get(at(o)) ?? []) {
+    const [mine, theirs, a, b] = [saved.get(s.ticker), file.get(o.ticker), keyOf(o.ticker), keyOf(s.ticker)];
+    if (!mine || !theirs || (mine.isin && theirs.isin)) continue;
+    const all = found.get(a) ?? new Map<string, { alike: boolean | undefined; equal: Set<OperationData>; near: number; own: boolean }>(), one = all.get(b) ?? { alike: sameValue(theirs, mine), equal: new Set<OperationData>(), near: 0, own: false };
+    found.set(a, all.set(b, one));
+    const gap = Math.abs(o.amountEur - s.amountEur), exact = cents(gap) === 0;
+    if (one.alike && same(o, s) && !differ(o.shares, s.shares) && !differ(o.splitRatio, s.splitRatio) && gap <= s.amountEur * 0.02) { one.equal.add(s); one.own = true; }
+    else if (!isTrade(o)) one.near += Number(isIncome(o.type) && same(o, s) && (exact || sameNet(o, s)));
+    else if (!differ(o.shares, s.shares)) { if (exact || samePrice(o, s)) { one.equal.add(s); one.own ||= same(o, s); } }
+    else if (same(o, s) && samePrice(o, s)) one.near++;
+  }
+  const out = new Map<string, { key: string; alike: boolean | undefined; sure: boolean }>();
+  for (const [ticker, all] of found) {
+    const [best] = [...all].filter(([, { alike, equal, near, own }]) => equal.size > 1 || (alike !== false && (own || near))).sort(([, a], [, b]) => b.equal.size - a.equal.size || Number(!!b.alike) - Number(!!a.alike) || b.near - a.near);
+    if (best) out.set(ticker, { key: best[0], alike: best[1].alike, sure: best[1].alike !== false && (best[1].equal.size > 1 || (!!best[1].alike && best[1].own)) });
+  }
+  return out;
 }
 /** De `items`, los dos o más que suman `total`; de varias formas, la de menos `gap`. */
 function piecesOf<T>(items: readonly T[], shares: (v: T) => number, total: number, gap: (found: T[]) => number | undefined, budget: { left: number }): T[] | undefined {
@@ -1374,10 +1413,16 @@ function piecesOf<T>(items: readonly T[], shares: (v: T) => number, total: numbe
 export function sameOperations(rows: readonly ImportPreviewRow[], { registered, existing, incoming, sameBroker = sameBrokerName }: {
   registered: readonly OperationData[]; existing: readonly Instrument[]; incoming: readonly Instrument[]; sameBroker?: SameBroker;
 }) {
-  const identity = identityByTicker([...existing, ...incoming.filter((i) => !existing.some((k) => k.ticker === i.ticker))]);
-  const valueOf = (ticker: string) => identity.get(ticker)?.key ?? ticker, read = (r: ImportPreviewRow) => r.operation ?? r.proposed;
+  const named = (all: readonly Instrument[]) => new Map(all.map((i) => [i.ticker, i])), file = named(incoming);
+  // Al guardarla, el valor recibe el ISIN que le faltaba.
+  const identity = identityByTicker([...named([...incoming, ...existing]).values()].map((i) => i.isin ? i : { ...i, isin: file.get(i.ticker)?.isin ?? null }));
+  const keyOf = (ticker: string) => identity.get(ticker)?.key ?? ticker, read = (r: ImportPreviewRow) => r.operation ?? r.proposed;
   const asked = ownFileDoubts(rows, registered), free = new Set(registered), pairs = new Map<ImportPreviewRow, OperationData>();
   const open = rows.flatMap((row) => { const o = read(row); return !o || row.skipped || asked.has(row) ? [] : [{ row, o }]; });
+  const same = (o: OperationData, s: OperationData) => sameBroker(s.broker, o.broker);
+  let renamed: ReturnType<typeof otherNames> = new Map();
+  /** Qué valor es, en todos los pasos. */
+  const valueOf = (ticker: string) => { const key = keyOf(ticker); return renamed.get(key)?.key ?? key; };
   const rest = () => open.filter(({ row }) => !pairs.has(row));
   const groups = <T,>(all: Iterable<T>, key: (v: T) => string | null) => {
     const out = new Map<string, T[]>();
@@ -1390,26 +1435,28 @@ export function sameOperations(rows: readonly ImportPreviewRow[], { registered, 
     const found = rest().flatMap(({ row, o }) => { const k = key(o); return k == null ? [] : (saved.get(k) ?? []).flatMap((s) => { const d = gap(o, s); return d == null ? [] : [{ row, s, d }]; }); });
     for (const { row, s } of found.sort((a, b) => Number(!!a.row.doubt) - Number(!!b.row.doubt) || a.d - b.d)) if (!pairs.has(row) && free.has(s)) { pairs.set(row, s); free.delete(s); }
   };
-  const same = (o: OperationData, s: OperationData) => sameBroker(s.broker, o.broker);
   const exact = (o: OperationData) => movement({ ...o, ticker: valueOf(o.ticker) });
   const trade = (o: OperationData) => isTrade(o) ? JSON.stringify([valueOf(o.ticker), o.date, o.type]) : null;
   const order = (o: OperationData) => isTrade(o) ? JSON.stringify([valueOf(o.ticker), o.date, o.type, o.shares]) : null;
   const income = (o: OperationData) => isIncome(o.type) ? valueOf(o.ticker) : null;
-  const incomeGap = (o: OperationData, s: OperationData) => apart(o, s) <= SAME_INCOME_DAYS && Math.abs(cents(o.amountEur - s.amountEur)) <= s.amountEur * SAME_INCOME_RATIO + 1e-9 ? apart(o, s) : undefined;
+  const incomeGap = (o: OperationData, s: OperationData) => sameNet(o, s) ? 0 : apart(o, s) <= SAME_INCOME_DAYS && Math.abs(cents(o.amountEur - s.amountEur)) <= s.amountEur * SAME_INCOME_RATIO + 1e-9 ? apart(o, s) : undefined;
 
-  match(exact, (o, s) => same(o, s) ? 0 : undefined);
-  // En otro extracto del mismo bróker cambian el cambio, los costes o la forma de dar el precio.
-  match(order, (o, s) => same(o, s) ? tradeGap(o, s) : undefined);
+  const equals = () => {
+    match(exact, (o, s) => same(o, s) ? 0 : undefined);
+    // En otro extracto del mismo bróker cambian el cambio, los costes o la forma de dar el precio.
+    match(order, (o, s) => same(o, s) ? tradeGap(o, s) : undefined);
+  };
+  equals();
+  // Lo que queda puede estar con otro identificador.
+  renamed = otherNames(rest().map(({ o }) => o), [...free], keyOf, named([...incoming, ...existing]), file, same);
+  if (renamed.size) equals();
   // Se le cambió el bróker en la app: el archivo sigue diciendo el suyo.
   const other = (o: OperationData, s: OperationData) => !same(o, s) && samePrice(o, s);
   match(order, (o, s) => other(o, s) ? tradeGap(o, s) : undefined);
-  // Se vinculó a mano a un valor con otro identificador y aquí no se recuerda. Si el archivo ya llama a un valor por el suyo, otro no es ese.
-  const inFile = new Set(incoming.map((i) => i.ticker)), names = new Map([...existing, ...incoming].map((i) => [i.ticker, i])), fromFile = new Map(incoming.map((i) => [i.ticker, i]));
-  match((o) => JSON.stringify([o.date, o.type, o.shares, o.splitRatio]), (o, s) => {
-    const mine = names.get(s.ticker), theirs = fromFile.get(o.ticker), gap = Math.abs(o.amountEur - s.amountEur);
-    if (inFile.has(s.ticker) || !same(o, s) || !mine || !theirs || gap > s.amountEur * 0.02) return undefined;
-    // Sin nombre ni código que comparar, el precio o el importe exactos.
-    return sameValue(theirs, mine) ?? (cents(gap) === 0 || (o.price != null && o.price === s.price)) ? gap : undefined;
+  // Ni compras ni cobros (un scrip, un split), con otro identificador.
+  match((o) => JSON.stringify([valueOf(o.ticker), o.date, o.type, o.shares, o.splitRatio]), (o, s) => {
+    const gap = Math.abs(o.amountEur - s.amountEur);
+    return keyOf(o.ticker) !== keyOf(s.ticker) && same(o, s) && gap <= s.amountEur * 0.02 ? gap : undefined;
   });
   // Una orden que en un extracto va entera y en otro, partida en sus ejecuciones; ese día puede haber además otras sueltas.
   type Open = (typeof open)[number];
@@ -1485,6 +1532,12 @@ export function sameOperations(rows: readonly ImportPreviewRow[], { registered, 
   match(income, (o, s) => same(o, s) ? incomeGap(o, s) : undefined);
   match(income, (o, s) => !same(o, s) && moved(o, s) === YES ? incomeGap(o, s) : undefined);
 
+  // Sin la seguridad de que sea el mismo valor, solo vale una compra o venta igual en su bróker.
+  for (const [row, s] of pairs) {
+    const o = read(row)!, name = renamed.get(keyOf(o.ticker));
+    if (name && !name.sure && keyOf(s.ticker) !== keyOf(o.ticker) && !(name.alike !== false && isTrade(o) && same(o, s) && !differ(o.shares, s.shares))) { pairs.delete(row); ask(row, s); }
+  }
+
   // Lo ya visto con las mismas cifras: también la segunda de dos filas iguales, y los splits, que valen para todos los brókeres.
   const seen = seenOperations(registered, sameBroker), splits = seenSplits(registered, valueOf);
   for (const { row, o } of open) if (pairs.has(row)) seen.add(o);
@@ -1493,7 +1546,7 @@ export function sameOperations(rows: readonly ImportPreviewRow[], { registered, 
   const dates = open.map(({ o }) => o.date).sort(), first = dates[0] ?? '', last = dates.at(-1) ?? '';
   const loose = groups([...free].filter((s) => s.broker && s.date >= first && s.date <= last), (s) => valueOf(s.ticker));
   // El precio que falta o que baila por el cambio no es un dato corregido.
-  const priced = (o: OperationData, s: OperationData) => ({ ...o, price: o.price == null || s.price == null || Math.abs(o.price - s.price) <= s.price * 0.02 ? s.price : o.price });
+  const priced = (o: OperationData, s: OperationData) => ({ ...o, price: o.price == null || s.price == null || samePrice(o, s) || Math.abs(o.price - s.price) <= s.price * 0.02 ? s.price : o.price });
   const fixed = rest().filter(({ row }) => !row.own && !has(row)).flatMap(({ row, o }) => (loose.get(valueOf(o.ticker)) ?? [])
     .filter((s) => o.broker && apart(o, s) <= MOVED_DAYS && (same(o, s) || (isIncome(o.type) && moved(o, s) === MAYBE ? incomeGap(o, s) != null : moved(o, s)))
       && (corrects(priced(o, s), s, true, !isIncome(o.type)) || (isIncome(o.type) && !same(o, s) && incomeGap(o, s) != null))).map((s) => ({ row, s, d: Number(o.type !== s.type) * 100 + apart(o, s) })));

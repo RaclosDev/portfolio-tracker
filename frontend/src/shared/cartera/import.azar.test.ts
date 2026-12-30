@@ -27,9 +27,9 @@ function history(broker: string): Real[] {
 }
 const until = (all: Real[], d: number) => all.filter((o) => o.date <= date(d)), from = (all: Real[], d: number) => all.filter((o) => o.date >= date(d));
 /** Importa `file` del más nuevo al más viejo y añade lo que sale marcado. */
-function load(saved: Real[], file: Real[], broker: string) {
+function load(saved: Real[], file: Real[], broker: string, existing = instruments, incoming = existing) {
   const rows = file.map((o, i) => { const operation = { ...o, broker }; return { line: i + 2, label: o.ticker, errors: [], operation, proposed: operation, id: o.id }; }).sort((a, b) => b.operation.date.localeCompare(a.operation.date));
-  const same = sameOperations(rows, { registered: [...saved], existing: instruments, incoming: instruments, sameBroker: brokerRule(broker) }), known = new Set(saved.map((o) => o.id)), out = { lost: 0, twice: 0, asked: 0 };
+  const same = sameOperations(rows, { registered: [...saved], existing, incoming, sameBroker: brokerRule(broker) }), known = new Set(saved.map((o) => o.id)), out = { lost: 0, twice: 0, asked: 0 };
   for (const r of rows) {
     const old = known.has(r.id);
     if (same.asked.has(r)) out.asked++;
@@ -48,6 +48,12 @@ const inParts = (all: Real[]) => all.flatMap((o) => {
 });
 const move = (saved: Real[], which: (o: Real) => boolean) => { for (const o of saved) if (which(o)) o.broker = B; };
 
+/** El otro extracto llama a cada valor por su ISIN, y el primero, por su código (452). */
+const coded = VALUES.map((ticker, i) => instrumentInputSchema.parse({ ticker, currency: i ? 'USD' : 'EUR' })), byIsin = instruments.map((i) => ({ ...i, ticker: i.isin!, name: `Empresa ${i.ticker}` }));
+const renamed = (all: Real[]) => all.map((o) => ({ ...o, ticker: byIsin[VALUES.indexOf(o.ticker)]!.ticker }));
+/** Cada valor, a sus precios. */
+const priced = (all: Real[]) => all.map((o) => { const more = VALUES.indexOf(o.ticker) * 37.13; return isTrade(o) ? { ...o, price: cents(o.price! + more), amountEur: cents(o.amountEur + (o.shares! * more) / o.fxRate) } : o; });
+
 const NONE = { lost: 0, twice: 0, asked: 0 }, CALM = { lost: 0, twice: 0 };
 const cases: Record<string, (check: (r: typeof NONE, ask?: boolean) => void) => void> = {
   'un bróker, archivos que se solapan': (check) => { const a = history(A), saved: Real[] = []; for (let k = 0; k < 4; k++) check(load(saved, from(until(a, 30 + random(90)), random(60)), A)); check(load(saved, a, A)); expect(saved).toHaveLength(a.length); },
@@ -65,6 +71,9 @@ const cases: Record<string, (check: (r: typeof NONE, ask?: boolean) => void) => 
     check(load(saved, otherFile(a), A), true);
   },
   'solo las compras y ventas movidas': (check) => { const a = history(A), saved: Real[] = []; check(load(saved, until(a, 80), A)); move(saved, isTrade); check(load(saved, otherFile(a), A)); },
+  'su otro extracto, con otros nombres': (check) => { const a = priced(history(A)), saved: Real[] = []; check(load(saved, until(a, 80), A, coded)); check(load(saved, otherFile(renamed(a)), A, coded, byIsin), true); },
+  'su otro extracto, con otros nombres y partidas': (check) => { const a = priced(history(A)), saved: Real[] = []; check(load(saved, a, A, coded)); check(load(saved, inParts(renamed(a)), A, coded, byIsin), true); },
+  'dos listas de valores distintos, con otros nombres': (check) => { const a = priced(history(A)), b = renamed(priced(history(A))).map((o) => isTrade(o) ? { ...o, price: cents(o.price! + 0.37), amountEur: cents(o.amountEur + (o.shares! * 0.37) / o.fxRate) } : { ...o, amountEur: o.amountEur + 0.5 }), saved: Real[] = []; check(load(saved, a, A, coded)); check(load(saved, b, A, coded, byIsin)); },
   'su otro extracto, y partidas': (check) => { const a = history(A), saved: Real[] = []; check(load(saved, until(a, 80), A)); check(load(saved, otherFile(until(a, 80)), A)); check(load(saved, inParts(a), A)); },
 };
 it.each(Object.entries(cases))('al azar, %s: nada nuevo se queda fuera y nada repetido entra sin aviso', (_name, run) => {

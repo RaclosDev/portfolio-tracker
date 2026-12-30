@@ -313,14 +313,20 @@ function InstrumentFields({ model, ticker, compact, onDiscard }: { model: Carter
   const effectiveKind = instrumentKindInfo({ ...(inst ?? { ticker }), kind: kind || null }, inst?.symbol ? model.view.quotes[inst.symbol]?.quoteType : null);
   const [msg, setMsg] = useState<string | null>(null);
   // Solo lo que escribe el usuario: el nombre y la divisa también los rellena la cotización.
-  const [dirty, setDirty] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const form = [name, symbol, sector, currency, notes, kind];
+  /** Lo guardado, con lo que rellena su cotización: dejarlo todo como estaba no es un cambio. */
+  const [saved, setSaved] = useState(form);
+  const dirty = touched && form.some((v, i) => v !== saved[i]);
   useUnsaved(dirty);
   const fixed = fixedCurrency(model.view.operations, inst);
   const acceptQuote = useCallback((quote: Quote | null) => {
     if (!quote) return;
+    const own = quote.currency && !inOther(fixed, quote.currency) ? quote.currency : null;
     setName((current) => current || quote.name || '');
-    if (quote.currency && !inOther(fixed, quote.currency)) setCurrency(quote.currency);
-  }, [fixed]);
+    if (own) setCurrency(own);
+    if (quote.symbol === inst?.symbol) setSaved(([n, s, sec, cur, ...rest]) => [n || quote.name || '', s!, sec!, own ?? cur!, ...rest]);
+  }, [fixed, inst?.symbol]);
   const sectors = [...new Set(model.view.instruments.map((i) => i.sector).filter((s): s is string => !!s))].sort();
   const grid = compact ? 'form-pair' : 'grid-3';
 
@@ -340,7 +346,7 @@ function InstrumentFields({ model, ticker, compact, onDiscard }: { model: Carter
           ...((kind || null) !== (inst?.kind ?? null) ? { kind: kind || null } : {}),
         },
       });
-      setDirty(false);
+      setSaved(form);
       setMsg('Guardado.');
     } catch (err) {
       setMsg(formError(err, 'No se pudo guardar.'));
@@ -373,7 +379,7 @@ function InstrumentFields({ model, ticker, compact, onDiscard }: { model: Carter
           <input id={`tk-name-${ticker}`} value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div className={compact ? 'field field--wide' : 'field'}>
-          <QuoteSymbolField inputId={`tk-symbol-${ticker}`} value={symbol} onChange={setSymbol} onPick={(r) => { setDirty(true); if (!name) setName(r.name); }} onQuote={acceptQuote} />
+          <QuoteSymbolField inputId={`tk-symbol-${ticker}`} value={symbol} onChange={setSymbol} onPick={(r) => { setTouched(true); if (!name) setName(r.name); }} onQuote={acceptQuote} />
         </div>
         <div className="field">
           <label htmlFor={`tk-sector-${ticker}`}>Sector</label>
@@ -409,7 +415,7 @@ function InstrumentFields({ model, ticker, compact, onDiscard }: { model: Carter
   );
 
   return (
-    <form className="form" onSubmit={save} onChange={() => setDirty(true)} style={compact ? undefined : { marginTop: 10 }}>
+    <form className="form" onSubmit={save} onChange={() => setTouched(true)} style={compact ? undefined : { marginTop: 10 }}>
       {dirty && <BackClose onBack={() => void askDiscard().then((ok) => { if (ok) onDiscard(); })} />}
       {compact ? (
         fields
