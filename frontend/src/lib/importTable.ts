@@ -476,10 +476,20 @@ export const inFileTerms = (error: string, lines: readonly number[]) => error.re
 type StoredOrder = Order & { levels: readonly number[] };
 
 const pricesOf = (levels: readonly (Level | undefined)[]) => levels.filter((v): v is number => typeof v === 'number');
-/** Los precios que quedan sobre los que había; undefined si el archivo no dice nada de ellos. */
+/**
+ * Los precios que quedan sobre los que había; undefined si el archivo no dice nada de ellos. Subirlo otra vez deja lo mismo:
+ * una celda vacía quita su nivel, salvo que detrás haya otro guardado del que el archivo no dice nada (correría un sitio, y
+ * la siguiente subida lo quitaría), y lo que ya se puso por delante de su columna, porque faltaba el anterior, no se repite.
+ */
 const levelsLeft = (levels: Level[], had: readonly number[] = []) => {
-  const left = pricesOf(levels.map((v, i) => (v === 'keep' ? had[i] : v)));
-  return levels.every((v) => v === 'keep') || (!left.length && !had.length) ? undefined : left;
+  if (levels.every((v) => v === 'keep')) return undefined;
+  const lastKept = had.findLastIndex((_, i) => levels[i] === 'keep');
+  const prices = pricesOf(levels);
+  const lastPrice = levels.findLastIndex((v) => typeof v === 'number');
+  const alreadyIn = had.length <= lastPrice && levels.slice(0, lastPrice).includes('keep')
+    && prices.every((p, i) => p === had[had.length - prices.length + i]);
+  const left = alreadyIn ? [...had] : pricesOf(levels.map((v, i) => (v === 'keep' || (v == null && i < lastKept) ? had[i] : v)));
+  return !left.length && !had.length ? undefined : left;
 };
 
 /**

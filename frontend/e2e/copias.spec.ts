@@ -192,6 +192,37 @@ test('un Excel con el ISIN antes del ticker usa el ticker, y la fila que solo tr
   ]);
 });
 
+test('los tickers de Google Finance se leen con su bolsa (516), y subir dos veces el mismo archivo no quita más precios (517)', async ({ page }) => {
+  const s = await mockServer(page);
+  const item: Record<string, unknown> = { id: 9, listId: 1, symbol: 'SAN.MC', ticker: 'SAN', isin: null, name: 'Banco Santander', buyPrices: [4, 3.5, 3], sellPrices: [5, 6], brokerTarget: null, brokerName: null, investAmount: null, sharesOverride: null, notes: null, mutedUntil: null,
+    orderActive: false, orderPrice: null, orderUntil: null, sellOrderActive: false, sellOrderPrice: null, sellOrderUntil: null };
+  let sent: { symbol: string }[] = [];
+  s.intercept = async (route, path, method) => {
+    if (path === '/api/items' && method === 'GET') await route.fulfill({ json: [item] });
+    else if (path === '/api/market/quotes') {
+      const asked = new URL(route.request().url()).searchParams.get('symbols')!.split(',');
+      await route.fulfill({ json: asked.filter((x) => ['SAN.MC', 'AAPL', 'ASML.AS'].includes(x)).map((symbol) => ({ symbol, name: symbol, price: 4, currency: 'EUR', quoteType: 'EQUITY' })) });
+    } else if (path === '/api/lists/1/import') {
+      sent = (route.request().postDataJSON() as { items: { symbol: string }[] }).items;
+      Object.assign(item, sent.find((x) => x.symbol === 'SAN.MC'));
+      await route.fulfill({ json: { created: 0, updated: 3 } });
+    } else return false;
+    return true;
+  };
+  await openCopies(page);
+  const dialog = page.locator('.import-dialog');
+  for (let time = 0; time < 2; time++) {
+    await page.locator('input[type=file][accept*="csv"]').first().setInputFiles({ name: 'Mi lista - Hoja 1.csv', mimeType: 'text/csv',
+      buffer: Buffer.from('Empresa,Símbolo,Precio actual,Compra 1,Compra 2,Venta 1\nSantander,BME:SAN,4.21,3.90,,\nApple,NASDAQ:AAPL,210.40,180.50,,\nASML,AMS:ASML,700.10,600.50,,\n') });
+    await expect(dialog.getByText('3 de 3 valores listos')).toBeVisible();
+    await expect(dialog.locator('#imp-suffix')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Importar 3' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(sent.map((x) => x.symbol)).toEqual(['SAN.MC', 'AAPL', 'ASML.AS']);
+    expect(item).toMatchObject({ buyPrices: [3.9, 3.5, 3], sellPrices: [5, 6] });
+  }
+});
+
 test('dos filas que son el mismo valor, una por su ISIN y otra por su ticker: cuenta la primera (484), y sin columna que valga se dice cuáles (486)', async ({ page }) => {
   const s = await mockServer(page);
   let sent: unknown;
