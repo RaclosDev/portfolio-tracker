@@ -429,5 +429,5 @@ test('la imagen de la repetición lleva la fecha de la vela que enseña', async 
   const title = () => page.evaluate(() => (window as unknown as { __texts: string[] }).__texts.find((t) => t.startsWith('SAN.MC ·')) ?? '');
   await expect.poll(title).toContain('SAN.MC');
   // «05 nov '26» en la barra, «5 nov 2026» en la imagen.
-  expect(await title()).toContain(shown.replace(/^0/, '').replace("'", '20'));
+  expect(await title()).toContain(shown.replace(/^0/, '').replaceAll("'", '20'));
 });

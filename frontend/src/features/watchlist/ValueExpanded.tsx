@@ -1,5 +1,5 @@
 import { PriceAlertButton } from '../alerts/PriceAlerts.tsx';
-import { DEFAULT_STATUS_NAMES, displayTicker, isFundType, tradingViewSymbol, type FundComposition, type HoldingRow, type WatchlistRow } from '@/shared';
+import { DEFAULT_STATUS_NAMES, displayTicker, isBuyable, isFundType, tradingViewSymbol, type FundComposition, type HoldingRow, type WatchlistRow } from '@/shared';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api/client.ts';
@@ -135,7 +135,7 @@ export function ValueExpanded({ row, base, holding, width, onEdit, onBought, onS
   const tools = (
     <>
       {!phone && bell}
-      {onBought && (
+      {onBought && (holding || isBuyable(quote?.quoteType)) && (
         <button type="button" className="btn btn--small" {...opens('buy', onBought)} title="Lo he comprado: apuntar la compra en la cartera">
           <Icon name="buy" size={14} /> Compra
         </button>
@@ -172,6 +172,7 @@ export function ValueExpanded({ row, base, holding, width, onEdit, onBought, onS
       price={shownPrice ?? null}
       currency={quote?.currency}
       changePct={quote?.changePct}
+      quote={quote}
       stale={quote?.stale}
       extra={<ExtQuote quote={quote} iconAlone />}
       status={status}

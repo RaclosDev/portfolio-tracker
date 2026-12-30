@@ -1,3 +1,4 @@
+import type { Quote } from '@/shared';
 import { useContext, useId, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { pct, price } from '../lib/format.ts';
 import { PricesOffline } from '../lib/pricesOffline.ts';
@@ -11,6 +12,7 @@ import { BackClose } from './backClose.ts';
 import { CompanyLogo } from './CompanyLogo.tsx';
 import type { FichaView } from './FichaSwitch.tsx';
 import { Icon } from './Icon.tsx';
+import { ChangeDay } from './QuoteAge.tsx';
 
 /**
  * Alto del detalle en escritorio: lo que queda de pantalla bajo la cabecera y la fila abierta, que
@@ -58,6 +60,8 @@ interface Props {
   changePct?: number | null;
   /** El precio es el último guardado: la fuente no contesta. */
   stale?: boolean;
+  /** De dónde sale el día de la variación. */
+  quote: Quote | null | undefined;
   /** Junto al precio (cotización fuera de hora). */
   extra?: ReactNode;
   /** Avisos de zona y órdenes. */
@@ -116,7 +120,7 @@ export function ValueShell(p: Props) {
                 {offline && p.price != null && <span className="stale" title={offline}><Icon name="alert" label={offline} /></span>}
                 {price(p.price, p.currency)}
               </span>}
-              {p.changePct != null && <span className={`delta ${p.changePct >= 0 ? 'up' : 'down'}`}>{pct(p.changePct, 2)} hoy</span>}
+              {p.changePct != null && <span className={`delta ${p.changePct >= 0 ? 'up' : 'down'}`}>{pct(p.changePct, 2)} <ChangeDay quote={p.quote} /></span>}
               {p.extra}
             </div>
             {phone && closeBtn}

@@ -5,6 +5,7 @@ import { ApiError, api, reloadSession } from '../../api/client.ts';
 import { AccessShell, usePageTitle } from './AccessShell.tsx';
 import { EyeIcon, EyeOffIcon } from './eyeIcons.tsx';
 import { RECOVERY_EMAIL } from './safeNext.ts';
+import { forgetDevicePasskey } from './passkeyDevice.ts';
 import { useRefocus } from './useRefocus.ts';
 import { MIN_PASSWORD, newPasswordProblem } from './passwordRules.ts';
 
@@ -21,6 +22,8 @@ export function ForgotPasswordPage() {
   const [busy, setBusy] = useState(false);
   const refocus = useRefocus(busy);
   const [sent, setSent] = useState(false);
+  /** La vuelta al acceso, con el destino que se traía y el correo escrito. */
+  const back = { to: `/login${location.search}`, state: { email } };
   const [error, setError] = useState<string | null>(null);
   /** El fallo es de lo escrito en el campo, no de la red ni del enlace. */
   const [invalid, setInvalid] = useState(false);
@@ -57,7 +60,7 @@ export function ForgotPasswordPage() {
               30 minutos y solo sirve una vez.
             </p>
             <p className="fam-access__hint">Si no llega, mira en el correo no deseado.</p>
-            <Link className="fam-access__btn fam-access__btn--primary" to="/login">Volver a iniciar sesión</Link>
+            <Link className="fam-access__btn fam-access__btn--primary" to={back.to} state={back.state}>Volver a iniciar sesión</Link>
           </>
         ) : (
           <>
@@ -90,7 +93,7 @@ export function ForgotPasswordPage() {
                 {busy ? 'Enviando…' : 'Enviar enlace'}
               </button>
             </form>
-            <p className="fam-access__legal"><Link to="/login">Volver a iniciar sesión</Link></p>
+            <p className="fam-access__legal"><Link to={back.to} state={back.state}>Volver a iniciar sesión</Link></p>
           </>
         )}
       </div>
@@ -133,6 +136,8 @@ export function ResetPasswordPage({ signedIn }: { signedIn: boolean }) {
     setLinkRejected(false);
     try {
       await api.resetPassword(token, password);
+      // El servidor ha quitado también las llaves: la de este dispositivo ya no vale.
+      forgetDevicePasskey();
       setPassword('');
       if (signedIn) {
         // El servidor ya ha cerrado todas las sesiones: se olvida la de aquí y se vuelve a entrar con la nueva.

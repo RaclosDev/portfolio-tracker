@@ -5,6 +5,12 @@ describe('numberProblem', () => {
   it('vacío o correcto, nada que decir', () => {
     for (const v of ['', ' ', '10', '1,5', '1.234,56']) expect(numberProblem(v)).toBeNull();
   });
+  it('un importe admite puntos de miles; una cantidad o un precio, no', () => {
+    expect(numberProblem('1.234.567', { money: true })).toBeNull();
+    expect(numberProblem('1.234.567')).toBe('Número no válido');
+    expect(numberProblem('1.500', { money: true, max: 1000 })).toBe('Demasiado grande');
+    expect(numberProblem('1.500', { max: 1000 })).toBeNull();
+  });
   it('dice qué pasa', () => {
     expect(numberProblem('abc')).toBe('Número no válido');
     expect(numberProblem('-5')).toBe('Tiene que ser mayor que 0');

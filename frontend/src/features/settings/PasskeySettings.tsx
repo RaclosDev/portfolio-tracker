@@ -20,6 +20,8 @@ export function PasskeySettings({ session }: { session: Session }) {
   const [error, setError] = useState<string | null>(null);
   const [supported] = useState(passkeysSupported);
   const [confirming, setConfirming] = useState(false);
+  const withPassword = session.user?.hasPassword !== false;
+  const otherWays = !withPassword ? 'con Google' : session.user?.googleLinked ? 'con tu correo o con Google' : 'con tu correo';
 
   const add = useMutation({
     mutationFn: addPasskeyOnThisDevice,
@@ -68,7 +70,7 @@ export function PasskeySettings({ session }: { session: Session }) {
                 onClick={async () => {
                   if (await confirmAction({
                     title: 'Borrar la llave de acceso',
-                    message: `«${passkey.name}» dejará de servir para entrar. Puedes seguir entrando con tu correo o con Google.`,
+                    message: `«${passkey.name}» dejará de servir para entrar. Puedes seguir entrando ${otherWays}.`,
                     confirmLabel: 'Borrar',
                     danger: true,
                   })) remove.mutate(passkey.id);
