@@ -42,7 +42,6 @@ import { TouchedOrdersButton, touchedDraft } from './components/TouchedOrders.ts
 import { UpdateBanner } from './components/UpdateBanner.tsx';
 import { SymbolPicker } from './features/items/SymbolPicker.tsx';
 import { boughtDraft, incomeDraft, soldDraft } from './features/items/boughtDraft.ts';
-import { afterSplit, alertsAfterSplit } from './features/watchlist/afterSplit.ts';
 import { afterTrade } from './features/watchlist/afterTrade.ts';
 import { undoPatches, type OperationTrace } from './features/watchlist/tradeUndo.ts';
 import type { PreviewPick } from './features/search/SymbolPreview.tsx';
@@ -279,6 +278,7 @@ function AppScreen({ route }: { route: AppRoute }) {
         const items = (await qc.fetchQuery({ queryKey: keys.items, queryFn: api.items })).filter((i) => i.symbol === sym);
         const alerts = (await api.settings()).priceAlerts.filter((a) => a.symbol === sym);
         if (!items.length && !alerts.length) return;
+        const { afterSplit, alertsAfterSplit } = await import('./features/watchlist/afterSplit.ts');
         const now = (await api.quotes([symbol])).find((q) => q.symbol === sym)?.price;
         if (!now) return;
         const prices = items.flatMap((i): Change[] => {
