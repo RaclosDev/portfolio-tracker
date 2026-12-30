@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from 'react';
 import { confirmAction } from './feedback.tsx';
 
 /**
@@ -13,6 +13,9 @@ type Layer = 'page' | 'preview';
 export const LeaveLayer = createContext<Layer>('page');
 
 const pending = new Map<Leave, Layer>();
+const watching = new Set<() => void>();
+const changed = () => watching.forEach((f) => f());
+const watch = (f: () => void) => { watching.add(f); return () => { watching.delete(f); }; };
 
 /** La pregunta de siempre antes de perder lo escrito. Con `action`, dice también qué se hace al aceptar. */
 export const askDiscard = (action?: { message: string; confirmLabel: string }) =>
@@ -27,6 +30,8 @@ export const askDiscard = (action?: { message: string; confirmLabel: string }) =
 
 /** ¿Hay algo por lo que preguntar antes de cerrar la ficha? */
 export const mustAsk = () => pending.size > 0;
+/** Lo mismo, y vuelve a pintar cuando cambia. */
+export const useMustAsk = () => useSyncExternalStore(watch, mustAsk);
 
 /** ¿Se puede cerrar? Verdadero si no hay nada a medias o se acepta perderlo (o se ha guardado). Con `layer`, solo lo de ahí. */
 export async function confirmLeave(layer?: Layer): Promise<boolean> {
@@ -35,12 +40,13 @@ export async function confirmLeave(layer?: Layer): Promise<boolean> {
 }
 
 /** Ya se ha aceptado perder lo que hay a medias: cerrarlo enseguida no lo vuelve a preguntar. */
-export const letGo = () => pending.clear();
+export const letGo = () => { pending.clear(); changed(); };
 
 /** Apunta `leave` (por defecto, preguntar) mientras haya cambios. Devuelve cómo quitarlo. */
 export function trackUnsaved(leave: Leave = () => askDiscard(), layer: Layer = 'page'): () => void {
   pending.set(leave, layer);
-  return () => { pending.delete(leave); };
+  changed();
+  return () => { pending.delete(leave); changed(); };
 }
 
 let guarded = 0;

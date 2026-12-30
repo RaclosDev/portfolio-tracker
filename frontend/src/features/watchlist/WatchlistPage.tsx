@@ -11,7 +11,7 @@ import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { nextLevels } from './sell.ts';
 import { errorText, toast } from '../../components/feedback.tsx';
-import { confirmLeave, letGo, mustAsk } from '../../components/unsaved.ts';
+import { confirmLeave, letGo, mustAsk, useMustAsk } from '../../components/unsaved.ts';
 import { HighlightsSkeleton, TableSkeleton } from '../../components/Skeleton.tsx';
 import { touchedKey, useTouchedOrders } from '../../components/TouchedOrders.tsx';
 import { Highlights, goToRow, opensOnArrival, stayPut } from './Highlights.tsx';
@@ -193,15 +193,16 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   const [lastOpen, setLastOpen] = useState<WatchlistRow | null>(null);
   const openRow = openId == null ? null : view?.rows.find((r) => r.item.id === openId) ?? lastOpen;
   if (openRow !== lastOpen) setLastOpen(openRow);
+  const asking = useMustAsk();
   const rows = useMemo(() => {
     const q = fold(typed.trim());
     const match = sided
       .filter(filterRow(filter, side))
       .filter((r) => !q || rowText(r).includes(q));
     const opened = openId == null || match.some((r) => r.item.id === openId) ? undefined
-      : view?.rows.find((r) => r.item.id === openId) ?? (lastOpen?.item.id === openId && lastOpen.item.listId === listId && mustAsk() ? lastOpen : undefined);
+      : view?.rows.find((r) => r.item.id === openId) ?? (lastOpen?.item.id === openId && lastOpen.item.listId === listId && asking ? lastOpen : undefined);
     return opened ? [...match, opened] : match;
-  }, [sided, side, filter, typed, view, openId, lastOpen, listId]);
+  }, [sided, side, filter, typed, view, openId, lastOpen, listId, asking]);
   /** La búsqueda no encuentra nada y solo queda la ficha abierta. */
   const unfound = !!typed.trim() && rows.length === 1 && rows[0]!.item.id === openId && !rowText(rows[0]!).includes(fold(typed.trim()));
   // «Compra 9 · Venta 6» cuentan lo que se vería con el estado y la búsqueda puestos.
