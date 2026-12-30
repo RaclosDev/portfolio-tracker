@@ -12,10 +12,10 @@ const base = (side: Side): Item => ({
 });
 
 /** Un valor con su orden tocada. Las tocadas siguen las reglas del servidor: se olvidan al pedirlas con la orden quitada. */
-async function touchedServer(page: Page, side: Side, fontSize = 'normal') {
+async function touchedServer(page: Page, side: Side, fontSize = 'normal', held: (string | null)[] = side === 'sell' ? [null] : []) {
   const s = await mockServer(page);
-  // La venta necesita acciones que vender.
-  if (side === 'sell') s.ops.push({ id: 50, version: 0, date: '2026-01-10', ticker: 'REP', type: 'buy', shares: 100, price: 10, fees: 0, fxRate: 1, amountEur: 1000, needsReview: false, source: 'manual', broker: null, notes: null });
+  // La venta necesita acciones que vender. Cada bróker de `held` tiene más que el anterior.
+  held.forEach((broker, i) => s.ops.push({ id: 50 + i, version: 0, date: '2026-01-10', ticker: 'REP', type: 'buy', shares: 100 + 100 * i, price: 10, fees: 0, fxRate: 1, amountEur: 1000 + 1000 * i, needsReview: false, source: 'manual', broker, notes: null }));
   const item = base(side);
   const price = side === 'buy' ? 14 : 18.2;
   const state = { item, record: 'pending' as 'pending' | 'dismissed' | null, failPatch: false, patches: 0 };
@@ -23,7 +23,7 @@ async function touchedServer(page: Page, side: Side, fontSize = 'normal') {
   const active = () => !!(side === 'buy' ? item.orderActive : item.sellOrderActive);
   const touched = () => {
     if (!active()) state.record = null;
-    return state.record === 'pending' ? [{ itemId: 7, listId: 1, symbol: 'REP.MC', ticker: 'REP', isin: null, name: 'Repsol', currency: 'EUR', orderPrice: side === 'buy' ? 14.5 : 18, price, shares: side === 'buy' ? 10 : null, broker: null, at: new Date().toISOString(), side }] : [];
+    return state.record === 'pending' ? [{ itemId: 7, listId: 1, symbol: 'REP.MC', ticker: 'REP', isin: null, name: 'Repsol', currency: 'EUR', orderPrice: side === 'buy' ? 14.5 : 18, price, shares: side === 'buy' ? 10 : null, broker: 'Renta 4', at: new Date().toISOString(), side }] : [];
   };
   const list = { id: 1, name: 'Mi lista', itemCount: 1 };
   s.intercept = async (route, path, method) => {
@@ -164,6 +164,22 @@ for (const late of [false, true]) test(`la guía de Cartera espera a «Precios d
   await expect(tour).toHaveCount(0);
   await expect(page).toHaveURL(/\/cartera$/);
 });
+
+for (const [side, held, broker] of [
+  ['buy', ['MyInvestor', 'ING'], 'ING'], ['sell', ['MyInvestor', 'ING'], 'ING'], ['buy', ['ING'], 'ING'], ['sell', ['ING'], 'ING'], ['buy', [], ''], ['sell', [null], ''],
+] as [Side, (string | null)[], string][]) {
+  test(`el bróker de la ${side === 'buy' ? 'compra' : 'venta'} es el de la posición (${held.join(' y ') || 'ninguno'}), no el del objetivo`, async ({ page }) => {
+    const { s } = await touchedServer(page, side, 'normal', held);
+    await pill(page).click();
+    await page.getByRole('button', { name: 'Revisar y apuntar' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Nueva operación' });
+    await expect(dialog.getByLabel('Bróker')).toHaveValue(broker);
+    await dialog.getByLabel('Acciones', { exact: true }).fill('10');
+    await dialog.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    expect(s.ops.at(-1)).toMatchObject({ type: side, broker: broker || null });
+  });
+}
 
 test('si entre tanto se pone otra orden, «Deshacer» no la pisa', async ({ page }) => {
   const { state } = await touchedServer(page, 'buy');
