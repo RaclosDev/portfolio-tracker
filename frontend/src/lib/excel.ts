@@ -19,14 +19,42 @@ const num = (v: number | null | undefined, format: string, style: object = {}): 
 /** Hasta seis decimales, como en la app; los enteros, aparte: con decimales opcionales Excel deja la coma suelta («100,»). */
 const sharesFormat = (v: number | null | undefined) => (v == null || Number.isInteger(v) ? '#,##0' : '#,##0.######');
 const str = (v: string | null | undefined, style: object = {}): Cell => ({ value: v ?? undefined, type: String, ...style });
+/** Con los decimales que tiene la cifra (y dos como poco si `min`): en un CSV Excel guarda lo que se ve, y con menos volvía otra operación. */
+const exact = (v: number, min = 0, group = true) => {
+  const clean = Number(v.toPrecision(15));
+  let decimals = min;
+  while (decimals < 15 && Number(v.toFixed(decimals)) !== clean) decimals++;
+  return `${group ? '#,##' : ''}0${decimals ? `.${'0'.repeat(decimals)}` : ''}`;
+};
+const full = (v: number | null | undefined, style: object = {}, min = 2, suffix = ''): Cell => num(v, v == null ? '' : exact(v, min) + suffix, style);
+/** Ancho para que se lea entera la cifra más larga de la columna: si no cabe, Excel pinta «####». */
+const fit = (width: number, values: (number | null | undefined)[]) =>
+  Math.max(width, ...values.map((v) => (v == null ? 0 : v.toLocaleString('es-ES', { maximumFractionDigits: 15 }).length + 2)));
 const date = (iso: string | null | undefined, style: object = {}): Cell =>
   iso ? { value: new Date(`${iso.slice(0, 10)}T00:00:00Z`), type: Date, format: 'dd/mm/yyyy', ...style } : { value: undefined, ...style };
 
 
 
+/** Lo que cabe de un nombre en el de una hoja de Excel. */
+const sheetBase = (name: string) => name.replace(/[[\]:*?/\\]/g, ' ').trim().slice(0, 31) || 'Hoja';
+
+/** La lista de la que salió una hoja. Con dos que caben igual (o ninguna) no se adivina: importar en otra pisa sus precios. */
+export function listOfSheet<T extends { name: string }>(lists: readonly T[], sheet: string): T | null {
+  const plain = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+  const like = (cut: string, length: number) => lists.filter((l) => plain(sheetBase(l.name).slice(0, length)) === plain(cut));
+  const same = like(sheet, 31);
+  // «Lista 2» puede ser también la segunda de dos que caben igual.
+  const repeated = sheet.match(/^(.*) \d+$/s);
+  if (repeated) {
+    const bases = like(repeated[1]!, 28).map((l) => plain(sheetBase(l.name)));
+    if (new Set(bases).size < bases.length) return null;
+  }
+  return same.length === 1 ? same[0]! : null;
+}
+
 /** Nombre de hoja válido para Excel y sin repetir. */
-function sheetName(name: string, used: Set<string>) {
-  const base = name.replace(/[[\]:*?/\\]/g, ' ').trim().slice(0, 31) || 'Hoja';
+export function sheetName(name: string, used: Set<string>) {
+  const base = sheetBase(name);
   let out = base;
   for (let i = 2; used.has(out.toLowerCase()); i++) out = `${base.slice(0, 28)} ${i}`;
   used.add(out.toLowerCase());
@@ -40,7 +68,7 @@ export function watchlistSheet(v: WatchlistView, name: string): Sheet<never> {
     'Nombre', 'Ticker', 'Bolsa', 'Divisa', 'Precio', 'Var. día',
     'Compra 1', 'Dist. 1', 'Compra 2', 'Dist. 2', 'Compra 3', 'Dist. 3', 'Estado',
     'Objetivo bróker', 'Bróker', 'Pot. bróker', 'Consenso', 'Pot. consenso', 'Analistas',
-    'Importe a invertir', 'Acciones', 'Acciones fijadas', `Importe (${base})`, `Ahorro (${base})`,
+    'Importe a invertir', 'Importe fijado', 'Acciones', 'Acciones fijadas', `Importe (${base})`, `Ahorro (${base})`,
     'Orden', 'Precio orden', 'Hasta',
     'Venta 1', 'Dist. V1', 'Venta 2', 'Dist. V2', 'Venta 3', 'Dist. V3', 'Estado venta',
     'Orden venta', 'Precio orden venta', 'Venta hasta', 'Notas',
@@ -60,43 +88,44 @@ export function watchlistSheet(v: WatchlistView, name: string): Sheet<never> {
       str(quote?.currency, style),
       num(quote?.price, PRICE, style),
       num(quote?.changePct, PCT, style),
-      num(lvl(0)?.price, PRICE, style),
+      full(lvl(0)?.price, style),
       num(lvl(0)?.distancePct, PCT, style),
-      num(lvl(1)?.price, PRICE, style),
+      full(lvl(1)?.price, style),
       num(lvl(1)?.distancePct, PCT, style),
-      num(lvl(2)?.price, PRICE, style),
+      full(lvl(2)?.price, style),
       num(lvl(2)?.distancePct, PCT, style),
       str(metrics.status === 'unknown' ? null : v.settings.statusNames[metrics.status], style),
-      num(item.brokerTarget, PRICE, style),
+      full(item.brokerTarget, style),
       str(item.brokerTarget ? item.brokerName : null, style),
       num(metrics.upsideBrokerPct, PCT, style),
       num(targets?.mean, PRICE, style),
       num(metrics.upsideConsensusPct, PCT, style),
       num(targets?.analysts, '0', style),
       num(metrics.investAmount, money(base), style),
+      num(item.investAmount, money(base), style),
       num(metrics.shares, metrics.shares != null && !Number.isInteger(metrics.shares) ? '0.########' : '0', style),
       num(item.sharesOverride, '0', style),
       num(metrics.netBase, money(base), style),
       num(metrics.diffBase, money(base), style),
       str(item.orderActive ? 'Sí' : 'No', style),
-      num(item.orderActive ? item.orderPrice : null, PRICE, style),
+      full(item.orderActive ? item.orderPrice : null, style),
       date(item.orderActive ? item.orderUntil : null, style),
-      num(sell(0)?.price, PRICE, style),
+      full(sell(0)?.price, style),
       num(sell(0)?.distancePct, PCT, style),
-      num(sell(1)?.price, PRICE, style),
+      full(sell(1)?.price, style),
       num(sell(1)?.distancePct, PCT, style),
-      num(sell(2)?.price, PRICE, style),
+      full(sell(2)?.price, style),
       num(sell(2)?.distancePct, PCT, style),
       str(!metrics.sellStatus || metrics.sellStatus === 'unknown' ? null
         : metrics.sellStatus === 'reached' ? 'En zona de venta' : v.settings.statusNames[metrics.sellStatus], style),
       str(item.sellOrderActive ? 'Sí' : 'No', style),
-      num(item.sellOrderActive ? item.sellOrderPrice : null, PRICE, style),
+      full(item.sellOrderActive ? item.sellOrderPrice : null, style),
       date(item.sellOrderActive ? item.sellOrderUntil : null, style),
       str(item.notes, style),
     ];
   });
 
-  const widths = [30, 11, 10, 7, 10, 9, 10, 8, 10, 8, 10, 8, 10, 12, 10, 10, 10, 11, 9, 13, 9, 11, 13, 12, 7, 11, 11,
+  const widths = [30, 11, 10, 7, 10, 9, 10, 8, 10, 8, 10, 8, 10, 12, 10, 10, 10, 11, 9, 13, 13, 9, 11, 13, 12, 7, 11, 11,
     10, 8, 10, 8, 10, 8, 14, 11, 15, 11, 40];
   return { sheet: name, data: [header, ...rows], columns: widths.map((width) => ({ width })), stickyRowsCount: 1, stickyColumnsCount: 2 };
 }
@@ -176,15 +205,15 @@ export function registroSheet(operations: Operation[], instruments: readonly Ins
       date(o.date),
       str(o.ticker),
       str(OPERATION_LABELS[o.type]),
-      num(o.shares, sharesFormat(o.shares)),
-      num(o.price, PRICE),
-      num(o.fees || null, PRICE),
+      full(o.shares, {}, 0),
+      full(o.price),
+      full(o.fees || null),
       // En un valor de otra divisa el 1 también se escribe: es lo guardado (los cobros van en euros) y sin él se pediría.
-      num(o.fxRate !== 1 || (instrument && instrument.currency !== 'EUR') ? o.fxRate : null, '0.0000'),
+      num(o.fxRate !== 1 || (instrument && instrument.currency !== 'EUR') ? o.fxRate : null, exact(o.fxRate, 4, false)),
       num(o.amountEur, EUR),
-      num(o.withholdingEs, EUR),
-      num(o.withholdingForeign, EUR),
-      num(o.splitRatio, '0.####'),
+      full(o.withholdingEs, {}, 2, '" €"'),
+      full(o.withholdingForeign, {}, 2, '" €"'),
+      full(o.splitRatio, {}, 0),
       str(o.broker),
       str(o.notes),
       str(o.transferRef ?? null),
@@ -198,13 +227,16 @@ export function registroSheet(operations: Operation[], instruments: readonly Ins
       str(o.source === 'manual' ? 'Manual' : 'Excel'),
       str(instrument?.symbol),
       str(instrument?.kind && INSTRUMENT_KIND_LABELS[instrument.kind]),
+      str(instrument?.sector),
+      str(instrument?.notes),
     ];
   });
   return sheet(
     name,
     [head(['Fecha', 'Ticker', 'Tipo', 'Acciones', 'Precio', 'Comisiones', 'Cambio', 'Importe €', 'Ret. España', 'Ret. origen', 'Split', 'Bróker', 'Notas', 'Referencia del traspaso',
-      'Divisa', 'ISIN', 'Nombre', IMPORT_FIELDS.dayOrder, IMPORT_FIELDS.sourceRef, IMPORT_FIELDS.lotRef, IMPORT_FIELDS.needsReview, IMPORT_FIELDS.source, IMPORT_FIELDS.symbol, IMPORT_FIELDS.kind]), ...ops],
-    [11, 10, 22, 10, 10, 11, 9, 13, 11, 11, 7, 12, 40, 28, 7, 14, 28, 13, 21, 22, 11, 8, 18, 18],
+      'Divisa', 'ISIN', 'Nombre', IMPORT_FIELDS.dayOrder, IMPORT_FIELDS.sourceRef, IMPORT_FIELDS.lotRef, IMPORT_FIELDS.needsReview, IMPORT_FIELDS.source, IMPORT_FIELDS.symbol, IMPORT_FIELDS.kind, IMPORT_FIELDS.sector, IMPORT_FIELDS.instrumentNotes]), ...ops],
+    [11, 10, 22, fit(10, operations.map((o) => o.shares)), fit(10, operations.map((o) => o.price)), fit(11, operations.map((o) => o.fees)),
+      fit(9, operations.map((o) => o.fxRate)), 13, 11, 11, fit(7, operations.map((o) => o.splitRatio)), 12, 40, 28, 7, 14, 28, 13, 21, 22, 11, 8, 18, 18, 18, 28],
   );
 }
 

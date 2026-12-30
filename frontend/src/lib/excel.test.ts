@@ -5,7 +5,7 @@ import {
 import readXlsxFile from 'read-excel-file/node';
 import { describe, expect, it } from 'vitest';
 import writeXlsxFile from 'write-excel-file/node';
-import { carteraSheets, readSpreadsheet, registroSheet, watchlistSheet } from './excel.ts';
+import { carteraSheets, listOfSheet, readSpreadsheet, registroSheet, sheetName, watchlistSheet } from './excel.ts';
 import { parseTable, type Cell } from './importTable.ts';
 
 const op = (o: Partial<Operation> & Pick<Operation, 'id' | 'date' | 'type'>): Operation => ({
@@ -43,10 +43,15 @@ describe('importes en euros', () => {
     const sheet = registroSheet([op({ id: 1, date: '2024-01-02', type: 'buy', shares: 1.125, price: 4.0155, amountEur: 4.52 })]);
     const format = (col: number) => (sheet as unknown as { data: ({ format?: string } | null)[][] }).data[1]![col]?.format;
     expect(format(7)).toBe('#,##0.00" €"');
-    expect(format(3)).toBe('#,##0.######');
+    expect(format(3)).toBe('#,##0.000');
     const whole = registroSheet([op({ id: 1, date: '2024-01-02', type: 'buy', shares: 100 })]);
     expect((whole as unknown as { data: ({ format?: string } | null)[][] }).data[1]![3]?.format).toBe('#,##0');
-    expect(format(4)).toBe('#,##0.00##');
+    expect(format(4)).toBe('#,##0.0000');
+    // Lo que se ve es lo que Excel guarda en un CSV: entero, sin la coma suelta de «2,» y sin restos de sumar decimales.
+    const long = registroSheet([op({ id: 1, date: '2024-01-02', type: 'buy', shares: 1e-8, price: 0.1 + 0.2, fees: 1.255, fxRate: 1.085432 }), op({ id: 2, date: '2024-01-03', type: 'split', splitRatio: 2, shares: null })]) as unknown as { data: ({ format?: string } | null)[][]; columns: { width: number }[] };
+    expect([3, 4, 5, 6].map((c) => long.data[1]![c]?.format)).toEqual(['#,##0.00000000', '#,##0.00', '#,##0.000', '0.000000']);
+    expect(long.data[2]![10]?.format).toBe('#,##0');
+    expect(long.columns[3]!.width).toBeGreaterThanOrEqual(12);
   });
 });
 
@@ -78,12 +83,42 @@ describe('watchlistSheet', () => {
     });
   });
 
+  it('el importe a invertir solo vuelve fijado si lo estaba, aunque el de Ajustes haya cambiado', () => {
+    const [free, fixed] = roundTrip([item({ buyPrices: [10] }), item({ symbol: 'IBE.MC', investAmount: 700 })]);
+    expect(free!.investAmount).toBeUndefined();
+    expect(fixed!.investAmount).toBe(700);
+    // Los exportados antes no traen la columna: vale la de siempre.
+    expect(parseTable([['Ticker', 'Importe a invertir'], ['IBE.MC', 700]])!.rows[0]!.investAmount).toBe(700);
+  });
+
+  it('una orden caducada vuelve con su fecha, y una celda borrada no borra nada', () => {
+    const [row] = roundTrip([item({ buyPrices: [10], orderActive: true, orderPrice: 10, orderUntil: '2024-01-15' })]);
+    expect(row).toMatchObject({ orderActive: true, orderPrice: 10, orderUntil: '2024-01-15' });
+    expect(row).not.toHaveProperty('notes');
+    expect(row).not.toHaveProperty('brokerTarget');
+  });
+
   it('sin venta no aparecen precios ni órdenes que no había, y solo con venta tampoco se inventa una compra', () => {
     const [none, onlySell] = roundTrip([item({ buyPrices: [10] }), item({ symbol: 'IBE.MC', sellPrices: [20] })]);
     expect(none).toMatchObject({ buyPrices: [10], orderActive: false, sellOrderActive: false });
     expect(none!.sellPrices).toBeUndefined();
     expect(onlySell).toMatchObject({ sellPrices: [20], orderActive: false, sellOrderActive: false });
     expect(onlySell!.buyPrices).toBeUndefined();
+  });
+});
+
+describe('la lista de cada hoja', () => {
+  const lists = ['Mi lista', 'España / Europa', 'Empresas de dividendo creciente a largo plazo'].map((name, i) => ({ id: i + 1, name }));
+  it('se reconoce aunque el nombre no quepa en el de la hoja', () => {
+    const sheets = lists.map((l) => sheetName(l.name, new Set()));
+    expect(sheets.map((s) => listOfSheet(lists, s)?.id)).toEqual([1, 2, 3]);
+    expect(listOfSheet(lists, 'mi lista')?.id).toBe(1);
+    expect(listOfSheet(lists, 'Hoja1')).toBeNull();
+  });
+  it('dos que quedan iguales no se confunden, ni la segunda con otra que se llame así', () => {
+    const twins = [...lists, { id: 4, name: 'Empresas de dividendo creciente en dólares' }, { id: 5, name: 'España : Europa' }, { id: 6, name: 'España Europa 2' }, { id: 7, name: 'Lista 2' }];
+    for (const s of ['Empresas de dividendo creciente', 'Empresas de dividendo creci 2', 'España   Europa', 'España   Europa 2']) expect(listOfSheet(twins, s), s).toBeNull();
+    expect(listOfSheet(twins, 'Lista 2')?.id).toBe(7);
   });
 });
 
@@ -130,7 +165,7 @@ describe('casos de copias', () => {
 
 describe('P2-9: el Registro exportado vuelve entero', () => {
   const instruments = [
-    { ticker: 'SAN', symbol: 'SAN.MC', currency: 'EUR', isin: 'ES0113900J37', name: 'Santander' },
+    { ticker: 'SAN', symbol: 'SAN.MC', currency: 'EUR', isin: 'ES0113900J37', name: 'Santander', sector: 'Finanzas', notes: 'Largo plazo; sin vender' },
     { ticker: 'KO', currency: 'USD', isin: 'US1912161007', name: 'Coca-Cola', kind: 'EQUITY' },
     { ticker: 'FONA', currency: 'EUR', name: 'Fondo A', kind: 'FUND' }, { ticker: 'FONB', currency: 'EUR', name: 'Fondo B', kind: 'FUND' },
   ].map((i) => instrumentInputSchema.parse(i));
@@ -147,6 +182,8 @@ describe('P2-9: el Registro exportado vuelve entero', () => {
     op({ id: 9, date: '2024-06-12', type: 'rights_sale', shares: null, price: null, amountEur: 7, withholdingEs: 1.33 }),
     op({ id: 10, date: '2024-01-11', ticker: 'KO', type: 'buy', shares: 5, price: 60, fees: 2, fxRate: 1.0853, amountEur: 278.26 }),
     // Los cobros se guardan en euros con cambio 1 también en un valor en dólares: antes, al volver se exigía el cambio.
+    // Lo que sale de la app no se pregunta: una nota «Pendiente», un cambio raro o cifras que no cuadran se guardaron así.
+    op({ id: 16, date: '2024-01-12', ticker: 'KO', type: 'buy', shares: 5, price: 60, fxRate: 1, amountEur: 900, notes: 'Pendiente' }),
     op({ id: 11, date: '2024-07-01', ticker: 'KO', type: 'dividend', shares: null, price: null, amountEur: 10, fees: 0.5, withholdingEs: 1.61, withholdingForeign: 1.5 }),
     op({ id: 12, date: '2024-07-02', ticker: 'KO', type: 'split', shares: null, price: null, amountEur: 0, splitRatio: 2 }),
     op({ id: 13, date: '2024-01-12', ticker: 'FONA', type: 'buy', shares: 10, price: 10, amountEur: 100 }),
@@ -169,10 +206,28 @@ describe('P2-9: el Registro exportado vuelve entero', () => {
     const { found, rows } = await roundTrip(existing as typeof instruments);
     expect(rows.map((r) => r.errors).flat()).toEqual([]);
     expect(rows.map((r) => r.operation)).toEqual(sortOperations(operations).map(({ id: _id, ...o }) => o));
-    const data = (i: (typeof instruments)[number]) => [i.ticker, i.symbol, i.currency, i.isin, i.name, i.kind];
+    const data = (i: (typeof instruments)[number]) => [i.ticker, i.symbol, i.currency, i.isin, i.name, i.kind, i.sector, i.notes];
     expect(found.map(data).sort()).toEqual(instruments.map(data).sort());
     // Con el tipo del valor, los traspasos entre fondos se aceptan también en una cuenta vacía.
     expect(computeLedger(rows.map((r, i) => ({ id: i + 1, ...r.operation! })), found).issues).toEqual([]);
+  });
+
+  it('un Excel de antes, sin sector ni notas del valor, vale igual y no borra los que hay', () => {
+    const { data } = registroSheet(operations, instruments) as unknown as { data: ({ value?: Cell } | null)[][] };
+    const old = data.map((r) => r.slice(0, 24).map((c) => c?.value));
+    const options = importOptionsSchema.parse({ columns: detectImportColumns(old[0]!), amountCurrency: 'EUR' });
+    const san = (existing: typeof instruments) => discoverImportInstruments(old.slice(1), options, existing).find((i) => i.ticker === 'SAN')!;
+    expect(previewImport(old, 0, options, discoverImportInstruments(old.slice(1), options, [])).flatMap((r) => r.errors)).toEqual([]);
+    expect([san([]).sector, san([]).notes]).toEqual([null, null]);
+    expect([san(instruments).sector, san(instruments).notes]).toEqual(['Finanzas', 'Largo plazo; sin vender']);
+  });
+
+  it('los datos de un valor nuevo salen de la fila que los lleve, aunque la primera sea una escrita a mano', () => {
+    const { data } = registroSheet(operations, instruments) as unknown as { data: ({ value?: Cell } | null)[][] };
+    const rows = data.map((r) => r.map((c) => c?.value));
+    rows.splice(1, 0, [new Date('2023-01-01T00:00:00Z'), 'SAN', 'Compra', 1, 4]);
+    const options = importOptionsSchema.parse({ columns: detectImportColumns(rows[0]!), amountCurrency: 'EUR' });
+    expect(discoverImportInstruments(rows.slice(1), options, [])[0]).toMatchObject({ symbol: 'SAN.MC', name: 'Santander', sector: 'Finanzas', notes: 'Largo plazo; sin vender' });
   });
 
   it('y la Renta sale igual', async () => {

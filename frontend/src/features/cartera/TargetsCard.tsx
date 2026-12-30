@@ -71,14 +71,15 @@ function TargetsDialog({ targets, model, save, onClose }: {
   };
   const submit = () => {
     const parsed = (list: Draft[]) => list.map((r): Target => ({ ticker: r.ticker, name: r.name, weight: Math.min(1, parseDecimal(r.pct)! / 100) }));
-    const next = targetsAfter(targets, parsed(initial), parsed(rows));
-    // Con lo llegado mientras tanto pasan del 100 %: se enseña todo junto, con su aviso, para que se ajuste.
-    if (next.reduce((s, t) => s + t.weight, 0) > 1.000001) {
-      setInitial(drafts(targets));
+    save.mutate((saved) => {
+      const now = readTargets(saved);
+      const next = targetsAfter(now, parsed(initial), parsed(rows));
+      if (next.reduce((s, t) => s + t.weight, 0) <= 1.000001) return next;
+      // Con lo llegado mientras tanto pasan del 100 %: se enseña todo junto, con su aviso, para que se ajuste.
+      setInitial(drafts(now));
       setRows(drafts(next));
-      return;
-    }
-    save.mutate(next, { onSuccess: () => { toast('Pesos objetivo guardados'); onClose(); } });
+      return undefined;
+    }, { onSuccess: (done) => { if (done) { toast('Pesos objetivo guardados'); onClose(); } } });
   };
   const changed = JSON.stringify(rows) !== JSON.stringify(initial);
   return (

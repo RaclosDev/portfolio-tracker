@@ -35,6 +35,8 @@ import { numberProblem } from '../../lib/numberProblem.ts';
 import { splitRatio, understood } from '../../lib/typedNumber.ts';
 import { QuoteSymbolField } from './QuoteSymbolField.tsx';
 import { AverageAfter } from './AverageAfter.tsx';
+import { operationCurrency } from './operationCurrency.ts';
+import { otherHalf, sameOperation } from './transferPair.ts';
 import { keepInCash } from './cashUndo.ts';
 import { currentIds, laterThatDay, recovered } from './putBack.ts';
 import { draftInstrument, freeTicker, proposeTicker } from './proposeTicker.ts';
@@ -144,7 +146,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const [symbol, setSymbol] = useState<string | null>(initial?.symbol ?? draft?.symbol ?? null);
   const [name, setName] = useState(initial?.name ?? draft?.name ?? null);
   // Tal como se escribe; `currency` es la divisa que se entiende. «GBp» (peniques) no puede acabar en «GBP» (libras).
-  const [currencyRaw, setCurrency] = useState(initial?.currency ?? draft?.currency ?? 'EUR');
+  const [currencyRaw, setCurrency] = useState(op ? operationCurrency(op, initial) : initial?.currency ?? draft?.currency ?? 'EUR');
   const currency = currencyCode(currencyRaw);
   const [verifiedSymbol, setVerifiedSymbol] = useState<string | null>(null);
   const [quoteIsin, setQuoteIsin] = useState<string | null>(null);
@@ -190,6 +192,10 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const sent = useRef(new Set<string>());
   /** Versión con la que guardar tras avisar de que otro dispositivo la cambió. */
   const latest = useRef<number | null>(null);
+  /** Lo que «Deshacer» devuelve: la operación como estaba en la cuenta, también si otro dispositivo la cambió antes. */
+  const stored = useRef(op);
+  /** Cambios enviados cuya respuesta se perdió: si están guardados, son de aquí. */
+  const unanswered = useRef<OperationInput[]>([]);
   const [error, setError] = useState<string | null>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (error) { errorRef.current?.focus({ preventScroll: true }); errorRef.current?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() }); } }, [error]);
@@ -211,6 +217,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const [initialForm] = useState(formState);
   const dirty = formState !== initialForm;
   const qc = useQueryClient();
+  /** La otra mitad de un traspaso ya completo: comparten el importe y se corrige en las dos a la vez. */
+  const [pair, setPair] = useState(() => (op ? otherHalf(qc.getQueryData<CarteraView>(keys.portfolio)?.operations ?? [], op) : undefined));
 
   const t = ticker.trim().toUpperCase();
   const quoteSymbol = symbol ?? (/^0P[A-Z0-9]{8}(?:\.[A-Z]{1,3})?$|^[A-Z]{2}[A-Z0-9]{9}\d$|^BORSA:2FADB\d+$|^[A-Z]+:[A-Z]{2}[A-Z0-9]{9}\d$/.test(t) ? t : '');
@@ -359,9 +367,14 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const changedElsewhere = async (err: unknown) => {
     if (!op || !(err instanceof ApiError && err.status === 409)) return false;
     void invalidateUserData(qc, USER_DATA.operations);
-    const now = await api.portfolio().then((p) => p.operations.find((o) => o.id === op.id), () => undefined);
-    if (now?.version == null || now.version === (latest.current ?? op.version)) return false;
+    const all = await api.portfolio().then((p) => p.operations, () => []);
+    const now = all.find((o) => o.id === op.id);
+    if (now?.version == null) return false;
+    const half = otherHalf(all, now);
+    if (now.version === (latest.current ?? op.version) && half?.version === pair?.version) return false;
     latest.current = now.version;
+    if (!unanswered.current.some((sent) => sameOperation(now, sent))) stored.current = now;
+    setPair(half);
     return true;
   };
 
@@ -409,15 +422,24 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     const payload = JSON.stringify([data, instrument]);
     sent.current.add(payload);
     sending.current = true;
+    const before = stored.current;
+    // Solo el importe va a la par: el servidor lo cambia en la otra mitad, si nadie la ha tocado.
+    const linked = pair?.version != null && before && data.type === before.type && data.transferRef === before.transferRef && data.amountEur !== before.amountEur
+      ? { id: pair.id, version: pair.version } : undefined;
     try {
-      const saved = await save.mutateAsync({ id: op?.id, data, instrument, clientId, edited: sent.current.size > 1 });
+      const saved = await save.mutateAsync({ id: op?.id, data, instrument, clientId, edited: sent.current.size > 1, linked });
       onClose();
-      toast(op ? 'Cambios guardados.' : `${OPERATION_LABELS[type]} de ${name || known?.name || t}: ${/^(Compra|Venta|Prima)/.test(OPERATION_LABELS[type]) ? 'guardada' : 'guardado'}.`, {
+      const title = `${OPERATION_LABELS[type]} de ${name || known?.name || t}`;
+      const done = op ? 'Cambios guardados.' : `${title}: ${/^(Compra|Venta|Prima)/.test(OPERATION_LABELS[type]) ? 'guardada' : 'guardado'}.`;
+      toast(done, {
         action: {
           label: 'Deshacer',
+          about: `operation:${saved.id}`,
+          over: linked && [`operation:${linked.id}`],
+          group: { key: `saved:${done}`, text: (n) => (op ? `${n} operaciones cambiadas.` : `${title}: ${n} operaciones guardadas.`) },
           onClick: async () => {
-            if (op) {
-              await api.updateOperation(op.id, { ...operationInputSchema.parse(op), version: saved.version });
+            if (op && before) {
+              await api.updateOperation(op.id, { ...operationInputSchema.parse(before), version: saved.version }, undefined, linked && { ...linked, version: linked.version + 1 });
               return invalidateUserData(qc, USER_DATA.operations);
             }
             await api.deleteOperation(saved.id, saved.version);
@@ -435,8 +457,10 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       if (!isUnconfirmed(err)) sent.current.delete(payload);
       // Cambiada en otro dispositivo: se dice y, con otro «Guardar», queda lo de aquí. No hace falta recargar.
       if (await changedElsewhere(err)) return setError('Ha cambiado en otro dispositivo. Pulsa «Guardar» otra vez para quedarte con lo de aquí.');
-      // Vender más de lo que hay: el aviso, junto a las acciones y no al final del formulario.
-      if (!isUnconfirmed(err) && !(err instanceof ApiError && err.status === 409) && (type === 'sell' || type === 'transfer_out') && (n(shares) ?? 0) > sellable && document.getElementById('op-shares'))
+      if (op && err instanceof ApiError && err.status === 0) unanswered.current.push(data);
+      // Vender más de lo que hay: el aviso, junto a las acciones y no al final del formulario. Las de esta venta ya cuentan.
+      const room = sellable + (op && op.type === type && op.ticker === t ? op.shares ?? 0 : 0);
+      if (err instanceof ApiError && err.status === 400 && !err.issues?.length && (type === 'sell' || type === 'transfer_out') && (n(shares) ?? 0) > room + 1e-6 && document.getElementById('op-shares'))
         return setFieldError({ field: 'op-shares', message: isPrivate() ? 'No tienes tantas.' : formError(err, 'No tienes tantas.') });
       const issue = err instanceof ApiError ? err.issues?.find((i) => issueField(i.path)) : undefined;
       if (issue) return setFieldError({ field: issueField(issue.path)!, message: issue.message });
@@ -452,7 +476,6 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const del = async () => {
     if (!op) return;
     setError(null);
-    const later = laterThatDay(qc.getQueryData<CarteraView>(keys.portfolio)?.operations ?? [], op, instruments);
     try {
       await remove.mutateAsync({ id: op.id, version: latest.current ?? op.version });
     } catch (err) {
@@ -460,15 +483,18 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       return setError(formError(err, 'No se pudo borrar la operación. Vuelve a intentarlo.'));
     }
     onClose();
+    const gone = stored.current ?? op;
+    const later = laterThatDay(qc.getQueryData<CarteraView>(keys.portfolio)?.operations ?? [], gone, instruments);
     const undoId = crypto.randomUUID();
     toast(`Operación de ${name || known?.name || op.ticker} borrada.`, {
       action: {
         label: 'Deshacer',
+        about: `operation:${op.id}`,
         group: { key: 'operation', text: (n) => `${n} operaciones borradas.` },
         onClick: async () => {
-          const back = await api.createOperation(operationInputSchema.parse(op), undefined, undoId, currentIds(later));
+          const back = await api.createOperation(operationInputSchema.parse(gone), undefined, undoId, currentIds(later));
           recovered(op.id, back.id);
-          await keepInCash(qc, op, back.id).catch(() => undefined); // la operación ya está; solo faltaría el efectivo
+          await keepInCash(qc, gone, back.id).catch(() => undefined); // la operación ya está; solo faltaría el efectivo
           await invalidateUserData(qc, USER_DATA.operations);
           toast('Operación recuperada.');
         },
@@ -692,7 +718,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                   {fieldMessage('op-amount')}
                   {amountTouched && <Seen raw={amount} />}
                   <span className="field__help">
-                    {transfer ? 'Lo que pasa al otro fondo' : !(n(fees) ?? 0) ? '' : type === 'buy' ? 'Con comisiones' : 'Ya sin comisiones'}
+                    {transfer && pair && n(amountShown) !== op?.amountEur ? `Cambia también en ${instruments.find((i) => i.ticker === pair.ticker)?.name ?? pair.ticker}` : transfer ? 'Lo que pasa al otro fondo' : !(n(fees) ?? 0) ? '' : type === 'buy' ? 'Con comisiones' : 'Ya sin comisiones'}
                     {amountTouched && suggested != null && n(amount) !== suggested && (fxTouched || impliedFx == null) && (
                       <>
                         {(transfer || !!(n(fees) ?? 0)) && ' · '}

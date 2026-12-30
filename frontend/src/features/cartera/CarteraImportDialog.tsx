@@ -1,7 +1,7 @@
 import {
   amountBoxes, applyInstrumentChange, asksCurrency, asksNegativeAmount, computeLedger, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, freeCurrencyColumns, IMPORT_FIELDS,
   identityByTicker, importMappingProblems, importOperationType, importOptionsSchema, instrumentInputSchema,
-  normalizeImportText, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, orderRows, previewImport, rememberedOptions, sameTradeOtherFx, seenOperations, signedTypes, similarIncome, typeColumns,
+  normalizeImportText, OWN_EXPORT_FIELDS, ownFileDoubts, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, orderRows, previewImport, rememberedOptions, sameTradeOtherFx, sameTradeOtherTicker, seenOperations, signedTypes, similarIncome, typeColumns,
   type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationType, withCurrencyColumn, withKinds, withTypeColumn, writtenAmountCurrency,
 } from '@/shared';
 import { detectImportFormat, formatBroker, formatColumns, formatInstruments, previewFormat, readImportFormat, type ImportFormat } from '@/shared/cartera/importFormats.ts';
@@ -18,6 +18,7 @@ import { readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
 import { toIsoDate } from '../../lib/importTable.ts';
 import { avgPrice, money, qty, shortDate } from '../../lib/format.ts';
 import { HIDDEN, isPrivate, privateText } from '../../lib/privacy.ts';
+import { linkedChange, nextLinks, readImportLinks, saveImportLinks } from './importLinks.ts';
 import { SymbolPicker } from '../items/SymbolPicker.tsx';
 
 const fields = Object.keys(IMPORT_FIELDS) as ImportField[];
@@ -96,6 +97,8 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   /** Filas en duda que se han marcado: sí son la compra o la venta que parecen. */
   const [accepted, setAccepted] = useState<ReadonlySet<number>>(new Set());
   const [allowDuplicates, setAllowDuplicates] = useState(false);
+  /** Repetidas marcadas una a una, sin añadir las demás. */
+  const [repeated, setRepeated] = useState<ReadonlySet<number>>(new Set());
   const [page, setPage] = useState(0);
   const [mappingOpen, setMappingOpen] = useState(false);
   /** Sin tocar, se abre solo si algo no se ha podido leer. */
@@ -120,7 +123,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   const patch = (next: Partial<ImportOptions>) => {
     setOptions((o) => ({ ...o, ...next }));
     // Lo marcado valía para lo que decía entonces cada fila.
-    if (Object.keys(next).some((k) => k !== 'defaultBroker')) setAccepted(new Set());
+    if (Object.keys(next).some((k) => k !== 'defaultBroker')) { setAccepted(new Set()); setRepeated(new Set()); }
   };
   /** `at`: la fila de títulos elegida a mano. */
   const configure = (sheet: ReadSheet, at?: number) => {
@@ -137,7 +140,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
     if (!direct) interpret(sheet, index, body, detected);
     setMappingOpen(false);
     setHeaderIndex(index); setOptions(detected.options); setRestored(detected.restored);
-    setOverrides({}); setExcluded(new Set()); setAccepted(new Set()); setAllowDuplicates(false); setPage(0);
+    setOverrides({}); setExcluded(new Set()); setAccepted(new Set()); setAllowDuplicates(false); setRepeated(new Set()); setPage(0);
     // Sin nada que preguntar, directo a la vista previa.
     setStep(direct && !known.asksType ? 'preview' : 'columns');
   };
@@ -159,10 +162,14 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
     finally { if (requestId === loadId.current) setLoading(false); }
   };
   const read = useMemo(() => format && readImportFormat(format, rows, headerIndex, options), [format, rows, headerIndex, options]);
-  const instruments = useMemo(() => (read ? formatInstruments(read, view.instruments) : discoverImportInstruments(rows.slice(headerIndex + 1), options, view.instruments, header))
-    .map((i) => applyInstrumentChange(i, overrides[i.key])), [read, rows, header, headerIndex, options, view.instruments, overrides]);
+  const plainInstruments = useMemo(() => read ? formatInstruments(read, view.instruments) : discoverImportInstruments(rows.slice(headerIndex + 1), options, view.instruments, header), [read, rows, header, headerIndex, options, view.instruments]);
+  // Los formatos de un bróker llaman igual a cada valor.
+  const linkSource = `${detectedFormat ? detectedFormat.name.split(',')[0]! : templateKey(header)}|${normalizeImportText(options.defaultBroker)}`;
+  // `sheets`: con otro archivo se vuelve a leer.
+  const links = useMemo(() => sheets.length ? readImportLinks(linkSource) : {}, [sheets, linkSource]);
+  const instruments = useMemo(() => plainInstruments.map((i) => applyInstrumentChange(i, overrides[i.key] ?? linkedChange(links, i.key, view.instruments))), [plainInstruments, overrides, links, view.instruments]);
   const changeInstrument = (key: string, change: Partial<ImportInstrument>) => {
-    setOverrides((all) => ({ ...all, [key]: { ...all[key], ...change } }));
+    setOverrides((all) => ({ ...all, [key]: { ...(all[key] ?? linkedChange(links, key, view.instruments)), ...change } }));
   };
   const unknownTypes = useMemo(() => {
     if (format || options.columns.type == null) return [];
@@ -208,20 +215,26 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   const reviewed = useMemo(() => {
     const plain = new Map(preview.flatMap((r) => [r.operation, r.proposed]).filter((o) => o != null)
       .map((o) => [o, ownBroker != null && o.broker === ownBroker ? { ...o, broker: null } : o]));
-    const seen = seenOperations(view.operations), otherFx = sameTradeOtherFx(view.operations);
+    const seen = seenOperations(view.operations), otherFx = sameTradeOtherFx(view.operations), otherTicker = sameTradeOtherTicker(view.operations, view.instruments, instruments);
     const identity = identityByTicker([...view.instruments, ...instruments.filter((i) => !view.instruments.some((k) => k.ticker === i.ticker))]);
     const similar = similarIncome(view.operations, preview.flatMap((r) => r.operation && !r.skipped && !r.errors.length ? [plain.get(r.operation)!] : []), (t) => identity.get(t)?.key ?? t);
-    return preview.map((row) => {
-      const raw = row.operation ?? row.proposed, read = raw && plain.get(raw);
-      const duplicate = !!read && (seen.has(read) || similar.has(read) || (!!row.fxFrom && otherFx(read)));
-      const selected = !row.skipped && !row.errors.length && !excluded.has(rowKey(row)) && (!duplicate || allowDuplicates);
+    const own = ownFileDoubts(preview, view.operations);
+    return preview.map((r) => {
+      const raw = r.operation ?? r.proposed, read = raw && plain.get(raw), asked = own.get(r);
+      let row = r;
+      if (asked) {
+        const doubt = [r.doubt, asked].filter(Boolean).join(' ');
+        row = accepted.has(rowKey(r)) ? { ...r, doubt } : { ...r, doubt, operation: undefined, errors: [doubt, ...r.errors.filter((e) => e !== r.doubt)] };
+      }
+      const duplicate = !!read && (seen.has(read) || similar.has(read) || ((!!row.fxFrom || !!row.lateCost) && otherFx(read)) || otherTicker(read));
+      const selected = !row.skipped && !row.errors.length && !excluded.has(rowKey(row)) && (!duplicate || allowDuplicates || repeated.has(rowKey(row)));
       if (row.operation && selected) seen.add(plain.get(row.operation)!);
       return { ...row, duplicate, selected };
     });
-  }, [preview, ownBroker, view.operations, view.instruments, instruments, excluded, allowDuplicates]);
-  // Las que fallan no se añaden y salen las primeras: podían quedar varias páginas más atrás. Una apartada no se mueve al marcarla.
+  }, [preview, ownBroker, view.operations, view.instruments, instruments, excluded, accepted, allowDuplicates, repeated]);
+  // Primero las que fallan, luego las que se añaden y al final las que ya están: lo nuevo podía quedar varias páginas más atrás. Una apartada no se mueve al marcarla.
   const shown = useMemo(() => {
-    const first = (r: (typeof reviewed)[number]) => Number(r.errors.length > 0 || !!r.doubt);
+    const first = (r: (typeof reviewed)[number]) => r.errors.length > 0 || r.doubt ? 2 : Number(!r.duplicate && !r.skipped);
     return [...reviewed].sort((a, b) => first(b) - first(a));
   }, [reviewed]);
   /** Los avisos que se repiten en varias filas: se pueden marcar todas a la vez. */
@@ -260,8 +273,10 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   const submit = async () => {
     if (!canSubmit) return;
     setError(null);
+    // Antes de enviarlo: si se corta la respuesta, puede haberse guardado.
+    if (remember) try { saveImportLinks(linkSource, nextLinks(links, plainInstruments, instruments)); } catch { /* Se dice abajo, con el formato. */ }
     try {
-      const res = await importCartera.mutateAsync({ operations: additions, instruments: usedInstruments.map((i) => instrumentInputSchema.parse(i)), allowDuplicates });
+      const res = await importCartera.mutateAsync({ operations: additions, instruments: usedInstruments.map((i) => instrumentInputSchema.parse(i)), allowDuplicates: allowDuplicates || reviewed.some((r) => r.selected && r.duplicate) });
       let storageNote = '';
       if (remember) {
         try { localStorage.setItem(templateKey(header), JSON.stringify(rememberedOptions(options))); }
@@ -271,18 +286,19 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
       setDone(`${res.imported === 1 ? 'Añadida 1 operación' : `Añadidas ${res.imported} operaciones`}. ${skipped} ${skipped === 1 ? 'fila omitida' : 'filas omitidas'}.${res.savedTo ? ' Se ha guardado una copia de la cartera anterior en Ajustes → Copias.' : ''}${storageNote}`);
     } catch (err) {
       // Puede haberse guardado: con la casilla puesta, repetirlo lo añadía todo otra vez.
-      if (isUnconfirmed(err)) setAllowDuplicates(false);
+      if (isUnconfirmed(err)) { setAllowDuplicates(false); setRepeated(new Set()); }
       setError(formError(err, 'No se pudo importar.', true));
     }
   };
 
   const status = (r: (typeof reviewed)[number]) => r.errors.length ? <>{r.errors.map((e) => <div key={e}>{rowError(e)}</div>)}{r.duplicate && <div>Posible duplicada</div>}</> : r.skipped ? 'Tipo excluido' : r.duplicate ? 'Posible duplicada' : r.selected ? 'Se añadirá' : 'Excluida';
   const pick = (r: (typeof reviewed)[number]) => (
-    <input type="checkbox" aria-label={`Añadir fila ${r.line}`} checked={r.selected} disabled={busy || r.skipped || !r.proposed || (r.duplicate && !allowDuplicates)}
+    <input type="checkbox" aria-label={`Añadir fila ${r.line}`} checked={r.selected} disabled={busy || r.skipped || !r.proposed}
       onChange={(e) => {
         const { checked } = e.target;
+        if (r.duplicate) setRepeated((prev) => { const next = new Set(prev); if (checked) next.add(rowKey(r)); else next.delete(rowKey(r)); return next; });
         if (r.doubt) accept([rowKey(r)], checked);
-        else setExcluded((prev) => { const next = new Set(prev); if (checked) next.delete(rowKey(r)); else next.add(rowKey(r)); return next; });
+        else if (checked || !r.duplicate || allowDuplicates) setExcluded((prev) => { const next = new Set(prev); if (checked) next.delete(rowKey(r)); else next.add(rowKey(r)); return next; });
       }} />
   );
   const detail = (r: (typeof reviewed)[number]) => (
@@ -374,10 +390,10 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
         </>}
         {step === 'preview' && <>
           <h3>Operaciones</h3>
-          <p role="status">{[<strong key="ok">{additions.length} {additions.length === 1 ? 'correcta' : 'correctas'}</strong>, invalid > 0 && `${invalid} con errores`, ignored > 0 && `${ignored} ${ignored === 1 ? 'omitida' : 'omitidas'}`, duplicateCount > 0 && `${duplicateCount} ${duplicateCount === 1 ? 'posible duplicada' : 'posibles duplicadas'}`].filter(Boolean).map((part, i) => <Fragment key={i}>{i > 0 && ' · '}{part}</Fragment>)}</p>
+          <p role="status">{reviewed.length === 0 ? 'El archivo no trae operaciones.' : [<strong key="ok">{additions.length} {additions.length === 1 ? 'correcta' : 'correctas'}</strong>, invalid > 0 && `${invalid} con errores`, ignored > 0 && `${ignored} ${ignored === 1 ? 'omitida' : 'omitidas'}`, duplicateCount > 0 && `${duplicateCount} ${duplicateCount === 1 ? 'posible duplicada' : 'posibles duplicadas'}`].filter(Boolean).map((part, i) => <Fragment key={i}>{i > 0 && ' · '}{part}</Fragment>)}</p>
           {fx.loading && <p role="status">Buscando el cambio de cada día…</p>}
           {fx.failed && <div className="error-box" role="alert"><p>No se ha podido consultar el cambio de cada día.</p><button type="button" className="btn" onClick={fx.retry}>Reintentar</button></div>}
-          {duplicateCount > 0 && <label className="import-check"><input type="checkbox" checked={allowDuplicates} onChange={(e) => { setAllowDuplicates(e.target.checked); }} /> Añadir también las coincidencias: confirmo que son operaciones distintas</label>}
+          {duplicateCount > 0 && <label className="import-check"><input type="checkbox" checked={allowDuplicates} onChange={(e) => { setAllowDuplicates(e.target.checked); setRepeated(new Set()); }} /> Añadir también las coincidencias: confirmo que son operaciones distintas</label>}
           {sameDoubts.map(([doubt, lines]) => <label key={doubt} className="import-check"><input type="checkbox" disabled={busy} checked={lines.every((l) => accepted.has(l))} onChange={(e) => accept(lines, e.target.checked)} /><span>Marcar las {lines.length} filas con el mismo aviso: {doubt}</span></label>)}
           {mobile ? (
             <ul className="import-list">
@@ -391,7 +407,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
                 </li>
               ))}
             </ul>
-          ) : (
+          ) : reviewed.length > 0 && (
             <div className="import-preview" tabIndex={0} role="region" aria-label="Vista previa de operaciones"><table className="wl-table cartera-table"><thead><tr><th>Añadir</th><th>Fila</th><th>Valor</th><th>Resultado</th><th>Fecha</th><th>Tipo</th><th>Cantidad</th><th>Precio</th><th>Importe (€)</th><th>Bróker</th></tr></thead>
             <tbody>{shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map((r) => <tr key={rowKey(r)} className={r.errors.length ? 'row--missing' : r.selected ? undefined : 'row--out'}>
               <td>{pick(r)}</td><td>{r.line}</td><td>{r.proposed?.ticker || r.label || 'Sin valor'}</td>
@@ -404,12 +420,12 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
           )}
           {pages > 1 && <div className="row-actions import-pagination"><button type="button" className="btn" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Anterior</button><span>Página {page + 1} de {pages} · {reviewed.length} filas</span><button type="button" className="btn" disabled={page + 1 >= pages} onClick={() => setPage((p) => p + 1)}>Siguiente</button></div>}
           {issues.length > 0 && <div className="error-box" role="alert"><strong>La cartera resultante necesita revisión:</strong><ul>{issues.slice(0, 20).map((issue, i) => <li key={i}>{issue}</li>)}</ul>{issues.length > 20 && <p>Y {issues.length - 20} incidencias más.</p>}</div>}
-          <div className="info-head"><h3>Valores del archivo</h3><InfoTip label="Qué revisar en cada valor">Revisa identificadores y divisas. Un ISIN puede servir de identificador. La cotización es opcional: si no se encuentra, déjala vacía y sus operaciones se guardarán igualmente.</InfoTip></div>
+          {instruments.length > 0 && <><div className="info-head"><h3>Valores del archivo</h3><InfoTip label="Qué revisar en cada valor">Revisa identificadores y divisas. Un ISIN puede servir de identificador. La cotización es opcional: si no se encuentra, déjala vacía y sus operaciones se guardarán igualmente.</InfoTip></div>
           <details className="import-instruments" open={instruments.some((i) => !i.ticker || i.problem)}><summary>Revisar {instruments.length === 1 ? 'el valor y su cotización' : `${instruments.length} valores y sus cotizaciones`}</summary>
             {instruments.map((i, index) => <fieldset key={i.key} className="import-instrument"><legend>{i.name || i.key}</legend><div className="grid-3">
               <div className="field"><label htmlFor={`existing-${index}`}>Vincular a un valor de mi cartera</label><select id={`existing-${index}`} className="select" value={view.instruments.some((k) => k.ticker === i.ticker) ? i.ticker : ''} onChange={(e) => {
                 const known = view.instruments.find((k) => k.ticker === e.target.value);
-                if (known) changeInstrument(i.key, known); else { setOverrides((all) => { const next = { ...all }; delete next[i.key]; return next; }); }
+                if (known) changeInstrument(i.key, known); else setOverrides((all) => ({ ...all, [i.key]: {} }));
               }}><option value="">Valor nuevo</option>{view.instruments.map((k) => <option key={k.ticker} value={k.ticker}>{k.name || k.ticker} · {k.ticker}</option>)}</select></div>
               <div className="field"><label htmlFor={`ticker-${index}`}>Identificador en la cartera</label><input id={`ticker-${index}`} value={i.ticker} maxLength={32} onChange={(e) => changeInstrument(i.key, { ticker: e.target.value.trim().toUpperCase() })} /></div>
               <div className="field"><label htmlFor={`currency-${index}`}>Divisa del valor</label><input id={`currency-${index}`} value={i.currency} maxLength={3} onChange={(e) => changeInstrument(i.key, { currency: e.target.value.toUpperCase() })} /></div>
@@ -417,7 +433,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
               const known = view.instruments.find((k) => k.symbol === result.symbol);
               changeInstrument(i.key, known ?? { symbol: result.symbol, ticker: i.ticker || tickerFromSymbol(result.symbol), name: (i.file ? i.file.name : i.name) || result.name });
             }} /></div>{i.problem && <p className="error-box">{i.problem}</p>}</fieldset>)}
-          </details>
+          </details></>}
           {(additions.length > 20_000 || usedInstruments.length > 500) && <p className="error-box">Divide el archivo: se admiten hasta 20.000 operaciones y 500 valores por importación.</p>}
         </>}
       </>}

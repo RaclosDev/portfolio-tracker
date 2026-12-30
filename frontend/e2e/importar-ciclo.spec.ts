@@ -50,6 +50,8 @@ async function start(page: Page, look: object = {}) {
     if (await direct.isVisible()) await direct.click();
     else { await more.click(); await page.getByRole('menuitem', { name: 'Importar operaciones' }).click(); }
     await dialog.locator('#cartera-file').setInputFiles({ name: 'extracto.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+    // El Excel propio no es de un bróker: pasa antes por las columnas.
+    if (csv.startsWith('Fecha;')) await dialog.getByRole('button', { name: 'Ver vista previa' }).click();
     await expect(dialog.locator('[aria-current="step"]')).toHaveText('3. Vista previa');
   };
   const add = async (n: number) => {
@@ -60,6 +62,31 @@ async function start(page: Page, look: object = {}) {
   };
   return { s, dialog, load, add };
 }
+
+test('el Excel propio con una fila corregida: lo que se añade sale primero y la corrección se pregunta', async ({ page }) => {
+  const { s, dialog, load, add } = await start(page);
+  const head = 'Fecha;Ticker;Tipo;Acciones;Precio;Importe €;Divisa;Nombre;Origen';
+  const rows = Array.from({ length: 60 }, (_, i) => `2025-01-${String(1 + i % 28).padStart(2, '0')};AAA;Compra;${i + 1};5;${(i + 1) * 5};EUR;Prueba;Manual`);
+  await load([head, ...rows].join('\n'));
+  await add(60);
+  const fixed = [rows[0]!.replace('2025-01-01', '2025-01-02'), ...rows.slice(1), '2025-03-01;AAA;Compra;3;6;18;EUR;Prueba;'];
+  await load([head, ...fixed].join('\n'));
+  const line = (n: number) => dialog.getByRole('checkbox', { name: `Añadir fila ${n}`, exact: true });
+  await expect(dialog.getByText('Parece corregir la del 01/01/2025, ya guardada.').first()).toBeVisible();
+  const boxes = dialog.getByRole('checkbox', { name: /^Añadir fila/ });
+  await expect(boxes.nth(0)).toHaveAccessibleName('Añadir fila 2');
+  await expect(boxes.nth(1)).toHaveAccessibleName('Añadir fila 62');
+  await shot(page, 'corregida');
+  await expect(line(2)).not.toBeChecked();
+  await expect(line(62)).toBeChecked();
+  await line(2).check();
+  await expect(line(2)).toBeChecked();
+  await expect(dialog.getByRole('button', { name: 'Añadir 2 operaciones' })).toBeEnabled();
+  await line(2).uncheck();
+  await dialog.getByRole('button', { name: 'Añadir 1 operación' }).click();
+  await expect(dialog.locator('.import-done')).toBeVisible();
+  expect(s.ops).toHaveLength(61);
+});
 
 test('importar, ver el Registro, importar el mes siguiente y deshacer con la copia', async ({ page }) => {
   const { s, dialog, load, add } = await start(page), main = page.locator('main');
@@ -92,6 +119,40 @@ test('importar, ver el Registro, importar el mes siguiente y deshacer con la cop
   await load(APRIL);
   await expect(dialog.getByText('2 posibles duplicadas')).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Añadir 2 operaciones' })).toBeEnabled();
+});
+
+test('vincular un valor a mano se recuerda, y una repetida se añade sola (315, 318 y 319)', async ({ page }) => {
+  const { s, dialog, load, add } = await start(page);
+  await load(MARCH);
+  await add(2);
+  const revolut = `Date,Ticker,Type,Quantity,Price per share,Total Amount,Currency,FX Rate
+2025-05-12T14:30:45.123Z,APC,BUY - MARKET,2,USD 200.00,USD 400.00,USD,1.0885
+2025-05-13T14:30:45.123Z,MSFT,BUY - MARKET,1,USD 400.00,USD 400.00,USD,1.0885`;
+  const next = `${revolut}\n2025-06-12T14:30:45.123Z,APC,BUY - MARKET,3,USD 200.00,USD 600.00,USD,1.0885`;
+  await load(revolut);
+  await dialog.getByText('Revisar 2 valores y sus cotizaciones').click();
+  await dialog.getByRole('group', { name: 'APC' }).getByLabel('Vincular a un valor de mi cartera').selectOption('AAPL');
+  await add(2);
+  const tickers = () => s.ops.map((o) => (o as unknown as { ticker: string }).ticker);
+  expect(tickers()).toEqual(['AAPL', 'VWCE', 'AAPL', 'MSFT']);
+  // El mes siguiente, tras recargar, sigue vinculado: lo repetido se reconoce y lo nuevo va a su valor.
+  await page.reload();
+  await load(next);
+  await expect(dialog.getByText('2 posibles duplicadas')).toBeVisible();
+  // Una repetida se puede añadir sin las demás.
+  await dialog.getByRole('checkbox', { name: 'Añadir fila 3' }).check();
+  await expect(dialog.getByRole('button', { name: 'Añadir 2 operaciones' })).toBeEnabled();
+  await dialog.getByRole('checkbox', { name: 'Añadir fila 3' }).uncheck();
+  await shot(page, 'vinculo-recordado');
+  await dialog.getByRole('button', { name: 'Añadir 1 operación' }).click();
+  await expect(dialog.locator('.import-done')).toBeVisible();
+  expect(tickers()).toEqual(['AAPL', 'VWCE', 'AAPL', 'MSFT', 'AAPL']);
+  await dialog.getByRole('button', { name: 'Cerrar' }).last().click();
+  // Un mes sin operaciones.
+  await load(HEAD);
+  await expect(dialog.getByText('El archivo no trae operaciones.')).toBeVisible();
+  await expect(dialog.getByText('Valores del archivo')).toHaveCount(0);
+  await shot(page, 'sin-operaciones');
 });
 
 test('importar a 390 px, en oscuro y con la letra más grande: nada se sale', async ({ page }) => {

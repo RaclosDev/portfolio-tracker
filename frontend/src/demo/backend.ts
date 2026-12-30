@@ -5,12 +5,14 @@
  * compartido que el servidor (`@watchlist/shared`), así que las pantallas se comportan igual.
  */
 import { price } from '../lib/format.ts';
+import { otherHalf } from '../features/cartera/transferPair.ts';
 import { LOCALE } from '../lib/locale.ts';
 import { EMBED_THEME } from './embed.ts';
 import {
   bulkBrokerSchema,
   carteraImportSchema,
   computeLedger,
+  datedIssue,
   putBackOrder,
   computeMetrics,
   computePortfolioHistory,
@@ -611,7 +613,7 @@ const asResult = (s: Security) => ({ symbol: s.symbol, name: s.name, exchange: s
 
 function assertLedger(next: Operation[]) {
   const { issues } = computeLedger(next, withKinds(instruments, Object.fromEntries([...CATALOG].map(([symbol, s]) => [symbol, { quoteType: s.kind }]))));
-  if (issues.length) throw new DemoError(400, issues.map((i) => i.message).join(' '));
+  if (issues.length) throw new DemoError(400, issues.map(datedIssue).join(' '));
 }
 function ensureInstrument(ticker: string, patch?: unknown) {
   let current = instruments.find((i) => i.ticker === ticker);
@@ -631,7 +633,9 @@ function saveOperation(body: { operation?: unknown; instrument?: unknown; before
   if (operationId != null && !existing) throw new DemoError(404, 'Operación no encontrada');
   const op: Operation = { ...data, id: existing?.id ?? id(), createdAt: existing?.createdAt ?? stamp(), updatedAt: stamp() };
   const order = body.before ? putBackOrder(operations, op, body.before) : new Map<number, number>();
-  const next = (existing ? operations.map((o) => (o.id === op.id ? op : o)) : [...operations, op])
+  // El importe de un traspaso completo es el mismo en las dos mitades.
+  const half = existing && op.type === existing.type && op.transferRef === existing.transferRef && op.amountEur !== existing.amountEur ? otherHalf(operations, existing) : undefined;
+  const next = (existing ? operations.map((o) => (o.id === op.id ? op : o === half ? { ...o, amountEur: op.amountEur, updatedAt: stamp() } : o)) : [...operations, op])
     .map((o) => (order.has(o.id) ? { ...o, dayOrder: order.get(o.id)! } : o));
   assertLedger(next);
   operations = next;

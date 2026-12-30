@@ -3,22 +3,27 @@ import { useQuery } from '@tanstack/react-query';
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { api } from '../../api/client.ts';
 import { toast } from '../../components/feedback.tsx';
+import { usePrinting } from '../../lib/useMedia.ts';
 import { composeImage, shareImage, svgToCanvas } from '../../lib/shareImage.ts';
 import { BENCHMARKS } from '../watchlist/benchmarks.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
-import { candlesQuery } from '../watchlist/candlesQueries.ts';
+import { allCandlesQuery, candlesQuery } from '../watchlist/candlesQueries.ts';
+import { prependOlder } from '../watchlist/chart/bars.ts';
 import { adjustForDividends } from '../watchlist/dividendAdjust.ts';
+import { pct as percent } from '../../lib/format.ts';
+import { signed } from './model.ts';
 import { niceTicks, percentLabels } from './niceTicks.ts';
 import { ShareImageButton } from './ShareImageButton.tsx';
-import { indexReturns, timeWeighted } from './twr.ts';
-import { axisEnds, dateLabel, rangeLabel } from './historyRange.ts';
+import { versusIndex } from './twr.ts';
+import { axisEnds, dateLabel, NO_HISTORY, PAPER_WIDTH, rangeLabel } from './historyRange.ts';
 
 const H = 200;
 const M = { left: 52, right: 12, top: 12, bottom: 26 };
 const KEY = 'watchlist.evolucion.indice';
 const isBenchmark = (v: unknown) => BENCHMARKS.some((b) => b.symbol === v);
-const pct = (v: number | null | undefined) =>
-  v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`;
+const pct = (v: number | null | undefined) => percent(v, 2);
+/** El color, sobre la cifra que se ve: un 0,00 % no es ganancia ni pérdida. */
+const tone = (v: number | null | undefined) => signed(v && v * 100);
 const NO_DIVIDENDS: { date: string; amount: number }[] = [];
 
 /**
@@ -31,14 +36,19 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
   const candles = useQuery({ ...candlesQuery(symbol), refetchInterval: false });
   const dividends = useQuery({ queryKey: ['dividends', symbol], queryFn: () => api.dividends(symbol), staleTime: 6 * 3_600_000, retry: false });
 
-  const mine = useMemo(() => timeWeighted(points), [points]);
-  const index = useMemo(() => {
-    const raw = candles.data?.candles ?? [];
-    return indexReturns(raw.length ? adjustForDividends(raw, dividends.data?.dividends ?? NO_DIVIDENDS) : raw, points);
-  }, [candles.data, dividends.data, points]);
+  const recent = candles.data?.candles;
+  // Las recientes son cinco años: si el periodo empieza antes, hacen falta las de toda la historia del índice.
+  const first = recent?.[0]?.t.slice(0, 10);
+  const older = useQuery({ ...allCandlesQuery(symbol), enabled: first != null && points.length > 0 && points[0]!.date <= first });
+  const loading = candles.isPending || older.isLoading;
+  const { mine, index } = useMemo(() => {
+    const raw = prependOlder(older.data?.candles, recent ?? []);
+    return versusIndex(points, raw.length ? adjustForDividends(raw, dividends.data?.dividends ?? NO_DIVIDENDS) : raw);
+  }, [recent, older.data, dividends.data, points]);
 
   const box = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(720);
+  const [measured, setWidth] = useState(720);
+  const width = usePrinting() ? PAPER_WIDTH : measured;
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -81,7 +91,7 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
   /** Diferencia con el índice, en puntos porcentuales: lo que se gana o se pierde frente a él. */
   const gap = (k: number) => (mine[k] != null && index[k] != null ? mine[k]! - index[k]! : null);
   const pp = (v: number | null) =>
-    v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} p.p.`;
+    v == null ? '–' : `${(v * 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' })} p.p.`;
   /** Imagen de la comparación con su título y el periodo (sin importes: solo porcentajes). */
   const share = async () => {
     const svg = svgRef.current;
@@ -101,12 +111,14 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
         { text: `Tu cartera ${pct(mine[last])} · ${bench.name} ${pct(index[last])} (${pp(gap(last))})`, color: color('--text', '#000'), weight: 650 },
         { text: rangeLabel(points[0]!.date, points[last]!.date).replace(/^./, (c) => c.toUpperCase()), color: color('--text-2', '#666') },
       ],
+      rows: [[{ text: '— Tu cartera', color: color('--accent', '#000') }, { text: `- - ${bench.name}`, color: color('--chart-3', '#000') }]],
       footer: { text: `Cartera ponderada por tiempo; ${bench.name} con dividendos`, color: color('--text-2', '#666') },
     });
     if (!canvas) return;
     const how = await shareImage(canvas, `cartera-vs-indice-${points[last]!.date}.png`, 'Mi cartera frente al índice');
     if (how === 'downloaded') toast('Imagen descargada');
   };
+  const hasValues = mine.some((v) => v != null);
   if (!points.length) return <p className="chart-empty muted">No hay fechas en este periodo.</p>;
 
   return (
@@ -119,13 +131,13 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
         ))}
       </div>
       <div className="portfolio-history__readout">
-        <div><span className="muted small">Tu cartera</span><strong className={`num delta ${(mine[i] ?? 0) >= 0 ? 'up' : 'down'}`}>{pct(mine[i])}</strong></div>
-        <div><span className="muted small">{bench.name}</span><strong className="num twr__bench">{candles.isPending ? '…' : pct(index[i])}</strong></div>
-        <div><span className="muted small">Diferencia</span><strong className={`num delta ${(gap(i) ?? 0) >= 0 ? 'up' : 'down'}`}>{candles.isPending ? '…' : pp(gap(i))}</strong></div>
+        <div><span className="muted small">Tu cartera</span><strong className={`num delta ${tone(mine[i])}`}>{pct(mine[i])}</strong></div>
+        <div><span className="muted small">{bench.name}</span><strong className="num twr__bench">{loading ? '…' : pct(index[i])}</strong></div>
+        <div><span className="muted small">Diferencia</span><strong className={`num delta ${tone(gap(i))}`}>{loading ? '…' : pp(gap(i))}</strong></div>
         {hover != null && <div className="portfolio-history__asof"><span className="muted small">{dateLabel(points[i]!.date)}</span></div>}
       </div>
-      <ShareImageButton slot={shareSlot} onClick={() => void share()} />
-      <svg ref={svgRef} className="portfolio-history__svg" viewBox={`0 0 ${width} ${H}`} role="img"
+      {hasValues && <ShareImageButton slot={shareSlot} onClick={() => void share()} />}
+      {hasValues ? <svg ref={svgRef} className="portfolio-history__svg" viewBox={`0 0 ${width} ${H}`} role="img"
         aria-label={`Tu cartera ${pct(mine.at(-1))} frente a ${bench.name} ${pct(index.at(-1))} ${rangeLabel(points[0]!.date, points.at(-1)!.date)}`}
         onPointerMove={(e) => setHover(at(e))} onPointerDown={(e) => setHover(at(e))} onPointerLeave={() => setHover(null)}>
         {ticks.map((v, k) => (
@@ -139,12 +151,14 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
         <path d={path(index)} className="portfolio-history__line twr__line--bench" />
         <path d={path(mine)} className="portfolio-history__line" />
         <line x1={x(i)} x2={x(i)} y1={M.top} y2={H - M.bottom} stroke="var(--text-2)" strokeDasharray="3 4" />
-      </svg>
+        {index[i] != null && <circle cx={x(i)} cy={y(index[i])} r={4} fill="var(--chart-3)" />}
+        {mine[i] != null && <circle cx={x(i)} cy={y(mine[i])} r={4} fill="var(--accent)" />}
+      </svg> : <p className="chart-empty muted">{NO_HISTORY}</p>}
       <div className="portfolio-history__legend twr__legend" aria-label="Leyenda">
         <span>Tu cartera (ponderada por tiempo)</span>
         <span>{bench.name} con dividendos</span>
       </div>
-      {candles.isError && !candles.data && <p className="small muted">No se han podido cargar los precios de {bench.name}.</p>}
+      {((candles.isError && !candles.data) || older.isError) && <p className="small muted">No se han podido cargar los precios de {bench.name}.</p>}
     </div>
   );
 }

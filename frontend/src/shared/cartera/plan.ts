@@ -44,7 +44,8 @@ export function recreatedInCash(cash: CashBalances, deleted: Pick<Operation, 'id
 
 export interface BrokerWealth {
   broker: string;
-  stocksEur: number;
+  /** null: falta el precio de algo de lo que hay en él. */
+  stocksEur: number | null;
   /** null: nadie ha dicho cuánto efectivo hay. */
   cashEur: number | null;
   /** Lo que han movido las operaciones apuntadas después de poner el saldo. */
@@ -79,6 +80,7 @@ export function wealthByBroker(args: {
     return w;
   };
   for (const [b, eur] of valueByBroker(open)) get(b).stocksEur = eur;
+  for (const r of open) if (r.valueEur == null) for (const [b] of brokerShares(r.ledger)) get(b).stocksEur = null;
   const income = new Map(ledger.income.map((i) => [i.id, i.econEur - (i.withholdingEs ?? 0)]));
   for (const [broker, balance] of Object.entries(cash)) {
     const w = get(broker);
@@ -91,7 +93,7 @@ export function wealthByBroker(args: {
     w.cashEur = cents(balance.eur + w.movedEur);
   }
   return [...out.values()]
-    .sort((a, b) => b.stocksEur + (b.cashEur ?? 0) - a.stocksEur - (a.cashEur ?? 0));
+    .sort((a, b) => (b.stocksEur ?? 0) + (b.cashEur ?? 0) - (a.stocksEur ?? 0) - (a.cashEur ?? 0));
 }
 
 /** Peso que el usuario quiere para un valor. `ticker` es el de su posición o, si aún no lo tiene, lo que haya escrito. */

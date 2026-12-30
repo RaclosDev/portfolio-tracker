@@ -21,7 +21,7 @@ export const isPrivate = () => on;
 
 /** «Se venden 100 acciones pero solo hay 40.» (de la app o del servidor) dice cuántas tienes: en privado, sin cifras. */
 export const privateText = (text: string) =>
-  on ? text.replace(/(Se venden )\S+( acciones pero solo hay )\S+(?=\.(\s|$))/g, `$1${HIDDEN}$2${HIDDEN}`) : text;
+  on ? text.replace(/([Ss]e venden )\S+( acciones pero solo hay )\S+(?=\.(\s|$))/g, `$1${HIDDEN}$2${HIDDEN}`) : text;
 
 export function setPrivate(next: boolean) {
   if (next === on) return;

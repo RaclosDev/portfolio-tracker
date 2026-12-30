@@ -21,7 +21,15 @@ describe('efectivo por bróker', () => {
     expect(wealth([], cash)).toEqual([
       { broker: 'ING', stocksEur: 600, cashEur: 500, movedEur: 0, since: '2026-12-01' },
       { broker: 'Otro', stocksEur: 900, cashEur: null, movedEur: 0, since: null },
-    ].sort((a, b) => b.stocksEur + (b.cashEur ?? 0) - a.stocksEur - (a.cashEur ?? 0)));
+    ].sort((a, b) => b.stocksEur! + (b.cashEur ?? 0) - a.stocksEur! - (a.cashEur ?? 0)));
+  });
+
+  it('si falta un precio, el valor de ese bróker no se sabe, pero su fila sigue', () => {
+    const operations = ops(base);
+    const only = { ...holding('Y', 0), valueEur: null, ledger: { shares: 5, members: ['Y'], sharesByBroker: { ING: 5 } } } as unknown as HoldingRow;
+    const alone = { ...only, ledger: { ...only.ledger, sharesByBroker: { Nuevo: 5 } } } as HoldingRow;
+    const rows = wealthByBroker({ open: [holding('X', 1500), only, alone], operations, ledger: computeLedger(operations, []), cash: {}, today });
+    expect(rows.map((r) => [r.broker, r.stocksEur])).toEqual([['Otro', 900], ['ING', null], ['Nuevo', null]]);
   });
 
   it('las operaciones posteriores mueven el saldo: compras, ventas y dividendos netos', () => {

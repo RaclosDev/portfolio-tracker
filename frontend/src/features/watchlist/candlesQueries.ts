@@ -20,6 +20,14 @@ export const candlesQuery = (symbol: string) => ({
   staleTime: 30_000,
 });
 
+/** Las de toda la historia del valor: tardan más y solo se piden cuando no bastan los cinco años de `candlesQuery`. */
+export const allCandlesQuery = (symbol: string) => ({
+  queryKey: ['candles', symbol, 'max'] as const,
+  queryFn: () => api.allCandles(symbol),
+  staleTime: 6 * 3_600_000,
+  retry: false,
+});
+
 /** `ext`: con horario ampliado (preapertura, después del cierre y sesión nocturna), en su propia caché. */
 export const intradayQuery = (symbol: string, interval: IntradayInterval, ext = false) => ({
   queryKey: ext ? ['candles', symbol, interval, 'ext'] : ['candles', symbol, interval],

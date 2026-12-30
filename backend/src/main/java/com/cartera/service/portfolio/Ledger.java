@@ -5,6 +5,7 @@ import com.cartera.model.Operation;
 import com.cartera.util.Money;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -33,6 +34,13 @@ public final class Ledger {
     }
 
     public record Issue(long opId, String ticker, LocalDate date, String message) {
+
+        private static final DateTimeFormatter SHORT = DateTimeFormatter.ofPattern("dd/MM/yy");
+
+        /** El aviso de vender de más, con su fecha: al apuntar una venta antigua, «solo hay 0» no casa con lo de hoy. */
+        public String dated() {
+            return message.replaceFirst("^Se venden", "El " + date.format(SHORT) + " se venden");
+        }
     }
 
     private record Identity(String key, String isin) {

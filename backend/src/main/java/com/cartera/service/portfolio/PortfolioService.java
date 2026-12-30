@@ -294,7 +294,7 @@ public class PortfolioService {
     public static void assertValid(List<Operation> operations, List<Instrument> instruments) {
         List<Ledger.Issue> issues = Ledger.compute(operations, instruments).issues();
         if (!issues.isEmpty()) {
-            throw ApiException.badRequest(String.join(" ", issues.stream().map(Ledger.Issue::message).toList()));
+            throw ApiException.badRequest(String.join(" ", issues.stream().map(Ledger.Issue::dated).toList()));
         }
     }
 

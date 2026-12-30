@@ -4,6 +4,7 @@ import com.cartera.util.AppThreads;
 import com.cartera.dto.ItemRequest;
 import com.cartera.dto.ItemResponse;
 import com.cartera.dto.ListResponse;
+import com.cartera.dto.Settings;
 import com.cartera.dto.backup.BackupDtos.Backup;
 import com.cartera.dto.backup.BackupDtos.BackupList;
 import com.cartera.dto.backup.BackupDtos.BackupPortfolio;
@@ -60,6 +61,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -165,7 +167,7 @@ public class BackupService {
         // Nada se cuela entre la copia previa y el reemplazo (altas de operaciones, valores o listas a la vez).
         operations.lockPortfolio(userId);
         lists.lockAllByUser(userId);
-        Snapshot saved = save(userId, "antes de importar", true, false);
+        Snapshot saved = save(userId, "antes de importar", this::untouched, false);
         Before before = before(userId, data);
         // La copia previa ha cargado la cuenta entera (valores, operaciones, dibujos…). Si se quedara en el contexto
         // de persistencia, cada flush de después repasaría todas esas entidades buscando cambios: con una cuenta
@@ -264,7 +266,7 @@ public class BackupService {
     /** Guarda una copia completa en la base de datos y borra las más antiguas. Devuelve su id (o null si no hizo falta). */
     @Transactional
     public Long snapshot(UUID userId, String reason, boolean skipIfEmpty) {
-        Snapshot s = save(userId, reason, skipIfEmpty, false);
+        Snapshot s = save(userId, reason, skipIfEmpty ? BackupService::empty : b -> false, false);
         return s == null ? null : s.getId();
     }
 
@@ -275,7 +277,7 @@ public class BackupService {
      */
     @Transactional
     public Long dailySnapshot(UUID userId) {
-        Snapshot s = save(userId, "diaria", true, true);
+        Snapshot s = save(userId, "diaria", BackupService::empty, true);
         return s == null ? null : s.getId();
     }
 
@@ -351,10 +353,21 @@ public class BackupService {
         drawingsService.checkRestoredQuotas(userId);
     }
 
-    private Snapshot save(UUID userId, String reason, boolean skipIfEmpty, boolean skipIfUnchanged) {
+    /** Sin valores vigilados ni operaciones. */
+    private static boolean empty(Backup b) {
+        return b.portfolio().operations().isEmpty() && b.lists().stream().allMatch(l -> l.items().isEmpty());
+    }
+
+    /** Como recién creada: restaurar encima no se lleva nada (los ajustes, los avisos de precio y los dibujos también cuentan). */
+    private boolean untouched(Backup b) {
+        return empty(b) && b.portfolio().instruments().isEmpty() && b.prefs().isEmpty() && b.drawings().isEmpty()
+                && b.lists().stream().allMatch(l -> l.name().equals(DEFAULT_LIST))
+                && b.settings().equals(patches.tree(Settings.DEFAULTS));
+    }
+
+    private Snapshot save(UUID userId, String reason, Predicate<Backup> skip, boolean skipIfUnchanged) {
         Backup data = export(userId);
-        int itemCount = data.lists().stream().mapToInt(l -> l.items().size()).sum();
-        if (skipIfEmpty && itemCount == 0 && data.portfolio().operations().isEmpty()) return null;
+        if (skip.test(data)) return null;
         String text = patches.write(data);
         if (skipIfUnchanged && Boolean.TRUE.equals(snapshots.latestEquals(userId, text))) return null;
         Snapshot s = snapshots.saveAndFlush(new Snapshot(userId, reason, text));
