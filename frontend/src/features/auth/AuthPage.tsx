@@ -144,11 +144,11 @@ AccessProps & {
 }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const signingUp = registrationEnabled && location.pathname.endsWith('/registro');
   const entryState = location.state as Record<string, unknown> | null;
+  const [email, setEmail] = useState(() => (typeof entryState?.email === 'string' ? entryState.email : ''));
   const [error, setError] = useState<string | null>(() => {
     const rejected = entryState?.[PASSKEY_ERROR_STATE];
     return typeof rejected === 'string' ? rejected : null;
@@ -358,7 +358,12 @@ AccessProps & {
           </a>
         ) : (
           <button type="button" className="fam-access__forgot" disabled={busy}
-            onClick={() => navigate('/recuperar', { state: { email: email.trim() } })}>
+            onClick={() => {
+              const typed = { email: email.trim() };
+              // También en esta entrada del historial: «Atrás» vuelve con el correo puesto.
+              navigate(location, { replace: true, state: { ...entryState, ...typed } });
+              navigate({ pathname: '/recuperar', search: location.search }, { state: typed });
+            }}>
             ¿Has olvidado tu contraseña?
           </button>
         )}

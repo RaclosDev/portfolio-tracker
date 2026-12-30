@@ -1,9 +1,10 @@
 /// <reference lib="dom" />
 import { expect, test, type BrowserContext, type Locator, type Page, type Route } from '@playwright/test';
-import { mockServer } from './mockServer';
+import { mockServer, portfolio, SETTINGS } from './mockServer';
 
 /* Dibujos, marcas y teclado del gráfico de la ficha, contra un servidor simulado que guarda lo dibujado. */
 type Drawing = { id: string; type: string; text?: string; levels?: number[]; points: { t: string; p: number }[] };
+type Alert = { id: string; symbol: string; name: string; op: string; price: number; note: null; createdAt: string };
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const days = (() => {
   const out: string[] = [];
@@ -15,7 +16,7 @@ const candles = days.map((t, i) => {
   return { t, o: p, h: p + 0.1, l: p - 0.1, c: p + 0.05, v: 1_000_000 };
 });
 
-async function open(page: Page, { dividends = [] as string[], drawings = [] as Drawing[], prefs = {} as Record<string, unknown>, intraday = 0 } = {}) {
+async function open(page: Page, { dividends = [] as string[], drawings = [] as Drawing[], prefs = {} as Record<string, unknown>, intraday = 0, alerts = [] as Alert[] } = {}) {
   const s = await mockServer(page);
   const saved = { drawings };
   s.intercept = async (route, path, method) => {
@@ -29,6 +30,18 @@ async function open(page: Page, { dividends = [] as string[], drawings = [] as D
       if (!intraday || !step || step === '1d') return json({ candles, stale: false });
       const hours = days.slice(-intraday).flatMap((d) => Array.from({ length: 8 }, (_, h) => ({ ...candles[0]!, t: `${d}T${String(8 + h).padStart(2, '0')}:00Z` })));
       return json({ candles: hours, stale: false });
+    }
+    if (alerts.length && path.startsWith('/api/settings')) {
+      if (method === 'PUT') {
+        const next = route.request().postDataJSON() as Alert;
+        alerts = alerts.map((a) => (a.id === next.id ? next : a));
+      }
+      return json({ ...SETTINGS, priceAlerts: alerts });
+    }
+    if (alerts.length && path === '/api/bootstrap') {
+      const list = { id: 1, name: 'Mi lista', itemCount: 0 };
+      const settings = { ...SETTINGS, priceAlerts: alerts };
+      return json({ settings, lists: [list], visited: [], touchedOrders: [], listId: 1, watchlist: { list, rows: [], fx: {}, settings, generatedAt: new Date().toISOString() }, portfolio: portfolio(s), prefs });
     }
     if (path.startsWith('/api/market/dividends/')) return json({ dividends: dividends.map((date) => ({ date, amount: 0.1 })), stale: false });
     if (path.includes('/drawings')) {
@@ -60,7 +73,7 @@ async function open(page: Page, { dividends = [] as string[], drawings = [] as D
     await page.mouse.click(...at(330, 200));
     await expect.poll(() => saved.drawings.length).toBeGreaterThan(0);
   };
-  return { chart, saved, at, more, line };
+  return { chart, saved, at, more, line, alerts: () => alerts };
 }
 
 test.beforeEach(({ isMobile }, info) => { test.skip(!!isMobile && !info.tags.includes('@movil'), 'con ratón y teclado; el código es el mismo con el dedo'); });
@@ -343,4 +356,78 @@ test('en el móvil, lo dibujado con el dedo sin red también llega al reabrir', 
     await page.touchscreen.tap(box.x + 80, box.y + 160);
     await page.touchscreen.tap(box.x + 200, box.y + 110);
   });
+});
+
+test.describe('una horizontal con un aviso a su mismo precio', () => {
+  const p = 11;
+  const setup = (page: Page, extra: Alert[] = []) => {
+    const alert = (id: string, price: number): Alert => ({ id, symbol: 'SAN.MC', name: 'Banco Santander', op: 'above', price, note: null, createdAt: '2026-12-01T10:00:00Z' });
+    return open(page, { drawings: [{ id: 'l', type: 'hline', points: [{ t: days.at(-20)!, p }] }], alerts: [alert('a', p), alert('b', p), ...extra] });
+  };
+  /** Altura de la línea dentro del gráfico, por donde el cursor la encuentra. */
+  const find = async (page: Page, at: (x: number, y: number) => readonly [number, number]) => {
+    for (let y = 60; y < 420; y += 3) {
+      await page.mouse.move(...at(90, y));
+      if (await page.locator('.xp-candles__chart').first().getAttribute('data-hover') === 'drawing') return y + 3;
+    }
+    throw new Error('sin línea');
+  };
+
+  test('se elige, y al arrastrarla van con ella; deshacer los devuelve, y borrarla los deja', async ({ page }) => {
+    const { chart, saved, alerts, at } = await setup(page);
+    const y = await find(page, at);
+    await page.mouse.click(...at(90, y));
+    await expect(chart.getByRole('button', { name: 'Eliminar', exact: true })).toBeVisible();
+    await page.mouse.move(...at(90, y));
+    await page.mouse.down();
+    await page.mouse.move(...at(90, y + 20));
+    await page.mouse.move(...at(90, y + 45));
+    await page.mouse.up();
+    await expect.poll(() => saved.drawings[0]!.points[0]!.p).toBeLessThan(p);
+    const to = Number(saved.drawings[0]!.points[0]!.p.toFixed(saved.drawings[0]!.points[0]!.p >= 10 ? 2 : 3));
+    await expect.poll(() => alerts().map((a) => a.price)).toEqual([to, to]);
+    await page.keyboard.press('Control+z');
+    await expect.poll(() => alerts().map((a) => a.price)).toEqual([p, p]);
+    await page.mouse.click(...at(90, y));
+    await page.keyboard.press('Delete');
+    await expect.poll(() => saved.drawings.length).toBe(0);
+    expect(alerts().map((a) => a.price)).toEqual([p, p]);
+  });
+
+  test('con el dedo se elige y se arrastra igual', { tag: '@movil' }, async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'con el dedo');
+    const { chart, saved, alerts, at } = await setup(page);
+    const y = await find(page, at);
+    await page.touchscreen.tap(...at(90, y));
+    await expect(chart.locator('.xp-candles__bottom').getByRole('button', { name: 'Eliminar', exact: true })).toBeVisible();
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', dy?: number) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: dy == null ? [] : [{ x: at(90, y)[0], y: at(90, y)[1] + dy }] });
+    await touch('touchStart', 0);
+    for (const dy of [10, 25, 45]) await touch('touchMove', dy);
+    await touch('touchEnd');
+    await expect.poll(() => saved.drawings[0]!.points[0]!.p).toBeLessThan(p);
+    await expect.poll(() => alerts().every((a) => a.price < p)).toBe(true);
+  });
+});
+
+test('la imagen de la repetición lleva la fecha de la vela que enseña', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __texts: string[] };
+    w.__texts = [];
+    const fill = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (...args) { w.__texts.push(args[0]); return fill.apply(this, args); };
+  });
+  const { chart, at } = await open(page);
+  await chart.getByRole('button', { name: 'Más opciones', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Repetición de barras' }).click();
+  await page.mouse.click(...at(300, 250));
+  await expect(chart.getByRole('toolbar', { name: 'Repetición de barras' })).toBeVisible();
+  const shown = (await chart.locator('.xp-candles__replay .num').innerText()).trim();
+  await chart.getByRole('button', { name: 'Más opciones', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Descargar imagen' }).click();
+  const title = () => page.evaluate(() => (window as unknown as { __texts: string[] }).__texts.find((t) => t.startsWith('SAN.MC ·')) ?? '');
+  await expect.poll(title).toContain('SAN.MC');
+  // «05 nov '26» en la barra, «5 nov 2026» en la imagen.
+  expect(await title()).toContain(shown.replace(/^0/, '').replaceAll("'", '20'));
 });

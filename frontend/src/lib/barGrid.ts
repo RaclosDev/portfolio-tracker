@@ -113,10 +113,29 @@ const RECENT = 20;
 const ENOUGH = 2;
 
 /**
+ * Recién salido a bolsa: el horario de su bolsa y las velas de fuera de él que ya ha tenido (horario ampliado). De una
+ * bolsa sin horario conocido, las de su primera sesión entera, en vez de las del día entero.
+ */
+function fewSessions(symbol: string, week: Session & { cut?: number }, step: number, bars: readonly { t: string }[]): BarGrid {
+  const hours = sessionGrid(week, step);
+  if (step >= 1440 || !bars.length) return hours;
+  const times = bars.map((b) => Date.parse(b.t));
+  // La fuente añade detrás una vela con la hora del último precio, que no es de ninguna.
+  if (times.length > 1 && times.at(-1)! - times.at(-2)! < step * 60_000) times.pop();
+  const at = times.map((t) => localTime(t, week.tz));
+  const known = !!sessionOf(symbol);
+  const today = at.at(-1)![0];
+  if (!known && at.every(([day]) => day === today)) return hours;
+  const seen = [...new Set(at.filter(([day]) => known || day !== today).map(([, m]) => m))];
+  const missing = known ? hours.slots.filter((h) => !seen.some((m) => m >= week.open && Math.abs(m - h) < step)) : [];
+  return { ...hours, slots: [...seen, ...missing].sort((a, b) => a - b) };
+}
+
+/**
  * Las velas de cada sesión en un gráfico: las que el valor ha tenido en las últimas, sin contar la que está a medias.
  * Cuántas, las de una sesión corriente (la media sin los días más cortos ni los más largos: no la mueve una media
  * jornada); a qué hora, las que más se repiten. Así, un valor que unos días tiene dos velas y otros nueve avanza al paso que lleva de verdad, y
- * ese paso solo cambia de una sesión a otra si cambia el valor. Sin sesiones bastantes, el horario de su bolsa.
+ * ese paso solo cambia de una sesión a otra si cambia el valor. Sin sesiones bastantes, `fewSessions`.
  */
 export function chartGrid(symbol: string, step: number, bars: readonly { t: string }[]): BarGrid {
   const week = weekOf(symbol);
@@ -135,7 +154,7 @@ export function chartGrid(symbol: string, step: number, bars: readonly { t: stri
     perSession.set(session, (perSession.get(session) ?? 0) + 1);
     seen.set(minute, (seen.get(minute) ?? 0) + 1);
   }
-  if (perSession.size < ENOUGH) return sessionGrid(week, step);
+  if (perSession.size < ENOUGH) return fewSessions(symbol, week, step, bars);
   const sizes = [...perSession.values()].sort((a, b) => a - b);
   // La mitad del medio: con unas pocas sesiones, solo la del centro.
   const trim = sizes.length < 8 ? (sizes.length - 1) >> 1 : sizes.length >> 2;

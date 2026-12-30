@@ -76,6 +76,9 @@ export interface Column {
   optional?: boolean;
 }
 
+/** El consenso es una media: más de dos decimales es ruido (igual que en la ficha). */
+const cents = (v: number | null | undefined) => (v == null ? v : Math.round(v * 100) / 100);
+
 const nextEvent = (r: WatchlistRow) => upcoming(r)[0];
 
 /** Etiqueta pulsable de una fila (divisa o tipo) que activa el filtro correspondiente. */
@@ -477,10 +480,10 @@ export const columns: Column[] = [
       ) : (
         <div
           className="stack stack--right"
-          title={`Media ${price(targets.mean, quote?.currency)} · mediana ${price(targets.median, quote?.currency)} · rango ${price(targets.low, quote?.currency)}–${price(targets.high, quote?.currency)}`}
+          title={`Media ${price(cents(targets.mean), quote?.currency)} · mediana ${price(cents(targets.median), quote?.currency)} · rango ${price(targets.low, quote?.currency)}–${price(targets.high, quote?.currency)}`}
         >
           <span className="num">
-            {price(targets.mean, quote?.currency)} <Upside value={metrics.upsideConsensusPct} />
+            {price(cents(targets.mean), quote?.currency)} <Upside value={metrics.upsideConsensusPct} />
           </span>
           <span className="sub">
             {targets.analysts ?? '?'} analistas
@@ -665,6 +668,8 @@ interface Props {
   onEdit: (row: WatchlistRow) => void;
   /** «Visitados»: la fila abre la ficha previa (nada que editar) en vez de desplegarse; `among`, los de la lista en su orden. */
   onOpen?: (row: WatchlistRow, among: string[]) => void;
+  /** Qué valor tiene la ficha abierta (null: ninguno). */
+  onOpened?: (id: number | null) => void;
   /** «Lo he comprado» desde el detalle abierto; sin él (lista ajena) no sale el botón. */
   onBought?: (row: WatchlistRow) => void | Promise<void>;
   /** «Lo he vendido» y «Cobro» de un valor que está en la cartera. */
@@ -788,7 +793,7 @@ const Row = memo(function Row({ r, open, visible, base, sparks, findHolding, h, 
 const NO_SORT: { id?: string; dir?: SortDir } = {};
 const isSavedSort = (v: unknown) => typeof v === 'object' && v != null && !Array.isArray(v);
 const sortKey = (listId: number) => `watchlist.orden.${listId}`;
-export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumns, extraColumns, sparks, onEdit, onOpen, onBought, onSold, onIncome, onTag, onSaveLevel, holdings, allRows, side = 'all' }: Props) {
+export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumns, extraColumns, sparks, onEdit, onOpen, onOpened, onBought, onSold, onIncome, onTag, onSaveLevel, holdings, allRows, side = 'all' }: Props) {
   const [wrapRef, wrapWidth] = useWidth<HTMLDivElement>();
   const table = useRef<HTMLTableElement>(null);
   /** Si quedan columnas por ver a la derecha: el borde lleva sombra. */
@@ -889,6 +894,7 @@ export function WatchlistTable({ rows, listId, baseCurrency, blink, hiddenColumn
     const last = [...open].pop();
     if (activeId == null || !open.has(activeId)) setActiveId(last ?? null);
   }, [open, activeId]);
+  useEffect(() => onOpened?.([...open].pop() ?? null), [open, onOpened]);
 
   const swap = (from: WatchlistRow, to: WatchlistRow) => flushSync(() => {
     setOpen((prev) => {

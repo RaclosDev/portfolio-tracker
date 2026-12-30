@@ -4,6 +4,84 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 **Formato.** Una entrada por día de despliegue, la más reciente arriba, con el título `## AAAA-MM-DD` y los cambios agrupados por área (Cálculos y renta, Seguridad, Backend, Web, Gráfico, Operación…). Cada línea dice qué cambia en una frase y termina con el número del pull request. Lo que obliga a hacer algo al desplegar (una variable nueva, una migración) va también en **Al desplegar**. Las actualizaciones de dependencias solo se apuntan si arreglan una vulnerabilidad o cambian el comportamiento.
 
+## 2026-12-30
+
+### Cartera
+
+- Una venta sin precio ni total ya no se guarda con 0 €: se pide el importe. Un 0 escrito a propósito sigue valiendo (#373).
+- Al cambiar una operación a un valor en otra divisa, el cambio es el de ese día y no un 1 (#373).
+- Una compra guardada en euros sigue en euros al abrirla, aunque la cotización sea de otra bolsa (#373).
+- Al tocar una mitad de un traspaso se retira el «Deshacer» que ya no podía cumplirse, y una mitad borrada vuelve con el importe actual (#373).
+- Corregir el importe de un traspaso entre fondos lo cambia en los dos, y «Deshacer» lo devuelve en ambos. Antes había que borrarlo y volver a apuntarlo (#366).
+- El «Deshacer» de una operación se retira al corregirla o borrarla, y respeta lo cambiado en otro dispositivo (#366).
+- Vender antes de haber comprado dice la fecha en la que faltan acciones (#366).
+- Un valor en peniques sin cotización se edita en peniques (#366).
+- Un fondo con un traspaso en camino enseña su importe y su latente; Patrimonio pone «–» en un bróker si falta un precio (#366).
+
+### Importar
+
+- Importar de varios brókeres: un split ya no se apunta dos veces, el dividendo de cada bróker entra y dos empresas con el mismo código se pueden separar (#374).
+- Lo repetido sale al final, y en tu Excel se pregunta también al cambiar la comisión o el tipo (#374).
+- Si vinculas un valor del archivo a uno de tu cartera, se recuerda en ese navegador y al mes siguiente no se duplica (#363).
+- Una compra que ya tienes apuntada con otro identificador sale como posible duplicada (#363).
+- Un valor que ya tienes en otra divisa se convierte a la guardada, en vez de bloquear el archivo (#363).
+- XTB: las tasas y comisiones que van en su propia fila se suman a su operación (#363).
+- Puedes añadir una repetida sin marcar las demás (#363).
+- Se avisa si el archivo no trae operaciones (#363).
+
+### Copias y Excel
+
+- Excel de listas: cuentan los importes y las órdenes que cambies, y la vista previa los enseña bajo cada valor (#372).
+- Un apóstrofo en el nombre de una lista ya no impide exportar (#372).
+- Excel propio: si una fila corrige una operación ya guardada, se avisa en vez de añadirla otra vez; lo escrito a mano se comprueba (#367).
+- Excel propio: conserva el sector y las notas de cada valor (#367).
+- Importar: lo que se añade sale antes que lo repetido (#367).
+- Excel de tus listas: cada hoja se propone para su lista aunque el nombre lleve símbolos o sea largo; si no se sabe cuál es, para una nueva (#364).
+- Excel de tus listas: el importe por defecto ya no queda fijado en cada valor al volver a subirlo (#364).
+- El Excel guardado como CSV conserva todos los decimales (#364).
+- Restaurar una copia ya no descuadra el efectivo en otro dispositivo abierto (#364).
+- Antes de restaurar se guarda copia también si solo hay ajustes, avisos o dibujos, y el aviso dice todo lo que cambia (#364).
+
+### Evolución y renta
+
+- El PDF hecho desde el móvil sale igual que desde el ordenador, sin columnas cortadas ni hojas en blanco (#371).
+- Renta: un nombre largo ya no esconde columnas en tableta (#371).
+- «vs índice» avisa solo cuando faltan precios del índice, y los vuelve a pedir (#371).
+- «vs índice» compara siempre los mismos días para tu cartera y para el índice; si faltan precios al empezar, no da cifra (#365).
+- El 1 de enero, «vs índice» enseña su punto y un cero ya no sale en verde (#365).
+- Las imágenes de «vs índice» y «Divisas» dicen qué línea es cada una (#365).
+- PDF del Resumen desde el móvil y de la Renta: sin gráfica ampliada ni medias hojas en blanco (#365).
+
+### Vigilar y avisos
+
+- Una orden anterior a un split ya no sale como «Orden completada» tras actualizarse la app (#369).
+- Un aviso o una orden guardados mientras la app se actualiza se vigilan a los dos minutos, no horas después (#369).
+- Quitar un valor y deshacerlo ya no repite sus avisos (#368).
+- Un precio escrito en la tabla no se pierde si caduca la sesión: se guarda al volver a entrar (#368).
+- Escape cierra solo la ventana de encima (#368).
+- Un aviso de indicador se puede cambiar a uno de precio desde el gráfico (#368).
+- «Atrás» funciona tras borrar la lista abierta (#368).
+
+### Gráfico
+
+- Una línea horizontal con aviso se puede elegir, mover y borrar; al moverla, el aviso va con ella (#375).
+- La repetición ya no enseña compras, ventas ni avisos posteriores, y su imagen lleva la fecha de la vela (#375).
+- En valores recién salidos a bolsa, las líneas hacia el futuro van al ritmo correcto (#375).
+
+### Sin conexión
+
+- Con mala cobertura la app se abre a los cinco segundos con lo último guardado, y ya no se recarga sola (#370).
+- Lo que falló al cargar se actualiza en cuanto vuelve la red (#370).
+- Si los precios tardan en llegar, se dice de cuándo son los que se ven (#370).
+
+### Acceso y ajustes
+
+- En los importes, «1.500» son mil quinientos también en Ajustes, Vigilar y operaciones (#376).
+- Al borrar la cuenta o cambiar la contraseña con el enlace, el móvil deja de pedir una huella que ya no vale (#376).
+- Recuperar la contraseña conserva el correo y la pantalla a la que ibas (#376).
+- Ajustes: el error se va al corregirlo, el foco vuelve a la contraseña equivocada, y los textos de copias y llaves dicen lo que hay (#376).
+- Modo privado: tampoco se ve la aclaración del importe que escribes (#376).
+
 ## 2026-12-28
 
 ### Avisos

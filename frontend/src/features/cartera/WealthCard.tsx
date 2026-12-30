@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { formError, toast } from '../../components/feedback.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
-import { parseDecimal, shortDate } from '../../lib/format.ts';
+import { parseMoney, shortDate } from '../../lib/format.ts';
 import { usePrivate } from '../../lib/privacy.ts';
 import type { useSavedPref } from '../../lib/savedPref.ts';
 import { cashAfter } from './applyEdits.ts';
@@ -13,7 +13,6 @@ import { useWealth } from './useWealth.ts';
 import './plan.css';
 
 const typed = (v: number | null) => (v == null ? '' : String(v).replace('.', ','));
-const amount = (raw: string) => parseDecimal(raw, { thousandsDot: true });
 
 function CashDialog({ rows, model, save, onClose }: {
   rows: BrokerWealth[]; model: CarteraModel; save: ReturnType<typeof useSavedPref>['save']; onClose: () => void;
@@ -25,7 +24,7 @@ function CashDialog({ rows, model, save, onClose }: {
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(before));
   const [added, setAdded] = useState('');
   const hidden = usePrivate();
-  const bad = Object.values(values).find((v) => v.trim() && amount(v) == null);
+  const bad = Object.values(values).find((v) => v.trim() && parseMoney(v) == null);
   const changed = brokers.filter((b) => (values[b] ?? '') !== (before.get(b) ?? ''));
   const add = () => {
     const name = added.trim();
@@ -38,7 +37,7 @@ function CashDialog({ rows, model, save, onClose }: {
     const ids = new Set(model.view.operations.map((o) => o.id));
     const counted = opened.length && !opened.some((o) => ids.has(o.id)) ? model.view.operations : opened;
     const lastOpId = Math.max(0, ...counted.map((o) => o.id));
-    save.mutate((now) => cashAfter(readCash(now), new Map(changed.map((b) => [b, amount(values[b] ?? '')])), localToday(), lastOpId), { onSuccess: () => { toast('Efectivo guardado'); onClose(); } });
+    save.mutate((now) => cashAfter(readCash(now), new Map(changed.map((b) => [b, parseMoney(values[b] ?? '')])), localToday(), lastOpId), { onSuccess: () => { toast('Efectivo guardado'); onClose(); } });
   };
   return (
     <Dialog title="Efectivo por bróker" className="plan-dialog" dirty={changed.length > 0} busy={save.isPending} onClose={onClose} footer={(
