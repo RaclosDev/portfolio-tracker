@@ -1,7 +1,7 @@
 import {
   amountBoxes, applyInstrumentChange, asksCurrency, asksNegativeAmount, computeLedger, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, freeCurrencyColumns, IMPORT_FIELDS,
   identityByTicker, importMappingProblems, importOperationType, importOptionsSchema, instrumentInputSchema,
-  normalizeImportText, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, orderRows, previewImport, rememberedOptions, sameTradeOtherFx, sameTradeOtherTicker, seenOperations, signedTypes, similarIncome, typeColumns,
+  normalizeImportText, OWN_EXPORT_FIELDS, ownFileDoubts, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, orderRows, previewImport, rememberedOptions, sameTradeOtherFx, sameTradeOtherTicker, seenOperations, signedTypes, similarIncome, typeColumns,
   type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationType, withCurrencyColumn, withKinds, withTypeColumn, writtenAmountCurrency,
 } from '@/shared';
 import { detectImportFormat, formatBroker, formatColumns, formatInstruments, previewFormat, readImportFormat, type ImportFormat } from '@/shared/cartera/importFormats.ts';
@@ -218,17 +218,23 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
     const seen = seenOperations(view.operations), otherFx = sameTradeOtherFx(view.operations), otherTicker = sameTradeOtherTicker(view.operations, view.instruments, instruments);
     const identity = identityByTicker([...view.instruments, ...instruments.filter((i) => !view.instruments.some((k) => k.ticker === i.ticker))]);
     const similar = similarIncome(view.operations, preview.flatMap((r) => r.operation && !r.skipped && !r.errors.length ? [plain.get(r.operation)!] : []), (t) => identity.get(t)?.key ?? t);
-    return preview.map((row) => {
-      const raw = row.operation ?? row.proposed, read = raw && plain.get(raw);
+    const own = ownFileDoubts(preview, view.operations);
+    return preview.map((r) => {
+      const raw = r.operation ?? r.proposed, read = raw && plain.get(raw), asked = own.get(r);
+      let row = r;
+      if (asked) {
+        const doubt = [r.doubt, asked].filter(Boolean).join(' ');
+        row = accepted.has(rowKey(r)) ? { ...r, doubt } : { ...r, doubt, operation: undefined, errors: [doubt, ...r.errors.filter((e) => e !== r.doubt)] };
+      }
       const duplicate = !!read && (seen.has(read) || similar.has(read) || ((!!row.fxFrom || !!row.lateCost) && otherFx(read)) || otherTicker(read));
       const selected = !row.skipped && !row.errors.length && !excluded.has(rowKey(row)) && (!duplicate || allowDuplicates || repeated.has(rowKey(row)));
       if (row.operation && selected) seen.add(plain.get(row.operation)!);
       return { ...row, duplicate, selected };
     });
-  }, [preview, ownBroker, view.operations, view.instruments, instruments, excluded, allowDuplicates, repeated]);
-  // Las que fallan no se añaden y salen las primeras: podían quedar varias páginas más atrás. Una apartada no se mueve al marcarla.
+  }, [preview, ownBroker, view.operations, view.instruments, instruments, excluded, accepted, allowDuplicates, repeated]);
+  // Primero las que fallan, luego las que se añaden y al final las que ya están: lo nuevo podía quedar varias páginas más atrás. Una apartada no se mueve al marcarla.
   const shown = useMemo(() => {
-    const first = (r: (typeof reviewed)[number]) => Number(r.errors.length > 0 || !!r.doubt);
+    const first = (r: (typeof reviewed)[number]) => r.errors.length > 0 || r.doubt ? 2 : Number(!r.duplicate && !r.skipped);
     return [...reviewed].sort((a, b) => first(b) - first(a));
   }, [reviewed]);
   /** Los avisos que se repiten en varias filas: se pueden marcar todas a la vez. */
