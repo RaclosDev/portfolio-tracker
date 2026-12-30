@@ -15,6 +15,7 @@ import { HighlightsSkeleton, TableSkeleton } from '../../components/Skeleton.tsx
 import { touchedKey, useTouchedOrders } from '../../components/TouchedOrders.tsx';
 import { Highlights, goToRow } from './Highlights.tsx';
 import { SideFilter, StatusFilter, filterRow, type Filter } from './StatusFilter.tsx';
+import { dayLabel } from '../../components/QuoteAge.tsx';
 import { TagFilters, filterMarket, rowType, type MarketFilter, type TypeFilter } from './TagFilters.tsx';
 import { WatchlistTable, type Tag } from './WatchlistTable.tsx';
 import { filterSide, type Side } from './side.ts';
@@ -192,6 +193,8 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
     const opened = openId == null || match.some((r) => r.item.id === openId) ? undefined : view?.rows.find((r) => r.item.id === openId);
     return opened ? [...match, opened] : match;
   }, [sided, side, filter, typed, view, openId]);
+  /** La búsqueda no encuentra nada y solo queda la ficha abierta. */
+  const unfound = !!typed.trim() && rows.length === 1 && rows[0]!.item.id === openId && !rowText(rows[0]!).includes(fold(typed.trim()));
   // «Compra 9 · Venta 6» cuentan lo que se vería con el estado y la búsqueda puestos.
   const counted = useMemo(() => {
     const q = fold(typed.trim());
@@ -238,6 +241,20 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
       {view && <StatusFilter rows={sided} side={side} bands={settings.bands} names={settings.statusNames} value={filter} onChange={setFilter} />}
       <TagFilters type={typeFilter} onType={setTypeFilter} currency={currencyFilter} currencies={currencies} onCurrency={setCurrencyFilter} market={marketFilter} onMarket={setMarketFilter} names={settings.tagNames} />
     </>
+  );
+
+  const day = dayLabel((view?.rows ?? []).map(({ quote }) => ({ quote, dayChangeEur: quote?.changePct ?? null })));
+  const nothing = (
+    <div className="empty">
+      <p>{search.trim() ? `Sin resultados para «${search.trim()}»` : 'Ningún valor con estos filtros'}</p>
+      <button
+        type="button"
+        className="btn"
+        onClick={showAll}
+      >
+        {search.trim() && !activeFilters && side === 'all' ? 'Borrar la búsqueda' : 'Ver todos'}
+      </button>
+    </div>
   );
 
   return (
@@ -327,6 +344,8 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
       )}
       {view && view.rows.length > 0 && (
         <>
+          {/* Con una ficha abierta, encima de la tabla: debajo de ella no se veía. */}
+          {unfound && nothing}
           <WatchlistTable
             rows={rows}
             listId={listId!}
@@ -346,19 +365,9 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
             holdings={isVisited ? undefined : holdings}
             allRows={locate !== null}
             side={side}
+            day={day}
           />
-          {rows.length === 0 && (
-            <div className="empty">
-              <p>{search.trim() ? `Sin resultados para «${search.trim()}»` : 'Ningún valor con estos filtros'}</p>
-              <button
-                type="button"
-                className="btn"
-                onClick={showAll}
-              >
-                {search.trim() && !activeFilters && side === 'all' ? 'Borrar la búsqueda' : 'Ver todos'}
-              </button>
-            </div>
-          )}
+          {rows.length === 0 && nothing}
         </>
       )}
     </>
