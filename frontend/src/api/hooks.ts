@@ -1,9 +1,9 @@
-import type { InstrumentInput, InstrumentPatch, ItemInput, ItemPatch, OperationInput } from '@/shared';
+import type { CarteraView, InstrumentInput, InstrumentPatch, ItemInput, ItemPatch, OperationInput } from '@/shared';
 import { keepPreviousData, notifyManager, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { invalidateUserData, reloadRestored } from './bootstrap.ts';
 import { prefetchUnseen, rememberedQuery } from './lastSeen.ts';
-import { beforeAsking, forceRefresh, USER_DATA } from './userData.ts';
+import { beforeAsking, forceRefresh, USER_DATA, withItsPrefs } from './userData.ts';
 import { api, isUnconfirmed, type SettingsPatch, type Session } from './client.ts';
 import { pollInterval, renewing } from './marketPoll.ts';
 
@@ -136,7 +136,10 @@ export function useImportBackup() {
 export function usePortfolio(refreshSeconds: number, enabled = true, live = false) {
   const full = useQuery({
     queryKey: keys.portfolio,
-    queryFn: ({ client }) => api.portfolio(false, false, client.getQueryData(keys.portfolio) === undefined),
+    queryFn: async ({ client }) => {
+      const before = client.getQueryData<CarteraView>(keys.portfolio);
+      return withItsPrefs(client, before, await api.portfolio(false, false, before === undefined), api.prefs);
+    },
     enabled,
     // En directo no hace falta repetirla: sus precios se piden aparte nada más llegar.
     refetchInterval: (query) => untilLoaded(query) || (!live && renewing(query)) || pollInterval(query.state.data && Object.values(query.state.data.quotes), refreshSeconds * 1000),
@@ -164,10 +167,10 @@ export function useOperationMutations() {
        * `clientId`: el del formulario, igual en cada reintento. `edited`: un intento anterior sin respuesta llevaba otros
        * datos; si fue ese el que se guardó, el alta devuelve el viejo y se corrige con lo que hay ahora.
        */
-      mutationFn: async ({ id, data, instrument, clientId, edited }: {
-        id?: number; data: OperationInput; instrument?: Partial<InstrumentInput>; clientId?: string; edited?: boolean;
+      mutationFn: async ({ id, data, instrument, clientId, edited, linked }: {
+        id?: number; data: OperationInput; instrument?: Partial<InstrumentInput>; clientId?: string; edited?: boolean; linked?: { id: number; version: number };
       }) => {
-        if (id) return api.updateOperation(id, data, instrument);
+        if (id) return api.updateOperation(id, data, instrument, linked);
         const saved = await api.createOperation(data, instrument, clientId);
         return edited ? api.updateOperation(saved.id, { ...data, version: saved.version }, instrument) : saved;
       },

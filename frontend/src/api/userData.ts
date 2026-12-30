@@ -89,6 +89,17 @@ export function beforeAsking(qc: QueryClient, { own = 0, newest = false } = {}) 
   };
 }
 
+/**
+ * Las preferencias nombran operaciones por su número. Si falta alguna que había (borrada, o todas con otro número tras
+ * restaurar una copia en otro dispositivo), se vuelven a pedir antes de enseñar la cartera nueva: con las de antes, el
+ * efectivo volvía a contar compras que ya contaba.
+ */
+export async function withItsPrefs<T extends { operations: readonly { id: number }[] }>(qc: QueryClient, before: T | undefined, next: T, askPrefs: () => Promise<unknown>): Promise<T> {
+  const ids = new Set(next.operations.map((o) => o.id));
+  if (before?.operations.some((o) => !ids.has(o.id))) await qc.fetchQuery({ queryKey: ['prefs'], queryFn: askPrefs, staleTime: 0 }).catch(() => undefined);
+  return next;
+}
+
 /** «Actualizar»: la petición que se salta la caché del servidor. Va aparte de la consulta: guardar algo no la cancela. */
 export async function forceRefresh<T>(qc: QueryClient, queryKey: QueryKey, ask: () => Promise<T>): Promise<void> {
   const put = beforeAsking(qc);

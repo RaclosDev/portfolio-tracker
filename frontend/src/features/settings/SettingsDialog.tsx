@@ -383,11 +383,11 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     };
     try {
       const before: ExtraCards = { wealth: savedCards.wealth, targets: savedCards.targets };
-      if (cardsChanged) await savedCards.save.mutateAsync(cards);
+      if (cardsChanged) await savedCards.save.mutateAsync(() => cards);
       // Solo lo que cambia: con el objeto entero se pisaba lo guardado mientras tanto en otro dispositivo.
       const res = await update.mutateAsync(settingsPatch(next, base)).catch((e: unknown) => {
         // O se guarda todo o nada: «Cancelar» tiene que dejarlo como estaba.
-        if (cardsChanged) savedCards.save.mutate(before);
+        if (cardsChanged) savedCards.save.mutate(() => before);
         throw e;
       });
       saved.current = res;
@@ -431,7 +431,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     const ok = await confirmAction({
       title: 'Importar copia completa',
       message:
-        'Importar REEMPLAZA todas las listas y valores actuales por los del fichero, y también la cartera, los dibujos del gráfico y las preferencias si el fichero los trae.\n\n' +
+        'Importar REEMPLAZA todas las listas y valores actuales por los del fichero, y también la cartera, los ajustes, los avisos de precio, los dibujos del gráfico y las preferencias si el fichero los trae.\n\n' +
         'Antes se guarda automáticamente una copia de lo actual en «Copias».',
       confirmLabel: 'Importar y reemplazar',
       danger: true,
@@ -876,7 +876,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
                       const button = e.currentTarget;
                       const ok = await confirmAction({
                         title: 'Restaurar copia',
-                        message: 'Restaurar esta copia REEMPLAZA las listas, valores y cartera actuales, y también los dibujos del gráfico y las preferencias si la copia los trae (las copias antiguas no los llevan). Antes se guarda una copia de lo actual.',
+                        message: 'Restaurar esta copia REEMPLAZA las listas, la cartera, los ajustes y los avisos de precio actuales, y también los dibujos del gráfico y las preferencias si la copia los trae. Antes se guarda una copia de lo actual.',
                         confirmLabel: 'Restaurar',
                         danger: true,
                       });

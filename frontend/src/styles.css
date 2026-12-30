@@ -2795,7 +2795,9 @@ html.is-refreshing body::before { opacity: 1; transform: translateY(40px); anima
     --bg: #fff; --surface: #fff; --surface-2: #f3f4f6; --border: #d4d8de; --text: #111418; --text-2: #4b5563;
     --chrome: #fff; --shadow: none;
   }
-  .table-wrap { break-inside: auto; }
+  .table-wrap, .renta-block { break-inside: auto; }
+  .renta-block .pcard__head { break-after: avoid; }
+  .renta-list li { break-inside: avoid; }
 }
 /* Tableta en horizontal: sin el carril de valores a la izquierda (172 px), que dejaba el gráfico más estrecho que
    en vertical y, en En cartera, cortaba los datos por la derecha. Se cambia de valor tocando otra fila. */
