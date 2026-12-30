@@ -21,6 +21,14 @@ export async function savePref(qc: QueryClient, key: string, value: unknown) {
 export function useSavedPref(key: string) {
   const qc = useQueryClient();
   const prefs = usePrefs();
-  const save = useMutation({ mutationFn: (value: unknown) => savePref(qc, key, value) });
+  /** `change`: lo que se guarda sobre lo que tenga ahora la cuenta, que otro dispositivo puede haber cambiado o restaurado. Sin resultado, no se guarda nada. */
+  const save = useMutation({
+    mutationFn: async (change: (now: unknown) => unknown) => {
+      const value = change((await api.prefs())[key]);
+      if (value === undefined) return false;
+      await savePref(qc, key, value);
+      return true;
+    },
+  });
   return { value: prefs.data?.[key], ready: prefs.data !== undefined, save };
 }

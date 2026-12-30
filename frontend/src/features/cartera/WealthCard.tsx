@@ -1,4 +1,4 @@
-import { localToday, type BrokerWealth, type CashBalances } from '@/shared';
+import { localToday, readCash, type BrokerWealth } from '@/shared';
 import { useState } from 'react';
 import { Dialog } from '../../components/Dialog.tsx';
 import { formError, toast } from '../../components/feedback.tsx';
@@ -15,13 +15,13 @@ import './plan.css';
 const typed = (v: number | null) => (v == null ? '' : String(v).replace('.', ','));
 const amount = (raw: string) => parseDecimal(raw, { thousandsDot: true });
 
-function CashDialog({ rows, model, cash, save, onClose }: {
-  rows: BrokerWealth[]; model: CarteraModel; cash: CashBalances; save: ReturnType<typeof useSavedPref>['save']; onClose: () => void;
+function CashDialog({ rows, model, save, onClose }: {
+  rows: BrokerWealth[]; model: CarteraModel; save: ReturnType<typeof useSavedPref>['save']; onClose: () => void;
 }) {
   const [brokers, setBrokers] = useState(() => [...new Set([...rows.map((r) => r.broker), ...model.brokers])]);
   // Como estaba al abrir: lo que llegue después (otro dispositivo, una operación) no cuenta como tocado aquí.
   const [before] = useState(() => new Map(rows.map((r) => [r.broker, typed(r.cashEur)])));
-  const [lastOpId] = useState(() => Math.max(0, ...model.view.operations.map((o) => o.id)));
+  const [opened] = useState(model.view.operations);
   const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(before));
   const [added, setAdded] = useState('');
   const hidden = usePrivate();
@@ -34,8 +34,11 @@ function CashDialog({ rows, model, cash, save, onClose }: {
   };
   const submit = () => {
     // Solo cambia lo que se ha tocado: el resto sigue contando desde el día en que se puso.
-    const next = cashAfter(cash, new Map(changed.map((b) => [b, amount(values[b] ?? '')])), localToday(), lastOpId);
-    save.mutate(next, { onSuccess: () => { toast('Efectivo guardado'); onClose(); } });
+    // Con una copia restaurada mientras tanto, las operaciones de entonces tienen otro número.
+    const ids = new Set(model.view.operations.map((o) => o.id));
+    const counted = opened.length && !opened.some((o) => ids.has(o.id)) ? model.view.operations : opened;
+    const lastOpId = Math.max(0, ...counted.map((o) => o.id));
+    save.mutate((now) => cashAfter(readCash(now), new Map(changed.map((b) => [b, amount(values[b] ?? '')])), localToday(), lastOpId), { onSuccess: () => { toast('Efectivo guardado'); onClose(); } });
   };
   return (
     <Dialog title="Efectivo por bróker" className="plan-dialog" dirty={changed.length > 0} busy={save.isPending} onClose={onClose} footer={(
@@ -67,7 +70,7 @@ function CashDialog({ rows, model, cash, save, onClose }: {
 /** Valores y efectivo de cada bróker: lo que tienes en total y lo que queda libre para comprar. */
 export function WealthCard({ model }: { model: CarteraModel }) {
   const eur = useEur();
-  const { rows, cash, cashEur, ready, save } = useWealth(model);
+  const { rows, cashEur, ready, save } = useWealth(model);
   const [editing, setEditing] = useState(false);
   const { valueEur, missing } = model.valuation.summary;
   const known = cashEur != null;
@@ -107,7 +110,7 @@ export function WealthCard({ model }: { model: CarteraModel }) {
           {rows.some((r) => (r.cashEur ?? 0) < 0) && <p className="muted small">Un saldo en negativo suele ser un ingreso sin apuntar: edita el efectivo.</p>}
         </>
       )}
-      {editing && <CashDialog rows={rows} model={model} cash={cash} save={save} onClose={() => { save.reset(); setEditing(false); }} />}
+      {editing && <CashDialog rows={rows} model={model} save={save} onClose={() => { save.reset(); setEditing(false); }} />}
     </section>
   );
 }
