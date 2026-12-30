@@ -103,6 +103,7 @@ export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[
         { text: `Tu cartera ${pct(mine[last])} · ${bench.name} ${pct(index[last])} (${pp(gap(last))})`, color: color('--text', '#000'), weight: 650 },
         { text: rangeLabel(points[0]!.date, points[last]!.date).replace(/^./, (c) => c.toUpperCase()), color: color('--text-2', '#666') },
       ],
+      rows: [[{ text: '— Tu cartera', color: color('--accent', '#000') }, { text: `- - ${bench.name}`, color: color('--chart-3', '#000') }]],
       footer: { text: `Cartera ponderada por tiempo; ${bench.name} con dividendos`, color: color('--text-2', '#666') },
     });
     if (!canvas) return;
