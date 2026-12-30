@@ -1,4 +1,4 @@
-import { brokerShares, NO_BROKER, displayTicker, localToday, type HoldingRow, type Quote, type TickerLedger, type WatchlistRow } from '@/shared';
+import { brokerShares, NO_BROKER, sharesAt, displayTicker, localToday, type HoldingRow, type Quote, type TickerLedger, type WatchlistRow } from '@/shared';
 import type { OperationDraft } from '../cartera/OperationDialog.tsx';
 
 /** De la fila, lo que hace falta para cada borrador: una orden tocada no trae más. */
@@ -28,8 +28,8 @@ const sameSymbol = (a: string | null | undefined, b: string) => a?.toUpperCase()
 
 /** El bróker donde tienes más acciones y cuántas hay en él (null: sin bróker apuntado). */
 export function mainBroker(t: Pick<TickerLedger, 'shares' | 'sharesByBroker'>): { broker: string | null; shares: number } {
-  const [name, shares] = brokerShares(t).sort((a, b) => b[1] - a[1])[0] ?? [NO_BROKER, t.shares];
-  return { broker: name === NO_BROKER ? null : name, shares: Math.min(shares, t.shares) };
+  const name = brokerShares(t).sort((a, b) => b[1] - a[1])[0]?.[0] ?? NO_BROKER;
+  return { broker: name === NO_BROKER ? null : name, shares: sharesAt(t, name) };
 }
 
 /** El valor de la cartera: el de la bolsa de la fila si lo tienes en ella (mismo ISIN en dos bolsas) y, si no, el que tengas. */

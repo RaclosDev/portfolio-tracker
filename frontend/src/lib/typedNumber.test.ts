@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { splitRatio, tidy, understood } from './typedNumber.ts';
+import { positionPart, splitRatio, tidy, typedShares, understood } from './typedNumber.ts';
 
 describe('cómo se ha entendido un número tecleado', () => {
   it('«1.500» se enseña como 1,5 (el punto es la tecla decimal)', () => {
@@ -38,4 +38,22 @@ it('una cantidad que se escribe en un campo va sin restos de sumar decimales', (
   expect(tidy(Array.from({ length: 12 }, () => 5.123).reduce((s, x) => s + x, 0))).toBe(61.476);
   expect(tidy(58 * 0.1)).toBe(5.8);
   expect(tidy(0.00012345)).toBe(0.00012345);
+});
+
+describe('la parte de una posición que se vende', () => {
+  const parts = (held: number) => [0.25, 0.5, 0.75, 1].map((f) => typedShares(positionPart(held, f)));
+  it('acciones enteras: enteras, y al menos una', () => {
+    expect(parts(545)).toEqual(['136', '273', '409', '545']);
+    expect(parts(1)).toEqual(['1', '1', '1', '1']);
+  });
+  it('un fondo o acciones con decimales: la parte exacta', () => {
+    expect(parts(61.476)).toEqual(['15,369', '30,738', '46,107', '61,476']);
+    expect(typedShares(positionPart(233.33333333, 0.75))).toBe('175');
+    expect(typedShares(positionPart(233.33333333, 1))).toBe('233,33333333');
+  });
+  it('poco Bitcoin: el 25 % de 0,001 es 0,00025, no 0,0003', () => {
+    expect(parts(0.001)).toEqual(['0,00025', '0,0005', '0,00075', '0,001']);
+    expect(parts(0.0005)).toEqual(['0,000125', '0,00025', '0,000375', '0,0005']);
+    expect(parts(0.000003)).toEqual(['0,00000075', '0,0000015', '0,00000225', '0,000003']);
+  });
 });

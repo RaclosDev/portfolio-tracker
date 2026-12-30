@@ -2,6 +2,7 @@ package com.cartera.util;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
+import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.Locale;
@@ -10,6 +11,7 @@ import java.util.Locale;
 public final class Money {
 
     private static final MathContext FIFTEEN = new MathContext(15);
+    private static final BigDecimal TEN_THOUSAND = BigDecimal.valueOf(10_000);
     private static final Locale ES = Locale.forLanguageTag("es-ES");
 
     private Money() {
@@ -26,10 +28,14 @@ public final class Money {
         return x < 0 && v != 0 ? -v : v;
     }
 
-    /** Número en español con hasta cuatro decimales (1234,5; 12.345). Como el navegador: sin punto hasta 10.000. */
+    /**
+     * Número en español con hasta ocho decimales, los de una criptomoneda (1234,5; 0,00001234). Como el navegador
+     * ({@code formatNumber}): sin punto hasta 10.000 y la mitad, hacia fuera del cero.
+     */
     public static String format(double n) {
-        DecimalFormat f = new DecimalFormat("#,##0.####", DecimalFormatSymbols.getInstance(ES));
-        f.setGroupingUsed(Math.abs(n) >= 10_000);
-        return f.format(n);
+        BigDecimal rounded = BigDecimal.valueOf(n).setScale(8, RoundingMode.HALF_UP);
+        DecimalFormat f = new DecimalFormat("#,##0.########", DecimalFormatSymbols.getInstance(ES));
+        f.setGroupingUsed(rounded.abs().compareTo(TEN_THOUSAND) >= 0);
+        return f.format(rounded);
     }
 }

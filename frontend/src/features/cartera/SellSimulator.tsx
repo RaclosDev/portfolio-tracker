@@ -6,7 +6,7 @@ import { mainBroker } from '../items/boughtDraft.ts';
 import { firstInvalidNumber, money, parseDecimal, qty, share, shortDate } from '../../lib/format.ts';
 import { usePrivate } from '../../lib/privacy.ts';
 import { numberProblem } from '../../lib/numberProblem.ts';
-import { tidy } from '../../lib/typedNumber.ts';
+import { positionPart, tidy, typedShares } from '../../lib/typedNumber.ts';
 import { signed, type CarteraModel } from './model.ts';
 import type { OperationDraft } from './OperationDialog.tsx';
 
@@ -41,8 +41,7 @@ export function SellSimulator({ model, ticker, name, fund, price, currency, fxRa
   const held = tidy(t?.shares ?? 0);
   const unit = fund ? 'participaciones' : 'acciones';
   const hidden = usePrivate();
-  const whole = Number.isInteger(held);
-  const [shares, setShares] = useState(typed(held));
+  const [shares, setShares] = useState(typedShares(held));
   const [at, setAt] = useState(price != null ? typed(price) : '');
   const [fees, setFees] = useState('');
   const bad = firstInvalidNumber([shares, at, fees]);
@@ -68,10 +67,7 @@ export function SellSimulator({ model, ticker, name, fund, price, currency, fxRa
   const r = result ?? last;
   const sharesBad = !!firstInvalidNumber([shares]);
   const tooMany = n > held + 1e-6;
-  const part = (f: number) => {
-    const v = held * f;
-    return typed(whole ? Math.max(1, Math.round(v)) : Math.round(v * 1e4) / 1e4);
-  };
+  const part = (f: number) => typedShares(positionPart(held, f));
   // Una venta es de un solo bróker: si en el principal no hay tantas, se elige al apuntarla.
   const main = t ? mainBroker(t) : null;
   const sellFrom = { broker: main && n <= main.shares + 1e-6 ? main.broker : null };
@@ -99,8 +95,8 @@ export function SellSimulator({ model, ticker, name, fund, price, currency, fxRa
         </div>
       <div className="sell-sim__parts" role="group" aria-label="Qué parte vender">
         {([[0.25, '25 %'], [0.5, 'Mitad'], [0.75, '75 %'], [1, 'Todo']] as const).map(([f, label]) => (
-          <button key={f} type="button" className="btn btn--small" aria-pressed={shares === (f === 1 ? typed(held) : part(f))}
-            onClick={() => setShares(f === 1 ? typed(held) : part(f))}>{label}</button>
+          <button key={f} type="button" className="btn btn--small" aria-pressed={shares === part(f)}
+            onClick={() => setShares(part(f))}>{label}</button>
         ))}
       </div>
         <div className="field">
