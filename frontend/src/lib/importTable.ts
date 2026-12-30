@@ -66,8 +66,8 @@ export const normalize = (h: unknown) =>
 
 /** Los títulos de cada campo, del que mejor encaja al que peor: con dos columnas posibles gana la mejor, no la primera. */
 const RULES: [Field, ...RegExp[]][] = [
-  ['symbol', /^(ticker|simbolo|symbol)$/, /^codigo$/],
-  ['isin', /^isin$/],
+  ['symbol', /^(ticker|simbolo|symbol)$/, /^codigo( (del )?valor)?$/],
+  ['isin', /^isin$/, /^(cod(igo)? )?isin( code| (del )?valor)?$/],
   ['name', /^(nombre|empresa|compania|name)$/, /^(accion|acciones nombre)$/, /^valor$/],
   ['buy1', /^(p|precio)? ?(de )?com(pra)? ?1$/],
   ['buy2', /^(p|precio)? ?(de )?com(pra)? ?2$/],
