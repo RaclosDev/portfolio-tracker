@@ -263,6 +263,39 @@ test('con un panel maximizado las fechas no se cortan, y añadir un indicador o 
   await expect.poll(async () => (await layout()).rows).toBe(4);
 });
 
+test('con un panel plegado entre dos, tirar de cualquiera de sus bordes cambia el alto del siguiente', async ({ page, isMobile }) => {
+  await page.setViewportSize({ width: isMobile ? 412 : 1280, height: 1000 });
+  const { chart, prefs } = await open(page, false, [RSI, MACD]);
+  const bar = chart.getByRole('toolbar', { name: 'Panel 2', exact: true });
+  if (isMobile) await bar.getByRole('button', { name: 'Opciones del panel' }).click();
+  await bar.getByRole('button', { name: 'Plegar el panel' }).click();
+  const panes = () => chart.evaluate((el) => Array.from(el.querySelectorAll<HTMLElement>('.xp-candles__chart tr')).filter((e) => e.offsetHeight > 12 && e.querySelector('canvas')).map((e) => { const b = e.getBoundingClientRect(); return { x: b.x, top: b.top, h: b.height }; }));
+  await expect.poll(async () => (await panes())[1]!.h).toBeLessThan(40);
+  const touch = isMobile ? await page.context().newCDPSession(page) : null;
+  const drag = async (n: number, dy: number) => {
+    const p = (await panes())[n]!;
+    const [x, y] = [p.x + 150, p.top - 1];
+    if (touch) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      for (let i = 1; i <= 6; i++) await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + (dy * i) / 6 }] });
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      return;
+    }
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + dy, { steps: 6 });
+    await page.mouse.up();
+  };
+  for (const [n, dy] of [[2, -40], [2, 20], [1, -30]] as const) {
+    const before = await panes();
+    await drag(n, dy);
+    await expect.poll(async () => Math.abs((await panes())[2]!.h - before[2]!.h + dy)).toBeLessThanOrEqual(2);
+    expect(Math.abs((await panes())[1]!.h - before[1]!.h)).toBeLessThanOrEqual(1);
+  }
+  await expect.poll(() => (prefs['watchlist.velas.alturas'] as Record<string, number> | undefined)?.m).toBeGreaterThan(0.35);
+  expect(prefs['watchlist.velas.alturas']).not.toHaveProperty('r');
+});
+
 test('lo comparado se vuelve a pedir cada minuto, como el valor, y no durante la repetición', async ({ page, isMobile }) => {
   test.skip(!!isMobile, 'Es la misma consulta en los dos.');
   await page.clock.install();

@@ -12,6 +12,7 @@ import {
   PriceScaleMode,
   type AutoscaleInfo,
   type IChartApi,
+  type IPaneApi,
   type IPriceLine,
   type ISeriesApi,
   type Logical,
@@ -96,7 +97,7 @@ import { alignCompare } from './chart/compareAlign.ts';
 import { linePoints, loadPoints, type Point } from './chart/seriesUpdate.ts';
 import { useRovingToolbar } from './chart/useRovingToolbar.ts';
 import { legible } from './chart/legible.ts';
-import { heightsAfterDrag, staysMaximized } from './chart/paneHeights.ts';
+import { dragPair, heightsAfterDrag, moveBorder, staysMaximized } from './chart/paneHeights.ts';
 import {
   defaultParams,
   IND_COLORS,
@@ -2031,8 +2032,42 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
       // Tirar del borde de un plegado no lo abre: vuelve a su franja.
       if (state.collapsed.length) applyStretchRef.current();
     });
-    box.addEventListener('pointerup', save);
-    return () => box.removeEventListener('pointerup', save);
+    // El borde de un plegado reparte entre los abiertos de cada lado; la librería solo mueve los dos que lo tocan.
+    let border: { y: number; pair: [number, number]; panes: IPaneApi<Time>[]; factors: number[]; heights: number[] } | null = null;
+    let mine = false;
+    const onDown = (e: PointerEvent) => {
+      const row = e.target instanceof Element && e.isPrimary && e.button === 0 ? e.target.closest('tr') : null;
+      const panes = chartRef.current?.panes() ?? [];
+      const at = row ? panes.findIndex((p, i) => i > 0 && p.getHTMLElement()?.previousElementSibling === row) : -1;
+      const folded = panes.map((_, i) => i > 0 && live2.current.collapsed.includes(paneKeysRef.current[i] ?? ''));
+      mine = at > 0 && (!!folded[at] || !!folded[at - 1]);
+      const pair = mine ? dragPair(folded, at) : null;
+      if (!pair) return;
+      border = { y: e.clientY, pair, panes, factors: panes.map((p) => p.getStretchFactor()), heights: panes.map((p) => p.getHeight()) };
+      (e.target as Element).setPointerCapture(e.pointerId);
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!border) return;
+      const { y, pair, panes, factors, heights } = border;
+      moveBorder(pair, factors, heights, e.clientY - y).forEach((f, k) => panes[pair[k]!]!.setStretchFactor(f));
+    };
+    const onEnd = () => { border = null; };
+    const onCancel = () => { if (border) { border = null; applyStretchRef.current(); } };
+    const block = (e: Event) => {
+      if (!mine) return;
+      e.stopPropagation();
+      if (e.cancelable) e.preventDefault();
+    };
+    const off = new AbortController();
+    const capture = { capture: true, passive: false, signal: off.signal };
+    box.addEventListener('pointerdown', onDown, capture);
+    box.addEventListener('mousedown', block, capture);
+    box.addEventListener('touchstart', block, capture);
+    box.addEventListener('pointermove', onMove, { signal: off.signal });
+    box.addEventListener('pointerup', onEnd, { signal: off.signal });
+    box.addEventListener('pointerup', save, { signal: off.signal });
+    box.addEventListener('pointercancel', onCancel, { signal: off.signal });
+    return () => off.abort();
   }, [hasData, setPaneHeights]);
 
   // Al salir de pantalla completa, el gráfico vuelve a quedar donde estaba (antes caía fuera de la vista tras girar).
