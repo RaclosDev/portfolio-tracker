@@ -1,0 +1,20 @@
+{
+  "symbol": { "vale": ["SAN.MC", { "letras": 32 }], "noVale": [{ "letras": 33 }, "", null] },
+  "ticker": { "vale": [{ "letras": 32 }, null], "noVale": [{ "letras": 33 }] },
+  "isin": { "vale": ["ES0113900J37", null], "noVale": [{ "letras": 13 }, "ES01-1390"] },
+  "name": { "vale": ["a", { "letras": 120 }], "noVale": [{ "letras": 121 }] },
+  "buyPrices": { "vale": [[0.0001], [1e308], [3, 2, 1]], "noVale": [[0], [-1], ["x"], [4, 3, 2, 1]] },
+  "brokerTarget": { "vale": [0.0001, 1e308], "noVale": [0, -1, "x"] },
+  "brokerName": { "vale": ["a", { "letras": 40 }], "noVale": [{ "letras": 41 }] },
+  "investAmount": { "vale": [0.0001, 1e308], "noVale": [0, -1, "x"] },
+  "sharesOverride": { "vale": [1, 2147483647], "noVale": [0, 0.3, -1, 2147483648, "x"] },
+  "orderActive": { "vale": [true, false], "noVale": [] },
+  "orderPrice": { "vale": [0.0001, 1e308], "noVale": [0, -1, "x"] },
+  "orderUntil": { "vale": ["1000-01-01", "2028-02-29", "9999-12-31"], "noVale": ["2027-02-29", "2027-13-01", "10000-01-01", "x"] },
+  "sellPrices": { "vale": [[0.0001], [1e308], [1, 2, 3]], "noVale": [[0], [-1], ["x"], [1, 2, 3, 4]] },
+  "sellOrderActive": { "vale": [true, false], "noVale": [] },
+  "sellOrderPrice": { "vale": [0.0001, 1e308], "noVale": [0, -1, "x"] },
+  "sellOrderUntil": { "vale": ["1000-01-01", "2028-02-29", "9999-12-31"], "noVale": ["2027-02-29", "2027-13-01", "10000-01-01", "x"] },
+  "notes": { "vale": ["a", { "letras": 2000 }], "noVale": [{ "letras": 2001 }] },
+  "mutedUntil": { "vale": ["2027-01-01", "always", null], "noVale": ["siempre", "01/01/2027"] }
+}

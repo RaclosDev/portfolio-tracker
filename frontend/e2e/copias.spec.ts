@@ -232,3 +232,38 @@ test('dos filas que son el mismo valor, una por su ISIN y otra por su ticker: cu
     { symbol: 'IBE.MC', buyPrices: [13] },
   ]);
 });
+
+test('una celda que no vale se queda fuera sin parar el Excel, y si el servidor rechaza una fila se dice la del archivo (496 a 498)', async ({ page }) => {
+  const s = await mockServer(page);
+  const sent: unknown[] = [];
+  s.intercept = async (route, path) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (path === '/api/market/listings') await route.fulfill({ json: [{ symbol: 'SAN.MC', name: 'x', exchange: 'x', type: 'EQUITY', currency: 'EUR', price: 1, priceOnly: false }] });
+    else if (path === '/api/market/quotes') {
+      const symbols = query.get('symbols')!;
+      if (symbols.length > 4000) await route.fulfill({ status: 400, json: { error: 'x' } });
+      else await route.fulfill({ json: symbols.split(',').filter((x) => /^(SAN|ITX|IBE)\.MC$/.test(x)).map((symbol) => ({ symbol, name: symbol, price: 4, currency: 'EUR', quoteType: 'EQUITY' })) });
+    } else if (path === '/api/lists/1/import') {
+      sent.push((route.request().postDataJSON() as { items: unknown }).items);
+      if (sent.length === 1) await route.fulfill({ status: 400, json: { error: 'Revisa los datos enviados.', issues: ['Fila 2 · name: el tamaño debe estar entre 0 y 120'] } });
+      else await route.fulfill({ json: { created: 3, updated: 0 } });
+    } else return false;
+    return true;
+  };
+  await openCopies(page);
+  await page.locator('input[type=file][accept*="csv"]').first().setInputFiles({ name: 'Marisa.csv', mimeType: 'text/csv', buffer: Buffer.from(
+    `Mis valores\nCódigo valor;ISIN;Empresa;Compra 1;Acciones a comprar;Orden;Precio orden\n11390;ES0113900J37;Santander;3,9;256,41;Sí;\n${'texto '.repeat(900)};;;;;;\nITX;;${'I'.repeat(130)};40;0,32;No;38\nIBE;;Iberdrola;13;;;\n;;Total;;;2;\n`) });
+  const dialog = page.locator('.import-dialog');
+  await expect(dialog.getByText('3 de 4 valores listos')).toBeVisible({ timeout: 20_000 });
+  await expect(dialog.getByText(`Fila 5: «${'I'.repeat(40)}…» en «Nombre» no es válido y no se importa.`)).toBeVisible();
+  await expect(dialog.getByText('Fila 5: «0,32» en «Acciones fijadas» no es válido y no se importa.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Importar 3' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Fila 5, «Nombre»: el tamaño debe estar entre 0 y 120');
+  await dialog.getByRole('button', { name: 'Importar 3' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(sent[1]).toEqual([
+    { symbol: 'SAN.MC', name: 'Santander', buyPrices: [3.9], sharesOverride: 256, orderActive: true, orderPrice: 3.9, orderUntil: null },
+    { symbol: 'ITX.MC', buyPrices: [40], orderActive: false, orderPrice: null, orderUntil: null },
+    { symbol: 'IBE.MC', name: 'Iberdrola', buyPrices: [13] },
+  ]);
+});
