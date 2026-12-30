@@ -2121,7 +2121,6 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   :is(.renta-table, .ticker-lots, .ticker-ops, .portfolio-annual .cartera-table) > :is(thead, tbody, tfoot) > tr > :is(th, td):first-child {
     position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: inset -1px 0 var(--border);
   }
-  .renta-table .name { white-space: normal; }
   .renta-table > tbody > tr > td:first-child { max-width: 120px; }
 }
 
@@ -2196,12 +2195,13 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 .renta-table tbody { display: table-row-group; }
 .renta-table tfoot { border-top: 2px solid var(--border); font-weight: 600; }
 .renta-table tfoot th { position: static; background: none; color: var(--text); font-size: inherit; text-align: left; }
+.renta-table .name { white-space: normal; }
 .renta-table .badge { margin-right: 4px; }
 @media (max-width: 600px) {
   .renta-table { font-size: var(--fs-xs); }
   .renta-table :is(th, td) { padding: 9px 5px; }
   .renta-table td:first-child { white-space: normal; min-width: 8.5em; }
-  .renta-table td:first-child .name { white-space: normal; overflow-wrap: anywhere; }
+  .renta-table td:first-child .name { overflow-wrap: anywhere; }
   .renta-hero__figure { font-size: var(--fs-3xl); }
 }
 .renta__h {
@@ -2231,6 +2231,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
   .import-preview table.wl-table tbody tr.row td.al-right { text-align: right !important; }
 }
 .import-preview td:first-child { padding: 0; }
+.import-plan { display: block; white-space: normal; }
 .import-preview td input[type='checkbox'] { width: 18px; height: 18px; margin: 13px; }
 .ticker-hl { margin-top: 10px; }
 .ticker-ops { max-height: 300px; overflow-y: auto; }

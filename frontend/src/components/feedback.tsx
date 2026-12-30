@@ -19,10 +19,10 @@ export interface ToastAction {
   group?: { key: string; text: (n: number) => string };
   /** Lo que se deshace («operation:7»): un aviso posterior sobre lo mismo lo retira, que ya no se podría deshacer. */
   about?: string;
-  /** Lo demás que ha cambiado a la vez, con el mismo efecto. */
+  /** Lo demás que ha cambiado a la vez, con el mismo efecto: retira sus avisos y, si este lleva `about` y cambia después, se retira él. */
   over?: string[];
 }
-interface Step { run: ToastAction['onClick']; message: string; about?: string }
+interface Step { run: ToastAction['onClick']; message: string; about?: string; over?: string[] }
 interface Toast {
   id: number;
   message: string;
@@ -56,20 +56,20 @@ const subscribe = (l: () => void) => {
 function retire(list: Toast[], stale: (string | undefined)[]): Toast[] {
   return list.flatMap((t) => {
     if (t.running) return [t];
-    const steps = t.steps.filter((s) => !s.about || !stale.includes(s.about));
+    const steps = t.steps.filter((s) => ![s.about, ...(s.over ?? [])].some((x) => x && stale.includes(x)));
     if (steps.length === t.steps.length) return [t];
     return steps.length ? [{ ...t, steps, message: steps.length > 1 && t.action?.group ? t.action.group.text(steps.length) : steps[0]!.message }] : [];
   });
 }
 
-export function toast(message: string, opts: { kind?: 'ok' | 'error'; action?: ToastAction; duration?: number } = {}) {
+export function toast(message: string, opts: { kind?: 'ok' | 'error'; action?: ToastAction; duration?: number; /** Lo que acaba de cambiar sin ofrecer deshacerlo. */ changed?: string[] } = {}) {
   const kind = opts.kind ?? 'ok';
   // Con acción (Deshacer) o error se deja más tiempo para leerlo y reaccionar: en el móvil, 8 s no daban.
   const duration = opts.duration ?? (opts.action ? 15000 : kind === 'error' ? 7000 : 3500);
   const group = opts.action?.group;
-  if (opts.action) toasts = retire(toasts, [opts.action.about, ...(opts.action.over ?? [])]);
+  toasts = retire(toasts, [opts.action?.about, ...(opts.action?.over ?? []), ...(opts.changed ?? [])]);
   const joined = group && toasts.find((x) => x.action?.group?.key === group.key && !x.running);
-  const steps = [...(joined?.steps ?? []), ...(opts.action ? [{ run: opts.action.onClick, message, about: opts.action.about }] : [])];
+  const steps = [...(joined?.steps ?? []), ...(opts.action ? [{ run: opts.action.onClick, message, about: opts.action.about, over: opts.action.about ? opts.action.over : undefined }] : [])];
   const t: Toast = { id: nextId++, message: joined && steps.length > 1 ? group.text(steps.length) : message, kind, action: opts.action, steps, duration };
   // El mismo aviso otra vez sustituye al anterior, salvo que lleve su propio «Deshacer»: se perdería.
   const rest = toasts.filter((x) => x !== joined && (x.message !== message || (x.action && x.kind === 'ok')));

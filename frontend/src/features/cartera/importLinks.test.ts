@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyInstrumentChange, importOptionsSchema, sameTradeOtherFx, sameTradeOtherTicker, seenOperations, type Instrument, type OperationData } from '@/shared';
+import { applyInstrumentChange, importOptionsSchema, sameOperations, sameTradeOtherTicker, type Instrument, type OperationData } from '@/shared';
 import { detectImportFormat, formatInstruments, previewFormat, readImportFormat } from '@/shared/cartera/importFormats.ts';
 import { parseCsv } from '../../lib/importTable.ts';
 import { linkedChange, nextLinks, readImportLinks, saveImportLinks } from './importLinks.ts';
@@ -20,10 +20,10 @@ const FX = { USD: 1.1429 } as Record<string, number>;
 function month(csv: string, source: string, cartera: { ops: OperationData[]; inst: Instrument[] }, change: Record<string, Partial<Instrument>> = {}) {
   const rows = parseCsv(csv), { format, headerIndex } = detectImportFormat(rows)!, read = readImportFormat(format, rows, headerIndex, importOptionsSchema.parse({ columns: {} }));
   const plain = formatInstruments(read, cartera.inst), links = readImportLinks(source);
-  const used = plain.map((i) => applyInstrumentChange(i, change[i.key] ?? linkedChange(links, i.key, cartera.inst)));
-  const seen = seenOperations(cartera.ops), otherFx = sameTradeOtherFx(cartera.ops), otherTicker = sameTradeOtherTicker(cartera.ops, cartera.inst, used);
-  const ops = previewFormat(read, used, undefined, (c) => FX[c]).flatMap((r) => r.operation ? [r.operation] : []), fresh = ops.filter((o) => !seen.has(o) && !otherFx(o) && !otherTicker(o));
-  saveImportLinks(source, nextLinks(links, plain, used));
+  const used = plain.map((i) => applyInstrumentChange(i, change[i.key] ?? linkedChange(links, i.key, cartera.inst, cartera.ops)));
+  const preview = previewFormat(read, used, undefined, (c) => FX[c]), same = sameOperations(preview, { registered: cartera.ops, existing: cartera.inst, incoming: used });
+  const fresh = preview.flatMap((r) => r.operation && !same.has(r) ? [r.operation] : []);
+  saveImportLinks(source, nextLinks(links, plain, used, preview.flatMap((r) => r.proposed ?? []), cartera.ops));
   const added = used.filter((i) => fresh.some((o) => o.ticker === i.ticker) && !cartera.inst.some((k) => k.ticker === i.ticker)).map(({ key: _, problem: __, file: ___, ...i }) => i);
   return { fresh: fresh.map((o) => o.ticker), cartera: { ops: [...cartera.ops, ...fresh], inst: [...cartera.inst, ...added] } };
 }
@@ -60,9 +60,20 @@ describe('valores vinculados a mano al importar (315)', () => {
     month(REVOLUT, 'Revolut|', start, { AAPL: APPLE });
     expect(month(REVOLUT, 'Revolut|', { ops: [], inst: [] }).fresh).toEqual(['AAPL', 'MSFT']);
   });
+  it('al restaurar la copia de antes se olvida el vínculo, pero no el de meses anteriores (362)', () => {
+    const first = month(REVOLUT, 'Revolut|', start, { AAPL: APPLE });
+    month(NEXT, 'Revolut|', first.cartera);
+    // La copia de antes del segundo mes conserva lo del primero.
+    expect(month(NEXT, 'Revolut|', first.cartera).fresh).toEqual(['US0378331005']);
+    expect(month(NEXT, 'Revolut|', start).fresh).toEqual(['AAPL', 'MSFT', 'AAPL']);
+  });
+  it('lo recordado antes de guardar sus operaciones sigue valiendo', () => {
+    saveImportLinks('Revolut|', { AAPL: 'US0378331005' });
+    expect(month(REVOLUT, 'Revolut|', start).fresh).toEqual(['US0378331005', 'MSFT']);
+  });
   it('cada bróker recuerda lo suyo', () => {
     month(REVOLUT, 'Revolut|', start, { AAPL: APPLE });
-    expect(readImportLinks('Revolut|')).toEqual({ AAPL: 'US0378331005' });
+    expect(readImportLinks('Revolut|')).toMatchObject({ AAPL: { ticker: 'US0378331005' } });
     expect(readImportLinks('Revolut|revolut 2')).toEqual({});
     expect(readImportLinks('XTB|')).toEqual({});
   });
@@ -70,7 +81,7 @@ describe('valores vinculados a mano al importar (315)', () => {
     const other = inst('APC', { name: 'Apple Hamburgo' }), cartera = { ops: [], inst: [APPLE, other] };
     month(REVOLUT, 'Revolut|', cartera, { AAPL: other });
     expect(month(REVOLUT, 'Revolut|', cartera, { AAPL: APPLE }).fresh).toEqual(['US0378331005', 'MSFT']);
-    expect(readImportLinks('Revolut|')).toEqual({ AAPL: 'US0378331005' });
+    expect(readImportLinks('Revolut|')).toMatchObject({ AAPL: { ticker: 'US0378331005' } });
     expect(month(REVOLUT, 'Revolut|', cartera, { AAPL: {} }).fresh).toEqual(['AAPL', 'MSFT']);
     expect(readImportLinks('Revolut|')).toEqual({});
   });

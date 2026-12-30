@@ -28,6 +28,22 @@ describe('checkOperation', () => {
     expect(income('0')).toBeNull();
   });
 
+  it('cada tipo pide lo suyo: vacío no se guarda como 0 €, y el 0 escrito solo vale en una venta o un cobro', () => {
+    const empty = (type: OperationDraftCheck['type'], raw: string) => check({ type, price: '', ratio: '2', transferRef: 'T1', amounts: [[['dividend', 'attendance_premium', 'issue_premium', 'rights_sale'].includes(type) ? 'op-gross' : 'op-amount', raw]] })?.field ?? null;
+    const table: Record<OperationDraftCheck['type'], [vacio: string | null, cero: string | null]> = {
+      buy: ['op-amount', 'op-amount'], sell: ['op-amount', null], transfer_out: ['op-amount', 'op-amount'], transfer_in: ['op-amount', 'op-amount'],
+      dividend: ['op-gross', null], attendance_premium: ['op-gross', null], issue_premium: ['op-gross', null], rights_sale: ['op-gross', null],
+      scrip: [null, null], split: [null, null],
+    };
+    for (const [type, [vacio, cero]] of Object.entries(table)) {
+      expect([type, empty(type as OperationDraftCheck['type'], ' '), empty(type as OperationDraftCheck['type'], '0')]).toEqual([type, vacio, cero]);
+    }
+    expect(check({ type: 'scrip', shares: '' })?.field).toBe('op-shares');
+    expect(check({ type: 'transfer_out', transferRef: ' ', amounts: [['op-amount', '9']] })?.field).toBe('op-transfer-ref');
+    // Sin cambio no se propone el total: se pide el cambio.
+    expect(check({ type: 'sell', currency: 'USD', fx: null, amounts: [['op-amount', '']] })?.field).toBe('op-fx');
+  });
+
   it('sin valor, el error va al buscador', () => {
     expect(check({ ticker: '' })?.field).toBe('op-symbol');
   });

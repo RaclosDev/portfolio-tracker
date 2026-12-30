@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle, ChartDrawing } from '@/shared';
 import {
-  addWeekdays, aggregate, barsUntil, channelOffset, defaultPeriod, distToSegment, dragHandle, ema, eventBar, fromLogical, insidePolygon, intervalLabel, intradayStart, isIntraday, mergeLive, moveDrawing, patchDrawings, placeDrawing, prevCloseBar,
+  addWeekdays, aggregate, barsUntil, channelOffset, defaultPeriod, distToSegment, dragHandle, ema, eventBar, fromLogical, insidePolygon, intervalLabel, intradayStart, isIntraday, markBars, mergeLive, moveDrawing, patchDrawings, placeDrawing, prevCloseBar,
   periodBase, periodReturn, periodFits, PERIODS, sma, snapPrice, stepFor, toLogical, weekdaysBetween,
 } from './chartDrawing.ts';
 
@@ -342,5 +342,18 @@ describe('arrastrar y dar estilo', () => {
     expect(prevCloseBar(bars, true)?.c).toBe(100);
     expect(prevCloseBar(bars.slice(0, 2), true)).toBeUndefined();
     expect(prevCloseBar([c('2026-12-16', 1), c('2026-12-17', 2)], false)?.c).toBe(1);
+  });
+});
+
+describe('compras y ventas en su vela', () => {
+  const marks = [{ date: '2026-06-05', side: 'buy' }, { date: '2026-06-06', side: 'buy' }, { date: '2026-06-14', side: 'buy' }, { date: '2026-11-03', side: 'sell' }];
+  it('un fin de semana, en la última vela; antes de la primera, no salen', () => {
+    expect(markBars(['2026-06-04', '2026-06-05', '2026-06-08'], marks.slice(0, 2))).toEqual([{ bar: 1, side: 'buy', n: 2 }]);
+    expect(markBars(['2026-06-08'], marks.slice(0, 2))).toEqual([]);
+  });
+  it('en la repetición, las de después de la última vela a la vista no salen', () => {
+    expect(markBars(['2026-06-05', '2026-06-08', '2026-06-11'], marks, '2026-06-12')).toEqual([{ bar: 0, side: 'buy', n: 2 }]);
+    // En semanas, las de la semana que se ve entera sí.
+    expect(markBars(['2026-06-01', '2026-06-08'], marks, '2026-06-15')).toEqual([{ bar: 0, side: 'buy', n: 2 }, { bar: 1, side: 'buy', n: 1 }]);
   });
 });

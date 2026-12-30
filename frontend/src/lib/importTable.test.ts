@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeCsv, parseCsv, parseTable, symbolCandidates, tickersWithMarket, toIsoDate } from './importTable.ts';
+import { type Cell, decodeCsv, parseCsv, parseTable, symbolCandidates, tickersWithMarket, toIsoDate } from './importTable.ts';
 
 describe('parseTable', () => {
   it('entiende el Excel original («Vigilar nuevas»)', () => {
@@ -34,6 +34,49 @@ describe('parseTable', () => {
     const t = parseTable([['Ticker', 'Orden', 'Orden venta'], ['SAN.MC', '', ''], ['BBVA.MC', 'No', 'Sí']])!;
     expect(t.rows[0]).toEqual({ symbol: 'SAN.MC' });
     expect(t.rows[1]).toEqual({ symbol: 'BBVA.MC', orderActive: false, sellOrderActive: true });
+  });
+
+  it('«Importe a invertir» se fija si lo estaba o si se ha cambiado, y nunca por ser el de Ajustes', () => {
+    const read = (title: string, ...cells: Cell[]) =>
+      parseTable([['Ticker', title, 'Importe fijado'], ['SAN.MC', ...cells]])!.rows[0]!.investAmount;
+    const own = 'Importe a invertir (por defecto 1500,5)';
+    const cases: [string, Cell[], number | undefined][] = [
+      ['sin fijar', [1500.5, 'No'], undefined],
+      ['sin fijar, en un CSV', ['1.500,50 €', 'No'], undefined],
+      ['sin fijar y cambiado', [5000, 'No'], 5000],
+      ['fijado', [700, 'Sí'], 700],
+      ['fijado y cambiado', [900, 'Sí'], 900],
+      ['fijado en el mismo que el de Ajustes', [1500.5, 'Sí'], 1500.5],
+      ['marcado como fijado a mano', [1500.5, 'sí'], 1500.5],
+      ['fila nueva sin decir si está fijado', [2500, null], 2500],
+      ['fila nueva con el de Ajustes', [1500.5, null], undefined],
+      ['fila nueva sin importe', [null, null], undefined],
+      ['el importe escrito en «Importe fijado»', [1500.5, 700], 700],
+      ['importe borrado', [null, 'Sí'], undefined],
+    ];
+    for (const [name, cells, expected] of cases) expect(read(own, ...cells), name).toBe(expected);
+    // Los exportados antes: la cifra fijada en su columna, o sin esa columna.
+    expect(read('Importe a invertir', 1500, 700)).toBe(700);
+    expect(read('Importe a invertir', 1500, null)).toBeUndefined();
+    expect(parseTable([['Ticker', 'Importe a invertir'], ['SAN.MC', 700]])!.rows[0]!.investAmount).toBe(700);
+  });
+
+  it('un precio o una fecha junto a «–» es una orden nueva; junto a «No», se ha quitado y se avisa', () => {
+    const day = new Date(Date.UTC(2027, 0, 15));
+    const t = parseTable([
+      ['Ticker', 'Orden', 'Precio orden', 'Hasta', 'Orden venta', 'Precio orden venta', 'Venta hasta'],
+      ['A', '–', 9.5, day, '–', null, null],
+      ['B', '–', null, null, '–', 12, null],
+      ['C', 'No', 9.5, day, 'No', 12, null],
+      ['D', 'No', null, null, 'Sí', 12, day],
+    ])!;
+    expect(t.rows).toEqual([
+      { symbol: 'A', orderActive: true, orderPrice: 9.5, orderUntil: '2027-01-15', sellOrderActive: false },
+      { symbol: 'B', orderActive: false, sellOrderActive: true, sellOrderPrice: 12 },
+      { symbol: 'C', orderActive: false, sellOrderActive: false },
+      { symbol: 'D', orderActive: false, sellOrderActive: true, sellOrderPrice: 12, sellOrderUntil: '2027-01-15' },
+    ]);
+    expect(t.warnings).toEqual(['Orden', 'Orden venta'].map((c) => `Fila 4: «${c}» dice «No»: su precio y su fecha no se importan.`));
   });
 
   it('entiende lo que exporta la app y no toca lo que viene vacío', () => {

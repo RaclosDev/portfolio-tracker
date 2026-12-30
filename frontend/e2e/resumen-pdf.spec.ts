@@ -34,3 +34,25 @@ test('desde el móvil, la gráfica sale a la medida del papel y no ampliada', as
     await expect(box).toHaveAttribute('viewBox', screen!);
   }
 });
+
+test('desde el móvil, Renta y Registro se imprimen como desde el escritorio', async ({ page }) => {
+  const paper = async (tab: string, width: number) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(`/demo/cartera/${tab}`);
+    const table = page.locator('main table').last();
+    await expect(table).toBeVisible();
+    const during = await page.evaluate(() => {
+      window.dispatchEvent(new Event('beforeprint'));
+      const seen = Array.from(document.querySelectorAll('main table'), (t) => [t.className, t.querySelectorAll('tr').length, t.querySelectorAll('th, td').length].join(' '));
+      window.dispatchEvent(new Event('afterprint'));
+      return seen;
+    });
+    return during;
+  };
+  for (const tab of ['renta', 'registro']) expect(await paper(tab, 390)).toEqual(await paper(tab, 1440));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/demo/cartera/renta');
+  await expect(page.locator('.renta-list').first()).toBeVisible();
+  await page.evaluate(() => { window.dispatchEvent(new Event('beforeprint')); window.dispatchEvent(new Event('afterprint')); });
+  await expect(page.locator('.renta-list').first()).toBeVisible();
+});

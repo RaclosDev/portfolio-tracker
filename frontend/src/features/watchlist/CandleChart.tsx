@@ -35,6 +35,7 @@ import { scrollBehavior } from '../../lib/motion.ts';
 import { canShareFiles, composeImage, downloadImage, shareImage } from '../../lib/shareImage.ts';
 import { inverse, type DrawingsChange } from './drawingsChange.ts';
 import { drawingsQuery, useDrawingsSave } from './drawingsQuery.ts';
+import { alertWins, followLines, onLine } from './lineAlerts.ts';
 import { readCandles, saveCandles, type CandlesData } from './savedCandles.ts';
 import { allCandlesQuery, candlesQuery, intradayQuery, isIntradayInterval } from './candlesQueries.ts';
 import { ExtendedHoursPrimitive } from './ExtendedHoursPrimitive.ts';
@@ -57,6 +58,7 @@ import {
   patchDrawings,
   placeDrawing,
   eventBar,
+  markBars,
   barsUntil,
   defaultPeriod,
   periodFits,
@@ -235,6 +237,9 @@ function useEveryMinute(refetch: () => unknown, on: boolean) {
   }, [refetch, on]);
 }
 
+const NO_LINES: ChartLine[] = [];
+const NO_ALERTS: PriceAlert[] = [];
+
 /**
  * Gráfico de velas (Lightweight Charts, de TradingView) con las herramientas de Financial Hub: intervalos
  * diario, semanal y mensual, velas o línea, medias móviles, escala lineal, logarítmica o en porcentaje,
@@ -249,7 +254,7 @@ export function CandleChart(props: Props) {
   return <ChartView key={tz ?? 'local'} {...props} tz={tz} />;
 }
 
-function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, marks, layout, onPickSymbol, sync, head, tz }: Props & { tz?: string }) {
+function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, tvSymbol, marks, layout, onPickSymbol, sync, head, tz }: Props & { tz?: string }) {
   const {
     zone, setZone, step, setStep, extHours, setExtHours, chartType, setChartType, scale, setScale,
     periods, setPeriods, storedInd, setIndicators, volumeAdded, setVolumeAdded, magnet, setMagnet,
@@ -260,7 +265,6 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
     setPaneHeights, myTemplates, setMyTemplates,
   } = useChartPrefs();
   const tzRef = useRef(tz);
-  const linesKey = JSON.stringify(lines);
   const qc = useQueryClient();
   const candlesQ = useQuery(candlesQuery(symbol));
   useEveryMinute(candlesQ.refetch, true);
@@ -547,6 +551,11 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
   const [replay, setReplay] = useState<{ at: string; playing: boolean; speed: number } | null>(null);
   const [replayPick, setReplayPick] = useState(false);
   const replayEnd = replay ? barsUntil(allBars, replay.at) : allBars.length;
+  /** Primer día que la repetición aún no enseña: nada de ese día en adelante sale en el gráfico. */
+  const hiddenFrom = replayEnd < allBars.length ? allBars[replayEnd]!.t.slice(0, 10) : undefined;
+  // El coste medio, las órdenes y los avisos son de ahora: en la repetición no salen.
+  const lines = replay ? NO_LINES : allLines;
+  const linesKey = JSON.stringify(lines);
   const allBarsRef = useRef(allBars);
   allBarsRef.current = allBars;
   const bars = useMemo(() => {
@@ -585,7 +594,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [compares, comparing, cmpDataKey, shown]);
   /** Lo comparado, vela a vela con las propias (ver `alignCompare`). */
-  const cmpAligned = useMemo(() => cmpSeries.map((c) => alignCompare(barDates, c.bars, shown, effMult)), [cmpSeries, barDates, shown, effMult]);
+  const cmpAligned = useMemo(() => cmpSeries.map((c) => alignCompare(barDates, c.bars, shown, effMult, hiddenFrom)), [cmpSeries, barDates, shown, effMult, hiddenFrom]);
   /** Alguno en % pasa la escala del precio a porcentaje (los superpuestos llevan la suya). */
   const cmpPercent = comparing && cmpSeries.some((c) => !c.overlay);
   /** La escala con la que se pinta el precio, también para el aviso de una línea: comparar en % manda sobre la elegida. */
@@ -642,7 +651,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
   const primRef = useRef(new DrawingsPrimitive());
   // Cuenta atrás hasta el cierre de la vela (con la sesión abierta), bajo la etiqueta del último precio.
   const cdLive = useRef<{ on: boolean; open: boolean; step: Step; symbol: string; mult: number; bars: readonly Candle[]; units: readonly Candle[] }>({ on: true, open: false, step: 'D', symbol: '', mult: 1, bars: NO_CANDLES, units: NO_CANDLES });
-  cdLive.current = { on: countdown, open: liveQuote?.marketState === 'REGULAR', step: shown, symbol, mult: effMult, bars, units: unitBars };
+  cdLive.current = { on: countdown, open: liveQuote?.marketState === 'REGULAR' && !replay, step: shown, symbol, mult: effMult, bars, units: unitBars };
   const countdownRef = useRef<CountdownPrimitive | null>(null);
   const breaksRef = useRef(new SessionBreaksPrimitive());
   const extRef = useRef(new ExtendedHoursPrimitive());
@@ -718,6 +727,8 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
   // Lo hecho aquí, cambio a cambio (no listas enteras): deshacer no se lleva lo que haya dibujado otro dispositivo.
   const undoRef = useRef<DrawingsChange[]>([]);
   const redoRef = useRef<DrawingsChange[]>([]);
+  /** Los avisos que se movieron con cada cambio, para que deshacer mueva los mismos. */
+  const movedAlertsRef = useRef(new WeakMap<DrawingsChange, string[]>());
   const saveChange = (change: DrawingsChange) => void queue.change(change).catch(() => {});
 
   /** Guarda los dibujos y apunta el cambio para deshacerlo. */
@@ -727,6 +738,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
     undoRef.current = [...undoRef.current.slice(-99), change];
     redoRef.current = [];
     saveChange(change);
+    movedAlertsRef.current.set(change, moveAlerts(followLines(change, myAlerts)));
     rerender();
   };
   const undo = () => {
@@ -735,7 +747,9 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
     if (!last) return;
     undoRef.current = undoRef.current.slice(0, -1);
     redoRef.current = [...redoRef.current, last];
-    saveChange(inverse(last));
+    const back = inverse(last);
+    saveChange(back);
+    moveAlerts(followLines(back, myAlerts, movedAlertsRef.current.get(last)));
     setSelected(null);
     rerender();
   };
@@ -746,6 +760,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
     redoRef.current = redoRef.current.slice(0, -1);
     undoRef.current = [...undoRef.current, next];
     saveChange(next);
+    moveAlerts(followLines(next, myAlerts, movedAlertsRef.current.get(next)));
     setSelected(null);
     rerender();
   };
@@ -785,6 +800,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
   const priceAlerts = usePriceAlerts();
   // Solo los de precio fijo van como línea en el gráfico (los de línea de tendencia o indicador no tienen precio fijo).
   const myAlerts = useMemo(() => priceAlerts.alerts.filter((a) => a.symbol === symbol && (a.kind ?? 'price') === 'price'), [priceAlerts.alerts, symbol]);
+  const chartAlerts = replay ? NO_ALERTS : myAlerts;
   /** Precio con el que abrir el diálogo de aviso (undefined: cerrado). */
   const [alertAt, setAlertAt] = useState<number | null | undefined>(undefined);
   /** Línea de tendencia con el diálogo de aviso abierto. */
@@ -794,19 +810,25 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
   const [alertSel, setAlertSel] = useState<string | null>(null);
   /** Abre el menú del gráfico en un punto (lo usa la pulsación larga, que en el iPhone no da «contextmenu»). */
   const menuAtRef = useRef<(x: number, y: number) => void>(() => {});
-  const moveAlert = (id: string, to: number) => {
-    const cur = liveQuote?.price ?? quoted ?? bars.at(-1)?.c ?? null;
-    const price = Math.round(to * 10 ** precision) / 10 ** precision;
-    const op = cur != null && to > cur ? 'above' : 'below';
+  /** Pasa avisos a otro precio y devuelve cuáles. */
+  const moveAlerts = (to: Map<string, number>): string[] => {
+    if (!to.size) return [];
+    const cur = liveQuote?.price ?? quoted ?? allBars.at(-1)?.c ?? null;
+    const prices = [...to.values()];
     // Desde la lista de la caché en ese momento, no desde la de este pintado: al arrastrar dos avisos seguidos, el
     // segundo guardado salía de la lista vieja y deshacía el primero.
-    priceAlerts.save((list) => list.map((a): PriceAlert => (a.id !== id ? a : { ...a, price, op }))).then(
-      () => toast(`Aviso movido a ${esFixed(to, precision)}`),
-      () => toast('No se ha podido mover el aviso', { kind: 'error' }),
+    priceAlerts.save((list) => list.map((a): PriceAlert => {
+      const price = to.get(a.id);
+      return price == null ? a : { ...a, price, op: cur != null && price > cur ? 'above' : 'below' };
+    })).then(
+      () => toast(`${to.size === 1 ? 'Aviso movido' : `${to.size} avisos movidos`}${prices.every((p) => p === prices[0]) ? ` a ${esFixed(prices[0]!, precision)}` : ''}`),
+      () => toast(to.size === 1 ? 'No se ha podido mover el aviso' : 'No se han podido mover los avisos', { kind: 'error' }),
     );
+    return [...to.keys()];
   };
-  const live = useRef({ tool, pending, drawings, selected, multi, magnet, magnetMode, lockAll, hidden, step: shown, mult: effMult, grid, alerts: myAlerts, alertSel });
-  live.current = { tool, pending, drawings, selected, multi, magnet, magnetMode, lockAll, hidden, step: shown, mult: effMult, grid, alerts: myAlerts, alertSel };
+  const moveAlert = (id: string, to: number) => { moveAlerts(new Map([[id, Math.round(to * 10 ** precision) / 10 ** precision]])); };
+  const live = useRef({ tool, pending, drawings, selected, multi, magnet, magnetMode, lockAll, hidden, step: shown, mult: effMult, grid, alerts: chartAlerts, alertSel });
+  live.current = { tool, pending, drawings, selected, multi, magnet, magnetMode, lockAll, hidden, step: shown, mult: effMult, grid, alerts: chartAlerts, alertSel };
   const replayPickRef = useRef(false);
   replayPickRef.current = replayPick;
   const startReplay = (at: string | undefined) => {
@@ -925,23 +947,23 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
     };
     /** Dibujo bajo el puntero: primero las asas del seleccionado y luego los dibujos, del de encima al de abajo. */
     let slop = 0; // TOUCH_SLOP mientras se usa el dedo
-    const hitTest = (x: number, y: number): { id: string; handle: number | null } | null => {
+    const hitTest = (x: number, y: number): { id: string; handle: number | null; px: number } | null => {
       const L = live.current;
       if (L.hidden) return null;
       const all = prim.drawings;
       const sel = all.find((d) => d.id === L.selected);
       if (sel && sel.type !== 'text' && sel.type !== 'anchoredtext' && prim.visible(sel)) {
         const i = prim.geo(sel).handles.findIndex((h) => !!h && Math.hypot(h[0] - x, h[1] - y) <= HANDLE_PX + slop);
-        if (i >= 0) return { id: sel.id, handle: i };
+        if (i >= 0) return { id: sel.id, handle: i, px: 0 };
       }
       for (let k = all.length - 1; k >= 0; k--) {
         const d = all[k]!;
         if (!prim.visible(d)) continue;
         const g = prim.geo(d);
         const near = HIT_PX + slop + (d.width ?? 2) / 2;
-        if (g.lines.some((s) => distToSegment(x, y, ...s) <= near) || g.areas.some((a) => insidePolygon(x, y, a))) {
-          return { id: d.id, handle: null };
-        }
+        const px = Math.min(...g.lines.map((s) => distToSegment(x, y, ...s)));
+        if (px <= near) return { id: d.id, handle: null, px };
+        if (g.areas.some((a) => insidePolygon(x, y, a))) return { id: d.id, handle: null, px: Infinity };
       }
       return null;
     };
@@ -1070,11 +1092,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
       if (live.current.alertSel) act.current.setAlertSel(null);
       if (!drag && !brush && !sketch && !alertDrag) return;
       if (drag) prim.drawings = live.current.drawings;
-      if (alertDrag) {
-        const { id } = alertDrag;
-        const was = live.current.alerts.find((a) => a.id === id);
-        if (was) alertLinesRef.current.get(id)?.applyOptions({ price: was.price });
-      }
+      for (const a of live.current.alerts) alertLinesRef.current.get(a.id)?.applyOptions({ price: a.price });
       drag = brush = sketch = alertDrag = null;
       prim.preview = null;
       prim.update();
@@ -1107,11 +1125,16 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
       }
       const [x, y] = local(e);
       if (!inPane(x, y)) return;
-      // Una línea de aviso de precio se coge y se arrastra a otro precio.
-      const grab = live.current.alerts.find((a) => {
+      const hit = hitTest(x, y);
+      // Una línea de aviso de precio se coge y se arrastra a otro precio, salvo que haya un dibujo en ese sitio.
+      let grab: PriceAlert | undefined;
+      let grabPx = Math.max(6, slop);
+      for (const a of L.alerts) {
         const ay = series.priceToCoordinate(a.price);
-        return ay != null && Math.abs(ay - y) <= Math.max(6, slop);
-      });
+        if (ay != null && Math.abs(ay - y) <= grabPx && (!grab || Math.abs(ay - y) < grabPx)) { grab = a; grabPx = Math.abs(ay - y); }
+      }
+      const under = hit ? L.drawings.find((dd) => dd.id === hit.id) : undefined;
+      if (grab && L.alertSel !== grab.id && ((under && onLine(under, grab)) || !alertWins(grabPx, hit?.px ?? null))) grab = undefined;
       // Con el dedo, en el gráfico de la ficha (que deja pasar el gesto vertical a la página), el primer toque
       // elige la línea; ya elegida, se arrastra.
       const pageScrolls = e.pointerType === 'touch' && getComputedStyle(box.closest('.xp-candles__chart') ?? box).touchAction !== 'none';
@@ -1126,7 +1149,6 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
         chart.applyOptions({ handleScroll: false, handleScale: false });
         return;
       }
-      const hit = hitTest(x, y);
       if (!hit) {
         if (e.pointerType === 'touch') {
           const { clientX, clientY } = e;
@@ -1167,6 +1189,11 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
         : undefined;
       drag = { d, handle: hit.handle, l0, p0, x0: x, y0: y, next: null, group };
       chart.applyOptions({ handleScroll: false, handleScale: false });
+    };
+    /** Mientras se arrastra una horizontal, la línea de sus avisos va con ella. */
+    const showMoved = (after: ChartDrawing[]) => {
+      const L = live.current;
+      for (const [id, price] of followLines({ before: L.drawings, after }, L.alerts)) alertLinesRef.current.get(id)?.applyOptions({ price });
     };
     const onMove = (e: PointerEvent) => {
       if (press !== undefined && down && Math.abs(e.clientX - down.x) + Math.abs(e.clientY - down.y) > TOUCH_SLOP) cancelPress();
@@ -1213,6 +1240,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
             return m ? placeDrawing(dd, m) : dd;
           });
           prim.update();
+          showMoved(prim.drawings);
           return;
         } else if (drag.handle == null) next = move(drag.d);
         else {
@@ -1226,6 +1254,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
         drag.next = next;
         prim.drawings = drag.clone ? [...L.drawings, next] : L.drawings.map((d) => (d.id === next.id ? next : d));
         prim.update();
+        showMoved(prim.drawings);
         return;
       }
       if (e.target instanceof Node && box.contains(e.target)) {
@@ -1682,24 +1711,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
     const series = seriesRef.current;
     if (!series || !marks?.length || !barDates.length) return;
     const c = themeColors();
-    const days = barDates.map((t) => t.slice(0, 10));
-    const grouped = new Map<string, { bar: number; side: ChartMark['side']; n: number }>();
-    for (const m of marks) {
-      if (m.date < days[0]!) continue;
-      let lo = 0;
-      let hi = days.length - 1;
-      while (lo < hi) {
-        const mid = (lo + hi + 1) >> 1;
-        if (days[mid]! <= m.date) lo = mid;
-        else hi = mid - 1;
-      }
-      const key = `${lo}-${m.side}`;
-      const g = grouped.get(key) ?? { bar: lo, side: m.side, n: 0 };
-      g.n++;
-      grouped.set(key, g);
-    }
-    const out: SeriesMarker<Time>[] = [...grouped.values()]
-      .sort((a, b) => a.bar - b.bar)
+    const out: SeriesMarker<Time>[] = markBars(barDates, marks, hiddenFrom)
       .map((g) => ({
         time: timeOf(barDates[g.bar]!, tzRef.current),
         position: g.side === 'buy' ? 'belowBar' : 'aboveBar',
@@ -1713,7 +1725,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
     // «Object is disposed».
     return () => { if (seriesRef.current === series) plugin.detach(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [barDates, seriesGen, marksKey]);
+  }, [barDates, seriesGen, marksKey, hiddenFrom]);
 
   // Dividendos como eventos de TradingView: una «D» en la base de la vela que contiene la fecha ex.
   const eventsQ = useQuery({
@@ -1806,7 +1818,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
     if (!series) return;
     const color = resolveColor('var(--chart-3)');
     const lines = new Map<string, IPriceLine>();
-    for (const a of myAlerts) {
+    for (const a of chartAlerts) {
       lines.set(a.id, series.createPriceLine({
         price: a.price, color, lineWidth: a.id === alertSel ? 3 : 1, lineStyle: a.id === alertSel ? LineStyle.Solid : LineStyle.Dotted, axisLabelVisible: true,
         title: phone ? 'Aviso' : `Aviso ${a.op === 'above' ? '▲' : '▼'}`,
@@ -1817,7 +1829,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
       if (seriesRef.current !== series) return;
       for (const l of lines.values()) series.removePriceLine(l);
     };
-  }, [myAlerts, alertSel, seriesGen, hasData, kind, symbol, phone]);
+  }, [chartAlerts, alertSel, seriesGen, hasData, kind, symbol, phone]);
 
   // Compras de la lista y orden: líneas discontinuas fijas.
   useEffect(() => {
@@ -2135,7 +2147,9 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
     const text = color('--text', '#000');
     const text2 = color('--text-2', '#666');
     const scale = shot.width / Math.max(1, boxRef.current?.clientWidth ?? shot.width);
-    const date = new Date().toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
+    // En la repetición, el día de la última vela a la vista: sus cifras son las que lleva.
+    const at = replay && bars.length ? new Date(bars.at(-1)!.t.length > 10 ? bars.at(-1)!.t : `${bars.at(-1)!.t}T12:00:00Z`) : new Date();
+    const date = at.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' });
     const i = bars.length - 1;
     const bar = bars[i];
     const prev = bars[i - 1];
@@ -2490,7 +2504,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
       // Alt + A: aviso de precio al precio del cursor (o al último), como en TradingView.
       e.preventDefault();
       const at = Number(plusRef.current && !plusRef.current.hidden ? plusRef.current.dataset.price : NaN);
-      setAlertAt(Number.isFinite(at) ? at : bars.at(-1)?.c ?? null);
+      setAlertAt(Number.isFinite(at) ? at : allBars.at(-1)?.c ?? null);
     } else if (e.altKey && !mod && !e.shiftKey && e.code === 'KeyR') {
       e.preventDefault();
       resetView();
@@ -2537,6 +2551,13 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
     }
   };
 
+  /** Las velas con las que se cuenta el aviso de una línea: también en la repetición, las de ahora. */
+  const lineChart = () => {
+    if (!hiddenFrom) return { bars, at: (t: string) => toLogical(barDates, t, shown, effMult, grid) };
+    const dates = allBars.map((b) => b.t);
+    const all = chartGrid(symbol, isIntraday(shown) ? INTRADAY_MINUTES[shown]! * effMult : 1440, allBars);
+    return { bars: allBars, at: (t: string) => toLogical(dates, t, shown, effMult, all) };
+  };
   /** Lo que dice el lector de pantalla del lienzo: el valor, el intervalo y la última vela con su variación. */
   const chartLabel = (() => {
     const last = bars.at(-1);
@@ -2816,7 +2837,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
             {(pick) => (
               <>
                 {stepSelect && <MenuRow icon="search" label="Buscar otro valor" onClick={() => pick(() => (onPickSymbol ? onPickSymbol() : setSymSearch('')))} />}
-                <MenuRow icon="bell" label="Crear aviso de precio" onClick={() => pick(() => setAlertAt(bars.at(-1)?.c ?? null))} />
+                <MenuRow icon="bell" label="Crear aviso de precio" onClick={() => pick(() => setAlertAt(allBars.at(-1)?.c ?? null))} />
                 <MenuRow icon="templates" label="Plantillas de indicadores" onClick={() => pick(() => setTopMenu('templates'))} />
                 {noUndo && <>
                   <MenuRow icon="undo" label="Deshacer" disabled={!undoRef.current.length} onClick={() => pick(undo)} />
@@ -3398,7 +3419,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
               ind={ind}
               symbol={symbol}
               name={name}
-              current={liveQuote?.price ?? quoted ?? bars.at(-1)?.c ?? null}
+              current={liveQuote?.price ?? quoted ?? allBars.at(-1)?.c ?? null}
               currency={liveQuote?.currency}
               bases={SOURCE_KINDS.includes(ind.kind) ? indicators.filter((o) => o.id !== ind.id && o.on !== ind.id && INDICATOR_DEFS[o.kind].lines.length) : []}
               peers={indicators.filter((o) => o.id !== ind.id && !o.on && !o.params.src && (o.params.off ?? 0) >= 0).map((o) => ({ kind: o.kind, params: o.params, label: indicatorLabel(o) }))}
@@ -3505,9 +3526,9 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
           symbol={symbol}
           name={name}
           drawing={lineAlert}
-          chart={{ bars, at: (t) => toLogical(barDates, t, shown, effMult, grid), log: priceMode === PriceScaleMode.Logarithmic, step: shown, n: effMult }}
+          chart={{ ...lineChart(), log: priceMode === PriceScaleMode.Logarithmic, step: shown, n: effMult }}
           quote={liveQuote ?? quote ?? (flat ? { asOf: candles.at(-1)?.t } : null)}
-          current={liveQuote?.price ?? quoted ?? bars.at(-1)?.c ?? null}
+          current={liveQuote?.price ?? quoted ?? allBars.at(-1)?.c ?? null}
           currency={liveQuote?.currency}
           onClose={() => setLineAlert(null)}
         />
@@ -3516,7 +3537,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
         <PriceAlertDialog
           symbol={symbol}
           name={name}
-          current={liveQuote?.price ?? quoted ?? bars.at(-1)?.c ?? null}
+          current={liveQuote?.price ?? quoted ?? allBars.at(-1)?.c ?? null}
           currency={liveQuote?.currency}
           initial={alertAt}
           onClose={() => setAlertAt(undefined)}

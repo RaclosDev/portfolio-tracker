@@ -26,7 +26,7 @@ describe('reconocimiento de columnas y valores', () => {
 
   it('un ticker que ya es de otro valor se puede cambiar, y manda lo del archivo', () => {
     const santander = instrumentInputSchema.parse({ ticker: 'SAN', isin: 'ES0113900J37', name: 'Santander', currency: 'EUR', symbol: 'SAN.MC', kind: 'EQUITY' });
-    const opts = options({ columns: { ticker: 0, isin: 1, name: 2, type: 3 } });
+    const opts = options({ columns: { ticker: 0, isin: 1, name: 2, type: 3 }, currencyChosen: true });
     const found = discoverImportInstruments([['SAN', 'FR0000120578', 'Sanofi', 'Compra']], opts, [santander])[0]!;
     expect(found.problem).toMatch(/ya es de otro valor/);
     expect(applyInstrumentChange(found, { currency: 'EUR' }).problem).toBe(found.problem);

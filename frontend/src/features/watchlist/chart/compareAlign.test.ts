@@ -22,6 +22,8 @@ describe('comparar con un valor de otra bolsa', () => {
   it('con velas de dos días, la última del tramo', () => {
     const other = ['16', '17', '18', '19', '20'].map((d, i) => bar(`2026-11-${d}`, i + 1));
     expect(closes(alignCompare(['2026-11-16', '2026-11-18', '2026-11-20'], other, 'D', 2))).toEqual([2, 4, 5]);
+    // En la repetición, lo que aún no se enseña no entra en la última.
+    expect(closes(alignCompare(['2026-11-16'], other, 'D', 2, '2026-11-18'))).toEqual([2]);
   });
 
   it('sin velas propias o ajenas no falla', () => {
