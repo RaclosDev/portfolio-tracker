@@ -193,8 +193,12 @@ export function daysUntil(iso: string | null | undefined, today = new Date()) {
   return Math.round((Date.parse(iso.slice(0, 10)) - t) / 86_400_000);
 }
 
-/** Acciones o participaciones con todos sus decimales (hasta 6): 100 · 12,3456. */
+/** ¿Se escribe entero con `d` decimales? Lo que sale de una división (22,2222…) o el ruido de una suma, no. */
+const exact = (v: number, d: number) => Math.abs(v - Number(v.toFixed(d))) < 1e-11;
+
+/** Acciones o participaciones: 100 · 12,3456. Con siete u ocho decimales (Bitcoin, un fondo), enteras: 0,05123456. */
 export function qty(v: number | null | undefined) {
   if (v != null && isPrivate()) return HIDDEN; // modo privado: cuántas acciones tienes tampoco
-  return v == null ? DASH : num(v, decimals(v));
+  if (v == null) return DASH;
+  return num(v, exact(v, 8) && !exact(v, 6) ? (exact(v, 7) ? 7 : 8) : decimals(v));
 }
