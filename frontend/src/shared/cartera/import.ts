@@ -832,7 +832,7 @@ export function importMappingProblems(options: ImportOptions, bySign = false, ty
 }
 
 export interface ImportPreviewRow { line: number; /** La que distingue dos operaciones de la misma fila. */ key?: number; /** Fila de sus títulos, si no es la del archivo. */ header?: number; label: string; operation?: OperationData; errors: string[]; skipped?: boolean; /** Algo de la fila no cuadra: se aparta y la persona decide. El motivo. */ doubt?: string; /** La operación que se añadirá si se marca. */ proposed?: OperationData;
-  /** Al archivo solo le falta el cambio de ese día. */ missingFx?: { currency: string; date: string }; /** Los demás cambios que faltan, si la fila lleva varias divisas. */ moreFx?: { currency: string; date: string }[]; /** De dónde sale el cambio, si no viene en el archivo. */ fxFrom?: 'day' | 'amount' }
+  /** Al archivo solo le falta el cambio de ese día. */ missingFx?: { currency: string; date: string }; /** Los demás cambios que faltan, si la fila lleva varias divisas. */ moreFx?: { currency: string; date: string }[]; /** De dónde sale el cambio, si no viene en el archivo. */ fxFrom?: 'day' | 'amount'; /** Lleva un coste que antes no se sumaba. */ lateCost?: boolean }
 
 /** El cambio por 1 € de una divisa en un día. */
 export type DayFx = (currency: string, date: string) => number | undefined;
