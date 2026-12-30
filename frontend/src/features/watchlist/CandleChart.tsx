@@ -2286,10 +2286,10 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
     const row = tr?.previousElementSibling as HTMLElement | null | undefined;
     const top = row?.offsetHeight ? row : tr ?? root.closest('.xp');
     if (!top) return;
-    // Con la página arriba del todo la cabecera aún no está pegada: cuenta lo que ocupará cuando lo esté.
-    const bar = document.querySelector('.topbar')?.getBoundingClientRect();
-    const header = bar ? Math.min(bar.bottom, bar.height) : 0;
-    window.scrollBy({ top: top.getBoundingClientRect().top - Math.max(0, header), behavior: scrollBehavior() });
+    // Cuenta lo que ocupa la cabecera aunque ahora no se vea: arriba del todo aún no está pegada, y con el dedo está
+    // escondida y vuelve al subir la página.
+    const header = document.querySelector<HTMLElement>('.topbar')?.offsetHeight ?? 0;
+    window.scrollBy({ top: top.getBoundingClientRect().top - header, behavior: scrollBehavior() });
   };
   // El doble clic en el eje de tiempo se suscribe una vez por gráfico: llama a la última versión (con el periodo y el
   // intervalo de ahora, no los de cuando se creó el gráfico), como fitRef.
