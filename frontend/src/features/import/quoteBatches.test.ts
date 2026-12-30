@@ -18,6 +18,12 @@ describe('cotizaciones por tandas', () => {
     expect(symbolBatches([], 300, 4000)).toEqual([]);
   });
 
+  it('un texto largo en la columna del ticker no se pide: haría fallar la tanda entera (496)', async () => {
+    const fetchQuotes = vi.fn((s: string[]) => Promise.resolve(s.map((symbol) => ({ symbol }) as Quote)));
+    expect(await quoteLoader(fetchQuotes)(['SAN.MC', 'x'.repeat(33), 'x'.repeat(5000), 'y'.repeat(32)])).toHaveLength(2);
+    expect(fetchQuotes.mock.calls).toEqual([[['SAN.MC', 'y'.repeat(32)]]]);
+  });
+
   it('tras un fallo, el reintento pide solo lo que falta', async () => {
     const fetchQuotes = vi.fn((s: string[]) => Promise.resolve(s.map((symbol) => ({ symbol }) as Quote)));
     const load = quoteLoader(fetchQuotes);

@@ -238,6 +238,50 @@ test('en el efectivo y al importar, el bróker escrito es el que ya hay', async 
   await expect.poll(() => sent.map((o) => o.broker)).toEqual(['DEGIRO', 'Renta 4', 'Renta 4']);
 });
 
+test('«Deshacer» el cambio de bróker sin red lo dice y deja reintentar', async ({ page, isMobile }) => {
+  const s = await registro(page, [op({}), op({ id: 2, ticker: 'BETA', broker: 'ING' })]);
+  await mark(page, isMobile, 'ALFA', 'BETA');
+  await page.locator('#bulk-broker').fill('MyInvestor');
+  await page.getByRole('button', { name: 'Aplicar' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cambiar 2' }).click();
+  await expect.poll(() => s.ops.map((o) => o.broker)).toEqual(['MyInvestor', 'MyInvestor']);
+  const normal = s.intercept!;
+  s.intercept = async (route, path, method) => {
+    if (path !== '/api/operations/broker') return normal(route, path, method);
+    await route.abort('connectionreset');
+    return true;
+  };
+  await page.locator('.toast').getByRole('button', { name: 'Deshacer' }).click();
+  const failed = page.locator('.toast', { hasText: 'No se pudo deshacer.' });
+  await expect(failed).toBeVisible();
+  s.intercept = normal;
+  await failed.getByRole('button', { name: 'Reintentar' }).click();
+  await expect.poll(() => s.ops.map((o) => o.broker)).toEqual(['DEGIRO', 'ING']);
+  await expect(page.locator('.toast')).toHaveText(['Bróker restaurado.']);
+});
+
+test('recuperar una operación con el efectivo sin guardar lo dice y repite solo el efectivo', async ({ page }) => {
+  const s = await registro(page, [op({}), op({ id: 2, ticker: 'BETA' })]);
+  const prefs: Record<string, unknown> = { 'cartera.efectivo': { DEGIRO: { eur: 500, date: '2025-01-01', lastOpId: 2 } } };
+  let down = true;
+  s.intercept = async (route, path, method) => {
+    if (path !== '/api/prefs') return false;
+    if (down) { await route.abort('connectionreset'); return true; }
+    if (method === 'PATCH') Object.assign(prefs, route.request().postDataJSON());
+    await route.fulfill({ json: prefs });
+    return true;
+  };
+  await page.getByRole('button', { name: /^Editar BETA/ }).first().click();
+  await page.getByRole('dialog', { name: 'Editar operación' }).getByRole('button', { name: /^Borrar/ }).click();
+  await page.locator('.toast').getByRole('button', { name: 'Deshacer' }).click();
+  const failed = page.locator('.toast', { hasText: 'La operación ha vuelto, pero no se pudo ajustar el efectivo.' });
+  await expect(failed).toBeVisible();
+  down = false;
+  await failed.getByRole('button', { name: 'Reintentar' }).click();
+  await expect.poll(() => (prefs['cartera.efectivo'] as { DEGIRO: { included?: number[] } }).DEGIRO.included).toHaveLength(1);
+  expect(s.calls.filter((c) => c.method === 'POST' && c.path === '/api/operations')).toHaveLength(1);
+});
+
 test('el PDF del Registro lleva todas las operaciones y su bróker, sin casillas ni la barra de selección', async ({ page, isMobile }) => {
   const s = await registro(page, Array.from({ length: 205 }, (_, i) => op({ id: i + 1, broker: i % 2 ? 'Interactive Brokers' : 'ING', shares: 1234.567891, amountEur: 225734.12 })));
   if (isMobile) {

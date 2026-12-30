@@ -24,6 +24,8 @@ import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { formError } from '../../components/feedback.tsx';
 import { BackClose } from '../../components/backClose.ts';
 import { askDiscard, useUnsaved } from '../../components/unsaved.ts';
+import { changes } from '../../lib/changes.ts';
+import { instrumentData, rebaseFields, storedFields } from './instrumentFields.ts';
 import { heldFor } from './heldFor.ts';
 import { fixedCurrency, inOther, ratioLabel } from './operationCurrency.ts';
 import { QuoteSymbolField } from './QuoteSymbolField.tsx';
@@ -315,8 +317,18 @@ function InstrumentFields({ model, ticker, compact, onDiscard }: { model: Carter
   // Solo lo que escribe el usuario: el nombre y la divisa también los rellena la cotización.
   const [touched, setTouched] = useState(false);
   const form = [name, symbol, sector, currency, notes, kind];
+  /** Lo que tiene la cuenta, y lo que tenía la última vez que se miró. */
+  const now = storedFields(inst);
+  const [was, setWas] = useState(now);
   /** Lo guardado, con lo que rellena su cotización: dejarlo todo como estaba no es un cambio. */
   const [saved, setSaved] = useState(form);
+  // Lo cambiado en otro dispositivo se ve aquí, salvo en el campo que se está escribiendo.
+  if (inst && now.some((v, i) => v !== was[i])) {
+    const next = rebaseFields(form, saved, was, now);
+    setWas(now);
+    setSaved(next.saved);
+    [setName, setSymbol, setSector, setCurrency, setNotes, (v: string) => setKind(v as InstrumentKind | '')].forEach((set, i) => set(next.form[i]!));
+  }
   const dirty = touched && form.some((v, i) => v !== saved[i]);
   useUnsaved(dirty);
   const fixed = fixedCurrency(model.view.operations, inst);
@@ -334,19 +346,11 @@ function InstrumentFields({ model, ticker, compact, onDiscard }: { model: Carter
     e.preventDefault();
     setMsg(null);
     try {
-      await updateInstrument.mutateAsync({
-        ticker,
-        patch: {
-          name: name.trim() || null,
-          symbol: symbol.trim() || null,
-          sector: sector.trim() || null,
-          currency: currency.trim().toUpperCase() || 'EUR',
-          notes: notes.trim() || null,
-          // Solo si cambia: el servidor vuelve a comprobar el registro (un traspaso exige fondos).
-          ...((kind || null) !== (inst?.kind ?? null) ? { kind: kind || null } : {}),
-        },
-      });
-      setSaved(form);
+      // Solo lo que cambia: con todo se deshacía lo cambiado en otro dispositivo, y con el tipo el servidor repasa el registro.
+      const patch = changes(instrumentData(was), instrumentData(form));
+      if (Object.keys(patch).length) await updateInstrument.mutateAsync({ ticker, patch });
+      // Solo lo escrito aquí: mientras se guardaba ha podido llegar lo de otro dispositivo.
+      setSaved((now) => now.map((v, i) => (form[i] !== saved[i] ? form[i]! : v)));
       setMsg('Guardado.');
     } catch (err) {
       setMsg(formError(err, 'No se pudo guardar.'));

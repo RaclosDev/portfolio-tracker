@@ -12,7 +12,7 @@ import { listOfSheet, type ReadSheet } from '../../lib/excel.ts';
 import { price, qty, shortDate } from '../../lib/format.ts';
 import { listCreator } from './ensureList.ts';
 import { isinCandidates, listingLoader, quoteLoader } from './quoteBatches.ts';
-import { FIELD_LABEL, normalize, overStored, parseTable, symbolCandidates, tickersWithMarket, type DateOrder, type DecimalSeparator, type Field, type ParsedTable } from '../../lib/importTable.ts';
+import { FIELD_LABEL, inFileTerms, normalize, overStored, parseTable, symbolCandidates, tickersWithMarket, type DateOrder, type DecimalSeparator, type Field, type ParsedTable } from '../../lib/importTable.ts';
 
 /** Sufijos de Yahoo para tickers que vienen sin mercado (como en el Excel con datos de Microsoft). */
 const SUFFIXES = [
@@ -186,6 +186,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
   const submit = async () => {
     setError(null);
     setBusy(true);
+    let sent = 0;
     try {
       let target = listId;
       if (target === NEW_LIST) {
@@ -194,8 +195,8 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
         target = await ensureNewList(name);
       }
       const res = { created: 0, updated: 0 };
-      for (let i = 0; i < toImport.length; i += MAX_ROWS) {
-        const part = await api.importRows(target, toImport.slice(i, i + MAX_ROWS));
+      for (; sent < toImport.length; sent += MAX_ROWS) {
+        const part = await api.importRows(target, toImport.slice(sent, sent + MAX_ROWS));
         res.created += part.created;
         res.updated += part.updated;
       }
@@ -208,7 +209,8 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
     } catch (err) {
       if (listId === NEW_LIST && err instanceof ApiError && !isUnconfirmed(err)) await ensureNewList.undo().catch(() => undefined);
       if (isUnconfirmed(err)) await invalidateUserData(qc);
-      setError(formError(err, 'No se pudo importar.', true));
+      const lines = parsed.flatMap((_, i) => (resolved[i] && !isRepeated[i] ? [table!.lines[i]!] : []));
+      setError(inFileTerms(formError(err, 'No se pudo importar.', true), lines.slice(sent)));
     } finally {
       setBusy(false);
     }
