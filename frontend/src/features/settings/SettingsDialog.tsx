@@ -1020,6 +1020,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
           lists={lists}
           defaultListId={Number(localStorage.getItem('watchlist.listId')) || null}
           defaultInvest={settings.defaultInvest}
+          baseCurrency={settings.baseCurrency}
           onClose={() => setImporting(null)}
           onDone={(_listId, message) => {
             setImporting(null);

@@ -40,6 +40,14 @@ describe('la cartera que llega con otras operaciones', () => {
     expect(await run(view(1, 2), view(1))).toBe('nuevas');
     expect(await run(view(1, 2), view(1001), () => Promise.reject(new Error('sin red')))).toBe('viejas');
   });
+  it('si no se pudieron pedir, se vuelven a pedir con la cartera siguiente, y solo hasta que lleguen (397)', async () => {
+    const qc = new QueryClient();
+    let asked = 0;
+    const ask = async () => { if (++asked === 1) throw new Error('502'); return 'nuevas'; };
+    await withItsPrefs(qc, view(1), view(1001), ask);
+    for (let i = 0; i < 3; i++) await withItsPrefs(qc, view(1001), view(1001), ask);
+    expect([asked, qc.getQueryData(['prefs'])]).toEqual([2, 'nuevas']);
+  });
   it('con las mismas, una más o la primera vez, no se piden', async () => {
     for (const before of [view(1, 2), view(1), undefined]) expect(await run(before, view(1, 2))).toBe('viejas');
   });

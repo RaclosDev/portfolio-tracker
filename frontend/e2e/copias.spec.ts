@@ -96,3 +96,32 @@ test('una copia guardada en otra codificación conserva las tildes; una cortada 
     expect((sent()[0]!.body as unknown as { lists: { name: string }[] }).lists[0]!.name).toBe('España');
   }
 });
+
+test('una orden puesta desde el Excel sin fecha no hereda la de una quitada antes (394)', async ({ page }) => {
+  const s = await mockServer(page);
+  const item: Record<string, unknown> = { id: 9, listId: 1, symbol: 'SAN.MC', ticker: 'SAN', isin: null, name: 'Banco Santander', buyPrices: [10], sellPrices: [], brokerTarget: null, brokerName: null, investAmount: null, sharesOverride: null, notes: null, mutedUntil: null,
+    orderActive: true, orderPrice: 9, orderUntil: '2026-01-15', sellOrderActive: false, sellOrderPrice: null, sellOrderUntil: null };
+  s.intercept = async (route, path, method) => {
+    if (path === '/api/items' && method === 'GET') await route.fulfill({ json: [item] });
+    else if (path === '/api/lists/1/import') {
+      Object.assign(item, (route.request().postDataJSON() as { items: object[] }).items[0]);
+      await route.fulfill({ json: { created: 0, updated: 1 } });
+    } else return false;
+    return true;
+  };
+  await openCopies(page);
+  const load = async (cells: string, says: string) => {
+    await page.locator('input[type=file][accept*="csv"]').first().setInputFiles({ name: 'Mi lista.csv', mimeType: 'text/csv',
+      buffer: Buffer.from(`Ticker;Bolsa;Divisa;Orden;Precio orden;Hasta\nSAN.MC;BME;EUR;${cells}\nSAN.MC;BME;EUR;;;\n`) });
+    await expect(page.locator('.import-plan')).toHaveText([says]);
+    await expect(page.getByText('1 fila sin ticker o repetida se ignora.')).toBeVisible();
+    await page.getByRole('button', { name: 'Importar 1' }).click();
+    await expect(page.locator('.import-dialog')).toHaveCount(0);
+  };
+  await load('–;;', 'Se quita la orden de compra');
+  expect(item).toMatchObject({ orderActive: false, orderPrice: null, orderUntil: null });
+  // Así la dejaba antes.
+  Object.assign(item, { orderPrice: 9, orderUntil: '2026-01-15' });
+  await load('–;12,5;', 'Orden de compra a 12,50 €');
+  expect(item).toMatchObject({ orderActive: true, orderPrice: 12.5, orderUntil: null });
+});
