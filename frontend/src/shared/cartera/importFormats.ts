@@ -25,7 +25,7 @@ export interface FormatOp {
   net?: boolean;
   /** Cada compra puede ir en una divisa (cripto): se pasa a la del valor. */
   convert?: boolean;
-  fees?: Figure[]; /** Le suma un coste que venía en otra fila: lo importado antes no lo lleva. */ lateCost?: boolean; withheld?: Figure[]; /** La retención es la española. */ spain?: boolean;
+  fees?: Figure[]; withheld?: Figure[]; /** La retención es la española. */ spain?: boolean;
   /** Unidades de la divisa del precio por 1 €. */
   fx?: number | null; /** El archivo no dice de qué cuenta es ese cambio: se compara con el del día. */ checkFx?: boolean; splitRatio?: number; notes?: string; doubt?: string;
 }
@@ -54,21 +54,22 @@ export interface ImportFormat {
 /** El bróker del extracto, escrito como ya esté en la cartera («Trading212»). */
 export function formatBroker(format: ImportFormat, known: readonly (string | null | undefined)[]): string {
   const name = format.name.split(',')[0]!;
-  return known.find((b) => b && bareBroker(b) === bareBroker(name)) ?? name;
+  // Si está con sus dos nombres, el del extracto.
+  return known.find((b) => b && bareBroker(b) === bareBroker(name)) ?? known.find((b) => b && brokerId(b) === brokerId(name)) ?? name;
 }
 
 const bareBroker = (v: string) => normalizeImportText(v).replace(/[^a-z0-9]/g, '');
 /** Otros nombres de los brókeres con formato propio. */
 const BROKER_ALIAS: Record<string, string> = { ibkr: 'interactivebrokers', ib: 'interactivebrokers', t212: 'trading212', tr: 'traderepublic', schwab: 'charlesschwab' };
+const brokerId = (v: string) => { const bare = bareBroker(v); return BROKER_ALIAS[bare] ?? bare; };
 /**
  * El bróker de un archivo cuando lo ha puesto la app y no la persona: la operación guardada con un nombre que no se conoce puede
  * ser suya, y la de otro bróker conocido, no.
  */
 export function brokerRule(own: string | null): SameBroker {
-  const id = (v: string) => { const bare = bareBroker(v); return BROKER_ALIAS[bare] ?? bare; };
-  const known = new Set([...IMPORT_FORMATS.map((f) => id(f.name.split(',')[0]!)), 'ing', 'renta4', 'openbank', 'coinbase', 'bbva', 'caixabank', 'bankinter', 'santander', 'sabadell', 'scalablecapital']);
+  const known = new Set([...IMPORT_FORMATS.map((f) => brokerId(f.name.split(',')[0]!)), 'ing', 'renta4', 'openbank', 'coinbase', 'bbva', 'caixabank', 'bankinter', 'santander', 'sabadell', 'scalablecapital']);
   return (saved, incoming) => {
-    const [a, b] = [id(saved ?? ''), id(incoming ?? '')];
+    const [a, b] = [brokerId(saved ?? ''), brokerId(incoming ?? '')];
     return !a || !b || a === b || (own != null && incoming === own && !known.has(a));
   };
 }
@@ -258,7 +259,7 @@ const DEGIRO_ACCOUNT: ImportFormat = {
       last = i;
       if (id) orderOf.set(i, id);
     });
-    const taxOf = new Map<string, Figure[]>(), used = new Set<string>();
+    const taxOf = new Map<string, Figure[]>(), used = new Set<string>(), charged = new Set<string>();
     const isCost = (k: string) => /^(?:costes de transaccion|degiro transactie|degiro transaction|transaction and\/or|transaction fee)/.test(k), isLevy = (k: string) => /(?:transaction tax|impuesto.*transacciones|stamp duty)/.test(k);
     file.rows.forEach((row, i) => {
       const id = orderOf.get(i), k = kind(row);
@@ -297,7 +298,10 @@ const DEGIRO_ACCOUNT: ImportFormat = {
         const at = orderOf.get(index), linked = at ? orders.get(at) : undefined, own = t.d(row, date), levy = `${id}|${own}`;
         const extra = !sell && !used.has(levy) ? taxOf.get(levy) ?? [] : [];
         if (extra.length) used.add(levy);
-        return { op: { ...base, type: sell ? 'sell' : 'buy', date: own, currency, shares: found.n, price: found.p, amount: { ...amount, value: Math.abs(amount.value) }, grossAmount: true, fees: [...(linked?.fees ?? []), ...extra], fx: currency === 'EUR' ? null : linked?.fx ?? null,
+        // El coste de una orden es uno, aunque se ejecute en varias veces: va con la primera.
+        const costs = at && !charged.has(at) ? linked?.fees ?? [] : [];
+        if (at) charged.add(at);
+        return { op: { ...base, type: sell ? 'sell' : 'buy', date: own, currency, shares: found.n, price: found.p, amount: { ...amount, value: Math.abs(amount.value) }, grossAmount: true, fees: [...costs, ...extra], fx: currency === 'EUR' ? null : linked?.fx ?? null,
           ...(unsure && !known ? { doubt: `«${trade[2]}» y «${trade[3]}» se pueden leer de dos formas: elige el separador decimal.` } : at ? {} : { doubt: 'Sin número de orden no se sabe su comisión.' }) } };
       }
       if (/^(?:dividendo?s?|dividend)$/.test(k)) return { op: { ...base, type: 'dividend', date: t.d(row, date), amount: fig(t.n(row, change + 1), base.currency) } };
@@ -661,7 +665,7 @@ const XTB_CASH: ImportFormat = {
         if (m[2] === 'SELL') return problem(PROBLEM.short, ticker);
         const shares = +m[3]!, price = +m[4]!, sell = m[1] === 'CLOSE', plain = Math.abs(shares * price - Math.abs(paid)) <= 0.02 + Math.abs(paid) * 0.0005;
         if (sell ? paid < 0 : paid > 0) return problem(`El importe no tiene el signo de una ${sell ? 'venta' : 'compra'}.`, ticker);
-        return { op: { ticker, isin: '', name: t.s(row, named), type: sell ? 'sell' : 'buy', date, currency: XTB_MARKET[market] ?? (plain ? account : ''), shares, price, amount: { ...money, value: Math.abs(paid) }, ...(costs.has(index) ? { grossAmount: true, fees: costs.get(index), lateCost: true } : {}), ...doubt } };
+        return { op: { ticker, isin: '', name: t.s(row, named), type: sell ? 'sell' : 'buy', date, currency: XTB_MARKET[market] ?? (plain ? account : ''), shares, price, amount: { ...money, value: Math.abs(paid) }, ...(costs.has(index) ? { grossAmount: true, fees: costs.get(index) } : {}), ...doubt } };
       }
       const says2 = `${type} ${says}`;
       if (/withholding tax|\bwht\b|retencion/i.test(says2)) return { label: ticker, tax: { id: ticker, date, figure: money } };
@@ -910,7 +914,6 @@ export function previewFormat(rows: FormatRow[], instruments: ImportInstrument[]
     const result: ImportPreviewRow = { line: r.line, key: r.key, header: r.header, label: r.label, errors: [] };
     if (r.skipped || (!r.op && !r.problem)) return { ...result, skipped: true };
     if (!r.op) return { ...result, errors: [r.problem!] };
-    if (r.op.lateCost) result.lateCost = true;
     const o = r.op, key = importInstrumentKey(canonical(o), CANONICAL.columns), instrument = byKey.get(key), errors = result.errors, doubts = o.doubt ? [o.doubt] : [];
     result.label = key;
     if (!instrument) return { ...result, errors: ['Falta identificar el valor.'] };
@@ -961,7 +964,6 @@ export function previewFormat(rows: FormatRow[], instruments: ImportInstrument[]
     if (price != null && quoted.currency !== own) {
       const from = day(quoted.currency), to = own === 'EUR' ? 1 : fx ?? day(own);
       price = from && to ? price / from * to : null;
-      result.converted = true;
     }
     let amountEur: number | null = 0;
     if (trade) {
