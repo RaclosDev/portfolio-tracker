@@ -137,6 +137,7 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
 
   /** Acaba de elegirse uno: si no vale, la lista no vuelve a salir encima del motivo. */
   const picked = useRef(false);
+  const closing = useRef(0);
   const pick = (r: SymbolSearchResult) => {
     picked.current = true;
     onPick(r);
@@ -200,9 +201,13 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
           setOpen(true);
           setActive(0);
         }}
-        onFocus={() => recent?.length && !value.trim() && (setOpen(true), setActive(0))}
+        onFocus={() => {
+          // De vuelta enseguida: el cierre pendiente se llevaba la lista de lo que se está escribiendo.
+          clearTimeout(closing.current);
+          if (recent?.length && !value.trim()) { setOpen(true); setActive(0); }
+        }}
         onClick={() => recent?.length && !value.trim() && setOpen(true)}
-        onBlur={() => setTimeout(() => (setOpen(false), setProduct(null)), 150)}
+        onBlur={() => { closing.current = window.setTimeout(() => (setOpen(false), setProduct(null)), 150); }}
         onKeyDown={(e) => {
           // Escape en las bolsas vuelve a los productos; en la lista de productos, la cierra.
           if (e.key === 'Escape' && product) {
