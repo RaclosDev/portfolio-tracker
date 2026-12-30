@@ -8,6 +8,30 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Cartera
 
+- Si corriges un dato y vuelves enseguida al de antes, también se guarda, aunque la conexión sea lenta o se corte (#416).
+- Los avisos con «Deshacer» ya no tapan el título ni los botones de un formulario abierto (#415).
+- Los campos de texto de Cartera no dejan escribir más de lo que se puede guardar (#415).
+- Después de imprimir o cancelar, la página y la ficha abierta siguen donde estaban (#415).
+- Al vender todo un valor y volver a comprarlo otro día, cada bróker enseña solo lo que tiene (#408).
+- Las cantidades con siete u ocho decimales, como las de Bitcoin, se ven enteras, también en Excel (#408).
+- Al vender, «Tienes» ya no repite el total si está todo en un bróker (#408).
+- El PDF del Registro lleva todas las operaciones y su bróker, y los de la cartera salen sin casillas, botones ni avisos (#408).
+- Al apuntar una orden completada de un valor que tienes en otra bolsa o divisa, salen tu posición y el importe correcto en euros (#404).
+- Un precio en peniques ya no se toma por libras si falta la cotización (#404).
+- «Revisar y apuntar» avisa si no se puede cargar la cartera (#404).
+- «¿Y si vendo?»: con cantidades pequeñas de Bitcoin, «25 %», «Mitad» y «75 %» ponen la parte exacta, y las acciones por bróker se ven con todos sus decimales (#402).
+- «Vender todas» propone las acciones que constan en el bróker elegido, sin decimales inventados (#402).
+- Editar un dividendo importado ya no borra sus acciones ni su precio (#402).
+- El aviso de vender más de lo que hay enseña hasta ocho decimales (#402).
+- El aviso con «Deshacer» ya no tapa la barra de selección del Registro (#396).
+- Un bróker escrito con otras mayúsculas es el que ya tienes (#396).
+- «Vender todas» ya no propone cantidades negativas (#396).
+- Al cambiar el tipo de una operación no se guarda lo que deja de verse (#396).
+- En los datos de un valor, dejarlo todo como estaba no pregunta al salir (#396).
+- Una operación borrada deja de contar como seleccionada (#396).
+- «vs índice»: con la página abierta, el índice se pone al día cada minuto, como tu cartera (#393).
+- Pesos objetivo: al repartir una aportación, las criptomonedas se proponen en fracciones (#393).
+- El precio medio de lo comprado en euros que cotiza en dólares sale bien también cuando el bróker redondea el precio (#387).
 - Un valor comprado en euros que cotiza en otra divisa ya enseña bien su precio medio, y se pueden apuntar más compras y guardar sus datos (#382).
 - Al cambiar de valor en una operación nueva, el ticker cambia con él (#382).
 - «Vender todas» escribe la cantidad exacta (#382).
@@ -26,6 +50,23 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Importar
 
+- Un valor que cambia de ISIN sigue siendo el mismo al importar; si el archivo no lo deja claro, se elige (#409).
+- La venta de derechos recibidos gratis ya no impide añadir lo demás y se puede apuntar como cobro (#409).
+- Las acciones liberadas de DEGIRO e Interactive Brokers se proponen como scrip (#409).
+- Los dividendos y derechos que el banco da en neto o en otra divisa se guardan con su bruto y su retención, o se preguntan (#403).
+- Un formato recordado ya no confunde las comisiones (#403).
+- Los traspasos entre fondos entran aunque el nombre no diga que lo son (#403).
+- Las distintas clases de acciones de una empresa no se confunden (#403).
+- Un bróker escrito con otras mayúsculas en el archivo es el que ya tienes (#402).
+- Tu propio Excel: si trae ISIN y ticker, se usa el ticker; las filas que solo traen ISIN se buscan por él. «Objetivo %» y «Objetivo peso» ya no se leen como un precio objetivo (#401).
+- Los dos extractos de eToro ya no duplican una compra cerrada por partes ni sus dividendos; en la duda, se pregunta (#398).
+- Los splits de eToro se importan con su ratio, y las demás operaciones corporativas se avisan (#398).
+- Al importar un Excel en una lista, los precios de compra y de venta que el archivo no trae se conservan, y una celda ilegible se avisa en vez de borrar el precio (#394).
+- Un Excel sin la columna «Importe fijado» ya no fija el importe por defecto (#394).
+- Si una copia no se puede restaurar, el motivo se entiende (#394).
+- Tras cambiar operaciones de bróker, otro extracto del anterior ya no las duplica (#391).
+- Una compra vendida en trozos no entra otra vez al importar las posiciones cerradas (#391).
+- Comprar lo mismo en dos brókeres ya no aparta las demás compras ni sus dividendos porque una coincida en precio; si no está claro, se pregunta (#391).
 - Dos extractos distintos del mismo bróker, o uno repetido tras cambiar el bróker en el Registro, ya no duplican operaciones (#385).
 - Si corregiste a mano una operación importada, al volver a importar el archivo se pregunta en vez de añadirla otra vez (#385).
 - DEGIRO: el coste de una orden ejecutada en varias partes se cuenta una sola vez (#385).
@@ -40,6 +81,16 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Copias y Excel
 
+- Al importar una lista y en los buscadores valen los tickers de Google Finance, como «BME:SAN» o «NASDAQ:AAPL» (#415).
+- Subir dos veces el mismo Excel ya no quita ni repite precios de compra o venta (#415).
+- Al importar el Excel de una lista, VERDADERO y FALSO valen como Sí y No en las órdenes, y lo que no se entiende se avisa sin quitar la orden que ya tenías (#413).
+- Los avisos del Excel escriben los números con coma y sin decimales de más (#413).
+- Al importar tu Excel, un dato que no vale se queda fuera y se avisa; ya no impide importar el resto (#410).
+- Un Excel con el código numérico del banco y el ISIN vuelve a encontrar los valores (#410).
+- La columna «Orden» se lee aunque el Excel acabe con un recuento (#410).
+- Al importar un Excel en una lista, dos filas del mismo valor (una por ISIN y otra por ticker) cuentan una sola vez: vale la primera (#405).
+- Se reconocen las columnas «Código ISIN», «Cód. ISIN», «ISIN code» y «Código valor» (#405).
+- Si una copia no se puede restaurar, el motivo se dice siempre sin nombres técnicos (#405).
 - Al quitar una orden desde el Excel ya no queda su fecha: la siguiente no nace caducada (#383).
 - La vista previa enseña cómo quedará cada orden y avisa si se quita (#383).
 - Los importes a invertir cambiados en el Excel cuentan aunque se cambie el título, y se avisa si están en otra divisa (#383).
@@ -72,6 +123,29 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Vigilar y avisos
 
+- Dos precios con el mismo porcentaje a la vista tienen siempre el mismo estado, también en los avisos (#416).
+- El aviso de una línea dibujada enseña dónde está con los decimales de una cotización (#416).
+- Tras un corte al guardar, volver a la nota o al precio de antes se guarda, sin deshacer lo que haya cambiado otra persona (#416).
+- El buscador ya no cierra su lista si sales y vuelves enseguida (#415).
+- El aviso de un precio que no se pudo guardar desaparece en cuanto ese precio se guarda desde cualquier sitio (#414).
+- Si recargas o cierras mientras se guarda algo, el navegador pregunta antes (#414).
+- Una orden de venta completada encuentra tus acciones aunque las tengas en otra bolsa y el valor no tenga ISIN guardado (#414).
+- Al deshacer un split se va también el aviso de los precios ajustados (#414).
+- Si fallan varios precios, «Reintentar» los guarda todos, y el aviso se va al volver a escribirlos (#406).
+- Al cancelar la ficha de un valor quitado en otro dispositivo, se cierra (#406).
+- Ocho divisas más salen con el mismo símbolo que en la ficha (#404).
+- Al bajar varios precios a la vez o cambiar su orden se guarda exactamente lo escrito, y una errata corregida enseguida con mala conexión ya no deja un precio de más (#399).
+- Cambiar un precio de compra o de venta ya no deshace el que acaba de cambiar otro dispositivo, tampoco al reintentar o deshacer (#399).
+- Si otro dispositivo quita el valor que estás editando, lo escrito no desaparece (#399).
+- Al apuntar una orden tocada, el bróker es el de tu posición (#395).
+- Cerrar un valor abierto desde el buscador ya no pregunta por lo que editas debajo (#395).
+- Los avisos escriben los precios igual que la ficha, con todos sus decimales (#395).
+- Abrir un aviso ya no quita los filtros si decides seguir editando (#395).
+- Cambiar de lista, de sección o de pestaña con algo a medio escribir en una ficha pregunta antes de descartarlo (#390).
+- La lista recupera su orden al cambiar de lista o quitar un valor con la ficha abierta (#390).
+- Buscar algo que no está lo dice también con una ficha abierta (#390).
+- La columna del precio se titula «Última sesión» cuando no todo es de hoy (#390).
+- «Reintentar» un precio de la lista ya no deshace otro cambiado después (#389).
 - Las listas y carteras de más de 100 valores ya enseñan la tendencia de todos (#381).
 - La ficha ya no se cierra sola al cambiar el precio con un filtro puesto ni al vender todo: va con su valor (#378).
 - En la cabecera de la ficha, la variación indica su día si no es de hoy (#378).
@@ -86,6 +160,21 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Gráfico
 
+- Un panel maximizado sigue así al cambiar de intervalo (#412).
+- En la repetición, la vela de inicio se elige pulsando en cualquier panel (#412).
+- El menú del botón derecho sobre un oscilador ya no ofrece un precio que no corresponde a ese punto (#412).
+- Con un panel maximizado, las fechas de abajo ya no salen cortadas (#407).
+- Al añadir un indicador o poner una plantilla con un panel maximizado, vuelven a verse todos los paneles (#407).
+- Con un panel plegado en medio, tirar de su borde cambia el alto de los paneles abiertos de cada lado (#407).
+- En tabletas, todos los botones de la barra se pueden pulsar, también a pantalla completa (#400).
+- «Centrar» deja la ficha entera bajo la cabecera (#400).
+- Los altos de los paneles se guardan aunque haya alguno plegado u oculto (#400).
+- Desplegar un panel tiene su propio icono (#400).
+- Al maximizar un panel no queda nada de los demás, tampoco en la imagen (#400).
+- Los valores comparados se actualizan cada minuto (#400).
+- Los paneles de indicadores plegados conservan a la vista su nombre y sus botones, y se vuelven a desplegar sin afectar al de al lado (#392).
+- En la repetición de barras, las fechas a la vista avanzan con las velas (#392).
+- Los dibujos hechos, movidos o borrados en otro dispositivo se ven al volver a la app o abrir el gráfico, y «Deshacer» no recupera lo que se borró allí (#389).
 - Al apuntar un split se ajustan también tus avisos de precio, y «Deshacer» los devuelve (#384).
 - Con varios gráficos, mover la vista ya no encoge el gráfico (#384).
 - La línea horizontal del «+» del eje sale con tu plantilla predeterminada (#384).
@@ -96,6 +185,11 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Sin conexión
 
+- Con dos personas en la misma cuenta, guardar los datos de un valor, una operación, un aviso o las tarjetas del Resumen ya no deshace lo que ha cambiado la otra (#411).
+- Los datos de un valor abiertos en Cartera se ponen al día con lo guardado en otro dispositivo (#411).
+- Apuntar una compra o un split justo después de publicarse una versión ya no pierde el ajuste de tus precios de Vigilar (#411).
+- Si «Deshacer» un cambio de bróker falla, se dice y se puede reintentar; igual con el efectivo al recuperar una operación borrada (#411).
+- Con la red colgada, el aviso de que no se pudo guardar sale antes (#389).
 - Con el reloj del móvil o del ordenador cambiado, la app ya no dice que los precios recién llegados son de hace rato, ni pide la cartera cada diez segundos (#379).
 - Si se corta la conexión al cambiar o borrar algo, la pantalla se pone al día con lo que de verdad quedó guardado (#379).
 - Si al abrir no se puede comprobar si hay una versión nueva, se vuelve a mirar más tarde (#379).
@@ -106,6 +200,12 @@ Lo que cambia para quien usa Portfolio Tracker o lo despliega. El detalle de cad
 
 ### Acceso y ajustes
 
+- Con las cookies del navegador bloqueadas, la pantalla de entrar lo dice (#416).
+- La guía de Cartera ya no se abre a la vez que «Precios de compra» (#388).
+- Al corregir el correo o la contraseña, el error desaparece (#388).
+- Si falla cerrar todas las sesiones o borrar la cuenta, el aviso dice qué ha fallado, y no queda un error viejo tras volver a entrar (#388).
+- Un umbral a medio escribir ya no se pierde al salir de Ajustes sin avisar (#388).
+- Un importe que se lee igual que se ha escrito ya no se repite debajo (#388).
 - En los importes, «1.500» son mil quinientos también en Ajustes, Vigilar y operaciones (#376).
 - Al borrar la cuenta o cambiar la contraseña con el enlace, el móvil deja de pedir una huella que ya no vale (#376).
 - Recuperar la contraseña conserva el correo y la pantalla a la que ibas (#376).
