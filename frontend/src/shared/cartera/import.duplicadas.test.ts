@@ -181,3 +181,28 @@ it('al azar: al reimportar un archivo más largo entra solo lo nuevo, y nada se 
     expect(rows.map((r) => same.has(r))).toEqual(file.map((_, i) => i < cut).reverse());
   }
 });
+
+describe('clases distintas de la misma empresa (475)', () => {
+  const two = (a: ReturnType<typeof instrument>, b: ReturnType<typeof instrument>, price = 188) => {
+    const days = ['2025-02-05', '2025-03-05'], make = (ticker: string, p: number) => days.map((date) => buy({ date, ticker, price: p, amountEur: p * 10, broker: 'Renta 4' }));
+    const saved = [...make(a.ticker, 190), dividend({ ticker: a.ticker, date: '2025-05-02', broker: 'Renta 4' })], rows = [...make(b.ticker, price), dividend({ ticker: b.ticker, date: '2025-05-02', broker: 'Renta 4' })].map((o, i) => row(o, { line: i + 2 }));
+    const same = sameOperations(rows, { registered: saved, existing: [a], incoming: [b] });
+    return rows.map((r) => same.has(r) ? 'repetida' : same.asked.has(r) ? 'pregunta' : 'entra').join(' ');
+  };
+  const goog = instrument('GOOG', { name: 'ALPHABET INC CLASS C' });
+  it.each([
+    ['por el nombre', goog, instrument('US02079K3059', { isin: 'US02079K3059', name: 'ALPHABET INC CLASS A' })],
+    ['con otro código', goog, instrument('GOOGL', { name: 'ALPHABET INC CLASS A' })],
+    ['solo por el código', instrument('BRK.A'), instrument('BRK.B')],
+  ])('%s, ni se unen ni se preguntan', (_name, a, b) => expect(two(a, b).split(' ').slice(0, 2)).toEqual(['entra', 'entra']));
+  it('con el mismo precio y otro código, la misma empresa se une', () => {
+    expect(two(instrument('AAPL', { name: 'APPLE INC' }), instrument('US0378331005', { isin: 'US0378331005', name: 'Apple' }))).toBe('repetida repetida repetida');
+    expect(two(instrument('AAPL', { name: 'APPLE INC' }), instrument('APC.DE', { name: 'Apple' }), 190)).toBe('repetida repetida repetida');
+  });
+});
+
+it('un cobro guardado antes con el neto por bruto, o con los dólares por euros, es el mismo (472)', () => {
+  const now = dividend({ amountEur: 22, withholdingEs: 4.18 }), dollars = dividend({ amountEur: 9.44, fxRate: 1.08 });
+  expect([is(dividend({ amountEur: 17.82 }), now), is(dividend({ amountEur: 17.82, withholdingEs: 4.18 }), now), is(dividend({ amountEur: 10.2 }), dollars)]).toEqual([true, true, true]);
+  expect([is(dividend({ amountEur: 17.82, date: '2024-06-14' }), now), is(dividend({ amountEur: 15 }), now)]).toEqual([false, false]);
+});

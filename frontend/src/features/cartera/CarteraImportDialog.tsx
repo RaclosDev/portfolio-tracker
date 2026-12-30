@@ -2,7 +2,7 @@ import {
   amountBoxes, applyInstrumentChange, asksCurrency, asksNegativeAmount, computeLedger, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, freeCurrencyColumns, IMPORT_FIELDS,
   importMappingProblems, importOperationType, importOptionsSchema, instrumentInputSchema,
   normalizeImportText, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, orderRows, previewImport, rememberedOptions, sameOperations, separateInstrument, signedTypes, typeColumns,
-  type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationType, withCurrencyColumn, withKinds, withTypeColumn, writtenAmountCurrency,
+  type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationData, type OperationType, withKinds, withTransferKinds,
 } from '@/shared';
 import { brokerRule, detectImportFormat, formatBroker, formatColumns, formatInstruments, previewFormat, readImportFormat, type ImportFormat } from '@/shared/cartera/importFormats.ts';
 import { useQueries, type UseQueryResult } from '@tanstack/react-query';
@@ -18,7 +18,8 @@ import { readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
 import { toIsoDate } from '../../lib/importTable.ts';
 import { avgPrice, money, qty, shortDate } from '../../lib/format.ts';
 import { HIDDEN, isPrivate, privateText } from '../../lib/privacy.ts';
-import { knownBroker } from './knownBroker.ts';
+import { brokerNames, knownBroker } from './knownBroker.ts';
+import { interpret } from './importSetup.ts';
 import { linkedChange, nextLinks, readImportLinks, saveImportLinks } from './importLinks.ts';
 import { SymbolPicker } from '../items/SymbolPicker.tsx';
 
@@ -53,21 +54,6 @@ function initialOptions(header: ReadSheet['data'][number]): { options: ImportOpt
   } catch { /* El navegador puede impedir el almacenamiento local. */ }
   const columns = detectImportColumns(header);
   return { options: importOptionsSchema.parse({ columns, amountCurrency: columns.amount != null && /eur|€/i.test(String(header[columns.amount])) ? 'EUR' : undefined }), restored: false };
-}
-
-/** Lo que un archivo sin formato conocido dice de sus columnas, divisas y fechas. */
-function interpret(sheet: ReadSheet, index: number, body: ReadSheet['data'], detected: { options: ImportOptions; restored: boolean }) {
-  const header = sheet.data[index] ?? [];
-  // Unas Notas que en otro archivo hicieron de tipo se vuelven a mirar: en este pueden ser notas.
-  const { type, ...others } = detected.options.columns, notes = detectImportColumns(header).notes;
-  if (detected.restored && type != null && type === notes && !Object.keys(detected.options.typeMap).length) detected.options.columns = { ...others, notes };
-  // También en un formato recordado: pudo guardarse sin la columna de tipo.
-  if (!detected.restored || detected.options.columns.type == null) detected.options.columns = withTypeColumn(body, detected.options.columns);
-  detected.options.columns = withCurrencyColumn(header, body, detected.options.columns);
-  if (!detected.restored) Object.assign(detected.options, amountBoxes(header, body, detected.options));
-  detected.options.amountCurrency ??= writtenAmountCurrency(header, body, detected.options);
-  const dates = detected.options.columns.date;
-  if (detected.options.dateFormat === 'auto' && dates != null) detected.options.dateFormat = dateOrder(body.map((r) => r[dates]), header[dates]);
 }
 
 /** Días de cambio que admite el servidor en una petición. */
@@ -217,6 +203,9 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   const ownBroker = detectedFormat && options.defaultBroker === brokerOf(detectedFormat) ? options.defaultBroker : null;
   const reviewed = useMemo(() => {
     const same = sameOperations(preview, { registered: view.operations, existing: view.instruments, incoming: instruments, sameBroker: brokerRule(ownBroker) });
+    const nameOf = brokerNames(view.operations.flatMap((o) => o.broker ?? []));
+    // Después de buscar las repetidas, que comparan el bróker tal como viene.
+    const named = (o: OperationData | undefined) => o?.broker ? { ...o, broker: nameOf(o.broker) } : o;
     return preview.map((r) => {
       const asked = same.asked.get(r);
       let row = r;
@@ -227,7 +216,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
       const duplicate = same.has(r);
       const selected = !row.skipped && !row.errors.length && !excluded.has(rowKey(row)) && (!duplicate || allowDuplicates || repeated.has(rowKey(row)));
       if (row.operation && selected) same.add(row.operation);
-      return { ...row, duplicate, selected };
+      return { ...row, proposed: named(row.proposed), operation: named(row.operation), duplicate, selected };
     });
   }, [preview, ownBroker, view.operations, view.instruments, instruments, excluded, accepted, allowDuplicates, repeated]);
   // Primero las que fallan, luego las que se añaden y al final las que ya están: lo nuevo podía quedar varias páginas más atrás. Una apartada no se mueve al marcarla.
@@ -276,7 +265,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
     // Antes de enviarlo: si se corta la respuesta, puede haberse guardado.
     if (remember) try { saveImportLinks(linkSource, nextLinks(links, plainInstruments, instruments, preview.flatMap((r) => r.proposed ?? []), view.operations)); } catch { /* Se dice abajo, con el formato. */ }
     try {
-      const res = await importCartera.mutateAsync({ operations: additions, instruments: usedInstruments.map((i) => instrumentInputSchema.parse(i)), allowDuplicates: allowDuplicates || reviewed.some((r) => r.selected && r.duplicate) });
+      const res = await importCartera.mutateAsync({ operations: additions, instruments: withTransferKinds(usedInstruments, additions).map((i) => instrumentInputSchema.parse(i)), allowDuplicates: allowDuplicates || reviewed.some((r) => r.selected && r.duplicate) });
       let storageNote = '';
       if (remember) {
         try { localStorage.setItem(templateKey(header), JSON.stringify(rememberedOptions(options))); }

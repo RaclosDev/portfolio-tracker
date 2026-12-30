@@ -76,6 +76,12 @@ class ParityTest {
     }
 
     @TestFactory
+    Stream<DynamicTest> numerosEnEspanol() {
+        return cases("format").map(c -> DynamicTest.dynamicTest("format(" + c.get(0) + ")",
+                () -> assertThat(Money.format(c.get(0).asDouble())).isEqualTo(c.get(1).asString())));
+    }
+
+    @TestFactory
     Stream<DynamicTest> accionesAComprar() {
         return cases("roundUpShares").map(c -> DynamicTest.dynamicTest("roundUpShares(" + c.get(0) + ")",
                 () -> assertThat(Metrics.roundUpShares(c.get(0).asDouble())).isEqualTo(c.get(1).asInt())));
