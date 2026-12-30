@@ -6,6 +6,7 @@ import { mainBroker } from '../items/boughtDraft.ts';
 import { firstInvalidNumber, money, parseDecimal, qty, share, shortDate } from '../../lib/format.ts';
 import { usePrivate } from '../../lib/privacy.ts';
 import { numberProblem } from '../../lib/numberProblem.ts';
+import { tidy } from '../../lib/typedNumber.ts';
 import { signed, type CarteraModel } from './model.ts';
 import type { OperationDraft } from './OperationDialog.tsx';
 
@@ -37,7 +38,7 @@ interface Props {
 /** «¿Y si vendo?»: lo que ganarías, lo que sumaría al impuesto de este año y lo que te quedaría, sin apuntar nada. */
 export function SellSimulator({ model, ticker, name, fund, price, currency, fxRate, onClose, onSell }: Props) {
   const t = model.ledger.byTicker.get(ticker);
-  const held = t?.shares ?? 0;
+  const held = tidy(t?.shares ?? 0);
   const unit = fund ? 'participaciones' : 'acciones';
   const hidden = usePrivate();
   const whole = Number.isInteger(held);
@@ -81,7 +82,7 @@ export function SellSimulator({ model, ticker, name, fund, price, currency, fxRa
       <>
         <button type="button" className="btn" onClick={onClose}>Cerrar</button>
         <button type="button" className="btn btn--primary" disabled={!result || !!bad || tooMany}
-          onClick={() => onSell({ ticker, type: 'sell', ...sellFrom, shares: n, price: p, priceIsLive: p === price, fees: Math.round((parseDecimal(fees) ?? 0) * (rate ?? 1) * 1e4) / 1e4 || undefined })}>
+          onClick={() => onSell({ ticker, type: 'sell', ...sellFrom, shares: n, price: p, priceCurrency: currency, priceIsLive: p === price, fees: Math.round((parseDecimal(fees) ?? 0) * (rate ?? 1) * 1e4) / 1e4 || undefined })}>
           Apuntar esta venta
         </button>
       </>
