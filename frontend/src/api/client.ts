@@ -55,6 +55,8 @@ export const LS_PENDING_PREFS = 'watchlist.preferencias.pendientes';
 export const LS_PENDING_DRAWINGS = 'watchlist.dibujos.pendientes';
 /** Últimos dividendos y composición de los fondos (ver `api/lastSeen.ts`); se borra con las anteriores. */
 export const LS_SEEN = 'watchlist.visto';
+/** Valores vinculados a mano al importar (ver `features/cartera/importLinks.ts`); se borra con las anteriores. */
+export const LS_IMPORT_LINKS = 'watchlist.importar.vinculos';
 
 /** Al salir: lo guardado en este navegador para pintar antes (primera pantalla, Evolución, velas de `savedCandles.ts` y logos de `lib/logos.ts`: dicen qué valores se siguen). */
 export function forgetSavedData() {
@@ -62,6 +64,7 @@ export function forgetSavedData() {
   localStorage.removeItem(LS_HISTORY);
   localStorage.removeItem(LS_HISTORY_FILTERED);
   localStorage.removeItem(LS_SEEN);
+  localStorage.removeItem(LS_IMPORT_LINKS);
   localStorage.removeItem(LS_PENDING_PREFS);
   localStorage.removeItem(LS_PENDING_DRAWINGS);
   localStorage.removeItem('logo-isin');
