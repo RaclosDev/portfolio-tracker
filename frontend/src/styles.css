@@ -2228,6 +2228,7 @@ html[data-xp-switch='up'] { --xp-from: -14px; --xp-to: 10px; }
 }
 .import-preview td:first-child { padding: 0; }
 .import-plan { display: block; white-space: normal; }
+.import-dialog .import-preview td.num { white-space: normal; }
 .import-preview td input[type='checkbox'] { width: 18px; height: 18px; margin: 13px; }
 .ticker-hl { margin-top: 10px; }
 .ticker-ops { max-height: 300px; overflow-y: auto; }
