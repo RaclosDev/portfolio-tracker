@@ -230,7 +230,7 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
       : data;
     if (item && !Object.keys(payload).length) return onClose();
     try {
-      const saved = await save.mutateAsync({ id: item?.id, data: payload });
+      const saved = await save.mutateAsync({ seen: opened, data: payload });
       onClose();
       if (!item && saved?.id) {
         toast(`${name || symbol} añadido.`);

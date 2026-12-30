@@ -8,7 +8,7 @@ import { EMBED } from './demo/embed.ts';
 import { invalidateUserData, keepListInSnapshot, LS_LIST, LS_PAGE } from './api/bootstrap.ts';
 import { forceRefresh, USER_DATA, withItsPrefs } from './api/userData.ts';
 import { APP_NAME, lastCarteraPath, lastPath, listPath, parseRoute, routeTitle, type AppRoute } from './routes.ts';
-import { keys, useForceRefresh, useListMutations, useLists, usePortfolio, useSession, useSettings, useWatchlist } from './api/hooks.ts';
+import { keys, patchItem, useForceRefresh, useListMutations, useLists, usePortfolio, useSession, useSettings, useWatchlist } from './api/hooks.ts';
 import type { OperationDraft } from './features/cartera/OperationDialog.tsx';
 import { heldCount, useCarteraModel } from './features/cartera/model.ts';
 import { dismissToast, toast, toastError } from './components/feedback.tsx';
@@ -208,8 +208,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   /** Cambia un valor de Vigilar dejando apuntado cómo estaba (también si la respuesta no llega: pudo guardarse). */
   const changeItem = (trace: OperationTrace, item: Item, patch: ItemPatch): Promise<unknown> => {
     if (trace.undone) return Promise.resolve();
-    trace.changes.push({ item, patch });
-    const sent = api.updateItem(item.id, patch);
+    const sent = patchItem(item, patch, { sent: (now, data) => trace.changes.push({ item: now, patch: data }) });
     trace.pending.push(sent);
     return sent;
   };
@@ -284,7 +283,7 @@ function AppScreen({ route }: { route: AppRoute }) {
         if (!now) return;
         const prices = items.flatMap((i): Change[] => {
           const c = afterSplit(i, ratio, now, date);
-          return c ? [{ run: () => api.updateItem(i.id, c.patch), back: () => api.updateItem(i.id, c.before) }] : [];
+          return c ? [{ run: () => patchItem(i, c.patch), back: () => patchItem({ ...i, ...c.patch } as Item, c.before, { undo: true }) }] : [];
         });
         vigilar = prices.length > 0;
         const moved = alertsAfterSplit(alerts, sym, ratio, now, date);

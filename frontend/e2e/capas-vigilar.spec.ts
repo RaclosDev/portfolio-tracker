@@ -129,6 +129,134 @@ test('«Reintentar» un precio que no se guardó no deshace otro cambiado despu�
   await expect.poll(() => state.item.buyPrices).toEqual([8.5, 7]);
 });
 
+test('en la tabla, cambiar un precio no deshace el que acaba de cambiar otro dispositivo, y «Deshacer» tampoco', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'en el móvil se edita en la ficha');
+  const { state } = await own(page);
+  state.item.buyPrices = [9, 8];
+  await page.goto('/lista/1');
+  await page.getByRole('button', { name: /^Cambiar compra 1/ }).click();
+  await page.locator('.cell-input').fill('8,5');
+  state.item.buyPrices = [9, 7];
+  await page.keyboard.press('Enter');
+  await expect.poll(() => state.item.buyPrices).toEqual([8.5, 7]);
+  const undo = page.locator('.toast').getByRole('button', { name: 'Deshacer' });
+  await expect(undo).toBeVisible();
+  // El otro lo quita: ya no hay nada que devolver.
+  state.item.buyPrices = [7];
+  await undo.click();
+  await expect(undo).toHaveCount(0);
+  expect(state.item.buyPrices).toEqual([7]);
+});
+
+test('en la ficha, lo mismo; y si el otro quita el valor, lo escrito sigue y se dice al guardar', async ({ page }) => {
+  const { s, state } = await own(page);
+  state.item.buyPrices = [9, 8];
+  let gone = false;
+  const answer = s.intercept!;
+  s.intercept = async (route, path, method) => {
+    if (gone && path === '/api/items/7') await route.fulfill({ status: 404, json: { error: 'Valor no encontrado.' } });
+    else if (gone && path === '/api/items') await route.fulfill({ json: [] });
+    else if (gone && path.startsWith('/api/lists/1')) await route.fulfill({ json: { list: state.lists[0], fx: { EUR: 1 }, settings: SETTINGS, generatedAt: new Date().toISOString(), rows: [] } });
+    else return answer(route, path, method);
+    return true;
+  };
+  await page.goto('/lista/1');
+  await page.locator('.name-btn').first().click();
+  const sheet = page.locator('form.sheet');
+  const edit = sheet.getByRole('button', { name: /^Editar precios/ });
+  const save = sheet.getByRole('button', { name: 'Guardar', exact: true });
+  const first = sheet.locator('[data-field="l0"]');
+  await edit.click();
+  await first.fill('8,5');
+  state.item.buyPrices = [9, 7];
+  await save.click();
+  await expect.poll(() => state.item.buyPrices).toEqual([8.5, 7]);
+
+  await edit.click();
+  await first.fill('6');
+  gone = true;
+  await page.waitForResponse((r) => r.url().includes('/api/lists/1/watchlist'));
+  await page.waitForResponse((r) => r.url().includes('/api/lists/1/watchlist'));
+  await expect(first).toHaveValue('6');
+  await save.click();
+  await expect(sheet.getByRole('alert')).toHaveText('Valor no encontrado.');
+  await expect(first).toHaveValue('6');
+  await page.getByRole('button', { name: 'Cerrar el detalle' }).click();
+  await page.getByRole('button', { name: 'Descartar', exact: true }).click();
+  await expect(page.locator('.name-btn')).toHaveCount(0);
+});
+
+test('en la ficha, bajar los tres precios dos puestos guarda lo escrito', async ({ page }) => {
+  const { state } = await own(page);
+  state.item.buyPrices = [9, 8, 7];
+  await page.goto('/lista/1');
+  await page.locator('.name-btn').first().click();
+  const sheet = page.locator('form.sheet');
+  await sheet.getByRole('button', { name: /^Editar precios/ }).click();
+  for (const [i, v] of ['7', '6', '5'].entries()) await sheet.locator(`[data-field="l${i}"]`).fill(v);
+  await sheet.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await expect(page.locator('.toast', { hasText: 'cambios guardados' })).toBeVisible();
+  expect(state.item.buyPrices).toEqual([7, 6, 5]);
+});
+
+test('una errata corregida enseguida, con el primer envío perdido, no deja un precio de más ni un error', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'en el móvil se edita en la ficha');
+  const { s, state } = await own(page);
+  const answer = s.intercept!;
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  let first = true;
+  s.intercept = async (route, path, method) => {
+    if (first && method === 'PATCH' && path === '/api/items/7') { first = false; await held; await route.abort(); return true; }
+    return answer(route, path, method);
+  };
+  await page.goto('/lista/1');
+  for (const value of ['0,85', '8,5']) {
+    await page.getByRole('button', { name: /^Cambiar compra 1/ }).click();
+    await page.locator('.cell-input').fill(value);
+    await page.keyboard.press('Enter');
+  }
+  release();
+  await expect(page.locator('.toast', { hasText: 'cambiada' })).toBeVisible();
+  await expect(page.locator('.toast')).toHaveCount(1);
+  expect(state.item.buyPrices).toEqual([8.5]);
+});
+
+test('mientras se reintenta un precio se ve el nuevo; si el valor ya no está, se dice sin ofrecer otro intento', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'en el móvil se edita en la ficha');
+  const { s, state } = await own(page);
+  const answer = s.intercept!;
+  let mode: 'cut' | 'slow' | 'gone' = 'cut';
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  s.intercept = async (route, path, method) => {
+    if (!path.startsWith('/api/items')) return answer(route, path, method);
+    if (mode === 'cut' && method === 'PATCH') { await route.abort(); return true; }
+    if (mode === 'slow') await held;
+    if (mode === 'gone') { await route.fulfill(method === 'GET' ? { json: [] } : { status: 404, json: { error: 'Valor no encontrado.' } }); return true; }
+    return answer(route, path, method);
+  };
+  await page.goto('/lista/1');
+  const change = async (value: string) => {
+    await page.getByRole('button', { name: /^Cambiar compra 1/ }).click();
+    await page.locator('.cell-input').fill(value);
+    await page.keyboard.press('Enter');
+  };
+  await change('8,5');
+  const retry = page.locator('.toast').getByRole('button', { name: 'Reintentar' });
+  await expect(retry).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Cambiar compra 1: 9,00/ })).toBeVisible();
+  mode = 'slow';
+  await retry.click();
+  await expect(page.getByRole('button', { name: /^Cambiar compra 1: 8,50/ })).toBeVisible({ timeout: 1000 });
+  release();
+  await expect.poll(() => state.item.buyPrices).toEqual([8.5]);
+  mode = 'gone';
+  await change('8');
+  await expect(page.locator('.toast', { hasText: 'Valor no encontrado.' })).toBeVisible();
+  await expect(retry).toHaveCount(0);
+});
+
 test('tras borrar en Ajustes la lista abierta, «Atrás» cierra Ajustes y no sale de la app', async ({ page }) => {
   await own(page);
   await page.goto('/cartera');
