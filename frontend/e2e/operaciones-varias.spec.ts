@@ -89,6 +89,17 @@ test('«Vender todas» desde un bróker sin acciones no escribe un número negat
   }
 });
 
+test('ocho decimales en un solo bróker: «Tienes» no repite el total y la cantidad se lee entera', async ({ page }) => {
+  // 0,05 + 0,00123456 da 0,051234560000000005.
+  await registro(page, [op({ shares: 0.05, amountEur: 1500 }), op({ id: 2, date: '2025-02-10', shares: 0.00123456, amountEur: 86.92 })]);
+  await expect(page.locator('tr.row .col-shares').first()).toHaveText('0,00123456');
+  await page.getByRole('button', { name: /^Añadir( operación)?$/ }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('.op-quick button').click();
+  await dialog.getByRole('button', { name: 'Venta', exact: true }).click();
+  await expect(dialog.getByText(/^Tienes/)).toHaveText('Tienes 0,05123456 · Vender todas');
+});
+
 test('una nota en un cobro importado no borra sus acciones, su precio ni su cambio', async ({ page }) => {
   const s = await registro(page, [op({}), op({ id: 2, type: 'dividend', shares: 8, price: 2.75, amountEur: 20, fees: 1.1, fxRate: 1.17, source: 'excel' })]);
   await page.locator('tr.row', { hasText: 'Dividendo' }).locator('.name-btn').click();
