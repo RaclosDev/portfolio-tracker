@@ -182,9 +182,11 @@ const NOT_SENT = 'Sin conexión: no se ha guardado.';
 /** Cualquier escritura que salió y se quedó sin respuesta: también cambiar o borrar puede haberse hecho. */
 export const isUnanswered = (error: unknown) => error instanceof ApiError && error.status === 0 && error.message !== NOT_SENT;
 
+/** No guardan nada: «no se sabe si se ha guardado» o «no se pudo borrar» no dicen lo que se hacía. Quien llama tiene su texto. */
+const OWN_TEXT = /^\/api\/(auth\/|users\/me\/(sessions|delete)$|push\/test$|alerts\/check$)/;
+
 function writeError(error: unknown, method: string, url: string, offline: boolean): unknown {
-  // Las rutas de acceso no guardan nada del usuario: su pantalla ya da su propio mensaje.
-  if (method === 'GET' || isAuthRoute(url) || error instanceof ApiError) return error;
+  if (method === 'GET' || OWN_TEXT.test(url) || error instanceof ApiError) return error;
   // Sin red desde antes de enviar no ha salido nada.
   if (offline) return new ApiError(0, NOT_SENT);
   // Cambiar o borrar lo que ya existe se puede repetir sin miedo: solo un alta podría quedar dos veces.

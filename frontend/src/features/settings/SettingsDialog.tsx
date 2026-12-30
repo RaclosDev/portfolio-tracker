@@ -27,7 +27,7 @@ import { keys as queryKeys, useImportBackup, useListMutations, useSession, useUp
 import { BackClose } from '../../components/backClose.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { fetchHealthDetail, healthQuery } from '../../components/healthQuery.ts';
-import { confirmAction, errorText, formError, toast, toastError } from '../../components/feedback.tsx';
+import { confirmAction, formError, toast, toastError } from '../../components/feedback.tsx';
 import { askDiscard, hasUnsaved } from '../../components/unsaved.ts';
 import { usePrompt } from '../../components/usePrompt.tsx';
 import { exportExcel, readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
@@ -221,6 +221,8 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const [baseCurrency, setBaseCurrency] = useState(settings.baseCurrency);
   const [refresh, setRefresh] = useState(String(settings.refreshSeconds));
   const [bands, setBands] = useState(settings.bands);
+  /** Un umbral a medio escribir: se aplica al salir de su campo, pero ya cuenta como cambio. */
+  const [typing, setTyping] = useState(false);
   const [names, setNames] = useState<StatusNames>(settings.statusNames);
   const [tagNames, setTagNames] = useState<TagNames>(settings.tagNames ?? DEFAULT_TAG_NAMES);
   const [blink, setBlink] = useState(settings.blinkReached);
@@ -283,7 +285,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
   const form = settleForm({
     invest, baseCurrency, refresh, bands, names, tagNames, blink, theme, density, fontSize, hidden, extra, colors, notif,
   }, toForm(base));
-  const dirty = JSON.stringify(form) !== JSON.stringify(toForm(base)) || cardsChanged;
+  const dirty = JSON.stringify(form) !== JSON.stringify(toForm(base)) || cardsChanged || typing;
   const load = (s: Settings, f: SettingsForm) => {
     saved.current = s;
     setBase(s);
@@ -551,7 +553,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     ),
     estados: (
       <>
-        <BandsEditor bands={bands} names={names} onBands={setBands} onNames={setNames} colors={colors} onColor={setColor} />
+        <BandsEditor bands={bands} names={names} onBands={setBands} onTyping={setTyping} onNames={setNames} colors={colors} onColor={setColor} />
         <button
           type="button"
           className="btn btn--small btn--ghost settings__reset"
@@ -931,7 +933,10 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     ),
   };
 
-  const failed = !!error || logout.isError;
+  // El 401 no se dice: se vuelve a entrar encima de Ajustes.
+  const failed = logout.isError
+    ? formError(logout.error, logout.variables ? 'No se pudieron cerrar las sesiones. Vuelve a intentarlo.' : 'No se pudo cerrar la sesión. Vuelve a intentarlo.')
+    : error;
 
   return (
     <>
@@ -947,7 +952,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         <>
           {failed && (
             <span className="settings__footer-error error-text small" role="alert">
-              {logout.isError ? errorText(logout.error, 'No se pudo cerrar la sesión. Vuelve a intentarlo.') : error}
+              {failed}
             </span>
           )}
           <div className="settings__footer-actions">

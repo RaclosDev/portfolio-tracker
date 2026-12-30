@@ -67,7 +67,7 @@ export function ForgotPasswordPage() {
             <p className="fam-access__sub">
               Escribe el correo de tu cuenta y te mandamos un enlace para elegir una contraseña nueva.
             </p>
-            <form className="fam-access__form" onSubmit={submit} aria-labelledby="forgot-title" aria-busy={busy} noValidate>
+            <form className="fam-access__form" onSubmit={submit} onInput={() => setError(null)} aria-labelledby="forgot-title" aria-busy={busy} noValidate>
               <label className="fam-access__field">
                 Email
                 <input
@@ -192,7 +192,7 @@ export function ResetPasswordPage({ signedIn }: { signedIn: boolean }) {
       <div className="fam-access">
         <h1 id="reset-title" className="fam-access__title">Elige tu contraseña</h1>
         <p className="fam-access__sub">Al cambiarla se cierran las sesiones abiertas en todos tus dispositivos.</p>
-        <form className="fam-access__form" onSubmit={submit} aria-labelledby="reset-title" aria-busy={busy} noValidate>
+        <form className="fam-access__form" onSubmit={submit} onInput={() => linkRejected || setError(null)} aria-labelledby="reset-title" aria-busy={busy} noValidate>
           <label className="fam-access__field">
             <span id="reset-pass-label">Contraseña nueva</span>
             <span className="fam-access__password">
