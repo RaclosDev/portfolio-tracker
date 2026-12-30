@@ -152,9 +152,11 @@ test('en la ficha, lo mismo; y si el otro quita el valor, lo escrito sigue y se 
   const { s, state } = await own(page);
   state.item.buyPrices = [9, 8];
   let gone = false;
+  let cut = false;
   const answer = s.intercept!;
   s.intercept = async (route, path, method) => {
-    if (gone && path === '/api/items/7') await route.fulfill({ status: 404, json: { error: 'Valor no encontrado.' } });
+    if (cut && path.startsWith('/api/lists/1')) await route.abort();
+    else if (gone && path === '/api/items/7') await route.fulfill({ status: 404, json: { error: 'Valor no encontrado.' } });
     else if (gone && path === '/api/items') await route.fulfill({ json: [] });
     else if (gone && path.startsWith('/api/lists/1')) await route.fulfill({ json: { list: state.lists[0], fx: { EUR: 1 }, settings: SETTINGS, generatedAt: new Date().toISOString(), rows: [] } });
     else return answer(route, path, method);
@@ -181,8 +183,9 @@ test('en la ficha, lo mismo; y si el otro quita el valor, lo escrito sigue y se 
   await save.click();
   await expect(sheet.getByRole('alert')).toHaveText('Valor no encontrado.');
   await expect(first).toHaveValue('6');
-  await page.getByRole('button', { name: 'Cerrar el detalle' }).click();
-  await page.getByRole('button', { name: 'Descartar', exact: true }).click();
+  // Al cancelar se cierra ya, sin esperar a otra lista.
+  cut = true;
+  await sheet.getByRole('button', { name: 'Cancelar', exact: true }).first().click();
   await expect(page.locator('.name-btn')).toHaveCount(0);
 });
 
@@ -220,6 +223,43 @@ test('una errata corregida enseguida, con el primer envío perdido, no deja un p
   await expect(page.locator('.toast', { hasText: 'cambiada' })).toBeVisible();
   await expect(page.locator('.toast')).toHaveCount(1);
   expect(state.item.buyPrices).toEqual([8.5]);
+});
+
+test('con dos precios sin guardar, «Reintentar» guarda los dos; y el aviso se va si se vuelve a escribir ese precio', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'en el móvil se edita en la ficha');
+  const { s, state } = await own(page);
+  state.item.buyPrices = [9, 8];
+  const answer = s.intercept!;
+  let fail = true;
+  s.intercept = async (route, path, method) => {
+    if (fail && method === 'PATCH' && path === '/api/items/7') { await route.abort(); return true; }
+    return answer(route, path, method);
+  };
+  await page.goto('/lista/1');
+  const change = async (n: number, value: string) => {
+    await page.getByRole('button', { name: new RegExp(`^Cambiar compra ${n}`) }).click();
+    await page.locator('.cell-input').fill(value);
+    await page.keyboard.press('Enter');
+  };
+  const retry = page.locator('.toast').getByRole('button', { name: 'Reintentar' });
+  const back = page.getByRole('button', { name: /^Cambiar compra 1: 9,00/ });
+  await change(1, '8,5');
+  await expect(retry).toBeVisible();
+  await expect(back).toBeVisible();
+  await change(2, '7');
+  await expect(page.getByRole('button', { name: /^Cambiar compra 2: 8,00/ })).toBeVisible();
+  await expect(retry).toHaveCount(1);
+  fail = false;
+  await retry.click();
+  await expect.poll(() => state.item.buyPrices).toEqual([8.5, 7]);
+
+  fail = true;
+  await change(1, '6,5');
+  await expect(retry).toBeVisible();
+  fail = false;
+  await change(1, '7,5');
+  await expect.poll(() => state.item.buyPrices).toEqual([7.5, 7]);
+  await expect(retry).toHaveCount(0);
 });
 
 test('mientras se reintenta un precio se ve el nuevo; si el valor ya no está, se dice sin ofrecer otro intento', async ({ page, isMobile }) => {

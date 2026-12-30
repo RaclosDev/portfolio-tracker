@@ -154,6 +154,9 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
   const failed = [isinsQ, quotesQ].find((q) => q.isError && !q.data);
   const found = new Map<string, Quote>((quotes ?? []).map((q) => [q.symbol, q]));
   const resolved = candidates.map((c) => c.find((s) => found.has(s)) ?? null);
+  /** Otra fila de antes ya es ese valor (por su ISIN, por ejemplo): como con el ticker repetido, cuenta la primera. */
+  const seen = new Set<string>();
+  const isRepeated = resolved.map((s) => !!s && (seen.has(s) || !seen.add(s)));
   const storedAt = (i: number) => storedOf.get(resolved[i] ?? '');
   const today = localToday();
   const rows = parsed.map((r, i) => overStored(r, storedAt(i), { today, defaultInvest, unsure: table?.unsureInvest.get(r.symbol), sides: table?.sides.get(r.symbol) }));
@@ -168,8 +171,10 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
   const doubts = table?.doubts;
   const doubtful = !!(doubts?.decimal || doubts?.dates);
   const ready = rows.length > 0 && !doubtful && known && !checking && !!quotes;
+  const repeated = isRepeated.filter(Boolean).length;
+  const skipped = (table?.skipped ?? 0) + repeated;
   const toImport: ImportRow[] = rows.flatMap((r, i) => {
-    if (!resolved[i]) return [];
+    if (!resolved[i] || isRepeated[i]) return [];
     const { investAmount, ...rest } = r;
     return [{ ...rest, symbol: resolved[i]!, ...(investAmount != null && (table?.columns.investFixed != null || investAmount !== defaultInvest) ? { investAmount } : {}) }];
   });
@@ -220,7 +225,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
       footer={
         <>
           <span className="muted small">
-            {ready && `${toImport.length} de ${rows.length} valores listos`}
+            {ready && `${toImport.length} de ${rows.length - repeated} valores listos`}
             {checking && 'Comprobando las cotizaciones…'}
           </span>
           <span className="spacer" />
@@ -263,7 +268,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
             >
               {parsedSheets.map((s, i) => (
                 <option key={s.name} value={i}>
-                  {s.name} {s.table ? `(${s.table.rows.length})` : '(sin columna de ticker)'}
+                  {s.name} {s.table ? `(${s.table.rows.length})` : '(sin ticker ni ISIN)'}
                 </option>
               ))}
             </select>
@@ -323,8 +328,8 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
 
       {!table ? (
         <p className="error-box">
-          No encuentro una columna «Ticker» (o «Símbolo») en esta hoja. Es la única obligatoria: el resto de columnas se
-          reconocen por su título (Compra 1, Venta 1, P.O. R4, Invertir, Hasta, Orden venta, Notas…).
+          No encuentro una columna «Ticker», «Símbolo» o «ISIN» en esta hoja. Con una basta: el resto se
+          reconoce por su título (Compra 1, Venta 1, P.O. R4, Invertir, Hasta, Orden venta, Notas…).
         </p>
       ) : (
         <>
@@ -403,7 +408,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
                         ) : (
                           DEMO ? <span className="muted">No está en la demo</span> : <span className="error-text">No encontrado</span>
                         )}
-                        {plan(r, stored, q?.currency).map((line) => <span key={line} className="sub import-plan">{line}</span>)}
+                        {isRepeated[i] ? <span className="sub import-plan">Repetido: no se importa</span> : plan(r, stored, q?.currency).map((line) => <span key={line} className="sub import-plan">{line}</span>)}
                       </td>
                       <td className="al-right num">{prices(r.buyPrices ?? stored?.buyPrices)}</td>
                       <td className="al-right num">{prices(r.sellPrices ?? stored?.sellPrices)}</td>
@@ -417,7 +422,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
           <p className="small">
             <strong>Columnas reconocidas:</strong> {recognized.join(', ')}.
             {calculatedShares && <span className="muted"> «Acciones» se calcula y no se importa: usa «Acciones fijadas».</span>}
-            {table.skipped > 0 && <span className="muted"> {table.skipped === 1 ? '1 fila sin ticker o repetida se ignora' : `${table.skipped} filas sin ticker o repetidas se ignoran`}.</span>}
+            {skipped > 0 && <span className="muted"> {skipped === 1 ? '1 fila sin ticker o repetida se ignora' : `${skipped} filas sin ticker o repetidas se ignoran`}.</span>}
           </p>
         </>
       )}
