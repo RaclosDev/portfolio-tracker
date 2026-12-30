@@ -327,7 +327,20 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
     return ticker?.toUpperCase().replace(/\s+/g, ' ') ?? null;
   };
   // «Orden» también es el número de la fila (1, 2, 3…): entonces no dice nada de las órdenes. Un recuento al final no cuenta.
-  if (columns.orderActive != null && original.some((r) => Number(r[columns.orderActive!]) > 1 && symbolOf(r))) delete columns.orderActive;
+  // Con varias, manda la que diga sí o no con palabras; si ninguna, la que lleve guiones, como la de la app sin órdenes.
+  const valued = original.filter(symbolOf);
+  for (const field of ['orderActive', 'sellOrderActive'] as const) {
+    const says = header.flatMap((h, i) => {
+      if (detectColumns([h])[field] == null) return [];
+      const cells = valued.map((r) => r[i]);
+      if (cells.some((v) => answer(v) != null && !/^\d$/.test(String(v)))) return { i, score: 2 };
+      if (cells.some((v) => Number(v) > 1 && Number.isInteger(Number(v)))) return [];
+      return { i, score: cells.some((v) => text(v) != null && isBlank(v)) ? 1 : 0 };
+    });
+    const best = says.sort((a, b) => b.score - a.score)[0];
+    if (best) columns[field] = best.i;
+    else delete columns[field];
+  }
   // Los importes, sin la divisa que lleven escrita: al guardarlo como CSV sale «3.000,00 USD».
   const body = original.map((r) => (amounts.some((c) => unitOf(r[c])) ? r.map((v, i) => (amounts.includes(i) && unitOf(v) ? String(v).replace(/[^\d.,+-]/g, '') : v)) : r));
   const decimals = readings(columns, NUMBER_FIELDS, body, (v) => separatorOf(digits(v)), choice.decimal);
