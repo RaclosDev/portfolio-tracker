@@ -18,9 +18,9 @@ const INDICATORS = [
 const ITEM = { id: 9, listId: 1, position: 0, version: 0, symbol: 'SAN.MC', ticker: 'SAN', isin: null, name: 'Banco Santander', buyPrices: [10], sellPrices: [], brokerTarget: null, brokerName: null, investAmount: null, sharesOverride: null, notes: null, muted: false, orderActive: false, orderPrice: null, orderUntil: null, sellOrderActive: false, sellOrderPrice: null, sellOrderUntil: null };
 
 /** `listed`: el valor está en la lista y su ficha se abre en la tabla; si no, en un diálogo. */
-async function open(page: Page, listed = false) {
+async function open(page: Page, listed = false, indicators: object[] = INDICATORS) {
   const s = await mockServer(page);
-  const prefs: Record<string, unknown> = { 'watchlist.velas.indicadores': INDICATORS, 'watchlist.velas.volumenPuesto': true, 'watchlist.ficha.movil': 'grafico' };
+  const prefs: Record<string, unknown> = { 'watchlist.velas.indicadores': indicators, 'watchlist.velas.volumenPuesto': true, 'watchlist.ficha.movil': 'grafico' };
   const saved = { drawings: ['a', 'b', 'c'].map((id, i) => ({ id, type: 'text', text: `Un texto muy largo que no cabe en el panel ${id}`, points: [{ t: days.at(-9 * (i + 1))!, p: 10 }] })) as Record<string, unknown>[] };
   s.intercept = async (route, path, method) => {
     const json = async (data: unknown) => { await route.fulfill({ json: data }); return true; };
@@ -112,6 +112,38 @@ test('«Objetos» con el teclado: las acciones se alcanzan con Tab y se ven', as
   await expect(row.locator('.xp-side__acts')).toHaveCSS('opacity', '1');
   await page.keyboard.press('Enter');
   await expect.poll(ids).toBe('ac');
+});
+
+test('paneles plegados: cada uno con su leyenda y sus botones a la vista, sin tapar las fechas, y se despliegan', async ({ page, isMobile }) => {
+  const { chart } = await open(page, false, [
+    ...INDICATORS,
+    { id: 'm', kind: 'macd', params: { fast: 12, slow: 26, signal: 9, src: 0 }, color: '#2962FF' },
+    { id: 'a', kind: 'atr', params: { n: 14 }, color: '#B71C1C' },
+    { id: 'c', kind: 'cci', params: { n: 20 }, color: '#2962FF' },
+  ]);
+  const bar = (n: number) => chart.getByRole('toolbar', { name: `Panel ${n}`, exact: true });
+  const press = async (n: number, name: string) => {
+    if (isMobile && (await bar(n).getByRole('button', { name: 'Opciones del panel' }).getAttribute('aria-expanded')) === 'false') await bar(n).getByRole('button', { name: 'Opciones del panel' }).click();
+    // Un clic de verdad en su sitio: Playwright falla si otra barra lo recibe.
+    await bar(n).getByRole('button', { name }).click();
+  };
+  const tops = () => chart.locator('.xp-candles__panebar').evaluateAll((l) => l.map((e) => Math.round(e.getBoundingClientRect().top)));
+  await expect(bar(5)).toBeAttached();
+  const before = await tops();
+  for (const n of [2, 3, 4, 5]) {
+    await press(n, 'Plegar el panel');
+    await expect(bar(n).getByRole('button', { name: 'Desplegar el panel' })).toBeAttached();
+  }
+  const crossed = () => chart.evaluate((el) => {
+    const boxes = (s: string) => Array.from(el.querySelectorAll<HTMLElement>(s)).filter((e) => e.offsetWidth).map((e) => e.getBoundingClientRect());
+    const dates = Array.from(el.querySelectorAll('.xp-candles__chart tr')).at(-1)!.getBoundingClientRect().top;
+    const bars = boxes('.xp-candles__panebar').sort((a, b) => a.top - b.top), names = boxes('.xp-candles__legend-ind.is-sub').sort((a, b) => a.top - b.top);
+    const over = (l: DOMRect[]) => l.filter((b, i) => b.bottom > (l[i + 1]?.top ?? dates) + 1).length;
+    return [names.length, over(bars), over(names)];
+  });
+  await expect.poll(crossed).toEqual([4, 0, 0]);
+  for (const n of [2, 3, 4, 5]) await press(n, 'Desplegar el panel');
+  await expect.poll(tops).toEqual(before);
 });
 
 test('«Aceptar» cabe en los ajustes de un indicador, también a 360 px', async ({ page, isMobile }) => {

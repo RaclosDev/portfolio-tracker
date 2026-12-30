@@ -1,5 +1,6 @@
 /** Efectivo por bróker, pesos objetivo y reparto de una aportación. */
 import { shortCompany } from '../../lib/companyName.ts';
+import { isFractional, plannedShares } from '../calc.ts';
 import { brokerShares, NO_BROKER, type Ledger } from './ledger.ts';
 import { instrumentKind } from './kind.ts';
 import { cents, splitCents } from './money.ts';
@@ -164,7 +165,7 @@ export function targetRows(targets: readonly Target[], open: readonly HoldingRow
 export interface ContributionPart {
   target: TargetRow;
   eur: number;
-  /** Acciones enteras que caben; null sin precio o en un fondo (admite decimales). */
+  /** Acciones enteras que caben (en cripto, la fracción); null sin precio o en un fondo, que se compra por importe. */
   shares: number | null;
   /** Lo que se compra de verdad: las acciones enteras o, si admite decimales, todo lo suyo. */
   cost: number;
@@ -194,7 +195,10 @@ export function splitContribution(rows: readonly TargetRow[], totalEur: number, 
   const parts = rows.map((target, i) => {
     const r = target.row;
     const price = r?.price != null && r.fxRate ? r.price / r.fxRate : null;
-    const shares = price && !(r?.instrument && instrumentKind(r.instrument, r.quote?.quoteType) === 'FUND') ? Math.floor(eur[i]! / price + 1e-9) : null;
+    const type = r?.quote?.quoteType;
+    const exact = price && !(r?.instrument && instrumentKind(r.instrument, type) === 'FUND') ? eur[i]! / price : null;
+    // Lo que va por unidades, hacia abajo: aquí no se puede pasar del dinero que hay.
+    const shares = exact == null ? null : isFractional(type) ? plannedShares(exact, type) : Math.floor(exact + 1e-9);
     return { target, eur: eur[i]!, shares, cost: shares != null ? cents(shares * price!) : eur[i]! };
   });
   const leftEur = Math.max(0, cents(amountEur - sum(eur)));
