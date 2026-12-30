@@ -10,6 +10,7 @@ import { BackClose } from '../../components/backClose.ts';
 import { askDiscard, useUnsaved } from '../../components/unsaved.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { Attempts } from '../../lib/changes.ts';
+import { useFrozen } from '../../lib/useFrozen.ts';
 import { pct } from '../../lib/format.ts';
 import { SellLevelsFields, SellLevelsView } from '../watchlist/SellLevels.tsx';
 import { badSellNumber, sellDataOf, sellDraftOf, type SellDraft } from '../watchlist/sell.ts';
@@ -44,6 +45,7 @@ export function SellPlan({ symbol, isin, name, price, stale, average, currency, 
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const form = useRef<HTMLFormElement>(null);
+  useFrozen(form, saving);
   const editing = draft != null;
   const [opened, setOpened] = useState('');
   /** El valor tal como estaba al abrir la edición: solo se guarda lo que se ha tocado. */
@@ -124,7 +126,7 @@ export function SellPlan({ symbol, isin, name, price, stale, average, currency, 
         Tus precios de venta
         {editing ? (
           <span className="sheet__edit-actions">
-            <button type="button" className="icon-btn sheet__edit" onClick={close} aria-label="Cancelar" title="Cancelar (Esc)">×</button>
+            <button type="button" className="icon-btn sheet__edit" data-cancel onClick={close} aria-label="Cancelar" title="Cancelar (Esc)">×</button>
             <button type="submit" className="icon-btn sheet__edit sheet__save" disabled={saving} onClick={(e) => { if (e.detail > 1) e.preventDefault(); }} aria-label="Guardar" title="Guardar (Intro)">
               <Icon name="check" />
             </button>

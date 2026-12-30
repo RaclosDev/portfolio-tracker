@@ -139,12 +139,18 @@ export function FeedbackHost() {
   // Con un diálogo modal abierto, todo lo que está fuera es inerte: el aviso se veía encima pero «Deshacer» no
   // se podía tocar. Mientras haya avisos, la zona va dentro del diálogo abierto de más arriba.
   const [host, setHost] = useState<Element | null>(null);
+  // En una confirmación no entra: «Compra guardada. Deshacer» bajo «¿Descartar los cambios?» parecía lo que se descarta.
+  const [held, setHeld] = useState(false);
   useEffect(() => {
-    if (!list.length) return setHost(null);
+    if (!list.length) {
+      setHeld(false);
+      return setHost(null);
+    }
     // Con el gráfico a pantalla completa pasa igual con todo lo que queda fuera de él, también el diálogo que lo contiene.
     const update = () => {
       const full = document.fullscreenElement;
-      setHost([...document.querySelectorAll('dialog[open]')].filter((d) => !full || !d.contains(full)).pop() ?? full);
+      setHeld(!!document.querySelector('.dialog--confirm[open]'));
+      setHost([...document.querySelectorAll('dialog[open]:not(.dialog--confirm)')].filter((d) => !full || !d.contains(full)).pop() ?? full);
     };
     update();
     document.addEventListener('fullscreenchange', update);
@@ -160,15 +166,17 @@ export function FeedbackHost() {
     if (!el?.showPopover || !el.isConnected) return;
     // En un formulario no flota: tiene su hueco, con el último a la vista.
     if (el.closest('.dialog:not(.dialog--preview)')) return void (el.scrollTop = el.scrollHeight);
+    // Con una confirmación abierta se queda debajo: encima le taparía los botones.
+    if (held || document.querySelector('.dialog--confirm[open]')) return;
     if (el.matches(':popover-open')) el.hidePopover();
     if (list.length) el.showPopover();
-  }, [list, req, host]);
+  }, [list, req, host, held]);
   return (
     <>
       {createPortal(
         <div ref={region} className="toasts" popover="manual" aria-live="polite">
           {list.map((t) => (
-            <ToastView key={t.id} t={t} />
+            <ToastView key={t.id} t={t} held={held} />
           ))}
         </div>,
         host?.isConnected ? host : document.body,
@@ -203,14 +211,18 @@ export function FeedbackHost() {
   );
 }
 
-function ToastView({ t }: { t: Toast }) {
+function ToastView({ t, held }: { t: Toast; held: boolean }) {
   const [paused, setPaused] = useState(false);
+  /** Bajo una confirmación no se puede pulsar: su tiempo se para y sigue al cerrarla. */
+  const left = useRef(t.duration);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (paused) return;
-    const timer = setTimeout(() => dismissToast(t.id), t.duration);
-    return () => clearTimeout(timer);
-  }, [paused, t.id, t.duration]);
+    if (paused) left.current = t.duration;
+    if (paused || held) return;
+    const from = performance.now();
+    const timer = setTimeout(() => dismissToast(t.id), left.current);
+    return () => { clearTimeout(timer); left.current -= performance.now() - from; };
+  }, [paused, held, t.id, t.duration]);
 
   const run = async () => {
     if (!t.action || busy) return;

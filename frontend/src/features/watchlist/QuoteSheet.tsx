@@ -9,6 +9,7 @@ import { DateField } from '../../components/DateField.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { compact, consensusDate, money, num, parseDecimal, pct, price, qty, RECOMMENDATION_ES, shortDate } from '../../lib/format.ts';
 import { KEY_DATE_LABEL, upcoming } from '../../lib/keyDates.ts';
+import { useFrozen } from '../../lib/useFrozen.ts';
 import { AverageAfter } from '../cartera/AverageAfter.tsx';
 import { OrderRenew } from './OrderRenew.tsx';
 import { orderEnds, orderTerm } from './orderTerm.ts';
@@ -116,6 +117,7 @@ export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline
   useUnsaved(unsaved, leaveEditing);
   const uid = useId();
   const root = useRef<HTMLFormElement>(null);
+  useFrozen(root, ed.pending);
   useEffect(() => {
     if (!editing) return;
     const el = root.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-field="${focus}"]`);
@@ -245,7 +247,7 @@ export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline
         action={
           editing ? (
             <span className="sheet__edit-actions">
-              <button type="button" className="icon-btn sheet__edit" onClick={onDone} aria-label="Cancelar" title="Cancelar (Esc)">
+              <button type="button" className="icon-btn sheet__edit" data-cancel onClick={onDone} aria-label="Cancelar" title="Cancelar (Esc)">
                 ×
               </button>
               {/* El segundo clic de un doble clic en el lápiz cae aquí: no guarda ni cierra. */}
@@ -497,7 +499,7 @@ export function QuoteSheet({ row, base, holding, onEdit, editing = false, inline
       {editing && (
         <div className="sheet__bottom-actions">
           {phone && ed.error && <p className="error-box" role="alert">{ed.error}</p>}
-          <button type="button" className="btn" onClick={onDone}>Cancelar</button>
+          <button type="button" className="btn" data-cancel onClick={onDone}>Cancelar</button>
           <button type="submit" className="btn btn--primary" disabled={ed.pending}>Guardar</button>
         </div>
       )}

@@ -47,6 +47,7 @@ export function LevelsAfterBuy({ items, lists, bought, currency, side = 'buy', u
     <Dialog
       title={sell ? 'Precios de venta' : 'Precios de compra'}
       onClose={onClose}
+      frozen={saving}
       footer={
         <>
           <button type="button" className="btn btn--ghost" onClick={onClose}>Dejar como estaban</button>
