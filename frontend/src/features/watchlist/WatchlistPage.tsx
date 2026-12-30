@@ -2,7 +2,7 @@ import { displayTicker, type HoldingRow, type Settings, type WatchlistRow, type 
 import { createLevelSaver, withLevelEdits, type LevelEdits } from './levelEdits.ts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, DEMO } from '../../api/client.ts';
+import { api, ApiError, DEMO } from '../../api/client.ts';
 import { useSaveItem } from '../../api/hooks.ts';
 import { beforeAsking } from '../../api/userData.ts';
 import { Icon } from '../../components/Icon.tsx';
@@ -20,6 +20,7 @@ import { filterSide, type Side } from './side.ts';
 import { activeFilterCount } from './filterState.ts';
 import { fold } from '../../lib/fold.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
+import { afterSignIn, whileSaving } from '../../lib/saving.ts';
 
 interface Props {
   view: WatchlistView | undefined;
@@ -41,9 +42,9 @@ interface Props {
   touring: boolean;
   onEdit: (row: WatchlistRow | 'new') => void;
   onPeek: (row: WatchlistRow, among?: string[]) => void;
-  onBought: (row: WatchlistRow) => void;
-  onSold: (row: WatchlistRow, holding: HoldingRow) => void;
-  onIncome: (row: WatchlistRow, holding: HoldingRow) => void;
+  onBought: (row: WatchlistRow) => void | Promise<void>;
+  onSold: (row: WatchlistRow, holding: HoldingRow) => void | Promise<void>;
+  onIncome: (row: WatchlistRow, holding: HoldingRow) => void | Promise<void>;
   /** Valor al que ir en cuanto se vea su lista («Ver en Vigilar» desde la cartera). */
   locate: number | null;
   onLocated: () => void;
@@ -118,7 +119,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   const { mutateAsync: saveItem } = useSaveItem(true);
   const save = useRef(saveItem);
   useLayoutEffect(() => { save.current = saveItem; });
-  const [saveLevel] = useState(() => createLevelSaver((id, data) => save.current({ id, data }), setEdits));
+  const [saveLevel] = useState(() => createLevelSaver((id, data) => whileSaving(save.current({ id, data })), setEdits));
   const onSaveLevel = (row: WatchlistRow, index: number, value: number | null, side: 'buy' | 'sell' = 'buy') => {
     const field = side === 'sell' ? 'sellPrices' : 'buyPrices';
     const was = row.item[field]?.[index];
@@ -131,10 +132,13 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
           if (now) await saveLevel(now, side, index, (current) => undoLevel(current, index, was, value));
         } },
       });
-    }, (e) => toast(
-      errorText(e, `No se pudo guardar el precio de ${side === 'sell' ? 'venta' : 'compra'}.`),
-      { kind: 'error', action: { label: 'Reintentar', onClick: () => onSaveLevel(row, index, value, side) } },
-    ));
+    }, (e) => {
+      const again = () => onSaveLevel(row, index, value, side);
+      // Con la sesión caducada se guarda solo al volver a entrar: «Reintentar» se iba antes de escribir la contraseña.
+      if (e instanceof ApiError && e.status === 401) return afterSignIn(again);
+      toast(errorText(e, `No se pudo guardar el precio de ${side === 'sell' ? 'venta' : 'compra'}.`),
+        { kind: 'error', action: { label: 'Reintentar', onClick: again } });
+    });
   };
 
   // Si en pantalla se ve que el precio ha llegado a una orden activa, se avisa al servidor sin esperar a su vuelta.

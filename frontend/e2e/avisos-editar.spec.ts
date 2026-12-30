@@ -113,6 +113,14 @@ test('desde la pestaña «Aviso» de un indicador del gráfico también se edita
   await edit.getByRole('button', { name: 'Guardar' }).click();
   await expect(edit).toHaveCount(0);
   await expect(settings.getByRole('button', { name: /^Editar el aviso: Cruza a la baja/ })).toBeVisible();
+  // La lista de indicadores sigue abierta debajo, y desde aquí también se pasa a un aviso de precio.
+  await expect(list).toHaveCount(1);
+  await settings.getByRole('button', { name: /^Editar el aviso/ }).click();
+  await edit.locator('#price-alert-watch').selectOption('fixed');
+  await expect(edit.getByText('Este valor no tiene precio ahora')).toHaveCount(0);
+  await edit.locator('#price-alert-price').fill('1');
+  await edit.getByRole('button', { name: 'Guardar' }).click();
+  await expect(edit).toHaveCount(0);
 });
 
 test('en «Avisos» cada aviso puesto se puede editar', async ({ page }) => {

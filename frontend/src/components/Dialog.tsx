@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Icon } from './Icon.tsx';
 import { useBackClose } from './backClose.ts';
 import { askDiscard, useUnloadGuard } from './unsaved.ts';
+import { onOwnCancel, OPEN_POPOVER } from '../lib/ownCancel.ts';
 
 /** Pantallas donde los diálogos son hojas pegadas abajo (la misma condición que en styles.css). */
 const SHEET = '(max-width: 500px), (max-width: 700px) and (min-height: 501px)';
@@ -92,16 +93,11 @@ export function Dialog({ title, onBack, onClose, children, footer, wide, classNa
       // quedaba escondido, con el aviso de error dentro. Con una lista desplegada, el primer Escape es suyo.
       onKeyDown={(e) => {
         const el = e.target as Element;
-        if (e.key !== 'Escape' || e.defaultPrevented || el.closest('dialog') !== ref.current || ref.current?.querySelector(':popover-open')) return;
+        if (e.key !== 'Escape' || e.defaultPrevented || el.closest('dialog') !== ref.current || ref.current?.querySelector(OPEN_POPOVER)) return;
         e.preventDefault();
         void requestClose();
       }}
-      onCancel={(e) => {
-        // El de un diálogo abierto encima sube hasta aquí: se cerraban los dos.
-        if (e.target !== ref.current) return;
-        e.preventDefault();
-        void requestClose();
-      }}
+      onCancel={onOwnCancel(() => void requestClose())}
       onClose={(e) => { if (e.target === ref.current && ref.current.isConnected && !ref.current.open && !document.querySelector('dialog[open]')) ref.current.showModal(); }}
       onMouseDown={(e) => {
         // Recién abierto no: el segundo de dos toques seguidos en «Añadir» caía en el fondo y lo cerraba.

@@ -500,6 +500,9 @@ interface IndProps {
   kind: string;
   params: Record<string, number>;
   label: string;
+  /** Precio de ahora y su divisa, para cambiar el aviso a uno de precio. */
+  current: number | null;
+  currency?: string | null;
   /** Los otros indicadores del gráfico. */
   peers?: AlertPeer[];
   onDone: () => void;
@@ -508,7 +511,7 @@ interface IndProps {
 type Other = NonNullable<NonNullable<PriceAlert['ind']>['other']>;
 
 /** Aviso sobre un indicador: el precio cruza una de sus líneas, o la línea cruza un nivel (RSI por encima de 70…). */
-export function IndicatorAlertForm({ symbol, name, kind, params, label, peers = [], onDone }: IndProps) {
+export function IndicatorAlertForm({ symbol, name, current, currency, kind, params, label, peers = [], onDone }: IndProps) {
   const pa = usePriceAlerts();
   const lines = ALERT_INDICATORS[kind] ?? [];
   const osc = kind === 'rsi' || kind === 'macd';
@@ -589,11 +592,11 @@ export function IndicatorAlertForm({ symbol, name, kind, params, label, peers = 
         Crear aviso
       </button>
       <PushHint />
-      {mine.length > 0 && <PriceAlertList alerts={mine} onRemove={pa.remove} onEdit={setEditing} />}
+      {mine.length > 0 && <PriceAlertList alerts={mine} currency={currency} onRemove={pa.remove} onEdit={setEditing} />}
       {/* Fuera de la ventana del indicador, que se queda con el tabulador y con Escape de lo que lleva dentro. */}
       {editing && createPortal(
         <div onKeyDown={(e) => e.stopPropagation()}>
-          <PriceAlertDialog symbol={symbol} name={name} current={null} edit={editing} onClose={() => setEditing(null)} />
+          <PriceAlertDialog symbol={symbol} name={name} current={current} currency={currency} edit={editing} onClose={() => setEditing(null)} />
         </div>,
         document.body,
       )}

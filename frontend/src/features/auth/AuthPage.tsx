@@ -22,6 +22,7 @@ import { useRefocus } from './useRefocus.ts';
 import './family.css';
 import './landing.css';
 import './landing-fam.css';
+import { onOwnCancel } from '../../lib/ownCancel.ts';
 
 interface AccessProps {
   googleClientId: string | null;
@@ -110,7 +111,7 @@ export function AuthDialog({ background, googleClientId, registrationEnabled, wa
       ref={ref}
       className="auth-dialog fam-access-dialog"
       aria-labelledby="auth-title"
-      onCancel={(e) => { e.preventDefault(); close(); }}
+      onCancel={onOwnCancel(close)}
       onMouseDown={(e) => { if (e.target === ref.current) close(); }}
     >
       {/* La ventana común (family.css, «Acceso único»): la X, la tarjeta y, debajo, la demo. */}

@@ -1,3 +1,5 @@
+import { AUTH_CHANGED } from '../api/client.ts';
+
 /**
  * Lo que aún se está guardando sin que haya un formulario abierto que lo diga: dibujos y preferencias pendientes, y los
  * pasos que van detrás de una operación. Recargar entonces lo perdería.
@@ -20,6 +22,12 @@ export const isSaving = () => [...saving.keys()].some((check) => check());
 /** Cuenta como guardado en curso hasta que `work` termine, también entre una petición y la siguiente. */
 export function whileSaving<T>(work: Promise<T>): Promise<T> {
   return work.finally(trackSaving(() => true));
+}
+
+/** Lo que el servidor ha rechazado porque la sesión ha caducado: se repite al volver a entrar con la misma cuenta. */
+export function afterSignIn(run: () => void): void {
+  const account = localStorage.getItem(AUTH_CHANGED);
+  const stop = trackSaving(() => localStorage.getItem(AUTH_CHANGED) === account, () => { stop(); run(); });
 }
 
 /** Lo más que se espera a que termine de guardarse. */
