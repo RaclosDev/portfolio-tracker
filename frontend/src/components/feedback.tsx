@@ -16,7 +16,7 @@ export interface ToastAction {
   label: string;
   onClick: () => void | Promise<void>;
   /** Varios seguidos de la misma clase se juntan en un aviso, y su botón los deshace todos, del último al primero. */
-  group?: { key: string; text: (n: number) => string };
+  group?: { key: string; text: (n: number) => string; /** Al revés: del primero al último (repetir, en vez de deshacer). */ forward?: boolean };
   /** Lo que se deshace («operation:7»): un aviso posterior sobre lo mismo lo retira, que ya no se podría deshacer. */
   about?: string;
   /** Lo demás que ha cambiado a la vez, con el mismo efecto: retira sus avisos y, si este lleva `about` y cambia después, se retira él. */
@@ -78,6 +78,12 @@ export function toast(message: string, opts: { kind?: 'ok' | 'error'; action?: T
   toasts = [...rest, t];
   emit();
   return t.id;
+}
+
+/** `about` ha vuelto a cambiar: se van los avisos que hablan de ello. */
+export function retireToasts(about: string) {
+  toasts = retire(toasts, [about]);
+  emit();
 }
 
 export function dismissToast(id: number) {
@@ -208,7 +214,8 @@ function ToastView({ t }: { t: Toast }) {
     if (!t.action || busy) return;
     setBusy(true);
     t.running = true;
-    const all = async () => { while (t.steps.length) { await t.steps.at(-1)!.run(); t.steps.pop(); } };
+    const next = t.action.group?.forward ? 0 : -1;
+    const all = async () => { while (t.steps.length) { await t.steps.at(next)!.run(); t.steps.splice(next, 1); } };
     try {
       await all();
       dismissToast(t.id);

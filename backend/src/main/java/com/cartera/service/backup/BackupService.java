@@ -62,6 +62,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -83,6 +84,8 @@ public class BackupService {
     /** El largo de la columna, que es también lo que admite el alta de una lista (ListRequest). */
     private static final int MAX_LIST_NAME = 60;
     private static final Pattern FIELD_ISSUE = Pattern.compile("(\\w+)[\\w.\\[\\]<> ]*: (.*)", Pattern.DOTALL);
+    /** Lo que dice la validación cuando enseña un patrón, una lista de códigos o que falla la petición (aquí es un archivo). */
+    private static final Pattern CODED = Pattern.compile("^debe coincidir con|«always»|EQUITY|^La petición");
     private static final Map<String, String> FIELD_NAMES = Map.ofEntries(
             Map.entry("symbol", "símbolo"), Map.entry("ticker", "ticker"), Map.entry("isin", "ISIN"), Map.entry("name", "nombre"),
             Map.entry("notes", "notas"), Map.entry("buyPrices", "precios de compra"), Map.entry("sellPrices", "precios de venta"),
@@ -91,7 +94,16 @@ public class BackupService {
             Map.entry("orderPrice", "precio de la orden"), Map.entry("orderUntil", "fecha de la orden"),
             Map.entry("sellOrderPrice", "precio de la orden de venta"), Map.entry("sellOrderUntil", "fecha de la orden de venta"),
             Map.entry("date", "fecha"), Map.entry("type", "tipo"), Map.entry("shares", "acciones"), Map.entry("price", "precio"),
-            Map.entry("fees", "comisiones"), Map.entry("fxRate", "cambio"), Map.entry("amountEur", "importe"), Map.entry("currency", "divisa"));
+            Map.entry("fees", "comisiones"), Map.entry("fxRate", "cambio"), Map.entry("amountEur", "importe"), Map.entry("currency", "divisa"),
+            Map.entry("orderActive", "orden de compra"), Map.entry("sellOrderActive", "orden de venta"), Map.entry("mutedUntil", "silenciado hasta"),
+            Map.entry("withholdingEs", "retención en España"), Map.entry("withholdingForeign", "retención en origen"),
+            Map.entry("splitRatio", "ratio del split"), Map.entry("transferRef", "referencia del traspaso"), Map.entry("dayOrder", "orden del día"),
+            Map.entry("sector", "sector"), Map.entry("kind", "tipo de valor"), Map.entry("baseCurrency", "divisa base"),
+            Map.entry("defaultInvest", "importe por defecto"), Map.entry("bands", "tramos"), Map.entry("statusNames", "nombres de los estados"),
+            Map.entry("tagNames", "nombres de las etiquetas"), Map.entry("refreshSeconds", "segundos entre cotizaciones"), Map.entry("colors", "colores"),
+            Map.entry("theme", "tema"), Map.entry("density", "densidad"), Map.entry("fontSize", "tamaño de letra"),
+            Map.entry("hiddenColumns", "columnas"), Map.entry("extraColumns", "columnas"), Map.entry("notifications", "notificaciones"),
+            Map.entry("priceAlerts", "avisos de precio"));
     private static final String DEFAULT_LIST = "Vigilar nuevas";
     private static final DateTimeFormatter SAVED_AT = DateTimeFormatter.ofPattern("d/M/yyyy, H:mm:ss")
             .withZone(ZoneId.of("Europe/Madrid"));
@@ -190,11 +202,7 @@ public class BackupService {
         lists.deleteByUser(userId);
         lists.flush();
         if (data.settings() != null) {
-            try {
-                settings.restore(userId, data.settings());
-            } catch (InvalidDataException e) {
-                throw damaged("hay un error en los ajustes");
-            }
+            checked("los ajustes", () -> settings.restore(userId, data.settings()));
         }
         if (data.drawings() != null) restoreDrawings(userId, data.drawings());
         int count = 0;
@@ -442,7 +450,7 @@ public class BackupService {
                 // Se valida ya con una lista cualquiera; al restaurar se pone la nueva.
                 ObjectNode probe = row.deepCopy();
                 probe.put("listId", 1);
-                read(probe, ItemRequest.class, where);
+                checked(where, () -> WatchItemService.mutedUntil(patches.convert(probe, ItemRequest.class, null)));
                 rows.add(row);
             }
             parsedLists.add(new ParsedList(id(l), name, rows));
@@ -491,8 +499,12 @@ public class BackupService {
 
     /** Convierte y valida una fila; si no vale, dice cuál es en vez de su sitio en el fichero («lists.0.items.3»). */
     private <T> T read(JsonNode node, Class<T> type, String where) {
+        return checked(where, () -> patches.convert(node, type, null));
+    }
+
+    private static <T> T checked(String where, Supplier<T> reads) {
         try {
-            return patches.convert(node, type, null);
+            return reads.get();
         } catch (InvalidDataException e) {
             throw ApiException.badRequest("La copia no vale por " + spoken(where, e.getIssues().getFirst()));
         } catch (ApiException e) {
@@ -500,12 +512,16 @@ public class BackupService {
         }
     }
 
-    /** «buyPrices[0]: debe ser mayor que 0» → «SAN (precios de compra): debe ser mayor que 0»; un campo sin nombre para la gente se calla. */
+    /**
+     * «buyPrices[0]: debe ser mayor que 0» → «SAN (precios de compra): debe ser mayor que 0». Un campo sin nombre para la
+     * gente se calla, y también los valores que solo entiende el programa («manual|excel»).
+     */
     private static String spoken(String where, String issue) {
         Matcher m = FIELD_ISSUE.matcher(issue);
-        if (!m.matches()) return where + ": " + issue;
-        String field = FIELD_NAMES.get(m.group(1));
-        return where + (field == null ? "" : " (" + field + ")") + ": " + m.group(2);
+        String field = m.matches() ? FIELD_NAMES.get(m.group(1)) : null;
+        String why = m.matches() ? m.group(2) : issue;
+        if (CODED.matcher(why).find()) why = "tiene un valor que no es válido";
+        return where + (field == null ? "" : " (" + field + ")") + ": " + why;
     }
 
     private static Long id(JsonNode node) {

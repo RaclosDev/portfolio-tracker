@@ -191,3 +191,44 @@ test('un Excel con el ISIN antes del ticker usa el ticker, y la fila que solo tr
     { symbol: 'AAPL', name: 'Apple', buyPrices: [200] },
   ]);
 });
+
+test('dos filas que son el mismo valor, una por su ISIN y otra por su ticker: cuenta la primera (484), y sin columna que valga se dice cuáles (486)', async ({ page }) => {
+  const s = await mockServer(page);
+  let sent: unknown;
+  s.intercept = async (route, path) => {
+    const query = new URL(route.request().url()).searchParams;
+    if (path === '/api/market/listings') await route.fulfill({ json: [{ symbol: 'SAN.MC', name: 'x', exchange: 'x', type: 'EQUITY', currency: 'EUR', price: 1, priceOnly: false }] });
+    else if (path === '/api/market/quotes') {
+      await route.fulfill({ json: query.get('symbols')!.split(',').filter((x) => /^(SAN|ITX|IBE)\.MC$/.test(x)).map((symbol) => ({ symbol, name: symbol, price: 4, currency: 'EUR', quoteType: 'EQUITY' })) });
+    } else if (path === '/api/lists/1/import') {
+      sent = (route.request().postDataJSON() as { items: unknown }).items;
+      await route.fulfill({ json: { created: 3, updated: 0 } });
+    } else return false;
+    return true;
+  };
+  await openCopies(page);
+  const upload = (text: string) => page.locator('input[type=file][accept*="csv"]').first().setInputFiles({ name: 'Ramon.csv', mimeType: 'text/csv', buffer: Buffer.from(text) });
+  const dialog = page.locator('.import-dialog');
+  await upload('Empresa;Compra 1\nSantander;4\n');
+  await expect(dialog.getByText('No encuentro una columna «Ticker», «Símbolo» o «ISIN»')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+
+  await upload('Código ISIN;Ticker;Compra 1;Invertir\nES0113900J37;;3,9;500\n;ITX;40;\n;SAN;;\n;SAN.MC;2,2;900\n;IBERDROLA;13;\n');
+  await expect(dialog.getByText('2 de 3 valores listos')).toBeVisible({ timeout: 20_000 });
+  await expect(dialog.getByText('Repetido: no se importa')).toHaveCount(2);
+  await expect(dialog.getByText('2 filas sin ticker o repetidas se ignoran.')).toBeVisible();
+  // Corregida a un valor que ya está más arriba, también es repetida; corregida bien, entra.
+  const last = dialog.locator('.import-symbol').first();
+  await last.fill('ITX.MC');
+  await last.press('Enter');
+  await expect(dialog.getByText('Repetido: no se importa')).toHaveCount(3);
+  await last.fill('IBE.MC');
+  await last.press('Enter');
+  await dialog.getByRole('button', { name: 'Importar 3' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(sent).toEqual([
+    { symbol: 'SAN.MC', buyPrices: [3.9], investAmount: 500 },
+    { symbol: 'ITX.MC', buyPrices: [40] },
+    { symbol: 'IBE.MC', buyPrices: [13] },
+  ]);
+});
