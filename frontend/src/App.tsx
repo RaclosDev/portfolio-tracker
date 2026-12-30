@@ -62,13 +62,15 @@ const CarteraPage = retryableLazy(loadCartera);
 if (!DEMO && sessionHinted() && (parseRoute(window.location.pathname)?.page ?? localStorage.getItem(LS_PAGE)) === 'cartera') {
   void loadCartera().catch(() => undefined);
 }
-const NewOperation = retryableLazy(() => import('./features/cartera/NewOperation.tsx').then((m) => ({ default: m.NewOperation })));
+const loadOperation = () => import('./features/cartera/NewOperation.tsx');
+const NewOperation = retryableLazy(() => loadOperation().then((m) => ({ default: m.NewOperation })));
 const ItemDialog = retryableLazy(() => import('./features/items/ItemDialog.tsx').then((m) => ({ default: m.ItemDialog })));
 const SettingsDialog = retryableLazy(() => import('./features/settings/SettingsDialog.tsx').then((m) => ({ default: m.SettingsDialog })));
 const AlertsDialog = retryableLazy(() => import('./features/alerts/AlertsDialog.tsx').then((m) => ({ default: m.AlertsDialog })));
 const SymbolPreview = retryableLazy(() => import('./features/search/SymbolPreview.tsx').then((m) => ({ default: m.SymbolPreview })));
 const AppTour = retryableLazy(() => import('./features/tour/AppTour.tsx'));
-const LevelsAfterBuy = retryableLazy(() => import('./components/LevelsAfterBuy.tsx').then((m) => ({ default: m.LevelsAfterBuy })));
+// Lo que va detrás de una operación viene con su formulario: tras publicar otra versión, pedirlo entonces recargaba la app y se perdía.
+const LevelsAfterBuy = retryableLazy(() => loadOperation().then((m) => ({ default: m.LevelsAfterBuy })));
 const DIALOGS = [LevelsAfterBuy, ItemDialog, SettingsDialog, AlertsDialog, SymbolPreview, AppTour];
 
 const LS_TOUR = 'watchlist.tourSeen';
@@ -288,7 +290,7 @@ function AppScreen({ route }: { route: AppRoute }) {
         const items = (await qc.fetchQuery({ queryKey: keys.items, queryFn: api.items })).filter((i) => i.symbol === sym);
         const alerts = (await api.settings()).priceAlerts.filter((a) => a.symbol === sym);
         if (!items.length && !alerts.length) return;
-        const { afterSplit, alertsAfterSplit } = await import('./features/watchlist/afterSplit.ts');
+        const { afterSplit, alertsAfterSplit, sendAlert } = await loadOperation();
         const now = (await api.quotes([symbol])).find((q) => q.symbol === sym)?.price;
         if (!now) return;
         const prices = items.flatMap((i): Change[] => {
@@ -297,17 +299,14 @@ function AppScreen({ route }: { route: AppRoute }) {
         });
         vigilar = prices.length > 0;
         const moved = alertsAfterSplit(alerts, sym, ratio, now, date);
-        if (moved.length) {
-          const { sendAlert } = await import('./features/alerts/PriceAlerts.tsx');
-          prices.push(...moved.map(({ before, after }): Change => ({
-            run: () => sendAlert('PUT', after.id, after),
-            // El que se haya borrado o cambiado después se queda como esté.
-            back: async () => {
-              const is = (await api.settings()).priceAlerts.find((a) => a.id === after.id);
-              if (is?.price === after.price) await sendAlert('PUT', before.id, before);
-            },
-          })));
-        }
+        prices.push(...moved.map(({ before, after }): Change => ({
+          run: () => sendAlert('PUT', after.id, after),
+          // El que se haya borrado o cambiado después se queda como esté.
+          back: async () => {
+            const is = (await api.settings()).priceAlerts.find((a) => a.id === after.id);
+            if (is?.price === after.price) await sendAlert('PUT', before.id, before);
+          },
+        })));
         left = prices;
       }
       while (left.length && !trace.undone) {
