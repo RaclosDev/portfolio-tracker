@@ -293,9 +293,10 @@ describe('cliente de la API: escrituras', () => {
 
   it('entiende los fallos de validación del servidor («campo: mensaje»)', async () => {
     const { api } = await load();
-    handler = () => json(400, { error: 'Revisa los datos enviados.', issues: ['operation.shares: Indica cuántas acciones', 'Sin campo'] });
+    handler = () => json(400, { error: 'Revisa los datos enviados.', issues: ['operation.shares: Indica cuántas acciones', 'operation · amountEur: Indica el importe', 'instrument · currency: No vale', 'Fila 3 · symbol: es obligatorio', 'Sin campo'] });
     const error = (await api.createList('').catch((e: unknown) => e)) as { issues: unknown };
-    expect(error.issues).toEqual([{ path: 'operation.shares', message: 'Indica cuántas acciones' }, { path: '', message: 'Sin campo' }]);
+    expect(error.issues).toEqual([{ path: 'operation.shares', message: 'Indica cuántas acciones' }, { path: 'amountEur', message: 'Indica el importe' },
+      { path: 'currency', message: 'No vale' }, { path: '', message: 'Fila 3 · symbol: es obligatorio' }, { path: '', message: 'Sin campo' }]);
   });
 
   it('el alta lleva su identificador y el borrado, la versión que se abrió', async () => {
