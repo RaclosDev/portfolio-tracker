@@ -37,6 +37,7 @@ export function OrderRenew({ item, side }: { item: Item; side: 'buy' | 'sell' })
       toast(`${name}: ${what} quitada.`, {
         action: {
           label: 'Deshacer',
+          about: `order:${item.id}:${side}`,
           onClick: async () => {
             // Si mientras tanto se ha puesto otra (aquí o en otro dispositivo), no se pisa.
             const now = (await api.watchlist(item.listId)).rows.find((r) => r.item.id === item.id)?.item;

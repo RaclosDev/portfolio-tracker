@@ -140,6 +140,9 @@ export function RegistroView({
     toast(`Bróker cambiado en ${before.length === 1 ? '1 operación' : `${before.length} operaciones`}.`, {
       action: {
         label: 'Deshacer',
+        // Cambiar el bróker cambia su versión: lo guardado antes en ellas ya no se puede deshacer.
+        over: before.map((o) => `operation:${o.id}`),
+        group: { key: 'broker', text: (n) => `${n} cambios de bróker.` },
         onClick: async () => {
           const groups = new Map<string, { broker: string | null; needsReview: boolean; ids: number[] }>();
           for (const o of before) {
