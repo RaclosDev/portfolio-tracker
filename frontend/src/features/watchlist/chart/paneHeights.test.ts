@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { heightsAfterDrag } from './paneHeights.ts';
+import { heightsAfterDrag, staysMaximized } from './paneHeights.ts';
 
 const known = new Set(['main', 'rsi', 'macd', 'atr']);
 const saved = { rsi: 0.5, macd: 0.4 };
@@ -21,5 +21,22 @@ describe('altos de los paneles tras arrastrar un separador', () => {
     ['solo plegados', saved, ['main', 'rsi'], [300, 80], { ...none, collapsed: ['rsi'] }, null],
   ])('%s', (_, before, order, factors, state, after) => {
     expect(heightsAfterDrag(before, order, factors, state)).toEqual(after);
+  });
+});
+
+describe('panel maximizado al cambiar los indicadores a la vista', () => {
+  const before = new Map([['sma', 'main'], ['rsi', 'rsi'], ['macd', 'macd']]);
+  it.each([
+    ['nada cambia', 'rsi', [...before], true],
+    ['uno nuevo en otro panel', 'rsi', [...before, ['atr', 'atr']], false],
+    ['uno nuevo sobre el precio', 'rsi', [...before, ['ema', 'main']], false],
+    ['uno nuevo en el mismo panel', 'rsi', [...before, ['ema', 'rsi']], true],
+    ['sobre el precio, con el del precio maximizado', 'main', [...before, ['ema', 'main']], true],
+    ['uno que pasa a otro panel', 'rsi', [['sma', 'main'], ['rsi', 'rsi'], ['macd', 'main']], false],
+    ['se quita otro', 'rsi', [['rsi', 'rsi']], true],
+    ['se quita el suyo', 'rsi', [['sma', 'main']], false],
+    ['sin indicadores, el del precio', 'main', [], true],
+  ] as [string, string, [string, string][], boolean][])('%s', (_, max, now, stays) => {
+    expect(staysMaximized(max, before, new Map(now))).toBe(stays);
   });
 });

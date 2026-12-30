@@ -96,7 +96,7 @@ import { alignCompare } from './chart/compareAlign.ts';
 import { linePoints, loadPoints, type Point } from './chart/seriesUpdate.ts';
 import { useRovingToolbar } from './chart/useRovingToolbar.ts';
 import { legible } from './chart/legible.ts';
-import { heightsAfterDrag } from './chart/paneHeights.ts';
+import { heightsAfterDrag, staysMaximized } from './chart/paneHeights.ts';
 import {
   defaultParams,
   IND_COLORS,
@@ -713,6 +713,15 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const live2 = useRef({ maxPane, collapsed, paneHeights, indicators });
   live2.current = { maxPane, collapsed, paneHeights, indicators };
+  // Se suelta cuando algo nuevo queda detrás (un indicador, una plantilla) o cuando el suyo ya no está.
+  const shownPanesRef = useRef<ReadonlyMap<string, string>>(new Map());
+  useLayoutEffect(() => {
+    const before = shownPanesRef.current;
+    const now = new Map(visibleInd.map((i) => [i.id, paneOf(i)]));
+    shownPanesRef.current = now;
+    setMaxPane((max) => (max && staysMaximized(max, before, now) ? max : null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [indKey]);
   /** El panel de cada oscilador visible (id → su elemento): su leyenda va dentro de él, no arriba del todo. */
   const [subPanes, setSubPanes] = useState<Map<string, HTMLElement>>(() => new Map());
   /** Cambia cuando un panel cambia de alto (al girar, al arrastrar el separador): recoloca las leyendas. */

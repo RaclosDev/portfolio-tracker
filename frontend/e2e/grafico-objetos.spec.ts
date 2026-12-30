@@ -229,8 +229,9 @@ test('con un panel maximizado no queda nada de los demás, ni en pantalla ni en 
   expect(await texts()).toMatch(/SMA[^]*RSI|RSI[^]*SMA/);
 });
 
-test('con un panel maximizado las fechas no se cortan', async ({ page, isMobile }) => {
-  const { chart } = await open(page, false, [RSI, MACD, ATR]);
+test('con un panel maximizado las fechas no se cortan, y añadir un indicador o poner una plantilla lo suelta', async ({ page, isMobile }) => {
+  const SMA = { id: 'e', kind: 'sma', params: { n: 5, src: 0, off: 0 }, color: '#e040fb' };
+  const { chart } = await open(page, false, [RSI, MACD, ATR], { 'watchlist.velas.plantillas': [{ name: 'Limpia', indicators: [SMA] }, { name: 'Semanal', indicators: [RSI, MACD] }] });
   const layout = () => chart.evaluate((el) => {
     const rows = Array.from(el.querySelectorAll<HTMLElement>('.xp-candles__chart tr')).filter((r) => r.offsetHeight && r.querySelector('canvas') && getComputedStyle(r).visibility === 'visible');
     return { rows: rows.length, out: Math.round(rows.at(-1)!.getBoundingClientRect().bottom - el.querySelector('.xp-candles__chart')!.getBoundingClientRect().bottom) };
@@ -242,9 +243,24 @@ test('con un panel maximizado las fechas no se cortan', async ({ page, isMobile 
     await bar.getByRole('button', { name: 'Maximizar el panel' }).click();
     await expect.poll(async () => (await layout()).rows).toBe(2);
   };
+  const template = async (name: string) => {
+    await chart.getByRole('button', { name: 'Más opciones', exact: true }).click();
+    await page.getByText('Plantillas de indicadores', { exact: true }).click();
+    await page.getByRole('menuitem', { name, exact: true }).click();
+  };
   await expect.poll(async () => (await layout()).rows).toBe(5);
   await maximize();
   expect((await layout()).out).toBeLessThanOrEqual(2);
+  // Un indicador nuevo sobre el precio quedaría detrás: vuelven todos.
+  await chart.getByRole('button', { name: /^Indicadores/ }).click();
+  await page.getByText('Media exponencial', { exact: true }).click();
+  await expect.poll(async () => (await layout()).rows).toBe(5);
+  await page.keyboard.press('Escape');
+  await maximize();
+  await template('Limpia');
+  await expect.poll(async () => (await layout()).rows).toBe(2); // el precio y las fechas
+  await template('Semanal');
+  await expect.poll(async () => (await layout()).rows).toBe(4);
 });
 
 test('lo comparado se vuelve a pedir cada minuto, como el valor, y no durante la repetición', async ({ page, isMobile }) => {
