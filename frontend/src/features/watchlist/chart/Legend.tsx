@@ -54,6 +54,8 @@ export interface LegendProps {
   onDrag: (ind: Indicator, clientY: number, drop: boolean) => void;
   /** Panel maximizado: solo se ve su leyenda. */
   maxPane: string | null;
+  /** Paneles plegados: en su franja cabe una fila, la del primero. */
+  folds: string[];
   /** Bolsa (de TradingView: «NASDAQ») y si cotiza ahora (el punto de la línea del símbolo). */
   exchange: string | null;
   marketState: string | null;
@@ -73,7 +75,7 @@ export interface LegendProps {
  * un indicador (o tocarlo, en el móvil) aparecen sus acciones, como en TradingView: ocultar o mostrar, ajustes y
  * quitar. Los ocultos siguen en la leyenda, atenuados, para poder volver a mostrarlos.
  */
-export function Legend({ name, logo, step, stepLabel, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove, compare, subPanes, paneGen, moves, onDrag, maxPane, exchange, marketState, extTitle, mainHidden, onToggleMain, cfg, ink }: LegendProps) {
+export function Legend({ name, logo, step, stepLabel, bars, flat, indicators, indData, precision, setter, onToggle, onSettings, onRemove, compare, subPanes, paneGen, moves, onDrag, maxPane, folds, exchange, marketState, extTitle, mainHidden, onToggleMain, cfg, ink }: LegendProps) {
   // La flecha de TradingView que pliega las filas de los indicadores del panel del precio.
   const [folded, setFolded] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
@@ -208,14 +210,16 @@ export function Legend({ name, logo, step, stepLabel, bars, flat, indicators, in
       })}
       {indicators.map((ind) => {
         const def = INDICATOR_DEFS[ind.kind];
+        const fold = folds.includes(paneOf(ind)) && tops.has(ind.id);
+        const under = fold && [...subPanes.keys()].find((id) => subPanes.get(id) === subPanes.get(ind.id)) !== ind.id;
         const values = indData.get(ind.id);
         const d = def.precision ?? precision;
         const label = indicatorLabel(ind);
         return (
           <div
             key={ind.id}
-            hidden={(!!maxPane && paneOf(ind) !== maxPane && !(ind.hidden && maxPane === MAIN_PANE)) || (folded && !tops.has(ind.id))}
-            className={`xp-candles__legend-ind${ind.hidden ? ' is-hidden' : ''}${open === ind.id ? ' is-open' : ''}${tops.has(ind.id) ? ' is-sub' : ''}`}
+            hidden={(!!maxPane && paneOf(ind) !== maxPane && !(ind.hidden && maxPane === MAIN_PANE)) || (folded && !tops.has(ind.id)) || under}
+            className={`xp-candles__legend-ind${ind.hidden ? ' is-hidden' : ''}${open === ind.id ? ' is-open' : ''}${tops.has(ind.id) ? ' is-sub' : ''}${fold ? ' is-fold' : ''}`}
             // Los osciladores, dentro de su panel (como en TradingView): arriba no se sabía qué cifra era de qué panel.
             style={{ color: ink(ind.color), top: tops.get(ind.id) }}
           >
