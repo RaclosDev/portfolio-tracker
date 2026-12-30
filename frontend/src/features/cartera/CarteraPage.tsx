@@ -1,4 +1,4 @@
-import { DEFAULT_TAG_NAMES, instrumentKind, matchesKind, yearTotals, type CarteraRowBase, type Item, type Operation, type OperationInput } from '@/shared';
+import { dayLabel, DEFAULT_TAG_NAMES, instrumentKind, matchesKind, yearTotals, type CarteraRowBase, type Item, type Operation, type OperationInput } from '@/shared';
 import type { PreviewPick } from '../search/SymbolPreview.tsx';
 import { LOCALE } from '../../lib/locale.ts';
 import { fold } from '../../lib/fold.ts';
@@ -8,7 +8,6 @@ import { flushSync } from 'react-dom';
 import { money, pct, shortDate, shortMoney } from '../../lib/format.ts';
 import { privateText } from '../../lib/privacy.ts';
 import { useAccountPref } from '../../lib/accountPrefs.ts';
-import { anyQuoteToday } from '../../components/QuoteAge.tsx';
 import { errorText } from '../../components/feedback.tsx';
 import { confirmLeave } from '../../components/unsaved.ts';
 import { tabListKeys } from '../../lib/tabs.ts';
@@ -94,7 +93,7 @@ function Totals({ model, mobile }: { model: CarteraModel; mobile: boolean }) {
     <div className="pcard portfolio-summary">
     <section className="highlights cartera-totals" aria-label="Resumen de la cartera">
       <Figure label="Valor actual en acciones" value={head(complete ? s.valueEur : null)} title="Posiciones abiertas a precio de mercado. No incluye saldo en efectivo" />
-      <Figure label={anyQuoteToday(model.valuation.open.map((r) => r.quote)) ? 'Variación de hoy' : 'Última sesión'} value={head(complete ? s.dayChangeEur : null)} sub={pct(complete ? s.dayChangePct : null, 2)} delta={s.dayChangeEur} onOpen={model.valuation.open.length > 1 ? openDay : undefined}
+      <Figure label={dayLabel(model.valuation.open) === 'Hoy' ? 'Variación de hoy' : 'Última sesión'} value={head(complete ? s.dayChangeEur : null)} sub={pct(complete ? s.dayChangePct : null, 2)} delta={s.dayChangeEur} onOpen={model.valuation.open.length > 1 ? openDay : undefined}
         title="Variación de precio de las acciones que tienes ahora, al cambio actual. No es el resultado diario de la cuenta ni incluye ventas o cobros de hoy" />
       <Figure
         label="Ganancia total"

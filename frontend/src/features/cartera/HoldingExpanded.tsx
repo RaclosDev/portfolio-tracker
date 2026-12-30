@@ -1,6 +1,6 @@
 import { operationCurrency } from './operationCurrency.ts';
 import { PriceAlertButton } from '../alerts/PriceAlerts.tsx';
-import { brokerShares, DEFAULT_SETTINGS, OPERATION_LABELS, instrumentKind, localToday, positionStats, sellMetrics, tradingViewSymbol, type Item, type Operation } from '@/shared';
+import { brokerShares, dayLabel, DEFAULT_SETTINGS, OPERATION_LABELS, instrumentKind, localToday, positionStats, sellMetrics, tradingViewSymbol, type Item, type Operation } from '@/shared';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { avgPrice, money, pct, qty, share, shortDate, shortMoney } from '../../lib/format.ts';
 import { useSize } from '../../lib/useSize.ts';
@@ -332,7 +332,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
                   <Kpi label="Total" tone={signed(totalEur)} sub={pct(totalPct)} title="Latente + ventas + cobros; % sobre todo lo invertido">
                     {eur(totalEur)}
                   </Kpi>
-                  <Kpi label="Hoy" tone={signed(holding.dayChangeEur)} sub={pct(dayPct, 2)}>
+                  <Kpi label={dayLabel([holding])} tone={signed(holding.dayChangeEur)} sub={pct(dayPct, 2)}>
                     {eur(holding.dayChangeEur)}
                   </Kpi>
                   <Kpi label="Precio medio" title="Precio medio de compra y cuánto está por encima o por debajo el precio actual">

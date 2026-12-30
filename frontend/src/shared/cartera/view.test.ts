@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computeLedger } from './ledger.ts';
 import { operationInputSchema, type Operation, type OperationInput } from './schemas.ts';
-import { shownReturn, valueCartera, xirr } from './view.ts';
+import { dayLabel, shownReturn, valueCartera, xirr } from './view.ts';
 
 const ops = (inputs: OperationInput[]): Operation[] => inputs.map((input, index) => ({ id: index + 1, ...operationInputSchema.parse(input) }));
 
@@ -142,5 +142,29 @@ describe('P2-7: última sesión', () => {
   it('un fondo usa la fecha de su valor liquidativo, y sin fecha del precio se toma hoy', () => {
     expect(day([bought('2026-12-17')], { asOf: '2026-12-17' }, '2026-12-21')).toBe(10);
     expect(day([bought('2026-12-21')], {}, '2026-12-21')).toBe(10);
+  });
+});
+
+describe('383h: «Hoy» solo si todo lo que suma es de hoy', () => {
+  const row = (quote: object | null, dayChangeEur: number | null = 5) => ({ quote, dayChangeEur }) as never;
+  const TODAY = '2026-12-29';
+  const madrid = row({ price: 7, priceTime: '2026-12-29T09:00:00Z' });
+  const nvidia = row({ price: 131, priceTime: '2026-12-28T21:00:00Z' });
+
+  it('por la mañana, con EE. UU. aún en la sesión de ayer, no es de hoy; con su bolsa abierta, sí', () => {
+    expect(dayLabel([madrid, nvidia], TODAY)).toBe('Última sesión');
+    expect(dayLabel([madrid], TODAY)).toBe('Hoy');
+    expect(dayLabel([nvidia], TODAY)).toBe('Última sesión');
+    expect(dayLabel([madrid, row({ price: 131, priceTime: '2026-12-29T15:00:00Z' })], TODAY)).toBe('Hoy');
+  });
+
+  it('un fondo con el valor liquidativo de otro día tampoco es de hoy', () => {
+    expect(dayLabel([madrid, row({ price: 60, asOf: '2026-12-28' })], TODAY)).toBe('Última sesión');
+  });
+
+  it('lo que no tiene variación no cuenta, y un precio sin fecha se toma por el de hoy', () => {
+    expect(dayLabel([madrid, row({ price: 131, priceTime: '2026-12-28T21:00:00Z' }, null), row(null, null)], TODAY)).toBe('Hoy');
+    expect(dayLabel([row({ price: 7 })], TODAY)).toBe('Hoy');
+    expect(dayLabel([], TODAY)).toBe('Última sesión');
   });
 });

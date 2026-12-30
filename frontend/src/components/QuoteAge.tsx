@@ -12,7 +12,3 @@ export function QuoteAge({ quote, today = localToday() }: { quote: Quote | null 
     </span>
   );
 }
-
-/** true si alguna cotización es de la sesión de hoy (o no dice de cuándo es). */
-export const anyQuoteToday = (quotes: (Quote | null | undefined)[], today = localToday()) =>
-  quotes.some((q) => q?.price != null && (quoteSession(q) ?? today) >= today);
