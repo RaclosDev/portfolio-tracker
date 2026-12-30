@@ -1,6 +1,6 @@
 import type { ChartDrawing } from '@/shared';
 import type { QueryClient } from '@tanstack/react-query';
-import { useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { api } from '../../api/client.ts';
 import { onDiscard, trackSaving } from '../../lib/saving.ts';
 import { applyChange, isNoop, slim, type DrawingsChange } from './drawingsChange.ts';
@@ -9,10 +9,10 @@ import { editStored, storedChanges, storedRecord, storedSymbols, type PendingCha
 /** Los dibujos de un valor en la caché de consultas (lo que se ve: lo del servidor con lo pendiente encima). */
 export const drawingsKey = (symbol: string) => ['drawings', symbol] as const;
 
+/** Se vuelven a pedir como lo demás, al volver a la app y al abrir el gráfico: puede haberlos cambiado otro dispositivo. */
 export const drawingsQuery = (qc: QueryClient, symbol: string) => ({
   queryKey: drawingsKey(symbol),
   queryFn: () => drawingsQueue(qc, symbol).load(),
-  staleTime: Infinity,
 });
 
 /** El servidor sustituye TODOS los dibujos del valor en cada guardado. */
@@ -80,13 +80,15 @@ class DrawingsQueue {
   private kept = new Set<string>();
   /** Apunte del navegador al que se refiere `kept`. */
   private record: string | undefined;
-  /** Última lista que se sabe que tiene el servidor (solo vale mientras hay algo pendiente). */
+  /** Última lista que se sabe que tiene el servidor: la de la versión que se manda al guardar. */
   private server: ChartDrawing[] = [];
   /** `server` se ha leído: lo recuperado de otra visita llega antes. */
   private known = false;
   /** Sube al empezar y al acabar cada guardado: una lectura que se cruza con uno puede traer la lista de antes. */
   private epoch = 0;
   private running = false;
+  /** Gráficos abiertos: si en alguno se está dibujando, arrastrando o escribiendo, lo leído espera. */
+  readonly busy = new Set<() => boolean>();
   /** Cuenta que ha dibujado lo pendiente. */
   private owner: string | undefined;
   private failures = 0;
@@ -121,7 +123,8 @@ class DrawingsQueue {
       if (at !== this.epoch) continue;
       this.server = list;
       this.known = true;
-      return this.screen();
+      while ([...this.busy].some((check) => check())) await new Promise((done) => setTimeout(done, 200));
+      if (at === this.epoch) return this.screen();
     }
   }
 
@@ -135,13 +138,13 @@ class DrawingsQueue {
     // Lo que otra pestaña ya ha enviado no se vuelve a apuntar: desharía lo que ella haya cambiado después.
     this.followOtherTabs();
     if (!this.pending.length) {
-      this.server = this.shown() ?? [];
+      // Si se ha leído otra más nueva y aún no se ve, vale esa: guardar sobre la de pantalla borraría lo del otro.
+      if (!this.known) this.server = this.shown() ?? [];
       this.known = true;
       this.owner = this.session()?.user?.id;
     }
     this.pending.push({ ...slim(change), id: crypto.randomUUID() });
     this.keep();
-    this.epoch++;
     // Una lectura en vuelo (tras guardar otra cosa se vuelven a pedir) traería la lista de antes de este dibujo y, al
     // llegar, lo borraría de la pantalla.
     await this.qc.cancelQueries({ queryKey: drawingsKey(this.symbol) });
@@ -324,8 +327,15 @@ export function restoreDrawings(qc: QueryClient, account: string) {
   for (const symbol of storedSymbols(account)) drawingsQueue(qc, symbol).restore(account);
 }
 
-/** Estado del guardado de un valor, para avisar en su gráfico. */
-export function useDrawingsSave(qc: QueryClient, symbol: string) {
+/** Estado del guardado de un valor, para avisar en su gráfico. `busy`: si hay algo a medias en él. */
+export function useDrawingsSave(qc: QueryClient, symbol: string, busy: () => boolean) {
   const queue = drawingsQueue(qc, symbol);
+  const now = useRef(busy);
+  useEffect(() => { now.current = busy; });
+  useEffect(() => {
+    const check = () => now.current();
+    queue.busy.add(check);
+    return () => { queue.busy.delete(check); };
+  }, [queue]);
   return { queue, save: useSyncExternalStore(queue.subscribe, queue.getState) };
 }

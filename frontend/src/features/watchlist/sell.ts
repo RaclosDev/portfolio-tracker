@@ -32,6 +32,12 @@ export function undoLevel(current: readonly number[], index: number, was: number
   return nextLevels(next, next.length, null);
 }
 
+/** Repite ese cambio (`was` → `value`) sobre los precios de ahora, sin tocar los demás; si ya está hecho, los deja igual. */
+export function redoLevel(current: readonly number[], index: number, was: number | null | undefined, value: number | null): number[] {
+  if (value == null) return nextLevels(current, was != null && current.includes(was) ? current.indexOf(was) : current.length, null);
+  return current.includes(value) ? [...current] : undoLevel(current, index, value, was ?? null);
+}
+
 /** Los precios y la orden de venta como se escriben en la ficha (texto), en Vigilar y en Cartera. */
 export interface SellDraft {
   sellLevels: string[];

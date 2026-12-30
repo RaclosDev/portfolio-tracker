@@ -102,6 +102,33 @@ for (const how of ['a medio escribir', 'recién guardado']) test(`la sesión cad
   await expect(page.getByRole('button', { name: /^Cambiar compra 1: 8,50/ })).toBeVisible();
 });
 
+test('«Reintentar» un precio que no se guardó no deshace otro cambiado después', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'en el móvil se edita en la ficha');
+  const { s, state } = await own(page);
+  state.item.buyPrices = [9, 8];
+  const answer = s.intercept!;
+  let fail = true;
+  s.intercept = async (route, path, method) => {
+    if (!fail || method !== 'PATCH' || path !== '/api/items/7') return answer(route, path, method);
+    fail = false;
+    await route.abort();
+    return true;
+  };
+  await page.goto('/lista/1');
+  const change = async (n: number, value: string) => {
+    await page.getByRole('button', { name: new RegExp(`^Cambiar compra ${n}`) }).click();
+    await page.locator('.cell-input').fill(value);
+    await page.keyboard.press('Enter');
+  };
+  await change(1, '8,5');
+  const retry = page.locator('.toast').getByRole('button', { name: 'Reintentar' });
+  await expect(retry).toBeVisible();
+  await change(2, '7');
+  await expect.poll(() => state.item.buyPrices).toEqual([9, 7]);
+  await retry.click();
+  await expect.poll(() => state.item.buyPrices).toEqual([8.5, 7]);
+});
+
 test('tras borrar en Ajustes la lista abierta, «Atrás» cierra Ajustes y no sale de la app', async ({ page }) => {
   await own(page);
   await page.goto('/cartera');

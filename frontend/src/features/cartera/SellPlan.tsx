@@ -97,7 +97,7 @@ export function SellPlan({ symbol, isin, name, price, stale, average, currency, 
       toast(item ? `${name}: precios de venta guardados.` : `${name}: precios de venta guardados. Lo tienes en la lista «${HELD_LIST}» de Vigilar.`);
       close();
     } catch (err) {
-      await ifUnanswered(() => invalidateUserData(qc, USER_DATA.items))(err);
+      ifUnanswered(() => invalidateUserData(qc, USER_DATA.items))(err);
       setError(errorText(err, 'No se pudo guardar.'));
     } finally {
       setSaving(false);

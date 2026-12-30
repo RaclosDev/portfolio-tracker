@@ -33,7 +33,7 @@ import { PriceAlertDialog, TrendAlertDialog, usePriceAlerts, type PriceAlert } f
 import { BENCHMARKS } from './benchmarks.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
 import { canShareFiles, composeImage, downloadImage, shareImage } from '../../lib/shareImage.ts';
-import { inverse, type DrawingsChange } from './drawingsChange.ts';
+import { inverse, isNoop, undoOn, type DrawingsChange } from './drawingsChange.ts';
 import { drawingsQuery, useDrawingsSave } from './drawingsQuery.ts';
 import { alertWins, followLines, onLine } from './lineAlerts.ts';
 import { readCandles, saveCandles, type CandlesData } from './savedCandles.ts';
@@ -274,7 +274,9 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
    * conoce (cargando o fallida) sustituiría en el servidor todos los dibujos anteriores (ver `drawingsQueue`).
    */
   const drawingsReady = drawingsQ.data !== undefined;
-  const { queue, save } = useDrawingsSave(qc, symbol);
+  /** Hay un trazo, un dibujo o un aviso cogido con el puntero. */
+  const heldRef = useRef<() => boolean>(() => false);
+  const { queue, save } = useDrawingsSave(qc, symbol, () => heldRef.current() || pending.length > 0 || !!document.activeElement?.matches('.xp-candles :is(input, textarea)'));
   const drawings = drawingsQ.data ?? NO_DRAWINGS;
   // Un valor ya abierto otras veces sale con las velas de la última hasta que llegan las de ahora (`savedCandles.ts`).
   const [saved, setSaved] = useState<{ symbol: string; data: CandlesData } | null>(null);
@@ -741,29 +743,25 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
     movedAlertsRef.current.set(change, moveAlerts(followLines(change, myAlerts)));
     rerender();
   };
-  const undo = () => {
+  /** Aplica al revés el último cambio de `from` y lo pasa a `to`; los de dibujos que ha quitado otro dispositivo se saltan. */
+  const stepBack = (from: typeof undoRef, to: typeof undoRef) => {
     if (!drawingsReady) return;
-    const last = undoRef.current.at(-1);
-    if (!last) return;
-    undoRef.current = undoRef.current.slice(0, -1);
-    redoRef.current = [...redoRef.current, last];
-    const back = inverse(last);
-    saveChange(back);
-    moveAlerts(followLines(back, myAlerts, movedAlertsRef.current.get(last)));
+    for (let last = from.current.at(-1); last; last = from.current.at(-1)) {
+      from.current = from.current.slice(0, -1);
+      const back = undoOn(drawings, inverse(last));
+      if (isNoop(back)) continue;
+      const moved = movedAlertsRef.current.get(last);
+      if (moved) movedAlertsRef.current.set(back, moved);
+      to.current = [...to.current, back];
+      saveChange(back);
+      moveAlerts(followLines(back, myAlerts, moved));
+      break;
+    }
     setSelected(null);
     rerender();
   };
-  const redo = () => {
-    if (!drawingsReady) return;
-    const next = redoRef.current.at(-1);
-    if (!next) return;
-    redoRef.current = redoRef.current.slice(0, -1);
-    undoRef.current = [...undoRef.current, next];
-    saveChange(next);
-    moveAlerts(followLines(next, myAlerts, movedAlertsRef.current.get(next)));
-    setSelected(null);
-    rerender();
-  };
+  const undo = () => stepBack(undoRef, redoRef);
+  const redo = () => stepBack(redoRef, undoRef);
 
   const create = (type: ChartDrawingType, pts: ChartPoint[]) => {
     let points = pts;
@@ -1081,6 +1079,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
     let sketch: ChartPoint | null = null;
     // Pincel: se pinta arrastrando; cada punto, a unos píxeles del anterior.
     let brush: { pts: ChartPoint[]; last: [number, number] } | null = null;
+    heldRef.current = () => !!(drag || alertDrag || sketch || brush);
     /**
      * Suelta el gesto a medias sin guardar nada: el navegador se lo ha quedado para desplazar la página
      * (`pointercancel`) o ha entrado un segundo dedo (pellizcar). El dibujo o el aviso vuelven a su sitio.

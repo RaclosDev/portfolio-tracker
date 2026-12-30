@@ -69,8 +69,8 @@ function useInvalidateAll(only?: readonly string[], settled?: boolean) {
   return () => invalidateUserData(qc, only, settled);
 }
 
-/** Sin respuesta puede haberse guardado: se vuelve a pedir, o se seguía viendo (y se podía repetir) lo de antes. */
-export const ifUnanswered = (invalidate: () => Promise<void>) => (error: unknown) => isUnanswered(error) ? invalidate() : undefined;
+/** Sin respuesta puede haberse guardado: se vuelve a pedir, o se seguía viendo (y se podía repetir) lo de antes. El error no lo espera. */
+export const ifUnanswered = (invalidate: () => Promise<void>) => (error: unknown) => { if (isUnanswered(error)) void invalidate(); };
 
 export function useForceRefresh() {
   const qc = useQueryClient();

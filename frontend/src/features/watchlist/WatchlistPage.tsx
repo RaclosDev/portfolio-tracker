@@ -9,7 +9,7 @@ import { beforeAsking } from '../../api/userData.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { Dialog } from '../../components/Dialog.tsx';
-import { undoLevel } from './sell.ts';
+import { redoLevel, undoLevel } from './sell.ts';
 import { errorText, toast } from '../../components/feedback.tsx';
 import { HighlightsSkeleton, TableSkeleton } from '../../components/Skeleton.tsx';
 import { touchedKey, useTouchedOrders } from '../../components/TouchedOrders.tsx';
@@ -124,10 +124,16 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   const save = useRef(saveItem);
   useLayoutEffect(() => { save.current = saveItem; });
   const [saveLevel] = useState(() => createLevelSaver((id, data) => whileSaving(save.current({ id, data })), setEdits));
-  const onSaveLevel = (row: WatchlistRow, index: number, value: number | null, side: 'buy' | 'sell' = 'buy') => {
+  const onSaveLevel = (row: WatchlistRow, index: number, value: number | null, side: 'buy' | 'sell' = 'buy', retry = false) => {
     const field = side === 'sell' ? 'sellPrices' : 'buyPrices';
     const was = row.item[field]?.[index];
-    saveLevel(row.item, side, index, value).then(() => {
+    // Al reintentar, sobre los precios de ahora: con los de la fila de entonces se deshacía lo cambiado después.
+    const saving = retry ? api.items().then((all) => {
+      const now = all.find((i) => i.id === row.item.id);
+      if (!now) throw new Error();
+      return saveLevel(now, side, index, (current) => redoLevel(current, index, was, value));
+    }) : saveLevel(row.item, side, index, value);
+    saving.then(() => {
       if (was == null) return;
       toast(`${side === 'sell' ? 'Venta' : 'Compra'} ${index + 1} de ${row.item.name ?? row.item.symbol}: ${value == null ? 'quitada' : 'cambiada'}.`, {
         action: { label: 'Deshacer', about: `level:${row.item.id}:${side}:${index}`, onClick: async () => {
@@ -137,7 +143,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
         } },
       });
     }, (e) => {
-      const again = () => onSaveLevel(row, index, value, side);
+      const again = () => onSaveLevel(row, index, value, side, true);
       // Con la sesión caducada se guarda solo al volver a entrar: «Reintentar» se iba antes de escribir la contraseña.
       if (e instanceof ApiError && e.status === 401) return afterSignIn(again);
       toast(errorText(e, `No se pudo guardar el precio de ${side === 'sell' ? 'venta' : 'compra'}.`),
