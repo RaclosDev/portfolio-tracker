@@ -28,7 +28,7 @@ import { HoverInfo } from './components/HoverInfo.tsx';
 import { useOnline } from './lib/useOnline.ts';
 import { useSettled } from './lib/useSettled.ts';
 import { PricesOffline } from './lib/pricesOffline.ts';
-import { whileSaving } from './lib/saving.ts';
+import { trackSaving, whileSaving } from './lib/saving.ts';
 import { MOBILE, useMedia } from './lib/useMedia.ts';
 import { backSettled, closeAll, keepingDepth } from './components/backClose.ts';
 import { unlocked } from './lib/openPath.ts';
@@ -228,7 +228,7 @@ function AppScreen({ route }: { route: AppRoute }) {
   const proposeLevels = (trace: OperationTrace, symbol: string | null, op: Pick<OperationInput, 'type' | 'date' | 'price'>, currency: string) => {
     if (op.type !== 'buy' && op.type !== 'sell') return;
     const side = op.type;
-    void whileSaving(qc.fetchQuery({ queryKey: keys.items, queryFn: api.items })).then((items) => {
+    void qc.fetchQuery({ queryKey: keys.items, queryFn: api.items }).finally(trackSaving(() => true)).then((items) => {
       const groups = afterTrade(items, symbol, op);
       if (groups.length && !trace.undone) setLevelsAfter({ groups, named: groups.flat().length > 1, bought: op.price!, currency, side, trace });
     }, () => undefined); // la operación ya está guardada: sin esta ayuda no pasa nada

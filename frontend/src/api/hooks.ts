@@ -3,6 +3,7 @@ import { keepPreviousData, notifyManager, useMutation, useQuery, useQueryClient,
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { invalidateUserData, reloadRestored } from './bootstrap.ts';
 import { mergeItem, needsNow } from '../lib/itemMerge.ts';
+import { whileSaving } from '../lib/saving.ts';
 import { prefetchUnseen, rememberedQuery } from './lastSeen.ts';
 import { beforeAsking, forceRefresh, USER_DATA, withItsPrefs } from './userData.ts';
 import { api, isUnanswered, type SettingsPatch, type Session } from './client.ts';
@@ -81,12 +82,12 @@ export function useForceRefresh() {
 }
 
 /** Guarda un cambio pensado sobre `seen` sin deshacer lo que haya cambiado otro dispositivo. `sent`: lo que se manda y sobre qué. */
-export async function patchItem(seen: Item, patch: ItemPatch, { undo, sent }: { undo?: boolean; sent?: (now: Item, patch: ItemPatch) => void } = {}): Promise<Item> {
+export const patchItem = (seen: Item, patch: ItemPatch, { undo, sent }: { undo?: boolean; sent?: (now: Item, patch: ItemPatch) => void } = {}): Promise<Item> => whileSaving((async () => {
   const now = (needsNow(patch) && (await api.items()).find((i) => i.id === seen.id)) || seen;
   const data = mergeItem(seen, patch, now, undo);
   sent?.(now, data);
   return api.updateItem(seen.id, data);
-}
+})());
 
 /** `settled`: no termina hasta tener ya los datos nuevos (la tabla enseña lo escrito hasta entonces). */
 export function useSaveItem(settled?: boolean) {

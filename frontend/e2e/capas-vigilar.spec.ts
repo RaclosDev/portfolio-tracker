@@ -262,6 +262,34 @@ test('con dos precios sin guardar, «Reintentar» guarda los dos; y el aviso se 
   await expect(retry).toHaveCount(0);
 });
 
+test('recargar mientras se guarda un precio de la tabla lo pregunta el navegador, y ya guardado no', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'en el móvil se edita en la ficha');
+  const { s, state } = await own(page);
+  const answer = s.intercept!;
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  let hold = false;
+  s.intercept = async (route, path, method) => {
+    if (hold && path === '/api/items') await held;
+    return answer(route, path, method);
+  };
+  const asked: string[] = [];
+  page.on('dialog', (d) => { asked.push(d.type()); void d.dismiss(); });
+  await page.goto('/lista/1');
+  await page.getByRole('button', { name: /^Cambiar compra 1/ }).click();
+  await page.locator('.cell-input').fill('8,5');
+  hold = true;
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => { location.reload(); });
+  await expect.poll(() => asked).toEqual(['beforeunload']);
+  release();
+  await expect.poll(() => state.item.buyPrices).toEqual([8.5]);
+  await expect(page.locator('.toast', { hasText: 'cambiada' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^Cambiar compra 1: 8,50/ })).toBeVisible();
+  expect(asked).toHaveLength(1);
+});
+
 test('mientras se reintenta un precio se ve el nuevo; si el valor ya no está, se dice sin ofrecer otro intento', async ({ page, isMobile }) => {
   test.skip(isMobile, 'en el móvil se edita en la ficha');
   const { s, state } = await own(page);
