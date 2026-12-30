@@ -851,7 +851,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
             <button type="button" className="btn btn--small" onClick={() => void snapshots.refetch()}>Reintentar</button>
           </div>
         )}
-        {snapshots.data?.length === 0 && <p className="muted small">{DEMO ? 'Disponibles con tu cuenta.' : 'Aún no hay copias: la primera se hace hoy.'}</p>}
+        {snapshots.data?.length === 0 && <p className="muted small">{DEMO ? 'Disponibles con tu cuenta.' : 'Aún no hay copias.'}</p>}
         {snapshots.data && snapshots.data.length > 0 && (
           <ul className="list-admin snapshot-list">
             {snapshots.data.slice(0, copiesShown).map((c) => (
@@ -969,7 +969,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         </>
       )}
     >
-      <div className="settings">
+      <div className="settings" onInput={() => error && setError(null)}>
         {(!mobile || listOnly) && <nav ref={navRef} className="settings__nav" aria-label="Categorías de ajustes">
           {session?.user && (
             <button
