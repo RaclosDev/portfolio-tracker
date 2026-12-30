@@ -153,8 +153,9 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const proposed = useRef(op ? '' : ticker);
   const [symbol, setSymbol] = useState<string | null>(initial?.symbol ?? draft?.symbol ?? null);
   const [name, setName] = useState(initial?.name ?? draft?.name ?? null);
+  // El precio propuesto va con su divisa: 72,66 peniques no son 72,66 libras aunque el valor esté guardado en libras.
   // Tal como se escribe; `currency` es la divisa que se entiende. «GBp» (peniques) no puede acabar en «GBP» (libras).
-  const [currencyRaw, setCurrency] = useState(op ? operationCurrency(op, initial) : initial?.currency ?? draft?.currency ?? 'EUR');
+  const [currencyRaw, setCurrency] = useState(op ? operationCurrency(op, initial) : (usable?.price != null && usable.priceCurrency) || (initial?.currency ?? draft?.currency ?? 'EUR'));
   const currency = currencyCode(currencyRaw);
   const [verifiedSymbol, setVerifiedSymbol] = useState<string | null>(null);
   const [quoteIsin, setQuoteIsin] = useState<string | null>(null);

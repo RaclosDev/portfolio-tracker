@@ -590,7 +590,9 @@ public final class AlertRules {
             Map.entry("CLP", "$"), Map.entry("COP", "$"), Map.entry("TWD", "NT$"), Map.entry("BRL", "R$"), Map.entry("INR", "₹"),
             Map.entry("KRW", "₩"), Map.entry("ILS", "₪"), Map.entry("TRY", "₺"), Map.entry("DKK", "kr"), Map.entry("SEK", "kr"),
             Map.entry("NOK", "kr"), Map.entry("ISK", "kr"), Map.entry("CZK", "Kč"), Map.entry("HUF", "Ft"), Map.entry("PLN", "zł"),
-            Map.entry("THB", "฿"), Map.entry("ZAR", "R"), Map.entry("PHP", "₱"), Map.entry("IDR", "Rp"), Map.entry("MYR", "RM"));
+            Map.entry("THB", "฿"), Map.entry("ZAR", "R"), Map.entry("PHP", "₱"), Map.entry("IDR", "Rp"), Map.entry("MYR", "RM"),
+            Map.entry("VND", "₫"), Map.entry("RUB", "₽"), Map.entry("RON", "L"), Map.entry("UAH", "₴"), Map.entry("KZT", "₸"),
+            Map.entry("NGN", "₦"), Map.entry("PKR", "Rs"), Map.entry("LKR", "Rs"));
 
     /**
      * Precio con su divisa, igual que en la ficha ({@code price} de {@code format.ts}; los casos de las dos, en
