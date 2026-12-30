@@ -27,7 +27,7 @@ import { keys as queryKeys, useImportBackup, useListMutations, useSession, useUp
 import { BackClose } from '../../components/backClose.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { fetchHealthDetail, healthQuery } from '../../components/healthQuery.ts';
-import { confirmAction, errorText, formError, toast, toastError } from '../../components/feedback.tsx';
+import { confirmAction, formError, toast, toastError } from '../../components/feedback.tsx';
 import { askDiscard, hasUnsaved } from '../../components/unsaved.ts';
 import { usePrompt } from '../../components/usePrompt.tsx';
 import { exportExcel, readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
@@ -933,7 +933,10 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
     ),
   };
 
-  const failed = !!error || logout.isError;
+  // El 401 no se dice: se vuelve a entrar encima de Ajustes.
+  const failed = logout.isError
+    ? formError(logout.error, logout.variables ? 'No se pudieron cerrar las sesiones. Vuelve a intentarlo.' : 'No se pudo cerrar la sesión. Vuelve a intentarlo.')
+    : error;
 
   return (
     <>
@@ -949,7 +952,7 @@ export function SettingsDialog({ settings, lists, onClose, onStartTour, initialS
         <>
           {failed && (
             <span className="settings__footer-error error-text small" role="alert">
-              {logout.isError ? errorText(logout.error, 'No se pudo cerrar la sesión. Vuelve a intentarlo.') : error}
+              {failed}
             </span>
           )}
           <div className="settings__footer-actions">

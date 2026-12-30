@@ -4,6 +4,7 @@
  */
 import type { ChartDrawing } from '@/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readableError } from '../lib/errorMessage.ts';
 
 const remember = vi.fn(async () => {});
 const forget = vi.fn(async () => {});
@@ -399,6 +400,14 @@ describe('cada guardado ante cada respuesta', () => {
     for (const status of [403, 409, 429, 500, 503]) {
       const { error, unconfirmed, sent } = await run(save, () => json(status, { error: 'motivo' }));
       expect([error.status, error.message, unconfirmed, sent]).toEqual([status, 'motivo', false, 1]);
+    }
+  });
+
+  it('lo que no guarda nada deja que su pantalla diga qué ha fallado', async () => {
+    for (const act of [(api: Api) => api.closeAllSessions(), (api: Api) => api.deleteAccount({ password: 'x' }), (api: Api) => api.pushTest(), (api: Api) => api.checkAlerts()]) {
+      for (const answer of [() => { throw new TypeError('Failed to fetch'); }, () => new Response('<html>', { status: 502 })]) {
+        expect(readableError((await run(act, answer)).error)).toBeNull();
+      }
     }
   });
 
