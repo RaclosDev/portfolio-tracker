@@ -274,6 +274,7 @@ export function HoldingExpanded({ model, ticker, onClose, onEditOperation, onAdd
       price={last ?? (t.shares > 0 ? null : undefined)}
       currency={cur}
       changePct={change}
+      quote={quote}
       stale={quote?.stale}
       status={pills}
       tools={tools}

@@ -2,7 +2,7 @@ import type { ItemInput } from '@/shared';
 import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-/* Caso 20: un alta que se queda sin respuesta puede haberse guardado, así que se vuelve a pedir lo que hay. */
+/* Una escritura que se queda sin respuesta (alta, cambio o borrado) puede haberse hecho, así que se vuelve a pedir lo que hay. */
 const qc = new QueryClient();
 interface Mutation { mutationFn: (input: unknown) => Promise<unknown>; onError?: (error: unknown) => unknown }
 vi.mock('@tanstack/react-query', async (original) => ({
@@ -18,15 +18,24 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it.each([
-  ['un valor vigilado', 'watchlist', { data: { symbol: 'SAN.MC' } as ItemInput }],
-  ['un cambio de bróker', 'portfolio', { ids: [1], broker: 'ING' }],
-])('%s sin respuesta: se vuelve a pedir lo que hay', async (_, key, input) => {
-  const { useOperationMutations, useSaveItem } = await import('./hooks.ts');
-  const mutation = (key === 'watchlist' ? useSaveItem() : useOperationMutations().setBroker) as unknown as Mutation;
-  qc.setQueryData([key], 'lo de antes');
-  const error = await mutation.mutationFn(input).catch((e: unknown) => e);
-  expect((error as Error).message).toContain('no se sabe si se ha guardado');
-  await mutation.onError?.(error);
-  expect(qc.getQueryState([key])!.isInvalidated).toBe(true);
+const writes: [string, string, (h: typeof import('./hooks.ts')) => unknown, unknown][] = [
+  ['un valor vigilado', 'watchlist', (h) => h.useSaveItem(), { data: { symbol: 'SAN.MC' } as ItemInput }],
+  ['corregir un valor', 'watchlist', (h) => h.useSaveItem(), { id: 1, data: {} }],
+  ['quitar un valor', 'watchlist', (h) => h.useDeleteItem(), 1],
+  ['renombrar una lista', 'lists', (h) => h.useListMutations().rename, { id: 1, name: 'x' }],
+  ['borrar una lista', 'lists', (h) => h.useListMutations().remove, 1],
+  ['un cambio de bróker', 'portfolio', (h) => h.useOperationMutations().setBroker, { ids: [1], broker: 'ING' }],
+  ['corregir una operación', 'portfolio', (h) => h.useOperationMutations().save, { id: 1, data: {} }],
+  ['borrar una operación', 'portfolio', (h) => h.useOperationMutations().remove, { id: 1 }],
+  ['los datos de un valor', 'portfolio', (h) => h.useOperationMutations().updateInstrument, { ticker: 'SAN', patch: {} }],
+  ['los ajustes', 'settings', (h) => h.useUpdateSettings(), { refreshSeconds: 60 }],
+];
+it.each(writes)('%s sin respuesta: se vuelve a pedir lo que hay; sin red, que no ha salido, no', async (_, key, hook, input) => {
+  const mutation = hook(await import('./hooks.ts')) as Mutation;
+  for (const onLine of [false, true]) {
+    vi.stubGlobal('navigator', { onLine });
+    qc.setQueryData([key], 'lo de antes');
+    await mutation.onError?.(await mutation.mutationFn(input).catch((e: unknown) => e));
+    expect(qc.getQueryState([key])!.isInvalidated).toBe(onLine);
+  }
 });

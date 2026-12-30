@@ -87,3 +87,34 @@ test('sin nada a medias, recarga una vez y no entra en bucle', async ({ page }) 
   await expect(page.getByRole('alert').filter({ hasText: 'No se pudo abrir esta ventana.' })).toBeVisible();
   expect(await alive(page)).toBe(true);
 });
+
+test('si al abrir no se ha podido saber si hay otra versión, se vuelve a mirar y se ofrece una vez', async ({ page }) => {
+  const server = await mockServer(page);
+  let down = true;
+  server.intercept = async (route, path) => {
+    if (!down || path !== '/api/health') return false;
+    await route.abort('connectionfailed');
+    return true;
+  };
+  let asked = 0;
+  await page.route((url) => url.pathname === '/', async (route) => {
+    // Las comprobaciones de la app, no la página que se abre.
+    if (route.request().isNavigationRequest()) return route.continue();
+    asked++;
+    if (asked === 1) return route.abort('connectionfailed');
+    return route.fulfill({ contentType: 'text/html', body: '<script type="module" src="/assets/index-otra.js"></script>' });
+  });
+  await page.clock.install();
+  const failed = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/api/health'));
+  await page.goto('/lista/1');
+  await failed;
+  await page.waitForTimeout(300);
+  down = false;
+  await expect.poll(async () => { if (!asked) await page.clock.runFor(4_000); return asked; }, { intervals: [100], timeout: 30_000 }).toBe(1);
+  await expect(page.locator('.update-banner')).toHaveCount(0);
+  await page.clock.runFor(16_000);
+  await expect(page.locator('.update-banner')).toHaveCount(1);
+  await page.clock.runFor(10 * 60_000);
+  expect(asked).toBe(2);
+  await expect(page.locator('.update-banner')).toHaveCount(1);
+});

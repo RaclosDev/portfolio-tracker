@@ -93,7 +93,7 @@ export function TickerRail({ items, currentId, onPick, label = 'Otros valores de
                 <span className="xp-rail__ticker">
                   {r.signal && <i className={`xp-rail__dot xp-rail__dot--${r.signal}`} aria-hidden />}
                   <CompanyLogo isin={r.isin} name={r.name ?? r.ticker} size={16} />
-                  {r.ticker}
+                  <span className="xp-rail__symbol">{r.ticker}</span>
                 </span>
                 <span className="xp-rail__price num">
                   {r.phase && <SessionIcon phase={r.phase} size={10} title={r.phaseTitle} />}
