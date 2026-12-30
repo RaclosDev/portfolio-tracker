@@ -237,11 +237,16 @@ export function toIsoDate(v: Cell, order: DateOrder = 'dmy'): string | null {
   return null;
 }
 
-const yes = (v: Cell) => {
+const YES = new Set(['si', 's', 'x', 'yes', 'y', 'true', 'verdadero', '1', 'on', 'activa', 'activo', 'activada', 'puesta']);
+const NO = new Set(['no', 'n', 'false', 'falso', '0', 'off', 'inactiva', 'inactivo', 'desactivada', 'cancelada', 'anulada', 'quitada', 'ninguna', 'sin orden']);
+/** Lo que dice una celda de sí o no; null si no se entiende («Pendiente»). */
+const answer = (v: Cell): boolean | null => {
   if (typeof v === 'boolean') return v;
   const n = normalize(v);
-  return ['si', 's', 'x', 'yes', 'true', '1', 'activa', 'activo'].includes(n);
+  if (YES.has(n) || /^[✓✔☑✅]\ufe0f?$/u.test(String(v).trim())) return true;
+  return NO.has(n) || /^[✗✘❌☐]\ufe0f?$/u.test(String(v).trim()) ? false : null;
 };
+const yes = (v: Cell) => answer(v) === true;
 
 /** Un nivel de precio en el archivo: su precio, null si la celda está vacía y 'keep' si no se sabe (sin esa columna, o ilegible). */
 type Level = number | null | 'keep';
@@ -360,13 +365,16 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
     };
     /** Los tres niveles: una celda vacía (o a 0) quita el suyo; la que falta o no se entiende no dice nada de él. */
     const levels = (fields: readonly Field[]) => fields.map((f): Level => num(f) || (columns[f] == null || !(isBlank(get(f)) || number(get(f), 'comma') === 0) ? 'keep' : null));
-    /** ¿Orden puesta? Sin decirlo, o con «–» (así sale de la app sin orden), si al lado hay precio o fecha. Con «No», ninguno cuenta. Sin respuesta, la fila no dice nada de ella. */
+    /** ¿Orden puesta? Sin decirlo, o con «–» (así sale de la app sin orden), si al lado hay precio o fecha. Con «No», ninguno cuenta. Sin respuesta, o si no se entiende, la fila no dice nada de ella. */
     const placed = (active: Field, priceAt: Field, untilAt: Field, filled: boolean): boolean | null => {
-      const says = text(get(active));
-      if (says == null) return filled || null;
+      const says = get(active);
+      if (isError(says)) invalid(active);
+      if (text(says) == null) return filled || null;
       if (isBlank(says)) return filled || (isBlank(get(priceAt)) && isBlank(get(untilAt)) ? false : null);
-      if (filled && !yes(get(active))) warn(`«${FIELD_LABEL[active]}» dice «${says}»: su precio y su fecha no se importan.`);
-      return yes(get(active));
+      const put = answer(says);
+      if (filled && !put) warn(`«${FIELD_LABEL[active]}» dice «${shown(says)}»: su precio y su fecha no se importan.`);
+      else if (put == null) invalid(active);
+      return put;
     };
     const symbol = symbolOf(r);
     if (!symbol) {
