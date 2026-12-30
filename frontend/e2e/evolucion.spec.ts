@@ -225,3 +225,36 @@ test('«vs índice» con un solo día (el 1 de enero) enseña su punto, y un cer
   await expect(mine).toHaveText(/^0,00\s%$/);
   await expect(mine).not.toHaveClass(/up|down/);
 });
+
+test('«vs índice» de una cartera más vieja que las velas recientes pide las de toda la historia, y solo entonces', async ({ page }) => {
+  const day = (ago: number) => new Date(Date.parse(TODAY) - ago * DAY).toISOString().slice(0, 10);
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((done) => { release = done; });
+  const s = await open(page, () => Promise.resolve({ json: history(1) }));
+  const answer = s.intercept!;
+  const asked: string[] = [];
+  let firstRecent = 90;
+  s.intercept = async (route, path, method) => {
+    if (!path.startsWith('/api/market/candles/')) return answer(route, path, method);
+    const all = route.request().url().includes('range=max');
+    asked.push(all ? 'max' : '5y');
+    if (all) await gate;
+    // Del cierre anterior al periodo (100) a hoy (110).
+    const days = all ? [60, 30, 0] : [firstRecent, 60, 30, 0].filter((d) => d <= firstRecent);
+    await route.fulfill({ json: { candles: days.map((d) => ({ t: day(d), o: 100, h: 110, l: 100, c: d ? 100 : 110, v: 1 })), stale: false } });
+    return true;
+  };
+  await page.goto('/cartera');
+  const index = page.locator('.twr__bench');
+  await page.getByRole('button', { name: 'vs índice' }).click();
+  await expect(index).toHaveText(/^\+10,00\s%$/);
+  expect(asked).not.toContain('max');
+
+  firstRecent = 30;
+  await page.reload();
+  await page.getByRole('button', { name: 'vs índice' }).click();
+  await expect.poll(() => asked.includes('max')).toBe(true);
+  await expect(index).toHaveText('…');
+  release();
+  await expect(index).toHaveText(/^\+10,00\s%$/);
+});
