@@ -153,7 +153,7 @@ export function RegistroView({
           }
           try {
             for (const g of groups.values()) await bulk.mutateAsync(g);
-            toast('Bróker restaurado.');
+            toast('Bróker restaurado.', { changed: before.map((o) => `operation:${o.id}`) });
           } catch (e) {
             toastError('No se pudo deshacer el cambio.')(e);
           }
