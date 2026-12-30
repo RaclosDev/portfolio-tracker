@@ -56,3 +56,28 @@ test('desde el móvil, Renta y Registro se imprimen como desde el escritorio', a
   await page.evaluate(() => { window.dispatchEvent(new Event('beforeprint')); window.dispatchEvent(new Event('afterprint')); });
   await expect(page.locator('.renta-list').first()).toBeVisible();
 });
+
+test('la cabecera del PDF dice qué pestaña es, si hay filtros y la hora de imprimir', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-29T17:00:00+01:00'));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/demo/cartera');
+  const head = () => page.evaluate(() => {
+    window.dispatchEvent(new Event('beforeprint'));
+    const text = Array.from(document.querySelectorAll('.print-head > *'), (e) => e.textContent);
+    window.dispatchEvent(new Event('afterprint'));
+    return text;
+  });
+  await expect(page.locator('.print-head')).toBeAttached();
+  await page.clock.setFixedTime(new Date('2026-12-30T11:00:00+01:00'));
+  const when = expect.stringMatching(/30 de diciembre de 2026.*11:00/);
+  expect(await head()).toEqual(['Portfolio Tracker · Resumen de la cartera', when]);
+  for (const [tab, title] of [['Exposición', 'Exposición'], ['Dividendos', 'Dividendos'], ['Cerradas', 'Cerradas'], ['Registro', 'Registro'], ['Renta', 'Renta'], ['En cartera', 'Posiciones en cartera']] as const) {
+    await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).click();
+    await expect.poll(head).toEqual([`Portfolio Tracker · ${title}`, when]);
+  }
+  // Buscando, la lista no es la cartera entera; la Renta sí lo es siempre.
+  await page.getByRole('searchbox', { name: 'Buscar', exact: true }).fill('iber');
+  await expect.poll(head).toEqual(['Portfolio Tracker · Posiciones en cartera', 'Solo lo que dejan ver los filtros', when]);
+  await page.getByRole('tab', { name: 'Renta' }).click();
+  await expect.poll(head).toEqual(['Portfolio Tracker · Renta', when]);
+});

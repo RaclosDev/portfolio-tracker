@@ -302,6 +302,16 @@ describe('service worker: la app guardada', () => {
     expect(await sw.open('/cartera')).toContain('Reintentar');
   });
 
+  it('sin red y con un fichero de arranque perdido, el aviso y no una pantalla en blanco', async () => {
+    await rememberPushAccount('cuenta-1');
+    const state = { entry: '/assets/a1.js', down: false };
+    const sw = load(server(state));
+    await save(sw, '/assets/a1.js');
+    sw.store.delete('/assets/a1.js');
+    state.down = true;
+    expect(await sw.open('/cartera')).toContain('Reintentar');
+  });
+
   it('lo abierto más tarde se añade a lo guardado de la misma versión', async () => {
     const sw = load(server({ entry: '/assets/a1.js' }));
     await save(sw, '/assets/a1.js');

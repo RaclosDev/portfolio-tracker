@@ -144,7 +144,7 @@ export function RentaView({ model, onOpen }: { model: CarteraModel; onOpen: (tic
             <Line label="Cuota estimada" value={y.taxEstimate} />
             <Line
               label={y.withholdingEs === 0 && y.rcmBalance > 0 ? 'Retenciones (no apuntadas)' : 'Retenciones en España'}
-              help="Para años anteriores a 2026 importados del Excel no hay dato de retención: el resultado sale más alto de lo real"
+              help="Si te retuvieron y no está apuntado, el resultado sale más alto de lo real"
               value={-y.withholdingEs}
             />
             {y.foreignDeduction > 0 && <Line label="Doble imposición (estimada)" value={-y.foreignDeduction} />}
