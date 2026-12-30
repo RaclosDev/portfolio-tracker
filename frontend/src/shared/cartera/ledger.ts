@@ -24,7 +24,7 @@
  */
 import { isIncome, type OperationType } from './operations.ts';
 import type { Instrument, Operation } from './schemas.ts';
-import { cents, splitCents } from './money.ts';
+import { cents, formatNumber, splitCents } from './money.ts';
 import { instrumentKindInfo, type InstrumentKind, type KindSource } from './kind.ts';
 
 const EPS = 1e-6;
@@ -751,7 +751,7 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
         // la caja y no se declara de menos; repartir el importe solo entre las acciones que hay escondería parte
         // de lo cobrado. El servidor no deja guardar un registro así: solo se ve en datos antiguos o al previsualizar.
         if (want > available + EPS) {
-          issue(`Se venden ${fmt(want)} acciones pero solo hay ${fmt(available)}.`);
+          issue(`Se venden ${formatNumber(want)} acciones pero solo hay ${formatNumber(available)}.`);
           want = available;
         }
         const sale: Sale = {
@@ -971,5 +971,3 @@ export function pickPositions(ledger: Ledger, operations: readonly Operation[], 
     tickers: ledger.tickers.filter((t) => kept.has(t)), byTicker: new Map([...ledger.byTicker].filter(([, t]) => kept.has(t))),
     sales: ledger.sales.filter(has), issues: ledger.issues.filter(has) } };
 }
-
-const fmt = (n: number) => n.toLocaleString('es-ES', { maximumFractionDigits: 4 });
