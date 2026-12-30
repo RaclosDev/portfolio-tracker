@@ -252,3 +252,109 @@ test('un corte de red al guardar lo dice, y repetir no apunta la compra dos vece
   await expect(page.getByRole('dialog')).toHaveCount(0);
   expect(s.ops.map((o) => o.shares)).toEqual([100, 5]);
 });
+
+/** ALFA, guardado en euros y con la cotización de la bolsa americana. */
+async function enEuros(page: Page, ops: Op[]) {
+  const s = await conDolares(page, ops, { symbol: 'OMEGA' });
+  const normal = s.intercept!;
+  s.intercept = async (route, path, method) => {
+    if (!['/api/portfolio', '/api/portfolio/quotes', '/api/bootstrap'].includes(path)) return normal(route, path, method);
+    const p = portfolio(s);
+    const view = { ...p, instruments: p.instruments.map((i) => ({ ...i, symbol: 'OMEGA' })), fx: { EUR: 1, USD: 1.17 },
+      quotes: { OMEGA: { symbol: 'OMEGA', name: 'Omega Inc.', price: 250, currency: 'USD', quoteType: 'EQUITY', changePct: 0.01, previousClose: 247.5, fetchedAt: new Date().toISOString(), stale: false } } };
+    await route.fulfill({ json: path !== '/api/bootstrap' ? view : { settings: SETTINGS, lists: [], visited: [], touchedOrders: [], listId: null, watchlist: null, portfolio: view, prefs: {} } });
+    return true;
+  };
+  await page.goto('/cartera/abiertas');
+  return s;
+}
+
+test('un valor en euros que cotiza en dólares: su precio medio, otra compra y sus notas siguen en euros', async ({ page }) => {
+  const s = await enEuros(page, [op({ shares: 10, price: 200, amountEur: 2000 })]);
+  await page.locator('tr.row', { hasText: 'ALFA' }).locator('.name-btn').click();
+  const ficha = page.locator('.xp--cartera');
+  await expect(ficha.locator('.sheet-kpi', { hasText: 'Precio medio' })).toContainText('234,00');
+  await ficha.getByRole('button', { name: 'Compra', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nueva operación' });
+  await expect(dialog).toContainText('250,00');
+  await expect(dialog.getByLabel('Precio por unidad (€)')).toHaveValue('');
+  await dialog.locator('#op-shares').fill('10');
+  await dialog.locator('#op-price').fill('220');
+  await expect(dialog.locator('.avg-after')).toContainText('245,70');
+  await save(page);
+  await expect(dialog).toHaveCount(0);
+  const sent = s.calls.findLast((c) => c.method === 'POST' && c.path === '/api/operations')!.body as { operation: object; instrument: object };
+  expect(sent.operation).toMatchObject({ amountEur: 2200, fxRate: 1 });
+  expect(sent.instrument).toMatchObject({ currency: 'EUR' });
+  await expect(ficha.locator('.sheet-kpi', { hasText: 'Precio medio' })).toContainText('245,70');
+
+  await ficha.getByRole('tab', { name: 'Datos' }).click();
+  await expect(ficha).toContainText('Omega Inc. · 250,00');
+  await expect(ficha.getByLabel('Divisa')).toHaveValue('EUR');
+});
+
+test('el precio en dólares del simulador no pasa como euros a la venta', async ({ page }) => {
+  await enEuros(page, [op({ shares: 10, price: 200, amountEur: 2000 })]);
+  await page.locator('tr.row', { hasText: 'ALFA' }).locator('.name-btn').click();
+  await page.getByRole('button', { name: /¿Y si vendo\?/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Apuntar esta venta' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nueva operación' });
+  await expect(dialog.locator('#op-shares')).toHaveValue('10');
+  await expect(dialog.getByLabel('Precio por unidad (€)')).toHaveValue('');
+});
+
+test('al elegir otro valor nuevo, el ticker que puso la app cambia con él; el escrito a mano se queda', async ({ page }) => {
+  const s = await registro(page, [op({})]);
+  const normal = s.intercept!;
+  const all = [{ symbol: 'OMEGA', name: 'Omega Inc.' }, { symbol: 'SIGMA', name: 'Sigma Corp.' }];
+  s.intercept = async (route, path, method) => {
+    if (path === '/api/market/search') {
+      const text = new URL(route.request().url()).searchParams.get('q')!.toUpperCase();
+      await route.fulfill({ json: all.filter((x) => x.symbol.includes(text)).map((x) => ({ ...x, exchange: 'NMS', type: 'EQUITY' })) });
+    }
+    else if (path === '/api/market/quotes') await route.fulfill({ json: all.map((x) => ({ ...x, price: 250, currency: 'EUR', quoteType: 'EQUITY' })) });
+    else return normal(route, path, method);
+    return true;
+  };
+  await page.getByRole('button', { name: /^Añadir/ }).filter({ visible: true }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Nueva operación' });
+  const pick = async (name: string) => {
+    await dialog.locator('#op-symbol').fill(name);
+    await dialog.getByRole('option', { name }).first().click();
+    await expect(dialog.locator('.item-id')).toContainText(name);
+  };
+  await pick('Omega');
+  await dialog.getByRole('button', { name: 'Cambiar', exact: true }).click();
+  await pick('Sigma');
+  await expect(dialog.locator('#op-ticker')).toHaveValue('SIGMA');
+  await dialog.locator('.op-more summary').click();
+  await dialog.locator('#op-ticker').fill('MIO');
+  await dialog.getByRole('button', { name: 'Cambiar', exact: true }).click();
+  await pick('Omega');
+  await expect(dialog.locator('#op-ticker')).toHaveValue('MIO');
+});
+
+test('«Vender todas» escribe la cantidad sin restos de sumar decimales', async ({ page }) => {
+  await registro(page, Array.from({ length: 12 }, (_, i) => op({ id: i + 1, shares: 5.123, amountEur: 51.23 })));
+  await page.goto('/cartera/abiertas');
+  await page.locator('tr.row', { hasText: 'ALFA' }).locator('.name-btn').click();
+  await page.locator('.xp--cartera').getByRole('button', { name: 'Venta', exact: true }).click();
+  await page.getByRole('button', { name: 'Vender todas' }).click();
+  await expect(page.locator('#op-shares')).toHaveValue('61,476');
+  await expect(page.getByRole('button', { name: 'Vender todas' })).toHaveCount(0);
+});
+
+test('un filtro de bróker que ya no tiene operaciones no deja el Registro vacío', async ({ page }) => {
+  await registro(page, [op({}), op({ id: 2, ticker: 'BETA', broker: 'Otro' })]);
+  await page.locator('.cartera-filter-btn').click();
+  const filters = page.getByRole('dialog', { name: 'Filtros' });
+  await filters.getByRole('button', { name: /^Bróker/ }).click();
+  await page.getByRole('menuitemradio', { name: 'Otro', exact: true }).click();
+  await filters.getByRole('button', { name: 'Listo' }).click();
+  await expect(page.locator('tr.row')).toHaveCount(1);
+  await (await edit(page, 'BETA')).locator('#op-broker').fill('ING');
+  await save(page);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('tr.row')).toHaveCount(2);
+  await expect(page.locator('.cartera-filter-btn .count')).toHaveCount(0);
+});

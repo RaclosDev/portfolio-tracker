@@ -67,7 +67,7 @@ export interface Lot {
    * null si la compra no lo permite saber (sin cambio ni precio): entonces se usa el cambio de hoy.
    */
   costNative: number | null;
-  /** Divisa de `costNative`, solo si el valor cotiza en bolsas de distinta divisa; sin ella, es la de la cotización. */
+  /** Divisa de `costNative` si el lote es en euros o el valor cotiza en bolsas de distinta divisa; sin ella, es la de la cotización. */
   nativeCurrency?: string;
   taxCostEur: number;
   /** Pérdidas aplazadas por la regla de los dos meses que lleva este lote y aún no se han integrado. */
@@ -360,6 +360,15 @@ function nativeCost(op: Pick<Operation, 'shares' | 'price' | 'fees' | 'amountEur
   return null;
 }
 
+/**
+ * ¿Es una compra en euros de un valor guardado en euros? Sin cambio y con un total que es acciones × precio, con la comisión
+ * sumada, restada o sin contar. Si no cuadra, el precio está en la divisa de la cotización y solo el total va en euros.
+ */
+function inEuros(op: Pick<Operation, 'shares' | 'price' | 'fees' | 'amountEur' | 'fxRate'>, currency: string | null | undefined): boolean {
+  return currency === 'EUR' && op.fxRate === 1 && op.price != null && !!op.shares
+    && Math.abs(op.shares * op.price - op.amountEur) <= Math.abs(op.fees) + 0.02;
+}
+
 /** Divisas que cotizan en centésimas (peniques de Londres, agorots, céntimos de rand), como en `MarketService.java`. */
 export const MINOR_CURRENCIES: Readonly<Record<string, string>> = { GBp: 'GBP', GBX: 'GBP', ILA: 'ILS', ZAc: 'ZAR' };
 /**
@@ -382,7 +391,7 @@ function costInQuoteUnit(l: Pick<Lot, 'costNative' | 'costEur'>, currency: strin
 }
 
 /** Libras y peniques son la misma divisa: `averageNativePrice` ya las pasa a la unidad de la cotización. */
-const majorOf = (currency: string) => MINOR_CURRENCIES[currency] ?? currency;
+export const majorOf = (currency: string) => MINOR_CURRENCIES[currency] ?? currency;
 
 /**
  * Precio medio de las acciones que quedan, en la divisa de la cotización y con el cambio de cada compra.
@@ -408,8 +417,10 @@ export function averageNativePrice(t: Pick<TickerLedger, 'openLots'>, currency: 
  */
 export function averageAfterBuy(t: Pick<TickerLedger, 'openLots' | 'lastDate'>, currency: string, fxToday: number | null,
   buy: Pick<Operation, 'date' | 'shares' | 'price' | 'fees' | 'amountEur' | 'fxRate'> & { currency: string }): number | null {
-  if (!buy.shares || buy.shares <= 0 || !(buy.amountEur > 0) || buy.date < t.lastDate || majorOf(buy.currency) !== majorOf(currency)) return null;
-  const lot = { shares: buy.shares, costEur: buy.amountEur, costNative: nativeCost(buy) } as Lot;
+  if (!buy.shares || buy.shares <= 0 || !(buy.amountEur > 0) || buy.date < t.lastDate) return null;
+  const euros = inEuros(buy, buy.currency);
+  if (!euros && majorOf(buy.currency) !== majorOf(currency)) return null;
+  const lot = { shares: buy.shares, costEur: buy.amountEur, costNative: nativeCost(buy), nativeCurrency: euros ? 'EUR' : undefined } as Lot;
   return averageNativePrice({ openLots: [...t.openLots, lot] }, currency, fxToday);
 }
 
@@ -495,6 +506,7 @@ export function computeLedger(operations: Operation[], instruments: readonly Led
   const currencyByTicker = new Map(instruments.map((i) => [i.ticker, i.currency]));
   const lotCurrency = (op: Operation): string | undefined => {
     const currency = currencyByTicker.get(op.ticker);
+    if (inEuros(op, currency)) return 'EUR';
     // Un valor en euros con cambio se apuntó en otra divisa: la de su cotización (como en `operationCurrency`).
     if (!currency || (currency === 'EUR' && op.fxRate !== 1)) return undefined;
     return listed.get(keyOf(op.ticker))!.size > 1 ? currency : undefined;
