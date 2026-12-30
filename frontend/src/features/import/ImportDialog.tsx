@@ -11,7 +11,7 @@ import { listOfSheet, type ReadSheet } from '../../lib/excel.ts';
 import { price, qty, shortDate } from '../../lib/format.ts';
 import { listCreator } from './ensureList.ts';
 import { quoteLoader } from './quoteBatches.ts';
-import { FIELD_LABEL, parseTable, symbolCandidates, tickersWithMarket, type DateOrder, type DecimalSeparator, type Field, type ParsedTable } from '../../lib/importTable.ts';
+import { FIELD_LABEL, normalize, parseTable, symbolCandidates, tickersWithMarket, type DateOrder, type DecimalSeparator, type Field, type ParsedTable } from '../../lib/importTable.ts';
 
 /** Sufijos de Yahoo para tickers que vienen sin mercado (como en el Excel con datos de Microsoft). */
 const SUFFIXES = [
@@ -42,6 +42,18 @@ const MAX_ROWS = 1000;
 /** Sufijo propuesto para los tickers sin mercado: Madrid, salvo que el fichero diga que ya están como en Yahoo. */
 const proposedSuffix = (s: ReadSheet & { table: ParsedTable | null }) =>
   s.table?.rows.some((r) => !/[.\s]/.test(r.symbol)) && !tickersWithMarket(s.data[s.table.headerRow]!) ? '.MC' : '';
+
+/** Lo que trae la fila además de los precios: cuánto invertir y las órdenes. Bajo el valor, que en su columna quedaba fuera de la vista. */
+const plan = (r: ImportRow, currency?: string | null) => {
+  const order = (name: string, at?: number | null, until?: string | null) =>
+    `Orden de ${name}${at ? ` a ${price(at, currency)}` : ''}${until ? ` hasta ${shortDate(until)}` : ''}`;
+  return [
+    r.investAmount != null && `Invertir ${qty(r.investAmount)}`,
+    r.sharesOverride != null && `Acciones fijadas: ${qty(r.sharesOverride)}`,
+    r.orderActive && order('compra', r.orderPrice, r.orderUntil),
+    r.sellOrderActive && order('venta', r.sellOrderPrice, r.sellOrderUntil),
+  ].filter((line): line is string => !!line);
+};
 
 /** Ticker editable: se comprueba en Yahoo al salir del campo o con Enter (no en cada tecla). */
 function SymbolCell({ label, initial, onCommit }: { label: string; initial: string; onCommit: (v: string) => void }) {
@@ -128,6 +140,8 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
     return [{ ...rest, symbol: resolved[i]!, ...(investAmount != null && (table?.columns.investFixed != null || investAmount !== defaultInvest) ? { investAmount } : {}) }];
   });
 
+  const titles = table ? sheet.data[table.headerRow]! : [];
+  const calculatedShares = tickersWithMarket(titles) && titles.some((h) => normalize(h) === 'acciones');
   const recognized = table ? (Object.keys(table.columns) as Field[]).map((f) => FIELD_LABEL[f]) : [];
 
   const submit = async () => {
@@ -289,7 +303,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
           {table.warnings.length > 0 && (
             <div className="notice" role="status">
               {table.warnings.slice(0, 5).map((w) => <div key={w}>{w}</div>)}
-              {table.warnings.length > 5 && <div>Y {table.warnings.length - 5} fechas más.</div>}
+              {table.warnings.length > 5 && <div>Y {table.warnings.length - 5} avisos más.</div>}
             </div>
           )}
           {quotesQ.isError && !quotesQ.data && !quotesQ.isFetching && (
@@ -313,8 +327,6 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
                   <th className="al-right">Compras</th>
                   <th className="al-right">Ventas</th>
                   <th className="al-right">Objetivo</th>
-                  <th className="al-right">Invertir</th>
-                  <th>Orden</th>
                 </tr>
               </thead>
               <tbody>
@@ -347,17 +359,11 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
                         ) : (
                           DEMO ? <span className="muted">No está en la demo</span> : <span className="error-text">No encontrado</span>
                         )}
+                        {plan(r, q?.currency).map((line) => <span key={line} className="sub import-plan">{line}</span>)}
                       </td>
                       <td className="al-right num">{r.buyPrices?.map((p) => price(p, q?.currency)).join(' · ') ?? '–'}</td>
                       <td className="al-right num">{r.sellPrices?.map((p) => price(p, q?.currency)).join(' · ') ?? '–'}</td>
                       <td className="al-right num">{r.brokerTarget ? price(r.brokerTarget, q?.currency) : '–'}</td>
-                      <td className="al-right num">{r.investAmount != null ? qty(r.investAmount) : '–'}</td>
-                      <td>
-                        {[
-                          r.orderActive ? `Compra${r.orderUntil ? ` hasta ${shortDate(r.orderUntil)}` : ''}` : null,
-                          r.sellOrderActive ? `Venta${r.sellOrderUntil ? ` hasta ${shortDate(r.sellOrderUntil)}` : ''}` : null,
-                        ].filter(Boolean).join(' · ') || '–'}
-                      </td>
                     </tr>
                   );
                 })}
@@ -366,6 +372,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
           </div>
           <p className="small">
             <strong>Columnas reconocidas:</strong> {recognized.join(', ')}.
+            {calculatedShares && <span className="muted"> «Acciones» se calcula y no se importa: usa «Acciones fijadas».</span>}
             {table.skipped > 0 && <span className="muted"> {table.skipped} filas sin ticker o repetidas se ignoran.</span>}
           </p>
         </>

@@ -91,6 +91,19 @@ test('importar una lista: cada dato bajo su título', async ({ page }) => {
   expect(await ends('tbody td.al-right')).toEqual(await ends('thead th.al-right'));
 });
 
+test('importar una lista: el importe y las órdenes que trae el Excel se ven sin desplazar la tabla', async ({ page }) => {
+  await page.route('**/api/**', (route) => route.abort());
+  await page.goto('/demo');
+  await page.getByRole('button', { name: 'Ajustes' }).first().click();
+  await page.getByRole('button', { name: 'Copias y Excel' }).click();
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: 'Importar desde Excel o CSV' }).click()]);
+  await chooser.setFiles({ name: 'lista.csv', mimeType: 'text/csv', buffer: Buffer.from(
+    'Ticker;Bolsa;Divisa;Compra 1;Venta 1;Objetivo;Importe a invertir (por defecto 1500);Importe fijado;Acciones;Orden;Precio orden;Hasta\nITX.MC;BME;EUR;50,5;60;70;5000;No;99;–;49,8;15/01/2027') });
+  const preview = page.locator('.import-preview');
+  for (const text of ['Invertir 5.000', 'Orden de compra a 49,80 € hasta 15/01/27']) await expect(preview.getByText(text)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText('«Acciones» se calcula y no se importa')).toBeVisible();
+});
+
 test('importar operaciones: un fondo con «Dividendo» en el nombre entra, y la fila apartada por su texto se puede marcar', async ({ page }) => {
   await page.route('**/api/**', (route) => route.abort());
   await page.goto('/demo/cartera/registro');

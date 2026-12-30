@@ -70,7 +70,7 @@ const RULES: [Field, RegExp][] = [
   ['buy3', /^(p|precio)? ?(de )?com(pra)? ?3$/],
   ['brokerTarget', /^(p o|po|precio objetivo|objetivo)( broker| [a-z0-9]+)?$/],
   ['brokerName', /^broker$/],
-  ['investAmount', /^(importe a invertir|a invertir|invertir|importe invertir)$/],
+  ['investAmount', /^(importe a invertir|a invertir|invertir|importe invertir)( por defecto [\d ]+)?$/],
   ['investFixed', /^importe fijado$/],
   ['sharesOverride', /^(acc compr|acciones fijadas|acc fijadas|acciones a comprar)$/],
   ['orderActive', /^(orden|orden activa)$/],
@@ -109,6 +109,9 @@ function brokerFromHeader(h: Cell): string | null {
   if (!m || m[1] === 'broker') return null;
   return m[1] === 'r4' ? 'Renta 4' : m[1]!.toUpperCase();
 }
+
+/** El importe por defecto que había al exportar, escrito en el título de la columna. */
+const defaultFromHeader = (h: Cell) => parseDecimal(String(h ?? '').match(/por defecto ([\d.,]+)/i)?.[1] ?? '');
 
 const isError = (v: Cell) => typeof v === 'string' && /^#(VALUE|N\/A|DIV\/0|REF|NAME|NUM|NULL)/i.test(v.trim());
 
@@ -209,11 +212,11 @@ export interface ParsedTable {
   skipped: number;
   /** Ejemplos de números y fechas con dos lecturas que ni su columna ni el resto del fichero aclaran: hay que elegir. */
   doubts: { decimal: string | null; dates: string | null };
-  /** Lo que no se puede leer y se queda fuera (fechas que no existen). */
+  /** Lo que se queda fuera: fechas que no existen y el precio de una orden que dice que no. */
   warnings: string[];
 }
 
-const NUMBER_FIELDS: readonly Field[] = ['buy1', 'buy2', 'buy3', 'brokerTarget', 'investAmount', 'investFixed', 'sharesOverride', 'orderPrice', 'sell1', 'sell2', 'sell3', 'sellOrderPrice'];
+const NUMBER_FIELDS: readonly Field[] = ['buy1', 'buy2', 'buy3', 'brokerTarget', 'investAmount', 'sharesOverride', 'orderPrice', 'sell1', 'sell2', 'sell3', 'sellOrderPrice'];
 const DATE_FIELDS: readonly Field[] = ['orderUntil', 'sellOrderUntil'];
 
 /**
@@ -246,6 +249,7 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
   const header = data[headerRow]!;
   const columns = detectColumns(header);
   const impliedBroker = columns.brokerTarget != null ? brokerFromHeader(header[columns.brokerTarget]) : null;
+  const usualInvest = columns.investAmount != null ? defaultFromHeader(header[columns.investAmount]) : null;
   const seen = new Set<string>();
   const rows: ImportRow[] = [];
   let skipped = 0;
@@ -261,6 +265,13 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
       const iso = toIsoDate(get(f), dates.of[f]);
       if (!iso && /\d/.test(text(get(f)) ?? '')) warnings.push(`Fila ${headerRow + index + 2}: la fecha «${text(get(f))}» no es válida y no se importa.`);
       return iso;
+    };
+    /** ¿Orden puesta? «–» (así sale de la app sin orden) o vacía: si al lado hay precio o fecha. Con «No», ninguno cuenta. */
+    const placed = (f: 'orderActive' | 'sellOrderActive', filled: boolean) => {
+      const says = text(get(f));
+      if (says == null || /^[-–—]+$/.test(says)) return filled;
+      if (filled && !yes(get(f))) warnings.push(`Fila ${headerRow + index + 2}: «${FIELD_LABEL[f]}» dice «${says}»: su precio y su fecha no se importan.`);
+      return yes(get(f));
     };
     const symbol = text(get('symbol'))?.toUpperCase().replace(/\s+/g, ' ');
     if (!symbol) {
@@ -284,8 +295,14 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
       const broker = text(get('brokerName')) ?? impliedBroker;
       if (broker) row.brokerName = broker;
     }
-    // Con las dos columnas (el Excel de la app), la otra puede ser solo el importe por defecto de Ajustes.
-    const invest = num(columns.investFixed != null ? 'investFixed' : 'investAmount');
+    let invest = num('investAmount');
+    if (columns.investFixed != null) {
+      // El Excel de la app enseña también el importe por defecto: ese no se fija, salvo que la persona lo haya cambiado.
+      const written = num('investFixed');
+      const changed = invest != null && usualInvest != null && Math.abs(invest - usualInvest) >= 0.005;
+      if (written != null) invest = written;
+      else if (!changed && !yes(get('investFixed'))) invest = null;
+    }
     if (invest && invest > 0) row.investAmount = invest;
     const shares = num('sharesOverride');
     if (shares && shares > 0) row.sharesOverride = Math.round(shares);
@@ -294,7 +311,7 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
     // Una fecha «hasta» o un precio de orden implican orden puesta (en el Excel eran las filas amarillas).
     // La columna con la celda vacía no dice nada: el valor que ya esté en la lista conserva su orden.
     const said = text(get('orderActive')) != null;
-    const active = said ? yes(get('orderActive')) : !!until || !!orderPrice;
+    const active = placed('orderActive', !!until || !!orderPrice);
     if (said || until || orderPrice) {
       row.orderActive = active;
       if (active && orderPrice && orderPrice > 0) row.orderPrice = orderPrice;
@@ -306,7 +323,7 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
     const sellOrderPrice = num('sellOrderPrice');
     // Igual que la de compra: una fecha o un precio de orden de venta implican orden puesta.
     const sellSaid = text(get('sellOrderActive')) != null;
-    const sellActive = sellSaid ? yes(get('sellOrderActive')) : !!sellUntil || !!sellOrderPrice;
+    const sellActive = placed('sellOrderActive', !!sellUntil || !!sellOrderPrice);
     if (sellSaid || sellUntil || sellOrderPrice) {
       row.sellOrderActive = sellActive;
       if (sellActive && sellOrderPrice && sellOrderPrice > 0) row.sellOrderPrice = sellOrderPrice;
