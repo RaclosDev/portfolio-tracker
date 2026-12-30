@@ -1292,13 +1292,32 @@ public class MarketService {
         return once(dividendsPending, symbol, () -> loadDividends(symbol));
     }
 
-    /** Splits publicados desde {@code from}, con caché de doce horas; vacía si la fuente no los tiene o no contesta. */
+    /** Años de splits que se piden de una vez: valen para la cartera (90 días) y para las órdenes antiguas. */
+    private static final int SPLIT_YEARS = 2;
+
+    /**
+     * Splits publicados desde {@code from} (dos años como mucho), con caché de doce horas; vacía si la fuente no los
+     * tiene o no contesta.
+     */
     public List<Split> getSplits(String symbol, LocalDate from) {
+        return publishedSplits(symbol).stream().filter(s -> !LocalDate.parse(s.date()).isBefore(from)).toList();
+    }
+
+    /**
+     * ¿Ha habido un split publicado después de {@code day} que baja el precio ({@code down}: uno por varias) o que lo sube
+     * (contrasplit)? Los de poca monta (un scrip) no cuentan: mueven el precio como un día cualquiera.
+     */
+    public boolean splitAfter(String symbol, LocalDate day, LocalDate today, boolean down) {
+        return publishedSplits(symbol).stream().filter(s -> down ? s.ratio() >= JUMP : s.ratio() <= 1 / JUMP)
+                .map(s -> LocalDate.parse(s.date())).anyMatch(d -> d.isAfter(day) && !d.isAfter(today));
+    }
+
+    private List<Split> publishedSplits(String symbol) {
         String key = "splits:" + symbol;
         Entry<List<Split>> hit = memGet(key);
         if (hit != null && System.currentTimeMillis() - hit.fetchedAt() < DIVIDENDS_TTL_MS) return hit.value();
         try {
-            List<Split> found = provider.getSplits(symbol, from);
+            List<Split> found = provider.getSplits(symbol, LocalDate.now(ZoneOffset.UTC).minusYears(SPLIT_YEARS));
             List<Split> value = found != null ? found : List.of();
             mem.put(key, new Entry<>(value, System.currentTimeMillis()));
             return value;

@@ -601,7 +601,7 @@ public class AlertService {
         }
         // Un valor puede estar en varias listas: el add evita apuntarlo dos veces en la misma vuelta.
         String key = touchedKey(item.id(), side, orderPrice);
-        if (known.contains(key) || beforeSplit(item) || !known.add(key)) return;
+        if (known.contains(key) || beforeSplit(item, side, now) || !known.add(key)) return;
         TouchedOrder t = new TouchedOrder();
         t.setUserId(userId);
         t.setItemId(item.id());
@@ -625,9 +625,15 @@ public class AlertService {
     }
 
     /** ¿Es una orden anterior a un split confirmado? Su precio ya no se compara con el de ahora: no la ha tocado nadie. */
-    private boolean beforeSplit(ItemResponse item) {
+    private boolean beforeSplit(ItemResponse item, String side, Instant now) {
         PriceJump jump = market.recentJump(item.symbol());
-        return jump != null && jump.split() != null && (item.updatedAt() == null || item.updatedAt().isBefore(jump.at()));
+        if (jump != null && jump.split() != null && (item.updatedAt() == null || item.updatedAt().isBefore(jump.at()))) return true;
+        // El salto solo se recuerda en memoria y una semana: tras un despliegue lo dicen los splits publicados. Si el
+        // valor no se toca desde antes de uno, su orden es anterior; los del mismo día se dan por posteriores.
+        if (item.updatedAt() == null) return false;
+        ZoneId zone = TrendTime.zoneOf(item.symbol());
+        return market.splitAfter(item.symbol(), item.updatedAt().atZone(zone).toLocalDate(),
+                now.atZone(zone).toLocalDate(), side.equals("buy"));
     }
 
     private static String touchedKey(Long itemId, String side, double orderPrice) {
