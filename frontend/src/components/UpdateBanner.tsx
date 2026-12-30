@@ -30,6 +30,9 @@ async function isOutdated(): Promise<boolean> {
   return !!entry && page !== null && !page.includes(entry);
 }
 
+/** La página ha tardado tanto que puede ser la app guardada (public/sw.js deja de esperar a los cinco segundos). */
+const openedSlowly = () => ((performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.responseStart ?? 0) > 4_000;
+
 /**
  * Versión nueva: cada publicación cambia la versión del servidor. Instalada como app (PWA, en el
  * móvil o en Windows) la ventana puede pasar días abierta, así que se comprueba cada 5 minutos y al
@@ -47,7 +50,7 @@ export function UpdateBanner() {
   const first = useRef<string | null>(null);
   if (health.data && first.current == null) first.current = health.data.version;
   // Abierta sin conexión sale la app guardada, y la primera versión que se conoce puede ser ya la siguiente.
-  const late = useRef(navigator.onLine === false);
+  const late = useRef(navigator.onLine === false || openedSlowly());
   if (!health.data && health.failureCount > 0) late.current = true;
   const [outdated, setOutdated] = useState(false);
   const arrived = !!health.data;

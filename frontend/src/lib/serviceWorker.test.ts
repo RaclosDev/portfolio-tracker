@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import swSource from '../../public/sw.js?raw';
 import { clearBadge, forgetPushAccount, rememberPushAccount } from './pushAccount.ts';
 
@@ -222,9 +222,9 @@ describe('service worker: la app guardada', () => {
     return {
       store: box.store,
       message: async (data: unknown) => { let work: Promise<unknown> | undefined; handlers.message!({ data, waitUntil: (p: Promise<unknown>) => { work = p; } }); await work; },
-      open: async (path: string) => {
+      open: async (path: string, cache = 'default') => {
         let answer: Promise<Response> | undefined;
-        handlers.fetch!({ request: { mode: 'navigate', method: 'GET', url: `https://cartera.test${path}` }, resultingClientId: 'c', preloadResponse: Promise.resolve(undefined), respondWith: (p: Promise<Response>) => { answer = p; } });
+        handlers.fetch!({ request: { mode: 'navigate', method: 'GET', cache, url: `https://cartera.test${path}` }, resultingClientId: 'c', preloadResponse: Promise.resolve(undefined), respondWith: (p: Promise<Response>) => { answer = p; } });
         return (await answer!).text();
       },
       asset: async (path: string) => {
@@ -234,6 +234,54 @@ describe('service worker: la app guardada', () => {
       },
     };
   }
+  describe('con una red que no contesta', () => {
+    afterEach(() => { vi.useRealTimers(); });
+    /** Guarda la app y deja la red colgada; `wait` pasa el tiempo. */
+    async function hang(edit: (store: Map<string, string>) => void = () => undefined) {
+      await rememberPushAccount('cuenta-1');
+      const net = { stuck: false, late: [] as ((r: Response) => void)[] };
+      const ok = server({ entry: '/assets/a1.js' });
+      const sw = load((url) => (net.stuck ? new Promise<Response>((done) => { net.late.push(done); }) : ok(url)));
+      await save(sw, '/assets/a1.js', '/assets/ficha1.js');
+      edit(sw.store);
+      net.stuck = true;
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      return { sw, net };
+    }
+    const realTimeout = setTimeout;
+    const soon = () => new Promise((done) => { realTimeout(done, 20); });
+
+    it('a los cinco segundos abre con la app guardada, y sus ficheros salen sin pedirlos', async () => {
+      const { sw } = await hang();
+      let page: string | undefined;
+      const opening = sw.open('/cartera').then((p) => { page = p; });
+      vi.advanceTimersByTime(4_900);
+      await soon();
+      expect(page).toBeUndefined();
+      vi.advanceTimersByTime(200);
+      await opening;
+      expect(page).toBe(PAGE('/assets/a1.js'));
+      expect(await sw.asset('/assets/ficha1.js')).toBe('fichero /assets/ficha1.js');
+    });
+
+    it.each([
+      ['le falta un fichero de arranque', '/cartera', 'default', (s: Map<string, string>) => { s.delete('/assets/a1.js'); }],
+      ['se recarga a mano', '/cartera', 'no-cache', () => undefined],
+      ['es una página legal', '/privacidad.html', 'default', () => undefined],
+    ])('si %s, espera a la red como siempre', async (_, path, cache, edit) => {
+      const { sw, net } = await hang(edit);
+      let page: string | undefined;
+      const opening = sw.open(path, cache).then((p) => { page = p; });
+      vi.advanceTimersByTime(20_000);
+      await soon();
+      await soon();
+      expect(page).toBeUndefined();
+      net.late.forEach((done) => { done(reply('la de ahora', 'text/html')); });
+      await opening;
+      expect(page).toBe('la de ahora');
+    });
+  });
+
   const server = (state: { entry: string; down?: boolean; gone?: string[] }) => (url: string) => {
     if (state.down) throw new TypeError('sin red');
     const path = new URL(url, 'https://cartera.test').pathname;
