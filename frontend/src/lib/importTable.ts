@@ -5,6 +5,7 @@
  */
 import { buyOrderFields, isIsin, orderToSave, sellOrderFields, type ImportRow, type Item, type Order } from '@/shared';
 import { decimals as decimalsOf, num as formatNumber, parseDecimal } from './format.ts';
+import { fromGoogle, googleMarket } from './googleTicker.ts';
 
 export type Cell = string | number | boolean | Date | null | undefined;
 
@@ -590,23 +591,24 @@ export function parseCsv(input: string): string[][] {
   return out;
 }
 
-/** Bolsa escrita junto al ticker («4COP XETRA») → sufijo de Yahoo. */
+/** Bolsa escrita junto al ticker («4COP XETRA») → sufijo de Yahoo; valen también las de Google Finance («SAN BME»). */
 const EXCHANGE_WORDS: Record<string, string> = {
-  XETRA: '.DE', FRANKFURT: '.F', MADRID: '.MC', BME: '.MC', MCE: '.MC', PARIS: '.PA', EPA: '.PA',
-  LONDON: '.L', LONDRES: '.L', LSE: '.L', AMSTERDAM: '.AS', AMS: '.AS', MILAN: '.MI', MILANO: '.MI',
-  NYSE: '', NASDAQ: '',
+  XETRA: '.DE', FRANKFURT: '.F', MADRID: '.MC', MCE: '.MC', PARIS: '.PA',
+  LONDON: '.L', LONDRES: '.L', LSE: '.L', AMSTERDAM: '.AS', MILAN: '.MI', MILANO: '.MI',
 };
 /** Sufijos de Yahoo de una letra: no se confunden con la clase de acción («GRF.P»). */
 const ONE_LETTER_MARKETS = new Set(['L', 'F', 'V', 'T', 'K', 'S']);
 
 /**
  * Símbolos de Yahoo a probar para un ticker del fichero, en orden de preferencia:
- * «4COP XETRA» → 4COP.DE · «GRF.P» → GRF-P.MC, GRF-P · «ALM» con Madrid → ALM.MC, ALM.
+ * «4COP XETRA» → 4COP.DE · «BME:SAN» → SAN.MC · «GRF.P» → GRF-P.MC, GRF-P · «ALM» con Madrid → ALM.MC, ALM.
  */
 export function symbolCandidates(raw: string, defaultSuffix: string): string[] {
+  const google = fromGoogle(raw);
+  if (google !== raw) return [google];
   const sym = raw.trim().toUpperCase();
   const words = sym.split(/[\s.]+/);
-  const exch = words.length === 2 ? EXCHANGE_WORDS[words[1]!] : undefined;
+  const exch = words.length === 2 ? EXCHANGE_WORDS[words[1]!] ?? googleMarket(words[1]!) : undefined;
   if (exch !== undefined) return [words[0]! + exch];
   const compact = sym.replace(/\s+/g, '');
   if (/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(compact) || /^0P[A-Z0-9]{8}$/.test(compact)) return [compact];

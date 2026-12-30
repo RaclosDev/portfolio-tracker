@@ -10,6 +10,7 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
 import { listOfSheet, type ReadSheet } from '../../lib/excel.ts';
 import { price, qty, shortDate } from '../../lib/format.ts';
+import { fromGoogle } from '../../lib/googleTicker.ts';
 import { listCreator } from './ensureList.ts';
 import { isinCandidates, listingLoader, quoteLoader } from './quoteBatches.ts';
 import { FIELD_LABEL, inFileTerms, normalize, overStored, parseTable, symbolCandidates, tickersWithMarket, type DateOrder, type DecimalSeparator, type Field, type ParsedTable } from '../../lib/importTable.ts';
@@ -43,7 +44,7 @@ const MAX_ROWS = 1000;
 
 /** Sufijo propuesto para los tickers sin mercado: Madrid, salvo que el fichero diga que ya están como en Yahoo. */
 const proposedSuffix = (s: ReadSheet & { table: ParsedTable | null }) =>
-  s.table?.rows.some((r) => !/[.\s]/.test(r.symbol)) && !tickersWithMarket(s.data[s.table.headerRow]!) ? '.MC' : '';
+  s.table?.rows.some((r) => !/[.:\s]/.test(r.symbol)) && !tickersWithMarket(s.data[s.table.headerRow]!) ? '.MC' : '';
 
 /** Lo que trae la fila además de los precios: cuánto invertir y las órdenes. Bajo el valor, que en su columna quedaba fuera de la vista. */
 const plan = (r: ImportRow, stored: Item | undefined, currency?: string | null) => {
@@ -102,7 +103,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
     ?? (s.table && tickersWithMarket(s.data[s.table.headerRow]!) ? NEW_LIST : defaultListId ?? lists[0]?.id ?? NEW_LIST);
   const [listId, setListId] = useState<number>(() => proposedList(sheet));
   const [newName, setNewName] = useState(sheet.name);
-  const bareCount = table?.rows.filter((r) => !/[.\s]/.test(r.symbol)).length ?? 0;
+  const bareCount = table?.rows.filter((r) => !/[.:\s]/.test(r.symbol)).length ?? 0;
   const [suffix, setSuffix] = useState(proposedSuffix(sheet));
   const [edits, setEdits] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -138,7 +139,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
       return own ? [own.symbol] : isinCandidates(isin, isinsQ.data?.get(isin) ?? [], suffix);
     }
     const edited = edits[i]?.trim().toUpperCase();
-    if (edited) return [edited.replace(/\s+/g, '')];
+    if (edited) return [fromGoogle(edited).replace(/\s+/g, '')];
     return symbolCandidates(r.symbol, suffix);
   });
   const allSymbols = [...new Set(candidates.flat())].sort();

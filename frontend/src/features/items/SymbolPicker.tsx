@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { api, DEMO } from '../../api/client.ts';
 import { price } from '../../lib/format.ts';
+import { fromGoogle } from '../../lib/googleTicker.ts';
 import { useDebounced } from '../../lib/useDebounced.ts';
 import { groupResults, type Company } from './groupResults.ts';
 import { companyOf, myMatches } from './myMatches.ts';
@@ -55,7 +56,8 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [product, setProduct] = useState<Company | null>(null);
-  const q = useDebounced(value.trim(), 300);
+  const text = fromGoogle(value.trim());
+  const q = useDebounced(text, 300);
   const listId = useId();
   const searching = open && !product && q.length >= 2;
 
@@ -84,7 +86,7 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
     return known ? symbols.length + extras(c, symbols).length : null;
   };
 
-  const own = open && !product && mine ? myMatches(value, mine()) : [];
+  const own = open && !product && mine ? myMatches(text, mine()) : [];
   const companies = product ? [] : groupResults(q, tickers.data ?? [], products.data ?? [], listed);
   /** Su empresa ya se sabe por el ISIN: «Más bolsas» sale con la fila y no aparece luego bajo el dedo. */
   const mineOf = (r: SymbolSearchResult): Company | undefined => (r.isin
@@ -128,7 +130,7 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
   }, [highlightedIsin, queryClient]);
   const showList = open && (options.length > 0 || noResults);
   // Enter solo elige si la lista es la de lo que está escrito (no la de la búsqueda anterior, aún en el retraso).
-  const listIsCurrent = resultsMatchTyped(value, q, { product: !!product, recent: showRecent });
+  const listIsCurrent = resultsMatchTyped(text, q, { product: !!product, recent: showRecent });
   const noListings = !!product && !listings.isFetching && options.length === 1;
   // Una sola bolsa: no hay nada que elegir.
   const only = product && !listings.isFetching && options.length === 2 ? options[1] : undefined;
