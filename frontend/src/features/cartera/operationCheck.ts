@@ -70,7 +70,7 @@ export function checkOperation(d: OperationDraftCheck): OperationProblem | null 
     (withShares && at('op-shares', d.shares.trim() ? null : 'Indica cuántas')) ||
     (trade && at('op-price', bad(d.price))) ||
     at(isIncome(d.type) ? 'op-fees2' : 'op-fees', bad(d.fees)) ||
-    d.amounts?.map(([field, raw]) => at(field, numberProblem(raw, { zero: true, max: MAX_AMOUNT }))).find(Boolean);
+    d.amounts?.map(([field, raw]) => at(field, numberProblem(raw, { zero: true, money: true, max: MAX_AMOUNT }))).find(Boolean);
   if (badNumber) return badNumber;
   if (d.type === 'split') {
     const ratio = splitRatio(d.ratio);

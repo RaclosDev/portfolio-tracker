@@ -599,7 +599,6 @@ th.col-name { z-index: 2; background: var(--surface-2); }
   background: var(--base-bg); color: var(--base-fg);
 }
 .badge--fx { background: var(--fx-bg); color: var(--fx-fg); }
-.badge--equity { background: var(--equity-bg); color: var(--equity-fg); }
 .badge--etf { background: var(--etf-bg); color: var(--etf-fg); }
 .badge--order { width: fit-content; background: var(--order-badge-bg); color: var(--order-fg); }
 .event { font-size: var(--fs-xs); white-space: nowrap; }
