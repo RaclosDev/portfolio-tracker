@@ -44,6 +44,11 @@ describe('checkOperation', () => {
     expect(check({ type: 'sell', currency: 'USD', fx: null, amounts: [['op-amount', '']] })?.field).toBe('op-fx');
   });
 
+  it('un 0 escrito en una compra dice que es el 0, no que falte', () => {
+    expect(check({ price: '0', amounts: [['op-amount', '0,00']] })?.message).toBe('No puede ser 0 €. Si fueron gratis, elige «Scrip»');
+    expect(check({ price: '', amounts: [['op-amount', '']] })?.message).toBe('Indica el importe total en euros');
+  });
+
   it('sin valor, el error va al buscador', () => {
     expect(check({ ticker: '' })?.field).toBe('op-symbol');
   });

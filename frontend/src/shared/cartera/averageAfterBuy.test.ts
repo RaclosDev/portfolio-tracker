@@ -36,3 +36,35 @@ describe('precio medio tras comprar más', () => {
     expect(after({ shares: null })).toBeNull();
   });
 });
+
+/**
+ * Precio medio de 10 acciones a 200, en la divisa de la cotización, con el cambio de hoy (1,2 $ y 88 p). Solo lo que se
+ * compró en euros (valor en EUR, sin cambio, total que cuadra) va con él: «200 $» por una compra a 200 € era mentira.
+ */
+describe('en qué divisa está cada compra', () => {
+  const today: Record<string, number> = { EUR: 1, USD: 1.2, GBp: 88 };
+  // valor, cotización, [cuadra], [cuadra con comisión 5], [sin contar la comisión], [no cuadra], [con cambio 1,1 (86 en Londres)]
+  const table: [string, string, number, number, number, number, number][] = [
+    ['EUR', 'EUR', 200, 200.5, 200, 181.82, 181.82],
+    ['EUR', 'USD', 240, 240.6, 240, 200, 200],
+    ['EUR', 'GBp', 17600, 17644, 17600, 20000, 19999.98],
+    ['USD', 'EUR', 200, 200.5, 200, 181.82, 181.82],
+    ['USD', 'USD', 200, 200.5, 200.5, 200, 200],
+    ['USD', 'GBp', 20000, 20050, 20050, 20000, 19999.98],
+    ['GBP', 'EUR', 200, 200.5, 200, 181.82, 2.33],
+    ['GBP', 'USD', 200, 200.5, 200.5, 200, 200.04],
+    ['GBP', 'GBp', 20000, 20050, 20050, 20000, 200.04],
+  ];
+  it.each(table)('valor en %s que cotiza en %s', (own, quoted, ...expected) => {
+    const rate = own === 'GBP' ? 86 : 1.1;
+    const rows = [[0, 1, 2000], [5, 1, 2005], [5, 1, 2000], [0, 1, 1818.18], [0, rate, own === 'GBP' ? 23.26 : 1818.18]] as const;
+    rows.forEach(([fees, fxRate, amountEur], i) => {
+      const buy: OperationInput = { date: '2026-01-10', ticker: 'X', type: 'buy', shares: 10, price: 200, fees, fxRate, amountEur };
+      const t = computeLedger(ops([buy]), [{ ticker: 'X', symbol: 'X', isin: null, currency: own }]).tickers[0]!;
+      expect(averageNativePrice(t, quoted, today[quoted]!)).toBeCloseTo(expected[i]!, 1);
+      // Lo mismo que se anuncia al comprar más.
+      const after = averageAfterBuy({ openLots: [], lastDate: '2026-01-01' }, quoted, today[quoted]!, { ...ops([buy])[0]!, currency: own });
+      if (own === quoted || own === 'EUR' && i < 3) expect(after).toBeCloseTo(expected[i]!, 1);
+    });
+  });
+});

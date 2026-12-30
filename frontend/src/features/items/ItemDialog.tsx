@@ -1,5 +1,5 @@
 import { invalidateUserData } from '@/api/bootstrap.ts';
-import { displayTicker, instrumentKind, isinInSymbol, isMuted, itemInputSchema, localToday, tickerFromSymbol, MAX_BUY_LEVELS, plannedShares, isBuyable, type ItemInput, type Settings, type WatchlistRow, type WatchlistView } from '@/shared';
+import { buyOrderFields, displayTicker, instrumentKind, isinInSymbol, isMuted, itemInputSchema, localToday, tickerFromSymbol, MAX_BUY_LEVELS, orderToSave, plannedShares, sellOrderFields, isBuyable, type ItemInput, type Settings, type WatchlistRow, type WatchlistView } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError, api } from '../../api/client.ts';
@@ -217,13 +217,9 @@ export function ItemDialog({ listId, row, settings, fx, onClose, onAdded, prefil
       brokerName: brokerTarget.trim() ? brokerName.trim() || null : null,
       investAmount: parseMoney(invest),
       sharesOverride: parseDecimal(shares),
-      orderActive,
-      orderPrice: orderActive ? (parseDecimal(orderPrice) ?? buyPrices[0] ?? null) : null,
-      orderUntil: orderActive && orderUntil ? orderUntil : null,
+      ...buyOrderFields(orderToSave(orderActive, parseDecimal(orderPrice), orderUntil, buyPrices)),
       sellPrices,
-      sellOrderActive,
-      sellOrderPrice: sellOrderActive ? (parseDecimal(sellOrderPrice) ?? sellPrices[0] ?? null) : null,
-      sellOrderUntil: sellOrderActive && sellOrderUntil ? sellOrderUntil : null,
+      ...sellOrderFields(orderToSave(sellOrderActive, parseDecimal(sellOrderPrice), sellOrderUntil, sellPrices)),
       notes: notes.trim() || null,
       mutedUntil: (muted || null) as ItemInput['mutedUntil'],
     };

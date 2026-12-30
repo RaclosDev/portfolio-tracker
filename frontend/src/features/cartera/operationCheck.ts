@@ -82,7 +82,11 @@ export function checkOperation(d: OperationDraftCheck): OperationProblem | null 
   if (trade && d.currency !== 'EUR' && (d.fx == null || d.fx <= 0)) return at('op-fx', `Indica el cambio de la operación: cuántos ${d.currency} equivalían a 1 €.`);
   // Tras el cambio: sin él no se propone el total, y lo que falta es el cambio.
   const required = REQUIRED[d.type];
-  if (required && d.amounts?.some(([field, raw]) => field === required.field && (!raw.trim() || (!required.zero && !parseDecimal(raw))))) return at(required.field, required.message);
+  const total = required && d.amounts?.find(([field]) => field === required.field)?.[1];
+  if (required && total != null) {
+    if (!total.trim()) return at(required.field, required.message);
+    if (!required.zero && !parseDecimal(total)) return at(required.field, d.type === 'buy' ? 'No puede ser 0 €. Si fueron gratis, elige «Scrip»' : 'No puede ser 0 €');
+  }
   if ((d.type === 'transfer_out' || d.type === 'transfer_in') && d.transferRef != null && !d.transferRef.trim()) return at('op-transfer-ref', 'Indica la referencia común del traspaso');
   if (d.dayOrder.trim() && !/^[1-9]\d?$/.test(d.dayOrder.trim())) return at('op-dayorder', 'El orden en el día debe ser un número del 1 al 99.');
   return null;

@@ -53,9 +53,9 @@ export function RegistroView({
   const eur = useEur();
   const ops = model.view.operations;
   const [type, setType] = useState<OperationType | ''>('');
-  const [broker, setBroker] = useState('');
-  const [year, setYear] = useState('');
-  const [review, setReview] = useState(false);
+  const [brokerChosen, setBroker] = useState('');
+  const [yearChosen, setYear] = useState('');
+  const [reviewOnly, setReview] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   /** Móvil: las casillas solo salen al elegir (pulsación larga o «Seleccionar»); entonces tocar una fila la marca. */
   const [picking, setPicking] = useState(false);
@@ -65,6 +65,11 @@ export function RegistroView({
   const [exporting, setExporting] = useState(false);
 
   const years = useMemo(() => [...new Set(ops.map((o) => o.date.slice(0, 4)))].sort().reverse(), [ops]);
+  const reviewCount = ops.filter((o) => o.needsReview).length;
+  // Un filtro que ya no está entre las opciones (el bróker se ha cambiado en todas) no cuenta: vaciaba la lista sin verse.
+  const broker = brokerChosen === '-' || model.brokers.includes(brokerChosen) ? brokerChosen : '';
+  const year = years.includes(yearChosen) ? yearChosen : '';
+  const review = reviewOnly && reviewCount > 0;
   const issues = useMemo(() => new Map(model.ledger.issues.map((i) => [i.opId, i.message])), [model.ledger.issues]);
   const note = (o: Operation) => (issues.has(o.id) ? privateText(issues.get(o.id)!) : o.notes ?? undefined);
   /** «Notas» solo si alguna operación tiene nota o aviso: vacía para todas, la columna sobra. Con todas, no con las filtradas, para que no aparezca y desaparezca al filtrar. */
@@ -90,7 +95,6 @@ export function RegistroView({
     setYear('');
     setReview(false);
   });
-  const reviewCount = ops.filter((o) => o.needsReview).length;
   const allSelected = filtered.length > 0 && filtered.every((o) => selected.has(o.id));
   const toggle = (id: number) =>
     setSelected((s) => {

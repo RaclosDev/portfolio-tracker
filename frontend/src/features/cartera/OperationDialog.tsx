@@ -32,10 +32,10 @@ import { DateField } from '../../components/DateField.tsx';
 import { shortCompany } from '../../lib/companyName.ts';
 import { MINOR_CURRENCY, money, parseDecimal, parseMoney, price } from '../../lib/format.ts';
 import { numberProblem } from '../../lib/numberProblem.ts';
-import { splitRatio, understood } from '../../lib/typedNumber.ts';
+import { splitRatio, tidy, understood } from '../../lib/typedNumber.ts';
 import { QuoteSymbolField } from './QuoteSymbolField.tsx';
 import { AverageAfter } from './AverageAfter.tsx';
-import { operationCurrency } from './operationCurrency.ts';
+import { fixedCurrency, inOther, operationCurrency } from './operationCurrency.ts';
 import { otherHalf, sameOperation } from './transferPair.ts';
 import { keepInCash } from './cashUndo.ts';
 import { currentIds, laterThatDay, recovered } from './putBack.ts';
@@ -47,7 +47,7 @@ import { checkOperation, type OperationField, type OperationProblem } from './op
 
 /** Campo del formulario de cada dato que puede rechazar el servidor. */
 const ISSUE_FIELDS: Record<string, OperationField[]> = {
-  shares: ['op-shares'], price: ['op-price'], fees: ['op-fees', 'op-fees2'], fxRate: ['op-fx'], amountEur: ['op-amount', 'op-gross'], splitRatio: ['op-ratio'], dayOrder: ['op-dayorder'], transferRef: ['op-transfer-ref'],
+  date: ['op-date'], currency: ['op-currency'], shares: ['op-shares'], price: ['op-price'], fees: ['op-fees', 'op-fees2'], fxRate: ['op-fx'], amountEur: ['op-amount', 'op-gross'], splitRatio: ['op-ratio'], dayOrder: ['op-dayorder'], transferRef: ['op-transfer-ref'],
   withholdingEs: ['op-wh-es', 'op-wh-sale'], withholdingForeign: ['op-wh-f'],
 };
 /** El que está a la vista: el mismo dato va en un campo o en otro según el tipo de operación. */
@@ -63,6 +63,8 @@ export interface OperationDraft {
   currency?: string;
   shares?: number;
   price?: number;
+  /** Divisa de `price` y `fees`: si el valor está guardado en otra, no se proponen. */
+  priceCurrency?: string;
   /** Comisión, en la divisa del valor. */
   fees?: number;
   /** `price` es la cotización del momento (no un precio decidido): solo vale para una operación de hoy. */
@@ -142,7 +144,12 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
 
   const dateRef = useRef({ date, type });
   dateRef.current = { date, type };
+  const qc = useQueryClient();
+  const registered = qc.getQueryData<CarteraView>(keys.portfolio)?.operations ?? [];
+  const usable = !inOther(fixedCurrency(registered, initial), draft?.priceCurrency) ? draft : undefined;
   const [ticker, setTicker] = useState(op?.ticker ?? (draft?.symbol ? initial?.ticker ?? freeTicker(draft.ticker, draft.symbol, instruments) : draft?.ticker) ?? '');
+  /** El que ha puesto la app: al elegir otro valor cambia con él. El escrito a mano se queda. */
+  const proposed = useRef(op ? '' : ticker);
   const [symbol, setSymbol] = useState<string | null>(initial?.symbol ?? draft?.symbol ?? null);
   const [name, setName] = useState(initial?.name ?? draft?.name ?? null);
   // Tal como se escribe; `currency` es la divisa que se entiende. «GBp» (peniques) no puede acabar en «GBP» (libras).
@@ -152,7 +159,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const [quoteIsin, setQuoteIsin] = useState<string | null>(null);
   const [withoutQuote, setWithoutQuote] = useState(false);
   const [shares, setShares] = useState(str(op?.shares ?? draft?.shares));
-  const [priceRaw, setPriceRaw] = useState(op ? str(op.price) : priceStr(draft?.price));
+  const [priceRaw, setPriceRaw] = useState(op ? str(op.price) : priceStr(usable?.price));
   /** El precio lo ha puesto la app con la cotización de ahora: al cambiar la fecha a otro día ya no vale. */
   const [autoPrice, setAutoPrice] = useState(!op && !!draft?.priceIsLive);
   const setPrice = (v: string, auto = false) => { setPriceRaw(v); setAutoPrice(auto); };
@@ -163,7 +170,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     else if (autoPrice && !priceRaw && livePrice != null && trade) setPrice(priceStr(livePrice), true);
   };
   // Un cobro importado puede traer las comisiones en su divisa (con su cambio): aquí se ven y se guardan en euros.
-  const [fees, setFees] = useState(str(op && isIncome(op.type) && op.fxRate && op.fxRate !== 1 ? round2(op.fees / op.fxRate) || null : op?.fees || draft?.fees || null));
+  const [fees, setFees] = useState(str(op && isIncome(op.type) && op.fxRate && op.fxRate !== 1 ? round2(op.fees / op.fxRate) || null : op?.fees || usable?.fees || null));
   /**
    * El cambio escrito (o el guardado) y su divisa: con otra ya no vale, se llegue a ella como se llegue. `of` null: un valor
    * en euros con otro cambio; su divisa la dirá la cotización. Un cobro o un split no guardan el cambio de una compra.
@@ -224,7 +231,6 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const formState = JSON.stringify([type, date, ticker, shares, autoPrice ? '' : priceRaw, fees, fxTouched ? fx : '', amount === grossDraft ? 'propuesto' : amount, whEs, whForeign, ratio, brokerTouched && broker, notes, dayOrder, transferRef, review]);
   const [initialForm] = useState(formState);
   const dirty = formState !== initialForm;
-  const qc = useQueryClient();
   /** La otra mitad de un traspaso ya completo: comparten el importe y se corrige en las dos a la vez. */
   const [pair, setPair] = useState(() => (op ? otherHalf(qc.getQueryData<CarteraView>(keys.portfolio)?.operations ?? [], op) : undefined));
 
@@ -273,12 +279,15 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const suggested = trade && !numberProblem(shares) && !numberProblem(priceRaw, { zero: true }) ? tradeTotal(type === 'buy' || type === 'transfer_in' ? 'buy' : 'sell', n(shares), n(priceRaw), n(fees) ?? 0, currency, fxN) : null;
   const amountShown = amountTouched ? amount : suggested != null ? suggested.toFixed(2).replace('.', ',') : amount;
   // ISIN para la ficha del valor, solo si aún no tiene uno.
-  const isin = initial?.isin ? null : (draft?.isin ?? quoteIsin ?? isinInSymbol(quoteSymbol));
+  const isin = known?.isin ? null : ((quoteSymbol === (draft?.symbol ?? '') ? draft?.isin : null) ?? quoteIsin ?? isinInSymbol(quoteSymbol));
   const quoteVerified = !!quoteSymbol && verifiedSymbol === quoteSymbol.trim().toUpperCase();
   const needsQuote = !(op && op.ticker === t && quoteSymbol === (initial?.symbol ?? ''));
   const savedFx = op?.fxRate;
-  /** Guardada en euros, y sigue siendo del mismo valor. */
-  const inEuros = !!op && op.ticker === t && savedFx === 1 && (initial?.currency ?? 'EUR') === 'EUR' && !isIncome(op.type);
+  const sameValue = !!op && op.ticker === t;
+  /** Un valor en euros comprado con cambio: el precio está en la divisa de la cotización. */
+  const withRate = sameValue && savedFx !== 1 && known?.currency === 'EUR' && trade;
+  /** La divisa que la cotización no puede cambiar; tampoco la de una compra sin precio al abrirla. */
+  const fixed = withRate ? null : fixedCurrency(registered, known) ?? (sameValue && !income ? known?.currency ?? 'EUR' : null);
   const priceEmpty = useRef(!priceRaw);
   useEffect(() => { priceEmpty.current = !priceRaw; });
   const fillPrice = useCallback((value: number) => {
@@ -289,8 +298,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const acceptQuote = useCallback((quote: Quote | null) => {
     setVerifiedSymbol(quote?.symbol ?? null);
     setQuoteIsin(quote?.isin ?? null);
-    // Tampoco pasa a dólares por abrirla, con una cotización de otra bolsa: su precio aquí no serviría.
-    const other = inEuros && quote?.currency != null && quote.currency !== 'EUR';
+    // Con una cotización de otra divisa el valor sigue en la suya, y ese precio aquí no sirve.
+    const other = inOther(fixed, quote?.currency);
     setLivePrice(other ? null : quote?.price ?? null);
     if (quote) {
       setName((current) => current || quote.name);
@@ -299,7 +308,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       // Precio de hoy como punto de partida en una compra o venta de hoy; en fechas pasadas no vale.
       if (quote.price && !other && dateRef.current.date === localToday() && ['buy', 'sell'].includes(dateRef.current.type)) fillPrice(quote.price);
     }
-  }, [savedFx, inEuros, fillPrice]);
+  }, [savedFx, fixed, fillPrice]);
   // Con el buscador plegado, la cotización se comprueba aquí (misma consulta y caché que el buscador).
   const checkSymbol = quoteSymbol.trim().toUpperCase();
   const summaryQuote = useQuery({
@@ -321,7 +330,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   // «degiro» es el «DEGIRO» que ya tienes.
   const brokerName = brokerOptions.find((b) => b.toLowerCase() === broker.trim().toLowerCase()) ?? broker.trim();
   const inBroker = held?.sharesByBroker?.[brokerName];
-  const sellable = held ? Math.min(inBroker ?? held.shares, held.shares) : 0;
+  const sellable = held ? tidy(Math.min(inBroker ?? held.shares, held.shares)) : 0;
   // Al elegir un valor que ya tienes, su bróker sale puesto; el escrito a mano y el del borrador (o que venga por elegir) se respetan.
   const brokerFor = useRef(t);
   useEffect(() => {
@@ -373,7 +382,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       return;
     }
     setName(r.name);
-    if (!t || known) setTicker(proposeTicker(s, instruments));
+    if (!t || known || t === proposed.current) setTicker(proposed.current = proposeTicker(s, instruments));
   };
 
   /** ¿La ha cambiado otro dispositivo? Se queda con su versión: el siguiente intento ya vale. */
@@ -431,7 +440,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       // La versión con la que se abrió: si otra pestaña la ha cambiado después, el servidor no la pisa (409).
       ...(op?.version != null ? { version: latest.current ?? op.version } : {}),
     };
-    const instrument = { symbol: quoteSymbol.trim() || null, name, currency, ...(isin ? { isin } : {}) };
+    const own = withRate && fixedCurrency(registered, known, op.id);
+    const instrument = { symbol: quoteSymbol.trim() || null, name, currency: own || currency, ...(isin ? { isin } : {}) };
     const payload = JSON.stringify([data, instrument]);
     sent.current.add(payload);
     sending.current = true;
@@ -601,7 +611,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
                   {[
                     t,
                     held ? `${fmtShares(held.shares)} en cartera` : known ? `Sin ${fund ? 'participaciones' : 'acciones'} ahora` : 'Valor nuevo',
-                    livePrice != null ? price(livePrice, currency) : summaryQuote.isFetching ? 'Comprobando precio…' : quoteSymbol ? 'Sin cotización' : 'Sin cotización automática',
+                    livePrice != null ? price(livePrice, currency) : summaryHit?.price != null ? price(summaryHit.price, summaryHit.currency) : summaryQuote.isFetching ? 'Comprobando precio…' : quoteSymbol ? 'Sin cotización' : 'Sin cotización automática',
                   ].join(' · ')}
                 </span>
               </div>
@@ -651,7 +661,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
             </div>
             <div className="field">
               <label htmlFor="op-broker">Bróker</label>
-              <input id="op-broker" list="op-brokers" value={broker} onChange={(e) => { setBroker(e.target.value); setBrokerTouched(true); }} placeholder="Opcional" />
+              <input id="op-broker" list="op-brokers" maxLength={40} value={broker} onChange={(e) => { setBroker(e.target.value); setBrokerTouched(true); }} placeholder="Opcional" />
               <datalist id="op-brokers">
                 {brokerOptions.map((b) => (
                   <option key={b} value={b} />
@@ -864,7 +874,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
           </div>
           <div className="field field--wide">
             <label htmlFor="op-notes">Notas</label>
-            <input id="op-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <input id="op-notes" maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
           <label className="check">
             <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} /> Marcar para revisar

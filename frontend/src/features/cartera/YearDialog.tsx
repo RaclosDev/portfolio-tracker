@@ -7,7 +7,7 @@ import { shortCompany } from '../../lib/companyName.ts';
 import { money } from '../../lib/format.ts';
 import { usePrivate } from '../../lib/privacy.ts';
 import { canShareFiles, composeImage, shareImage } from '../../lib/shareImage.ts';
-import { signed, type CarteraModel } from './model.ts';
+import { FILTERED_SCOPE, signed, type CarteraModel } from './model.ts';
 import './year.css';
 
 const TOP = 3;
@@ -39,7 +39,7 @@ export function YearDialog({ model, year, filtered, onClose }: {
   ];
   const lists: [string, YearTicker[]][] = ([['Ventas que más contaron', detail.sales], ['Los que más pagaron', detail.payers]] as [string, YearTicker[]][])
     .map(([title, list]): [string, YearTicker[]] => [title, list.slice(0, TOP)]).filter(([, list]) => list.length > 0);
-  const scope = filtered ? 'Solo lo que dejan ver los filtros' : null;
+  const scope = filtered ? FILTERED_SCOPE : null;
 
   /** La misma información en una imagen. Los importes los da `money()`: con el modo privado salen ocultos. */
   const share = async () => {

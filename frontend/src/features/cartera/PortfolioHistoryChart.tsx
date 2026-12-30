@@ -113,7 +113,7 @@ export function PortfolioHistoryChart({ points, mode, shareSlot, dateSlot }: {
         { text: rangeLabel(first.date, last.date).replace(/^./, (c) => c.toUpperCase()), color: color('--text-2', '#666') },
       ],
       rows: compare ? [[{ text: '— Con efecto divisa', color: color('--accent', '#000') }, { text: '- - Sin efecto divisa', color: color('--chart-3', '#000') }]] : [],
-      footer: { text: 'Cálculo propio con precios de cierre', color: color('--text-2', '#666') },
+      footer: { text: 'Cálculo propio', color: color('--text-2', '#666') },
     });
     if (!canvas) return;
     const how = await shareImage(canvas, `cartera-${last.date}.png`, title);

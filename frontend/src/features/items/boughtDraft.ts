@@ -12,6 +12,7 @@ export function boughtDraft(row: WatchlistRow, isin?: string | null): OperationD
     name: item.name,
     shares: metrics.shares ?? undefined,
     price: metrics.entryPrice ?? undefined,
+    priceCurrency: row.quote?.currency ?? undefined,
     date: localToday(),
   };
 }
@@ -48,7 +49,7 @@ export function soldDraft(row: WatchlistRow, h: HoldingRow): OperationDraft {
   const draft = heldDraft(row, h);
   const order = item.sellOrderActive && !metrics.sellOrderExpired ? item.sellOrderPrice : null;
   const price = order || quote?.price;
-  return { ...draft, type: 'sell', priceIsLive: !order, shares: mainBroker(h.ledger).shares, price: sameSymbol(draft.symbol, item.symbol) ? (price ?? undefined) : undefined };
+  return { ...draft, type: 'sell', priceIsLive: !order, shares: mainBroker(h.ledger).shares, price: sameSymbol(draft.symbol, item.symbol) ? (price ?? undefined) : undefined, priceCurrency: quote?.currency ?? undefined };
 }
 
 /** «Cobro»: el dividendo de un valor que tienes, con el importe por escribir. */

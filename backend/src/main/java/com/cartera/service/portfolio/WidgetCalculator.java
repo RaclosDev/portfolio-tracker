@@ -35,7 +35,9 @@ final class WidgetCalculator {
         double value = inTransit(ops);
         double change = 0;
         double base = 0;
-        boolean anyToday = false;
+        // «Hoy» solo si todo lo que suma es de la sesión de hoy, como `dayLabel` en la web.
+        boolean moved = false;
+        boolean allToday = true;
         for (Ledger.Position p : open) {
             Quote q = held.stream().filter(i -> i.getTicker().equals(p.ticker()) || p.members().contains(i.getTicker()))
                     .map(i -> i.getSymbol() == null ? null : quotes.get(i.getSymbol()))
@@ -51,13 +53,14 @@ final class WidgetCalculator {
                     : q.changePct() != null ? Double.valueOf(q.price() / (1 + q.changePct())) : null;
             if (prev == null) continue;
             LocalDate session = session(q, today);
-            anyToday |= session.equals(today);
+            moved = true;
+            allToday &= !session.isBefore(today);
             double rowChange = Money.cents(change(p, ops, q.price(), prev, rate, session));
             change += rowChange;
             base += rowValue - rowChange;
         }
         change = Money.cents(change);
-        return new WidgetSummary(Money.cents(value), change, base > 0 ? change / base : null, anyToday, generatedAt);
+        return new WidgetSummary(Money.cents(value), change, base > 0 ? change / base : null, moved && allToday, generatedAt);
     }
 
     /** Las compras de la sesión van contra su coste; las posteriores al precio aún no la han vivido. */

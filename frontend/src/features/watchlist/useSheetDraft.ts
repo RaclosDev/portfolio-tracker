@@ -1,5 +1,5 @@
 import { numberProblem } from '../../lib/numberProblem.ts';
-import { MAX_BUY_LEVELS, type ItemPatch, type WatchlistRow } from '@/shared';
+import { buyOrderFields, MAX_BUY_LEVELS, orderToSave, type ItemPatch, type WatchlistRow } from '@/shared';
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useSaveItem } from '../../api/hooks.ts';
 import { formError, toast } from '../../components/feedback.tsx';
@@ -84,9 +84,7 @@ export function useSheetDraft(row: WatchlistRow, onDone: () => void) {
     const buyPrices = d.levels.map((v) => parseDecimal(v)).filter((v): v is number => v != null && v > 0);
     const data: ItemPatch = {
       buyPrices,
-      orderActive: d.orderActive,
-      orderPrice: d.orderActive ? (parseDecimal(d.orderPrice) ?? buyPrices[0] ?? null) : null,
-      orderUntil: d.orderActive && d.orderUntil ? d.orderUntil : null,
+      ...buyOrderFields(orderToSave(d.orderActive, parseDecimal(d.orderPrice), d.orderUntil, buyPrices)),
       ...sellDataOf(d),
       brokerTarget: parseDecimal(d.brokerTarget),
       brokerName: d.brokerTarget.trim() ? d.brokerName.trim() || null : null,
