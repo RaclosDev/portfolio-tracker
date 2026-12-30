@@ -476,8 +476,9 @@ export const api = {
    *  `before`: al recuperar una borrada, las que iban detrás ese día, para que vuelva a su puesto. */
   createOperation: (operation: OperationInput, instrument?: Partial<InstrumentInput>, clientId?: string, before?: number[]) =>
     request<Operation>('POST', '/api/operations', { operation, instrument, clientId, before }),
-  updateOperation: (id: number, operation: OperationInput, instrument?: Partial<InstrumentInput>) =>
-    request<Operation>('PUT', `/api/operations/${id}`, { operation, instrument }),
+  /** `linked`: la otra mitad de un traspaso, como se conoce aquí. Si cambia el importe, cambia en las dos (o 409 si ya es otra). */
+  updateOperation: (id: number, operation: OperationInput, instrument?: Partial<InstrumentInput>, linked?: { id: number; version: number }) =>
+    request<Operation>('PUT', `/api/operations/${id}`, { operation, instrument, linked }),
   /** Con `version`, responde 409 si otro dispositivo la ha cambiado desde que se abrió aquí. */
   deleteOperation: async (id: number, version?: number) => {
     await requestWithHeaders<void>('DELETE', `/api/operations/${id}`, undefined, version == null ? undefined : { 'If-Match': `"${version}"` })

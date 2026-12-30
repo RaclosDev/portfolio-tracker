@@ -387,6 +387,85 @@ class ApiIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.kind").value(org.hamcrest.Matchers.nullValue()));
     }
 
+    /** El importe de un traspaso completo es uno solo: corregirlo en una mitad lo corrige en la otra, o no cambia ninguna. */
+    @Test
+    void correctingATransferAmountChangesBothHalvesOrNone() throws Exception {
+        String token = register("traspaso-" + UUID.randomUUID() + "@test.invalid");
+        mvc.perform(auth(post("/api/portfolio/import"), token).contentType(MediaType.APPLICATION_JSON).content("""
+                        {"instruments":[{"ticker":"FA","currency":"EUR","kind":"FUND"},{"ticker":"FB","currency":"USD","kind":"FUND"}],
+                         "operations":[{"date":"2025-01-10","ticker":"FA","type":"buy","shares":100,"amountEur":2000}]}"""))
+                .andExpect(status().isOk());
+        String out = """
+                {"date":"%s","ticker":"FA","type":"transfer_out","shares":%s,"amountEur":%s,"transferRef":"%s","broker":"ING"}""";
+        String in = """
+                {"date":"%s","ticker":"FB","type":"transfer_in","shares":83,"fxRate":1.1,"amountEur":%s,"transferRef":"%s","broker":"Otro"}""";
+        // En camino: no hay otra mitad que cambiar. Parcial: salen 40 de 100.
+        long outId = createOperation(token, "{\"operation\":" + out.formatted("2025-02-01", "40", "990", "T1") + "}");
+        saveTransfer(token, outId, out.formatted("2025-02-01", "40", "1000", "T1"), null, 200);
+        long inId = createOperation(token, "{\"operation\":" + in.formatted("2025-02-03", "1000", "T1") + "}");
+        assertThat(amount(token, outId)).isEqualTo("1000.0 v1");
+        // Otro traspaso con otra referencia: no se mueve nunca.
+        long otherId = createOperation(token, "{\"operation\":" + out.formatted("2025-03-01", "10", "300", "T2") + "}");
+
+        // Desde la entrada, en otra divisa; y desde la salida. Solo cambia el importe de la otra.
+        saveTransfer(token, inId, in.formatted("2025-02-03", "1010", "T1"), outId + ":1", 200);
+        assertThat(List.of(amount(token, outId), amount(token, inId))).containsExactly("1010.0 v2", "1010.0 v1");
+        saveTransfer(token, outId, out.formatted("2025-02-02", "41", "1020", "T1"), inId + ":1", 200);
+        assertThat(List.of(amount(token, outId), amount(token, inId))).containsExactly("1020.0 v3", "1020.0 v2");
+        JsonNode half = operation(token, inId);
+        assertThat(List.of(half.get("date").asString(), half.get("broker").asString(), half.get("shares").asDouble(), half.get("fxRate").asDouble()))
+                .containsExactly("2025-02-03", "Otro", 83.0, 1.1);
+        // Repetir lo ya guardado (se perdió la respuesta) no choca con la versión que dejó el propio cambio.
+        saveTransfer(token, outId, out.formatted("2025-02-02", "41", "1020", "T1"), inId + ":1", 200);
+        // «Deshacer»: la misma ruta con la versión siguiente de la otra.
+        saveTransfer(token, outId, out.formatted("2025-02-01", "40", "1010", "T1"), inId + ":2", 200);
+        assertThat(List.of(amount(token, outId), amount(token, inId))).containsExactly("1010.0 v4", "1010.0 v3");
+
+        // La otra mitad cambió en otro dispositivo: 409 y no se guarda nada. Sin tocar el importe, no importa.
+        saveTransfer(token, outId, out.formatted("2025-02-01", "40", "1030", "T1"), inId + ":2", 409);
+        assertThat(List.of(amount(token, outId), amount(token, inId))).containsExactly("1010.0 v4", "1010.0 v3");
+        saveTransfer(token, outId, out.formatted("2025-02-01", "39", "1010", "T1"), inId + ":2", 200);
+        // Una versión anterior de la web no manda la otra mitad.
+        saveTransfer(token, inId, in.formatted("2025-02-03", "1040", "T1"), null, 200);
+        assertThat(amount(token, outId)).isEqualTo("1040.0 v6");
+        // Con otra referencia es enlazarla a otro traspaso: ahí el importe tiene que ser el de ese.
+        saveTransfer(token, inId, in.formatted("2025-03-02", "1000", "T2"), null, 400);
+        saveTransfer(token, inId, in.formatted("2025-03-02", "300", "T2"), null, 200);
+        assertThat(List.of(amount(token, outId), amount(token, otherId))).containsExactly("1040.0 v6", "300.0 v0");
+        // Si el registro no cuadra (más participaciones de las que hay), tampoco cambia la otra.
+        saveTransfer(token, otherId, out.formatted("2025-03-01", "500", "350", "T2"), null, 400);
+        assertThat(amount(token, inId)).startsWith("300.0");
+    }
+
+    private void saveTransfer(String token, long id, String operation, String linked, int status) throws Exception {
+        String other = linked == null ? "" : ",\"linked\":{\"id\":" + linked.replace(":", ",\"version\":") + "}";
+        mvc.perform(auth(put("/api/operations/" + id), token).contentType(MediaType.APPLICATION_JSON).content("{\"operation\":" + operation + other + "}"))
+                .andExpect(status().is(status));
+    }
+
+    private JsonNode operation(String token, long id) throws Exception {
+        for (JsonNode o : body(mvc.perform(auth(get("/api/portfolio"), token)).andReturn().getResponse().getContentAsString()).get("operations")) {
+            if (o.get("id").asLong() == id) return o;
+        }
+        throw new AssertionError("No está la operación " + id);
+    }
+
+    private String amount(String token, long id) throws Exception {
+        JsonNode o = operation(token, id);
+        return o.get("amountEur").asDouble() + " v" + o.get("version").asLong();
+    }
+
+    /** Vender antes de haber comprado: el aviso dice de qué día habla. */
+    @Test
+    void sellingBeforeBuyingSaysWhichDay() throws Exception {
+        String token = register("antes-" + UUID.randomUUID() + "@test.invalid");
+        createOperation(token, "{\"operation\":{\"date\":\"2025-11-25\",\"ticker\":\"AAPL\",\"type\":\"buy\",\"shares\":10,\"amountEur\":1000}}");
+        mvc.perform(auth(post("/api/operations"), token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"operation\":{\"date\":\"2025-11-05\",\"ticker\":\"AAPL\",\"type\":\"sell\",\"shares\":3,\"amountEur\":500}}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("El 05/11/25 se venden 3 acciones pero solo hay 0."));
+    }
+
     @Test
     void watcherKeepsUserDataInMemoryUntilTheUserChangesSomething() throws Exception {
         when(isins.isinOf(anyString())).thenReturn("ES0113900J37");

@@ -34,5 +34,6 @@ it('el aviso de que se vende de más no dice cuántas tienes', async () => {
   expect(privateText(text)).toBe(text);
   setPrivate(true);
   expect(privateText(text)).toBe('Se venden ••• acciones pero solo hay •••.');
+  expect(privateText('El 05/11/25 se venden 3 acciones pero solo hay 0.')).toBe('El 05/11/25 se venden ••• acciones pero solo hay •••.');
   expect(privateText('El valor 2 ya existe.')).toBe('El valor 2 ya existe.');
 });
