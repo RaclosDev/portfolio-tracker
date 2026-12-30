@@ -26,10 +26,14 @@ for (const cut of [true, false]) {
     await copies(page);
     const button = page.locator('.snapshot-list li', { hasText: 'diaria' }).getByRole('button', { name: 'Restaurar' });
     await button.click();
+    // Con el equipo cargado el botón tardaba en volver a activarse y se quedaba sin el foco.
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 12 });
     await page.getByRole('button', { name: 'Restaurar', exact: true }).last().click();
     await expect(page.getByText(cut ? CUT : 'Restaurada: 1 lista')).toBeVisible();
     await expect(page.locator('.snapshot-list li')).toHaveCount(2);
     await expect(button).toBeFocused();
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     // El formulario pasa a lo restaurado, y no queda como un cambio sin guardar.
     const back = page.locator('dialog.dialog--settings').getByRole('button', { name: 'Volver', exact: true });
     if (await back.isVisible()) await back.click();
