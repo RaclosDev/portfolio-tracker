@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { plannedShares } from '../calc.ts';
 import { computeLedger } from './ledger.ts';
 import { readCash, readTargets, recreatedInCash, splitContribution, targetRows, wealthByBroker, type CashBalances } from './plan.ts';
 import { operationInputSchema, type Operation, type OperationInput } from './schemas.ts';
@@ -126,6 +127,15 @@ describe('pesos objetivo', () => {
     expect(parts.map((p) => [p.shares, p.cost])).toEqual([[1, 60], [0, 0]]);
     expect(parts[0]!.after).toBeCloseTo(560 / 1060);
     expect(parts[1]!.after).toBeCloseTo(500 / 1060);
+  });
+
+  it('en cripto propone la fracción, como la compra prevista de Vigilar, y no se pasa del dinero', () => {
+    const btc = { ...holding('BTC-EUR', 500, 75_000, 'OTHER'), quote: { quoteType: 'CRYPTOCURRENCY' } } as unknown as HoldingRow;
+    const [row] = targetRows([{ ticker: 'BTC-EUR', name: 'Bitcoin', weight: 0.9 }], [btc], 1000);
+    const { parts: [p] } = splitContribution([row!], 1000, 200);
+    expect(p).toMatchObject({ eur: 200, shares: 0.00266666, cost: 200 });
+    expect(p!.shares).toBe(plannedShares(200 / 75_000, 'CRYPTOCURRENCY'));
+    expect(p!.after).toBeCloseTo(700 / 1200);
   });
 
   it('si los objetivos no suman el 100 %, dice lo que queda sin destino', () => {

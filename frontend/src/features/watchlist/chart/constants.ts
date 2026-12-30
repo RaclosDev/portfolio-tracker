@@ -220,6 +220,10 @@ export const LEVEL_COLOR = 'rgba(140, 143, 154, 0.85)';
 
 /** Alto de cada panel de osciladores frente al del precio. */
 export const SUB_STRETCH = 0.32;
+/** Alto de un panel plegado: su fila de la leyenda y sus botones (más grandes con el dedo). */
+export const FOLD_PX = 28;
+export const FOLD_TOUCH_PX = 34;
+export const NO_FOLDS: string[] = [];
 
 /** Con poco alto (móvil girado) cada oscilador se quedaba en 41 px y las leyendas se pisaban: se les da más sitio. */
 /** Minutos de cada vela intradía (la cuenta atrás va al siguiente múltiplo). */

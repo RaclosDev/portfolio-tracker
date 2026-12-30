@@ -411,6 +411,23 @@ test.describe('una horizontal con un aviso a su mismo precio', () => {
   });
 });
 
+test('en la repetición, las fechas a la vista avanzan con las velas', async ({ page, isMobile }) => {
+  test.skip(!!isMobile, 'en el móvil no salen');
+  const { chart, at } = await open(page);
+  await chart.getByRole('button', { name: 'Más opciones', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Repetición de barras' }).click();
+  await page.mouse.click(...at(300, 250));
+  const day = async () => (await chart.locator('.xp-candles__replay .num').innerText()).trim().replace(/^0/, '').replace("'", '');
+  const range = () => chart.locator('.xp-candles__range').getAttribute('title');
+  await expect.poll(range).toContain(`– ${await day()}`);
+  const first = await day();
+  // Más de lo que tarda en olvidarse el clic de la persona.
+  await page.waitForTimeout(800);
+  for (let i = 0; i < 5; i++) await chart.getByRole('button', { name: 'Siguiente vela' }).click();
+  expect(await day()).not.toBe(first);
+  await expect.poll(range).toContain(`– ${await day()}`);
+});
+
 test('la imagen de la repetición lleva la fecha de la vela que enseña', async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as unknown as { __texts: string[] };

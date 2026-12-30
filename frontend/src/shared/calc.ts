@@ -73,12 +73,15 @@ export function roundUpShares(exact: number): number {
   return Math.ceil(exact - 1e-9);
 }
 
+/** Lo que se compra en fracciones de unidad. */
+export const isFractional = (quoteType: string | null | undefined) => quoteType === 'CRYPTOCURRENCY';
+
 /**
  * Cantidad prevista: las criptomonedas se compran en fracciones (hasta ocho decimales, sin pasarse del importe); lo demás,
  * en acciones enteras.
  */
 export const plannedShares = (exact: number, quoteType: string | null | undefined) =>
-  (quoteType === 'CRYPTOCURRENCY' ? Math.floor(exact * 1e8 + 1e-6) / 1e8 : roundUpShares(exact));
+  (isFractional(quoteType) ? Math.floor(exact * 1e8 + 1e-6) / 1e8 : roundUpShares(exact));
 
 /** Un índice o un cambio de divisa se siguen, pero no se compran. */
 export const isBuyable = (quoteType: string | null | undefined) => quoteType !== 'INDEX' && quoteType !== 'CURRENCY';

@@ -24,16 +24,23 @@ const isBenchmark = (v: unknown) => BENCHMARKS.some((b) => b.symbol === v);
 const pct = (v: number | null | undefined) => percent(v, 2);
 /** El color, sobre la cifra que se ve: un 0,00 % no es ganancia ni pérdida. */
 const tone = (v: number | null | undefined) => signed(v && v * 100);
+/** Con la cartera en directo, el índice también se renueva: parado, la diferencia crecía sola. Como las velas del gráfico. */
+const REFRESH_MS = 60_000;
 const NO_DIVIDENDS: { date: string; amount: number }[] = [];
 
 /**
  * Tu cartera frente a un índice, en % desde el primer día del periodo. La cartera va con rentabilidad ponderada por
  * tiempo (no la mueven tus compras ni ventas) y el índice, con dividendos: así se pueden comparar.
  */
-export function TwrChart({ points, shareSlot }: { points: PortfolioHistoryPoint[]; shareSlot: HTMLElement | null }) {
+export function TwrChart({ points, live, shareSlot }: {
+  points: PortfolioHistoryPoint[];
+  /** El último punto lleva el precio en directo. */
+  live: boolean;
+  shareSlot: HTMLElement | null;
+}) {
   const [symbol, pick] = useAccountPref<string>(KEY, BENCHMARKS[0]!.symbol, isBenchmark);
   const bench = BENCHMARKS.find((b) => b.symbol === symbol)!;
-  const candles = useQuery({ ...candlesQuery(symbol), refetchInterval: false });
+  const candles = useQuery({ ...candlesQuery(symbol), refetchInterval: live && REFRESH_MS });
   const dividends = useQuery({ queryKey: ['dividends', symbol], queryFn: () => api.dividends(symbol), staleTime: 6 * 3_600_000, retry: false });
 
   const recent = candles.data?.candles;
