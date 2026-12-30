@@ -30,7 +30,7 @@ const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slic
 const ALERTS_MUTATION = ['settings', 'priceAlerts'] as const;
 
 /** Un aviso suelto, por su id: el servidor cambia ese y deja los demás como estén. Devuelve los ajustes al día. */
-async function sendAlert(method: 'PUT' | 'DELETE', id: string, alert?: PriceAlert): Promise<Settings> {
+export async function sendAlert(method: 'PUT' | 'DELETE', id: string, alert?: PriceAlert): Promise<Settings> {
   const res = await authorizedFetch(method, `/api/settings/price-alerts/${encodeURIComponent(id)}`, alert);
   const parsed = parseBody(await res.text(), res.ok, (data) => Array.isArray((data as Settings | null)?.priceAlerts));
   if (!parsed.ok) throw new ApiError(res.status, parsed.message);

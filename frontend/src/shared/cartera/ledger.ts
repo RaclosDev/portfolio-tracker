@@ -360,13 +360,16 @@ function nativeCost(op: Pick<Operation, 'shares' | 'price' | 'fees' | 'amountEur
   return null;
 }
 
+/** ¿Es `paid` lo que cuesta `total`, con la comisión sumada, restada o sin contar? Muchos brókeres redondean el precio: hasta un 0,5 %. */
+export const paidFor = (paid: number, total: number, fee: number) => Math.abs(paid - total) <= total * 0.005 + Math.abs(fee) * 1.1 + 0.02;
+
 /**
- * ¿Es una compra en euros de un valor guardado en euros? Sin cambio y con un total que es acciones × precio, con la comisión
- * sumada, restada o sin contar. Si no cuadra, el precio está en la divisa de la cotización y solo el total va en euros.
+ * ¿Es una compra en euros de un valor guardado en euros? Sin cambio y con un total que es acciones × precio
+ * (`paidFor`). Si no cuadra, el precio está en la divisa de la cotización y solo el total va en euros.
  */
 function inEuros(op: Pick<Operation, 'shares' | 'price' | 'fees' | 'amountEur' | 'fxRate'>, currency: string | null | undefined): boolean {
   return currency === 'EUR' && op.fxRate === 1 && op.price != null && !!op.shares
-    && Math.abs(op.shares * op.price - op.amountEur) <= Math.abs(op.fees) + 0.02;
+    && paidFor(op.amountEur, op.shares * op.price, op.fees);
 }
 
 /** Divisas que cotizan en centésimas (peniques de Londres, agorots, céntimos de rand), como en `MarketService.java`. */

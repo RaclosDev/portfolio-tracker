@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseCsv } from '../../lib/importTable.ts';
-import { applyInstrumentChange, detectImportColumns, importOptionsSchema, sameTradeOtherFx, seenOperations, type Cell, type DayFx, type ImportInstrument, type ImportOptions } from './import.ts';
+import { applyInstrumentChange, detectImportColumns, importOptionsSchema, sameOperations, type Cell, type DayFx, type ImportInstrument, type ImportOptions } from './import.ts';
 import { detectImportFormat, formatBroker, formatColumns, formatInstruments, IMPORT_FORMATS, previewFormat, readImportFormat } from './importFormats.ts';
 import type { Instrument, OperationData } from './schemas.ts';
 
@@ -409,10 +409,8 @@ describe('formatos conocidos: cada muestra, campo por campo', () => {
     const existing = first.instruments.filter((i) => operations.some((o) => o.ticker === i.ticker)).map(({ key: _, problem: __, file: ___, ...i }) => i);
     // El cambio del día se vuelve a pedir y puede variar un poco.
     const again = read(csv, { ...how, existing, fx: (c, d) => dayFx(c, d)! * 1.001 });
-    const seen = seenOperations(operations), other = sameTradeOtherFx(operations);
-    const fresh = again.rows.flatMap((r) => r.operation && !seen.has(r.operation) && !(r.fxFrom && other(r.operation)) ? [r.operation] : []);
-    // Los cobros con otro cambio los empareja `similarIncome` en el diálogo; un valor vendido sin precio en el archivo, el importe.
-    expect(fresh.filter((o) => o.type !== 'dividend' && o.price != null && o.ticker !== 'KER' && o.ticker !== 'BTC')).toEqual([]);
+    const same = sameOperations(again.rows, { registered: operations, existing, incoming: again.instruments });
+    expect(again.rows.filter((r) => r.operation && (!same.has(r) || same.asked.has(r)))).toEqual([]);
   });
   it('las muestras no llevan datos personales', () => {
     for (const [, , csv] of CASES) expect(csv).not.toMatch(/[A-Z]{2}\d{2}[ \d]{16,}|@[a-z]+\.[a-z]|\bU\d{6,}/);
@@ -511,7 +509,7 @@ describe('formatos conocidos: lo que se sale de la muestra', () => {
     });
     it('lo importado antes sin el coste se reconoce', () => {
       const old = read([HEAD, buy(1)].join('\n')).rows[0]!.operation!, now = read([HEAD, buy(1), line('Tax IFTT', '2025-01-03 10:00:00', '-0,50', 2, 'Tax')].join('\n')).rows[0]!;
-      expect([now.lateCost, sameTradeOtherFx([old])(now.operation!)]).toEqual([true, true]);
+      expect(sameOperations([now], { registered: [old], existing: [], incoming: [] }).has(now)).toBe(true);
     });
   });
   describe('el mismo ISIN en otra divisa (316)', () => {

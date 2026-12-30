@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCsv } from '../../lib/importTable.ts';
 import { applyInstrumentChange, discoverImportInstruments, importOptionsSchema, sameOperations, separateInstrument, type ImportPreviewRow } from './import.ts';
-import { brokerRule, detectImportFormat, formatInstruments, previewFormat, readImportFormat } from './importFormats.ts';
+import { brokerRule, detectImportFormat, formatBroker, formatInstruments, previewFormat, readImportFormat, type ImportFormat } from './importFormats.ts';
 import { instrumentInputSchema, operationInputSchema, type OperationData } from './schemas.ts';
 
 const APP = 'Trading 212';
@@ -21,7 +21,7 @@ function repeated(saved: OperationData[], rows: ImportPreviewRow[], own: string 
 const is = (saved: OperationData, incoming: OperationData, x: Partial<ImportPreviewRow> = {}, own: string | null = APP) => repeated([saved], [row(incoming, x)], own)[0];
 
 describe('¿es la misma operación?', () => {
-  describe.each(Object.entries({ compra: buy, venta: sell, cobro: dividend, scrip, traspaso: transfer }))('%s con las mismas cifras', (_name, make) => {
+  describe.each(Object.entries({ compra: buy, venta: sell, cobro: dividend, scrip, traspaso: transfer }))('%s con las mismas cifras', (name, make) => {
     it.each([
       ['el mismo bróker', APP, APP, APP, true],
       ['guardada sin bróker', null, APP, APP, true],
@@ -33,7 +33,8 @@ describe('¿es la misma operación?', () => {
       ['puesto por la app, el mismo con su nombre corto', 'T212', APP, APP, true],
       ['puesto por la app, un nombre que no se conoce', 'Mi cuenta', APP, APP, true],
     ] as const)('%s', (_case, saved, broker, own, expected) => {
-      expect(is(make({ broker: saved }), make({ broker }), {}, own)).toBe(expected);
+      // Una compra o una venta exacta es la misma aunque se le cambiara el bróker en la app (414).
+      expect(is(make({ broker: saved }), make({ broker }), {}, own)).toBe(expected || name === 'compra' || name === 'venta');
     });
     it('otro día u otro valor, no', () => {
       expect(is(make(), make({ date: '2024-07-10' }))).toBe(false);
@@ -45,10 +46,9 @@ describe('¿es la misma operación?', () => {
     expect(is(buy(), buy({ fees: 2 }))).toBe(true);
     expect(is(buy(), buy({ shares: 11 }))).toBe(false);
   });
-  it('una compra con otro cambio, solo si es el del día; con el precio convertido, también el precio (361)', () => {
-    const other = buy({ amountEur: 1008, fxRate: 1.09 }), moved = buy({ price: 100.8 });
-    expect([is(buy(), other), is(buy(), other, { fxFrom: 'day' }), is(buy(), buy({ amountEur: 1030 }), { fxFrom: 'day' })]).toEqual([false, true, false]);
-    expect([is(buy(), moved), is(buy(), moved, { fxFrom: 'day' }), is(buy(), moved, { converted: true }), is(buy(), buy({ price: 103 }), { converted: true })]).toEqual([false, false, true, false]);
+  it('una compra con otro cambio, otro precio o sin él, a un 2 % del importe (361 y 413)', () => {
+    expect([{ amountEur: 1008, fxRate: 1.09 }, { price: 100.8 }, { price: null }, { price: 91.6, fxRate: 1 }, { amountEur: 1030 }, { amountEur: 1030, fees: 30 }, { shares: 11 }, { date: '2024-06-11' }].map((x) => is(buy(), buy(x)))).toEqual([true, true, true, true, false, true, false, false]);
+    expect(is(buy({ broker: 'Interactive Brokers' }), buy({ broker: APP, amountEur: 1008 }))).toBe(false);
   });
   it('un cobro parecido, a 10 días y un 5 %, si el bróker puede ser el mismo', () => {
     const near = { date: '2024-06-14', amountEur: 20.5 };
@@ -109,4 +109,72 @@ describe('mismo código, otra empresa (360)', () => {
     expect(applyInstrumentChange(read(false), { ticker: 'AI.US' })).toMatchObject({ currency: '', problem: expect.stringContaining('no dice la divisa') as string });
     expect(applyInstrumentChange(read(false), { ticker: 'AI.US', currency: 'USD' }).problem).toBeUndefined();
   });
+});
+
+describe('cada guardada vale para una fila (413 a 415)', () => {
+  const T212 = { broker: APP }, IBKR = { broker: 'Interactive Brokers' };
+  /** Lo que sale en cada fila: entra, repetida o pregunta. */
+  const all = (saved: OperationData[], file: OperationData[]) => {
+    const rows = file.map((o, i) => row(o, { line: i + 2 })), same = sameOperations(rows, { registered: saved, existing: [NVDA], incoming: [NVDA], sameBroker: brokerRule(APP) });
+    return rows.map((r) => { if (same.asked.has(r)) return 'pregunta'; if (same.has(r)) return 'repetida'; same.add(r.operation!); return 'entra'; });
+  };
+  const monthly = (count: number, x = {}) => Array.from({ length: count }, (_, i) => buy({ date: `2024-${String(i + 1).padStart(2, '0')}-05`, ...T212, ...x }));
+  it('dos compras parecidas el mismo día: entran las dos y, con una guardada, solo la otra', () => {
+    const [a, b] = [buy(T212), buy({ ...T212, price: 100.5, amountEur: 1005 })];
+    expect(all([], [a, b])).toEqual(['entra', 'entra']);
+    expect(all([a], [b, a])).toEqual(['entra', 'repetida']);
+    expect(all([a, b], [b, a])).toEqual(['repetida', 'repetida']);
+  });
+  it('un plan mensual con las mismas cifras entra, también si se corrigió una de antes', () => {
+    expect(all(monthly(3), monthly(5))).toEqual(['repetida', 'repetida', 'repetida', 'entra', 'entra']);
+    const fixed = monthly(3).map((o, i) => i === 1 ? { ...o, shares: 9, amountEur: 900 } : o);
+    expect(all(fixed, monthly(5))).toEqual(['repetida', 'pregunta', 'repetida', 'entra', 'entra']);
+    expect(all(monthly(2), monthly(5).slice(2))).toEqual(['entra', 'entra', 'entra']);
+  });
+  it.each([['precio', { price: 110, amountEur: 1100 }], ['importe', { amountEur: 1100 }], ['cantidad', { shares: 12, amountEur: 1200 }], ['fecha', { date: '2024-06-12' }], ['tipo', { type: 'sell' }]])('corregida a mano: %s', (_name, x) => {
+    const file = [buy(T212), buy({ ...T212, date: '2024-07-10', shares: 3, amountEur: 300 })];
+    expect(all([{ ...file[0]!, ...x } as OperationData], file)).toEqual(['pregunta', 'entra']);
+    // Lo de otro bróker, lo que no dice el suyo y lo de otros días no se pregunta.
+    expect(all([{ ...file[0]!, ...x, ...IBKR } as OperationData], file)).toEqual(['entra', 'entra']);
+    expect(all([{ ...file[0]!, ...x, broker: null } as OperationData], file)).toEqual(['entra', 'entra']);
+  });
+  it('dos datos distintos, o el mismo valor muchos días después: es otra', () => {
+    expect(all([buy({ ...T212, shares: 7, price: 80, amountEur: 560 })], [buy(T212)])).toEqual(['entra']);
+    expect(all([buy({ ...T212, date: '2024-05-10' })], [buy({ ...T212, date: '2024-05-01', shares: 1, amountEur: 100 }), buy(T212)])).toEqual(['entra', 'entra']);
+  });
+  it('con el bróker cambiado, sus cobros también son suyos; sin una compra que lo demuestre, son de otro (359 y 414)', () => {
+    const file = [buy({ ...T212, date: '2024-01-10' }), dividend(T212)], there = file.map((o) => ({ ...o, ...IBKR }));
+    expect(all(there, file)).toEqual(['repetida', 'repetida']);
+    expect(all(there, [file[1]!])).toEqual(['entra']);
+    // La primera vez que se importa otro bróker, una compra igual no basta: trae otras de antes que no están.
+    const early = [1, 2].map((d) => buy({ ...T212, date: `2024-01-0${d}`, shares: 3, amountEur: 300 }));
+    expect(all(there, [...early, ...file])).toEqual(['entra', 'entra', 'repetida', 'entra']);
+    expect(all([...there, ...file], file)).toEqual(['repetida', 'repetida']);
+  });
+  it('partida en sus ejecuciones, a los dos lados', () => {
+    const [whole, parts] = [[buy(T212)], [4, 6].map((shares) => buy({ ...T212, shares, amountEur: shares * 100 }))];
+    expect([all(whole, parts), all(parts, whole), all(whole, [...parts, buy({ ...T212, date: '2024-06-11' })])]).toEqual([['repetida', 'repetida'], ['repetida'], ['repetida', 'repetida', 'entra']]);
+  });
+});
+
+it('el bróker del extracto se escribe como ya esté en la cartera, también con su nombre corto (417)', () => {
+  const name = (format: string, ...known: string[]) => formatBroker({ name: format } as ImportFormat, known);
+  expect([name('Interactive Brokers, historial', 'ING', 'IBKR'), name('Trade Republic', 'TR'), name('Trading 212', 'Trading212'), name('Interactive Brokers, historial', 'IBKR', 'Interactive Brokers'), name('XTB', 'ING')])
+    .toEqual(['IBKR', 'TR', 'Trading212', 'Interactive Brokers', 'XTB']);
+});
+
+it('al azar: al reimportar un archivo más largo entra solo lo nuevo, y nada se pregunta', () => {
+  let seed = 7;
+  const random = (n: number) => (seed = (seed * 48271) % 2147483647) % n, date = (d: number) => new Date(Date.UTC(2023, 0, 1 + d)).toISOString().slice(0, 10);
+  for (let k = 0; k < 60; k++) {
+    let d = 0;
+    const file = Array.from({ length: 40 }, (_, i) => {
+      d += random(6);
+      const shares = 1 + random(4), price = 100 + random(5);
+      return random(4) === 0 ? dividend({ date: date(d * 3), broker: APP, amountEur: 10 + i }) : buy({ type: random(3) ? 'buy' : 'sell', date: date(d * 3), broker: APP, shares, price, amountEur: shares * price });
+    }).filter((o, i, list) => list.findIndex((x) => JSON.stringify(x) === JSON.stringify(o)) === i);
+    const cut = 10 + random(20), rows = [...file].reverse().map((o, i) => row(o, { line: i + 2 })), same = sameOperations(rows, { registered: file.slice(0, cut), existing: [NVDA], incoming: [NVDA], sameBroker: brokerRule(APP) });
+    expect(same.asked.size).toBe(0);
+    expect(rows.map((r) => same.has(r))).toEqual(file.map((_, i) => i < cut).reverse());
+  }
 });

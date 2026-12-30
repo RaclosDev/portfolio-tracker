@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { api, type Session } from '../../api/client.ts';
 import { Dialog } from '../../components/Dialog.tsx';
-import { errorText } from '../../components/feedback.tsx';
+import { formError } from '../../components/feedback.tsx';
 import { currentSubscription } from '../../lib/push.ts';
 import { leaveAccount } from '../../lib/signOut.ts';
 import { forgetDevicePasskey } from '../auth/passkeyDevice.ts';
@@ -43,7 +43,7 @@ function DeleteAccountDialog({ session, onClose }: { session: Session; onClose: 
       await currentSubscription().then((s) => s?.unsubscribe()).catch(() => undefined);
       await leaveAccount();
     } catch (err) {
-      setError(errorText(err, 'No se pudo borrar la cuenta. Vuelve a intentarlo.'));
+      setError(formError(err, 'No se pudo borrar la cuenta. Vuelve a intentarlo.'));
       refocus.current = 'delete-account-password';
       setBusy(false);
     }
@@ -79,7 +79,7 @@ function DeleteAccountDialog({ session, onClose }: { session: Session; onClose: 
       </p>
       <p className="muted small">Si quieres conservar algo, descarga antes una copia en Ajustes → Copias y Excel.</p>
       {withPassword ? (
-        <form id="delete-account-form" className="form" onSubmit={submit}>
+        <form id="delete-account-form" className="form" onSubmit={submit} onInput={() => setError(null)}>
           <div className="field">
             <label htmlFor="delete-account-password">Tu contraseña, para confirmar</label>
             <input id="delete-account-password" type="password" autoComplete="current-password" maxLength={200}

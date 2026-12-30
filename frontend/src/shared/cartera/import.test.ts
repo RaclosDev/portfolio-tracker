@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyInstrumentChange, detectImportColumns, detectImportHeader, discoverImportInstruments, importDate, dateOrder, importMappingProblems,
-  importNumber, importOptionsSchema, importRatio, operationFingerprint, previewImport, seenOperations, similarIncome, signedTypes, typeColumns, withTypeColumn, type Cell, type ImportOptions,
+  importNumber, importOptionsSchema, importRatio, operationFingerprint, previewImport, sameOperations, seenOperations, signedTypes, typeColumns, withTypeColumn, type Cell, type ImportOptions,
 } from './import.ts';
 import { computeLedger } from './ledger.ts';
-import { instrumentInputSchema, operationInputSchema } from './schemas.ts';
+import { instrumentInputSchema, operationInputSchema, type Instrument } from './schemas.ts';
 
 const header = ['Fecha', 'Ticker', 'Tipo', 'Cantidad', 'Precio', 'Importe', 'Comisiones', 'Divisa', 'Cambio'];
 const options = (patch: Partial<ImportOptions> = {}) => importOptionsSchema.parse({ columns: detectImportColumns(header), amountCurrency: 'instrument', ...patch });
@@ -422,9 +422,9 @@ describe('columna de cotización del Registro exportado', () => {
 describe('cobros parecidos a los ya registrados', () => {
   const income = (date: string, amountEur: number, extra: Record<string, unknown> = {}) => operationInputSchema.parse({ date, ticker: 'KO', type: 'dividend', amountEur, fxRate: 1, fees: 0, broker: 'ING', ...extra });
   const mine = income('2026-12-20', 30);
-  const found = (registered: ReturnType<typeof income>[], incoming: ReturnType<typeof income>[]) => {
-    const set = similarIncome(registered, incoming);
-    return incoming.map((o) => set.has(o));
+  const found = (registered: ReturnType<typeof income>[], incoming: ReturnType<typeof income>[], existing: Instrument[] = []) => {
+    const rows = incoming.map((o, i) => ({ line: i + 2, label: o.ticker, errors: [], operation: o, proposed: o })), same = sameOperations(rows, { registered, existing, incoming: [] });
+    return rows.map(same.has);
   };
 
   it('a 10 días y un 5 % o menos; más allá, no', () => {
@@ -441,18 +441,18 @@ describe('cobros parecidos a los ya registrados', () => {
     expect(found([mine], [income('2026-12-22', 30, { broker: 'DEGIRO' })])).toEqual([false]);
     expect(found([mine], [income('2026-12-22', 30, { broker: null })])).toEqual([true]);
     expect(found([income('2026-12-20', 30, { broker: null })], [income('2026-12-22', 30)])).toEqual([true]);
-    const other = income('2026-12-22', 30, { ticker: 'KO.DE' });
-    expect(similarIncome([mine], [other], () => 'KO').has(other)).toBe(true);
+    const two = ['KO', 'KO.DE'].map((ticker) => instrumentInputSchema.parse({ ticker, isin: 'US1912161007' }));
+    expect(found([mine], [income('2026-12-22', 30, { ticker: 'KO.DE' })], two)).toEqual([true]);
   });
 
-  it('lo que no es un cobro no cambia, y lo exacto lo sigue diciendo la comparación de siempre', () => {
+  it('una compra de otro día no es la misma; un cobro exacto, sí', () => {
     const buy = { type: 'buy', shares: 10, price: 3 };
     expect(found([income('2026-12-20', 30, buy)], [income('2026-12-21', 30, buy)])).toEqual([false]);
-    expect(found([mine], [income('2026-12-20', 30)])).toEqual([false]);
+    expect(found([mine], [income('2026-12-20', 30)])).toEqual([true]);
   });
 
   it('cada registrado vale para uno, y si ya tiene su copia exacta en el archivo, para ninguno más', () => {
     expect(found([mine], [income('2026-12-21', 30), income('2026-12-27', 30)])).toEqual([true, false]);
-    expect(found([mine], [income('2026-12-20', 30), income('2026-12-27', 30)])).toEqual([false, false]);
+    expect(found([mine], [income('2026-12-20', 30), income('2026-12-27', 30)])).toEqual([true, false]);
   });
 });

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyInstrumentChange, importOptionsSchema, sameOperations, sameTradeOtherTicker, type Instrument, type OperationData } from '@/shared';
+import { applyInstrumentChange, importOptionsSchema, sameOperations, type Instrument, type OperationData } from '@/shared';
 import { detectImportFormat, formatInstruments, previewFormat, readImportFormat } from '@/shared/cartera/importFormats.ts';
 import { parseCsv } from '../../lib/importTable.ts';
 import { linkedChange, nextLinks, readImportLinks, saveImportLinks } from './importLinks.ts';
@@ -87,7 +87,10 @@ describe('valores vinculados a mano al importar (315)', () => {
   });
   it('otra empresa, otro día, otra cantidad u otro bróker no son la misma', () => {
     const op = month(REVOLUT, 'Revolut|', start).cartera.ops[0]!, held = inst('KO', { name: 'Coca-Cola' }), mine = { ...op, ticker: 'KO', broker: 'DEGIRO' };
-    const same = (o: OperationData, i: Partial<Instrument> = {}, k: Partial<Instrument> = {}) => sameTradeOtherTicker([mine], [{ ...held, ...k }], [inst('AAPL', i)])(o);
+    const same = (o: OperationData, i: Partial<Instrument> = {}, k: Partial<Instrument> = {}) => {
+      const row = { line: 2, label: 'AAPL', errors: [], operation: o, proposed: o }, found = sameOperations([row], { registered: [mine], existing: [{ ...held, ...k }], incoming: [inst('AAPL', i)] });
+      return found.has(row) || found.asked.has(row);
+    };
     expect(same(op)).toBe(false);
     expect(same(op, { name: 'Coca-Cola Co.' })).toBe(true);
     expect(same(op, {}, { symbol: 'AAPL' })).toBe(true);

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApiError, api, type Session } from '../../api/client.ts';
-import { confirmAction, errorText, toast } from '../../components/feedback.tsx';
+import { confirmAction, formError, toast } from '../../components/feedback.tsx';
 import { forgetDevicePasskey } from '../auth/passkeyDevice.ts';
 import { addPasskeyOnThisDevice, isDuplicatePasskey } from '../auth/passkeys.ts';
 import { isPasskeyCancel, passkeysSupported } from '../auth/webauthn.ts';
@@ -49,7 +49,7 @@ export function PasskeySettings({ session }: { session: Session }) {
       if (rest.length === 0) forgetDevicePasskey();
       qc.setQueryData(['passkeys'], rest);
     },
-    onError: (err) => setError(errorText(err, 'No se ha podido borrar la llave.')),
+    onError: (err) => setError(formError(err, 'No se ha podido borrar la llave.')),
   });
 
   return (
