@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest';
+import { type Cell, detectColumns, type Field, parseTable } from './importTable.ts';
+
+/* Qué columna es cada título, solo o junto a otro que se le parece (467 y 468). */
+const TITLES: Record<Field | 'ninguno', string[]> = {
+  symbol: ['Ticker', 'TICKER', 'Símbolo', 'Symbol', 'Código'],
+  isin: ['ISIN', 'Isin'],
+  name: ['Nombre', 'Empresa', 'Compañía', 'Name', 'Acción', 'Valor'],
+  buy1: ['Compra 1', 'Compra 1 (€)', 'P. Compra 1', 'Precio de compra 1', 'P Com 1'],
+  buy2: ['Compra 2', 'Precio compra 2'],
+  buy3: ['Compra 3'],
+  brokerTarget: ['Precio objetivo', 'Objetivo', 'Objetivo (€)', 'P.O.', 'P.O. R4', 'Objetivo bróker', 'Objetivo ING', 'Objetivo venta', 'Precio objetivo EUR', 'Objetivo 2026'],
+  brokerName: ['Bróker', 'Broker'],
+  investAmount: ['A invertir (€)', 'Invertir €', 'Importe a invertir', 'Importe a invertir (por defecto 1500,5)'],
+  investFixed: ['Importe fijado'],
+  sharesOverride: ['Acciones fijadas', 'Acc compr'],
+  orderActive: ['Orden', 'Orden activa'],
+  orderPrice: ['Precio orden', 'Precio de orden', 'Precio límite'],
+  orderUntil: ['Hasta', 'Orden hasta', 'Vencimiento'],
+  sell1: ['Venta 1', 'Precio de venta 1'],
+  sell2: ['Venta 2'],
+  sell3: ['Venta 3'],
+  sellOrderActive: ['Orden venta'],
+  sellOrderPrice: ['Precio orden venta'],
+  sellOrderUntil: ['Venta hasta'],
+  notes: ['Notas', 'Nota', 'Observaciones', 'Comentarios'],
+  ninguno: ['Objetivo %', 'Objetivo (%)', '% objetivo', 'Objetivo peso', 'Peso objetivo', 'Objetivo compra', 'Objetivo cartera', 'Precio objetivo %', 'Peso', '% cartera', 'Cartera',
+    'Precio medio', 'Precio de compra', 'Precio compra', 'Precio actual', 'Precio', 'Cotización', 'Compra 1 (%)', '% Compra 1', 'Venta 1 %', 'Invertir %', 'Acciones', 'Títulos', 'Importe',
+    'Sector', 'Divisa', 'Bolsa', 'Fecha', 'Rentabilidad', 'Price', 'Average price', 'Weight', '% of portfolio', 'Target weight', 'Market value', 'Shares', 'Currency', 'Exchange'],
+};
+/** El que manda cuando el archivo trae los dos, en cualquier orden. */
+const PAIRS: [Field, string, string][] = [
+  ['symbol', 'Ticker', 'Código'], ['symbol', 'Símbolo', 'Código'],
+  ['name', 'Empresa', 'Valor'], ['name', 'Nombre', 'Acción'], ['name', 'Acción', 'Valor'],
+  ['brokerTarget', 'Precio objetivo', 'Objetivo venta'], ['brokerTarget', 'Precio objetivo', 'P.O. R4'], ['brokerTarget', 'P.O. R4', 'Objetivo 2026'],
+  ['brokerTarget', 'Precio objetivo', 'Objetivo %'], ['brokerTarget', 'Precio objetivo', 'Objetivo peso'],
+  ['buy1', 'Compra 1', 'Compra 1 (%)'], ['sell1', 'Venta 1', '% Venta 1'],
+  ['orderPrice', 'Precio orden', 'Precio límite'], ['orderUntil', 'Hasta', 'Vencimiento'], ['notes', 'Notas', 'Comentarios'],
+];
+const read = (header: string[], row: Cell[]) => parseTable([header, row])!.rows[0];
+
+describe('títulos de las columnas', () => {
+  it.each(Object.entries(TITLES).flatMap(([field, titles]) => titles.map((t) => [t, field])))('«%s» → %s', (title, field) => {
+    expect(detectColumns(['Sector', title])).toEqual(field === 'ninguno' ? {} : { [field]: 1 });
+  });
+
+  it.each(PAIRS)('%s: «%s» manda sobre «%s», esté donde esté', (field, wins, loses) => {
+    expect(detectColumns([wins, 'Sector', loses])[field]).toBe(0);
+    expect(detectColumns([loses, 'Sector', wins])[field]).toBe(2);
+  });
+
+  it('todos los campos a la vez, en cualquier orden, van cada uno a su columna', () => {
+    const { ninguno, ...fields } = TITLES;
+    const all: [string, string][] = [...Object.entries(fields).map(([f, t]): [string, string] => [f, t[0]!]), ...ninguno.map((t): [string, string] => ['ninguno', t])];
+    for (let turn = 0; turn < all.length; turn++) {
+      const order = [...all.slice(turn), ...all.slice(0, turn)];
+      for (const mixed of [order, order.toReversed()]) {
+        const found = detectColumns(mixed.map(([, t]) => t));
+        expect(Object.fromEntries(Object.entries(found).map(([f, i]) => [f, mixed[i]![0]]))).toEqual(Object.fromEntries(Object.keys(fields).map((f) => [f, f])));
+      }
+    }
+  });
+
+  it('el ISIN solo vale si no hay ticker: sin su columna o con la celda vacía', () => {
+    const isin = 'ES0113900J37';
+    for (const swap of [false, true]) {
+      const symbols = (ticker: Cell, code: Cell) => parseTable([swap ? ['ISIN', 'Ticker'] : ['Ticker', 'ISIN'], swap ? [code, ticker] : [ticker, code]])!.rows.map((r) => r.symbol);
+      expect(symbols('SAN', isin)).toEqual(['SAN']);
+      for (const blank of [null, '', ' – ', '#N/A']) expect(symbols(blank, 'es01 1390 0j37')).toEqual([isin]);
+      expect(symbols('SAN', null)).toEqual(['SAN']);
+      expect(symbols(null, 'pendiente')).toEqual([]);
+    }
+    expect(read(['Empresa', 'ISIN'], ['Santander', isin])).toEqual({ symbol: isin, name: 'Santander' });
+  });
+
+  it('el bróker sale del título solo si es el nombre de uno', () => {
+    const broker = (title: string) => read(['Ticker', title], ['SAN', 7])!;
+    expect(broker('P.O. R4')).toEqual({ symbol: 'SAN', brokerTarget: 7, brokerName: 'Renta 4' });
+    expect(broker('Objetivo ING')).toEqual({ symbol: 'SAN', brokerTarget: 7, brokerName: 'ING' });
+    for (const t of ['Precio objetivo', 'Objetivo bróker', 'Objetivo venta', 'Objetivo 2026', 'Precio objetivo EUR']) expect(broker(t), t).toEqual({ symbol: 'SAN', brokerTarget: 7 });
+    for (const t of ['Objetivo %', 'Objetivo peso', 'Objetivo compra']) expect(broker(t), t).toEqual({ symbol: 'SAN' });
+  });
+
+  it('«Valor» con cifras no es el nombre, y «Orden» con números es el de la fila', () => {
+    expect(read(['Ticker', 'Valor'], ['SAN', 1234.5])).toEqual({ symbol: 'SAN' });
+    expect(read(['Ticker', 'Valor'], ['SAN', '1.234,50 €'])).toEqual({ symbol: 'SAN' });
+    expect(read(['Ticker', 'Valor'], ['SAN', 'Santander'])).toEqual({ symbol: 'SAN', name: 'Santander' });
+    const orders = (...cells: Cell[]) => parseTable([['Ticker', 'Orden'], ...cells.map((c, i) => [`T${i}`, c])])!.rows.map((r) => r.orderActive);
+    expect(orders(1, 2, 3)).toEqual([undefined, undefined, undefined]);
+    expect(orders('1', '2')).toEqual([undefined, undefined]);
+    expect(orders(1, 0, 'Sí', 'No', '–')).toEqual([true, false, true, false, false]);
+  });
+});

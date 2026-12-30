@@ -152,7 +152,6 @@ export interface TouchedOrder {
   price: number;
   /** Acciones previstas para la compra (las fijadas a mano o las calculadas con el importe). */
   shares: number | null;
-  broker: string | null;
   /** Momento en que se detectó (ISO). */
   at: string;
   /** Descartada a mano: no se enseña, pero no se vuelve a apuntar mientras la orden siga igual. */

@@ -11,9 +11,10 @@ import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { redoLevel, undoLevel } from './sell.ts';
 import { errorText, toast } from '../../components/feedback.tsx';
+import { confirmLeave, letGo, mustAsk } from '../../components/unsaved.ts';
 import { HighlightsSkeleton, TableSkeleton } from '../../components/Skeleton.tsx';
 import { touchedKey, useTouchedOrders } from '../../components/TouchedOrders.tsx';
-import { Highlights, goToRow } from './Highlights.tsx';
+import { Highlights, goToRow, opensOnArrival, stayPut } from './Highlights.tsx';
 import { SideFilter, StatusFilter, filterRow, type Filter } from './StatusFilter.tsx';
 import { dayLabel } from '../../components/QuoteAge.tsx';
 import { TagFilters, filterMarket, rowType, type MarketFilter, type TypeFilter } from './TagFilters.tsx';
@@ -220,8 +221,17 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
     if (rows.some((row) => row.item.id === id)) {
       goToRow(id);
     } else {
-      showAll();
-      setLocateId(id);
+      const go = () => {
+        showAll();
+        setLocateId(id);
+      };
+      // Abrir otra ficha cierra la de ahora: se pregunta antes de quitar los filtros, no después.
+      if (!opensOnArrival() || !mustAsk()) return go();
+      void confirmLeave().then((ok) => {
+        if (!ok) return stayPut();
+        letGo();
+        go();
+      });
     }
   };
   useEffect(() => {

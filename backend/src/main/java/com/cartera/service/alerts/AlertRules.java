@@ -10,6 +10,8 @@ import com.cartera.dto.alerts.AlertDtos.AlertKind;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.math.BigDecimal;
+import java.math.MathContext;
+import java.math.RoundingMode;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.time.Duration;
@@ -435,7 +437,7 @@ public final class AlertRules {
             String body;
             if ("line".equals(kind)) {
                 title = name + (up ? ": ha roto al alza la línea de tendencia" : ": ha roto a la baja la línea de tendencia");
-                body = "Cotiza a %s; la línea está en %s.%s".formatted(money(price, cur), money(target, cur), note);
+                body = "Cotiza a %s; la línea está en %s.%s".formatted(money(price, cur), average(target, cur), note);
             } else if ("indicator".equals(kind)) {
                 String label = pa.ind().label() != null && !pa.ind().label().isBlank() ? pa.ind().label() : pa.ind().kind().toUpperCase(ES);
                 if ("line".equals(pa.ind().target()) && pa.ind().other() != null) {
@@ -445,7 +447,7 @@ public final class AlertRules {
                     body = "%s está en %s y %s en %s. Cotiza a %s.%s".formatted(label, plain(value), other, plain(target), money(price, cur), note);
                 } else if ("price".equals(pa.ind().target())) {
                     title = name + (up ? ": ha cruzado al alza " : ": ha cruzado a la baja ") + label;
-                    body = "Cotiza a %s; %s está en %s.%s".formatted(money(price, cur), label, money(target, cur), note);
+                    body = "Cotiza a %s; %s está en %s.%s".formatted(money(price, cur), label, average(target, cur), note);
                 } else {
                     title = name + ": " + label + (up ? " ha subido de " : " ha bajado de ") + plain(target);
                     body = "%s está en %s. Cotiza a %s.%s".formatted(label, plain(value), money(price, cur), note);
@@ -581,27 +583,40 @@ public final class AlertRules {
         return BigDecimal.valueOf(v).stripTrailingZeros().toPlainString();
     }
 
-    /** Importe con su divisa al estilo español ({@code 64,20 €}). Los peniques, como en la app: {@code 80,00 p}. */
+    /** Símbolo corto de cada divisa, el que pone el navegador; las demás salen con su código. */
+    private static final Map<String, String> SYMBOLS = Map.ofEntries(Map.entry("EUR", "€"), Map.entry("USD", "$"),
+            Map.entry("GBP", "£"), Map.entry("JPY", "¥"), Map.entry("CNY", "¥"), Map.entry("HKD", "$"), Map.entry("AUD", "$"),
+            Map.entry("CAD", "$"), Map.entry("NZD", "$"), Map.entry("SGD", "$"), Map.entry("MXN", "$"), Map.entry("ARS", "$"),
+            Map.entry("CLP", "$"), Map.entry("COP", "$"), Map.entry("TWD", "NT$"), Map.entry("BRL", "R$"), Map.entry("INR", "₹"),
+            Map.entry("KRW", "₩"), Map.entry("ILS", "₪"), Map.entry("TRY", "₺"), Map.entry("DKK", "kr"), Map.entry("SEK", "kr"),
+            Map.entry("NOK", "kr"), Map.entry("ISK", "kr"), Map.entry("CZK", "Kč"), Map.entry("HUF", "Ft"), Map.entry("PLN", "zł"),
+            Map.entry("THB", "฿"), Map.entry("ZAR", "R"), Map.entry("PHP", "₱"), Map.entry("IDR", "Rp"), Map.entry("MYR", "RM"));
+
+    /**
+     * Precio con su divisa, igual que en la ficha ({@code price} de {@code format.ts}; los casos de las dos, en
+     * {@code precios.json}): con todos sus decimales, dos como poco ({@code 64,20 €}, {@code 14,255 €}).
+     */
     static String money(double v, String currency) {
-        DecimalFormat f = new DecimalFormat("0.00", DecimalFormatSymbols.getInstance(ES));
         double abs = Math.abs(v);
-        // En precios ínfimos, los decimales que den tres cifras: «0,0000111 €», no «0,00 €».
-        f.setMaximumFractionDigits(abs > 0 && abs < 0.01 ? Math.min(12, 2 - (int) Math.floor(Math.log10(abs))) : abs < 10 ? 3 : 2);
-        if (currency == null) f.setMinimumFractionDigits(0);
-        // Como Intl en español: sin separador de miles por debajo de 10 000.
-        if (abs >= 10_000) {
-            f.setGroupingUsed(true);
-            f.setGroupingSize(3);
-        }
-        String n = f.format(v);
-        if (currency == null) return n;
-        String symbol = switch (currency) {
-            case "EUR" -> "€";
-            case "USD" -> "US$";
-            case "GBp" -> "p";
-            default -> currency;
-        };
-        return n + " " + symbol; // espacio duro, como Intl
+        // Siete cifras, las que da la fuente: 22.790000915527344 es 22,79. En precios ínfimos, los que den tres cifras.
+        int max = abs > 0 && abs < 0.001 ? Math.min(12, 2 - (int) Math.floor(Math.log10(abs))) : 6;
+        double seven = new BigDecimal(v).round(new MathContext(7, RoundingMode.HALF_UP)).doubleValue();
+        int decimals = new BigDecimal(seven).setScale(max, RoundingMode.HALF_UP).stripTrailingZeros().scale();
+        int digits = Math.max(abs < 10 ? 3 : 2, decimals);
+        DecimalFormat f = new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(ES));
+        f.setMaximumFractionDigits(digits);
+        String n = f.format(BigDecimal.valueOf(v).setScale(digits, RoundingMode.HALF_UP));
+        if (currency == null || currency.isEmpty()) return n;
+        String code = currency.toUpperCase(Locale.ROOT);
+        return n + "\u00a0" + (currency.equals("GBp") ? "p" : SYMBOLS.getOrDefault(code, code)); // espacio duro, como Intl
+    }
+
+    /** Precio calculado (el de una línea o una media), redondeado como una cotización: {@code avgPrice} de {@code format.ts}. */
+    static String average(double v, String currency) {
+        double abs = Math.abs(v);
+        BigDecimal exact = new BigDecimal(v);
+        return money((abs < 0.01 ? exact.round(new MathContext(3, RoundingMode.HALF_UP))
+                : exact.setScale(abs < 10 ? 3 : 2, RoundingMode.HALF_UP)).doubleValue(), currency);
     }
 
     /** Porcentaje (de una fracción) en positivo con un decimal como mucho: {@code 3,5 %}. */

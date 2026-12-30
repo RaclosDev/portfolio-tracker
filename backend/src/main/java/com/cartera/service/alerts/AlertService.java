@@ -660,7 +660,7 @@ public class AlertService {
             WatchItem i = byId.get(t.getItemId());
             return new TouchedOrderResponse(t.getItemId(), i.getList().getId(), i.getSymbol(), i.getTicker(),
                     i.getIsin(), i.getName(), t.getCurrency(), t.getOrderPrice(), t.getPrice(), t.getShares(),
-                    i.getBrokerName(), AlertRules.iso(t.getTouchedAt()), t.getSide());
+                    AlertRules.iso(t.getTouchedAt()), t.getSide());
         }).toList();
     }
 

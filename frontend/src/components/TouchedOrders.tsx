@@ -1,8 +1,9 @@
-import { displayTicker, type TouchedOrder } from '@/shared';
+import { displayTicker, type HoldingRow, type TouchedOrder } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api/client.ts';
+import { mainBroker } from '../features/items/boughtDraft.ts';
 import { price, timeAgo } from '../lib/format.ts';
 import { Dialog } from './Dialog.tsx';
 import { toastError } from './feedback.tsx';
@@ -90,8 +91,8 @@ export function TouchedOrdersButton({ onReview }: { onReview: (o: TouchedOrder) 
   );
 }
 
-/** Datos con los que se abre la operación (compra o venta) en la cartera a partir de una orden tocada. */
-export function touchedDraft(o: TouchedOrder) {
+/** Datos con los que se abre la operación (compra o venta) en la cartera a partir de una orden tocada; `held`, si ya lo tienes. */
+export function touchedDraft(o: TouchedOrder, held?: HoldingRow) {
   return {
     type: isSell(o) ? ('sell' as const) : ('buy' as const),
     ticker: displayTicker(o),
@@ -102,7 +103,8 @@ export function touchedDraft(o: TouchedOrder) {
     shares: o.shares ?? undefined,
     price: o.orderPrice,
     date: localDate(o.at),
-    broker: o.broker,
+    // Como «Compra» y «Venta» en la ficha: la venta, de tu bróker principal; la compra lo pone el alta.
+    ...(isSell(o) && held && { broker: mainBroker(held.ledger).broker }),
     note: `Tu orden de ${isSell(o) ? 'venta' : 'compra'} a ${price(o.orderPrice, o.currency)} se tocó el ${new Date(o.at).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}. Revisa los datos con los del banco (acciones, precio, comisión, cambio…) antes de guardar.`,
   };
 }

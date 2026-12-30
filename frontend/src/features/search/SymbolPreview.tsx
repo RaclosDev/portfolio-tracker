@@ -6,7 +6,7 @@ import { ApiError, api } from '../../api/client.ts';
 import { useItems } from '../../api/hooks.ts';
 import { useBackClose } from '../../components/backClose.ts';
 import { Icon } from '../../components/Icon.tsx';
-import { confirmLeave } from '../../components/unsaved.ts';
+import { confirmLeave, LeaveLayer } from '../../components/unsaved.ts';
 import { useMenuPopover } from '../../components/useMenuPopover.ts';
 import { useRecentSymbols } from '../../lib/recentSymbols.ts';
 import { onOwnCancel } from '../../lib/ownCancel.ts';
@@ -31,7 +31,7 @@ export interface PreviewPick {
 type ListOption = { id: number; name: string; itemCount: number };
 
 /** Con algo a medio escribir, antes se guarda o se pregunta. */
-const leaving = (then: () => void) => void confirmLeave().then((ok) => { if (ok) then(); });
+const leaving = (then: () => void) => void confirmLeave('preview').then((ok) => { if (ok) then(); });
 
 export function SymbolPreview({ pick, existing: inOpenList, saved, settings, lists, listId, holdings, onBought, onSold, onIncome, onAdd, onNewList, onEdit, onPick, onClose }: {
   pick: PreviewPick;
@@ -222,7 +222,7 @@ export function SymbolPreview({ pick, existing: inOpenList, saved, settings, lis
       }}
     >
       {row ? (
-        <ValueExpanded
+        <LeaveLayer value="preview"><ValueExpanded
           key={symbol}
           row={row}
           rail={rail}
@@ -235,7 +235,7 @@ export function SymbolPreview({ pick, existing: inOpenList, saved, settings, lis
           onSold={holding && (() => onSold(row, holding))}
           onIncome={holding && (() => onIncome(row, holding))}
           actions={shown.twoLines ? <div className="preview__lists">{actions}</div> : actions}
-        />
+        /></LeaveLayer>
       ) : (
         <div className="preview__state">
           <header className="preview__state-head">
