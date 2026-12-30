@@ -1,6 +1,6 @@
 import { z } from '../zod.ts';
 import { cents } from './money.ts';
-import { identityByTicker, MINOR_CURRENCIES, MINOR_RATE_FROM } from './ledger.ts';
+import { identityByTicker, MINOR_CURRENCIES, MINOR_RATE_FROM, paidFor } from './ledger.ts';
 import { companyKey } from './exposure.ts';
 import { INSTRUMENT_KINDS, INSTRUMENT_KIND_LABELS } from './kind.ts';
 import { OPERATION_LABELS, OPERATION_TYPES, isIncome, type OperationType } from './operations.ts';
@@ -822,7 +822,7 @@ export function contraryFigures({ shares, price, amount, fees, fx, fileFx, curre
 }): string | undefined {
   if (!shares || !price || !amount) return undefined;
   const total = Math.abs(shares * price), paid = Math.abs(amount);
-  const near = (v: number, fee: number) => Math.abs(paid - v) <= v * 0.005 + fee * 1.1 + 0.02;
+  const near = (v: number, fee: number) => paidFor(paid, v, fee);
   const euros = amountCurrency === 'EUR', rate = euros ? fx : 1;
   if (near(total / rate, fees / rate)) return undefined;
   if (currency === 'EUR') {

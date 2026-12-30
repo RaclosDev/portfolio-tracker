@@ -67,4 +67,10 @@ describe('en qué divisa está cada compra', () => {
       if (own === quoted || own === 'EUR' && i < 3) expect(after).toBeCloseTo(expected[i]!, 1);
     });
   });
+
+  it.each([[100, 45.12, 4512.34], [37, 155.43, 5751.07]])('%d a %d, con el precio redondeado por el bróker y un total de %d, también es en euros', (shares, price, amountEur) => {
+    const buy: OperationInput = { date: '2026-01-10', ticker: 'X', type: 'buy', shares, price, fees: 0, fxRate: 1, amountEur };
+    const t = computeLedger(ops([buy]), [{ ticker: 'X', symbol: 'X', isin: null, currency: 'EUR' }]).tickers[0]!;
+    expect(averageNativePrice(t, 'USD', 1.2)).toBeCloseTo(amountEur / shares * 1.2, 6);
+  });
 });
