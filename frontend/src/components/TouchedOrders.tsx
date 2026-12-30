@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api/client.ts';
-import { mainBroker } from '../features/items/boughtDraft.ts';
+import type { OperationDraft } from '../features/cartera/OperationDialog.tsx';
+import { boughtDraft, soldDraft } from '../features/items/boughtDraft.ts';
 import { price, timeAgo } from '../lib/format.ts';
 import { Dialog } from './Dialog.tsx';
 import { toastError } from './feedback.tsx';
@@ -91,20 +92,20 @@ export function TouchedOrdersButton({ onReview }: { onReview: (o: TouchedOrder) 
   );
 }
 
-/** Datos con los que se abre la operación (compra o venta) en la cartera a partir de una orden tocada; `held`, si ya lo tienes. */
-export function touchedDraft(o: TouchedOrder, held?: HoldingRow) {
+/**
+ * Datos con los que se abre la operación en la cartera a partir de una orden tocada: los mismos que «Compra» y «Venta» en
+ * la ficha (`held`, si ya lo tienes), con el precio, el día y el aviso de la orden.
+ */
+export function touchedDraft(o: TouchedOrder, held?: HoldingRow): OperationDraft {
+  const { symbol, isin, currency, orderPrice } = o;
+  const sell = isSell(o);
   return {
-    type: isSell(o) ? ('sell' as const) : ('buy' as const),
-    ticker: displayTicker(o),
-    symbol: o.symbol,
-    isin: o.isin,
-    name: o.name,
-    currency: o.currency,
-    shares: o.shares ?? undefined,
-    price: o.orderPrice,
+    ...(sell && held
+      ? soldDraft({ item: { symbol, isin, sellOrderActive: true, sellOrderPrice: orderPrice }, quote: { currency }, metrics: { sellOrderExpired: false } }, held)
+      : boughtDraft({ item: o, quote: { currency }, metrics: { shares: o.shares, entryPrice: orderPrice } })),
+    type: sell ? 'sell' : 'buy',
+    price: orderPrice,
     date: localDate(o.at),
-    // Como «Compra» y «Venta» en la ficha: la venta, de tu bróker principal; la compra lo pone el alta.
-    ...(isSell(o) && held && { broker: mainBroker(held.ledger).broker }),
     note: `Tu orden de ${isSell(o) ? 'venta' : 'compra'} a ${price(o.orderPrice, o.currency)} se tocó el ${new Date(o.at).toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}. Revisa los datos con los del banco (acciones, precio, comisión, cambio…) antes de guardar.`,
   };
 }
