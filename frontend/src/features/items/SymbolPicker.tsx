@@ -1,6 +1,6 @@
 import type { Listing, SymbolSearchResult } from '@/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { api, DEMO } from '../../api/client.ts';
 import { price } from '../../lib/format.ts';
 import { useDebounced } from '../../lib/useDebounced.ts';
@@ -133,7 +133,10 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
   // Una sola bolsa: no hay nada que elegir.
   const only = product && !listings.isFetching && options.length === 2 ? options[1] : undefined;
 
+  /** Acaba de elegirse uno: si no vale, la lista no vuelve a salir encima del motivo. */
+  const picked = useRef(false);
   const pick = (r: SymbolSearchResult) => {
+    picked.current = true;
     onPick(r);
     setProduct(null);
     setOpen(false);
@@ -157,7 +160,10 @@ export function SymbolPicker({ value, onChange, onPick, autoFocus, inputId = 'sy
     pick({ symbol: l.symbol, name: product!.name, exchange: l.exchange, type: l.type ?? product!.type, isin: (fromProduct ? product!.product?.isin : l.isin) ?? null });
   };
   // Se ha intentado guardar sin elegir: los resultados de lo escrito vuelven a salir.
-  useEffect(() => { if (errorId && value.trim()) setOpen(true); }, [errorId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (errorId && value.trim() && !picked.current) setOpen(true);
+    picked.current = false;
+  }, [errorId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [entered, setEntered] = useState<string | null>(null);
   const first = entered != null && entered === value && listIsCurrent ? options[0] : undefined;
   useEffect(() => {
