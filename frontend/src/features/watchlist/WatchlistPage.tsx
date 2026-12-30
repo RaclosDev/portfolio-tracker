@@ -1,9 +1,10 @@
 import { displayTicker, type HoldingRow, type Settings, type WatchlistRow, type WatchlistView } from '@/shared';
 import { createLevelSaver, withLevelEdits, type LevelEdits } from './levelEdits.ts';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, DEMO } from '../../api/client.ts';
 import { useSaveItem } from '../../api/hooks.ts';
+import { useSparklines } from '../../api/sparklines.ts';
 import { beforeAsking } from '../../api/userData.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
@@ -167,13 +168,7 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   }, [touchKey]);
 
   const symbols = useMemo(() => (view?.rows ?? []).map((r) => r.item.symbol).sort(), [view]);
-  const sparks = useQuery({
-    queryKey: ['sparks', symbols.join(',')],
-    queryFn: () => api.sparklines(symbols),
-    enabled: symbols.length > 0,
-    staleTime: 30 * 60_000,
-    refetchInterval: 30 * 60_000,
-  });
+  const sparks = useSparklines(symbols, '3m');
 
   // Filtros por etiqueta: se aplican antes de las tarjetas, que cuentan sobre lo filtrado.
   const tagged = useMemo(

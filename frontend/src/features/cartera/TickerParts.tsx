@@ -25,7 +25,7 @@ import { formError } from '../../components/feedback.tsx';
 import { BackClose } from '../../components/backClose.ts';
 import { askDiscard, useUnsaved } from '../../components/unsaved.ts';
 import { heldFor } from './heldFor.ts';
-import { ratioLabel } from './operationCurrency.ts';
+import { fixedCurrency, inOther, ratioLabel } from './operationCurrency.ts';
 import { QuoteSymbolField } from './QuoteSymbolField.tsx';
 
 /** Posiciones del fondo que se ven sin desplegar la lista entera. */
@@ -315,11 +315,12 @@ function InstrumentFields({ model, ticker, compact, onDiscard }: { model: Carter
   // Solo lo que escribe el usuario: el nombre y la divisa también los rellena la cotización.
   const [dirty, setDirty] = useState(false);
   useUnsaved(dirty);
+  const fixed = fixedCurrency(model.view.operations, inst);
   const acceptQuote = useCallback((quote: Quote | null) => {
     if (!quote) return;
     setName((current) => current || quote.name || '');
-    if (quote.currency) setCurrency(quote.currency);
-  }, []);
+    if (quote.currency && !inOther(fixed, quote.currency)) setCurrency(quote.currency);
+  }, [fixed]);
   const sectors = [...new Set(model.view.instruments.map((i) => i.sector).filter((s): s is string => !!s))].sort();
   const grid = compact ? 'form-pair' : 'grid-3';
 

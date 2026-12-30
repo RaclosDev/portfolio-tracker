@@ -3,7 +3,8 @@ import { averageNativePrice, brokerShares, DEFAULT_SETTINGS, DEFAULT_TAG_NAMES, 
 import { CompanyLogo } from '../../components/CompanyLogo.tsx';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { useItems, useSettings, useSparklines1y } from '../../api/hooks.ts';
+import { useItems, useSettings } from '../../api/hooks.ts';
+import { useSparklines } from '../../api/sparklines.ts';
 import { sellListing } from './watchItem.ts';
 import type { TypeFilter } from '../watchlist/TagFilters.tsx';
 import { Icon } from '../../components/Icon.tsx';
@@ -121,7 +122,7 @@ export function HoldingsView({ model, onOpen, onTag, expanded }: { model: Carter
   const second = (r: HoldingRow) => !!r.inTransit && open.some((x) => x.ticker === r.ticker);
   const held = heldCount(model.valuation);
   const symbols = open.map((r) => r.instrument?.symbol).filter((x): x is string => !!x);
-  const sparks = useSparklines1y(symbols);
+  const sparks = useSparklines(symbols, '1y');
   const maxValue = Math.max(0, ...rows.map((r) => r.valueEur ?? 0));
   const maxHist = Math.max(0, ...rows.map((r) => Math.abs(r.historicEur ?? 0)));
   const income = (r: HoldingRow) => r.ledger.dividendsEur + r.ledger.otherIncomeEur;

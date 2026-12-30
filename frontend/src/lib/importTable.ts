@@ -3,7 +3,7 @@
  * el que exporta esta app u otros parecidos) y convierte cada fila en un valor para importar.
  * Funciones puras: no leen ficheros ni llaman a la API.
  */
-import type { ImportRow } from '@/shared';
+import { buyOrderFields, orderToSave, sellOrderFields, type ImportRow, type Item, type Order } from '@/shared';
 import { parseDecimal } from './format.ts';
 
 export type Cell = string | number | boolean | Date | null | undefined;
@@ -113,6 +113,13 @@ function brokerFromHeader(h: Cell): string | null {
 /** El importe por defecto que había al exportar, escrito en el título de la columna. */
 const defaultFromHeader = (h: Cell) => parseDecimal(String(h ?? '').match(/por defecto ([\d.,]+)/i)?.[1] ?? '');
 
+/** Qué divisa lleva escrita un importe («1.500,00 €», «USD 3000»); '' si ninguna. */
+const UNITS: Record<string, string> = { '€': 'EUR', EURO: 'EUR', EUROS: 'EUR', $: 'USD', US$: 'USD', '£': 'GBP' };
+const unitOf = (v: Cell) => {
+  const unit = typeof v === 'string' && /\d/.test(v) && !isError(v) ? v.replace(/[\d.,+\-\s]/g, '').toUpperCase() : '';
+  return UNITS[unit] ?? unit;
+};
+
 const isError = (v: Cell) => typeof v === 'string' && /^#(VALUE|N\/A|DIV\/0|REF|NAME|NUM|NULL)/i.test(v.trim());
 
 const text = (v: Cell): string | null => {
@@ -212,8 +219,10 @@ export interface ParsedTable {
   skipped: number;
   /** Ejemplos de números y fechas con dos lecturas que ni su columna ni el resto del fichero aclaran: hay que elegir. */
   doubts: { decimal: string | null; dates: string | null };
-  /** Lo que se queda fuera: fechas que no existen y el precio de una orden que dice que no. */
+  /** Lo que se queda fuera: fechas que no existen, el precio de una orden que dice que no y los importes en otra divisa. */
   warnings: string[];
+  /** Importes de filas sin fijar cuando el archivo no dice cuál era el de por defecto: solo cuentan si no son lo guardado (`overStored`). */
+  unsureInvest: Map<string, number>;
 }
 
 const NUMBER_FIELDS: readonly Field[] = ['buy1', 'buy2', 'buy3', 'brokerTarget', 'investAmount', 'sharesOverride', 'orderPrice', 'sell1', 'sell2', 'sell3', 'sellOrderPrice'];
@@ -241,9 +250,9 @@ function readings<T extends string>(
 /**
  * Busca la fila de títulos (la primera, entre las 15 primeras, que tenga columna de ticker) y
  * convierte las filas siguientes. Las celdas vacías no se envían: así no se borra nada al importar.
- * `choice` es lo que ha elegido el usuario para los números y las fechas dudosos (ver `doubts`).
+ * `choice` es lo que ha elegido el usuario para los números y las fechas dudosos (ver `doubts`); `base`, su divisa base.
  */
-export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator; dates?: DateOrder } = {}): ParsedTable | null {
+export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator; dates?: DateOrder; base?: string } = {}): ParsedTable | null {
   const headerRow = data.slice(0, 15).findIndex((r) => detectColumns(r).symbol != null);
   if (headerRow < 0) return null;
   const header = data[headerRow]!;
@@ -253,10 +262,26 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
   const seen = new Set<string>();
   const rows: ImportRow[] = [];
   let skipped = 0;
-  const body = data.slice(headerRow + 1);
+  const base = choice.base ?? 'EUR';
+  const amounts = [columns.investAmount, columns.investFixed].filter((c): c is number => c != null);
+  const original = data.slice(headerRow + 1);
+  // Los importes, sin la divisa que lleven escrita: al guardarlo como CSV sale «3.000,00 USD».
+  const body = original.map((r) => (amounts.some((c) => unitOf(r[c])) ? r.map((v, i) => (amounts.includes(i) && unitOf(v) ? String(v).replace(/[^\d.,+-]/g, '') : v)) : r));
   const decimals = readings(columns, NUMBER_FIELDS, body, (v) => separatorOf(digits(v)), choice.decimal);
   const dates = readings(columns, DATE_FIELDS, body, dateOrderOf, choice.dates);
   const warnings: string[] = [];
+  const unsureInvest = new Map<string, number>();
+  /** Sin el importe por defecto en el título (otro título, o un Excel de antes), el que se repite en las filas sin fijar. */
+  const repeated = () => {
+    const times = new Map<number, number>();
+    for (const r of body) {
+      const n = columns.investFixed == null || yes(r[columns.investFixed]) ? null : number(r[columns.investAmount!], decimals.of.investAmount ?? 'comma');
+      if (n != null) times.set(n, (times.get(n) ?? 0) + 1);
+    }
+    const [most] = [...times].sort((a, b) => b[1] - a[1]);
+    return most && most[1] > 1 ? most[0] : null;
+  };
+  const likelyInvest = columns.investAmount != null && usualInvest == null ? repeated() : null;
 
   for (const [index, r] of body.entries()) {
     const get = (f: Field) => (columns[f] == null ? undefined : r[columns[f]!]);
@@ -301,9 +326,20 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
       const written = num('investFixed');
       const changed = invest != null && usualInvest != null && Math.abs(invest - usualInvest) >= 0.005;
       if (written != null) invest = written;
-      else if (!changed && !yes(get('investFixed'))) invest = null;
+      else if (!changed && !yes(get('investFixed'))) {
+        if (invest && invest > 0 && usualInvest == null && invest !== likelyInvest) unsureInvest.set(symbol, invest);
+        invest = null;
+      }
     }
     if (invest && invest > 0) row.investAmount = invest;
+    if (row.investAmount != null || unsureInvest.has(symbol)) {
+      const foreign = amounts.map((c) => original[index]![c]).find((v) => unitOf(v) && unitOf(v) !== base);
+      if (foreign != null) {
+        warnings.push(`Fila ${headerRow + index + 2}: «${text(foreign)}» no está en ${base} y no se importa.`);
+        delete row.investAmount;
+        unsureInvest.delete(symbol);
+      }
+    }
     const shares = num('sharesOverride');
     if (shares && shares > 0) row.sharesOverride = Math.round(shares);
     const until = day('orderUntil');
@@ -333,7 +369,35 @@ export function parseTable(data: Cell[][], choice: { decimal?: DecimalSeparator;
     if (notes) row.notes = notes.slice(0, 2000);
     rows.push(row);
   }
-  return { columns, headerRow, rows, skipped, doubts: { decimal: decimals.doubt, dates: dates.doubt }, warnings };
+  return { columns, headerRow, rows, skipped, doubts: { decimal: decimals.doubt, dates: dates.doubt }, warnings, unsureInvest };
+}
+
+type StoredOrder = Order & { levels: readonly number[] };
+
+/**
+ * La orden que queda al importar una fila sobre lo guardado; null si la fila no dice nada de ella. Un precio nuevo es otra
+ * orden, y no hereda la fecha de la anterior; repetir el que había la conserva, si no ha pasado ya.
+ */
+function importedOrder(says: boolean | undefined, price: number | null | undefined, until: string | null | undefined, stored: StoredOrder | null, levels: readonly number[] | undefined, today: string): Order | null {
+  if (says == null) return null;
+  const old = stored?.active ? stored : null;
+  if (says && old && price == null && until == null) return old;
+  const same = price == null || (price === old?.price && old.until != null && old.until >= today);
+  return orderToSave(says, price ?? old?.price, until ?? (same ? old?.until : null), levels ?? stored?.levels);
+}
+
+/** La fila como quedará guardada sobre el valor que ya está en la lista (`stored`), si está: es lo que se enseña y lo que se manda. */
+export function overStored(row: ImportRow, stored: Item | undefined, { today, defaultInvest, unsure }: { today: string; defaultInvest: number; unsure?: number }): ImportRow {
+  const buy = importedOrder(row.orderActive, row.orderPrice, row.orderUntil, stored
+    ? { active: stored.orderActive, price: stored.orderPrice, until: stored.orderUntil, levels: stored.buyPrices } : null, row.buyPrices, today);
+  const sell = importedOrder(row.sellOrderActive, row.sellOrderPrice, row.sellOrderUntil, stored
+    ? { active: stored.sellOrderActive, price: stored.sellOrderPrice, until: stored.sellOrderUntil, levels: stored.sellPrices } : null, row.sellPrices, today);
+  return {
+    ...row,
+    ...(buy && buyOrderFields(buy)),
+    ...(sell && sellOrderFields(sell)),
+    ...(unsure != null && unsure !== (stored?.investAmount ?? defaultInvest) ? { investAmount: unsure } : {}),
+  };
 }
 
 /**
