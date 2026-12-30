@@ -244,8 +244,15 @@ function AppScreen({ route }: { route: AppRoute }) {
   const reviewTouched = async (o: TouchedOrder) => {
     const model = await loadedModel();
     if (!model) return;
+    const find = holdingFinder(model.valuation.open);
+    let held = find(o.symbol, o.isin);
+    // Sin ISIN guardado, el de la cotización, como en la tabla: puede que lo tengas en otra bolsa.
+    if (!held && !o.isin) {
+      const quotes = await qc.fetchQuery({ queryKey: ['portfolio-symbol', o.symbol], queryFn: () => api.quotes([o.symbol]), staleTime: 60_000 }).catch(() => []);
+      held = find(o.symbol, quotes[0]?.isin);
+    }
     setBuyDraft({
-      ...touchedDraft(o, holdingFinder(model.valuation.open)(o.symbol, o.isin)),
+      ...touchedDraft(o, held),
       onSaved: (op) => {
         // La orden ya está en la cartera: se quita de la ficha y de la lista de tocadas.
         const sell = o.side === 'sell';
