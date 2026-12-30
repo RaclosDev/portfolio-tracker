@@ -135,6 +135,23 @@ export function eventBar(dates: string[], date: string, step: Step, n = 1): numb
 }
 
 /**
+ * Compras y ventas, juntas por vela y lado: cada una en la vela que contiene su fecha. `end`: en la repetición, el primer
+ * día que aún no se enseña; lo de ese día en adelante no sale.
+ */
+export function markBars<S extends string>(dates: string[], marks: readonly { date: string; side: S }[], end?: string): { bar: number; side: S; n: number }[] {
+  const grouped = new Map<string, { bar: number; side: S; n: number }>();
+  const days = dates.map((t) => ({ t: t.slice(0, 10) }));
+  for (const m of marks) {
+    const bar = end && m.date >= end ? -1 : indexAtOrBefore(days, m.date);
+    if (bar < 0) continue;
+    const g = grouped.get(`${bar}-${m.side}`) ?? { bar, side: m.side, n: 0 };
+    g.n++;
+    grouped.set(`${bar}-${m.side}`, g);
+  }
+  return [...grouped.values()].sort((a, b) => a.bar - b.bar);
+}
+
+/**
  * Mete el último precio en directo en las velas diarias o intradía: actualiza la vela en curso o abre la
  * siguiente. Un precio anterior a la última vela no cambia nada; sin hora, solo se toca la vela en curso.
  */

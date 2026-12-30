@@ -106,6 +106,18 @@ describe('sin velas bastantes, el horario de la bolsa', () => {
     expect(chartGrid('SAN.MC', 60, []).slots).toEqual(hours);
     expect(chartGrid('SAN.MC', 60, ['2026-12-22T08:00Z', '2026-12-22T09:00Z', '2026-12-23T08:00Z'].map((t) => ({ t }))).slots).toEqual(hours);
   });
+  const at = (day: string, hours: string[]) => hours.map((h) => ({ t: `${day}T${h}Z` }));
+  it('recién salido a bolsa con horario ampliado, también las velas de fuera de la sesión que ya ha tenido', () => {
+    const first = at('2026-12-22', ['12:00', '13:00', '14:30', '15:30']);
+    expect(chartGrid('AAPL', 60, first).slots).toEqual([420, 480, 570, 630, 690, 750, 810, 870, 930]);
+    // La vela suelta con la hora del último precio no cuenta.
+    expect(chartGrid('AAPL', 60, [...first, { t: '2026-12-22T15:47Z' }]).slots).toEqual(chartGrid('AAPL', 60, first).slots);
+  });
+  it('recién salido a una bolsa sin horario conocido, las de su primera sesión y no las 24 horas', () => {
+    const day = ['00:00', '01:00', '02:00', '03:00', '04:00', '05:00', '06:00'];
+    expect(chartGrid('005930.KS', 60, [...at('2026-12-22', day), ...at('2026-12-23', ['00:00'])]).slots).toEqual([540, 600, 660, 720, 780, 840, 900]);
+    expect(chartGrid('005930.KS', 60, at('2026-12-22', day)).slots).toHaveLength(24);
+  });
   it('una media jornada no cambia las velas de las demás', () => {
     const all = series.find((s) => s.key === 'AAPL 1h')!.all;
     // El 27 de noviembre Nueva York cerró a las 13:00.
