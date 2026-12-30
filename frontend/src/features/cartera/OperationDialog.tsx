@@ -8,6 +8,7 @@ import {
   isIncome,
   KNOWN_BROKERS,
   localToday,
+  sharesAt,
   OPERATION_LABELS,
   OPERATION_TYPES,
   operationInputSchema,
@@ -43,6 +44,8 @@ import { draftInstrument, freeTicker, proposeTicker } from './proposeTicker.ts';
 import { tradeTotal } from './tradeTotal.ts';
 import { scrollBehavior } from '../../lib/motion.ts';
 import { currencyCode } from './currencyCode.ts';
+import { knownBroker } from './knownBroker.ts';
+import { shownFields, shownOnly } from './shownOnly.ts';
 import { checkOperation, type OperationField, type OperationProblem } from './operationCheck.ts';
 
 /** Campo del formulario de cada dato que puede rechazar el servidor. */
@@ -109,7 +112,6 @@ export interface Holding {
   currency: string;
   /** El bróker donde tienes más: se propone al vender o apuntar un cobro. */
   broker?: string | null;
-  sharesByBroker?: Record<string, number>;
   /** Para decir cómo quedaría el precio medio al comprar más. */
   ledger: HoldingRow['ledger'];
   fxRate: number | null;
@@ -245,9 +247,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [grossDraft]);
   const foreign = currency !== 'EUR';
-  const income = isIncome(type);
-  const transfer = type === 'transfer_out' || type === 'transfer_in';
-  const trade = type === 'buy' || type === 'sell' || transfer;
+  const { income, transfer, trade, withShares, fees: withFees } = shownFields(type);
   // Reembolso de un fondo: la gestora retiene el 19 % de la ganancia y la Renta lo descuenta de la cuota.
   const fund = instrumentKind(known ?? { ticker: t, symbol: quoteSymbol || null, name }) === 'FUND';
   const fundSale = type === 'sell' && (op?.withholdingEs != null || fund);
@@ -327,10 +327,8 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
   const brokerOptions = [...new Set([...brokers, ...KNOWN_BROKERS])];
   const held = holdings.find((h) => h.ticker === t || h.members.includes(t));
   // Una venta es de un solo bróker: «todas» son las que hay en el elegido.
-  // «degiro» es el «DEGIRO» que ya tienes.
-  const brokerName = brokerOptions.find((b) => b.toLowerCase() === broker.trim().toLowerCase()) ?? broker.trim();
-  const inBroker = held?.sharesByBroker?.[brokerName];
-  const sellable = held ? tidy(Math.min(inBroker ?? held.shares, held.shares)) : 0;
+  const brokerName = knownBroker(broker, brokers);
+  const sellable = held ? tidy(sharesAt(held.ledger, brokerName)) : 0;
   // Al elegir un valor que ya tienes, su bróker sale puesto; el escrito a mano y el del borrador (o que venga por elegir) se respetan.
   const brokerFor = useRef(t);
   useEffect(() => {
@@ -408,7 +406,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
     setFieldError(null);
     const problem = checkOperation({
       date,
-      type, ticker: t, shares, price: priceRaw, fees, ratio, currency, quoteVerified, withoutQuote, needsQuote, fx: fxN, dayOrder, transferRef,
+      type, ticker: t, shares, price: priceRaw, fees: withFees ? fees : '', ratio, currency, quoteVerified, withoutQuote, needsQuote, fx: fxN, dayOrder, transferRef,
       amounts: income ? [['op-gross', amount], ['op-wh-es', whEs], ['op-wh-f', whForeign]] : trade ? [['op-amount', amountShown], ...(fundSale ? [['op-wh-sale', whEs] as [OperationField, string]] : [])] : [],
     });
     if (problem) {
@@ -417,18 +415,18 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       if (field && document.getElementById(field)) return setFieldError({ ...problem, field });
       return setError(problem.message);
     }
-    const data: OperationInput = {
+    const data = shownOnly({
       date,
       ticker: t,
       type,
-      shares: trade || type === 'scrip' ? n(shares) : null,
-      price: trade ? n(priceRaw) : null,
+      shares: n(shares),
+      price: n(priceRaw),
       fees: n(fees) ?? 0,
-      fxRate: trade ? (fxN ?? 1) : income ? 1 : (op?.fxRate ?? 1),
-      amountEur: type === 'scrip' || type === 'split' ? 0 : (parseMoney(amountShown) ?? 0),
-      withholdingEs: income || fundSale ? parseMoney(whEs) : null,
-      withholdingForeign: income ? parseMoney(whForeign) : null,
-      splitRatio: type === 'split' ? ratioParsed.value : null,
+      fxRate: fxN ?? 1,
+      amountEur: parseMoney(amountShown) ?? 0,
+      withholdingEs: parseMoney(whEs),
+      withholdingForeign: parseMoney(whForeign),
+      splitRatio: ratioParsed.value,
       broker: brokerName || null,
       notes: notes.trim() || null,
       needsReview: review,
@@ -436,12 +434,12 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
       sourceRef: op?.sourceRef ?? null,
       lotRef: type === 'scrip' ? (op?.lotRef ?? null) : null,
       dayOrder: dayOrder.trim() ? Number(dayOrder.trim()) : null,
-      transferRef: transfer ? transferRef.trim() || null : null,
+      transferRef: transferRef.trim() || null,
       // La versión con la que se abrió: si otra pestaña la ha cambiado después, el servidor no la pisa (409).
       ...(op?.version != null ? { version: latest.current ?? op.version } : {}),
-    };
+    }, fundSale, op);
     const own = withRate && fixedCurrency(registered, known, op.id);
-    const instrument = { symbol: quoteSymbol.trim() || null, name, currency: own || currency, ...(isin ? { isin } : {}) };
+    const instrument = { symbol: quoteSymbol.trim() || null, name, ...(withShares || !known ? { currency: own || currency } : {}), ...(isin ? { isin } : {}) };
     const payload = JSON.stringify([data, instrument]);
     sent.current.add(payload);
     sending.current = true;
@@ -676,7 +674,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
           {fieldMessage('op-transfer-ref')}
           <span className="field__help">La misma en la salida y en la entrada. Apunta primero la salida.</span>
         </div>}
-        {(trade || type === 'scrip') && (
+        {withShares && (
           <fieldset className="form__section">
             <legend className="sr-only">Importe</legend>
             <div className="op-pair">
@@ -857,7 +855,7 @@ export function OperationDialog({ operation: op, draft, instruments, brokers, ho
               </datalist>
               <span className="field__help">{known ? (known.name ?? known.symbol ?? ' ') : t ? 'Valor nuevo' : 'Se rellena al elegir el valor'}</span>
             </div>
-            {(trade || type === 'scrip') && <div className="field">
+            {withShares && <div className="field">
               <label htmlFor="op-currency">Divisa del precio</label>
               <input id="op-currency" list="op-currencies" maxLength={3} value={currencyRaw} onChange={(e) => { setCurrency(e.target.value); }} onBlur={() => setCurrency(currency)} {...invalid('op-currency')} />
               {fieldMessage('op-currency')}
