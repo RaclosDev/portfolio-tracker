@@ -24,17 +24,29 @@ public final class Metrics {
     }
 
     /**
+     * Un % (de una fracción) como se enseña, con un decimal. El tramo se decide con él: dos «-5,0 %» no pueden ser «Muy
+     * cerca» y «Cerca». La misma cuenta que {@code calc.ts}.
+     */
+    public static double shownPct(double fraction) {
+        return Math.floor(fraction * 1000 + 0.5) / 10;
+    }
+
+    /** Tramo de lo que falta hasta un nivel. */
+    private static LevelStatus bandOf(double missing, Settings.Bands bands) {
+        double shown = shownPct(missing);
+        double near = Math.max(bands.near(), bands.veryNear());
+        if (shown <= bands.veryNear()) return LevelStatus.veryNear;
+        if (shown <= near) return LevelStatus.near;
+        return shown <= Math.max(bands.far(), near) ? LevelStatus.far : LevelStatus.veryFar;
+    }
+
+    /**
      * Estado de un nivel de compra respecto al precio actual:
-     * en zona (precio ≤ nivel) · muy cerca (≤ veryNear %) · cerca (≤ near %) · lejos (≤ far %) · muy lejos.
+     * en zona (precio ≤ nivel, sin redondear) · muy cerca (≤ veryNear %) · cerca (≤ near %) · lejos (≤ far %) · muy lejos.
      */
     public static LevelStatus levelStatus(double level, Double price, Settings.Bands bands) {
         if (price == null || price <= 0) return LevelStatus.unknown;
-        if (price <= level) return LevelStatus.reached;
-        double dist = -pct(level, price) * 100; // % que tiene que caer
-        double near = Math.max(bands.near(), bands.veryNear());
-        if (dist <= bands.veryNear()) return LevelStatus.veryNear;
-        if (dist <= near) return LevelStatus.near;
-        return dist <= Math.max(bands.far(), near) ? LevelStatus.far : LevelStatus.veryFar;
+        return price <= level ? LevelStatus.reached : bandOf(-pct(level, price), bands);
     }
 
     /**
@@ -43,12 +55,7 @@ public final class Metrics {
      */
     public static LevelStatus sellLevelStatus(double level, Double price, Settings.Bands bands) {
         if (price == null || price <= 0) return LevelStatus.unknown;
-        if (price >= level) return LevelStatus.reached;
-        double dist = pct(level, price) * 100; // % que tiene que subir
-        double near = Math.max(bands.near(), bands.veryNear());
-        if (dist <= bands.veryNear()) return LevelStatus.veryNear;
-        if (dist <= near) return LevelStatus.near;
-        return dist <= Math.max(bands.far(), near) ? LevelStatus.far : LevelStatus.veryFar;
+        return price >= level ? LevelStatus.reached : bandOf(pct(level, price), bands);
     }
 
     /** Distancia al nivel más cercano aún no alcanzado (0 si alguno está en zona); null sin niveles o sin precio. */

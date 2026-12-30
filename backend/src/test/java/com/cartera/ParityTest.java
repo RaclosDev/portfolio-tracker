@@ -75,6 +75,21 @@ class ParityTest {
                 () -> assertThat(Money.cents(c.get(0).asDouble())).isEqualTo(c.get(1).asDouble())));
     }
 
+    /** El tramo de un nivel es el del % que se ve; el cruce del precio, exacto. */
+    @TestFactory
+    Stream<DynamicTest> tramos() {
+        return cases("tramos").map(c -> DynamicTest.dynamicTest(c.toString(), () -> {
+            double level = c.get(1).asDouble();
+            double price = c.get(2).asDouble();
+            JsonNode b = c.get(3);
+            Settings.Bands bands = new Settings.Bands(b.get(0).asDouble(), b.get(1).asDouble(), b.get(2).asDouble());
+            assertThat(("sell".equals(c.get(0).asString()) ? Metrics.sellLevelStatus(level, price, bands)
+                    : Metrics.levelStatus(level, price, bands)).name()).isEqualTo(c.get(5).asString());
+            assertThat(Metrics.shownPct(Math.abs(level - price) / price))
+                    .isEqualTo(Double.parseDouble(c.get(4).asString().replace(',', '.')));
+        }));
+    }
+
     @TestFactory
     Stream<DynamicTest> numerosEnEspanol() {
         return cases("format").map(c -> DynamicTest.dynamicTest("format(" + c.get(0) + ")",

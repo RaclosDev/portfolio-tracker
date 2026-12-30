@@ -4,7 +4,8 @@
  * niveles. Si los dos se separan, el servidor rechaza lo que el navegador acepta o avisa de otra cosa.
  */
 import { describe, expect, it } from 'vitest';
-import { computeMetrics, roundUpShares } from '../calc.ts';
+import { pct } from '../../lib/format.ts';
+import { computeMetrics, levelStatus, roundUpShares, sellLevelStatus } from '../calc.ts';
 import { DEFAULT_SETTINGS } from '../defaults.ts';
 import type { Item, Quote } from '../types.ts';
 import { computeLedger, type LedgerInstrument } from './ledger.ts';
@@ -30,6 +31,14 @@ describe('paridad con el servidor: acciones a comprar', () => {
   it.each(casos.roundUpShares)('roundUpShares(%s) = %s', (x, want) => {
     // Math.ceil(-0,000000001) es -0 en JavaScript y 0 en Java: el mismo número (+ 0 quita el signo).
     expect(roundUpShares(x!) + 0).toBe(want);
+  });
+});
+
+describe('paridad con el servidor: el tramo es el del % que se ve', () => {
+  it.each(casos.tramos)('%s a %s con el precio en %s', (side, level, price, bands, shown, want) => {
+    const [l, p, [veryNear, near, far]] = [level as number, price as number, bands as [number, number, number]];
+    expect((side === 'sell' ? sellLevelStatus : levelStatus)(l, p, { veryNear, near, far })).toBe(want);
+    expect(pct(Math.abs((l - p) / p)).replace(/^\+|,0/g, '')).toBe(`${shown}\u00a0%`);
   });
 });
 
