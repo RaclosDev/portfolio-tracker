@@ -7,7 +7,11 @@ import { unsentAll, usePrefs } from './accountPrefs.ts';
 /** Guarda una preferencia y deja en la caché la respuesta entera: el arranque que llegue después ya no la pisa, y lo cambiado en otro dispositivo se quedaba sin ver. */
 export async function savePref(qc: QueryClient, key: string, value: unknown) {
   const put = beforeAsking(qc, { own: 1 });
-  const saved = await api.updatePrefs({ [key]: value });
+  const saved = await api.updatePrefs({ [key]: value }).catch((error: unknown) => {
+    // Puede haberse guardado y perderse la respuesta: si se cancela, no se sigue viendo lo de antes.
+    void qc.invalidateQueries({ queryKey: keys.prefs });
+    throw error;
+  });
   await qc.cancelQueries({ queryKey: keys.prefs });
   // Con otro guardado cruzado, lo demás de la respuesta puede ser de antes: solo lo de aquí.
   if (!put(keys.prefs, { ...saved, ...unsentAll() }).put) qc.setQueryData<Prefs>(keys.prefs, (prev) => ({ ...prev, [key]: value }));
