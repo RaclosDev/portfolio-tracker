@@ -55,6 +55,28 @@ for (const how of ['fichero', 'servidor', 'sin respuesta'] as const) {
   });
 }
 
+test('la hoja de una lista con «/» en el nombre se propone para esa lista; si ya no está, para una nueva', async ({ page }) => {
+  const s = await mockServer(page);
+  let lists = [{ id: 1, name: 'Mi lista', itemCount: 0 }, { id: 2, name: 'España / Europa', itemCount: 0 }];
+  s.intercept = async (route, path, method) => {
+    if (method === 'GET' && path === '/api/lists') await route.fulfill({ json: lists });
+    else if (path === '/api/bootstrap') await route.fulfill({ json: { settings: SETTINGS, lists, visited: [], touchedOrders: [], listId: 1,
+      watchlist: { list: lists[0], rows: [], fx: {}, settings: SETTINGS, generatedAt: new Date().toISOString() }, portfolio: portfolio(s), prefs: {} } });
+    else return false;
+    return true;
+  };
+  const pick = () => page.locator('input[type=file][accept*="csv"]').first()
+    .setInputFiles({ name: 'España   Europa.csv', mimeType: 'text/csv', buffer: Buffer.from('Ticker;Bolsa;Divisa;Compra 1\nIBE.MC;BME;EUR;15\n') });
+  const target = page.getByLabel('Añadir a la lista').locator('option:checked');
+  await openCopies(page);
+  await pick();
+  await expect(target).toHaveText('España / Europa');
+  lists = lists.slice(0, 1);
+  await openCopies(page);
+  await pick();
+  await expect(target).toHaveText('Lista nueva…');
+});
+
 test('una copia guardada en otra codificación conserva las tildes; una cortada o vacía no se manda', async ({ page }) => {
   const s = await mockServer(page);
   const text = JSON.stringify({ version: 2, settings: SETTINGS, lists: [{ name: 'España', items: [] }] });

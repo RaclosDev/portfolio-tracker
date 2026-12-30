@@ -7,7 +7,7 @@ import { api } from '../../api/client.ts';
 import { formError } from '../../components/feedback.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { InfoTip } from '../../components/HoverInfo.tsx';
-import type { ReadSheet } from '../../lib/excel.ts';
+import { listOfSheet, type ReadSheet } from '../../lib/excel.ts';
 import { price, qty, shortDate } from '../../lib/format.ts';
 import { listCreator } from './ensureList.ts';
 import { quoteLoader } from './quoteBatches.ts';
@@ -81,8 +81,10 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
   const sheet = parsedSheets[sheetIdx]!;
   const table = sheet.table;
 
-  const proposedList = (name: string) => lists.find((l) => l.name.toLowerCase() === name.toLowerCase())?.id ?? defaultListId ?? lists[0]?.id ?? NEW_LIST;
-  const [listId, setListId] = useState<number>(() => proposedList(sheet.name));
+  // Del Excel de la app, si no se sabe de qué lista es, una nueva: la abierta se quedaba con los precios de otra.
+  const proposedList = (s: (typeof parsedSheets)[number]) => listOfSheet(lists, s.name)?.id
+    ?? (s.table && tickersWithMarket(s.data[s.table.headerRow]!) ? NEW_LIST : defaultListId ?? lists[0]?.id ?? NEW_LIST);
+  const [listId, setListId] = useState<number>(() => proposedList(sheet));
   const [newName, setNewName] = useState(sheet.name);
   const bareCount = table?.rows.filter((r) => !/[.\s]/.test(r.symbol)).length ?? 0;
   const [suffix, setSuffix] = useState(proposedSuffix(sheet));
@@ -123,7 +125,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
   const toImport: ImportRow[] = rows.flatMap((r, i) => {
     if (!resolved[i]) return [];
     const { investAmount, ...rest } = r;
-    return [{ ...rest, symbol: resolved[i]!, ...(investAmount != null && investAmount !== defaultInvest ? { investAmount } : {}) }];
+    return [{ ...rest, symbol: resolved[i]!, ...(investAmount != null && (table?.columns.investFixed != null || investAmount !== defaultInvest) ? { investAmount } : {}) }];
   });
 
   const recognized = table ? (Object.keys(table.columns) as Field[]).map((f) => FIELD_LABEL[f]) : [];
@@ -203,7 +205,7 @@ export function ImportDialog({ fileName, sheets, lists, defaultListId, defaultIn
                 setSheetIdx(Number(e.target.value));
                 setError(null);
                 // La lista y el nombre que se propusieron eran los de la otra hoja; lo elegido a mano se queda.
-                if (listId === proposedList(sheet.name)) setListId(proposedList(next.name));
+                if (listId === proposedList(sheet)) setListId(proposedList(next));
                 if (newName === sheet.name) setNewName(next.name);
                 setSuffix(proposedSuffix(next));
                 setEdits({});
