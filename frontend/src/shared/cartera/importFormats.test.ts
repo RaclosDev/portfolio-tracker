@@ -383,7 +383,7 @@ const CASES: [name: string, id: string, csv: string, expected: Expected[], read?
     ['sell', 'ACME', 10, 170, 'USD', 1.0885, 1555.35, 7, null, null, '2025-01-20'], 'error: Comisión sin su operación']],
   ['XTB, operaciones de efectivo, extracto nuevo', 'xtb', XTB_NEW, [
     'omitida', ['buy', 'ACME.DE', 25, 50, 'EUR', 1, 1250, 0, null, null, '2025-01-03'],
-    ['buy', 'ACME.DE', 2, 100, 'EUR', 1, 200, 0, null, null, '2025-01-03'], 'error: Tax IFTT',
+    ['buy', 'ACME.DE', 2, 100, 'EUR', 1, 200.6, 0.6, null, null, '2025-01-03'], 'omitida',
     ['sell', 'ACME.DE', 6, 55, 'EUR', 1, 330, 0, null, null, '2025-02-10'],
     ['dividend', 'BETA.US', null, null, 'USD', 1, 2.3, 0, 0.35, null, '2025-03-14'], 'omitida', 'omitida', 'omitida']],
   ['Fidelity, con la divisa en su columna', 'fidelity', FIDELITY_CURRENCY, [
@@ -483,6 +483,54 @@ describe('formatos conocidos: lo que se sale de la muestra', () => {
   });
   it('el bróker escrito a mano va en todas', () => {
     expect(read(DEGIRO_V2, { broker: 'DEGIRO' }).rows.every((r) => r.operation?.broker === 'DEGIRO')).toBe(true);
+  });
+  describe('costes de XTB en su propia fila (317)', () => {
+    const HEAD = 'Type;Ticker;Instrument;Time;Amount;ID;Comment;Product';
+    const line = (type: string, day: string, amount: string, id: number, comment: string, ticker = 'ACME.DE') => `${type};${ticker};Acme;${day};${amount};${id};${comment};My Trades`;
+    const buy = (id: number, time = '10:00:00', n = 10) => line('Stock purchase', `2025-01-03 ${time}`, `-${n * 50},00`, id, `OPEN BUY ${n} @ 50.00`);
+    const sell = line('Stock sell', '2025-02-10 11:00:00', '330,00', 90, 'CLOSE BUY 6/10 @ 55.00');
+    const xtb = (...lines: string[]) => read([HEAD, ...lines].join('\n')).rows.map((r) => r.operation ? [r.operation.type, r.operation.amountEur, r.operation.fees] : r.skipped ? '' : r.errors[0]);
+    const ask = (what: string) => `No se sabe de qué operación es «${what}»: súmalo a su comisión.`;
+    it('la única operación de ese valor ese día: más coste al comprar y menos cobro al vender', () => {
+      expect(xtb(buy(1), line('Tax IFTT', '2025-01-03 10:00:05', '-0,50', 2, 'Financial transaction tax'), sell, line('Commission', '2025-02-10 11:00:00', '-0,66', 3, 'Commission'))).toEqual([['buy', 500.5, 0.5], '', ['sell', 329.34, 0.66], '']);
+    });
+    it('con varias, la que nombra o la de su hora; si no, se pregunta', () => {
+      const tax = (time: string, comment = 'Financial transaction tax') => line('Tax IFTT', `2025-01-03 ${time}`, '-0,50', 3, comment);
+      expect(xtb(buy(11111), buy(22222, '12:00:00', 5), tax('13:00:00', 'Tax 22222'))).toEqual([['buy', 500, 0], ['buy', 250.5, 0.5], '']);
+      expect(xtb(buy(11111), buy(22222, '12:00:00', 5), tax('10:00:00'))).toEqual([['buy', 500.5, 0.5], ['buy', 250, 0], '']);
+      expect(xtb(buy(11111), buy(22222, '12:00:00', 5), tax('13:00:00'))[2]).toBe(ask('Tax IFTT'));
+    });
+    it('otro día, otro valor, a favor o de venta con solo una compra: se pregunta', () => {
+      expect(xtb(buy(1), line('Tax IFTT', '2025-01-08 10:00:00', '-0,50', 2, 'Tax'))[1]).toBe(ask('Tax IFTT'));
+      expect(xtb(buy(1), line('Tax IFTT', '2025-01-03 10:00:00', '-0,50', 2, 'Tax', 'BETA.DE'))[1]).toBe(ask('Tax IFTT'));
+      expect(xtb(buy(1), line('Commission', '2025-01-03 10:00:00', '0,50', 2, 'Commission'))[1]).toBe(ask('Commission'));
+      expect(xtb(buy(1), line('SEC fee', '2025-01-03 10:00:00', '-0,01', 2, 'SEC fee'))[1]).toBe(ask('SEC fee'));
+    });
+    it('la «SEC fee» del día siguiente va a la venta del día que dice', () => {
+      expect(xtb(sell, line('SEC fee', '2025-02-11 15:00:00', '-0,01', 2, 'Sec Fee adj ACME.DE 20250210'))).toEqual([['sell', 329.99, 0.01], '']);
+    });
+    it('lo importado antes sin el coste se reconoce', () => {
+      const old = read([HEAD, buy(1)].join('\n')).rows[0]!.operation!, now = read([HEAD, buy(1), line('Tax IFTT', '2025-01-03 10:00:00', '-0,50', 2, 'Tax')].join('\n')).rows[0]!;
+      expect([now.lateCost, sameTradeOtherFx([old])(now.operation!)]).toEqual([true, true]);
+    });
+  });
+  describe('el mismo ISIN en otra divisa (316)', () => {
+    const existing = (currency: string, isin = 'IE00B3XXRP09'): Instrument[] => [{ ticker: 'VUSA', symbol: null, name: 'Vanguard S&P 500', sector: null, currency, isin, notes: null, kind: 'ETF' }];
+    const csv = `Action,Time,ISIN,Ticker,Name,No. of shares,Price / share,Currency (Price / share),Exchange rate,Total,Currency (Total),Currency conversion fee,Currency (Currency conversion fee)
+Market buy,2025-06-10 14:31:03,IE00B3XXRP09,VUSA,Vanguard,12,84.00,GBP,0.84,1201.75,EUR,1.75,EUR`;
+    it('entra en la divisa guardada, con el cambio de su día y su comisión', () => {
+      const r = read(csv, { existing: existing('EUR') });
+      expect(r.instruments[0]).toMatchObject({ ticker: 'VUSA', currency: 'EUR' });
+      expect(r.instruments[0]!.problem).toBeUndefined();
+      expect(r.rows[0]!.operation).toMatchObject({ shares: 12, price: 100, amountEur: 1201.75, fees: 1.75, fxRate: 1 });
+      expect(read(csv, { existing: existing('USD') }).rows[0]!.operation).toMatchObject({ price: 108.85, amountEur: 1201.75, fees: 1.9, fxRate: 1.0885 });
+    });
+    it('sin el cambio de ese día, falta y se puede reintentar', () => {
+      expect(read(csv, { existing: existing('EUR'), fx: () => undefined }).rows[0]).toMatchObject({ errors: ['Falta el cambio a euros de ese día.'], missingFx: { currency: 'GBP', date: '2025-06-10' } });
+    });
+    it('con el mismo ticker y otro ISIN no se convierte', () => {
+      expect(read(csv, { existing: existing('EUR', 'ES0113900J37') }).instruments[0]).toMatchObject({ currency: 'GBP', problem: expect.stringContaining('ISIN') as string });
+    });
   });
   it('la compra de un valor que ya está en la cartera conserva su ticker', () => {
     const existing: Instrument[] = [{ ticker: 'AAPL', symbol: 'AAPL', name: 'Apple', sector: null, currency: 'USD', isin: 'US0378331005', notes: null, kind: 'EQUITY' }];

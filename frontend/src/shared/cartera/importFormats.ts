@@ -25,7 +25,7 @@ export interface FormatOp {
   net?: boolean;
   /** Cada compra puede ir en una divisa (cripto): se pasa a la del valor. */
   convert?: boolean;
-  fees?: Figure[]; withheld?: Figure[]; /** La retención es la española. */ spain?: boolean;
+  fees?: Figure[]; /** Le suma un coste que venía en otra fila: lo importado antes no lo lleva. */ lateCost?: boolean; withheld?: Figure[]; /** La retención es la española. */ spain?: boolean;
   /** Unidades de la divisa del precio por 1 €. */
   fx?: number | null; /** El archivo no dice de qué cuenta es ese cambio: se compara con el del día. */ checkFx?: boolean; splitRatio?: number; notes?: string; doubt?: string;
 }
@@ -601,6 +601,8 @@ function xtbAccount(trades: { ticker: string; total: number; paid: number }[]): 
 }
 const NO_ACCOUNT = 'El archivo no dice la divisa de la cuenta.';
 const XTB_CASH_TRADE = /^(OPEN|CLOSE) (BUY|SELL) (?:[A-Z\d.]*[A-Z][A-Z\d.]*(?:_\d+)? )?([\d.]+)(?:\/[\d.]+)? @ ([\d.]+)/;
+/** Costes de una compra o una venta en su propia fila («Tax IFTT», «SEC fee», «Commission»); la retención de un cobro no lo es. */
+const XTB_COST = /^(?!.*(?:withholding|retencion|interest|interes|dividend|swap))(?=.*(?:\bcomm?iss?ions?\b|\bfees?\b|\btax\b|\bi?ftt\b|\bstamp duty\b|\bimpuesto\b))/;
 const XTB_CASH: ImportFormat = {
   id: 'xtb', name: 'XTB, operaciones de efectivo', dates: 'dmy',
   match: (t) => has(t, 'id', /^(?:type|tipo)$/, /^(?:time|hora|tiempo|fecha)$/, /^(?:symbol|simbolo|ticker)$/, /^(?:comment|comentario)$/, /^(?:amount|importe|cantidad)$/) && t.length <= 10,
@@ -611,8 +613,31 @@ const XTB_CASH: ImportFormat = {
       const m = t.s(row, comment).match(XTB_CASH_TRADE);
       try { return m ? [{ ticker: t.s(row, symbol), total: +m[3]! * +m[4]!, paid: Math.abs(t.n(row, amount) ?? 0) }] : []; } catch { return []; }
     }));
-    return joinTaxes(each(file, file.at, file.rows.length, (row) => {
+    // La tasa o la comisión de una operación va en otra fila: es suya si la nombra, o si es la única de ese valor ese día o a esa hora.
+    const id = c('id'), costs = new Map<number, Figure[]>(), joined = new Set<number>(), trades = new Map<string, { row: Cell[]; index: number; day: string; side: string }[]>();
+    file.rows.forEach((row, index) => {
+      const m = index > file.at && t.s(row, comment).match(XTB_CASH_TRADE);
+      if (!m || m[2] !== 'BUY') return;
+      try { trades.set(t.s(row, symbol), [...trades.get(t.s(row, symbol)) ?? [], { row, index, day: t.d(row, time), side: m[1]! }]); } catch { /* Se avisa en su fila. */ }
+    });
+    file.rows.forEach((row, index) => {
+      const type = title(row[kind]);
+      if (index <= file.at || !XTB_COST.test(type)) return;
+      try {
+        const says = t.s(row, comment), paid = t.n(row, amount) ?? 0, side = /\bsec\b/.test(type) ? 'CLOSE' : /tax|ftt|stamp|impuesto/.test(type) ? 'OPEN' : '';
+        // «Sec Fee adj CVNA.US 20230718»: la del día que dice.
+        const day = says.match(/\b(20\d{2})(\d{2})(\d{2})\b/)?.slice(1).join('-') ?? t.d(row, time);
+        const all = (trades.get(t.s(row, symbol)) ?? []).filter((o) => o.day === day && (!side || o.side === side));
+        const numbers: string[] = says.match(/\d+/g) ?? [];
+        const own = [all.filter((o) => numbers.includes(t.s(o.row, id))), all, all.filter((o) => t.s(o.row, time) === t.s(row, time))].find((found) => found.length === 1)?.[0];
+        if (!own || paid >= 0) return;
+        costs.set(own.index, [...costs.get(own.index) ?? [], ...list(fig(paid, account || 'EUR'))]);
+        joined.add(index);
+      } catch { /* La fecha o el número ilegibles se avisan en su fila. */ }
+    });
+    return joinTaxes(each(file, file.at, file.rows.length, (row, index) => {
       const ticker = t.s(row, symbol), says = t.s(row, comment), type = title(row[kind]), m = says.match(XTB_CASH_TRADE), market = xtbMarket(ticker);
+      if (joined.has(index)) return { ...skip, label: ticker };
       if (!ticker || /^(?:swap|rollover)|cfd|free.funds/.test(type) || (!market && !m)) return { ...skip, label: ticker };
       if (!market) return problem(PROBLEM.options, ticker);
       const paid = t.n(row, amount) ?? 0, date = t.d(row, time), money = { value: paid, currency: account || 'EUR' }, doubt = account ? {} : { doubt: NO_ACCOUNT };
@@ -620,11 +645,12 @@ const XTB_CASH: ImportFormat = {
         if (m[2] === 'SELL') return problem(PROBLEM.short, ticker);
         const shares = +m[3]!, price = +m[4]!, sell = m[1] === 'CLOSE', plain = Math.abs(shares * price - Math.abs(paid)) <= 0.02 + Math.abs(paid) * 0.0005;
         if (sell ? paid < 0 : paid > 0) return problem(`El importe no tiene el signo de una ${sell ? 'venta' : 'compra'}.`, ticker);
-        return { op: { ticker, isin: '', name: t.s(row, named), type: sell ? 'sell' : 'buy', date, currency: XTB_MARKET[market] ?? (plain ? account : ''), shares, price, amount: { ...money, value: Math.abs(paid) }, ...doubt } };
+        return { op: { ticker, isin: '', name: t.s(row, named), type: sell ? 'sell' : 'buy', date, currency: XTB_MARKET[market] ?? (plain ? account : ''), shares, price, amount: { ...money, value: Math.abs(paid) }, ...(costs.has(index) ? { grossAmount: true, fees: costs.get(index), lateCost: true } : {}), ...doubt } };
       }
       const says2 = `${type} ${says}`;
       if (/withholding tax|\bwht\b|retencion/i.test(says2)) return { label: ticker, tax: { id: ticker, date, figure: money } };
       if (/^divid/i.test(type)) return { op: { ticker, isin: '', name: t.s(row, named), type: 'dividend', date, currency: XTB_MARKET[market] ?? '', amount: money, spain: market === 'ES', ...doubt } };
+      if (XTB_COST.test(type)) return problem(`No se sabe de qué operación es «${t.s(row, kind)}»: súmalo a su comisión.`, ticker);
       return problem(PROBLEM.corporate(t.s(row, kind)), ticker);
     }));
   },
@@ -839,17 +865,23 @@ const canonical = (o: FormatOp): Cell[] => [o.ticker, o.isin, o.name, o.currency
 export function formatInstruments(rows: FormatRow[], existing: Instrument[]): ImportInstrument[] {
   const ops = rows.flatMap((r) => r.op ? [r.op] : []), keyOf = (o: FormatOp) => importInstrumentKey(canonical(o), CANONICAL.columns);
   const isTrade = (o: FormatOp) => o.type === 'buy' || o.type === 'sell';
-  const traded = new Map<string, string>(), paid = new Map<string, string>(), known = new Map<string, string | undefined>();
+  const traded = new Map<string, string>(), paid = new Map<string, string>(), known = new Map<string, string | undefined>(), stored = new Map<string, string>();
   const table = ops.map((o) => {
     const key = keyOf(o), map = isTrade(o) ? traded : paid;
     if (o.currency && !map.has(key)) map.set(key, o.currency);
-    if (!known.has(key)) known.set(key, (existing.find((i) => i.ticker === key) ?? existing.find((i) => !!o.isin && i.isin?.toUpperCase() === o.isin))?.currency);
+    if (!known.has(key)) {
+      const held = existing.find((i) => i.ticker === key) ?? existing.find((i) => !!o.isin && i.isin?.toUpperCase() === o.isin);
+      known.set(key, held?.currency);
+      // El mismo ISIN comprado en otra divisa sigue en la guardada: sus precios se convierten al leerlos.
+      if (held && o.isin && held.isin?.toUpperCase() === o.isin) stored.set(key, held.currency);
+    }
     return canonical(o);
   });
   // Manda la divisa de sus compras y ventas; la de un cobro, solo si no hay otra ni el valor está en la cartera.
   ops.forEach((o, i) => {
     const key = keyOf(o);
     if (o.convert) table[i]![3] = known.get(key) ?? 'EUR';
+    else if (stored.has(key)) table[i]![3] = stored.get(key);
     else if (!isTrade(o) || !o.currency) table[i]![3] = traded.get(key) ?? known.get(key) ?? paid.get(key) ?? '';
   });
   return discoverImportInstruments(table, CANONICAL, existing).map((i) => traded.has(i.key) || known.get(i.key) || paid.has(i.key) ? i : { ...i, problem: i.problem ?? NO_CURRENCY });
@@ -862,6 +894,7 @@ export function previewFormat(rows: FormatRow[], instruments: ImportInstrument[]
     const result: ImportPreviewRow = { line: r.line, key: r.key, header: r.header, label: r.label, errors: [] };
     if (r.skipped || (!r.op && !r.problem)) return { ...result, skipped: true };
     if (!r.op) return { ...result, errors: [r.problem!] };
+    if (r.op.lateCost) result.lateCost = true;
     const o = r.op, key = importInstrumentKey(canonical(o), CANONICAL.columns), instrument = byKey.get(key), errors = result.errors, doubts = o.doubt ? [o.doubt] : [];
     result.label = key;
     if (!instrument) return { ...result, errors: ['Falta identificar el valor.'] };
