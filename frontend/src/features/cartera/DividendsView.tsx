@@ -15,7 +15,7 @@ import { useAccountPref } from '../../lib/accountPrefs.ts';
 import { money, qty, share, shortMoney } from '../../lib/format.ts';
 import { LOCALE } from '../../lib/locale.ts';
 import { isPrivate } from '../../lib/privacy.ts';
-import { MOBILE, useMedia } from '../../lib/useMedia.ts';
+import { MOBILE, useMedia, usePrinting } from '../../lib/useMedia.ts';
 import { useEur } from './useEur.ts';
 import type { CarteraModel } from './model.ts';
 import type { OperationDraft } from './OperationDialog.tsx';
@@ -131,6 +131,8 @@ export function DividendsView({ model, full, editing, onOpen, onApply }: {
   const [picked, setPicked] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const { rows: due, setHidden } = useDue(model, full, query, today);
+  /** En el papel no hay «Ver más»: sale todo. */
+  const printing = usePrinting();
   const [allDue, setAllDue] = useState(false);
   const dueKeys = due.map((d) => d.key).join();
   /** Fila tocada: al apuntarla u ocultarla desaparece, y el foco pasa a la que queda en su sitio o al título. */
@@ -187,7 +189,7 @@ export function DividendsView({ model, full, editing, onOpen, onApply }: {
     <div>
       <h3>Por apuntar</h3>
       <ul>
-        {(allDue ? due : due.slice(0, SHOWN_DUE)).map((d, i) => (
+        {(allDue || printing ? due : due.slice(0, SHOWN_DUE)).map((d, i) => (
           <DueRow key={d.key} d={d} gross={d.gross} inst={instOf.get(d.ticker)} broker={manyBrokers(d)} index={i}
             onApply={() => {
               touched.current = i;
@@ -300,7 +302,7 @@ export function DividendsView({ model, full, editing, onOpen, onApply }: {
         </div>
         <div className="dividend-calendar">
           {!month && dueGroup}
-          {(all ? groups : groups.slice(0, SHOWN_MONTHS)).map((g) => (
+          {(all || printing ? groups : groups.slice(0, SHOWN_MONTHS)).map((g) => (
             <div key={g}>
               <h3>{monthTitle(g)}</h3>
               <ul>{shown.filter((e) => e.date.startsWith(g)).map((e) => <Payment key={`${e.ticker}-${e.date}`} e={e} inst={instOf.get(e.ticker)} onOpen={onOpen} />)}</ul>

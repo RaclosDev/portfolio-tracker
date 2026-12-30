@@ -6,6 +6,7 @@ describe('cómo se ha entendido un número tecleado', () => {
     expect(understood('1.500', 1.5)).toBe('= 1,5');
     expect(understood('0.500', 0.5)).toBe('= 0,5');
     expect(understood('1,234.5', 1234.5)).toBe('= 1.234,5');
+    expect(understood('0.05123456', 0.05123456)).toBe('= 0,05123456');
   });
   it('lo que se lee igual que se escribe no se aclara', () => {
     expect(understood('64,2', 64.2)).toBe('');
