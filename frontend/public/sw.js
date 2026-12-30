@@ -72,23 +72,20 @@ async function saveShell({ entry, urls }) {
   }
 }
 
-/** La app guardada, si hay una cuenta abierta en este navegador. La demo tiene otras cabeceras: no la usa. */
+/**
+ * La app guardada, si hay una cuenta abierta en este navegador y están todos los ficheros con los que arranca: sin alguno
+ * salía en blanco. La demo tiene otras cabeceras: no la usa.
+ */
 async function savedShell(event) {
   if (!self.caches || new URL(event.request.url).pathname.startsWith('/demo') || !(await readAccount())) return null;
-  const page = await (await self.caches.open(SHELL)).match('/', BY_PATH);
-  if (page) offlineClients.add(event.resultingClientId);
-  return page;
-}
-
-/** La app guardada, solo si están todos los ficheros con los que arranca. Las páginas legales no son la app. */
-async function completeShell(event) {
-  if (!self.caches || /\.html$|^\/api\//.test(new URL(event.request.url).pathname)) return null;
   const cache = await self.caches.open(SHELL);
   const page = await cache.match('/', BY_PATH);
   if (!page) return null;
-  const files = [...(await page.text()).matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(([, url]) => url);
+  const files = [...(await page.clone().text()).matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(([, url]) => url);
   const there = await Promise.all(files.map((url) => cache.match(url, BY_PATH)));
-  return files.length && there.every(Boolean) ? savedShell(event) : null;
+  if (!files.length || !there.every(Boolean)) return null;
+  offlineClients.add(event.resultingClientId);
+  return page;
 }
 
 let saving = Promise.resolve();
@@ -117,7 +114,10 @@ self.addEventListener('fetch', (event) => {
         // Recargar a mano espera a la red: es como se coge la versión nueva.
         const res = await (request.cache === 'no-cache' ? network : Promise.race([network, slow]));
         clearTimeout(timer);
-        return res || (await completeShell(event).catch(() => null)) || (await network);
+        if (res) return res;
+        // Las páginas legales no son la app: esperan a la red.
+        const other = /\.html$|^\/api\//.test(new URL(request.url).pathname);
+        return (!other && (await savedShell(event).catch(() => null))) || (await network);
       } catch {
         clearTimeout(timer);
         const shell = await savedShell(event).catch(() => null);
