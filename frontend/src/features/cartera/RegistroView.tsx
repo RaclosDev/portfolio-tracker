@@ -13,6 +13,7 @@ import type { CarteraModel } from './model.ts';
 import { Icon } from '../../components/Icon.tsx';
 import { useEur } from './useEur.ts';
 import { NoMatch } from './NoMatch.tsx';
+import { knownBroker } from './knownBroker.ts';
 import { MoreMenu } from '../../components/MoreMenu.tsx';
 import { SelectMenu } from '../../components/SelectMenu.tsx';
 import { confirmAction, toast, toastError } from '../../components/feedback.tsx';
@@ -56,7 +57,9 @@ export function RegistroView({
   const [brokerChosen, setBroker] = useState('');
   const [yearChosen, setYear] = useState('');
   const [reviewOnly, setReview] = useState(false);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [marked, setSelected] = useState<Set<number>>(new Set());
+  /** Lo marcado que sigue existiendo: una operación se puede borrar aquí o en otro dispositivo. */
+  const selected = useMemo(() => new Set(ops.filter((o) => marked.has(o.id)).map((o) => o.id)), [ops, marked]);
   /** Móvil: las casillas solo salen al elegir (pulsación larga o «Seleccionar»); entonces tocar una fila la marca. */
   const [picking, setPicking] = useState(false);
   const [limit, setLimit] = useState(PAGE);
@@ -125,9 +128,10 @@ export function RegistroView({
   // Cambio de bróker en bloque: nunca con el campo vacío (vaciaba el bróker de todas), con confirmación si son
   // varias y con «Deshacer», que devuelve a cada operación el bróker y la marca de revisión que tenía.
   const applyBroker = async () => {
-    const to = newBroker.trim();
-    if (!to) return;
     const before = ops.filter((o) => selected.has(o.id));
+    // El de las que no se tocan: si se cambian todas las de un bróker, se le puede corregir cómo está escrito.
+    const to = knownBroker(newBroker, ops.flatMap((o) => (o.broker && !selected.has(o.id) ? [o.broker] : [])));
+    if (!to) return;
     if (before.length > 1 && !(await confirmAction({
       title: 'Cambiar el bróker',
       message: `Se pondrá «${to}» como bróker de ${before.length} operaciones: ${before.slice(0, 5)

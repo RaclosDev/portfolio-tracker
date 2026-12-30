@@ -7,6 +7,7 @@ import { parseMoney, shortDate } from '../../lib/format.ts';
 import { usePrivate } from '../../lib/privacy.ts';
 import type { useSavedPref } from '../../lib/savedPref.ts';
 import { cashAfter } from './applyEdits.ts';
+import { knownBroker } from './knownBroker.ts';
 import { useEur } from './useEur.ts';
 import type { CarteraModel } from './model.ts';
 import { useWealth } from './useWealth.ts';
@@ -27,7 +28,7 @@ function CashDialog({ rows, model, save, onClose }: {
   const bad = Object.values(values).find((v) => v.trim() && parseMoney(v) == null);
   const changed = brokers.filter((b) => (values[b] ?? '') !== (before.get(b) ?? ''));
   const add = () => {
-    const name = added.trim();
+    const name = knownBroker(added, brokers);
     if (name && !brokers.includes(name)) setBrokers([...brokers, name]);
     setAdded('');
   };
