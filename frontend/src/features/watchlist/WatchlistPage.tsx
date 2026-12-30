@@ -10,7 +10,7 @@ import { Icon } from '../../components/Icon.tsx';
 import { MOBILE, useMedia } from '../../lib/useMedia.ts';
 import { Dialog } from '../../components/Dialog.tsx';
 import { nextLevels } from './sell.ts';
-import { errorText, toast } from '../../components/feedback.tsx';
+import { errorText, retireToasts, toast } from '../../components/feedback.tsx';
 import { confirmLeave, letGo, mustAsk, useMustAsk } from '../../components/unsaved.ts';
 import { HighlightsSkeleton, TableSkeleton } from '../../components/Skeleton.tsx';
 import { touchedKey, useTouchedOrders } from '../../components/TouchedOrders.tsx';
@@ -133,6 +133,8 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
   /** `retry`: el cambio que no se pudo guardar. */
   const onSaveLevel = (row: WatchlistRow, index: number, value: number | null, side: 'buy' | 'sell' = 'buy', retry?: LevelChange) => {
     const was = row.item[side === 'sell' ? 'sellPrices' : 'buyPrices']?.[index];
+    const failed = `failed:${row.item.id}:${side}:${index}`;
+    retireToasts(failed);
     let done!: LevelChange;
     saveLevel(retry ? shown.current(row.item) : row.item, side, (from) => (done = retry ?? { from, to: nextLevels(from, index, value) })).then(() => {
       if (was == null) return;
@@ -145,8 +147,9 @@ export function WatchlistPage({ view: served, listId, isVisited, settings, baseC
       const again = () => onSaveLevel(row, index, value, side, done);
       // Con la sesión caducada se guarda solo al volver a entrar: «Reintentar» se iba antes de escribir la contraseña.
       if (e instanceof ApiError && e.status === 401) return afterSignIn(again);
-      toast(errorText(e, `No se pudo guardar el precio de ${side === 'sell' ? 'venta' : 'compra'}.`),
-        { kind: 'error', action: e instanceof ApiError && e.status === 404 ? undefined : { label: 'Reintentar', onClick: again } });
+      const text = errorText(e, `No se pudo guardar el precio de ${side === 'sell' ? 'venta' : 'compra'}.`);
+      toast(text, { kind: 'error', action: e instanceof ApiError && e.status === 404 ? undefined
+        : { label: 'Reintentar', onClick: again, about: failed, group: { key: 'failed', text: () => text, forward: true } } });
     });
   };
 
