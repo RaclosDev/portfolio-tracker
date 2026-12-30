@@ -2008,7 +2008,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
     if (!flyout && !indOpen && !menu && !cmpOpen && !topMenu) return;
     const onDown = (e: PointerEvent) => {
       if (!(e.target as Element).closest?.('.xp-candles__dd, [aria-haspopup="menu"]')) setTopMenu(null);
-      if (!(e.target as Element).closest?.('.xp-candles__flyout, .xp-candles__panel, .xp-indmodal__backdrop, .xp-inddlg__backdrop, [data-popover]')) {
+      if (!(e.target as Element).closest?.('.xp-candles__flyout, .xp-candles__panel, .xp-indmodal__backdrop, .xp-inddlg__backdrop, .dialog:not(.dialog--preview), [data-popover]')) {
         setFlyout(null);
         setIndOpen(false);
         setCmpOpen(false);
@@ -3398,6 +3398,8 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines, tvSymbol, 
               ind={ind}
               symbol={symbol}
               name={name}
+              current={liveQuote?.price ?? quoted ?? bars.at(-1)?.c ?? null}
+              currency={liveQuote?.currency}
               bases={SOURCE_KINDS.includes(ind.kind) ? indicators.filter((o) => o.id !== ind.id && o.on !== ind.id && INDICATOR_DEFS[o.kind].lines.length) : []}
               peers={indicators.filter((o) => o.id !== ind.id && !o.on && !o.params.src && (o.params.off ?? 0) >= 0).map((o) => ({ kind: o.kind, params: o.params, label: indicatorLabel(o) }))}
               onApply={(next) => { setIndicators(indicators.map((i) => (i.id === ind.id ? next : i))); setIndDialog(null); }}

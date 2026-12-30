@@ -352,6 +352,7 @@ button.chip { border: 0; cursor: help; }
 }
 .btn:hover:not(:disabled) { background: var(--surface-2); }
 .btn:disabled { opacity: 0.55; cursor: default; }
+.xp__tools .btn[aria-busy='true'] { opacity: 0.55; cursor: progress; }
 .btn--primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
 .btn--primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
 .btn--danger-ghost { color: var(--danger); border-color: transparent; background: transparent; }

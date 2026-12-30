@@ -9,6 +9,7 @@ import { Icon } from '../../components/Icon.tsx';
 import { confirmLeave } from '../../components/unsaved.ts';
 import { useMenuPopover } from '../../components/useMenuPopover.ts';
 import { useRecentSymbols } from '../../lib/recentSymbols.ts';
+import { onOwnCancel } from '../../lib/ownCancel.ts';
 import { neighboursOf, slideTo } from '../../lib/valueSwipe.ts';
 import { holdingFinder } from '../watchlist/HoldingInfo.tsx';
 import { TickerRail, type RailItem } from '../watchlist/TickerRail.tsx';
@@ -44,9 +45,9 @@ export function SymbolPreview({ pick, existing: inOpenList, saved, settings, lis
   listId: number | null;
   /** Lo que hay en cartera; sin definir mientras no se sabe. */
   holdings?: HoldingRow[];
-  onBought: (row: WatchlistRow) => void;
-  onSold: (row: WatchlistRow, holding: HoldingRow) => void;
-  onIncome: (row: WatchlistRow, holding: HoldingRow) => void;
+  onBought: (row: WatchlistRow) => void | Promise<void>;
+  onSold: (row: WatchlistRow, holding: HoldingRow) => void | Promise<void>;
+  onIncome: (row: WatchlistRow, holding: HoldingRow) => void | Promise<void>;
   onAdd: (listId: number) => void;
   onNewList: () => void;
   onEdit?: (row: WatchlistRow) => void;
@@ -215,10 +216,7 @@ export function SymbolPreview({ pick, existing: inOpenList, saved, settings, lis
       ref={ref}
       className="dialog dialog--preview"
       aria-label={`Ficha de ${label}`}
-      onCancel={(e) => {
-        e.preventDefault();
-        leaving(onClose);
-      }}
+      onCancel={onOwnCancel(() => leaving(onClose))}
       onMouseDown={(e) => {
         if (e.target === ref.current) leaving(onClose);
       }}

@@ -666,10 +666,10 @@ interface Props {
   /** «Visitados»: la fila abre la ficha previa (nada que editar) en vez de desplegarse; `among`, los de la lista en su orden. */
   onOpen?: (row: WatchlistRow, among: string[]) => void;
   /** «Lo he comprado» desde el detalle abierto; sin él (lista ajena) no sale el botón. */
-  onBought?: (row: WatchlistRow) => void;
+  onBought?: (row: WatchlistRow) => void | Promise<void>;
   /** «Lo he vendido» y «Cobro» de un valor que está en la cartera. */
-  onSold?: (row: WatchlistRow, holding: HoldingRow) => void;
-  onIncome?: (row: WatchlistRow, holding: HoldingRow) => void;
+  onSold?: (row: WatchlistRow, holding: HoldingRow) => void | Promise<void>;
+  onIncome?: (row: WatchlistRow, holding: HoldingRow) => void | Promise<void>;
   onTag: (tag: Tag) => void;
   onSaveLevel: CellCtx['onSaveLevel'];
   /** Valores en cartera, para marcarlos en la tabla. */

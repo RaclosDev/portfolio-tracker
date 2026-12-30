@@ -27,7 +27,7 @@ import { useOnline } from './lib/useOnline.ts';
 import { PricesOffline } from './lib/pricesOffline.ts';
 import { whileSaving } from './lib/saving.ts';
 import { MOBILE, useMedia } from './lib/useMedia.ts';
-import { backSettled, closeAll } from './components/backClose.ts';
+import { backSettled, closeAll, keepingDepth } from './components/backClose.ts';
 import { unlocked } from './lib/openPath.ts';
 import { keptSearch, valueParam } from './lib/valueParam.ts';
 import { setPrivate, usePrivate } from './lib/privacy.ts';
@@ -124,12 +124,12 @@ function AppScreen({ route }: { route: AppRoute }) {
   useEffect(() => {
     if (!lists.length || listId === VISITED_LIST_ID || lists.some((l) => l.id === listId)) return;
     // Lista que ya no existe (o ninguna elegida): se abre la primera, sin dejar la ruta mala en el historial.
-    if (route.page === 'lista') navigate(listPath(lists[0]!.id), { replace: true });
+    if (route.page === 'lista') keepingDepth(() => navigate(listPath(lists[0]!.id), { replace: true }));
     else setLastListId(lists[0]!.id);
   }, [lists, listId, route.page, navigate]);
   // /lista sin número, con una lista ya recordada: la URL pasa a nombrarla.
   useEffect(() => {
-    if (route.page === 'lista' && routeListId == null && listId != null && (listId === VISITED_LIST_ID || lists.some((l) => l.id === listId))) navigate(listPath(listId), { replace: true });
+    if (route.page === 'lista' && routeListId == null && listId != null && (listId === VISITED_LIST_ID || lists.some((l) => l.id === listId))) keepingDepth(() => navigate(listPath(listId), { replace: true }));
   }, [route.page, routeListId, listId, lists, navigate]);
   useEffect(() => {
     if (listId) localStorage.setItem(LS_LIST, String(listId));
@@ -830,9 +830,9 @@ function AppScreen({ route }: { route: AppRoute }) {
             touring={tourOpen}
             onEdit={setEditing}
             onPeek={peekRow}
-            onBought={(row) => void openOperation(boughtDraft(row))}
-            onSold={(row, holding) => void openOperation(soldDraft(row, holding))}
-            onIncome={(row, holding) => void openOperation(incomeDraft(row, holding))}
+            onBought={(row) => openOperation(boughtDraft(row))}
+            onSold={(row, holding) => openOperation(soldDraft(row, holding))}
+            onIncome={(row, holding) => openOperation(incomeDraft(row, holding))}
             locate={locate}
             onLocated={() => setLocate(null)}
             onImport={() => setShowSettings('copias')}
@@ -877,9 +877,9 @@ function AppScreen({ route }: { route: AppRoute }) {
             lists={lists}
             listId={isVisited ? null : ownListId}
             holdings={carteraModel?.valuation.open}
-            onBought={(row) => void openOperation(boughtDraft(row))}
-            onSold={(row, holding) => void openOperation(soldDraft(row, holding))}
-            onIncome={(row, holding) => void openOperation(incomeDraft(row, holding))}
+            onBought={(row) => openOperation(boughtDraft(row))}
+            onSold={(row, holding) => openOperation(soldDraft(row, holding))}
+            onIncome={(row, holding) => openOperation(incomeDraft(row, holding))}
             onAdd={addFromPreview}
             onNewList={() => void newList().then((id) => id && addFromPreview(id))}
             onPick={setPeek}

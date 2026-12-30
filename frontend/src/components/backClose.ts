@@ -27,6 +27,13 @@ const depth = (): number => {
   return typeof d === 'number' ? d : 0;
 };
 
+/** Cambia la entrada actual del historial (`navigate(…, { replace: true })`) con ventanas abiertas: conserva su profundidad. */
+export function keepingDepth(replace: () => void): void {
+  const dlg = depth();
+  replace();
+  if (dlg && !depth()) window.history.replaceState({ ...(window.history.state as object | null), dlg }, '');
+}
+
 function sync() {
   scheduled = false;
   // Con una vuelta atrás propia en marcha, el historial aún no dice dónde se está: pedir otra se sumaba y sacaba de la
