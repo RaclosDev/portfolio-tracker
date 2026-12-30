@@ -245,4 +245,17 @@ describe('tickers que ya van como en Yahoo', () => {
     expect(tickersWithMarket(['Ticker', 'Compra 1'])).toBe(false);
     expect(tickersWithMarket(['Ticker', 'Divisa'])).toBe(false);
   });
+
+  it('el Excel de la app se reconoce aunque le falten «Bolsa» y «Divisa»; una lista escrita a mano, no (522)', () => {
+    for (const app of [['Ticker', 'Importe a invertir (por defecto 1500)'], ['Ticker', 'Dist. 1', 'Pot. bróker'], ['Ticker', 'Importe fijado', 'Ahorro (EUR)']]) expect(tickersWithMarket(app), app.join()).toBe(true);
+    for (const own of [['Ticker', 'Compra 1', 'Dist. 1', 'Dist. 2'], ['Ticker', 'Importe a invertir', 'Acciones fijadas', 'Orden venta', 'Venta hasta'], ['Ticker', 'Importe fijado']]) expect(tickersWithMarket(own), own.join()).toBe(false);
+  });
+
+  it('la divisa o la bolsa de una fila dicen que no es de Madrid (522)', () => {
+    const abroad = (title: string, value: Cell) => parseTable([['Ticker', title], ['RIO', value]])!.abroad.has('RIO');
+    for (const v of ['USD', '$', 'GBp', 'CHF']) expect(abroad('Divisa', v), v).toBe(true);
+    for (const v of ['EUR', '€', 'euros', '', null, '–', '#N/A']) expect(abroad('Divisa', v), String(v)).toBe(false);
+    for (const v of ['NYSE', 'NasdaqGS', 'Xetra', 'LON', 'Paris']) expect(abroad('Bolsa', v), v).toBe(true);
+    for (const v of ['BME', 'MCE', 'Madrid', 'Sí', 1200, null]) expect(abroad('Bolsa', v), String(v)).toBe(false);
+  });
 });

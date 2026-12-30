@@ -223,6 +223,41 @@ test('los tickers de Google Finance se leen con su bolsa (516), y subir dos vece
   }
 });
 
+test('un valor de EE. UU. no se cambia por el de Madrid con el mismo ticker (522)', async ({ page }) => {
+  const s = await mockServer(page);
+  const item = { id: 9, listId: 1, symbol: 'RIO', ticker: null, isin: null, name: 'Rio Tinto', buyPrices: [58], sellPrices: [], brokerTarget: null, brokerName: null, investAmount: null, sharesOverride: null, notes: null, mutedUntil: null,
+    orderActive: false, orderPrice: null, orderUntil: null, sellOrderActive: false, sellOrderPrice: null, sellOrderUntil: null };
+  let sent: string[] = [];
+  s.intercept = async (route, path, method) => {
+    if (path === '/api/items' && method === 'GET') await route.fulfill({ json: [item] });
+    else if (path === '/api/market/quotes') {
+      await route.fulfill({ json: new URL(route.request().url()).searchParams.get('symbols')!.split(',').filter((x) => /^(RIO|NXT|SAN)(\.MC)?$/.test(x))
+        .map((symbol) => ({ symbol, name: symbol, price: 4, currency: symbol.endsWith('.MC') ? 'EUR' : 'USD', quoteType: 'EQUITY' })) });
+    } else if (path === '/api/lists/1/import') {
+      sent = (route.request().postDataJSON() as { items: { symbol: string }[] }).items.map((x) => x.symbol);
+      await route.fulfill({ json: { created: 0, updated: 3 } });
+    } else return false;
+    return true;
+  };
+  await openCopies(page);
+  const dialog = page.locator('.import-dialog');
+  for (const [text, suffix, symbols] of [
+    // El de la app, sin «Bolsa» ni «Divisa».
+    ['Ticker;Compra 1;Importe a invertir (por defecto 1500);Importe fijado\nRIO;57;1500;No\nNXT;80;1500;No\nSAN;9;1500;No\n', '', ['RIO', 'NXT', 'SAN']],
+    // Escritos a mano: con la divisa y sin nada; el que ya está en la lista manda.
+    ['Ticker;Compra 1;Divisa\nRIO;57;USD\nNXT;80;USD\nSAN;3,9;EUR\n', '.MC', ['RIO', 'NXT', 'SAN.MC']],
+    ['Ticker;Compra 1\nRIO;57\nNXT;0,3\nSAN;3,9\n', '.MC', ['RIO', 'NXT.MC', 'SAN.MC']],
+  ] as const) {
+    await page.locator('input[type=file][accept*="csv"]').first().setInputFiles({ name: 'Mi lista.csv', mimeType: 'text/csv', buffer: Buffer.from(text) });
+    await dialog.locator('#imp-list').selectOption('1');
+    await expect(dialog.getByText('3 de 3 valores listos')).toBeVisible();
+    await expect(dialog.locator('#imp-suffix')).toHaveValue(suffix);
+    await dialog.getByRole('button', { name: 'Importar 3' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(sent).toEqual(symbols);
+  }
+});
+
 test('dos filas que son el mismo valor, una por su ISIN y otra por su ticker: cuenta la primera (484), y sin columna que valga se dice cuáles (486)', async ({ page }) => {
   const s = await mockServer(page);
   let sent: unknown;
