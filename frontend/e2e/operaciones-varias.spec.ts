@@ -280,6 +280,7 @@ test('recuperar una operación con el efectivo sin guardar lo dice y repite solo
   await failed.getByRole('button', { name: 'Reintentar' }).click();
   await expect.poll(() => (prefs['cartera.efectivo'] as { DEGIRO: { included?: number[] } }).DEGIRO.included).toHaveLength(1);
   expect(s.calls.filter((c) => c.method === 'POST' && c.path === '/api/operations')).toHaveLength(1);
+});
 
 test('el PDF del Registro lleva todas las operaciones y su bróker, sin casillas ni la barra de selección', async ({ page, isMobile }) => {
   const s = await registro(page, Array.from({ length: 205 }, (_, i) => op({ id: i + 1, broker: i % 2 ? 'Interactive Brokers' : 'ING', shares: 1234.567891, amountEur: 225734.12 })));
