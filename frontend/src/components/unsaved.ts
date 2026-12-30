@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from 'react';
+import { isLosing } from '../api/userData.ts';
+import { isWorking } from '../lib/saving.ts';
 import { confirmAction } from './feedback.tsx';
 
 /**
@@ -59,14 +61,14 @@ export function stopUnloadGuard(): void {
   leaving = true;
 }
 
-/** Recargar o cerrar la pestaña con algo a medias: que lo pregunte el navegador. */
+/** Recargar o cerrar la pestaña con algo a medias o guardándose: que lo pregunte el navegador. */
+globalThis.addEventListener?.('beforeunload', (e) => { if (!leaving && (guarded || isWorking() || isLosing())) e.preventDefault(); });
+
 export function useUnloadGuard(dirty: boolean): void {
   useEffect(() => {
     if (!dirty) return;
-    const ask = (e: BeforeUnloadEvent) => { if (!leaving) e.preventDefault(); };
     guarded++;
-    window.addEventListener('beforeunload', ask);
-    return () => { guarded--; window.removeEventListener('beforeunload', ask); };
+    return () => { guarded--; };
   }, [dirty]);
 }
 

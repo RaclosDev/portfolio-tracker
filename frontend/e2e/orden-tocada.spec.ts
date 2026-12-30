@@ -233,7 +233,7 @@ test('si se pierde la respuesta al deshacer, «Reintentar» termina de devolver 
 
 /* La orden tocada se apunta con los datos de «Compra» y «Venta» de la ficha: qué valor es, en qué divisa va su precio y en cuántos euros queda. */
 type Listing = { ticker: string; symbol: string; isin?: string; currency: string; now: number };
-type Case = { name: string; order: Listing & { price: number }; held?: Listing; brokers?: string[]; shares?: string; noQuote?: boolean } & Record<Side, [ticker: string, price: number, fxRate: number, amountEur: number, broker?: string]>;
+type Case = { name: string; order: Listing & { price: number }; held?: Listing; brokers?: string[]; shares?: string; noQuote?: boolean; /** El valor vigilado no tiene ISIN guardado: solo lo trae su cotización. */ noIsin?: boolean } & Record<Side, [ticker: string, price: number, fxRate: number, amountEur: number, broker?: string]>;
 const FX: Record<string, number> = { EUR: 1, USD: 1.09, GBp: 86, GBP: 0.86 };
 const REP: Listing = { ticker: 'REP', symbol: 'REP.MC', isin: 'ES0173516115', currency: 'EUR', now: 14 };
 const VOD: Listing = { ticker: 'VOD.L', symbol: 'VOD.L', currency: 'GBp', now: 71.2 };
@@ -245,6 +245,7 @@ const CASES: Case[] = [
   { name: 'sin ISIN', order: { ...REP, isin: undefined, price: 14.5 }, held: { ...REP, ticker: 'REPSOL' }, buy: ['REPSOL', 14.5, 1, 145, 'ING'], sell: ['REPSOL', 14.5, 1, 145, 'ING'] },
   { name: 'dos brókeres', order: { ...REP, price: 14.5 }, held: REP, brokers: ['ING', 'DEGIRO'], buy: ['REP', 14.5, 1, 145, 'DEGIRO'], sell: ['REP', 14.5, 1, 145, 'DEGIRO'] },
   { name: 'otra bolsa', order: { ticker: 'AIR.PA', symbol: 'AIR.PA', isin: AIRBUS, currency: 'EUR', now: 180, price: 176.4 }, held: { ticker: 'AIR.DE', symbol: 'AIR.DE', isin: AIRBUS, currency: 'EUR', now: 181 }, buy: ['AIR.PA', 176.4, 1, 1764], sell: ['AIR.DE', 176.4, 1, 1764, 'ING'] },
+  { name: 'otra bolsa, sin ISIN guardado', noIsin: true, order: { ticker: 'AIR.PA', symbol: 'AIR.PA', isin: AIRBUS, currency: 'EUR', now: 180, price: 176.4 }, held: { ticker: 'AIR.DE', symbol: 'AIR.DE', isin: AIRBUS, currency: 'EUR', now: 181 }, buy: ['AIR.PA', 176.4, 1, 1764], sell: ['AIR.DE', 176.4, 1, 1764, 'ING'] },
   { name: 'otra divisa, mismo ticker', order: { ticker: 'RACE', symbol: 'RACE', isin: FERRARI, currency: 'USD', now: 400, price: 408 }, held: { ticker: 'RACE', symbol: 'RACE.MI', isin: FERRARI, currency: 'EUR', now: 367 }, buy: ['RACE', 367, 1, 3670, 'ING'], sell: ['RACE', 367, 1, 3670, 'ING'] },
   { name: 'otra divisa, otro ticker', order: { ticker: 'NVDA', symbol: 'NVDA', isin: NVIDIA, currency: 'USD', now: 180, price: 176.4 }, held: { ticker: 'NVD.DE', symbol: 'NVD.DE', isin: NVIDIA, currency: 'EUR', now: 165 }, buy: ['NVDA', 176.4, 1.09, 1618.35], sell: ['NVD.DE', 165, 1, 1650, 'ING'] },
   { name: 'peniques', order: { ...VOD, price: 72.66 }, held: VOD, buy: ['VOD.L', 72.66, 86, 8.45, 'ING'], sell: ['VOD.L', 72.66, 86, 8.45, 'ING'] },
@@ -266,7 +267,7 @@ for (const c of CASES) for (const side of ['buy', 'sell'] as const) {
       const { ticker: t, symbol, isin = null, currency } = c.order;
       if (path === '/api/market/fx') return json(FX);
       if (path === '/api/market/quotes') return json(quotes);
-      if (path.startsWith('/api/orders/touched') && method !== 'DELETE') return json([{ itemId: 7, listId: 1, symbol, ticker: t, isin, name: c.name, currency, orderPrice: c.order.price, price: c.order.price, shares: side === 'buy' ? 10 : null, at: new Date().toISOString(), side }]);
+      if (path.startsWith('/api/orders/touched') && method !== 'DELETE') return json([{ itemId: 7, listId: 1, symbol, ticker: t, isin: c.noIsin ? null : isin, name: c.name, currency, orderPrice: c.order.price, price: c.order.price, shares: side === 'buy' ? 10 : null, at: new Date().toISOString(), side }]);
       if (path === '/api/portfolio') return json({
         operations: s.ops, quotes: Object.fromEntries(quotes.map((q) => [q.symbol, q])), fx: FX, fxStale: [], generatedAt: new Date().toISOString(),
         instruments: [...(c.held ? [c.held] : []), { ticker: 'OTRO', symbol: null, isin: null, currency: 'EUR' }].map((l) => ({ ticker: l.ticker, symbol: l.symbol, name: c.name, sector: null, currency: l.currency, isin: l.isin ?? null, notes: null, kind: null })),
