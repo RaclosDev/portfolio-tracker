@@ -81,8 +81,8 @@ test('«Vender todas» desde un bróker sin acciones no escribe un número negat
   const dialog = page.getByRole('dialog');
   await dialog.locator('.op-quick button').click();
   await dialog.getByRole('button', { name: 'Venta', exact: true }).click();
-  // Como en la ficha: 90 en total, repartidas según lo comprado en cada uno.
-  for (const [broker, shares] of [['MyInvestor', '90'], ['degiro', '60'], ['ING', '30']]) {
+  // Las que constan en cada uno, sin pasar de las 90 que hay.
+  for (const [broker, shares] of [['MyInvestor', '90'], ['ING', '50'], ['degiro', '90']]) {
     await dialog.locator('#op-broker').fill(broker!);
     await dialog.getByRole('button', { name: 'Vender todas' }).click();
     await expect(dialog.locator('#op-shares')).toHaveValue(shares!);
