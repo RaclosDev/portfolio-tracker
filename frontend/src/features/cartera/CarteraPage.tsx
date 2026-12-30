@@ -17,7 +17,7 @@ import { SplitNotice } from './SplitNotice.tsx';
 import { useExtraCards } from './useExtraCards.ts';
 import { DividendsView } from './DividendsView.tsx';
 import { ClosedView, HoldingsView, type CarteraTag } from './HoldingsView.tsx';
-import { filterModel, heldCount, signed, type CarteraModel } from './model.ts';
+import { FILTERED_SCOPE, filterModel, heldCount, signed, type CarteraModel } from './model.ts';
 import { TagFilters, type TypeFilter } from '../watchlist/TagFilters.tsx';
 import { OperationDialog, type OperationDraft } from './OperationDialog.tsx';
 import { RegistroView } from './RegistroView.tsx';
@@ -124,6 +124,19 @@ function Totals({ model, mobile }: { model: CarteraModel; mobile: boolean }) {
       )}
     </section>
     {!mobile && <Breakdown model={model} />}
+    </div>
+  );
+}
+
+/** Solo en el PDF: qué es, si faltan valores por los filtros y de cuándo. Se pinta al imprimir, con la hora de ese momento. */
+function PrintHead({ tab, filtered }: { tab: Tab; filtered: boolean }) {
+  usePrinting();
+  const title = tab === 'resumen' ? 'Resumen de la cartera' : tab === 'abiertas' ? 'Posiciones en cartera' : CARTERA_TAB_LABELS[tab];
+  return (
+    <div className="print-only print-head">
+      <strong>Portfolio Tracker · {title}</strong>
+      {filtered && <span>{FILTERED_SCOPE}</span>}
+      <span>{new Date().toLocaleString(LOCALE, { dateStyle: 'long', timeStyle: 'short' })}</span>
     </div>
   );
 }
@@ -313,12 +326,8 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
     if (list && on) list.scrollTo({ left: on.offsetLeft - (list.clientWidth - on.offsetWidth) / 2 });
   }, [tab, mobile, loaded]);
   const [showFilters, setShowFilters] = useState(false);
-  // PDF del Resumen o de En cartera: la impresión del navegador («Guardar como PDF»), con la fecha del momento.
-  const [printedAt, setPrintedAt] = useState(() => new Date());
-  const printReport = () => {
-    flushSync(() => setPrintedAt(new Date()));
-    window.print();
-  };
+  // PDF del Resumen o de En cartera: la impresión del navegador («Guardar como PDF»).
+  const printReport = () => window.print();
   /** Filtros propios de la pestaña (Exposición, Registro): cuántos hay puestos y cómo quitarlos. */
   const [extra, setExtra] = useState<ExtraFilters | null>(null);
   const withSearch = tab !== 'resumen' && tab !== 'dividendos';
@@ -577,11 +586,7 @@ export function CarteraPage({ model: full, isPending, error, onRetry, draft, onD
         Hay {money(full.ledger.inTransitEur, 'EUR', 2)} en traspasos pendientes de entrada. Este importe está incluido en el valor de la cartera.
       </p>}
 
-      {/* Solo en el PDF: qué es, de cuándo y el aviso legal. */}
-      <div className="print-only print-head">
-        <strong>Portfolio Tracker · {({ abiertas: 'Posiciones en cartera', renta: 'Renta' } as Partial<Record<Tab, string>>)[tab] ?? 'Resumen de la cartera'}</strong>
-        <span>{printedAt.toLocaleString(LOCALE, { dateStyle: 'long', timeStyle: 'short' })}</span>
-      </div>
+      <PrintHead tab={tab} filtered={tab !== 'renta' && (model !== full || !!extra?.count || (withSearch && !!search.trim()))} />
       <div role="tabpanel" id="cartera-panel" aria-labelledby={`cartera-tab-${tab}`}>
       {empty ? (
         <div className="empty">
