@@ -2,7 +2,7 @@ import {
   amountBoxes, applyInstrumentChange, asksCurrency, asksNegativeAmount, computeLedger, dateOrder, detectImportColumns, detectImportHeader, discoverImportInstruments, freeCurrencyColumns, IMPORT_FIELDS,
   importMappingProblems, importOperationType, importOptionsSchema, instrumentInputSchema,
   normalizeImportText, OWN_EXPORT_FIELDS, tickerFromSymbol, OPERATION_LABELS, OPERATION_TYPES, orderRows, previewImport, rememberedOptions, sameOperations, separateInstrument, signedTypes, typeColumns,
-  type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationType, withCurrencyColumn, withKinds, withTypeColumn, writtenAmountCurrency,
+  type CarteraView, type ImportField, type ImportInstrument, type ImportOptions, type OperationData, type OperationType, withCurrencyColumn, withKinds, withTypeColumn, writtenAmountCurrency,
 } from '@/shared';
 import { brokerRule, detectImportFormat, formatBroker, formatColumns, formatInstruments, previewFormat, readImportFormat, type ImportFormat } from '@/shared/cartera/importFormats.ts';
 import { useQueries, type UseQueryResult } from '@tanstack/react-query';
@@ -18,7 +18,7 @@ import { readSpreadsheet, type ReadSheet } from '../../lib/excel.ts';
 import { toIsoDate } from '../../lib/importTable.ts';
 import { avgPrice, money, qty, shortDate } from '../../lib/format.ts';
 import { HIDDEN, isPrivate, privateText } from '../../lib/privacy.ts';
-import { knownBroker } from './knownBroker.ts';
+import { brokerNames, knownBroker } from './knownBroker.ts';
 import { linkedChange, nextLinks, readImportLinks, saveImportLinks } from './importLinks.ts';
 import { SymbolPicker } from '../items/SymbolPicker.tsx';
 
@@ -217,6 +217,9 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
   const ownBroker = detectedFormat && options.defaultBroker === brokerOf(detectedFormat) ? options.defaultBroker : null;
   const reviewed = useMemo(() => {
     const same = sameOperations(preview, { registered: view.operations, existing: view.instruments, incoming: instruments, sameBroker: brokerRule(ownBroker) });
+    const nameOf = brokerNames(view.operations.flatMap((o) => o.broker ?? []));
+    // Después de buscar las repetidas, que comparan el bróker tal como viene.
+    const named = (o: OperationData | undefined) => o?.broker ? { ...o, broker: nameOf(o.broker) } : o;
     return preview.map((r) => {
       const asked = same.asked.get(r);
       let row = r;
@@ -227,7 +230,7 @@ export function CarteraImportDialog({ view, onClose }: { view: CarteraView; onCl
       const duplicate = same.has(r);
       const selected = !row.skipped && !row.errors.length && !excluded.has(rowKey(row)) && (!duplicate || allowDuplicates || repeated.has(rowKey(row)));
       if (row.operation && selected) same.add(row.operation);
-      return { ...row, duplicate, selected };
+      return { ...row, proposed: named(row.proposed), operation: named(row.operation), duplicate, selected };
     });
   }, [preview, ownBroker, view.operations, view.instruments, instruments, excluded, accepted, allowDuplicates, repeated]);
   // Primero las que fallan, luego las que se añaden y al final las que ya están: lo nuevo podía quedar varias páginas más atrás. Una apartada no se mueve al marcarla.
