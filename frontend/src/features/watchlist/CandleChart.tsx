@@ -21,7 +21,7 @@ import {
   type SeriesType,
   type Time,
 } from 'lightweight-charts';
-import { Fragment, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { api } from '../../api/client.ts';
 import { LANDSCAPE_PHONE, MOBILE, TOUCH, useMedia } from '../../lib/useMedia.ts';
 import { useAccountPref, usePrefs } from '../../lib/accountPrefs.ts';
@@ -522,6 +522,12 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
     })),
   });
   const adjCandles = useMemo(() => adjustForDividends(candles, dividends), [candles, dividends]);
+  // Lo comparado, al mismo paso que el valor: si no, su última vela se quedaba en la de al abrir.
+  const cmpKey = compares.map((c) => c.symbol).join();
+  const refetchCompared = useCallback(
+    () => cmpKey.split(',').map((s) => qc.refetchQueries({ queryKey: candlesQuery(s).queryKey, exact: true })),
+    [qc, cmpKey],
+  );
   const kind: ChartType = flat && OHLC_TYPES.has(chartType) ? 'line' : chartType;
   /**
    * Toda la historia intradía que tiene la fuente (con 1 h, años; con 1 m, unas semanas): se pide la primera vez
@@ -592,6 +598,7 @@ function ChartView({ symbol, name, isin, price: quoted, quote, lines: allLines, 
   /** La comparación va en diario, semanal y mensual (las fuentes no dan intradía de los índices con dividendos). */
   const comparing = compares.length > 0 && !intraday;
   const cmpDataKey = cmpCandlesQs.map((q) => q.dataUpdatedAt).join() + '|' + cmpDivQs.map((q) => q.dataUpdatedAt).join();
+  useEveryMinute(refetchCompared, comparing && !replay);
   const cmpSeries = useMemo(() => compares.map((c, i) => {
     const raw = cmpCandlesQs[i]?.data?.candles;
     const bars = !comparing || !raw?.length ? NO_CANDLES : aggregate(adjustForDividends(raw, cmpDivQs[i]?.data?.dividends ?? NO_DIVIDENDS), shown);
